@@ -1208,7 +1208,7 @@ export type Route = "first" | "second" | "unknown";
 export type Rules = { person: string; quiet: boolean; quiet_mornings: boolean; rules: number; hello?: Unprompted; news?: Unprompted; keep_light_on?: boolean };
 
 /** A line the lamp says (`voice/line`, #4209): once, when it begins to play (a reply: when it has played to its end or been cut). */
-export type SaidLine = { text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
+export type SaidLine = { private_read?: boolean; text: string; by: LineBy; source: LineSource; app?: string | null; request?: number | null; cut?: boolean; scope?: LineScope | null; ask?: string | null; own?: OwnLine | null; answers?: string | null };
 
 /** The oldest actionable notice from the Schedule owner's persistent queue. */
 export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: number; enabled: boolean; ready: boolean; pending: number; waiting_for_clock: number; oldest?: ScheduleNotice | null; skill?: ScheduleNotice | null; yours?: Array<ScheduleNotice>; missed_skill?: boolean };
@@ -1511,7 +1511,7 @@ export type VoiceTurn = { request: number; verdict: TurnVerdict };
 export type Went = "did" | "dropped" | "failed" | "cut";
 
 /** Whose words a row leaves out: it is of them, or of an answer that was told of them. */
-export type Withheld = "care" | "forgot" | "sign_in" | "between_us";
+export type Withheld = "care" | "forgot" | "sign_in" | "between_us" | "private_read";
 
 /** Something that happened, or a change in the picture (`world/events`). */
 export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };

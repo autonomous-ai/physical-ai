@@ -171,6 +171,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
     if voice.is_some() && (is_talk || wordless) {
         return Err("no_such_voice");
     }
+    let private_read = body.get(ActRequest::PRIVATE_READ).and_then(Value::as_bool) == Some(true);
     let line = piece.as_ref().map(|piece| {
         let (by, app) = match text(body, "skill") {
             _ if is_talk => (LineBy::Lamp, None),
@@ -178,7 +179,10 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
             skill => (LineBy::Skill, skill),
         };
         SaidLine {
-            text: if is_talk {
+            private_read,
+            // The speech engine gets the intact piece. The shared line only
+            // tells that the skill spoke, with the id that closes its ask.
+            text: if is_talk || private_read {
                 String::new()
             } else {
                 untagged(&piece.text)
@@ -217,6 +221,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
         answers_nobody,
         voice,
         line,
+        private_read,
         gives_way,
         rings,
         ring,
@@ -261,6 +266,26 @@ mod tests {
     fn claim(priority: &str) -> Value {
         json!({"source": "mind", "priority": priority, "until_us": 4 * S,
             "clock_id": pai_bus::kernel_boot_id().unwrap_or("here")})
+    }
+
+    #[test]
+    fn a_private_read_reaches_the_speaker_but_not_the_shared_line() {
+        let mut body = json!({"skill":"agenda","text":"Tea with Sam.", "exact":true,
+                              "expires_in_ms":2000,"private_read":true});
+        let Read::First(ask, piece) = of(&body, ACT, "read-1", S).unwrap() else {
+            panic!()
+        };
+        assert_eq!(piece.text, "Tea with Sam.");
+        let line = ask.line.unwrap();
+        assert!(line.text.is_empty());
+        assert!(line.private_read);
+        assert_eq!(line.ask.as_deref(), Some("read-1"));
+        assert_eq!(line.app.as_deref(), Some("agenda"));
+        body.as_object_mut().unwrap().remove("private_read");
+        assert_eq!(
+            first(&body, ACT).unwrap().line.unwrap().text,
+            "Tea with Sam."
+        );
     }
 
     #[test]

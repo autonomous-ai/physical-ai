@@ -5112,6 +5112,37 @@ fn interrupt(heard: u32) -> Value {
 }
 
 #[test]
+fn a_private_read_cut_partway_leaves_a_fact_only_if_it_was_heard() {
+    for first in [false, true] {
+        for heard in [0, 9] {
+            let mut run = Replay::new();
+            let line = json!({"text":"", "private_read":true, "by":"skill", "source":"exact",
+                              "app":"morning-mail", "ask":"a-1"});
+            if first {
+                run.ended("voice", T0 + S, interrupt(heard));
+            }
+            run.feed(Input::Line, "voice", T0, line);
+            if !first {
+                run.ended("voice", T0 + S, interrupt(heard));
+            }
+            let list = run.world.happened();
+            list.check().unwrap();
+            let mut spoken = list.entries.iter().filter_map(|e| e.said.as_ref());
+            if heard != 0 {
+                let said = spoken.next().unwrap();
+                assert!(said.cut && said.text.is_empty());
+                assert_eq!(said.app.as_deref(), Some("morning-mail"));
+                assert_eq!(
+                    said.withheld,
+                    Some(pai_msgs::memory_record::Withheld::PrivateRead)
+                );
+            }
+            assert!(spoken.next().is_none());
+        }
+    }
+}
+
+#[test]
 fn a_cut_announcement_keeps_only_the_words_the_voice_played() {
     for first in [false, true] {
         for published in [false, true] {

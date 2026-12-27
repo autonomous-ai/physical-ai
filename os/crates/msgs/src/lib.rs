@@ -205,6 +205,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (SaidLine::TOPIC, "private_read"),
     (ScheduleDue::TOPIC, "oldest.words"),
     (ScheduleDue::TOPIC, "skill.words"),
     (ScheduleDue::TOPIC, "yours.words"),
@@ -1652,6 +1653,9 @@ pub enum LineSource {
 /// words a computer or a skill had it say, never a person's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaidLine {
+    /// Lamp only, omitted by the bridge for programs. The skill read from a private account and its words are absent (0.500).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private_read: bool,
     pub text: String,
     pub by: LineBy,
     pub source: LineSource,
@@ -4173,6 +4177,19 @@ mod tests {
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
+    #[test]
+    fn a_private_read_mark_stays_on_the_lamp() {
+        let line = br#"{"text":"","by":"skill","source":"exact","app":"morning-mail","private_read":true}"#;
+        let shown: serde_json::Value =
+            serde_json::from_slice(&super::leaving_the_lamp("voice/line", line)).unwrap();
+        assert_eq!(
+            shown,
+            serde_json::json!({"text":"","by":"skill","source":"exact","app":"morning-mail"})
+        );
+        let ordinary = br#"{"text":"Tea","by":"skill","source":"exact"}"#;
+        assert_eq!(&*super::leaving_the_lamp("voice/line", ordinary), ordinary);
+    }
+
     /// What the lamp feels never leaves it, though the rest of its state
     /// does (#1671): `felt` is taken out, every other field kept; a state
     /// with no feeling, and every other topic, leave byte for byte; a state
@@ -4846,6 +4863,7 @@ mod tests {
     fn a_line_the_lamp_says_names_who_had_it_say_them() {
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Good morning.".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Reply,
@@ -4861,6 +4879,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "It is a long".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Reply,
@@ -4876,6 +4895,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Build passed.".into(),
                 by: LineBy::Computer,
                 source: LineSource::Exact,
@@ -4892,6 +4912,7 @@ mod tests {
         // A line that says a Brain v3 ask names it (#11909).
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Tea's ready.".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Exact,
@@ -4908,6 +4929,7 @@ mod tests {
         // One of the voice's own lines names itself and the line it answers
         // (contract 0.124); a name a later build says is read as another.
         let own = SaidLine {
+            private_read: false,
             text: "Yes?".into(),
             by: LineBy::Lamp,
             source: LineSource::Reply,
@@ -4932,6 +4954,7 @@ mod tests {
         ] {
             round_trip(
                 &SaidLine {
+                    private_read: false,
                     text: "x".into(),
                     by: LineBy::Skill,
                     source,

@@ -8,7 +8,7 @@
 //! its call id, on the bus's clock (the scene's, on a scene). A claimed ask
 //! below a claim a say holds now is refused, `outranked`, and told `dropped`
 //! by the holder. Only closed codes cross the bus: the words go on
-//! `voice/line` alone, as the real voice's do.
+//! `voice/line` and the local echo channel `voice/saying`, as the real voice's do.
 //!
 //! A talk comes in pieces (`talk`, `n`; contract 0.153). The stand-in has no
 //! streaming voice: it gathers them and says the talk once its last piece is
@@ -378,7 +378,19 @@ fn speak(
     }
     let at_us = voices.bus.now().monotonic_us;
     tell(&voices.lines, body, ask.map(|ask| ask.id.as_str()), at_us);
-    let stopped = uttered(body, cancelled, voices, &mut || {}, None);
+    let stopped = match (ask, body["text"].as_str()) {
+        (Some(ask), Some(words)) if body["exact"] == true && body["skill"].is_string() => {
+            crate::brain::exact_sound(
+                &voices.bus,
+                words,
+                &ask.id,
+                &voices.talks.sound,
+                body[pai_msgs::ActRequest::PRIVATE_READ] == true,
+                |begun| uttered(body, cancelled, voices, begun, None),
+            )
+        }
+        _ => uttered(body, cancelled, voices, &mut || {}, None),
+    };
     let over_us = voices.bus.now().monotonic_us;
     let ask = ask.map(|ask| ask.id.as_str());
     tell_worded(&voices.lines, body, ask, over_us, stopped.is_some());
@@ -408,6 +420,7 @@ fn speak_for_an_act(
         return make_a_sound(sound, cancelled, voices);
     }
     let line = SaidLine {
+        private_read: false,
         text: untagged(body["text"].as_str().unwrap_or_default()),
         by: pai_msgs::LineBy::Lamp,
         source: pai_msgs::LineSource::Cached,

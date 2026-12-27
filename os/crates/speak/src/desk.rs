@@ -31,6 +31,8 @@ pub struct Ask {
     pub answers_nobody: bool,
     /// What `voice/line` tells of it; nothing of a recording. A talk's words come as it ends.
     pub line: Option<SaidLine>,
+    /// Local echo rejection needs the words. The call judge must not quote them.
+    pub private_read: bool,
     /// Another of the lamp's voices than the one it speaks in, by name: heard before it is chosen.
     pub voice: Option<String>,
     /// Its asker says that it is a sound beside something else, an act's own: any words end it.
@@ -817,8 +819,10 @@ impl Desk {
             }
         }
         for saying in &mut self.asks {
-            let told = saying.words.saying(&saying.ask.id);
-            self.tell.extend(told.into_iter().map(Tell::Saying));
+            for mut piece in saying.words.saying(&saying.ask.id) {
+                piece.private_read = saying.ask.private_read;
+                self.tell.push(Tell::Saying(piece));
+            }
         }
         while let Some(at) = self.asks.iter().position(|one| one.words.ended().is_some()) {
             let over = self.asks.remove(at);

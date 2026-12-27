@@ -463,7 +463,7 @@ impl World {
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.happened.said(line, at_us);
         if let Some(ask) = &line.ask
-            && !line.text.trim().is_empty()
+            && (line.private_read || !line.text.trim().is_empty())
         {
             let playback = self.playback_of(ask);
             playback.words = true;

@@ -81,6 +81,9 @@ fn apply_cut(told: &mut Happened, at_us: u64, end: HappenedCut) -> bool {
     let Some(said) = &mut told.said else {
         return false;
     };
+    if said.withheld == Some(Withheld::PrivateRead) && end.heard == Some(0) {
+        return false;
+    }
     if said.ended.is_some() {
         return true;
     }
@@ -318,8 +321,12 @@ impl List {
     /// The lamp's words, as `voice/line` says them.
     pub(crate) fn said(&mut self, line: &SaidLine, at_us: u64) {
         let own_care = line.own == Some(OwnLine::Care);
-        let text = if own_care { "" } else { line.text.trim() };
-        if text.is_empty() && !own_care {
+        let text = if own_care || line.private_read {
+            ""
+        } else {
+            line.text.trim()
+        };
+        if text.is_empty() && !own_care && !line.private_read {
             return;
         }
         let said = HappenedSaid {
@@ -331,7 +338,11 @@ impl List {
             app: line.app.clone(),
             own: line.own,
             care: own_care,
-            withheld: why_withheld(&self.withheld, line.answers.as_ref(), line.ask.as_ref()),
+            withheld: if line.private_read {
+                Some(Withheld::PrivateRead)
+            } else {
+                why_withheld(&self.withheld, line.answers.as_ref(), line.ask.as_ref())
+            },
         };
         let mut told = Happened {
             said: Some(said),

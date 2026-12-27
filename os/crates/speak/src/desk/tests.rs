@@ -20,6 +20,7 @@ fn ask(id: &str) -> Ask {
         own: false,
         answers_nobody: false,
         line: None,
+        private_read: false,
         voice: None,
         gives_way: false,
         ring: None,
@@ -1934,6 +1935,42 @@ fn rang_for(room: &Room) -> usize {
 }
 
 /// The ring, then the words, one ask with one end. What was heard of it is counted in its words alone.
+#[test]
+fn a_private_read_marks_its_words_for_local_echo_rejection() {
+    for private in [false, true] {
+        let mut desk = Desk::default();
+        let mut body =
+            json!({"skill":"agenda","text":"Tea with Sam.","exact":true,"expires_in_ms":2000});
+        if private {
+            body[pai_msgs::ActRequest::PRIVATE_READ] = json!(true);
+        }
+        let crate::door::Read::First(ask, piece) =
+            crate::door::of(&body, "pai-act.service", "read-1", S).unwrap()
+        else {
+            panic!()
+        };
+        desk.ask(*ask, piece).unwrap();
+        let talk = desk.sounding().unwrap();
+        let (nth, words) = talk.to_ask().unwrap();
+        assert_eq!(words.trim(), "Tea with Sam.");
+        talk.sound(nth, &[9; 1600]);
+        talk.sounded(nth);
+        assert!(talk.way.due().is_some());
+        let shared: Vec<_> = desk
+            .tell(S)
+            .into_iter()
+            .filter_map(|t| match t {
+                Tell::Saying(piece) => {
+                    assert_eq!(piece.private_read, private);
+                    Some(piece.words)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shared.concat().trim(), "Tea with Sam.");
+    }
+}
+
 #[test]
 fn a_ring_goes_before_the_words_and_is_one_with_them() {
     let mut room = Room::new();

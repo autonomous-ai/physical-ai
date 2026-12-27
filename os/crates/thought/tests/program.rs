@@ -336,6 +336,7 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             ("Look, a bird", None),
         ] {
             let said = SaidLine {
+                private_read: false,
                 text: text.into(),
                 by: LineBy::Lamp,
                 source: LineSource::Reply,

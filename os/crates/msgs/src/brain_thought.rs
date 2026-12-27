@@ -1090,6 +1090,8 @@ impl ActRequest {
     /// `true` on an act of the library asked for its moves alone (contract 0.347): its light and its
     /// sounds are left out. A program's gesture is one, as the program lights the ring itself.
     pub const MOVES_ALONE: &str = "moves_alone";
+    /// A skill's linked account read. Only the speaker receives the words.
+    pub const PRIVATE_READ: &str = "private_read";
     /// `true` on a skill's light that is owed ([`Self::owed`]).
     pub const OWED: &str = "owed";
     /// How high a `stand` is to be, 1 to 100 percent of the lamp's own ([`Self::share`]).
@@ -1392,6 +1394,14 @@ impl ActRequest {
             {
                 return invalid("a part's own words are said in a voice of the lamp's".into());
             }
+        }
+        if let Some(private) = self.action.args.get(Self::PRIVATE_READ)
+            && (*private != true
+                || self.from != ActFrom::Skill
+                || self.action.kind != ActionKind::Talk
+                || self.piece.is_none())
+        {
+            return invalid("args.private_read is true on a skill's exact line".into());
         }
         if let Some(here) = self.action.args.get(Self::ONLY_IF_HERE)
             && (self.from != ActFrom::Part || self.action.kind != ActionKind::Talk || *here != true)

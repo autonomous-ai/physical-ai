@@ -7747,6 +7747,7 @@ fn read_service(
         }
     }
     let mut room = lamp_room(skill, sockets, bus, who_bus, local_time, read.quiet);
+    room.private_read = true;
     let outcome = service_read::run(read, &mut room);
     tell_gate(&service_read::answer_news(skill, &outcome.0));
     outcome
@@ -7774,6 +7775,7 @@ fn lamp_room(
         owner: None,
         local_time,
         quiet,
+        private_read: false,
         quiet_lifted: None,
     }
 }
@@ -9026,6 +9028,8 @@ fn send_write_to(
 
 /// The lamp as a skill's read sees it ([`pai_skills::service_read::Room`]).
 struct LampRoom {
+    /// Only the read's room keeps all its exact lines off shared topics.
+    private_read: bool,
     skill: String,
     say: Mouth,
     services: PathBuf,
@@ -9106,7 +9110,7 @@ impl pai_skills::service_read::Room for LampRoom {
         let quiet = self.local_time.as_ref().map_or_else(
             || pai_local_time::quiet_window().is_some() || self.quiet.is_some(),
             |local| {
-                let minute = local.minute_of_day(now_ms);
+                let minute = local.minute_of_day(clock::wall_ms());
                 pai_local_time::quiet_hours(minute)
                     || self.quiet.is_some_and(|(from, to)| {
                         pai_local_time::QuietWindow { from, to }.contains(minute)
@@ -9136,7 +9140,7 @@ impl pai_skills::service_read::Room for LampRoom {
     }
 
     fn local(&mut self) -> Option<(u64, i32)> {
-        let now_ms = unix_ms();
+        let now_ms = clock::wall_ms();
         self.local_time
             .as_ref()
             .map(|local| (now_ms, local.offset_minutes_at(now_ms)))
@@ -9167,7 +9171,11 @@ impl pai_skills::service_read::Room for LampRoom {
     }
 
     fn say(&mut self, text: &str) -> Result<(), String> {
-        let outcome = say(&self.say, "say", &self.skill, exact_words(text), &[], || {});
+        let mut asking = exact_words(text);
+        if self.private_read {
+            asking[pai_msgs::ActRequest::PRIVATE_READ] = json!(true);
+        }
+        let outcome = say(&self.say, "say", &self.skill, asking, &[], || {});
         match outcome.strip_prefix("say: ") {
             Some("spoken") => Ok(()),
             Some(other) => Err(other.to_owned()),
@@ -9630,6 +9638,54 @@ mod the_world;
 mod tests {
     use super::act_stand_in::ActStandIn;
     use super::*;
+
+    /// In the evening the scene can be on yesterday while the build machine
+    /// is already on today. Its quiet hours and its calendar use the same day.
+    #[test]
+    fn calendar_and_quiet_hours_follow_the_lamps_day() {
+        use pai_skills::service_read::{Room, day_bounds};
+        // The program follows one scene clock for its lifetime. Give this
+        // test a separate process so the other tests keep their own clock.
+        const CHILD: &str = "PAI_TEST_CALENDAR_SCENE";
+        if std::env::var_os(CHILD).is_none() {
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::calendar_and_quiet_hours_follow_the_lamps_day",
+                ])
+                .env(CHILD, "1")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("scene-clock");
+        // 26 Dec 2026 at 19:10 UTC.
+        std::fs::write(&file, "5000000 1798312200000\n").unwrap();
+        clock::follow(clock::Reading::attach(&file).unwrap()).unwrap();
+        let _owner = pai_local_time::hold_quiet_window(None);
+        let mut room = LampRoom {
+            skill: "tomorrows-plan".into(),
+            say: at(&dir.path().join("say.sock")),
+            services: dir.path().join("call.sock"),
+            bus: Bus::new(dir.path().join("bus")).unwrap(),
+            who_bus: None,
+            owner: Some(None),
+            local_time: Some(Arc::new(pai_local_time::LocalTime::Offset(0))),
+            quiet: Some((19 * 60, 20 * 60)),
+            private_read: false,
+            quiet_lifted: None,
+        };
+        let (now, offset) = room.local().unwrap();
+        assert_eq!(day_bounds(now, offset, true).0, "2026-12-27T00:00:00Z");
+        assert!(room.seen().quiet);
+        // Same instant, but already the next day seven hours to the east.
+        room.local_time = Some(Arc::new(pai_local_time::LocalTime::Offset(420)));
+        let (now, offset) = room.local().unwrap();
+        assert_eq!(day_bounds(now, offset, true).0, "2026-12-27T17:00:00Z");
+        assert!(!room.seen().quiet);
+    }
 
     /// A person's stop ends a run's while and a light held until its trigger
     /// ends, each within a look; with no stop both last.
@@ -10146,6 +10202,7 @@ mod tests {
             owner: Some(None),
             local_time: None,
             quiet: Some((22 * 60, 7 * 60)),
+            private_read: false,
             quiet_lifted: None,
         };
         assert!(room.seen().quiet);
@@ -10202,6 +10259,7 @@ mod tests {
             owner: Some(None),
             local_time: None,
             quiet: None,
+            private_read: false,
             quiet_lifted: None,
         };
         let not_taken = Err(pai_skills::service_write::Unrun::NotTaken(
@@ -10328,6 +10386,7 @@ mod tests {
             owner: Some(None),
             local_time: Some(local),
             quiet: Some((minute, (minute + 2) % (24 * 60))),
+            private_read: false,
             quiet_lifted: None,
         };
         let not_taken = Err(pai_skills::service_write::Unrun::NotTaken(
@@ -10412,6 +10471,7 @@ mod tests {
             owner: Some(None),
             local_time: None,
             quiet: None,
+            private_read: false,
             quiet_lifted: None,
         };
         for asked_at in [None, Some(now - 5 * 60_000 - 10_000)] {
@@ -10466,6 +10526,7 @@ mod tests {
             owner: Some(None),
             local_time: None,
             quiet: None,
+            private_read: false,
             quiet_lifted: None,
         };
         let state = dir.path().join("state");
@@ -10665,6 +10726,7 @@ mod tests {
             owner: Some(None),
             local_time: None,
             quiet: None,
+            private_read: false,
             quiet_lifted: None,
         };
         // No local time and no quiet hours set: not quiet (quiet hours are

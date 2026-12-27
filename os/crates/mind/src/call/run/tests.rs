@@ -2229,6 +2229,7 @@ async fn a_call_whose_words_are_lost_silences_nobody() {
     // The alarm, as its owner asks for it in plain words, and all its sound.
     let ask = Ask {
         id: "alarm".into(),
+        private_read: false,
         cause: None,
         source: None,
         whose: ActFor::Person,
