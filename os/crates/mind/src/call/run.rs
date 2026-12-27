@@ -678,7 +678,12 @@ impl Asking {
         let told = questions.told.clone();
         let asked = pause.line.clone();
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
-        let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
+        let since = |at_us: u64| Duration::from_micros(now_us.saturating_sub(at_us));
+        let quiet = since(until_us);
+        let silence = for_me::Quiet {
+            word: since(pause.since_us),
+            sound: (until_us > pause.since_us).then_some(quiet),
+        };
         let waited = pause.waited.clone();
         let task = self.runtime.spawn(async move {
             let began = Instant::now();
@@ -689,7 +694,7 @@ impl Asking {
             });
             let ask = |model: Arc<dyn Model>, first| {
                 let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
-                async move { for_me::finished(&*model, first, heard, waited, quiet, taken).await }
+                async move { for_me::finished(&*model, first, heard, waited, silence, taken).await }
             };
             let said = match talks {
                 Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {
@@ -717,7 +722,7 @@ impl Asking {
             };
             eprintln!(
                 "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms)",
-                quiet.as_millis()
+                silence.word.as_millis()
             );
             let _ = told.send(Told::Finished {
                 line,
@@ -1242,7 +1247,7 @@ pub fn serve(
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
             // The answer is begun beside the questions, once for each pause.
             let talk = (call.if_for_me(&line.line, now_us))
-                .filter(|_| pause.waited.is_empty())
+                .filter(|_| pause.first)
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
             let asked_whom = !pause.to_whom
                 || asking.is_some_and(|asking| {
