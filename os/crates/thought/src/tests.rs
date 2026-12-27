@@ -2736,9 +2736,11 @@ async fn whose_the_rest_of_a_cut_answer_is_is_told_while_its_voice_keeps_it() {
     use crate::stream::Said;
     const KEEPS: &str =
         "Your voice keeps the rest of what it was telling, and goes on with it if they want it.\n";
-    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
-    let keeps = |decision: Option<&str>| View {
+    // Each by a time of its own, so a step is known by the view it was begun with.
+    let keeps = |decision: Option<&str>, time: &str| View {
+        time: time.to_owned(),
         keeps: decision.map(str::to_owned).into_iter().collect(),
         ..awake()
     };
@@ -2754,15 +2756,23 @@ async fn whose_the_rest_of_a_cut_answer_is_is_told_while_its_voice_keeps_it() {
         ..Fresh::default()
     };
     let (mut at, mut fresh) = (150_000_000, cut);
-    for (kept, told) in [
-        (Some("d-1"), true),
-        (Some("d-1"), true),
-        (None, false),
-        (Some("d-10"), false),
+    for (kept, told, time) in [
+        (Some("d-1"), true, "09:32 on Tuesday"),
+        (Some("d-1"), true, "09:34 on Tuesday"),
+        (None, false, "09:36 on Tuesday"),
+        (Some("d-10"), false, "09:38 on Tuesday"),
     ] {
-        stream.poll(at, &keeps(kept), std::mem::take(&mut fresh));
-        until_said(&mut stream, at, &keeps(kept)).await;
-        let newest = model.asked().last().unwrap().words.clone();
+        let view = keeps(kept, time);
+        stream.poll(at, &view, std::mem::take(&mut fresh));
+        // The one under way ends first, and the next begins.
+        for _ in 0..2 {
+            at += 3_000_000;
+            until_said(&mut stream, at, &view).await;
+        }
+        let asked = model.asked().into_iter().map(|ask| ask.words);
+        let newest = (asked.rev())
+            .find(|words| words.contains(time))
+            .expect("a step begun with this view");
         assert_eq!(newest.contains(KEEPS), told, "{kept:?}: {newest}");
         let before = stream.history();
         assert!(
