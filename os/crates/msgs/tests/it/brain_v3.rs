@@ -3369,6 +3369,7 @@ fn only_an_act_begins_at_a_moment() {
 #[test]
 fn an_act_of_the_library_has_a_digest() {
     let act = |digest: &str| pai_msgs::NamedAct {
+        needs: Vec::new(),
         name: "nod".into(),
         line: "It nods.".into(),
         digest: digest.into(),
@@ -3411,10 +3412,26 @@ fn an_act_of_the_library_has_a_digest() {
         ..good.clone()
     };
     let library = pai_msgs::ActLibrary {
+        available: None,
         acts: vec![good, hm],
     };
     assert_eq!(library.moves().collect::<Vec<_>>(), ["nod"]);
     assert!(!library.has_move("hm"));
+
+    // Old lists omit both fields. A new list keeps all files even when no move can play.
+    let mut wire = serde_json::to_value(&library).unwrap();
+    assert!(wire.get("available").is_none());
+    assert!(wire["acts"][0].get("needs").is_none());
+    wire["available"] = json!({"body":true,"light":false,"voice":true});
+    wire["acts"][0]["needs"] = json!(["body", "light"]);
+    let mut received: pai_msgs::ActLibrary = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(received.check(), Ok(()));
+    assert_eq!(serde_json::to_value(&received).unwrap(), wire);
+    assert!(!received.acts[0].playable(received.available.unwrap()));
+    received.available.as_mut().unwrap().light = true;
+    assert!(received.acts[0].playable(received.available.unwrap()));
+    received.acts[0].needs.push(pai_msgs::ActPart::Light);
+    assert!(received.check().is_err());
 }
 
 /// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).
