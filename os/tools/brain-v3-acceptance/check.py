@@ -7057,9 +7057,11 @@ def scene_made_airs(messages, report, args, requests):
         ends = [m.payload.get("outcome") for m in its]
         wrong += [] if ends == ["did"] else [f"its line ended {ends or 'nowhere'}"]
         words = SMOKE_LINE if skill == "smoky-air" else case["line"]
-        lines = [m for m in here("voice/line") if m.payload.get("by") == "lamp"]
+        lines = [m for m in here("voice/line") if m.payload.get("by") in ("lamp", "skill")]
         texts_said = [m.payload.get("text") for m in lines]
-        wrong += [] if texts_said == [words] else [f"said {texts_said}"]
+        # A warning is said again until somebody has heard it.
+        right = set(texts_said) == {words} if skill == "smoky-air" else texts_said == [words]
+        wrong += [] if right else [f"said {texts_said}"]
         took = (its[0].at_us - since) / 1e6 if its else 0
         if skill == "smoky-air":
             talked = case.get("talks_until_s")

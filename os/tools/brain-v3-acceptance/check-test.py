@@ -3701,6 +3701,29 @@ def made_skill_lines_test():
     expect("made-skill-lines: a line that never came shows nothing", run(False, unsaid, lines=0, asked=False), 1, "its line never came to `pai-act`")
 
 
+def made_airs_test():
+    note, smoke = "Say that the air has turned stuffy", check.SMOKE_LINE
+
+    def run(by="skill", stuffy="The air is stuffy.", smoky=(smoke, smoke)):
+        r = Recording().world(0.5).add(1.0, "air/state", {"co2_ppm": 700})
+        r.add(24.5, "act/request", {"id": "s-1", "from": "thought", "action": {"kind": "skill", "what": "stuffy-air"}})
+        r.add(26.0, "voice/line", {"text": stuffy, "by": by}).outcome(28.0, "a-1", "s-1", who="body", what="act.sleepy", outcome="did")
+        r.outcome(28.1, "l-1", "s-1", who="light", what="light.warm", outcome="did").outcome(29.0, "s-1", "s-1", who="skills", what="say", outcome="did")
+        for n, words in enumerate(smoky):
+            r.add(110.0 + 12 * n, "voice/line", {"text": words, "by": by})
+        r.outcome(130.0, "a-2", "w-1", who="body", what="act.curious", outcome="did").outcome(130.1, "l-2", "w-1", who="light", what="light.warm", outcome="did")
+        r.outcome(131.0, "w-1", "w-1", who="skills", what="say", outcome="did")
+        r.files = {"cases.json": json.dumps({"cases": [{"skill": "stuffy-air", "at_s": 24, "line": "The air is stuffy.", "note": note, "parts": ["movement", "light"]},
+                                                       {"skill": "smoky-air", "at_s": 80, "top": 400, "talks_until_s": None}]}),
+                   "asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": note}]}, "scene_us": 25_000_000}) + "\n"}
+        return r.world(230.0).run("made-airs", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    expect("made-airs: each said, and the warning until somebody has heard it", run(), 0, "CASE ok smoky-air")
+    expect("made-airs: told as the lamp's own words is right too", run(by="lamp"), 0, "CASE ok stuffy-air")
+    expect("made-airs: other words in its place are bad", run(stuffy="Okay."), 1, "CASE bad stuffy-air: said ['Okay.']")
+    expect("made-airs: a warning never said is bad", run(smoky=()), 1, "CASE bad smoky-air: said []")
+    expect("made-airs: other words beside the warning are bad", run(smoky=(smoke, "Okay.")), 1, "CASE bad smoky-air")
+
+
 def made_skills_test():
     note = "Suggest a sip of water in one short, warm line"
 
@@ -5411,6 +5434,7 @@ def main():
     made_settings_more_test()
     made_wishes_test()
     made_skill_lines_test()
+    made_airs_test()
     made_skills_test()
     made_moments_test()
     made_new_lamp_test()
