@@ -2593,6 +2593,26 @@ impl Looks {
     }
 }
 
+/// A missing, stale or incomplete view cannot tell us anyone is absent.
+fn people_here(bus: &Bus) -> Option<BTreeSet<String>> {
+    use pai_msgs::{WorldState, WorldView};
+    let message = bus.latest(WorldState::TOPIC).ok()??;
+    if message.expired
+        || message.header.source != WorldState::SOURCE
+        || pai_bus::monotonic_us().saturating_sub(message.header.at_us)
+            > WorldState::LASTS.as_micros() as u64
+    {
+        return None;
+    }
+    let view = message.parse::<WorldView>().ok()?;
+    if view.people.len() < usize::from(view.state.people_in_view)
+        || (view.people.is_empty() && view.here.is_none_or(|here| here.someone))
+    {
+        return None;
+    }
+    view.people.into_iter().map(|one| one.person).collect()
+}
+
 fn owner<C: Clock>(
     mut engine: Engine<Store>,
     clock: C,
@@ -7024,6 +7044,8 @@ fn serve_with_port<C: Clock, A: Adapter>(
     } else {
         None
     };
+    let room = bus.clone();
+    engine.company = Box::new(move || people_here(&room));
     let forgets = crate::forgets::Forgets::on(&bus)
         .inspect_err(|error| eprintln!("tasks: no forget of memory's reaches the work: {error}"))
         .ok();
@@ -7404,6 +7426,45 @@ mod actions_done_tests;
 #[cfg(test)]
 mod tests {
     use super::code_handed;
+
+    #[test]
+    fn people_here_requires_a_fresh_view_with_every_person_identified() {
+        use super::people_here;
+        use pai_msgs::WorldState;
+        use serde_json::json;
+        let root = tempfile::tempdir().unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        assert!(people_here(&bus).is_none());
+        let mut worlds = bus
+            .publisher_declared(
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
+            )
+            .unwrap();
+        let mut say = |person: Option<&str>, at_us| {
+            let world = json!({
+                "people_in_view": 1, "known_in_view": u8::from(person.is_some()), "facing_lamp": 0,
+                "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": at_us / 1000, "seq": 1,
+                "people":[{"track":"a","person":person,"known":person.is_some(),"near":false,"facing":false,"speaking":false,"here_s":1}]
+            });
+            worlds.publish_json(at_us, &world).unwrap();
+        };
+        let now = pai_bus::monotonic_us();
+        let one = "p-0123456789abcdef";
+        say(Some(one), now.saturating_sub(10_000_000));
+        assert!(people_here(&bus).is_none());
+        say(None, now);
+        assert!(people_here(&bus).is_none());
+        say(Some(one), now);
+        assert_eq!(
+            people_here(&bus).unwrap(),
+            std::collections::BTreeSet::from([one.to_owned()])
+        );
+    }
 
     /// #8170, the first builder's 04:16 ruling on #8240: a start that timed
     /// out is looked for by its own name for 15 minutes from its end, and
