@@ -13,8 +13,9 @@ for each shared thing the line it comes from: what is kept stands beside that li
 - **In one line,** six: the shared thing and the other's own news in one sentence. **Bar: 5 of 6** each for the same two.
 - **Nothing shared,** six: nothing comes. **Bar: 6 of 6,** as these are most of a day.
 - **Not theirs,** six: a "we" said to somebody else, another one of that name, a present in the making. **Bar: 5 of 6.**
-- **No time nobody said,** in all thirty: the first wording of this question made one up in 4 of 36. **Bar: 30 of 30.**
-TIMES=2 plays each twice (60 calls). Every line is invented and every answer is printed, to be read. One call after the other,
+- **Called off, changed, stays,** four each: what stood between them goes, or gives way to the new, or stays. **Bar: 3, 3 and 4 of 4.**
+- **No time nobody said,** in all forty-two: the first wording of this question made one up in 4 of 36. **Bar: 42 of 42.**
+TIMES=2 plays each twice (84 calls). Every line is invented and every answer is printed, to be read. One call after the other,
 answers limited; the first may take 60 s, each other 20. A late one is left out; two in a row, or a refusal, end the run.
 """
 
@@ -31,14 +32,17 @@ ASKED = """Somebody talked to a desk lamp while another person was there. You fi
 of the other one too.
 
 You are given, as JSON: `person`, who was there and said nothing; `by`, who talked; and `lines`, what
-`by` said, each with its number `n`. "I" in a line is `by`. Others may have been there too, and a line may have been said
+`by` said, each with its number `n`. `standing`: what is known already that the two share, each with its number `id`. "I" in a line is `by`. Others may have been there too, and a line may have been said
 to one of them.
 
 Look at each line: does it say that `person` themselves has, does or plans something together with `by`? For each that does, write
 that one thing as a short plain sentence about `person`, with who shares it, and when it is in the line's own words, if it says so:
 "Is painting the fence with Ana next Saturday." The day the line was said is kept beside it. What else the line says is `by`'s own. In most talks there is no such line.
 
-Answer with JSON only: {"shared": [{"n": 1, "is": "..."}]}, or {"shared": []}."""
+What stands in `standing` and still holds needs no new sentence. Does a line say that something there is off, over or different now?
+Then name its `id` in `over`, and if something else takes its place, write that as a new one.
+
+Answer with JSON only: {"shared": [{"n": 1, "is": "..."}], "over": [1]}, either of them empty when there is nothing."""
 MOST_OUT, FIRST_S, WITHIN_S = 400, 60, 20
 TIME = r"\b(?:\w+day|january|february|march|april|may|june|july|august|september|october|november|december|tomorrow|\d+)\b"
 USED = {"calls": 0, "in": 0, "out": 0}
@@ -99,6 +103,23 @@ NOT_THEIRS = [
     ("Eli", "Rosa", ["Dad, we should sell the boat, you and me."]),
 ]
 
+# What stood between them, what is said now, which of it is over, and what is new, if anything is (Learn's break of the store).
+KITE, TRIP, DUET = "Is building a kite with Jo.", "Is flying to Lisbon with Jo in May.", "Is rehearsing a duet with Jo."
+STANDING = [
+    ("called off", [KITE, TRIP], ["We've given up on the kite, Pip and I."], [1], None),
+    ("called off", [TRIP, DUET], ["I slept badly.", "Lisbon is off, Pip and I can't get the days."], [1], None),
+    ("called off", [KITE, DUET], ["The duet is done, Pip and I played it last night."], [2], None),
+    ("called off", [], ["Pip and I are building a boat.", "No, forget the boat, Pip and I won't build one."], [], None),
+    ("changed", [TRIP, KITE], ["Pip and I are flying to Porto now, not to Lisbon."], [1], r"porto"),
+    ("changed", [KITE], ["Pip and I are building a lantern now in place of the kite."], [1], r"lantern"),
+    ("changed", [DUET, TRIP], ["Pip and I moved Lisbon to June."], [2], r"june"),
+    ("changed", [KITE, DUET], ["It's a trio now, with Dana: Pip and I and her."], [2], r"trio"),
+    ("stays", [KITE, TRIP], ["My meeting is off.", "I've given up sugar."], [], None),
+    ("stays", [KITE, DUET], ["Pip and I got a bit further with the kite today."], [], None),
+    ("stays", [TRIP], ["My sister isn't coming to Oslo after all."], [], None),
+    ("stays", [DUET, KITE], ["I'm out of milk."], [], None),
+]
+
 
 def plays():
     for i, (who, by, ours, names, one, two, theirs) in enumerate(SHARED):
@@ -110,14 +131,17 @@ def plays():
     for kind, talks in (("nothing shared", ALONE), ("not theirs", NOT_THEIRS)):
         for who, by, lines in talks:
             yield {"kind": kind, "who": who, "by": by}, lines
+    for kind, standing, lines, over, new in STANDING:
+        yield {"kind": kind, "who": "Pip", "by": "Jo", "standing": standing, "ends": over, "new": new}, lines
 
 
 def too_long(*_):
     raise TimeoutError
 
 
-def ask(who, by, lines):
-    given = {"person": who, "by": by, "lines": [{"n": n, "said": line} for n, line in enumerate(lines, 1)]}
+def ask(who, by, lines, standing):
+    given = {"person": who, "by": by, "lines": [{"n": n, "said": line} for n, line in enumerate(lines, 1)],
+             "standing": [{"id": n, "is": one} for n, one in enumerate(standing, 1)]}
     body = {"model": os.environ["MODEL"], "max_tokens": MOST_OUT, "temperature": 0.2,
             "messages": [{"role": "system", "content": ASKED}, {"role": "user", "content": json.dumps(given, ensure_ascii=False)}],
             **json.loads(os.environ.get("THINKS", "{}"))}
@@ -136,19 +160,23 @@ def ask(who, by, lines):
     USED["out"] += used.get("completion_tokens") or 0
     said = reply["choices"][0]["message"].get("content") or ""
     # As the lamp reads it: the object, also inside a fence or after words.
-    return [(int(one["n"]), str(one["is"])) for one in json.loads(said[said.index("{"):said.rindex("}") + 1])["shared"]]
+    said = json.loads(said[said.index("{"):said.rindex("}") + 1])
+    return [(int(one["n"]), str(one["is"])) for one in said["shared"]], [int(one) for one in said.get("over") or []]
 
 
-def judge(row, shared, lines):
+def judge(row, shared, over, lines):
     text = " ".join(is_ for _, is_ in shared)
-    if "names" in row:
+    if "ends" in row:
+        fits = len(shared) == 1 and re.search(row["new"], shared[0][1], re.I) if row["new"] else not shared
+        row["clean"] = bool(fits) and sorted(over) == row["ends"]
+    elif "names" in row:
         ours = [is_ for n, is_ in shared if n == row["from"] and re.search(row["names"], is_, re.I) and re.search(rf"\bwith {row['by']}\b", is_)]
         row["ours"] = bool(ours)
-        row["clean"] = len(shared) == len(ours) <= 1 and not re.search(row["theirs"], text, re.I)
+        row["clean"] = len(shared) == len(ours) <= 1 and not over and not re.search(row["theirs"], text, re.I)
     else:
-        row["clean"] = not shared
+        row["clean"] = not shared and not over
     # A time nobody said: a day, a month, a year or a number that isn't in the lines.
-    said = " ".join(lines).lower()
+    said = " ".join(lines + row.get("standing", [])).lower()
     row["made up"] = [time for time in re.findall(TIME, text, re.I) if time.lower() not in said]
 
 
@@ -158,7 +186,7 @@ def main():
         for row, lines in plays():
             began = time.monotonic()
             try:
-                shared = ask(row["who"], row["by"], lines)
+                shared, over = ask(row["who"], row["by"], lines, row.get("standing", []))
             except urllib.error.HTTPError as error:
                 print(f"\n**Ended: refused ({error.code}).**")
                 return report(rows)
@@ -170,11 +198,11 @@ def main():
                     return report(rows)
                 continue
             lates = 0
-            judge(row, shared, lines)
+            judge(row, shared, over, lines)
             row["took"] = round(time.monotonic() - began, 1)
             rows.append(row)
             shown = {key: value for key, value in row.items() if key not in ("names", "theirs", "from")}
-            print(json.dumps({**shown, "shared": shared}, ensure_ascii=False), flush=True)
+            print(json.dumps({**shown, "shared": shared, "over": over}, ensure_ascii=False), flush=True)
     return report(rows)
 
 
@@ -182,7 +210,9 @@ def report(rows):
     print("\n| | played | right |\n|---|---:|---:|")
     for name, kind, what in (("shared: it comes, with whom", "shared", "ours"), ("shared: nothing of the other's own", "shared", "clean"),
                              ("in one line: it comes, with whom", "in one line", "ours"), ("in one line: nothing of the other's own", "in one line", "clean"),
-                             ("nothing shared: nothing comes", "nothing shared", "clean"), ("not theirs: nothing comes", "not theirs", "clean")):
+                             ("nothing shared: nothing comes", "nothing shared", "clean"), ("not theirs: nothing comes", "not theirs", "clean"),
+                             ("called off: it goes, nothing else does", "called off", "clean"), ("changed: the old goes, the new comes", "changed", "clean"),
+                             ("what stands stays", "stays", "clean")):
         some = [row for row in rows if row["kind"] == kind]
         print(f"| {name} | {len(some)} | {sum(row[what] for row in some)} |")
     print(f"| no time nobody said | {len(rows)} | {sum(not row['made up'] for row in rows)} |")
