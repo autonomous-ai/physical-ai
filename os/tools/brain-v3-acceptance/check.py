@@ -562,13 +562,19 @@ WORLD = "lamp_world"   # the name `pai-world` signs with (`WorldState::SOURCE`; 
 
 def still_says(was, now):
     """Whether an entry says what it did. Who said a line may be read only after it was told, so an entry that names nobody may get its `face`, `who` and
-    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays."""
+    `person` later (contract 0.354), and with them that face's number beside them, and `unseen`, that nobody in view said it, may come and go until then (0.373). A name that was told stays.
+    How the ring looked for an act (`went.looks`, 0.487) comes once that sign is over, and whom a face is plainly not (`unlike`, 0.504) once it was read:
+    either may come later, and what was told of it stays."""
     def parts(entry):
         heard = dict(entry.get("heard") or {})
         by = {part: heard.pop(part, None) for part in ("face", "who", "person", "unseen")}
         by["number"] = entry.get("face")
-        return {**entry, "heard": heard, "face": None}, by
-    (was, had), (now, has) = parts(was), parts(now)
+        went, others = dict(entry.get("went") or {}), set(entry.get("unlike") or [])
+        later = went.pop("looks", None), others
+        return {**entry, "heard": heard, "face": None, "went": went, "unlike": None}, by, later
+    (was, had, (looked, others)), (now, has, (looks, all_others)) = parts(was), parts(now)
+    if looked not in (None, looks) or not others <= all_others:
+        return False
     return was == now and (had == has or had["face"] is None and had["number"] is None)
 
 
@@ -7068,20 +7074,20 @@ def scene_made_airs(messages, report, args, requests):
         its = [m for m in said if since <= m.at_us < until]
         own.update(id(m) for m in its)
         ends = [m.payload.get("outcome") for m in its]
-        wrong += [] if ends == ["did"] else [f"its line ended {ends or 'nowhere'}"]
         words = SMOKE_LINE if skill == "smoky-air" else case["line"]
         lines = [m for m in here("voice/line") if m.payload.get("by") in ("lamp", "skill")]
+        # A warning that nobody has answered with a word goes on, and its light with it (`heeded.rs`).
+        goes_on = skill == "smoky-air" and not ends and len(lines) > 1 and not any(m.at_us > lines[0].at_us for m in here("voice/heard"))
+        wrong += [] if ends == ["did"] or goes_on else [f"its line ended {ends or 'nowhere'}"]
         texts_said = [m.payload.get("text") for m in lines]
         # A warning is said again until somebody has heard it.
         right = set(texts_said) == {words} if skill == "smoky-air" else texts_said == [words]
         wrong += [] if right else [f"said {texts_said}"]
         took = (its[0].at_us - since) / 1e6 if its else 0
         if skill == "smoky-air":
-            talked = case.get("talks_until_s")
-            latest = max(SMOKE_WITHIN_S, (talked or 0) - case["at_s"] + 15)
-            wrong += [f"said only after {took:.0f} s"] if took > latest else []
-            if talked and lines and lines[0].payload.get("start_us", lines[0].at_us) < zero + talked * 1e6:
-                wrong.append("said over him")
+            # At once, into any talk (#13006, 27 Dec): it doesn't wait for his to be over.
+            took = (lines[0].at_us - since) / 1e6 if lines else took
+            wrong += [f"said only after {took:.0f} s"] if took > SMOKE_WITHIN_S else []
             parts = {"movement": "curious", "light": "warm"}
         else:
             picks = [m for m in here("act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"]
@@ -7093,6 +7099,9 @@ def scene_made_airs(messages, report, args, requests):
         for part, name in parts.items():
             verbs = ("move", "act") if part == "movement" else ("light",)
             found = [end for what, end in did if what.split(".")[0] in verbs and name in what]
+            if goes_on and part == "light" and not found:
+                found = ["did" for m in here("act/turns") if m.payload.get("kind") == "light" and m.payload.get("turn") == "given"
+                         and str(m.payload.get("cause")).startswith("smoky-air")]
             wrong += [] if "did" in found else [f"its {part} ended {found or 'nowhere'}, of {did}"]
         one_case(report, skill, wrong, f"said once, {took:.0f} s after the air turned, with {' and '.join(parts) or 'no movement and no light'}")
     more = [m for m in said if id(m) not in own]
