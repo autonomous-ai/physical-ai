@@ -1095,7 +1095,8 @@ def skills(draw):
         if kind:
             thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
-        turns.append({"when": note, "first_ms": 400, "say": line})
+        # Only where it is worded: what the talk asks itself about it first has the note in it too, and would spend the line.
+        turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "parts": parts,
                       "with": "somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk"})
         now += draw.choice((26, 29, 32))
@@ -1104,8 +1105,11 @@ def skills(draw):
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
     # Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
-    over = {"first": "You are given what was said last in a room", "again": True, "first_ms": 200, "say": "no"}
-    return events, turns + [over, {"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    # And whether somebody may be hurt, whether it said the same before, and whether it can't wait (`asked_before.rs`, `guest.rs`): none of it.
+    asked = [{"first": question, "again": True, "first_ms": 200, "say": answer} for question, answer in (
+        ("You are given what was said last in a room", "no"), ("May somebody there be hurt, ill, frightened", "no"),
+        ("Write what that is about, in one or two words", "this: no"), (CANT_WAIT, "no"))]
+    return events, asked + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
