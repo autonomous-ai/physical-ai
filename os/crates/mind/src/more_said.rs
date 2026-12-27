@@ -33,6 +33,10 @@ const QUESTION: &str = include_str!("more_said.md");
 /// The same, once words of the answer are there: whoever says "yes, please" then may say it to them.
 const SAYING: &str = include_str!("more_said_saying.md");
 
+/// What the answers after it are told of an act that the lamp's words promised, and that wasn't asked for want of an answer.
+pub(crate) const NOBODY_COULD_TELL: &str = "you had said you would, and then they said something more. Whether they \
+still want it isn't known, so nothing was done.";
+
 /// What a newer line does to the answer before it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Does {

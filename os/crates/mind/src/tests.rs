@@ -13098,12 +13098,13 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
         ("Leave it.", "changes"),
         ("Hm?", ""),
     ] {
-        let (mind, _, _, stage) = acting(
+        let (mind, model, _, stage) = acting(
             vec![
                 Turn::says(&["Sure, a nod. ", " "])
                     .every(Duration::from_millis(300))
                     .calling(acts::ACT, json!({"name": "nod"})),
                 Turn::says(&["Okay."]),
+                Turn::says(&["Right."]),
             ],
             Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
         );
@@ -13125,6 +13126,11 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
         assert!(stage.asked().is_empty(), "{correction}");
         let question = small.asked().pop().unwrap().words;
         assert!(question.contains("Sure, a nod."), "{question}");
+        // They heard it promised: where nobody could tell whether they took it back, the next answer knows it wasn't done.
+        hear(&mind, line("l-187", "and now?")).await;
+        let told = format!("{:?}", model.asked().pop().unwrap());
+        let not_done = told.contains(more_said::NOBODY_COULD_TELL);
+        assert_eq!(not_done, does.is_empty(), "{correction}: {told}");
     }
 }
 

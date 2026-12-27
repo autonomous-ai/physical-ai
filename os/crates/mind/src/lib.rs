@@ -3488,9 +3488,10 @@ impl Mind {
             if heard && taken_back.is_none_or(|(of, _)| of != newest) {
                 let asked = (line.line.clone(), line.said_us());
                 let said = self.is_taken_back(turn, &asked, Some(&answer.text)).await;
-                taken_back = Some((newest, said.unwrap_or(true)));
+                taken_back = Some((newest, said));
             }
-            let promised = heard && taken_back.is_some_and(|(_, over)| !over);
+            let over = taken_back.filter(|_| heard).map(|(_, over)| over);
+            let promised = over == Some(Some(false));
             let persons = acts::is_a_persons(&call.name);
             let of_a_program = call.name == app_phrases::START_APP
                 || apps.iter().any(|app| app.function == call.name);
@@ -3527,7 +3528,15 @@ impl Mind {
                 None
             };
             if let Some(why) = not_asked {
-                results.push(acts::not_taken(why));
+                let mut told = acts::not_taken(why);
+                // They heard it promised, and nobody can tell whether they took it back: the next answer is told so.
+                if over == Some(None) && [rules::why::CUT, rules::why::SUPERSEDED].contains(&why) {
+                    let act = format!("{} {}", call.name, call.args);
+                    let ids = (call.id.as_str(), answer.ask_id(at));
+                    self.held.acted(cause, ids, act);
+                    told["error"] = more_said::NOBODY_COULD_TELL.into();
+                }
+                results.push(told);
                 continue;
             }
             if answer.whose_yes(call).is_none()
