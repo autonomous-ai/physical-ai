@@ -7115,6 +7115,86 @@ async fn work_for_now_and_once_more_later_has_each_part_with_its_owner() {
     assert!(asked.tools.iter().any(|tool| tool == tasks::START_TASK));
 }
 
+/// After a restart, only another job is on the list. The scheduled
+/// answer gets its own earlier result without inventing an utterance.
+#[tokio::test]
+async fn the_first_finding_after_a_restart_is_private_to_the_same_wish() {
+    for (guest, failed) in [(false, false), (true, false), (false, true)] {
+        let later = "look up Lisbon again and compare";
+        let who = "p-00000000000000aa";
+        let mut people =
+            vec![json!({"person":who,"track":"f1","ids":["f1"],"face":{"n":1,"ids":["f1"]}})];
+        if guest {
+            people.push(json!({"track":"f2","ids":["f2"],"face":{"n":2,"ids":["f2"]}}));
+        }
+        let tasks = json!([{"id":13,"status":"done","line_us":5,"person":who,"ask":"d-was-10-a1","note":"Porto was cold."}]);
+        let room = Arc::new(Room {
+            world: Mutex::new(Some(json!({"people":people,"self":{"tasks":tasks}}))),
+            ..Room::default()
+        });
+        let mut got = schedule_has(later);
+        got["item"]["request_id"] = json!("d-was-1-a2");
+        let result = if failed {
+            Err("failed".into())
+        } else {
+            Ok(json!({"id":12,"note":"Lisbon was dry.","cut":true}))
+        };
+        let stage = Arc::new(
+            Stage {
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            }
+            .answering(acts::SCHEDULE_CALL, Ok(got))
+            .answering(acts::WORK_READ, result),
+        );
+        let model = Scripted::new(vec![Turn::says(&["I'm looking."])]);
+        let mind = Mind::new(
+            model.clone(),
+            room,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let store = "a".repeat(32);
+        *mind.works.lock().unwrap() =
+            Some(serde_json::from_value(json!({"store_id":store,"tasks":tasks})).unwrap());
+        let due = yours_due(1);
+        let on = tokio::runtime::Handle::current();
+        for _ in 0..200 {
+            mind.due_yours(&due, &on);
+            if !model.asked().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let reads = stage
+            .asked()
+            .into_iter()
+            .filter(|(name, ..)| *name == acts::WORK_READ.name)
+            .collect::<Vec<_>>();
+        assert_eq!(reads.len(), usize::from(!guest));
+        if !guest {
+            assert_eq!(
+                reads[0].2,
+                json!({"store_id":store,"set_by":"d-was-1-a2","person":who})
+            );
+        }
+        let ask = &model.asked()[0];
+        assert!(ask.words.contains(later));
+        assert!(!ask.words.contains("Lisbon was dry."));
+        assert_eq!(ask.system.contains("Lisbon was dry."), !guest && !failed);
+        assert_eq!(
+            ask.system
+                .contains("number 12 for this same wish found (only the beginning)"),
+            !guest && !failed
+        );
+        assert_eq!(
+            ask.system.contains("earlier job for this wish failed"),
+            failed
+        );
+        assert!(!ask.system.contains("number 13 for this same wish"));
+    }
+}
+
 /// Come due, the lamp does it as the line of theirs it is, with all its functions, and once. It waits
 /// while something is being said, and `pai-schedule` lets it go when the answer is over. A model that
 /// fails did nothing of it: then it is told as a reminder is.

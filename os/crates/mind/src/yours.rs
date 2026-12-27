@@ -15,7 +15,7 @@
 use crate::acts::{Actors, SCHEDULE_CALL};
 use crate::model::Call;
 use crate::{Act, Line, Mind, clock, quiet, time, work};
-use pai_msgs::{ScheduleDue, ScheduleNotice, TaskWork};
+use pai_msgs::{ScheduleDue, ScheduleNotice, TaskWords, TaskWork};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -178,11 +178,11 @@ fn words(
 fn before(of: &str, got: &Value, work: &[TaskWork]) -> Vec<u64> {
     // An ask's id is its answer's and which call it was; an occurrence's ends in which delivery it is.
     let answer = got["item"]["request_id"].as_str();
-    let answer = answer.and_then(|ask| ask.rsplit_once("-a"));
     let item = of.trim_end_matches('-').rsplit_once('-');
     let same = |one: &&TaskWork| {
-        let ask = one.ask.as_deref().and_then(|ask| ask.rsplit_once("-a"));
-        let set = answer.zip(ask).is_some_and(|(set, ask)| set.0 == ask.0);
+        let set = answer
+            .zip(one.ask.as_deref())
+            .is_some_and(|(set, ask)| TaskWords::same_answer(set, ask));
         let cause = one.cause.as_deref();
         let line = item
             .zip(cause)
@@ -325,6 +325,73 @@ impl Mind {
                 stands: How(Arc::new(Mutex::new(Stands::ToDo))),
             });
         }
+    }
+
+    /// A finished job already heard before the lamp restarted has left
+    /// the work list. Its answer belongs only to this scheduled turn,
+    /// never in the person's words or in the public schedule.
+    pub(crate) async fn first_finding(
+        &self,
+        line: &str,
+        person: Option<&str>,
+        world: Option<&Value>,
+    ) -> Option<String> {
+        let world = world?;
+        let listener = crate::owed::sole_speaker(person, world)?;
+        let set_by = {
+            let doing = self.doing.lock().ok()?;
+            let one = doing.iter().find(|one| one.line == line && !one.missed)?;
+            if one.got["person"].as_str()? != listener {
+                return None;
+            }
+            one.got["item"]["request_id"].as_str()?.to_owned()
+        };
+        let shown = work::of(world).unwrap_or_default();
+        if shown.iter().any(|one| {
+            one.ask
+                .as_deref()
+                .is_some_and(|ask| TaskWords::same_answer(&set_by, ask))
+                && one.skill.is_none()
+        }) {
+            return None;
+        }
+        let report = self.report_for(&shown)?;
+        let body = json!({"store_id":report.store_id,"set_by":set_by,"person":listener});
+        let actors = self.actors.clone();
+        let reply = tokio::task::spawn_blocking(move || {
+            actors.ask(crate::acts::WORK_READ, &crate::new_id("first"), &body)
+        })
+        .await
+        .ok()?;
+        let why = match reply {
+            Ok(value) => {
+                let answer: TaskWords = serde_json::from_value(value).ok()?;
+                let found = answer.note.as_deref()?;
+                let shown = TaskWork::shown(found)?;
+                let part = if answer.cut || shown != found.trim() {
+                    " (only the beginning)"
+                } else {
+                    ""
+                };
+                return Some(format!(
+                    "Earlier work number {} for this same wish found{part}: {}",
+                    answer.id,
+                    json!(shown)
+                ));
+            }
+            Err(why) => why,
+        };
+        // Most timed actions never had a first job. Absence says nothing
+        // about whether the person wanted a comparison.
+        let fact = match why.as_str() {
+            "failed" => "The earlier job for this wish failed.",
+            "stopped" => "The earlier job for this wish was stopped.",
+            "unfinished" => "The earlier job for this wish has not finished.",
+            "unsure" => "It is unknown whether the earlier job for this wish started.",
+            "ambiguous" => "Several jobs went with this wish. Which one to compare is unknown.",
+            _ => return None,
+        };
+        Some(fact.into())
     }
 
     /// Memory's id of who asked for what the lamp does itself as `line`, though they may not be there.

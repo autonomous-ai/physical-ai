@@ -25,7 +25,7 @@ pub enum Reading {
     },
     First {
         store_id: String,
-        ask: String,
+        set_by: String,
         person: String,
     },
 }

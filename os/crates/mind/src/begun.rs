@@ -26,6 +26,7 @@ use tokio::task::JoinHandle;
 
 /// What the talker reads before its first ask of the model.
 struct Read {
+    first_finding: Option<String>,
     speech: String,
     world: Option<Value>,
     /// Memory's id of who said the line, as the world had them when it came.
@@ -666,7 +667,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, own, learned) = tokio::join!(
+        let (time, (remembered, recalled), offered, own, learned, first_finding) = tokio::join!(
             timed(self.time()),
             self.remembered_and(
                 person.clone(),
@@ -684,7 +685,8 @@ impl Mind {
                 )
             }),
             timed(self.last_lines(&answering)),
-            timed(self.learned(person.clone()))
+            timed(self.learned(person.clone())),
+            self.first_finding(&line.line, person.as_deref(), world.0.as_ref())
         );
         let took = [world.1, time.1, recalled.1, offered.1, own.1, learned.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
@@ -693,6 +695,7 @@ impl Mind {
         let settings = rules::settings(&offered);
         let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
+            first_finding,
             speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
             world: world.0,
@@ -1056,6 +1059,10 @@ impl Mind {
             if unverified {
                 system.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
             }
+        }
+        if let Some(finding) = &read.first_finding {
+            system.push_str("\n\n");
+            system.push_str(finding);
         }
         for request in preparing.into_iter().filter(|request| {
             request.at_us > read.forgot_us && !pending.iter().any(|one| one.id == request.id)

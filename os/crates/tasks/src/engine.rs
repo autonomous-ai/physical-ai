@@ -4477,34 +4477,38 @@ impl<P: Persistence> Engine<P> {
         stop_asked: &BTreeSet<u64>,
         forgotten: Option<&crate::works::Forgotten>,
     ) -> Result<pai_msgs::TaskWords, Error> {
-        let (store_id, ask, person) = match reading {
+        let (store_id, set_by, person) = match reading {
             Reading::Listed { store_id, id } => {
                 return self.read(store_id, *id, now, stop_asked, forgotten);
             }
             Reading::First {
                 store_id,
-                ask,
+                set_by,
                 person,
-            } => (store_id, ask, person),
+            } => (store_id, set_by, person),
         };
         if store_id != self.store_id() {
             return Err(err("bad_store", "That work is of another store."));
         }
         let missing = || err("not_found", "The first reading is unavailable.");
-        let task =
-            self.state
-                .tasks
-                .iter()
-                .find(|task| {
-                    task.prepare_request_id == *ask
-                        && by_one_message(task)
-                        && task.skill.is_none()
-                        && task.asked.as_ref().is_some_and(|by| {
-                            by.cause.is_some() && by.person.as_ref() == Some(person)
-                        })
-                        && !self.forgotten(forgotten, task)
-                })
-                .ok_or_else(missing)?;
+        // The schedule and task calls have distinct suffixes on one
+        // answer id. A later answer (even on the same line) is unrelated.
+        let mut same = self.state.tasks.iter().filter(|task| {
+            by_one_message(task)
+                && task.skill.is_none()
+                && pai_msgs::TaskWords::same_answer(set_by, &task.prepare_request_id)
+                && task
+                    .asked
+                    .as_ref()
+                    .is_some_and(|by| by.cause.is_some() && by.person.as_ref() == Some(person))
+        });
+        let task = same.next().ok_or_else(missing)?;
+        if self.forgotten(forgotten, task) {
+            return Err(missing());
+        }
+        if same.next().is_some() {
+            return Err(err("ambiguous", "Several jobs came from the same answer."));
+        }
         if stop_asked.contains(&task.id) || task.stop.is_some() {
             return Err(err("stopped", "The first job was stopped."));
         }
@@ -6686,10 +6690,10 @@ mod tests {
         }
     }
 
-    fn reading(ask: &str) -> Reading {
+    fn reading(set_by: &str) -> Reading {
         Reading::First {
             store_id: STORE.into(),
-            ask: ask.into(),
+            set_by: set_by.into(),
             person: "p-0123456789abcdef".into(),
         }
     }
@@ -6712,9 +6716,9 @@ mod tests {
     #[test]
     fn a_second_look_reads_the_first_job_even_after_it_was_told_and_the_lamp_restarted() {
         let (mut engine, memory) = opened();
-        let first = reading("mind-first");
+        let first = reading("d-mind-1-a2");
         let none = BTreeSet::new();
-        let id = look(&mut engine, "mind-first", "Check Lisbon", AGENT, 1000);
+        let id = look(&mut engine, "d-mind-1-a1", "Check Lisbon", AGENT, 1000);
         let word = observe(&mut engine, id, "Lisbon was 17 degrees.", 1010);
         let told = Request::WorkTold {
             store_id: STORE.into(),
@@ -6723,7 +6727,7 @@ mod tests {
         };
         engine.handle(&told, &clock(1020), true).unwrap();
         let another = "22222222-2222-4222-8222-222222222222";
-        let other = look(&mut engine, "mind-other", "Check Porto", another, 1100);
+        let other = look(&mut engine, "d-mind-10-a1", "Check Porto", another, 1100);
         assert_ne!(id, other);
         let porto = Observation {
             agent_id: another.into(),
@@ -6775,6 +6779,22 @@ mod tests {
     }
 
     #[test]
+    fn a_second_look_never_guesses_between_two_jobs_on_one_answer() {
+        let (mut engine, _) = opened();
+        for (ask, job) in [
+            ("d-now-8-a1", "Check Lisbon"),
+            ("d-now-8-a3", "Check Porto"),
+        ] {
+            let request = start(&engine, ask, job, Some("computer 1"));
+            engine.handle(&request, &clock(1000), true).unwrap();
+        }
+        let error = engine
+            .read_words(&reading("d-now-8-a2"), &clock(1050), &BTreeSet::new(), None)
+            .unwrap_err();
+        assert_eq!(error.code, "ambiguous");
+    }
+
+    #[test]
     fn a_second_look_never_takes_a_question_or_a_failure_for_a_reading() {
         for (state, why) in [
             ("needs-input", "unfinished"),
@@ -6783,9 +6803,14 @@ mod tests {
             ("idle", ""),
         ] {
             let (mut engine, _) = opened();
-            let id = look(&mut engine, "mind-first", "Check Lisbon", AGENT, 1000);
+            let id = look(&mut engine, "d-mind-1-a1", "Check Lisbon", AGENT, 1000);
             let read = |e: &Engine<Memory>| {
-                e.read_words(&reading("mind-first"), &clock(1050), &BTreeSet::new(), None)
+                e.read_words(
+                    &reading("d-mind-1-a2"),
+                    &clock(1050),
+                    &BTreeSet::new(),
+                    None,
+                )
             };
             assert_eq!(read(&engine).unwrap_err().code, "unfinished");
             let mut seen = data("A partial result.");

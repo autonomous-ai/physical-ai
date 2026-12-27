@@ -137,17 +137,23 @@ whose answer no thread could be started to wait for still ends, `failed`
 with `uncertain`, since the stop is with its engine already
 (`stop_unanswered`).
 
-A scheduled comparison can need the answer to an earlier job that the
-person already heard. The talk alone may ask `tasks/read` for
-`{store_id, ask, person}`. These identify the tasks store, the original
-`tasks/request` id and the person who asked. The owner returns the retained
-answer (`id`, `note`, and `cut` if incomplete) even after a restart. It
-leaves the prompt out. It never substitutes another job. A missing,
-displaced or forgotten job and a different person all give `not_found`.
-A different store gives `bad_store`. A question still waiting for an
-answer gives `unfinished`, as does work still under way. Failure, stop
-and an uncertain start give `failed`, `stopped` and `unsure`. None gives
-words. The usual `{store_id, id}` read still follows `tasks/progress`.
+For “check now and again in fifty minutes”, the person may have heard
+the first result before a restart. The talk can read that finding in
+private at the second look ([0.184](contract/0.184.md)). The call to
+`tasks/read` carries the current tasks store, the schedule's original
+`item.request_id` as `set_by`, and the person who asked. The task and
+timer calls have separate numbers on the same answer. Each answer has a
+unique id across restarts. The task owner looks for a single plain job
+from that answer for that person. It gives back the finding without the
+prompt. The talk quotes its beginning alongside the current work only
+when the same person is alone. It marks a partial result.
+
+A different person or a missing, displaced or forgotten job gives
+`not_found`. An old store gives `bad_store`. Several jobs give
+`ambiguous`. Work under way or waiting for input gives `unfinished`.
+A failure, a stop or an uncertain start gives `failed`, `stopped` or
+`unsure`. No words go with these replies. No job is held longer or
+announced again. The usual `{store_id, id}` read follows `tasks/progress`.
 
 With skill handovers enabled, pai-skills sends its usual `skill_task`,
 `skill_run` or enabled `skill_write` line as a goal. The same runner,
