@@ -836,10 +836,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             REMIND_WHEN,
             "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
              something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
-             know when the music stops\". You see and hear this room all day, also between your answers, so you will \
-             notice it by yourself, and say it then: never ask when that will be. What happens anywhere else (\"when \
-             I'm at the shop\") you would never notice: tell them that instead. Saying that you will keeps nothing: \
-             without this you have forgotten it.",
+             know when the music stops\". You notice what happens in this room between your answers too, so you say it \
+             then by yourself: never ask when that will be. What happens anywhere else (\"when I'm at the shop\") you \
+             would never notice, nor what can only be seen while you have no picture: tell them that instead. Saying \
+             that you will keeps nothing: without this you have forgotten it.",
             json!({"type": "object", "properties": {
                 WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
                     they are back', 'when Ben is here', 'when the music stops'."},
