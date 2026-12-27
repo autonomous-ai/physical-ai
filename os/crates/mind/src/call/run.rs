@@ -992,6 +992,7 @@ pub fn serve(
                 } => {
                     let mind = asking.and_then(|asking| asking.talk.as_ref());
                     let others = to.is_some_and(for_me::To::for_others);
+                    let said_to = to.and_then(for_me::To::said_to);
                     if again {
                         // What it said first stands, unless the line is the lamp's after all.
                         if !call.answered_again(&line, answer) {
@@ -1000,7 +1001,7 @@ pub fn serve(
                     } else if let Some(until_us) = until_us {
                         // The late verdict of a discarded pause must not replace
                         // the final verdict in the guest's history either.
-                        if !call.answered_at_a_pause(&line, until_us, answer) {
+                        if !call.judged_pause(&line, until_us, answer, said_to) {
                             continue;
                         }
                         let now_us = clock_now();
@@ -1017,7 +1018,7 @@ pub fn serve(
                         }
                     } else {
                         call.said_to_others(&line, others);
-                        call.answered(&line, answer);
+                        call.judged_line(&line, answer, said_to);
                     }
                     if let Some((mind, to)) = mind.zip(to) {
                         mind.was_said_to(&line, to);

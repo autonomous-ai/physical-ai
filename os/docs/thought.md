@@ -166,8 +166,10 @@ day, past 24,000 characters with the history's records (`LONG_CHARS`; 300 for ea
 with all its fields, isn't told twice.
 
 - **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
-  `pai-mind`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
-  `they said`, with no guess, until then. Sleep lets people's lines go: nothing said before it is told once
+  `pai-mind`'s word, whenever it comes. A settled `said_to` ([0.425](contract/0.425.md)) gives the listener,
+  for example `said on the phone`. With an older settled no, the step reads `heard in the room`.
+  Until then it reads `they said`. The field can come from the verdict or the world's entry for
+  that line. No words are copied from the entry. Sleep lets people's lines go: nothing said before it is told once
   the lamp wakes.
 - **That a person stopped it,** by a word or by hand (the stop on `act/request`), among what has happened, with how long
   ago. The step under way as it came is let go, as it began without knowing it (`stops.rs`). The gate holds the lamp's
