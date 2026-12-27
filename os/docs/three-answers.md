@@ -1,6 +1,6 @@
 # Three answers stay three
 
-A design for Monday's build, 27 December. **Nothing of it is built.** (#13006, rows 1, 4 and 8 of "What the senses find out and nobody is told".)
+For Monday's build, 27 December. **Built, not yet on a lamp, and the judge's words not yet counted.** (#13006, rows 1, 4 and 8 of "What the senses find out and nobody is told".)
 
 A sense has three answers: **yes**, **no**, and **I couldn't tell**. Where the next program has room for two, the third becomes a "no" that nobody saw. The lamp then acts on something its own eyes never said.
 
@@ -44,10 +44,10 @@ This page gives each of the three facts a place for its third answer. It adds no
 |---|---|
 | `humans/doing.seen.missed_s` | of `looked_s`, the seconds in which planned looks came to nothing: from the last answered look before to the next answered one after, or to now |
 | `signals.desk.last_seen.missed_s` | the same, passed on |
-| *absent or 0* | it could look all the time. From an older `pai-seen`: not known |
+| *absent* | it could look all the time, or an older `pai-seen` that doesn't say |
 
 - **Told** beside the sentence it belongs to: "You have not seen them drink or eat in the last 3 h, and for 2 h of that you couldn't look."
-- If it couldn't look at any time of it, the sentence isn't said at all: it says nothing about them.
+- Before the first look that was answered the sentence isn't said at all, as today.
 - The kind of failure stays in `pai-seen`. What was agreed about who may know what somebody does there isn't touched: this says something about the lamp, nothing about the person.
 
 ## The one test
@@ -60,7 +60,7 @@ It goes from the sense's message to the text that the decision reads, not to a f
 | who said it | the person in view | somebody it doesn't see | today's words for a voice alone | the face named after the line's end: that person |
 | drinking | "You last saw them drink 5 min ago" | "You have not seen them drink …" | "… and for 2 h of that you couldn't look" | a look answered again: the time stops growing |
 
-**It must fail on `71719bd5bc`** in the columns "couldn't tell", and for who said it in "no" too. If it doesn't, it tests nothing.
+It stands in `crates/mind/tests/three_answers.rs`. Laid over `71719bd5bc` all four of its parts are red, each by the sentence this page names.
 
 ## What could get worse
 

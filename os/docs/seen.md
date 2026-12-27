@@ -526,10 +526,12 @@ that one too, aborts a burst under way.
     30 s beat goes on from that saying.
     It goes out whether or not frames do (the opt-in off, the server busy,
     the slide shut, no account given), so a skill's `[[while]] above` on a
-    timer runs on the clock as it would without this part. `seen` `{looked_s, drank, ate, break}` says which of the
+    timer runs on the clock as it would without this part. `seen` `{looked_s, missed_s, drank, ate, break}` says which of the
     three count from something seen, and for how long it has looked (contract 0.314): from the first
     burst answered since the count began, which is again after a stand-up, a forget or a start. It is
-    absent until then: so nobody reads a timer that runs from the arrival as a drink. `pai-world` tells the
+    absent until then. `missed_s` is for how long of that it couldn't look: from the last answered burst to the
+    next one, where a burst between them was busy or failed, or the gate was shut ([three answers](three-answers.md)).
+    So nobody reads a timer that runs from the arrival as a drink. `pai-world` tells the
     thinking and the talk by it when they last drank or ate ([world.md](world.md), `signals.desk`);
   - `humans/doing_seen` (`DoingSeen`): once for each kind newly seen, not
     seen in the burst before that answered;

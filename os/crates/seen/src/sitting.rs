@@ -1009,6 +1009,38 @@ mod tests {
         assert_eq!(more_now.desk_work, DeskWork::Phone);
     }
 
+    /// For how long it couldn't look: from the last answer to the next, where a look between came to nothing. While that still
+    /// goes on it grows, and a look on time adds none.
+    #[test]
+    fn for_how_long_it_could_not_look_is_counted() {
+        let burst = |outcome: Outcome| Finished {
+            outcome,
+            seen: Vec::new(),
+            more: More::default(),
+        };
+        let failed = || burst(Outcome::Failed(crate::burst::Failure::Connect));
+        let mut sitting = Sitting::new(0);
+        let told = |sitting: &Sitting, at: u64| {
+            let seen = sitting.doing(at * S).seen?;
+            Some((seen.looked_s, seen.missed_s))
+        };
+        // Before the first answer nothing is told of any look.
+        sitting.took(&failed(), true, 50 * S);
+        assert_eq!(told(&sitting, 60), None);
+        sitting.took(&burst(Outcome::Answered), true, 100 * S);
+        sitting.took(&burst(Outcome::Answered), true, 115 * S);
+        assert_eq!(told(&sitting, 125), Some((25, 0)));
+        sitting.took(&burst(Outcome::Busy), true, 130 * S);
+        assert_eq!(told(&sitting, 200), Some((100, 85)));
+        sitting.took(&burst(Outcome::Answered), true, 215 * S);
+        assert_eq!(told(&sitting, 300), Some((200, 100)));
+        // The gate shut.
+        sitting.missed();
+        assert_eq!(told(&sitting, 315), Some((215, 200)));
+        sitting.took(&burst(Outcome::Answered), true, 330 * S);
+        assert_eq!(told(&sitting, 340), Some((240, 215)));
+    }
+
     /// One sip, bite, yawn or cheer caught by two clips is one sighting,
     /// though a burst between them was busy or failed: that burst saw
     /// nothing, so it does not end the sighting (the owner's call on #7401,

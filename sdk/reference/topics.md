@@ -1893,6 +1893,7 @@ Example values (made up from the type, not from a lamp):
   "confidence": 0.5,
   "seen": {
     "looked_s": 1,
+    "missed_s": 1,
     "drank": true,
     "ate": true,
     "break": true
@@ -7569,6 +7570,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `called` | object, see [`Called`](#type-called) | — | — |
 | `who` | integer (may be absent) | — | — |
 | `face` | string (may be absent) | — | The eyes' own id of the face `who` is (`humans/faces/tracked`' `id`, as `pai-world` makes a code of it): `who` is a place, nearest first, and can be somebody else's by the time the line is over; th… |
+| `seen_by` | one of `face`, `nobody_in_view`, `not_looked` (may be absent) | — | Whether the eyes saw who said it, as `pai-world` found it: with the line from there alone (`Self::as_seen_in`). |
 | `faced` | boolean (may be absent) | — | Someone was turned to the lamp as it was said (`crate::FacedLooks`), said with the final line: a fact of the room, whoever it was and whoever the line was for (contract 0.141). |
 | `start_us` | integer | µs | When the person began it. |
 | `words` | string (may be absent) | — | What was said. |
@@ -7598,6 +7600,7 @@ Example values (made up from the type, not from a lamp):
   },
   "who": 1,
   "face": "example",
+  "seen_by": "face",
   "faced": true,
   "start_us": 1,
   "words": "example",
@@ -8856,6 +8859,7 @@ What was seen since `pai-seen` began to count, for `HumanDoing::seen`.
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `looked_s` | integer | s | Seconds since the first picture it read in this count: what wasn't seen, wasn't for so long. |
+| `missed_s` | integer (may be absent) | s | Of those, the seconds in which it couldn't look: from the last look that was answered to the next one, where a look between them came to nothing. |
 | `drank` | boolean | — | — |
 | `ate` | boolean | — | — |
 | `break` | boolean | — | — |
