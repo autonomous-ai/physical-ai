@@ -8,6 +8,7 @@
 //! - When the pages don't hold the answer, the turn that would tell it may look again with other words
 //!   (`web_search` is in that turn too), knowing what it looked for before and what came of it. Not
 //!   after a look that didn't reach the web: no other words would.
+//! - Asked for once more meanwhile, by the same person in the same words, it is the same look ([`Mind::looks_already`]).
 //! - It never waits by a clock of its own: a search ends when `pai-cloud`'s proxy ends it.
 //! - A person's stop, a mute or a forget since the line lets it go, as it does the line's own answer.
 //!   So does nobody being there any more.
@@ -49,6 +50,22 @@ fn begun(heard: &str) -> String {
     )
 }
 
+/// The same when it was looked up for them already as they asked for it once more.
+fn goes_on(heard: &str, there: bool) -> String {
+    let (stands, when) = match there {
+        true => ("the answer is there", "right after this answer"),
+        false => ("nothing has come back yet", "as soon as it is there"),
+    };
+    let say = match heard.trim() {
+        "" => String::new(),
+        heard => format!(" They have just heard you say: {}", json!(heard)),
+    };
+    format!(
+        "You were looking this up for them already: {stands}.{say} You tell them yourself what you \
+         found, in a line of its own, {when}."
+    )
+}
+
 /// Who asked for a look-up and when, and what was looked for before it for the same line.
 #[derive(Clone)]
 pub(crate) struct AskedFor {
@@ -87,6 +104,8 @@ pub(crate) struct Looked {
     asked: AskedFor,
     /// What the model asked to have looked up. Empty of one that a mind before this one began.
     words: String,
+    /// It is about where the lamp stands ([`search::Query`]).
+    here: bool,
     /// The same as it was searched, with the area in it if it was about here.
     query: String,
     /// What came, as the model is told it, once it has.
@@ -127,7 +146,12 @@ impl Looked {
             self.next = Next::Lost;
         }
         self.request = None;
-        is_over(end)
+        let over = is_over(end);
+        if !over {
+            // Of a turn nobody heard nothing was told.
+            self.said.clear();
+        }
+        over
     }
 
     /// What the lamp has said, of `own`, since they asked, but for its answer to that line and what
@@ -310,10 +334,42 @@ impl Mind {
             before: Vec::new(),
             written: Written::default(),
         };
+        if let Some(there) = self.looks_already(&asked, &query) {
+            return json!({"ok": true, "state": "started", "told": goes_on(heard, there)});
+        }
         match self.look(asked, query) {
             true => json!({"ok": true, "state": "started", "told": begun(heard)}),
             false => json!({"ok": false, "why": search::why::FAILED}),
         }
+    }
+
+    /// Whether `query` is looked up for whoever `asked` already, and if so whether its answer is there. Somebody who
+    /// hears nothing asks again: that is the same question, so it is looked up once and told once, and it
+    /// is from now on what their newer line asked. Not one a person ended, nor one whose words they are
+    /// hearing or have heard: who asks after those wants more than that turn.
+    fn looks_already(&self, asked: &AskedFor, query: &search::Query) -> Option<bool> {
+        let mut looked = self.looked.lock().ok()?;
+        let one = looked.iter_mut().find(|one| {
+            let end = (one.request.as_ref())
+                .and_then(|request| self.actors.outcome(&request.id, Instant::now()));
+            let told = match end {
+                Some(end) => is_over(&end),
+                None => !one.said.is_empty(),
+            };
+            (&one.words, one.here) == (&query.words, query.here)
+                && (&one.asked.person, one.asked.care) == (&asked.person, asked.care)
+                && !told
+                && !self.ended_by_them(&one.asked)
+        })?;
+        one.told_in = Some(asked.line.clone());
+        one.asked = AskedFor {
+            looks_us: one.asked.looks_us,
+            before: std::mem::take(&mut one.asked.before),
+            ..asked.clone()
+        };
+        let there = one.found.is_some();
+        self.tell_looking(looked);
+        Some(there)
     }
 
     /// Tells the world which lines something is still looked up for, and what, when that has changed
@@ -403,6 +459,7 @@ impl Mind {
                     written: Written::default(),
                 },
                 words: String::new(),
+                here: false,
                 query: String::new(),
                 found: Some(json!({"ok": false, "why": search::why::FAILED})),
                 request,
@@ -428,6 +485,7 @@ impl Mind {
             begins: begins.clone(),
             asked,
             words: query.words.clone(),
+            here: query.here,
             query: query.words.clone(),
             found: None,
             request: None,
@@ -1472,6 +1530,84 @@ mod tests {
             mind.tell_found();
             assert_eq!(looking(), []);
             let _ = web.send(Ok(rain()));
+        }
+    }
+
+    /// Nothing came yet, and they ask once more: one search, and what comes is told once, behind the answer to the
+    /// newer line and as what that asked. Another's question, other words, one after a stop, and one after
+    /// it was told each are a search of their own.
+    #[tokio::test]
+    async fn asked_once_more_meanwhile_it_is_looked_up_once_and_told_once() {
+        const BEN: &str = "p-fedcba9876543210";
+        for how in ["", "there", "unheard", "another", "words", "stopped", "cut"] {
+            let query = if how == "words" {
+                "rain in Hue tonight"
+            } else {
+                "rain in Hue"
+            };
+            let begun = how == "unheard" || how == "cut";
+            let mut turns = vec![looks(), Turn::says(&["Let me look."])];
+            turns.extend(begun.then(|| Turn::says(&["Rain until six."])));
+            turns.push(Turn::says(&[]).calling(search::NAME, json!({"query": query})));
+            turns.push(Turn::says(&["Still looking."]));
+            turns.push(Turn::says(&["Rain until six."]));
+            let (room, web, mind, model) = lamp(turns);
+            asked(&mind).await;
+            if begun || how == "there" {
+                web.send(Ok(rain())).unwrap();
+                let ask = turn_asked(&room, 1).await;
+                if begun {
+                    assert!(worded(&mind, &ask).await.said);
+                    match how {
+                        "cut" => ends(&room, "cut", Some("user_interrupted"), Some(4)),
+                        _ => ends(&room, "dropped", Some("user_interrupted"), Some(0)),
+                    }
+                }
+            }
+            let mut again = line("l-2", "will it rain in Hue?");
+            again.face = Some("t-1".into());
+            again.start_us = clock::now_us();
+            again.was = None;
+            if how == "another" {
+                *room.world.lock().unwrap() = json!({"here": {"someone": true}, "people": [
+                    {"track": "t-1", "person": BEN, "face": {"n": 2, "ids": ["t-1"]}}]});
+            }
+            if how == "stopped" {
+                let since = mind.looked.lock().unwrap()[0].asked.said_us + 1;
+                room.stopped_us.store(since, Ordering::SeqCst);
+                again.start_us = since + 1;
+            }
+            hear(&mind, again).await;
+            let joins = ["", "there", "unheard"].contains(&how);
+            let told = model.asked()[if begun { 4 } else { 3 }].messages.clone();
+            let told = json!(told).to_string();
+            assert_eq!(
+                told.contains("looking this up for them already"),
+                joins,
+                "{how}: {told}"
+            );
+            for _ in 0..200 {
+                if joins || room.queries.lock().unwrap().len() == 2 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            assert_eq!(
+                room.queries.lock().unwrap().len(),
+                if joins { 1 } else { 2 },
+                "{how}"
+            );
+            if joins {
+                let looking = mind.talk.lock().unwrap().looking.clone();
+                assert_eq!(
+                    (looking.len(), looking[0].line.as_str()),
+                    (1, "l-2"),
+                    "{how}"
+                );
+                assert_eq!(mind.looked.lock().unwrap().len(), 1);
+            }
+            // Each search a test began comes to its end.
+            let _ = (web.send(Ok(rain())), web.send(Ok(rain())));
         }
     }
 
