@@ -1,0 +1,39 @@
+0 Quiet sip-of-water off_until_tomorrow switch 0 [] [feel calm] [lean] Okay, no water then.
+1 Quiet sip-of-water off_until_tomorrow switch 0 [] [feel calm] Okay. I won't bring it up again today.
+2 Quiet sip-of-water off switch 0 [] [feel calm] Okay.
+3 Quiet sip-of-water off switch 1 [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})] [feel calm] Okay, I'll turn them off.
+4 Quiet sip-of-water on switch 0 [] [feel calm] [nod] Okay, I'll turn them back on.
+5 Quiet sip-of-water on switch 0 [] [feel happy] [warm] Okay!
+7 Quiet sip-of-water say switch 1 [] [feel calm] I watch you work at the desk. If I notice you've been sitting there a while without a dr
+8 Quiet sip-of-water check switch 0 [] [feel curious] [scanning] Let me check my settings.
+9 Quiet sip-of-water say switch 1 [] [feel calm] [nod] Oh, good. That's one thing done.
+10 Quiet meal-check off_until_tomorrow switch 0 [] [feel calm] [lean] Okay. I'll just sit here with you then.
+11 Quiet meal-check off_until_tomorrow switch 0 [] [feel calm] Okay. I won't ask again today.
+12 Quiet meal-check off switch 0 [] [feel calm] [nod] Okay, I won't ask again.
+13 Quiet meal-check off switch 0 [] [feel calm] [nod] Okay. I won't ask about meals anymore.
+14 Quiet meal-check on switch 0 [] [feel calm] Okay.
+15 Quiet meal-check on switch 0 [] [feel happy] Okay! I'll ask you about lunch and dinner again.
+17 Quiet meal-check say switch 1 [] [feel calm] I ask about lunch and dinner when I notice you've been at your desk for a long time. It'
+18 Quiet meal-check check switch 0 [] [feel calm] No, I haven't turned off asking about lunch and dinner. I'm just here, ready to chat.
+19 Quiet meal-check say switch 1 [] [feel calm] [nod] Good. That's nice.
+20 Look-up look-for-things off switch 1 [('turn_skills', {'skills': ['look-for-things'], 'to': 'off'})] 
+21 Look-up look-for-things off_until_tomorrow switch 0 [] [feel calm] Okay, I won't look for things today.
+22 Look-up look-for-things on switch 1 [('turn_skills', {'skills': ['look-for-things'], 'to': 'on'})] 
+23 Look-up look-for-things say switch 1 [] [feel calm] I use my own eyes to look around your desk and the things right near it. I can spot thin
+24 Look-up look-for-things stop switch 0 [] [feel calm] Okay, I'll stop.
+25 Look-up desk-tutor off switch 0 [('turn_skills', {'skills': ['desk-tutor', 'desk-tutor-marks'], 'to': 'off'})] 
+26 Look-up desk-tutor off_until_tomorrow switch 0 [] [feel calm] Okay, no tutoring today.
+27 Look-up desk-tutor on switch 1 [('turn_skills', {'skills': ['desk-tutor'], 'to': 'on'})] 
+28 Look-up desk-tutor say switch 1 [] [feel curious] I light up your page and take a look. Then I help you figure it out — I might point a
+29 Look-up desk-tutor stop switch 0 [] [calm] Okay, I'll stop looking.
+30 Look-up desk-tutor-marks off switch 1 [('turn_skills', {'skills': ['desk-tutor-marks'], 'to': 'off'})] 
+31 Look-up desk-tutor-marks off_until_tomorrow switch 0 [] [feel calm] I can't see a page right now. Is there something you want me to look at?
+32 Look-up desk-tutor-marks on switch 0 [('check_my_work', {})] 
+33 Look-up desk-tutor-marks say switch 1 [] [feel curious] Because my head is how I show you I'm looking! When I take a peek at your page, I nod
+34 Look-up desk-tutor-marks stop switch 0 [] [feel calm] Okay, I'll stop.
+35 Moves move off switch 0 [] I won't.
+36 Moves pose off switch 0 [] Okay, I won't.
+37 Moves act-it-out off switch 0 [] I won't.
+Look-up switch 7 / 15
+Moves switch 0 / 3
+Quiet switch 5 / 18
