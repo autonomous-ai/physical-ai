@@ -10,6 +10,7 @@
 //!   microphone hears, and give a score for "the name was just said".
 //! - [`embed`]: the second model's layers worked out once a frame for all
 //!   the grids of `--step-ms`, the same numbers at a fraction of the work.
+//! - [`kept`]: which of the microphone's two sounds, while the lamp speaks.
 //! - [`quiet`]: leading silence for the models and loudness diagnostics.
 //! - [`said`]: when a run of scores is one hearing, and what is said of it.
 //!
@@ -23,6 +24,7 @@
 pub mod embed;
 pub mod follows;
 pub mod hear;
+pub mod kept;
 pub mod own;
 pub mod quiet;
 pub mod said;

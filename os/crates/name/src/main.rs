@@ -5,6 +5,7 @@ use pai_msgs::{Audio, Diagnostic, Level, NameHeard};
 use pai_name::{
     follows::{Follows, Source},
     hear::Hearer,
+    kept::Kept,
     own,
     quiet::{self, Loudness, Quiet},
     said::{GAP, Hearings, Telling},
@@ -29,7 +30,8 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
                 scored where it lies (#694); the models' work grows as many times (80)
   --bus-root    the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
 
-It listens to MICROPHONE/audio and publishes each hearing on name/heard: from its first
+It listens to MICROPHONE/audio, and while the lamp speaks to mic2/over_voice where what is
+left isn't the lamp's own voice, and publishes each hearing on name/heard: from its first
 sign, again each time it is surer, and once more when it is over. How it is goes on diagnostics.
 It keeps no sound and writes none down.
 
@@ -215,6 +217,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     };
     let topic = format!("{}/audio", arguments.microphone);
     let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
+    // Of microphone 2 alone is a person over the lamp's voice kept.
+    let mut kept = (topic == "mic2/audio")
+        .then(|| Kept::on(&bus, NAME))
+        .transpose()?;
     let mut voice = own::Voice::on(&bus, NAME, own::its_name)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
@@ -316,6 +322,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                         }
                     }
                     last_sound = Some(now);
+                    let samples = match &mut kept {
+                        Some(kept) => kept.or(&message, samples)?,
+                        None => samples,
+                    };
                     let block: Vec<i16> = samples
                         .chunks_exact(2)
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
@@ -409,9 +419,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             // The shared layers' rows worked out, and those a grid took that
             // another had worked out.
             let (rows_worked, rows_shared) = hearer.models().shared_counts();
+            let (taken, missed) = kept.as_mut().map_or((0, 0), Kept::counted);
             if counted.steps > 0 {
                 log(&format!(
-                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 rows_worked_in_all={rows_worked} rows_shared_in_all={rows_shared}{} behind_ms={}",
+                    "last minute: steps={} rested=0 ms_a_step={:.1} longest_block_ms={:.1} heard={} stops=0 rescued_steps=0 sound_lost={} steps_in_all={total_steps} passed_over_in_all=0 passed_over_moving_in_all=0 rows_worked_in_all={rows_worked} rows_shared_in_all={rows_shared}{} behind_ms={} over_voice={taken} over_voice_missed={missed}",
                     counted.steps,
                     counted.busy.as_secs_f64() * 1e3 / counted.steps.max(1) as f64,
                     counted.longest.as_secs_f64() * 1e3,
