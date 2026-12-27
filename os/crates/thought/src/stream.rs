@@ -169,7 +169,7 @@ impl Talk {
         }
         text.push('.');
         if !self.said.is_empty() {
-            // Not by both its ends while it is told: that kept a danger to itself in 5 of 10, against 0 of 5
+            // Not by both its ends while it is told: that kept a danger to itself in 2 of 5, against 0 of 5
             // (`os/tools/brain-counts/long_story`, 27 Dec).
             text.push_str(&format!(" It has said so far: \"{}\"", quoted(&self.said)));
         }
@@ -1626,8 +1626,8 @@ fn sentence_ends(words: &str) -> impl Iterator<Item = usize> + '_ {
 
 /// The beginning and the end of an answer too long to be told whole ([`SAID_CHARS`]), and that there was more between;
 /// none of one that fits. No longer than the room it has: the sentences that fit in each half of it, and of one too long
-/// for its half as much as does. Told by its first characters alone once it was over, with no sign that there was more, a story told to
-/// its end looked broken off in the middle, and the thinking told its end once more
+/// for its half as much as does. Told by its first characters alone, with no sign that there was more, a story that was
+/// over looked broken off in the middle, and the thinking told its end once more
 /// (`os/tools/brain-counts/long_story`, 27 Dec).
 fn by_both_ends(words: &str) -> Option<String> {
     let words = words.trim();
