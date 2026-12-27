@@ -70,11 +70,12 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 14] = [
+const NOT_TOLD: [(&str, &str); 15] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
     (VoiceState::TOPIC, "remark"),
+    (VoiceState::TOPIC, "holds"),
     (VoiceNow::TOPIC, "owed"),
     (VoiceNow::TOPIC, "silent"),
     (VoiceNow::TOPIC, "heard"),

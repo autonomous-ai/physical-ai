@@ -998,10 +998,16 @@ async fn a_line_of_care_is_told_as_one_with_no_words_on_every_topic() {
     let mut client = Client::connect(&lamp).await;
     client.subscribe(1, pai_msgs::VoiceState::TOPIC).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let answer = json!({"state": "speaking"});
-    for said in [&answer, &json!({"state": "speaking", "remark": true})] {
-        speaks.publish_json(pai_bus::monotonic_us(), said).unwrap();
-        assert_eq!(client.data(1).await, answer);
+    for (state, holds) in [("speaking", false), ("listening", true), ("thinking", true)] {
+        for remark in [false, true] {
+            let said = pai_msgs::VoiceState {
+                state: serde_json::from_value(json!(state)).unwrap(),
+                remark,
+                holds,
+            };
+            speaks.publish_json(pai_bus::monotonic_us(), &said).unwrap();
+            assert_eq!(client.data(1).await, json!({"state": state}));
+        }
     }
     // An ordinary line's are all told.
     let told = all_a_program_gets(json!({"words": "what is the time"}), true, false).await;
