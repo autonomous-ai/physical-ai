@@ -243,7 +243,10 @@ impl Mind {
             let stands = stands.map(|one| crate::work::stands(one, None));
             all.push((
                 since(deed.at_us),
-                deed_in_words(deed, theirs, end.as_ref(), stands.as_deref()),
+                crate::put_back::labelled(
+                    deed,
+                    deed_in_words(deed, theirs, end.as_ref(), stands.as_deref()),
+                ),
             ));
         }
         if all.is_empty() {

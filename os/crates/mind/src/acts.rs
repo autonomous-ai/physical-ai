@@ -179,7 +179,7 @@ pub fn turns_the_head(name: &str) -> bool {
 
 /// Whether a call changes what a picture asked after it shows: where the head looks, or the light it looks by.
 pub fn changes_the_view(name: &str) -> bool {
-    turns_the_head(name) || name == LIGHT
+    turns_the_head(name) || name == LIGHT || name == pai_msgs::PUT_BACK
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did

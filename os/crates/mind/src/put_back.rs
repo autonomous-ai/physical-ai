@@ -7,11 +7,32 @@ use serde_json::{Value, json};
 pub(super) fn tool() -> Value {
     json!({
         "name": pai_msgs::PUT_BACK,
-        "description": "Restore exactly how one setting was before the person changed it. Use last for 'put it back'. If they name the setting, choose that setting even if another changed later. Volume is loudness, pace is speaking speed, voice is whose voice. Wait for the result before saying it is back.",
-        "parameters": {"type":"object","properties":{"setting":{"type":"string",
-            "enum":["last","volume","light","pace","voice"]}},
-            "required":["setting"],"additionalProperties":false}
+        "description": "Restore a previous setting. Use the setting the person is talking about, even when another changed later. The program knows the old value. Wait for confirmation before saying it is back.",
+        "parameters": {
+            "type": "object",
+            "properties": {"setting":{
+                "type":"string",
+                "enum":["volume","light","pace","voice","last"],
+                "description": "volume changes loudness, light changes the ring, pace changes how fast you speak, voice changes whose voice you speak in. Only use last if they leave the setting unnamed."
+            }},
+            "required":["setting"],
+            "additionalProperties":false
+        }
     })
+}
+
+/// The same name the tool accepts. A temporary sign has no label.
+pub(super) fn labelled(d: &Deed, words: String) -> String {
+    match setting(d) {
+        Some(which) => {
+            let name = match which {
+                Back::Pace => "pace",
+                _ => which.name(),
+            };
+            format!("[setting: {name}] {words}")
+        }
+        None => words,
+    }
 }
 
 fn setting(d: &Deed) -> Option<Back> {
@@ -133,6 +154,11 @@ mod tests {
         }
         let mut timed = deed("t", "timer", Back::Light);
         timed.call.args["seconds"] = 5.into();
+        assert_eq!(labelled(&timed, "off soon".into()), "off soon");
+        assert_eq!(
+            labelled(&deeds[1], "faster".into()),
+            "[setting: pace] faster"
+        );
         deeds.push(timed);
         for (name, id) in [
             ("last", "a-4"),

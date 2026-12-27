@@ -12729,6 +12729,13 @@ fn every_setting_fits_an_act() {
             ]
         } else if name == acts::KEEP_PHOTO_FACE {
             vec![json!({"keep": true}), json!({"keep": false})]
+        } else if name == pai_msgs::PUT_BACK {
+            // Mind resolves "last" to one of the four owners' settings
+            // and attaches the original identifier before asking act.
+            ["volume", "light", "pace", "voice"]
+                .into_iter()
+                .map(|setting| json!({"setting": setting, "original":"d0-a1"}))
+                .collect()
         } else if name == pai_msgs::SET_SETTING {
             (pai_msgs::SETTINGS.iter())
                 .flat_map(|one| {
