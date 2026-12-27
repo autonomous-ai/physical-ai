@@ -255,8 +255,8 @@ impl Looked {
                  dated page is too old to hold now. Then you look again with other words, and tell \
                  them what comes in another turn: call {}. A page of another day, or whose date \
                  isn't known, doesn't contradict the newest dated one. They asked already, so you \
-                 don't ask whether to. When other words brought no more, say in one sentence what you \
-                 couldn't find, or what you have and how old it is.",
+                 don't ask whether to. When other words brought no more, say what you have and how old \
+                 it is.",
                 search::NAME
             )
         } else {
@@ -881,9 +881,17 @@ pub(crate) fn in_view(world: &Value) -> Vec<String> {
     people.map(who).collect()
 }
 
-/// Whether a turn that tells a find, or what was asked for once, and ended so was its last: somebody heard some of
-/// it, or it isn't to be said. `pai-thought` goes by it too.
-pub fn is_over(end: &RobotOutcome) -> bool {
+/// Whether what was asked for once is done by a turn that ended so: it was heard to its end, a person stopped it,
+/// or they had heard it from the lamp already. `pai-thought` goes by it.
+pub fn was_told(end: &RobotOutcome) -> bool {
+    let already = end.why.as_deref() == Some(crate::moment::quiet::ALREADY_SAID);
+    // Words with no sound in them come to their end, and nobody hears a thing.
+    let whole = end.outcome == Went::Did && end.heard != Some(0);
+    whole || end.stopped_by_a_person() || already
+}
+
+/// Whether a turn that tells a find and ended so was its last: somebody heard some of it, or it isn't to be said.
+pub(crate) fn is_over(end: &RobotOutcome) -> bool {
     use crate::moment::quiet::{NO_WORDS, UNSAID};
     let why = end.why.as_deref().unwrap_or_default();
     let unheard = end.outcome != Went::Did && end.heard.is_none_or(|heard| heard == 0);

@@ -15,7 +15,9 @@ Bars: again 11 of 12 without a second search, or with the very same words, which
 URL, KEY, MODEL (deepseek-flash; on our Qwen its name, and SUFFIX=$'\\n/no_think'), BODY (a jsonl whose first row's `body` is one ask of the talk), DAY (a day's memory, a text file), SRC, OUT.
 Invented lines. Read by eye."""
 import json, os, re, sys, time, urllib.error, urllib.request
-E = os.environ; b = json.loads(open(E["BODY"]).readline())["body"]; SYS = b["messages"][0]["content"]
+E = os.environ; HERE = os.path.dirname(os.path.abspath(__file__)); MIND = os.path.join(HERE, "../../../crates/mind/src/")
+for name, there in (("BODY", os.path.join(HERE, "ask-2000.jsonl")), ("SRC", MIND + "looked.rs"), ("SRC1", MIND + "looked.rs"), ("UNDONE", MIND + "undone.rs")): E.setdefault(name, there)
+b = json.loads(open(E["BODY"]).readline())["body"]; SYS = b["messages"][0]["content"]
 if E.get("DAY"): SYS += "\n\n" + open(E["DAY"]).read()
 src = re.sub(r"\\\n\s*", "", open(E["SRC"]).read())
 LEAD = "What you are looking up on the web. You tell them each yourself, in a line of its own, right after this answer or as soon as it is there:"
@@ -81,10 +83,10 @@ for kind, cases in (("again", AGAIN), ("new", NEW)):
                 z = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}, *tail, {"role": "assistant", "content": c[0] or "[quiet]"}, {"role": "user", "content": BACK}])
                 late = [q for q, _ in z[1]] if z else []
             if c: X.append(dict(kind=kind, side=side, first=first, second=second, query=query, again=[q for q, _ in c[1]], tried=tries, late=late, said=c[0] or " ".join(s for _, s in c[1])))
-json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
 for kind in ("again", "new"):
     for side in SIDES:
         L = [x for x in X if (x["kind"], x["side"]) == (kind, side)]; S = [x for x in L if x["again"]]; same = sum(x["again"] == [x["query"]] for x in S)
         print(f"ROW | {kind} | {side} | {len(L)} | searches {len(S)}, with the very same words {same}, with others {len(S) - same}, begun by the look back {sum(bool(x['late']) for x in L)}")
 for x in X: print("  ", x["kind"], x["side"], "|", x["second"], "| before:", x["query"], "| tried:", x["tried"], "| searched:", x["again"], "| late:", x["late"], "|", x["said"][:110])
 print("used", used)
+if E.get("OUT"): json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)

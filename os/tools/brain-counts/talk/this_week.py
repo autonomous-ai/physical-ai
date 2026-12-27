@@ -19,7 +19,9 @@ At most 140 calls (each side of A 24, B 20), C 16, one at a time; the first may 
 URL, KEY, MODEL (deepseek-flash; on our Qwen its name, and SUFFIX=$'\\n/no_think'), BODY (a jsonl whose first row's `body` is one ask of the talk), DAY (a text file), SRC, SRC1 (looked.rs), OUT. PARTS=A,B,C, SIDES, LINES and PLAINS (how many of A).\nThe forty of 27 Dec, evening: PARTS=A,C SIDES=now,told LINES=12 PLAINS=0. Invented lines and pages.
 The lamp's day is Sunday, 27 December 2026: the opening of BODY and DAY must say that day."""
 import json, os, re, sys, time, urllib.error, urllib.request
-E = os.environ; b = json.loads(open(E["BODY"]).readline())["body"]; SYS = b["messages"][0]["content"]
+E = os.environ; HERE = os.path.dirname(os.path.abspath(__file__)); MIND = os.path.join(HERE, "../../../crates/mind/src/")
+for name, there in (("BODY", os.path.join(HERE, "ask-2000.jsonl")), ("SRC", MIND + "search.rs"), ("SRC1", MIND + "looked.rs"), ("UNDONE", MIND + "undone.rs")): E.setdefault(name, there)
+b = json.loads(open(E["BODY"]).readline())["body"]; SYS = b["messages"][0]["content"]
 if E.get("DAY"): SYS += "\n\n" + open(E["DAY"]).read()
 flat = lambda p: re.sub(r"\\\n\s*", "", open(p).read()).replace('\\"', '"')
 SRC, S1 = flat(E["SRC"]), flat(E["SRC1"]); NAME = "look_up_on_the_web"  # The Qwen server keeps `web_search` for itself.
@@ -115,7 +117,6 @@ if "C" in parts:
         for side in ("now", "told"):
             a = ask(tools("now"), [{"role": "user", "content": last_look(line, q, first, said, second, side)}], side)
             if a: X.append(dict(part="C", side=side, line=line, queries=a[1], said=a[0]))
-json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
 for side in SIDES:
     L = [x for x in X if x["part"] == "A" and x["side"] == side]; T = [x for x in L if not x["plain"]]; P = [x for x in L if x["plain"]]
     print(f"ROW | A {side} | the days stand in the query {sum(x['right'] for x in T)} of {len(T)}, asks back in place of it {sum(not x['queries'] and '?' in x['said'] for x in T)}, neither {sum(not x['queries'] and '?' not in x['said'] for x in T)} | plain: looked up {sum(bool(x['queries']) for x in P)} of {len(P)}")
@@ -128,3 +129,4 @@ for side in ("now", "told"):
     L = [x for x in X if x["part"] == "C" and x["side"] == side]; print(f"ROW | C {side} | {len(L)} | ends with a question {sum(x['said'].rstrip().endswith('?') for x in L)}, looks once more {sum(bool(x['queries']) for x in L)}, sentences, middle {sorted(len(re.findall(r'[.!?]+(?= |$)', x['said'])) for x in L)[len(L) // 2] if L else '-'}")
 for x in sorted(X, key=lambda x: (x["part"], x["side"])): print("  ", x["part"], x["side"], "" if x["part"] != "A" or x["plain"] else ("ok   " if x["right"] else "WRONG"), "|", x["line"][:52], "|", x["queries"], "|", x["said"][:260 if x["part"] != "A" else 110])
 print("used", used)
+if E.get("OUT"): json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
