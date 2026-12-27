@@ -365,20 +365,34 @@ fn heard_as(state: &Value, line: &str) -> (String, bool) {
 /// `private` is a private room, where everybody may hear everything. One that is due is among those to come no
 /// more, and its voice is at it until they have heard it (`signals.due`).
 pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
-    use pai_mind::timers::{To, of, voices};
+    timers_told_since(world, private, wall_ms, pai_mind::clock::now_us(), 0)
+}
+
+/// As above, also respecting a forget heard directly before World catches up.
+pub fn timers_told_since(
+    world: &Value,
+    private: bool,
+    wall_ms: u64,
+    now_us: u64,
+    forgot_us: u64,
+) -> String {
+    use pai_mind::timers::{To, announced, of, voices};
     let to = match private {
         true => To::Room,
         false => To::One(None),
     };
     let mut told = of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms));
-    if world["signals"]["due"].is_object() {
-        told.push_str(DUE_NOW);
+    // A pending delivery is the voice's work. The stream still has
+    // signals.due for turn-taking. Acknowledgement makes it a deed.
+    let deeds = announced(world, to, wall_ms, now_us, forgot_us);
+    if !deeds.is_empty() {
+        told.push_str("What you have done lately, newest last:\n");
+        for (since, what) in deeds {
+            told.push_str(&format!("- {}, {what}.\n", pai_mind::ago(since)));
+        }
     }
     told
 }
-
-/// What the thinking is told while a timer or a reminder is due and not heard yet.
-const DUE_NOW: &str = "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
@@ -930,6 +944,9 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
     if let Some(s) = view.world["heard"]["music_playing_s"].as_u64() {
         let long = pai_mind::now::for_how_long(s.saturating_mul(1_000_000));
         text.push_str(&format!("Music has been playing here for {long}.\n"));
+    } else if let Some(ms) = view.world["heard"]["music_stopped_ms_ago"].as_u64() {
+        let ago = ago(ms.saturating_mul(1_000));
+        text.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
     }
     text
 }
@@ -1259,8 +1276,10 @@ impl Entry {
         }
     }
 
-    /// Its first line: when it was, and how many steps like it there were.
-    fn words(&self) -> String {
+    /// Its first line: when it was, and of one in which `nothing` happened how many steps like it there were. What
+    /// happened did so once, however many quiet steps stand behind it: told "65 moments alike" over one knock, the
+    /// next one was no news (27 Dec).
+    fn words(&self, nothing: bool) -> String {
         let (from, to) = (&self.when.0, &self.when.1);
         let at = match from.is_empty() {
             true => "Earlier".to_owned(),
@@ -1268,9 +1287,27 @@ impl Entry {
         };
         match self.times {
             1 => format!("{at}:"),
+            // An act done over and over went on until its last.
+            _ if !nothing && !self.actions.is_empty() && from != to => format!("{at}, until {to}:"),
+            _ if !nothing => format!("{at}:"),
             times if from == to => format!("{at}, {times} moments alike:"),
             times => format!("{at}, {times} moments alike, the last at {to}:"),
         }
+    }
+}
+
+impl Entry {
+    /// The steps after its first, to which nothing new came but what the lamp's own acts came to.
+    fn quiet(&self) -> String {
+        let moments = match self.times - 1 {
+            1 => "1 moment".to_owned(),
+            times => format!("{times} moments"),
+        };
+        let last = match self.when.0 == self.when.1 {
+            true => String::new(),
+            false => format!(", the last at {}", self.when.1),
+        };
+        format!("then nothing new for {moments}{last}")
     }
 }
 
@@ -2664,8 +2701,11 @@ impl Stream {
         let mut after_us = None;
         let mut told = Vec::new();
         for entry in &self.conversation.history {
-            let mut text = entry.words();
             let happened = self.happened(after_us, entry.until_us, "answered them", &self.line_ids);
+            let mut text = entry.words(happened.is_empty());
+            // An act it did over and over is counted in the list itself.
+            let still = !happened.is_empty() && entry.actions.is_empty() && entry.times > 1;
+            let quiet = still.then(|| entry.quiet());
             if happened.is_empty() && entry.actions.is_empty() {
                 text.push_str(" nothing new, and you did nothing.");
             } else if happened.is_empty() {
@@ -2673,6 +2713,9 @@ impl Stream {
             }
             for (_, what) in happened {
                 text.push_str(&format!("\n  - {what}"));
+            }
+            if let Some(quiet) = quiet {
+                text.push_str(&format!("\n  - {quiet}"));
             }
             told.push((text, entry.answer.clone()));
             after_us = Some(entry.until_us);
@@ -3032,6 +3075,7 @@ impl Stream {
         for owed in &owes {
             text.push_str(&owed.told(now_us));
         }
+        text.push_str(&view.timers);
         if step && !owes.is_empty() {
             text.push_str(THE_REST);
         }
@@ -3042,7 +3086,6 @@ impl Stream {
                 wait.what
             ));
         }
-        text.push_str(&view.timers);
         if view.now.eyes_shut.is_none()
             && let Some(eyes) = self.eyes(now_us)
         {
@@ -3296,8 +3339,11 @@ impl Stream {
         let doing = view.now.desk.and_then(|desk| desk.seen_more);
         let doing = doing.and_then(|more| more.work).map(|work| work.what);
         let ids: Vec<_> = of.iter().map(|one| &one.back).collect();
+        // "When the music stops": that it plays or has stopped is a change here, though none for a skill.
+        let heard = &view.world["heard"];
+        let music = ["music_playing_s", "music_stopped_ms_ago"].map(|of| heard[of].is_u64());
         let facts = format!(
-            "{}{}{ids:?}{doing:?}{:?}",
+            "{}{}{ids:?}{doing:?}{music:?}{:?}",
             self.changed(view, now_us),
             self.each_news(),
             // What its eyes show may be what they wait for, with nothing else changed.

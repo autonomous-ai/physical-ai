@@ -54,9 +54,14 @@ impl Saying {
         self.own.between(from_us, until_us)
     }
 
-    /// Its words that sounded before `until_us` and that `told`, the room's list, doesn't have yet.
-    pub(super) fn so_far(&self, told: Option<&WorldHappened>, until_us: u64) -> Option<String> {
-        self.own.so_far(told, until_us)
+    /// Its words that sounded before `until_us` and that `told`, the room's list, didn't have yet at `now_us`.
+    pub(super) fn so_far(
+        &self,
+        told: Option<&WorldHappened>,
+        now_us: u64,
+        until_us: u64,
+    ) -> Option<String> {
+        self.own.so_far(told, now_us, until_us)
     }
 }
 
@@ -115,11 +120,12 @@ impl Own {
 
     /// Behind the last of its words that the list has, and behind what somebody had it forget. What is older than all the
     /// list has may have been in it. An ask that is in the list is told there, also when its end was told a moment before
-    /// its last sound.
-    fn so_far(&self, told: Option<&WorldHappened>, until_us: u64) -> Option<String> {
+    /// its last sound. A line asked about once more is told of the room as it was at its end, `now_us`: an answer that was
+    /// over later isn't among what was said before there.
+    fn so_far(&self, told: Option<&WorldHappened>, now_us: u64, until_us: u64) -> Option<String> {
         let said = || {
             let entries = told.into_iter().flat_map(|list| &list.entries);
-            entries.filter(|entry| entry.said.is_some())
+            entries.filter(move |entry| entry.said.is_some() && entry.at_us <= now_us)
         };
         let forgot_us = told.and_then(|list| list.forgot_us);
         let oldest_us = told
@@ -242,7 +248,7 @@ mod tests {
             let list = serde_json::json!({"n": 1, "entries": [said], "forgot_us": forgot_us});
             serde_json::from_value(list).unwrap()
         };
-        let until = |told: Option<&WorldHappened>, at_us: u64| own.so_far(told, at_us);
+        let until = |told: Option<&WorldHappened>, at_us: u64| own.so_far(told, 103 * S, at_us);
         let all = Some("once upon that time".to_owned());
         assert_eq!(until(None, 103 * S), all);
         assert_eq!(until(None, 101 * S).as_deref(), Some("once upon"));
@@ -255,6 +261,14 @@ mod tests {
             until(Some(&list("say-0", 90 * S, Some(102 * S))), 103 * S),
             None
         );
+        // Asked once more of a line that was over before it was: the list has it by now, and the room as it was hadn't.
+        let mut since = list("say-0", 90 * S, None);
+        since.entries.extend(list("say-1", 102 * S, None).entries);
+        assert_eq!(
+            own.so_far(Some(&since), 101 * S, 101 * S).as_deref(),
+            Some("once upon")
+        );
+        assert_eq!(own.so_far(Some(&since), 103 * S, 101 * S), None);
         // The list goes back to then only: its words may have been in it and are gone.
         let mut later = list("say-0", 102 * S, None);
         later.entries[0].said = None;
