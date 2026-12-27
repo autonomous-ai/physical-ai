@@ -12,6 +12,7 @@ Counts for what the lamp does without being asked. Every word in them is invente
 - **`story.py today`**, then **`without`**: does the story of the small red box in the opening make it ask? 128 questions each; `opening.md` is that
   opening, of `first/build-2000b`.
 - **`brought_up.py`**: told what it has brought up by itself, does it ask about the bag less often, and speak no less of other things? 96 questions.
+- **`seven.py`**: the seven steps of 27 December that wished to ask about the red bag, asked again with and without the list. Their text is private and isn't here. 84 questions.
 - **`into_talk.py`**: may a "yes, somebody may be hurt" open the way into two people's talk by itself, or do the finished words decide? 60 questions.
 - **`once_more.py`**: one question in the place of three before a repeated remark. 80 questions. Only `--ends` (24) is still wanted: the list has no names (27 Dec).
 
