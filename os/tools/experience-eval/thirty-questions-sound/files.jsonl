@@ -1,0 +1,32 @@
+{"id": "fact-04", "file": "fact-04.wav", "voice": "Samantha", "said": "Hey Lamp, what's the biggest ocean?", "last_word_ends_ms": 2011, "file_ms": 2062}
+{"id": "fact-05", "file": "fact-05.wav", "voice": "Daniel", "said": "Hey Lamp, what do bees make honey from?", "last_word_ends_ms": 2654, "file_ms": 2682}
+{"id": "clock-04", "file": "clock-04.wav", "voice": "Karen", "said": "Hey Lamp, what's the time in New York?", "last_word_ends_ms": 2234, "file_ms": 2373}
+{"id": "clock-05", "file": "clock-05.wav", "voice": "Moira", "said": "Hey Lamp, what day is it today?", "last_word_ends_ms": 2183, "file_ms": 2214}
+{"id": "sum-04", "file": "sum-04.wav", "voice": "Tessa", "said": "Hey Lamp, what is seventy two degrees Fahrenheit in Celsius?", "last_word_ends_ms": 4393, "file_ms": 4444}
+{"id": "sum-05", "file": "sum-05.wav", "voice": "Rishi", "said": "Hey Lamp, what's twelve hundred and fifty divided by five?", "last_word_ends_ms": 3820, "file_ms": 3874}
+{"id": "advice-04", "file": "advice-04.wav", "voice": "Samantha", "said": "Hey Lamp, how do I say thank you in Japanese?", "last_word_ends_ms": 2780, "file_ms": 2829}
+{"id": "advice-05", "file": "advice-05.wav", "voice": "Daniel", "said": "Hey Lamp, I sleep badly, any ideas?", "last_word_ends_ms": 2901, "file_ms": 2938}
+{"id": "follow-up-04", "file": "follow-up-04-1.wav", "voice": "Karen", "said": "Hey Lamp, what's twelve times twelve?", "last_word_ends_ms": 2407, "file_ms": 2442}
+{"id": "follow-up-04", "file": "follow-up-04-2.wav", "voice": "Karen", "said": "Now add six.", "last_word_ends_ms": 1005, "file_ms": 1036}
+{"id": "follow-up-05", "file": "follow-up-05-1.wav", "voice": "Moira", "said": "Hey Lamp, tell me one fact about elephants.", "last_word_ends_ms": 3102, "file_ms": 3155}
+{"id": "follow-up-05", "file": "follow-up-05-2.wav", "voice": "Moira", "said": "And one about whales?", "last_word_ends_ms": 1185, "file_ms": 1222}
+{"id": "room-04", "file": "room-04.wav", "voice": "Tessa", "said": "Hey Lamp, what can you see right now?", "last_word_ends_ms": 2806, "file_ms": 2841}
+{"id": "room-05", "file": "room-05.wav", "voice": "Rishi", "said": "Hey Lamp, how long have you been awake?", "last_word_ends_ms": 2471, "file_ms": 2620}
+{"id": "messy-04", "file": "messy-04.wav", "voice": "Samantha", "said": "Hey Lamp, could you, uh, tell me who invented the telephone?", "last_word_ends_ms": 4007, "file_ms": 4059}
+{"id": "messy-05", "file": "messy-05.wav", "voice": "Daniel", "said": "Hey Lamp, the thing you use when it rains, what's that called?", "last_word_ends_ms": 3726, "file_ms": 3797}
+{"id": "soft-04", "file": "soft-04.wav", "voice": "Karen", "said": "Hey Lamp, what's seven times eight?", "last_word_ends_ms": 2275, "file_ms": 2315}
+{"id": "soft-05", "file": "soft-05.wav", "voice": "Moira", "said": "Hey Lamp, how many kilometres is a hundred miles?", "last_word_ends_ms": 3336, "file_ms": 3375}
+{"id": "self-1", "file": "self-1.wav", "voice": "Samantha", "said": "Hey Lamp, can you sing something for me?", "last_word_ends_ms": 2242, "file_ms": 2283}
+{"id": "self-2", "file": "self-2.wav", "voice": "Daniel", "said": "Hey Lamp, do you have a speaker?", "last_word_ends_ms": 2004, "file_ms": 2020}
+{"id": "self-3", "file": "self-3.wav", "voice": "Karen", "said": "Hey Lamp, are you always listening?", "last_word_ends_ms": 2022, "file_ms": 2059}
+{"id": "self-4", "file": "self-4.wav", "voice": "Moira", "said": "Hey Lamp, can you feel it when I touch your head?", "last_word_ends_ms": 3108, "file_ms": 3166}
+{"id": "radio-01", "file": "radio-01.wav", "voice": "Karen", "said": "Hey Lamp, what's the capital of Australia?", "last_word_ends_ms": 2523, "file_ms": 2547}
+{"id": "radio-02", "file": "radio-02.wav", "voice": "Moira", "said": "Hey Lamp, how many legs does a spider have?", "last_word_ends_ms": 3062, "file_ms": 3108}
+{"id": "radio-03", "file": "radio-03.wav", "voice": "Tessa", "said": "Hey Lamp, which planet is closest to the sun?", "last_word_ends_ms": 3326, "file_ms": 3375}
+{"id": "radio-04", "file": "radio-04.wav", "voice": "Rishi", "said": "Hey Lamp, what's seven times eight?", "last_word_ends_ms": 2369, "file_ms": 2446}
+{"id": "radio-05", "file": "radio-05.wav", "voice": "Samantha", "said": "Hey Lamp, how many kilometres is a hundred miles?", "last_word_ends_ms": 3105, "file_ms": 3165}
+{"id": "radio-06", "file": "radio-06.wav", "voice": "Daniel", "said": "Hey Lamp, how many minutes are in three and a half hours?", "last_word_ends_ms": 3356, "file_ms": 3390}
+{"id": "radio-07", "file": "radio-07.wav", "voice": "Karen", "said": "Hey Lamp, what day is it today?", "last_word_ends_ms": 2051, "file_ms": 2071}
+{"id": "radio-08", "file": "radio-08.wav", "voice": "Moira", "said": "Hey Lamp, what time is it in Tokyo?", "last_word_ends_ms": 2533, "file_ms": 2563}
+{"id": "radio-09", "file": "radio-09.wav", "voice": "Tessa", "said": "Hey Lamp, what's the capital of Japan?", "last_word_ends_ms": 2797, "file_ms": 2841}
+{"id": "radio-10", "file": "radio-10.wav", "voice": "Rishi", "said": "Hey Lamp, how many continents are there?", "last_word_ends_ms": 2827, "file_ms": 2887}
