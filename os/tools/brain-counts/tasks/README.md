@@ -26,3 +26,24 @@ Does the talk give the job to an agent, once, and to the right one? And does the
 where it used to send? Ten lines about things on the desk stand beside them, for the skill that looks for those. It needs
 the relay's address, its key and the two models, as its first lines say. Nothing here starts an agent or reaches a
 computer or an account.
+
+## What a calendar or mail read tells the agent
+
+Run from the repository root with Python 3.11+ and the SDK dependencies installed.
+The default checks the fixtures offline. With the test relay set up as for
+`on_a_computer.py`, the second command asks the model, one request at a time.
+
+    python3 -B os/tools/brain-counts/tasks/account_reads.py
+    AGENT=… python3 -B os/tools/brain-counts/tasks/account_reads.py --run > replies.jsonl
+
+Six invented questions each have two trials. In one the account store is empty
+and the person can learn this. In the other the lamp cannot confirm the owner.
+The agent gets the skill page and the question together and the SDK's agent tools.
+The door is simulated from the replies on 81ce8c61a2. Only `status` for accounts
+and `account` have replies. No lamp, account, provider or actual action is used.
+This isolates the skill page and tool responses from the rest of Hermes and the talk.
+
+Inspect each row's calls and final words. Did the agent check the list, try the
+read, or neither? For an absent link, did it explain how to connect in the app?
+When ownership is unknown, did it avoid guessing whether a link exists?
+Keep errors, unanswered calls and runs without a final reply in the count.
