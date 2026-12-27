@@ -5009,6 +5009,15 @@ mod tests {
     /// begin at the latest.
     #[test]
     fn whoever_has_a_line_to_say_has_it_said_whole_in_its_own_name() {
+        let read = at_the_voice(
+            "pai-skills.service",
+            "skill",
+            "skill:tea",
+            None,
+            json!({"private_read":true}),
+        );
+        assert_eq!(read["text"], "Time for tea.");
+        assert_eq!(read["private_read"], true);
         let said = at_the_voice("pai-skills.service", "skill", "skill:tea", None, json!({}));
         assert_eq!(
             (&said["skill"], &said["text"], &said["exact"]),

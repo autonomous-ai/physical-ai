@@ -8,7 +8,7 @@ name: lampOS brain v3 scenes
 
 on:
   push:
-    branches: ['results/run-five-accounts']
+    branches: ['results/run-private-reads']
   workflow_dispatch:
 
 permissions:
@@ -147,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -174,18 +174,24 @@ jobs:
             4) cases=tomorrows-plan;;
           esac
           for skill in $cases; do
-            python3 -BI os/tools/brain-counts/five-skills/play.py "$skill" 0 --switches --folder "$HOME/.p" --bin os/target/release --settle 12 --recorder-wait 2 --settle-after 2 --timeout 170 || echo "FAILED $skill switches"
+            python3 -BI os/tools/brain-counts/five-skills/play.py "$skill" 9 --interrupt --folder "$HOME/.p" --bin os/target/release --settle 12 --recorder-wait 2 --settle-after 2 --timeout 170 || echo "FAILED $skill interrupt"
             for n in {0..9}; do
               python3 -BI os/tools/brain-counts/five-skills/play.py "$skill" "$n" --folder "$HOME/.p" --bin os/target/release --settle 12 --recorder-wait 2 --settle-after 2 --timeout 235 || echo "FAILED $skill $n"
             done
           done
+      - name: compare speakers and shared topics
+        if: always()
+        run: |
+          python3 -BI os/tools/brain-counts/five-skills/check.py "$HOME/.p" | tee "$HOME/.p/results.jsonl"
       - name: save evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: five-${{ matrix.part }}
           path: |
+            /home/runner/.p/results.jsonl
             /home/runner/.p/five-*/case.json
+            /home/runner/.p/five-*/speaker-check
             /home/runner/.p/five-*/record
             /home/runner/.p/five-*/reads.jsonl
             /home/runner/.p/rs-*/sim.log

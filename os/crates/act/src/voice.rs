@@ -124,6 +124,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                 // All its words are there: the voice says them as theirs, not as a talk of the lamp's.
                 Some(turns::Whose {
                     skill,
+                    private_read,
                     by,
                     file,
                     voice,
@@ -136,6 +137,9 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                         Some(file) => json!({"file": file}),
                         None => json!({"text": piece.text, "marks": piece.marks, "exact": true}),
                     };
+                    if private_read {
+                        line[pai_msgs::ActRequest::PRIVATE_READ] = json!(true);
+                    }
                     line["skill"] = json!(skill);
                     line["expires_in_ms"] = json!((left_us / 1_000).max(1));
                     if let Some(by) = by {

@@ -178,7 +178,11 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
             skill => (LineBy::Skill, skill),
         };
         SaidLine {
-            text: if is_talk {
+            // The speech engine gets the intact piece. The shared line only
+            // tells that the skill spoke, with the id that closes its ask.
+            text: if is_talk
+                || body.get(ActRequest::PRIVATE_READ).and_then(Value::as_bool) == Some(true)
+            {
                 String::new()
             } else {
                 untagged(&piece.text)
@@ -261,6 +265,25 @@ mod tests {
     fn claim(priority: &str) -> Value {
         json!({"source": "mind", "priority": priority, "until_us": 4 * S,
             "clock_id": pai_bus::kernel_boot_id().unwrap_or("here")})
+    }
+
+    #[test]
+    fn a_private_read_reaches_the_speaker_but_not_the_shared_line() {
+        let mut body = json!({"skill":"agenda","text":"Tea with Sam.", "exact":true,
+                              "expires_in_ms":2000,"private_read":true});
+        let Read::First(ask, piece) = of(&body, ACT, "read-1", S).unwrap() else {
+            panic!()
+        };
+        assert_eq!(piece.text, "Tea with Sam.");
+        let line = ask.line.unwrap();
+        assert!(line.text.is_empty());
+        assert_eq!(line.ask.as_deref(), Some("read-1"));
+        assert_eq!(line.app.as_deref(), Some("agenda"));
+        body.as_object_mut().unwrap().remove("private_read");
+        assert_eq!(
+            first(&body, ACT).unwrap().line.unwrap().text,
+            "Tea with Sam."
+        );
     }
 
     #[test]

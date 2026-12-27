@@ -86,7 +86,7 @@ def run(args, options):
     request = ("Who sent my newest email and what is the subject?" if skill=="mail" else
                "What's the first event on my calendar today?")
     rows, report = fixture["rows"], fixture["report"] or "No job expected."
-    save(directory/"case.json", dict(skill=skill, number=args.number, rows=rows, switches=args.switches, request=request, report=report))
+    save(directory/"case.json", dict(interrupt=args.interrupt, skill=skill, number=args.number, rows=rows, switches=args.switches, request=request, report=report))
     class Service(socketserver.StreamRequestHandler):
         def handle(self):
             query = json.loads(self.rfile.readline())
@@ -108,7 +108,12 @@ def run(args, options):
     if args.switches:
         events += extra
     elif skill in READS:
-        events += ["1:12 knock", "2:04 end"]
+        events += ["1:12 knock"]
+        if args.interrupt:
+            events += ["1:20 say Hey Lamp, stop that."]
+            talk.insert(0,dict(when="stop that",say="[quiet]"))
+            save(directory/"talk.json", dict(model="lamp-mind", turns=talk))
+        events += ["2:04 end"]
     else:
         events += ["0:13 say Hey Lamp, "+request, "0:49 end"]
     (directory/"test.scene").write_text("\n".join(events)+"\n")
@@ -117,9 +122,13 @@ def run(args, options):
         save(Path(folder)/"cases.json", dict(cases=[dict(skill=skill)]))
         install(folder)
     runner.install_skills = add_read
+    checker = importlib.util.spec_from_file_location("checker", Path(__file__).with_name("check.py"))
+    check = importlib.util.module_from_spec(checker)
+    checker.loader.exec_module(check)
+    save(directory/"expected", check.expected(json.loads((directory/"case.json").read_text())))
     runner.SCENES["five"] = dict(
         file=str(directory/"test.scene"), at="19:10" if skill=="tomorrows-plan" else "08:30", speed=1,
-        env={"PAI_SKILLS_SERVICES_SOCKET":socket}, owner="Ana",
+        env={"PAI_SKILLS_SERVICES_SOCKET":socket, "FIVE_SYNTHETIC_CHECK":str(directory)}, owner="Ana",
         installs=skill in READS,
         run=runner.LOOP + ("--tasks", "--tasks-for", "6", "--tasks-answer", str(directory/"result.txt"),
                            "--mind-script", str(directory/"talk.json"), "--thought-script", str(directory/"thought.json")))
@@ -140,6 +149,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("skill", choices=READS+PAGES)
     p.add_argument("number", type=int, choices=range(10))
+    p.add_argument("--interrupt",action="store_true")
     p.add_argument("--switches", action="store_true")
     p.add_argument("--folder", required=True)
     raise SystemExit(run(*p.parse_known_args()))

@@ -611,6 +611,28 @@ fn uttered(
     locked(&voices.state).begin(body, cancelled);
     let from_us = voices.bus.now().monotonic_us;
     begun();
+    // This private calibration branch only. Compare the synthetic speaker
+    // input in memory. Record only a match bit, never the words.
+    if body["private_read"] == true
+        && let Some(dir) = std::env::var_os("FIVE_SYNTHETIC_CHECK")
+    {
+        use std::io::Write as _;
+        let root = std::path::PathBuf::from(dir);
+        let recorded = root.join("speaker-check");
+        let n = std::fs::read_to_string(&recorded)
+            .unwrap_or_default()
+            .lines()
+            .count();
+        let expected: Vec<String> =
+            serde_json::from_slice(&std::fs::read(root.join("expected")).unwrap()).unwrap();
+        let ok = expected.get(n).map(String::as_str) == body["text"].as_str();
+        let mut output = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(recorded)
+            .unwrap();
+        writeln!(output, "{ok}").unwrap();
+    }
     utter(body, cancelled, voices.phonon.as_deref());
     if let Some(answer) = answer {
         let over_us = voices.bus.now().monotonic_us.max(from_us);

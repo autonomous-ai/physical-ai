@@ -139,6 +139,9 @@ pub fn line(
         }
         return Some(Ok(act(ActionKind::Talk, id, run, note, args, at_us)));
     }
+    if asking.get(ActRequest::PRIVATE_READ) == Some(&Value::Bool(true)) {
+        args[ActRequest::PRIVATE_READ] = serde_json::json!(true);
+    }
     let piece = TalkPiece {
         unbroken: false,
         talk: id.clone(),
@@ -237,6 +240,13 @@ mod tests {
         assert!(said.goes_first());
         said.check().unwrap();
         assert_eq!(said.piece.as_ref().unwrap().text, "Time for tea.");
+        assert!(!said.action.args.contains_key(ActRequest::PRIVATE_READ));
+        let private = of(json!({"text":"Lunch","exact":true,"private_read":true}))
+            .unwrap()
+            .unwrap();
+        private.check().unwrap();
+        assert_eq!(private.action.args[ActRequest::PRIVATE_READ], true);
+        assert_eq!(private.piece.unwrap().text, "Lunch");
         assert_eq!(said.source(), Some("skill:tea"));
         assert_eq!(said.action.args[ActRequest::BEGINS_BY], json!(90));
         // A warning is heard on a sleeping lamp too. What a skill asks can't make it one.
