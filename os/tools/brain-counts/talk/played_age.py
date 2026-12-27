@@ -1,7 +1,7 @@
 """Count speech report delays and World age error from bus.jsonl runs.
 
 python3 played_age.py RUN [RUN ...]   (RUN is a directory or bus.jsonl[.gz])
-Output contains only counts and times. Each run starts an independent clock.
+By default output contains only counts and times. Each run starts an independent clock.
 Report delays use the same estimated Mac-to-lamp offset as chain.py.
 World ages and the speaker interval itself use the lamp's own clock.
 """
@@ -15,7 +15,7 @@ from math import ceil
 from pathlib import Path
 
 
-def count(path, samples, totals):
+def count(path, samples, totals, matches):
     if path.is_dir():
         plain = path / "bus.jsonl"
         path = plain if plain.is_file() else path / "bus.jsonl.gz"
@@ -71,16 +71,71 @@ def count(path, samples, totals):
                 break
             if age > 0:
                 samples["elapsed minus World age (ms)"].append((stamp - end) // 1000 - age)
+                matches.append(((stamp - end) // 1000 - age, path, end, stamp, age, ask, apart))
                 break
+
+
+def trace(path, end, stamp, age, ask, apart):
+    """Times relative to sample end, with local numbers instead of ask ids."""
+    print("run", path.parent.name, "gap_ms", (stamp - end) // 1000 - age,
+          "sample_end_us", end, "snapshot_ms", stamp // 1000, "age_ms", age)
+    opener = gzip.open if path.suffix == ".gz" else open
+    ids, events, blocks = {ask: 1}, [], {}
+    voices = ("speaking", "thinking", "resting", "listening")
+    prev = state = None
+    with opener(path, "rt", encoding="utf-8", errors="replace") as data:
+        for raw in data:
+            if not any(t in raw for t in ('"speaker/played"', '"voice/line"', '"voice/state"',
+                                           '"world/state"', '"voice/playout"')):
+                continue
+            try:
+                event = json.loads(raw)
+                topic, body = event["t"], event["b"]
+                ms = (event["at"] * 1000 - apart - end) // 1000
+                if topic == "speaker/played" and body.get("of"):
+                    tag = ids.setdefault(body["of"], len(ids) + 1)
+                    if body["to"] > body["from"]:
+                        blocks[tag] = max(blocks.get(tag, (0, 0)), (body["end_us"], ms))
+                    elif body.get("ended"):
+                        events.append((ms, "empty end", tag))
+                elif topic == "voice/line":
+                    tag = ids.setdefault(body["ask"], len(ids) + 1) if body.get("ask") else 0
+                    events.append((ms, "words" if (body.get("text") or "").strip() else "blank", tag))
+                elif topic == "voice/state" and body.get("state") != state:
+                    state = body.get("state")
+                    events.append((ms, "state", state if state in voices else "other"))
+                elif topic == "voice/playout":
+                    events.append((ms, "playout", 0))
+                elif topic == "world/state":
+                    when = body["at_ms"] - end // 1000
+                    how_old = body.get("lamp_last_spoke_ms_ago")
+                    active = how_old == 0
+                    if prev is None or active != prev[0] or when == stamp // 1000 - end // 1000:
+                        if prev is not None:
+                            events.append((prev[1], "prior age", prev[2]))
+                        events.append((when, "world age", how_old))
+                    prev = active, when, how_old
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+    for tag, (stop, reported) in blocks.items():
+        events.append(((stop - end) // 1000, "last samples", tag, "received", reported))
+    events.sort(key=lambda event: event[0])
+    before = [row for row in events if row[0] < 0][-5:]
+    inside = [row for row in events if 0 <= row[0] <= (stamp - end) // 1000 + 1]
+    print("offset_ms event local_ask_or_value (matched ask = 1)", "events", len(inside))
+    for row in before + (inside if len(inside) <= 24 else inside[:12] + inside[-12:]):
+        print(*row)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("runs", nargs="+", type=Path)
+    parser.add_argument("--nearest-ms", type=int, help="Trace the nearest signed age gap, times only")
     args = parser.parse_args()
+    matches = []
     samples, totals = defaultdict(list), Counter()
     for path in args.runs:
-        count(path, samples, totals)
+        count(path, samples, totals, matches)
     for name, total in sorted(totals.items()):
         print(name, total)
     for name, values in samples.items():
@@ -89,6 +144,10 @@ def main():
         print(name, "n", n, "positive", sum(v > 0 for v in values),
               "min", values[0], "p50", values[ceil(n / 2) - 1],
               "p90", values[ceil(n * 0.9) - 1], "max", values[-1])
+
+    if args.nearest_ms is not None and matches:
+        chosen = min(matches, key=lambda row: abs(row[0] - args.nearest_ms))
+        trace(*chosen[1:])
 
 
 if __name__ == "__main__":
