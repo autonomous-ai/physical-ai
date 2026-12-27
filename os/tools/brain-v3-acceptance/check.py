@@ -743,6 +743,12 @@ def as_said(name, held, said):
     return not left and not any(map(shows_someone, rest)) and {**held, "faces": 0} == {**said, "faces": 0}
 
 
+def clock_jumps(messages):
+    """Where a scene let hours pass at once, as (before, after): there its own clock jumps. What the computer's clock stamps stands anywhere, also between the two."""
+    times = sorted({m.at_us for m in messages if m.clock == SCENE_CLOCK} or {m.at_us for m in messages})
+    return [(at, then) for at, then in zip(times, times[1:]) if then - at > CLOCK_JUMPS_US]
+
+
 def signals_as_said(messages, report, speed=1):
     """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count.
     The times are the scene's, and the lamp works at its own pace: at 10 times speed it has 10 times as much of the scene's."""
@@ -752,8 +758,7 @@ def signals_as_said(messages, report, speed=1):
         return
     until = views[-1].at_us - within_us
     # A scene may let hours pass at once: where the whole recording's clock jumps, what was said just before it has no time left to come in.
-    times = sorted({m.at_us for m in messages})
-    jumps = [at for at, then in zip(times, times[1:]) if then - at > CLOCK_JUMPS_US]
+    jumps = [at for at, _ in clock_jumps(messages)]
     lost, took, soon, jumped = [], [], 0, 0
     forgets = [m.at_us for topic in ("memory/forgot", "memory/forgot_one") for m in on(messages, topic)]
     for name, topic in SIGNALS.items():
@@ -1005,7 +1010,11 @@ def aims_the_focus(messages, report, speed=1.0):
         if still_us and aim.at_us - look.at_us - still_us * speed <= within_us:
             held[id(look)] = still_us
     stalled, unaimed = [m for m in unaimed if id(m) in held], [m for m in unaimed if id(m) not in held]
-    judged = len(looks) - len(unknown) - len(stalled)
+    # A look said just as a scene let hours pass had no time left either: its aim is the first after them.
+    jumps = clock_jumps(messages)
+    over = [m for m in unaimed if any(m.at_us <= at < m.at_us + within_us and any(then <= a.at_us <= then + within_us for a in aims) for at, then in jumps)]
+    unaimed = [m for m in unaimed if m not in over]
+    judged = len(looks) - len(unknown) - len(stalled) - len(over)
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
@@ -1020,6 +1029,8 @@ def aims_the_focus(messages, report, speed=1.0):
         longest = max(held[id(m)] for m in stalled) / 1000
         report.say("WARN", "aim-each-look", f"{len(stalled)} looks with no aim within {bound}, where the machine stood still for up to {longest:.0f} ms, by"
                    f" the body's own clock: not judged ({ns(stalled)})")
+    if over:
+        report.say("INFO", "aim-each-look", f"{len(over)} looks said just before the clock jumped on: not judged ({ns(over)})")
     if unknown:
         report.say("WARN", "aim-each-look",
                    f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
