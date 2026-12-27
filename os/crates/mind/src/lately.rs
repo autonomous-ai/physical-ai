@@ -7,7 +7,8 @@ use crate::held::Deed;
 use crate::now::for_how_long;
 use crate::{Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{
-    Actor, Change, Effect, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened,
+    Actor, Change, Effect, Happened, HappenedAct, HappenedLine, SaidTo, Went, WorldEventKind,
+    WorldHappened,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -369,7 +370,9 @@ pub(crate) fn has_theirs(own: &[Own], now: &Sayer, world: Option<&Value>, forgot
             entries
                 .filter_map(|one| Some((one, one.heard.as_ref()?)))
                 .filter(|(_, line)| line.words.is_some() && !line.care)
-                .filter(|(one, line)| called_by(one, line, &list).is_some_and(|call| call.open))
+                .filter(|(one, line)| {
+                    called_by(one, line, &list).is_some_and(|(call, _)| call.open)
+                })
                 .any(|(_, line)| {
                     // Older than the mind's own lines, so by name: the eyes begin their ids anew.
                     let by = Sayer {
@@ -551,7 +554,7 @@ fn in_words(
         // A newer one the mind has itself is told as its own.
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
         let called = called_by(entry, line, list);
-        let why = called.and_then(|call| call.why);
+        let why = called.and_then(|(call, _)| call.why);
         let confirmed = mind
             .zip(id)
             .is_some_and(|(mind, id)| mind.name_in(id, words, why));
@@ -566,7 +569,7 @@ fn in_words(
         if id.is_some_and(|id| told.answering.contains(&id)) || own.iter().any(has) {
             return None;
         }
-        let to_it = called.map(|call| call.open);
+        let to_it = called.map(|(call, _)| call.open);
         let mut by = of_entry(entry, line.face.as_deref(), told.world);
         if since >= OWN_KEEPS {
             // The eyes begin their ids anew when they start again, so who said it then goes by name.
@@ -577,16 +580,24 @@ fn in_words(
         if !(told.private_room || lately_to_it || is_now(&by, told) == Some(true)) {
             return None;
         }
-        return Some(format!(
-            "{}{}: \"{}\"",
-            they_said(&by, told),
-            if to_it == Some(false) {
-                ", not to you"
-            } else {
-                ""
+        // Only label words the talk may already read. The listener belongs
+        // to the very same verdict as the call, even when it came later.
+        let who = they_said(&by, told);
+        let heard = match called {
+            Some((call, to)) if !call.open => match to {
+                Some(SaidTo::Person) => format!("{who} to somebody else"),
+                Some(SaidTo::Phone) => format!("{who} on the phone"),
+                Some(SaidTo::Themselves) => format!("{who} to themselves"),
+                Some(SaidTo::Pet) => format!("{who} to a pet"),
+                Some(SaidTo::Radio) => "heard from a radio".into(),
+                Some(SaidTo::Own) => "your own voice".into(),
+                Some(SaidTo::Nobody) => "nobody spoke".into(),
+                Some(SaidTo::NotKnown) => format!("{who} (nobody could tell whom it was said to)"),
+                None => format!("{who}, not to you"),
             },
-            quoted(&words)
-        ));
+            _ => who.to_owned(),
+        };
+        return Some(format!("{heard}: \"{}\"", quoted(&words)));
     }
     if let Some(said) = &entry.said {
         // The newer ones are the mind's own to tell, which knows what of them may be said again.
@@ -632,11 +643,11 @@ fn called_by(
     entry: &Happened,
     line: &HappenedLine,
     list: &WorldHappened,
-) -> Option<pai_msgs::Called> {
+) -> Option<(pai_msgs::Called, Option<SaidTo>)> {
     let later = (list.entries.iter().rev())
         .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
-        .find_map(|one| one.judged);
-    later.or(line.called)
+        .find_map(|one| Some((one.judged?, one.said_to)));
+    later.or(line.called.map(|call| (call, entry.said_to)))
 }
 
 /// Whether `line` was said to the lamp ([`called_by`]); none while nobody has said.
@@ -645,7 +656,7 @@ pub(crate) fn said_to_it(
     line: &HappenedLine,
     list: &WorldHappened,
 ) -> Option<bool> {
-    called_by(entry, line, list).map(|called| called.open)
+    called_by(entry, line, list).map(|(called, _)| called.open)
 }
 
 /// What the mute or the shut slide that ended with `entry` had been, and for how long when the list still has its
@@ -1291,6 +1302,74 @@ mod tests {
         assert_eq!(text.matches("Lynn").count(), 2, "{text}");
         assert!(text.contains("not to you: \"Hey Lynn, can you pass me that?\""));
         assert!(text.contains("Helen"));
+    }
+
+    #[test]
+    fn the_talk_keeps_whom_the_line_was_for_even_when_the_judgment_came_later() {
+        for (to, label) in [
+            ("person", "they said to somebody else"),
+            ("phone", "they said on the phone"),
+            ("self", "they said to themselves"),
+            ("pet", "they said to a pet"),
+            ("radio", "heard from a radio"),
+            ("own", "your own voice"),
+            ("nobody", "nobody spoke"),
+            (
+                "not_known",
+                "they said (nobody could tell whom it was said to)",
+            ),
+        ] {
+            let mut together = heard(
+                900,
+                "l-1",
+                "One",
+                json!({"face":"a","called":{"open":false}}),
+            );
+            together["said_to"] = json!(to);
+            let later = heard(910, "l-2", "Two", json!({"face":"a"}));
+            let judgment = json!({"kind":"judged","at_us":920*S,"ref":"l-2",
+                "judged":{"open":false},"said_to":to});
+            let other = json!({"kind":"judged","at_us":930*S,"ref":"l-3",
+                "judged":{"open":false},"said_to":"radio"});
+            let w = world(&[together, later, judgment, other]);
+            let text = told(&[], &w, &[], 0);
+            for words in ["One", "Two"] {
+                assert!(text.contains(&format!("{label}: \"{words}\"")), "{text}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_listener_alone_never_makes_words_available() {
+        let mut hidden = heard(
+            900,
+            "l-1",
+            "Private",
+            json!({"face":"b","called":{"open":false}}),
+        );
+        hidden["said_to"] = json!("phone");
+        let mut care = heard(
+            910,
+            "l-2",
+            "Care",
+            json!({"face":"a","care":true,"called":{"open":false}}),
+        );
+        care["said_to"] = json!("radio");
+        let w = world(&[hidden, care]);
+        assert!(told(&[], &w, &["l-1"], 0).is_empty());
+        assert!(told(&[], &w, &[], 920).is_empty());
+        let now = Sayer::seen(Some("a"), Some(&w));
+        let shared = Told {
+            now: Some(&now),
+            world: Some(&w),
+            answering: &[],
+            spoke: false,
+            forgot_us: 0,
+            private_room: false,
+            now_us: 1_000 * S,
+            deeds_apart: false,
+        };
+        assert!(note(&[], &shared).is_empty());
     }
 
     #[test]
