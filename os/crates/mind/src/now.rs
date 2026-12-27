@@ -113,7 +113,7 @@ pub struct Now {
     /// It has said something since they came, and since it could hear an answer (`self.ready_us`), that wasn't cut
     /// short, or is saying it.
     pub said_to_them: bool,
-    /// Whether it can make out sounds in the room, and since when (`signals.listening`, contract 0.486).
+    /// Whether it can make out sounds in the room, and since when (`signals.listening`, contract 0.494).
     pub listening: Option<pai_msgs::Listening>,
     /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
     pub unwell: Vec<pai_msgs::SelfUnwell>,
@@ -591,7 +591,7 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
     text
 }
 
-/// That it can't make out sounds in the room, in words (contract 0.486): asked "what was that?", that it couldn't tell is
+/// That it can't make out sounds in the room, in words (contract 0.494): asked "what was that?", that it couldn't tell is
 /// another answer than that there was nothing. That it does listen isn't told: which sounds it heard nobody tells it, and
 /// "I heard nothing" would be made of it.
 fn no_ear_for_sounds(listening: &pai_msgs::Listening, now_us: u64) -> Option<String> {

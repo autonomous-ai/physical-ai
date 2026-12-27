@@ -32,7 +32,7 @@ pub struct EyesShut {
     pub since_us: Option<u64>,
 }
 
-/// Whether the lamp could make out sounds in the room (contract 0.486), as `ears/classes` says it. That it heard
+/// Whether the lamp could make out sounds in the room (contract 0.494), as `ears/classes` says it. That it heard
 /// none is one thing and that it couldn't tell another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listening {

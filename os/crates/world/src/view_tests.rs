@@ -8342,7 +8342,7 @@ fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
 }
 
 /// That it couldn't make out sounds is told, with since when and why; that it can, too; and that nobody says is neither
-/// (contract 0.486). A gap no longer than the ears' own silence is none; a longer one began with the last window it read.
+/// (contract 0.494). A gap no longer than the ears' own silence is none; a longer one began with the last window it read.
 #[test]
 fn whether_it_could_make_out_sounds_is_told_and_since_when() {
     use pai_msgs::{CannotListen, Listening};
