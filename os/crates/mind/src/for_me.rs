@@ -117,6 +117,8 @@ pub struct Heard {
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
     pub sounds: Sounds,
+    /// Which of `words` the name's sound began in, where the ears could say (`hearing/line`'s `name_in_line`).
+    pub name_at: Option<u16>,
     /// How sure the ears are that a person spoke in it, in hundredths (`hearing/line`'s `person_sure`).
     pub person_sure: Option<u8>,
     /// Length of speech in the sound, if measured.
@@ -325,6 +327,7 @@ impl Heard {
             who,
             sounds: Sounds::default(),
             speech_ms: line.sound.map(|sound| sound.for_ms),
+            name_at: line.name_in_line.map(|name| name.word),
             person_sure: line.person_sure,
             saying: None,
             so_far: None,
@@ -471,6 +474,26 @@ impl Voices {
     }
 }
 
+impl Heard {
+    /// Its words, with the sound that was like the name told at the very word it was written as. In a sentence of its own the
+    /// word as written won: "Hey, Lynn" was somebody else's. 12 of 24 such calls were taken for the lamp's, and 22 with it at the
+    /// word (Bench M2 on #13006, 27 Dec). None where that word is the name, or nobody knows which it was.
+    fn at_its_word(&self) -> Option<String> {
+        let (_, score) = self.sounds.name_heard()?;
+        let word = (self.words.split_whitespace()).nth(usize::from(self.name_at?))?;
+        let bare = word.trim_end_matches(|c: char| !c.is_alphanumeric());
+        let plain = bare.trim_start_matches(|c: char| !c.is_alphanumeric());
+        if plain.is_empty() || plain.eq_ignore_ascii_case("lamp") {
+            return None;
+        }
+        let end = word.as_ptr() as usize - self.words.as_ptr() as usize + bare.len();
+        let (before, after) = self.words.split_at(end);
+        Some(format!(
+            "{before} [the reader's word; the sound here was like your name, {score} of 100]{after}"
+        ))
+    }
+}
+
 /// Somebody's words on one line, so that nothing said can look like a line of ours.
 pub(crate) fn quoted(words: &str) -> String {
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -507,7 +530,8 @@ pub fn told(heard: &Heard) -> String {
     } else if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some((at, score)) = heard.sounds.name_heard() {
+    let at_its_word = heard.at_its_word();
+    if let Some((at, score)) = heard.sounds.name_heard().filter(|_| at_its_word.is_none()) {
         let sure = crate::call::LEAST_SCORE * 100.0;
         let when = if at < 0 { "before" } else { "after" };
         let _ = writeln!(
@@ -540,7 +564,7 @@ pub fn told(heard: &Heard) -> String {
         let _ = writeln!(text, "{fact}");
     }
     let who = voices.told(&heard.who);
-    let words = quoted(&heard.words);
+    let words = quoted(at_its_word.as_deref().unwrap_or(&heard.words));
     // Right beside the line: further up it brought little (hear-m2's count on #12964, 26 Dec).
     let _ = match (&heard.saying, &heard.who) {
         (None, _) => write!(text, "Just now, {who} said: {words}"),
@@ -893,6 +917,7 @@ mod tests {
                 before(8, voice("v7"), "Can you make the logo a bit brighter?"),
             ],
             sounds: Sounds::default(),
+            name_at: None,
             person_sure: None,
             speech_ms: None,
             saying: None,
@@ -1331,6 +1356,7 @@ mod tests {
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
+            name_at: None,
             person_sure: None,
             speech_ms: None,
             saying: None,
@@ -1352,6 +1378,61 @@ mod tests {
         assert!(
             told(&first).starts_with("In view: nobody.\nSaid before, oldest first:\n- nothing\n")
         );
+    }
+
+    /// A sound like the name is told at the word the ears say it began in, and in a sentence of its own where they can't say.
+    #[test]
+    fn a_sound_like_its_name_is_told_at_the_word_it_was_written_as() {
+        let line = |words: &str, name, name_at| Heard {
+            words: words.to_owned(),
+            name_at,
+            sounds: Sounds {
+                name,
+                ..Sounds::default()
+            },
+            ..logo()
+        };
+        let here = " [the reader's word; the sound here was like your name, 87 of 100]";
+        for (words, at, marked) in [
+            (
+                "Hey, Lynn. What's new?",
+                Some(1),
+                Some("Hey, Lynn#. What's new?"),
+            ),
+            (
+                "Hey, ma'am! Where's my phone?",
+                Some(1),
+                Some("Hey, ma'am#! Where's my phone?"),
+            ),
+            (
+                "Yes. Hey, Lance. What's new?",
+                Some(2),
+                Some("Yes. Hey, Lance#. What's new?"),
+            ),
+            (
+                "Make your light brighter",
+                Some(3),
+                Some("Make your light brighter#"),
+            ),
+            // Its name is written there, or nobody can say which word it was.
+            ("Hey, Lamp. What's new?", Some(1), None),
+            ("Hey, Lynn. What's new?", None, None),
+            ("Hey, Lynn.", Some(7), None),
+        ] {
+            let with = told(&line(words, Some((600, 0.87)), at));
+            let sentence =
+                with.contains("the start of this line you heard something much like your name");
+            assert_eq!(sentence, marked.is_none(), "{words}");
+            let asked = marked.map_or(words.to_owned(), |marked| marked.replace('#', here));
+            assert!(with.ends_with(&quoted(&asked)), "{words}: {with}");
+            if marked.is_some() {
+                assert_eq!(
+                    with.replace(here, ""),
+                    told(&line(words, None, at)),
+                    "{words}"
+                );
+            }
+        }
     }
 
     /// "Calen, what's the population of India now?" on the test lamp, 25 Dec: the name's sound was

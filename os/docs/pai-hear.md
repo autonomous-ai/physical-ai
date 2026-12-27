@@ -229,6 +229,9 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 - **`pai-hear` stopped before a reading was over:** it shows itself on `hearing/line` between lines too, so
   `pai-mind` sees that who wrote `coming` is gone. The line is then answered by its first words, as with `not_read`.
 
+**Which word that sound was at** goes with the line's words (`name_in_line.word`), by its first sign and by the times of the very
+reading that is told: in a talk at each pause and at the end. The room's reader has no times, and then nothing is said of it.
+
 **The words speech to text is told to listen for** are "Lamp" and "Hey Lamp" alone. With the 44 names of its acts
 beside them it wrote "Hey Lamp" right in 1 of 11 calls as a lamp heard them, without them in 7, and the acts' own words
 came out nearly as well (the PM's count, 26 Dec).

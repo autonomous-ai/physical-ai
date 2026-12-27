@@ -247,6 +247,13 @@ impl Ear {
             && let Some((_, address)) = self.addresses.iter().find(|(id, _)| id == &line.line)
         {
             line.words_before_name = address.words_before_name();
+            let word = (line.words.as_deref()).and_then(|words| address.word_of_the_sound(words));
+            line.name_in_line = word.map(|word| pai_msgs::NameInLine {
+                word,
+                before_other: None,
+                after_other: None,
+                after_words: None,
+            });
         }
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
@@ -306,6 +313,16 @@ impl Ear {
     fn begins_better(&mut self) {
         if self.lines.open_by() == Some(HeardBy::Parakeet) {
             self.give(Sound::Called);
+        }
+    }
+
+    /// Where in the open line that was, for whoever is told of its words. Nothing of one that began before the line's sound.
+    fn sounds_like_the_name(&self, heard: &NameHeard, sent_us: u64) {
+        let of_the_line = |(id, _): &&(String, Address)| self.lines.open() == Some(id.as_str());
+        if let Some((_, address)) = self.addresses.last().filter(of_the_line)
+            && let Some(offset_us) = heard.first_us(sent_us).checked_sub(self.began_us)
+        {
+            address.sounded(heard.score, offset_us);
         }
     }
 
@@ -1072,6 +1089,7 @@ pub fn serve(
                 && heard.check().is_ok()
             {
                 ear.begins_better();
+                ear.sounds_like_the_name(&heard, message.header.at_us);
                 if heard.score >= NameHeard::ITS_NAME {
                     ear.named(heard, message.header.at_us);
                 }
