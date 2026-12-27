@@ -60,14 +60,13 @@ pub fn is_shown(ask: &crate::model::Ask) -> bool {
 }
 
 /// Whether a look back may call a function: any but a stop, which is found as the line comes, and an act. An act is the
-/// one thing it also does by its own idea, a nod for yes, and that belongs beside its words: a second behind them it came
-/// after 10 of 100 plain lines, `listening` six times. One that was asked for goes with the first answer, 29 of 30, both of
-/// two in a row 8 of 10, and no promise in 276 lines was kept by one here (Qwen, Bench M2 (b), 27 Dec). A dance is a skill
-/// and may follow. "Let me look." was said on
-/// the lamp and nothing was looked at, 3 times of 10; asked once more the model called `see` in 24 of 24, in 12 of 24
-/// that had guessed, and in none of 24 that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let
-/// me check. It's three twenty-four in the morning in New York", with no clock asked: it was half past eight in the
-/// evening there (the lamp, 27 Dec).
+/// one thing it also does by its own idea, a nod for yes, and that belongs beside its words: a second behind them it
+/// came after 10 of 100 plain lines, `listening` six times. One that was asked for goes with the first answer, 29 of
+/// 30, both of two in a row 8 of 10, and no promise in 276 lines was kept by one here (Qwen, Bench M2 (b), 27 Dec). So
+/// a dance that was only promised doesn't follow either. "Let me look." was said on the lamp and nothing was looked at,
+/// 3 times of 10; asked once more the model called `see` in 24 of 24, in 12 of 24 that had guessed, and in none of 24
+/// that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let me check. It's three twenty-four in
+/// the morning in New York", with no clock asked: it was half past eight in the evening there (the lamp, 27 Dec).
 pub(crate) fn may_follow(name: &str) -> bool {
     ![crate::acts::STOP, crate::acts::ACT].contains(&name)
 }
