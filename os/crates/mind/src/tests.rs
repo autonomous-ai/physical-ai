@@ -26078,7 +26078,8 @@ async fn an_occasion_one_of_two_asked_for_is_theirs() {
 async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_if_secret() {
     struct Once {
         there: usize,
-        listed: bool,
+        /// None: memory gives no list.
+        listed: Option<bool>,
         secret: bool,
     }
     impl Senses for Once {
@@ -26103,20 +26104,24 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
                 when: Some("When I'm back".into()),
             };
             crate::remembered::Remembered {
-                person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
-                    asked: self.listed.then_some(asked).into_iter().collect(),
-                    ..Default::default()
+                person: person.and(self.listed).map(|listed| {
+                    pai_msgs::memory_told::MemoryOfPerson {
+                        asked: listed.then_some(asked).into_iter().collect(),
+                        ..Default::default()
+                    }
                 }),
                 ..Default::default()
             }
         }
     }
     for (there, listed, secret, said) in [
-        (1, true, false, true),
-        (2, true, false, true),
-        (1, false, false, false),
-        (1, true, true, true),
-        (2, true, true, false),
+        (1, Some(true), false, true),
+        (2, Some(true), false, true),
+        (1, Some(false), false, false),
+        (1, Some(true), true, true),
+        (2, Some(true), true, false),
+        (1, None, true, true),
+        (2, None, true, false),
     ] {
         let stage = Arc::new(says_all());
         let senses = Once {
