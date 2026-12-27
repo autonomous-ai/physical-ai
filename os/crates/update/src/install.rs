@@ -582,6 +582,7 @@ pub const RESET_PLAN: &str = include_str!("../../setup/fixtures/reset-plan-produ
 /// build's is written over it. Add the new one first whenever the fixture
 /// changes; never remove one.
 pub const RESET_PLAN_SHIPPED: &[&str] = &[
+    "e2055bda06070408f236af100e9547d81270b3b7d97ef14c567746a41ce89ecf", // earlier language marker, daily counts and speech cache
     "cc57585839005f2b2e7ed2cc39ab5aeda6014ef98880b2d61dcd06adf3bd9e0c", // reminder recordings from earlier releases
     "05af0197c31944941232f48c8274d19baaa0df4f0861292095d453d80c7c819d", // the chosen speech speed
     "23cda5df48d7db3128446b86919031977b6aa0570db7c08fada333b5ef4157a2", // the lamp's own few lines as sound, /var/lib/pai-speak
