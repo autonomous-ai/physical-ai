@@ -63,7 +63,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-ask
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-skills", "made-moments")
+SCENES += ("made-skills", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -6697,6 +6697,37 @@ def scene_made_moments(messages, report, args, requests):
         how = end.payload.get("outcome") if end else "never told"
         one_case(report, name, [] if how == "did" else [f"its {act} ended: {how}"],
                  f"{act} asked for {(its.at_us - told.at_us) / 1e6:.1f} s after it was told, and done")
+
+
+# What the bus tells of each moment of `made-room`, and what the thinking's request then has among its events.
+ROOM_TOLD = {"comes": "arrived", "goes": "left", "sound": "sudden_sound", "sound, nobody there": "sudden_sound"}
+# A pet looks up within a moment or two of it.
+LOOKS_UP_WITHIN_US = 3_000_000
+
+
+def scene_made_room(messages, report, args, requests):
+    """Each moment is told as an event, and to the thinking. What moved by itself is said beside it: the script never acts."""
+    events, before, last = on(messages, "world/events"), 0, 0
+    for case in the_cases(report, args):
+        name = case["moment"]
+        kind = ROOM_TOLD[name]
+        told = next((m for m in events if m.n > before and m.payload.get("kind") == kind), None)
+        if told is None:
+            one_case(report, name, [f"no `{kind}` on world/events"], "")
+            continue
+        before = told.n
+        gone = next((m for m in events if m.n > last and m.payload.get("kind") == "face_gone"), None) if name == "goes" else None
+        near = [m for m in messages if told.at_us - 500_000 <= m.at_us <= told.at_us + LOOKS_UP_WITHIN_US]
+        asks = [str((m.payload.get("action") or {}).get("what") or m.payload.get("what")) for m in near if m.topic == "act/request"]
+        looks = [str(m.payload.get("to") or m.payload.get("kind") or m.payload.get("target")) for m in near if m.topic == "attention/focus"]
+        words = [said for said in args.thought_requests if f": {kind}" in json.dumps(said)]
+        last = told.n
+        one_case(report, name, [] if words else [f"no request of the thinking has `: {kind}`"],
+                 f"told at {told.at_us / 1e6:.1f} s" + (f", {(told.at_us - gone.at_us) / 1e6:.0f} s after the face went" if gone else "")
+                 + f"; by itself: acts {sorted(set(asks))}, looks {sorted(set(looks))}")
+
+
+scene_made_room_night = scene_made_room
 
 
 def scene_made_stops(messages, report, args, requests):
