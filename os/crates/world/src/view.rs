@@ -333,6 +333,8 @@ pub(crate) struct Grown {
     stirred_at: Option<u64>,
     /// The same without what was only heard: a radio talks and laughs too.
     seen_to_stir: Option<u64>,
+    /// When the camera was last shut, by the gate's word.
+    camera_shut_us: u64,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -920,7 +922,12 @@ impl Grown {
         let seen = self.faces.as_ref().map(|(_, seen)| seen);
         let both =
             seen.is_some_and(|seen| seen.iter().any(|face| face.id != id && face.track == track));
-        if !both && let Some(now) = self.tracks.iter_mut().find(|kept| kept.id == id) {
+        // The eyes let go of every print as the camera shuts: nobody from before then is known again.
+        let since = before.seen > self.camera_shut_us;
+        if since
+            && !both
+            && let Some(now) = self.tracks.iter_mut().find(|kept| kept.id == id)
+        {
             numbers.retain(|n| *n != now.n && !now.was.contains(n));
             now.was.extend(numbers);
             let over = now.was.len().saturating_sub(TRACKS_KEPT);
@@ -1837,6 +1844,7 @@ impl World {
         self.signals.camera(senses, at_us);
         if !senses.open {
             self.mouths.forget(at_us);
+            self.grown.camera_shut_us = at_us;
         }
     }
 

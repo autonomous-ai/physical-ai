@@ -2293,6 +2293,8 @@ fn a_number_that_was_only_guessed_is_not_handed_on_by_a_print() {
         let again = json!({ "f4": "f3" });
         seen_again(&mut run, T0 + s * S, &[right("f4")], again);
         assert_eq!(track(&mut run, T0 + s * S), "f2");
+        let own = run.world.view(T0 + s * S, false).people.remove(0).face;
+        assert!(own.unwrap().was.is_empty(), "a guess hands no number on");
     }
     // Once a print has said it, it is known, and goes on from there.
     seen_again(&mut run, T0 + 30 * S, &[right("f4")], json!({ "f4": "f2" }));
@@ -8357,4 +8359,44 @@ fn who_is_back_says_which_number_they_had_by_the_print_alone() {
     }
     let other = run.world.view(T0 + 909 * S, false).people.remove(1);
     assert!(other.face.unwrap().was.is_empty());
+}
+
+/// The slide shut in between: the eyes have let go of every print, and the ids from before are nobody's. Nobody is said to have
+/// been here before, should an id be the same.
+#[test]
+fn a_shut_slide_lets_go_of_who_was_here_before() {
+    for shut in [false, true] {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0, 60, &[]);
+        for s in 1..10 {
+            run.feed(Input::Camera, "gate", T0 + s * S, json!({"open": true}));
+            seen_here(&mut run, T0 + s * S, &[face_json("f1", 0.3, true, None)]);
+        }
+        for s in 10..300 {
+            let gate = if shut && s < 60 {
+                json!({"open": false, "why": "slide"})
+            } else {
+                json!({"open": true})
+            };
+            run.feed(Input::Camera, "gate", T0 + s * S, gate);
+            seen_here(&mut run, T0 + s * S, &[]);
+        }
+        for s in 300..305 {
+            run.feed(Input::Camera, "gate", T0 + s * S, json!({"open": true}));
+            seen_again(
+                &mut run,
+                T0 + s * S,
+                &[face_json("f3", 0.3, true, None)],
+                json!({"f3": "f1"}),
+            );
+        }
+        let back = run
+            .world
+            .view(T0 + 304 * S, false)
+            .people
+            .remove(0)
+            .face
+            .unwrap();
+        assert_eq!(back.was.is_empty(), shut, "{shut}: {back:?}");
+    }
 }
