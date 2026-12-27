@@ -321,7 +321,10 @@ impl Model for OwnFirst {
                         "pai-mind: the person's own model ({id}) gave no answer ({why}): the lamp's own answers this one"
                     );
                     answer = first_asked.lamps.ask_telling(ask, taken);
-                    let first = answer.recv().await;
+                    let first = tokio::select! {
+                        first = answer.recv() => first,
+                        () = tx.closed() => None,
+                    };
                     // With no status, it may be the lamp's own link that is down: the person's
                     // model is blamed only once the lamp's own has answered.
                     let answered = matches!(first, Some(Piece::Text(_) | Piece::Calls(_)));
@@ -338,7 +341,10 @@ impl Model for OwnFirst {
                 if tx.send(piece).await.is_err() {
                     return;
                 }
-                next = answer.recv().await;
+                next = tokio::select! {
+                    next = answer.recv() => next,
+                    () = tx.closed() => return,
+                };
             }
         });
         rx

@@ -187,6 +187,12 @@ impl TalkPiece {
     /// The most bytes one piece's words have, as any `voice/say`'s.
     pub const MOST_BYTES: usize = 900;
 
+    /// The words of the next piece, taken off `text`: as many as one has.
+    pub fn next_words(text: &mut String) -> String {
+        let rest = text.split_off(text.floor_char_boundary(Self::MOST_BYTES));
+        std::mem::replace(text, rest)
+    }
+
     /// Whether it is a whole answer with no words and no marks: its line gets none.
     pub fn has_nothing(&self) -> bool {
         self.n == 1

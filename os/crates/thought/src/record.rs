@@ -156,6 +156,10 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     };
     let label = label.trim();
     let kind = kind(label).ok_or(Refused("an action of a kind not on the list"))?;
+    // `act: none` asks for what `none` does. Taken by its name, it was an act that isn't there.
+    if says_none(rest) {
+        return Ok(None);
+    }
     let (what, mut args): (&str, std::collections::BTreeMap<String, Value>) = match rest.find('{') {
         Some(open) => {
             let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
@@ -452,6 +456,11 @@ pub fn empty(text: &str) -> bool {
     text.is_empty() || text.eq_ignore_ascii_case("none") || text.eq_ignore_ascii_case("nothing")
 }
 
+/// Whether an action's words are the word for no action, and not missing.
+fn says_none(what: &str) -> bool {
+    !what.trim().is_empty() && empty(what)
+}
+
 /// Whether `act` is work the person is asked about first. A skill is started at once, by its name.
 pub(crate) fn offered_work(act: &Action) -> bool {
     act.kind == Kind::Task && !act.args.contains_key(pai_msgs::ActRequest::SKILL)
@@ -617,7 +626,8 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 Err(Refused(why)) if left_out(why) => leave_out(&mut record, act, why),
                 Err(why) => return Err(why),
                 Ok(Some(action)) => push(&mut record, action, asked, n)?,
-                Ok(None) if empty(line) => {}
+                Ok(None)
+                    if empty(line) || labelled(act).is_some_and(|(_, what)| says_none(what)) => {}
                 Ok(None) => return Err(Refused("a line under actions that is no action")),
             }
             continue;
@@ -653,6 +663,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                         }
                         Err(why) => return Err(why),
                         Ok(Some(action)) => push(&mut record, action, asked, n)?,
+                        Ok(None) if labelled(act).is_some_and(|(_, what)| says_none(what)) => {}
                         Ok(None) => return Err(Refused("a line under actions that is no action")),
                     }
                 }

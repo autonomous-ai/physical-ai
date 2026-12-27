@@ -3428,7 +3428,7 @@ async fn what_its_own_acts_came_to_never_asks_whether_a_skill_fits() {
     let asked = model.asked();
     assert!(asked.len() >= 2, "{asked:?}");
     for told in [
-        "act.sleepy",
+        "your act: sleepy (dropped, not there)",
         "light.warm",
         "look-for-things (a person asked",
     ] {
@@ -7213,6 +7213,66 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
         let why = "talk ask what the 'thud' was (dropped, expired, your ask)";
         assert_eq!(told[2].contains(why), !did.is_empty(), "{}", told[2]);
     }
+}
+
+/// From its first sound on it is told as being said, until its end: told as not said yet, it asked for the same
+/// offer again while they were hearing it (the test lamp, 27 Dec). Another's start says nothing of it.
+#[tokio::test]
+async fn what_it_is_saying_now_is_told_as_that() {
+    let own = "seeing: a desk\nlistening: nothing\nactions:\n- talk: offer to stop the timer";
+    let turns = [own, RECORD, RECORD, RECORD, RECORD].map(|said| Turn::says(&[said]));
+    let model = Scripted::new(turns.to_vec());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let mut told = Vec::new();
+    let looks: [(u64, &[&str], &[&str]); 4] = [
+        (4_000_000, &["1-0"], &["l-9"]),
+        (7_000_000, &["1-0"], &["1-0"]),
+        // Told once, it stays so.
+        (10_000_000, &["1-0"], &[]),
+        (13_000_000, &[], &[]),
+    ];
+    for (at_us, held, began) in looks {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let view = View {
+            voice: Some((at_us, held.iter().map(|id| (*id).to_owned()).collect())),
+            ..awake()
+        };
+        let fresh = Fresh {
+            began: began.iter().map(|id| (*id).to_owned()).collect(),
+            ..Fresh::default()
+        };
+        stream.poll(at_us, &view, fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        told.push(model.asked().last().unwrap().words.clone());
+    }
+    let (waits, says) = ("(asked, not said yet)", "(you are saying it now)");
+    for (told, stands) in told.iter().zip([Some(waits), Some(says), Some(says), None]) {
+        let its = "your talk: offer to stop the timer ";
+        assert_eq!(told.contains(its), stands.is_some(), "{told}");
+        if let Some(stands) = stands {
+            assert!(told.contains(&format!("{its}{stands}")), "{told}");
+        }
+    }
+}
+
+/// The word for no action behind a kind is no action: `act: none` was asked of the body as an act by that name.
+#[test]
+fn none_behind_a_kind_is_no_action() {
+    for text in [
+        "thought: x\nactions:\n- act: none",
+        "thought: x\nactions: act: None.",
+        "thought: x\nactions:\n- act: none\n- talk: nothing",
+    ] {
+        let record = record::parse(text).unwrap();
+        assert!(
+            record.actions.is_empty() && record.dropped.is_empty(),
+            "{text}"
+        );
+    }
+    let beside = record::parse("thought: x\nactions:\n- act: none\n- act: sway").unwrap();
+    let whats: Vec<_> = beside.actions.iter().map(|act| act.what.as_str()).collect();
+    assert_eq!(whats, ["sway"]);
 }
 
 /// Answers `came` to the moment that tells a face came, `there` while somebody is in view, and

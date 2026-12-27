@@ -91,7 +91,9 @@ mind's checklist test 35, `src/outcomes.rs`). After a round's acts, the mind wai
 outcomes together, at most 1.5 s in all (0.3 s for a move, a stand or a skill's run while the person
 has heard nothing yet: it goes on for seconds, and the wait is only silence), and tells the model each act's `state`: `done` on `did`;
 `failed`, `dropped` or `cut` with `ok: false` and the actor's reason; or `started` while no outcome
-has come (a nod still going, a long skill), which is worded as under way, never as done. One that waits for another act (`act/ask`'s
+has come (a nod still going, a long skill), which is worded as under way, never as done. A setting or a timer has no
+length: with no outcome by then, nor a word that it began, nobody knows whether it was done, and it is told so (`ok: "maybe"`,
+`outcomes::not_known`). A light for a while says that it shines, and is `started`. One that waits for another act (`act/ask`'s
 `waits`) is `not_begun`, with that act by its name (`waits_for`), until `act/progress` tells its start. An ask its
 actor refused has no outcome and isn't waited for. On Linux an outcome is taken only from
 `pai-body`, `pai-skills`, `pai-tasks`, `pai-voice` and `pai-world`.
@@ -169,6 +171,13 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   The note alone cannot guarantee discretion. A known different speaker
   still gets the original redaction and the same direction to ask the person.
   `PAI_REGION_FILE` and `PAI_CARE_LINES_FILE` are the unit's copies of the voice's two files, read as the mind starts.
+  In such a turn a skill, the agent's work and an act by its own name are offered to the model none of it, and a
+  call for one that reaches it all the same is stopped there too; look, a setting (the light, the volume, stop)
+  and sleep are each their own function and stay, and a mark in the words may still name a feeling or a light,
+  never an act. One way out stands beside these (the PM's word, 26 Dec, 0.339): a message to somebody the person
+  names, by the lamp's own mail skill, read out and sent only on their yes. With that skill there and built in
+  (never a made one of the same name), start_skill is offered for it alone; the door lets a call for it through
+  on the same two marks. Absent, start_skill is offered for nothing and the lamp says so plainly.
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.
@@ -221,11 +230,16 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    rules first.
 6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
    that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
-   the last; one that never stops is ended after 8 (`MOST_ROUNDS`). An answer to a person that called nothing at all is
-   asked once more, with its own words and behind them that they have done nothing (`undone::NOTHING`): it calls then what
-   it said, or was asked, to do, and what it writes is never said. Without it "Okay, I'll remind you at nine" set nothing
-   (#12992). Its words are out by then, so nobody waits. A look, a move, a recall or a stop called there is left out
-   (`undone::lasts`). Not in a care turn, nor beside a question that waits for their yes. Where they asked something of the
+   the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Once an answer to a person has said its words, a look
+   back goes: the model is shown them, all that was called and what came of it, and that nothing else was done
+   (`undone::shown`). It calls then what it said, or was asked, to do, and what it writes is never said. One look follows
+   another until it calls nothing. Without it "Okay, I'll remind you at nine" set nothing, and of two wishes in one
+   sentence one was lost (#12992). Its words are out by then, so nobody waits, and a newer line, a stop or a mute ends it
+   at once: the next line is told then what was done and what wasn't (`held::Held::looks_back`). What couldn't be done is told, and
+   that ends the answer. A picture it calls there is taken, and what it shows is said:
+   "Let me look." else looked at nothing. A recall or a stop is left out (`undone::may_follow`). Not in a care turn,
+   nor beside a question that waits for their yes.
+   Where they asked something of the
    lamp for from then on, one small question goes beside the answer: does this line let it off (`let_off.rs`, contract
    0.419)? What is over is taken back once the answer is out, by the ask of `not_any_more`; "only this once" changes
    nothing. A next line of the same person that comes before that is known is asked together with it, and only that
@@ -271,7 +285,8 @@ a thought in `<think>`, told by how it is written, never by its words; starred w
 only lose their stars (`I *love* that`). Each
 becomes an `act/request` to `pai-act` (`from: talk`) sent before its words, with `when` naming the
 phrase, and the voice gets where the phrase begins (`marks` on the talk's pieces, at most 32). The move
-goes as the voice begins that phrase (`voice/phrase`), and a cut drops those still waiting. With no
+goes as the voice begins that phrase (`voice/phrase`). A mark has the name of its move's ask
+(`ANSWER-m1`), so two answers to one line never share one, and a cut drops those still waiting. With no
 words at all, or on the chat door, whose caller says no phrase begun, it goes at once. In a moment or a
 talk the marks go with the words on `voice/say`, and the moves are asked with their phrases once the
 voice has taken the words, so none goes for words the voice refused. The acts are in the decision. A
@@ -313,7 +328,7 @@ prepared earlier that nobody heard are rewritten if the company changed. The mod
 put it. The reminder still rings on time, even in an empty room.
 
 **A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
-`pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
+`pai-act` for, at a person's rank. Its words go to the voice as a talk, in as many pieces as an answer of that length has, so its end says
 how much of it was heard (`heard`). A newer line doesn't drop it. While a line is answered knowing what is due, it isn't asked: "is my tea
 ready?", said just then, is answered first. No other line keeps it, open or not judged yet: the voice begins nothing over one, says it at
 once when that was nobody's, and ends it unheard, to be told again, when it was for the lamp. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
@@ -448,6 +463,12 @@ then gives each ask of the model: when it was asked, when its first words came (
 none before them) and when it was done, all counted from when the line came. The acts are asked once an
 ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the
 acts between one ask's end and the next. An ask's time includes opening a connection when none is warm.
+
+An answer ends as soon as nobody waits for it, its thinking too: its stream alone is closed, the others on the
+connection go on. One whose first word was all that was wanted is read to its end for at most 2 s. Some questions
+nobody gives up, so each says what it is and the most tokens its answer can be (`model::Ask::of`): past that, or cut there
+by the service (`finish_reason: "length"`), it is no answer, and no call in it is given on. The journal names
+each that ended so by its question, without anybody's words.
 
 A second journal line, `reads for <the line's id>`, says how long each read before the first ask took:
 the world view, the time, memory's recall, the settings, the lamp's own lines and what was learned about whoever speaks. They run at once,

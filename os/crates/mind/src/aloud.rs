@@ -209,16 +209,22 @@ fn take(
     }
 }
 
-/// Reads `hearing/line` until `stop`, and has `mind` answer at once each line whose words say a
+/// The lines [`serve_harm`] reads, from here on. Begun before the mind shows itself (`mind/decision`):
+/// `pai-act` takes a line that comes after that for this mind's, and nobody else answers it.
+pub fn harm_lines(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(HearingLine::TOPIC, "mind_harm", HearingLine::TYPE)
+}
+
+/// Reads [`harm_lines`] until `stop`, and has `mind` answer at once each line whose words say a
 /// person might harm themselves: whoever it was said to, so `call/verdict` is not waited for.
 pub fn serve_harm(
     bus: &pai_bus::Bus,
+    mut lines: pai_bus::Subscriber,
     mind: Arc<Mind>,
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, "mind_harm", HearingLine::TYPE)?;
     // A line read again comes more than once (contract 0.265), and is answered at its first words of harm.
     let mut answered = VecDeque::new();
     while !stop.load(Ordering::SeqCst) {
@@ -1329,10 +1335,8 @@ impl Mind {
             if !on() {
                 break Ends::Off;
             }
-            let at = left.text.floor_char_boundary(TalkPiece::MOST_BYTES);
-            let rest = left.text.split_off(at);
-            let last = !left.open && rest.is_empty();
-            let text = std::mem::replace(&mut left.text, rest);
+            let text = TalkPiece::next_words(&mut left.text);
+            let last = !left.open && left.text.is_empty();
             n += 1;
             given.push_str(&text);
             left.went_out.push_str(&text);
