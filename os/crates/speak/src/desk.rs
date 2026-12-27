@@ -501,6 +501,12 @@ impl Desk {
         if saying.ended_by.is_some() || saying.ask.gives_way {
             return false;
         }
+        // Somebody called in a line, and it isn't known yet whether it was for the lamp. That may be an older line than the
+        // newest, or one in a voice that was there already: a long line is parted where they called (contract 0.331).
+        let called = |owed: &Owed| !owed.settled && !saying.answers(&owed.line);
+        if self.owed.as_ref().is_some_and(called) {
+            return true;
+        }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
         // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too.
         let own = saying.ask.whose == ActFor::Own;

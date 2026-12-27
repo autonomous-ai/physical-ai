@@ -601,6 +601,49 @@ fn whoever_talks_over_it_is_let_talk_and_only_the_lamps_line_ends_it() {
     }
 }
 
+/// Somebody calls by name in the middle of a long line. As it is parted, what came along is the newest line, in a voice that
+/// was there already. The old answer doesn't go on over a call nobody has judged yet (the lamp, 27 Dec, 17:19:47).
+#[test]
+fn an_answer_stands_still_until_a_call_in_a_parted_line_is_judged() {
+    let early = |line: &str, open| CallVerdict {
+        settled: false,
+        ..verdict(line, open)
+    };
+    for for_it in [true, false] {
+        let mut room = Room::new();
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        let mut still = |room: &mut Room, what: &str| {
+            room.steps(20);
+            assert_eq!(room.heard(), heard, "{what}");
+        };
+        room.desk.judged(&early("l-2", true));
+        still(&mut room, "the name was heard");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        for one in ["l-3", "l-4"] {
+            room.desk.talks(of_line(one, TurnState::GoesOn, Some(true)));
+        }
+        room.desk.judged(&early("l-3", false));
+        still(&mut room, "parted");
+        room.desk.judged(&early("l-4", true));
+        still(&mut room, "the part with the call");
+        room.desk.judged(&verdict("l-2", false));
+        still(&mut room, "the part before the call was for another");
+        room.desk.judged(&verdict("l-4", for_it));
+        let told = room.steps(200).last().unwrap().clone();
+        if for_it {
+            assert_eq!(told, "a: Cut user_interrupted person 2");
+            assert_eq!(room.heard(), heard);
+        } else {
+            assert_eq!(told, "a: Did - - 8");
+        }
+    }
+}
+
 /// Nobody waits for the rest of a remark of the lamp's own: with somebody's words its moment is over, whoever they were for.
 /// After a noise it goes on, and so does news somebody waits for, a warning, and what rings. Each as `pai-mind` asks for it.
 #[test]
