@@ -2263,6 +2263,83 @@ async fn a_programs_lasting_light_is_asked_and_a_no_is_told() {
     assert!(lamp.bus.latest(Light::TOPICS[0]).unwrap().is_none());
 }
 
+/// A move of a program's own whose end the body can't tell, as it went away with it or never had it, is
+/// told `dropped` with the why of its ask, and the next one is asked at once. One whose end the body
+/// tells is told once, in the body's words.
+#[tokio::test]
+async fn a_programs_own_move_ends_though_the_body_is_gone() {
+    use pai_msgs::{ActAskReply, ActProgress, BodyGesture};
+    let mut lamps = None;
+    let lamp = Lamp::start(|bus, _| {
+        let body = |topic: &str, declared: &Declaration, by: &str| {
+            bus.publisher_declared(topic, declared, by).unwrap()
+        };
+        lamps = Some((
+            body(BodyGesture::TOPIC, &BodyGesture::declaration(), "body"),
+            body(ActProgress::TOPIC, &ActProgress::declaration(), "body"),
+            body(ActProgress::TOPIC, &ActProgress::declaration(), "act"),
+        ));
+    })
+    .await;
+    let (mut gesture, mut body, mut act) = lamps.unwrap();
+    let (tell, asked) = std::sync::mpsc::channel();
+    let asks = pai_ipc::private_call::fake_server(
+        &lamp.root.join("bus"),
+        (ActAskReply::SERVICE, ActAskReply::STEM),
+        "pai-act.service",
+        4,
+        move |ask| {
+            tell.send(ask["id"].as_str().unwrap().to_owned()).unwrap();
+            Some(json!({"turn": "given", "result": {}}))
+        },
+    );
+    let mut client = Client::connect(&lamp).await;
+    client.subscribe(1, BodyGesture::TOPIC).await;
+    let frames = json!([[0, 0, 0, 0, 0], [60, 0, 0, 0, 0], [0, 0, 0, 0, 0]]);
+    let own = json!({"move": {"name": "mine", "step_ms": 800, "frames": frames}});
+    let ends = |id: &str, status: &str, why: &str| {
+        let end = json!({"id": id, "status": status, "kind": "move", "what": "move.mine", "why": why,
+            "at_us": 1, "took_ms": 1});
+        serde_json::from_value::<ActProgress>(end.clone()).unwrap();
+        end
+    };
+    let told = |state: &str| json!({"name": "mine", "state": state});
+    let now = pai_bus::monotonic_us;
+
+    // The body goes away in the middle, and the next one says that nobody knows the end.
+    client.call("body/mood", own.clone()).await.unwrap();
+    let id = asked.recv_timeout(WAIT).unwrap();
+    gesture.publish_json(now(), &told("began")).unwrap();
+    assert_eq!(client.data(1).await, told("began"));
+    body.publish_json(now(), &ends(&id, "failed", "not_known"))
+        .unwrap();
+    let dropped = |why: &str| json!({"name": "mine", "state": "dropped", "why": why});
+    assert_eq!(client.data(1).await, dropped("dropped: not_known"));
+
+    // Asked at once, and the body never had it.
+    client.call("body/mood", own.clone()).await.unwrap();
+    let id = asked.recv_timeout(WAIT).unwrap();
+    act.publish_json(now(), &ends(&id, "stopped", "expired"))
+        .unwrap();
+    assert_eq!(client.data(1).await, dropped("dropped: expired"));
+
+    // The body tells this one itself, a little after its ask's end.
+    client.call("body/mood", own.clone()).await.unwrap();
+    let id = asked.recv_timeout(WAIT).unwrap();
+    body.publish_json(now(), &ends(&id, "stopped", "hand"))
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let held = dropped("dropped: held by a hand");
+    gesture.publish_json(now(), &held).unwrap();
+    assert_eq!(client.data(1).await, held);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    client.call("body/mood", own).await.unwrap();
+    asked.recv_timeout(WAIT).unwrap();
+    gesture.publish_json(now(), &told("over")).unwrap();
+    assert_eq!(client.data(1).await, told("over"), "and nothing between");
+    asks.join().unwrap();
+}
+
 /// `camera/image` said now as `publisher` says it, for `path` of `size`,
 /// captured 5 ms before: its stamp, in whole milliseconds, which JSON gives back to the last digit.
 fn say_image(publisher: &mut pai_bus::Publisher, path: &Path, size: (u32, u32)) -> f64 {
