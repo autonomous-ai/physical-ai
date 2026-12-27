@@ -1,0 +1,8 @@
+# Somebody asks the time in the middle of a result of almost 4,000 letters. They are answered first. The rest is still owed
+# them: the model is asked once more, knowing which words they heard, and tells what is left to its end.
+# Run it with `run-scene.py task-long-cut`, at real time.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, ask the agent to list the trains to Hue tomorrow.
+0:36 speak 0:38 Hey Lamp, what time is it?
+2:00 end

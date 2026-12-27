@@ -490,6 +490,12 @@ jobs:
       - name: "a job with a long result: told knowing all of it, and read out whole when they ask"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-long --root "$HOME/.p" --no-build
+      - name: "a job ends while somebody talks on for two minutes: its long result waits for them, then is told once and whole"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-long-talk --root "$HOME/.p" --no-build
+      - name: "somebody asks the time in the middle of a long result: they are answered, then the rest is told"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-long-cut --root "$HOME/.p" --no-build
       - name: "eleven lines without its name, four of them for it: each judged once, those answered, the others left alone"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-unnamed --root "$HOME/.p" --no-build
@@ -688,7 +694,6 @@ jobs:
       - name: "their agent finishes behind a closed slide: told once, after it opens"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py slide-job --root "$HOME/.p" --no-build
-        continue-on-error: true
       - name: "put to sleep it still rings when they asked it to; muted, or behind the slide, it is silent"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py sleeps-and-rings --root "$HOME/.p" --no-build

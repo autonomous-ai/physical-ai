@@ -830,6 +830,8 @@ impl Done {
             confidence: if last == Doing::Nothing { 0.0 } else { 0.9 },
             seen: Some(DoingsSeen {
                 looked_s: ago(sat_us),
+                // As the lamp's: some eight seconds of each minute.
+                watched_s: Some(ago(sat_us) / 7),
                 drank: self.drank.1 > 0,
                 ate: self.ate.1 > 0,
                 broke: self.stretched.1 > 0,

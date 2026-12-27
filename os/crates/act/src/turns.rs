@@ -445,6 +445,8 @@ struct Turn {
     /// The act that holds it, as `act/now` says it.
     act: ActHeld,
     unbroken: bool,
+    /// Somebody set it to sound at its time ([`ActRequest::rings`]).
+    rings: bool,
     /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
     source: Option<String>,
     /// The speech it is marked in ([`speech_of`]).
@@ -1014,7 +1016,7 @@ impl Turns {
 
     /// Whether `request` was asked before the newest stop: by its line's end, or, when that isn't
     /// known, by when the request was made and the stop taken.
-    fn stopped_before(&self, request: &ActRequest) -> bool {
+    pub fn stopped_before(&self, request: &ActRequest) -> bool {
         self.stopped
             .is_some_and(|stopped| match self.line_us(request) {
                 Some(asked) => asked < stopped.said_us,
@@ -1237,6 +1239,7 @@ impl Turns {
                 speech: speech_of(request).map(str::to_owned),
                 act: act_of(request, now_us),
                 unbroken: request.piece.as_ref().is_some_and(|p| p.unbroken),
+                rings: request.rings(),
                 rank: rank_of(request),
                 asked: by_a_person(request) || reflex(request),
                 until_us: now_us.saturating_add(turn_us(request)),
@@ -1343,6 +1346,7 @@ impl Turns {
                 speech: speech_of(act).map(str::to_owned),
                 act: act_of(act, now_us),
                 unbroken: false,
+                rings: false,
                 rank: rank_of(act),
                 asked: by_a_person(act),
                 until_us: now_us.saturating_add(MOVE_HOLDS_US),
@@ -1454,9 +1458,19 @@ impl Turns {
         }
     }
 
-    /// Keep the answer's grant while a part or a line somebody asked for is prepared.
+    /// Keep the grant of what is being said while what goes between two of its sentences is prepared: an answer lets in
+    /// a part and what somebody asked for, anything else what somebody set to sound at its time.
     /// Only the speaker knows which sentence can finish before it sounds.
     fn turn_for(&self, request: &ActRequest) -> Option<Device> {
+        let says = self.held.get(&Device::Voice);
+        if request.from == ActFrom::Talk
+            && request.rings()
+            && !self.answer_owed
+            && self.answer.is_none()
+            && says.is_some_and(|turn| !turn.unbroken && !turn.rings)
+        {
+            return Some(Device::BetweenSentences);
+        }
         if request.action.kind == ActionKind::Talk
             && request.action.answers.is_none()
             && !self.answer_owed
@@ -2275,6 +2289,7 @@ impl Turns {
                         speech: speech_of(&request).map(str::to_owned),
                         act: act_of(&request, now_us),
                         unbroken: false,
+                        rings: false,
                         rank: rank_of(&request),
                         asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
@@ -2367,7 +2382,11 @@ impl Turns {
                         .filter(|_| whose.is_some())
                         .cloned(),
                     drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).cloned(),
-                    source: whose,
+                    // What is marked in the lamp's words is the talk's, and no idea of the thinking's takes its place.
+                    source: whose.or_else(|| {
+                        let said = request.phrase().is_some();
+                        said.then(|| pai_msgs::LightRequest::SAID.to_owned())
+                    }),
                     cause,
                     light,
                     pattern: action.args.get("pattern").cloned(),
@@ -6457,6 +6476,45 @@ mod tests {
         );
     }
 
+    /// The news of a job and a remark let in what somebody set to sound at its time, and keep the voice meanwhile. A
+    /// timer lets in no other, nor does news let in other news.
+    #[test]
+    fn what_was_set_goes_between_the_sentences_of_whatever_is_said() {
+        let owed = |id: &str, rings: bool| {
+            let mut due = req(id, id, "talk", "talk", "tea");
+            due.asked_by = Some(id.to_owned());
+            if rings {
+                (due.action.args).insert(ActRequest::RINGS.to_owned(), json!(true));
+            }
+            due
+        };
+        let remark = req("says", "says", "thought", "talk", "nice plant");
+        for (says, comes, goes) in [
+            (owed("says", false), owed("comes", true), true),
+            (remark.clone(), owed("comes", true), true),
+            (owed("says", true), owed("comes", true), false),
+            (owed("says", false), owed("comes", false), false),
+        ] {
+            let mut turns = Turns::new();
+            let said = turns.request(&says, &open(), &unjudged, 1);
+            assert!(matches!(said, Taken::Given(_)));
+            let taken = turns.request(&comes, &open(), &unjudged, 2);
+            assert_eq!(matches!(taken, Taken::Given(_)), goes, "{taken:?}");
+            assert!(turns.has("says"), "it keeps its turn");
+            // One that waited has the voice once that is over.
+            let over = if goes { "comes" } else { "says" };
+            turns.outcome(over, &Went::Did, &open(), 3);
+            turns.poll(&open(), &unjudged, 4);
+            assert_eq!((turns.has("says"), turns.has("comes")), (goes, !goes));
+        }
+        // It breaks into no answer that is still to come.
+        let mut turns = Turns::new();
+        turns.answering(Some(("answer", 1)));
+        turns.answer_owed = true;
+        let taken = turns.request(&owed("comes", true), &open(), &unjudged, 1);
+        assert_eq!(taken, Taken::Waits);
+    }
+
     #[test]
     fn a_story_break_is_for_a_part_or_what_somebody_asked_for() {
         let mut turns = Turns::new();
@@ -7287,6 +7345,31 @@ mod tests {
         assert!(turns.has_head("s2"));
         let its = claim_of(&step("s3", "light", "warm"));
         assert!(claim_of(&marked("m3", "light", "warm")) > its);
+    }
+
+    /// The ring keeps one light for each name: what the lamp marks in its words is under one of its own, so no idea of the
+    /// thinking's takes its place. A skill's keeps the skill's.
+    #[test]
+    fn a_light_marked_in_the_words_has_a_name_of_its_own() {
+        let mut marked = req("a1", "l-7", "talk", "light", "warm");
+        marked.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+            of: "l-7".into(),
+            mark: "m1".into(),
+        }));
+        let own = req("s1-0", "s1", "thought", "light", "blue");
+        let mut skills = req("t1", "t1", "skill", "light", "blue");
+        (skills.action.args).insert("source".into(), json!("skill:tea"));
+        for (request, name) in [
+            (marked, Some(pai_msgs::LightRequest::SAID)),
+            (own, None),
+            (skills, Some("skill:tea")),
+        ] {
+            let taken = Turns::new().request(&request, &open(), &unjudged, 0);
+            let Taken::Given(Ask::Light { source, .. }) = taken else {
+                panic!("{taken:?}");
+            };
+            assert_eq!(source.as_deref(), name, "{}", request.id);
+        }
     }
 
     /// A light marked in the lamp's words is still there when they end: the speaking face covers it until then.
