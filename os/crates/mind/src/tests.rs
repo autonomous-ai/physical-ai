@@ -22320,7 +22320,7 @@ async fn a_calm_in_the_rest_of_its_own_line_waits_for_its_words() {
     assert_eq!(calm, [feels("f1", 0, None)]);
     let requests = stage.requests.lock().unwrap();
     let asked = (requests.iter()).find(|asked| asked.action.what == "calm");
-    let when = asked.unwrap().when.as_ref().expect("its phrase");
+    let when = asked.unwrap().phrase().expect("its phrase");
     assert_eq!(
         Some(&when.mark),
         told[1].iter().find(|mark| mark.holds).map(|mark| &mark.id)
