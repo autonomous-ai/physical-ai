@@ -338,7 +338,7 @@ missing = "guard-mode"
 [[ask]]
 said = "Why are you all grey?"
 topic = "light_signs"
-holds = ["couldn't start properly"]
+holds = ["couldn't start properly", "plug me in again"]
 missing = "guard-mode"
 
 [[ask]]

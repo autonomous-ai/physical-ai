@@ -74,7 +74,7 @@ What the light ring at my head says. If you chose a colour for my light, that co
 - a slow red breath: my privacy switch is closed, so my microphones and camera are off. In the app you can make that light dimmer or turn it off.
 - a small warm glow at the bottom: I'm asleep. If your light was on, it stays on instead.
 - a warm glow that opens up around the ring: I'm starting up.
-- pale grey all around: I couldn't start properly.
+- pale grey all around: I couldn't start properly, and may not hear you. Hold my power button five to fifteen seconds and let go. Once my light is green, unplug me, wait ten seconds and plug me in again.
 - a very slow breath, about ten seconds long: I'm updating. One slow swell means it's done, one slow dip means it didn't work.
 - a faint blue mark: guard mode (`guard-mode`) is on.
 <!-- the ring at rest, called, thinking, speaking, offline, off: docs/ring-choreography.md, docs/alive.md; pai-light's ring.rs -->
