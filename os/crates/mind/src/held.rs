@@ -453,6 +453,11 @@ pub struct Held {
     pictured: Mutex<VecDeque<(String, u64)>>,
     /// What the last answers set, changed or ended, the newest last: as many as lines are told ([`crate::OWN_MOST`]).
     did: Mutex<VecDeque<Deed>>,
+    /// How many calls the answers made that are kept so ([`Self::did`]), of all lines.
+    calls: std::sync::atomic::AtomicU64,
+    /// The line whose look back ([`crate::undone`]) goes on, or was ended before it had an answer, when it was said, and
+    /// whether its answer had called anything: what its words promised may still be undone.
+    open: Mutex<Option<(String, u64, bool)>>,
     telling: Mutex<Option<Telling>>,
     /// What a "wait" cut before the last answer, or cut of that one, once a line came after it.
     paused: Mutex<Option<Paused>>,
@@ -705,6 +710,7 @@ impl Held {
         });
         let (by, words) = asked.unwrap_or_default();
         let at_us = crate::clock::now_us();
+        (self.calls).fetch_add(calls.len() as u64, std::sync::atomic::Ordering::SeqCst);
         if let Ok(mut did) = self.did.lock() {
             did.extend(calls.into_iter().map(|(ask, call, result)| Deed {
                 line: line.to_owned(),
@@ -744,6 +750,33 @@ impl Held {
         deed.correction.take()
     }
 
+    /// How many calls all answers made so far that are kept ([`Self::did`]).
+    pub(crate) fn calls(&self) -> u64 {
+        self.calls.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// A look back at the answer to `line`, said at `said_us`, begins, and it had `called` something or nothing. Until
+    /// [`Self::looked_back`] it goes on, or was ended before it had an answer. One line at a time: a newer line's look
+    /// comes after the one before has ended.
+    pub(crate) fn looks_back(&self, line: &str, said_us: u64, called: bool) {
+        if let Ok(mut open) = self.open.lock() {
+            *open = Some((line.to_owned(), said_us, called));
+        }
+    }
+
+    /// The look back at the answer to `line` had its answer.
+    pub(crate) fn looked_back(&self, line: &str) {
+        if let Ok(mut open) = self.open.lock() {
+            open.take_if(|(had, ..)| had == line);
+        }
+    }
+
+    /// Whether the answer to one of the lines `of` had called anything, where the look back at it is still open.
+    pub(crate) fn is_open(&self, of: &[String]) -> Option<bool> {
+        let open = self.open.lock().ok()?;
+        (open.as_ref().filter(|(line, ..)| of.contains(line))).map(|(.., called)| *called)
+    }
+
     /// What the last answers set, changed or ended, the newest last.
     pub(crate) fn deeds(&self) -> Vec<Deed> {
         let did = self.did.lock();
@@ -763,6 +796,9 @@ impl Held {
     pub fn forget_asked(&self, forgot_us: u64) {
         if let Ok(mut did) = self.did.lock() {
             did.retain(|deed| deed.said_us > forgot_us);
+        }
+        if let Ok(mut open) = self.open.lock() {
+            open.take_if(|(_, said_us, _)| *said_us <= forgot_us);
         }
         if let Ok(mut pictured) = self.pictured.lock() {
             pictured.retain(|(_, said_us)| *said_us > forgot_us);

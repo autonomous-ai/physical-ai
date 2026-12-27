@@ -1008,7 +1008,7 @@ export type MemoryPages = { run: string; pages: PageCounts; forgot: string; at_u
 export type MessageOut = { from: string; text: string; unnamed?: string | null; named?: Array<string> };
 
 /** One act the mind asked for: the actor, the verb, and a closed setting: one short code, as every act's is. */
-export type MindAct = { actor: Actor; verb: string; setting?: string | null };
+export type MindAct = { actor: Actor; verb: string; setting?: string | null; looked_back?: boolean };
 
 /** Why the mind decided. */
 export type MindCause = "line" | "moment" | "repair";

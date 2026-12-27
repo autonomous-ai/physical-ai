@@ -356,6 +356,12 @@ impl Mind {
         {
             self.place.goes_on(at);
             self.talk(|talk| talk.in_need_us = before.in_need_us);
+            // The latest such words the lamp still knows of, a fact it has: whatever is asked from
+            // there on is since it, by this alone, with no line id to go by. Only what was asked
+            // between the first of them and this, its last, before the restart, still waits (26
+            // Dec: care::Mind::since_need).
+            self.in_need_since_us
+                .store(said_us, std::sync::atomic::Ordering::SeqCst);
         }
         if before.looking.is_empty() {
             return;
@@ -1112,7 +1118,7 @@ mod tests {
             Turn::says(&["It rains until six."]),
         ]);
         let (decision, said) = asked(&mind).await;
-        assert_eq!(said, "Let me look.");
+        assert_eq!(said, "Let me look. ");
         assert!(decision.said && decision.acts.is_empty());
         let told = model.asked()[1].messages.last().unwrap().to_string();
         assert!(told.contains("have nothing yet"), "{told}");

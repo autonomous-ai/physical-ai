@@ -31,8 +31,8 @@ on:
       - 'os/crates/control/**'
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
-      - 'os/crates/hear/**'
       - 'os/crates/sound/**'
+      - 'os/crates/hear/**'
       - 'os/crates/speak/**'
       - 'os/crates/ring-loop/**'
       - 'os/crates/tasks/script-helper/**'
@@ -63,8 +63,8 @@ on:
       - 'os/crates/control/**'
       - 'os/crates/skills/**'
       - 'os/crates/audio/**'
-      - 'os/crates/hear/**'
       - 'os/crates/sound/**'
+      - 'os/crates/hear/**'
       - 'os/crates/speak/**'
       - 'os/crates/ring-loop/**'
       - 'os/crates/tasks/script-helper/**'
@@ -141,9 +141,11 @@ jobs:
             ~/.cargo/git
           key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: lampos-sim-registry-
+      # sim-paths: the parts know each other by pai-sim's table. Without it each refuses the others' topics, as on a lamp a stranger's.
+      # Every part a lamp starts with no key: without pai-world's word nothing goes on that nobody asked for, a computer's nod included.
       - name: build the virtual lamp and its real parts (release)
         working-directory: os
-        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate
+        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate -p pai-light -p pai-act -p pai-world -p pai-posture -p pai-attention -p pai-mind --features pai-bus/sim-paths,pai-sim/sim-paths
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -209,9 +211,10 @@ jobs:
       - name: clippy for lamp-bridge under macOS's cfg
         working-directory: os
         run: cargo clippy --locked -p lamp-bridge --all-targets -- -D warnings
+      # A socket's path holds 103 bytes on macOS, and the runner's own temporary folder takes half of them.
       - name: lamp-bridge's tests
         working-directory: os
-        run: cargo test --locked -p lamp-bridge
+        run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p lamp-bridge
       # lamp-audio under macOS's cfg (step 3, C1: the speaker's playback trait, its errors and the soft queue build
       # off Linux): clippy, and its lib tests, which include the soft queue's and the speaker's portable ones. The
       # ALSA null-device tests are cfg(linux); the debug timing test in its `it` target is left to the Linux runs.
@@ -221,17 +224,17 @@ jobs:
       - name: lamp-audio's lib tests
         working-directory: os
         run: cargo test --locked -p pai-audio --lib
-      # The three programs that hear and speak are in the Mac bundle (lampos-sim-bundle.yml).
+      # The voice's three programs under macOS's cfg, as the Mac bundle (lampos-sim-bundle.yml) ships them.
       - name: clippy for pai-sound, pai-hear and pai-speak under macOS's cfg
         working-directory: os
         run: cargo clippy --locked -p pai-sound -p pai-hear -p pai-speak --all-targets -- -D warnings
-      - name: their lib tests
+      - name: the tests of pai-sound, pai-hear and pai-speak
         working-directory: os
-        run: cargo test --locked -p pai-sound -p pai-hear -p pai-speak --lib
+        run: mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p pai-sound -p pai-hear -p pai-speak
       - name: lamp-sim's tests
         working-directory: os
         run: |
-          cargo test --locked -p pai-sim
+          mkdir -p -m 700 /tmp/t && TMPDIR=/tmp/t cargo test --locked -p pai-sim
       # The whole lamp on macOS, the real lamp-body on lamp-sim's pty (ten's portable body, #6965; the bus's
       # buffers, #6933): up within 30 s, the body read its servos and may stand, and still up 20 s later
       # with no body restart. No tour yet (the SDKs are not installed in this job).
