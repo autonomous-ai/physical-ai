@@ -2813,7 +2813,7 @@ impl Mind {
             }
             // As the model asked them: so the next lines are told of them ([`Mind::deeds`]).
             let lasting = (calls.iter().zip(asked.iter().zip(&results)).enumerate())
-                .filter(|(_, (call, _))| undone::lasts(&call.name))
+                .filter(|(_, (call, _))| undone::lasts(call))
                 .map(|(at, (call, (asked, result)))| {
                     let mut kept = acts::kept_for_later(result.clone());
                     if call.name == tasks::START_TASK && result["state"].is_string() {
@@ -2867,7 +2867,7 @@ impl Mind {
             if looks {
                 // So had it said what it does only now. What failed, or is to be asked first, it still tells.
                 looks = (calls.iter().zip(&results))
-                    .all(|(call, result)| undone::is_done(&call.name, result));
+                    .all(|(call, result)| undone::is_done(call, result));
                 looked = !looks;
                 if looked {
                     self.held.looked_back(&line.line);
@@ -3843,10 +3843,7 @@ impl Mind {
             .await;
             match done {
                 Ok((act, mut result)) => {
-                    if name == acts::TURN_SKILLS
-                        && calls[at].args["to"].is_null()
-                        && result["result"]["skills"].is_object()
-                    {
+                    if acts::only_asks(&calls[at]) && result["result"]["skills"].is_object() {
                         let (list, here) = self.skills_listed().await;
                         list.explain_switches(
                             &mut result["result"]["skills"],
@@ -3869,7 +3866,7 @@ impl Mind {
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
-                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at].name) {
+                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at]) {
                         // With nothing heard yet, the end of a motion, or of a skill whose note
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
@@ -5574,8 +5571,9 @@ struct Round {
 }
 
 /// Whether a function's act ends with a `act/progress`: one that only reads has none.
-fn has_outcome(name: &str) -> bool {
-    !pai_schedule::tools::is_tool(name) || pai_schedule::tools::changes(name)
+fn has_outcome(call: &Call) -> bool {
+    let schedule = pai_schedule::tools::is_tool(&call.name);
+    !acts::only_asks(call) && (!schedule || pai_schedule::tools::changes(&call.name))
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
