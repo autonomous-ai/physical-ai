@@ -12369,7 +12369,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 break Stop::Overload {
                     joint: joint.id(),
                     load,
-                    detail: "Second overload within ten minutes. No automatic recovery. The shoulder may still be powered.".into(),
+                    detail: "Second overload within ten minutes. The shoulder may still be powered. The service may restart and move the arm.".into(),
                 };
             }
             // Taken up again: every joint let go held where it is, as

@@ -13,6 +13,7 @@
 
 ## If the lamp stops or sags
 
+- **The service may restart and move the arm even after it has gone still.** Stay out of reach. The [product service](../deploy/product/pai-body.service) can restart after a failure. A pause does not establish that power is off.
 - End the trial. Keep everyone clear. Do not retry the move or push the arm down.
 - If the arm stays raised, leave it to the trained operator to secure it. Before any inspection by hand, the operator must isolate power, prevent restart and verify that electrical and stored mechanical energy are controlled.
 - From outside the reach of the lamp, note the time, joint, load, whether the elbow came down and whether the shoulder kept holding. Keep the video and journal for review.

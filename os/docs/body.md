@@ -4475,7 +4475,8 @@ elbow keep holding the lamp up. The body still monitors them for overload.
   folded and says why (`standing_refused`), as at start.
 - **A second time within ten minutes** of the first, it lets go as before
   and the run ends there (`overload` in the report). The shoulder may
-  still be powered. See the [draft trial checklist](arm-trial.md).
+  still be powered. The [product service](../deploy/product/pai-body.service)
+  can restart and move the arm. See the [draft trial checklist](arm-trial.md).
 
 **Not shown:** that any of it is right on a lamp. No hand has tried it;
 whether a slumping lamp falls somewhere it should not (on V1 an arm let
