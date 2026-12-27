@@ -22,6 +22,7 @@ def run(*more):
                 if asked:
                     tell("hearing/line", {"line": line, "until_us": 5, "since_name": True, "words": asked[0], "final": False})
                     tell("call/pause", {"line": line, "until_us": 5, "finished": "yes" if asked[1] else "no", **({"theirs": asked[1]} if asked[1] else {})})
+                if n == 8: tell("call/pause", {"line": line, "until_us": 9, "finished": "no", "others_follow": True})
                 tell("call/verdict", {"line": line, "called": {"open": True, "why": "name"}, "settled": True})
                 tell("hearing/line", {"line": line, "final": True, "words": words, "start_us": n * 9_000_000, "sound": {"for_ms": 4000, "heard_by": "nova"}})
         said = os.path.join(at, "x.tsv")
@@ -33,6 +34,9 @@ for row in ("| called lines | 10 |", "| in which the mind was asked whose words 
             "| somebody else behind them | 4 | 1 | 1 | 1 | 1 |", "| only the caller, up to here | 0 | 0 | 0 | 0 | 0 |", "| asked | 1 | 2 |",
             "| a sure sound of the name, not asked | 0 | 1 |", "| one that wasn't sure, not asked | 1 | 0 |", "| no sound of the name, not asked | 1 | 0 |", "6 read by the talk's reader"):
     assert row in out, f"{row}\n{out}"
+assert "1 at a pause of which the judge said that another had spoken on, 0 of these never asked" in out
+SOUNDS[8] = 0.5
+assert "1 of these never asked about, as no sound of the name was sure, 1 of those with another's words behind" in run("said")
 assert "**9 of 10 called lines were placed" in out
 assert "nobody can tell" in run() and "Lisbon" not in out and "l-1" not in out
 assert "\tl-3\tbehind\t0\t5" in run("said", "--which")

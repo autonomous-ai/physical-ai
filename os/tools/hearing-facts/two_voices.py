@@ -89,6 +89,8 @@ def main(args):
                 like = max([s for at, s in names.items() if start - BEFORE_US <= at <= end], default=0)
                 why["asked" if b["line"] in asked else "a sure sound of the name" if like >= SURE else "one that wasn't sure" if like else "no sound of the name",
                     "behind" if kind == "behind" else "before"] += 1
+                why["told and dropped"] += b["line"] in another and b["line"] not in asked and like < SURE
+                why["told and dropped, behind"] += b["line"] in another and b["line"] not in asked and like < SURE and behind > 0
                 why["another"] += b["line"] in another; why["said before the name"] += bool(b.get("words_before_name")); why["the talk's reader"] += (b.get("sound") or {}).get("heard_by") == "nova"
             if which: print(f"{os.path.basename(run.rstrip('/'))}\t{b['line']}\t{kind}\t{before}\t{behind}")
             n[kind] += 1; n[kind, "words"] += before + behind; n[kind, "asked"] += b["line"] in asked
@@ -113,5 +115,5 @@ def main(args):
     for kind in ("somebody else behind them", "only the caller, up to here"): print(f"| {kind} | {cut[kind]} | " + " | ".join(str(cut[kind, k]) for k in ("right", "loses the caller's", "keeps another's", "not cut")) + " |")
     print(f"| not placed | {cut['not placed']} | | | | |\n\n| of the lines with another's words | before them, or on both sides | behind alone |\n|---|---:|---:|")
     for what in ("asked", "a sure sound of the name", "one that wasn't sure", "no sound of the name"): print(f"| {what}{'' if what == 'asked' else ', not asked'} | {why[what, 'before']} | {why[what, 'behind']} |")
-    print("\nOf them all: " + ", ".join(f"{why[k]} {text}" for k, text in (("said before the name", "told with words before the name"), ("another", "at a pause of which the judge said that another had spoken on"), ("the talk's reader", "read by the talk's reader"))) + ".")
+    print("\nOf them all: " + ", ".join(f"{why[k]} {text}" for k, text in (("said before the name", "told with words before the name"), ("another", "at a pause of which the judge said that another had spoken on"), ("told and dropped", "of these never asked about, as no sound of the name was sure"), ("told and dropped, behind", "of those with another's words behind the caller's"), ("the talk's reader", "read by the talk's reader"))) + ".")
 if __name__ == "__main__": main(sys.argv[1:])
