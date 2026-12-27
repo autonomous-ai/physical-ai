@@ -738,8 +738,6 @@ pub(super) enum Reservation {
 
 struct Preparing {
     request: TasksRequest,
-    face: Option<String>,
-    voice: Option<u64>,
     // Taken under the reservation lock by the stop or the handover, never both.
     cancel: Option<tokio::sync::oneshot::Sender<()>>,
 }
@@ -903,20 +901,22 @@ impl crate::Mind {
         else {
             return Some(missing());
         };
-        let theirs = match (&request.person, &ask.person) {
-            (Some(by), Some(who)) => by == who,
-            (Some(_), None) => false,
-            _ => crate::said::one_persons((&job.face, job.voice), (&line.face, line.voice)),
-        };
-        if !theirs || line.is_note() {
-            return Some(json!({"ok":false,"why":"not_the_asker"}));
+        // As for running work, anyone can stop it. Only the known
+        // requester gets its words back.
+        if line.is_note() {
+            return Some(json!({"ok":false,"why":"missing_request"}));
         }
         let Some(cancel) = job.cancel.take() else {
             return Some(json!({"ok":false,"why":"already_handing_over"}));
         };
         jobs.preparing = None;
         let _ = cancel.send(());
-        Some(json!({"ok":true,"stop":"not_started","begun":false,"state":"cancelled"}))
+        let mut result = json!({"ok":true,"stop":"not_started","begun":false,"state":"cancelled","asked_by":"somebody"});
+        if request.person.is_some() && request.person == ask.person {
+            result["asked_by"] = "them".into();
+            result["work"] = request.words.into();
+        }
+        Some(result)
     }
 
     pub(super) fn early_refusals(&self, forgot: u64) -> Vec<(TasksRequest, String)> {
@@ -986,7 +986,7 @@ impl crate::Mind {
         skill: Option<&str>,
         task: &str,
     ) -> Reservation {
-        let context = line.and_then(|line| self.context(line, answer).map(|c| (line, c)));
+        let context = line.and_then(|line| self.context(line, answer));
         let request = ask.request(skill, task);
         let (cancel, withdrawn) = tokio::sync::oneshot::channel();
         let (mind, tasks, context) = {
@@ -1009,15 +1009,13 @@ impl crate::Mind {
                     Reservation::OtherJob
                 };
             }
-            let (Some(mind), Some(tasks), Some((line, context))) =
+            let (Some(mind), Some(tasks), Some(context)) =
                 (self.me.upgrade(), self.tasks.clone(), context)
             else {
                 return Reservation::Direct;
             };
             jobs.preparing = Some(Preparing {
                 request: request.clone(),
-                face: line.face.clone(),
-                voice: line.voice,
                 cancel: Some(cancel),
             });
             (mind, tasks, context)

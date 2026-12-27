@@ -9716,6 +9716,24 @@ async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
 
 #[tokio::test]
 async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
+    struct KnownOffer;
+    impl Senses for KnownOffer {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([{"track":"f2","ids":["f2"],"person":"p-00000000000000a1","face":{"n":2,"ids":["f2"]}},
+            {"track":"f3","ids":["f3"],"person":"p-00000000000000b2","face":{"n":3,"ids":["f3"]}}]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn remembered(&self, p: Option<&str>) -> crate::remembered::Remembered {
+            Offered.remembered(p)
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            Offered.own_lines()
+        }
+    }
     for (cancel, answered, next, who, calls_stop) in [
         (
             false,
@@ -9726,7 +9744,8 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         ),
         (false, 1, "Wait, where's my cup?", 2, false),
         (false, 2, "What's on tonight, not tomorrow?", 1, false),
-        (false, 1, "No, don't send it.", 2, true),
+        (true, 1, "No, don't send it.", 2, true),
+        (true, 1, "No, don't send it.", 0, true),
         (true, 0, "No, don't send it.", 1, true),
         (true, 1, "Cancel the mail.", 1, true),
         (true, 2, "Cancel the mail.", 1, true),
@@ -9751,7 +9770,7 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         ]);
         let mind = Mind::with_tasks(
             talk.clone(),
-            Arc::new(Offered),
+            Arc::new(KnownOffer),
             Arc::new(Kept::default()),
             Stage::none(),
             held.clone(),
@@ -9760,7 +9779,13 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         mind.thinks_first_with(Arc::new(PausedJob(sent)));
         let (_, words) = tokio::time::timeout(
             Duration::from_secs(5),
-            hear(&mind, said_by("l-20", "Send the mail.", Some(1))),
+            hear(
+                &mind,
+                Line {
+                    voice: Some(1),
+                    ..said_by("l-20", "Send the mail.", Some(1))
+                },
+            ),
         )
         .await
         .unwrap();
@@ -9777,7 +9802,10 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         assert!(held.asks().is_empty());
         let queued = mind.preparing().unwrap();
         assert_eq!(queued.words, "Send the mail");
-        let line = said_by("l-21", next, Some(who));
+        let line = Line {
+            voice: Some(if who == 2 { 2 } else { 1 }),
+            ..said_by("l-21", next, (who != 0).then_some(who))
+        };
         let try_stop = |args, number| {
             let call = crate::model::Call {
                 id: "stop".into(),
@@ -9808,14 +9836,16 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         assert!(asked[2].system.contains("queued here"), "missing request");
         let result = json!(asked.last().unwrap().messages).to_string();
         if calls_stop {
-            assert!(
-                result.contains(if cancel {
-                    "not_started"
-                } else {
-                    "not_the_asker"
-                }),
-                "{result}"
-            );
+            let content = &asked.last().unwrap().messages.last().unwrap()["content"];
+            let stopped: Value = serde_json::from_str(content.as_str().unwrap()).unwrap();
+            assert_eq!(stopped["stop"], "not_started");
+            if who == 1 {
+                assert_eq!(stopped["asked_by"], "them");
+                assert_eq!(stopped["work"], "Send the mail");
+            } else {
+                assert_eq!(stopped["asked_by"], "somebody");
+                assert!(stopped.get("work").is_none());
+            }
         } else if who == 1 {
             assert!(result.contains("start_unconfirmed"), "{result}");
         }

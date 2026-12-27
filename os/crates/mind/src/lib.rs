@@ -4329,17 +4329,7 @@ impl Mind {
             };
             // A job still choosing its facts has no service number yet.
             // A numbered stop must always go to the service.
-            let mut earlier;
-            let stopping = match named {
-                Some((by, _)) if !answer.several.is_the_newest(call) => {
-                    earlier = line.clone();
-                    earlier.face = by.face.clone();
-                    earlier.voice = None;
-                    &earlier
-                }
-                _ => line,
-            };
-            if let Some(told) = self.stop_preparing(stopping, &ask, call, task, tasks.as_ref()) {
+            if let Some(told) = self.stop_preparing(line, &ask, call, task, tasks.as_ref()) {
                 let setting = told["why"].as_str().unwrap_or("accepted");
                 return (
                     Some(Act::new("tasks", "stop", Some(setting.to_owned()))),
