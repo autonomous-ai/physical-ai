@@ -22094,7 +22094,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let did = mind.held.did_for(std::slice::from_ref(&line.line));
         assert_eq!(did.len(), 1);
-        assert_eq!(did[0].call.args[acts::BETWEEN_US] == true, secret);
+        assert_eq!(did[0].0.args[acts::BETWEEN_US] == true, secret);
     }
 }
 
