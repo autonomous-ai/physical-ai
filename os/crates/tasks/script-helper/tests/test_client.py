@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from lampos import Keyring, Lamp, LampError, NotPaired, Subscription, WrongLamp, errors, poses_to_frames, schema
-from lampos.testing import FakeLamp
+from lampos.testing import CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS, FakeLamp
 
 REPO_SCHEMA = Path(__file__).resolve().parents[4] / "docs" / "control.schema.json"
 REPO_MODEL = REPO_SCHEMA.with_name("lamp.model.json")
@@ -2848,6 +2848,9 @@ def test_a_clip_is_uploaded_in_parts_played_listed_and_removed(tmp_path):
                 assert [p["part"] for p in parts] == [0, 1, 2] and {p["parts"] for p in parts} == {3}
                 assert all(len(p["data"]) <= 49_152 for p in parts)
                 assert await lamp.sounds() == [kept]
+                # The lamp says how loud a clip may be, and holds it to that.
+                said = lamp.limits["sounds"]
+                assert (said["loudest_dbfs"], said["peak_dbfs"]) == (CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS)
                 await lamp.sound("chime")
                 await lamp.sound("hum")
                 assert fake.asked("sound") == [{"name": "chime"}, {"name": "hum"}]
