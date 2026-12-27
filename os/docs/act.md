@@ -277,6 +277,7 @@ before that.
   told with its code, so the mind knows it wasn't said and may ask again. A stop
   ends it. What somebody asked to be told once something has happened (`args.asked`, contract
   [0.433](contract/0.433.md)) is no remark: it waits its turn among the skills' lines, and no newer remark takes its place.
+  The same wish asked for again, as after the thinking began anew, takes the older ask's place.
 - **Each move says which one it takes the place of** (`body/move`'s `instead`):
   the last one sent whose end isn't told yet, else the one `body/now` says
   plays, else null for none. When the body refuses the last one sent for another
