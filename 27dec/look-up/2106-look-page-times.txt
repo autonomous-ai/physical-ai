@@ -1,0 +1,14 @@
+ROW | first | 12 | the wanted time stands in it 6, by eye _ | asked the clock 2
+   first WRONG | wants: 2 in the night, Monday the 28th (the same clock) | clock: [] | said: [feel calm] Just one match is on tomorrow: Crystal Palace versus Arsenal. It kicks off at 02:00 in Jakarta. | also: []
+   first WRONG | wants: 3 in the night, Tuesday the 29th | clock: [] | said: [feel calm] It's on Monday the twenty-eighth at eight in the evening, UK time. | also: []
+   first WRONG | wants: 1 in the night, Wednesday the 13th | clock: [] | said: [feel calm] It's on Tuesday, January twelfth, at ten in the morning, Pacific Time. | also: []
+   first ok    | wants: half past six in the evening, Monday the 28th | clock: [] | said: [feel calm] It's at 6:30 in the morning, EST. That's in Florida. | also: []
+   first WRONG | wants: half past ten in the morning, Monday the 28th | clock: [] | said: [feel calm] The Lakers play against Dallas at home on Sunday, December 27th at 7:30 PM PT. | also: []
+   first WRONG | wants: quarter past five in the afternoon, 1 January | clock: [] | said: [feel calm] It's on the first of January, 2027, at 11:15 in the morning. | also: []
+   first WRONG | wants: 8 in the evening, 31 December | clock: [] | said: [feel calm] It's at midnight on New Year's Day. | also: []
+   first ok    | wants: half past nine in the evening, Monday | clock: [{'place': 'America/New_York', 'at': '2026-12-28T09:30'}] | said: [feel calm] It opens at nine-thirty in the morning, New York time. That's nine-thirty at night for us here. | also: []
+   first ok    | wants: 8 in the morning, Monday | clock: [{'place': 'Asia/Tokyo', 'at': '2026-12-28T10:00'}] | said: [feel calm] It's at ten in the morning there, which is eight o'clock here. That's tomorrow morning. | also: []
+   first ok    | wants: quarter past eight, as it stands: no clock | clock: [] | said: [feel calm] The train to Hue leaves at 8:15 in the morning. | also: []
+   first ok    | wants: six in the evening, as it stands: no clock | clock: [] | said: [feel calm] It closes at six in the evening. | also: []
+   first ok    | wants: half past eight, as it stands: no clock | clock: [] | said: [feel calm] It opens at eight-thirty in the morning. | also: []
+used {'calls': 14, 'in': 73466, 'out': 391, 'failed': 0}
