@@ -1,26 +1,32 @@
 # Learned from: https://commons.wikimedia.org/wiki/File:Moon_jellyfish_at_National_Aquarium.webm
-# Seconds 0–10, Sdkb, CC BY-SA 4.0. A bell rises, opens and rolls away as another comes up beneath it.
+# Seconds 0–10, Sdkb, CC BY-SA 4.0. The arm's rise and fall is the bell's; the light is the sea it swims in.
 import math
 import random
 
 
 def drift(t, way, width, pace):
-    # Stay in deep indigo. The bell fills the ring once, then all that is left is the ember.
-    phase = math.tau * t / 10
-    centre = way * (phase / 2 + 0.21 * math.sin(phase * 2) * pace)
-    rise = (1 - math.cos(phase)) / 2
-    dawn = (1 - math.cos(math.pi * min(1, t / 16))) / 2
-    swell = math.exp(-((t - 35) / 5.2) ** 2)
-    dusk = (1 - math.cos(math.pi * max(0, t - 38) / 12)) / 2
+    # The sea at night: a wave comes up both sides from the foot of the ring, slower and slower, rests, and draws back
+    # longer than it came. No two are as high.
+    waves = ((0, 8.5, 0.50), (8.5, 9.5, 0.68), (18, 8.6, 0.56), (26.6, 12.4, 0.98), (39, 7.5, 0.34))
+    begun, lasts, high = next(wave for wave in reversed(waves) if t >= wave[0])
+    at = min(1, (t - begun) / lasts)
+    up = math.sin(math.pi / 2 * min(1, at / 0.36)) if at < 0.42 else (1 + math.cos(math.pi * (at - 0.42) / 0.58)) / 2
+    top = 0.10 + high * up
+    dawn = min(1, t / 3)
+    # The last wave draws back first, and only then a small warm light comes, so blue and warm never mix.
+    dusk = (1 - math.cos(math.pi * max(0, min(1, (t - 45) / 4.5)))) / 2
     pixels = []
     for i in range(32):
-        angle = math.tau * i / 32 - centre
-        first = (0.5 + 0.5 * math.cos(angle)) ** ((8 - 5 * rise) / width)
-        next_one = (0.5 - 0.5 * math.cos(angle)) ** ((3 + 5 * rise) / width)
-        rim = first * rise + next_one * (1 - rise)
-        level = (0.03 + 0.19 * dawn + 0.53 * swell) * (0.55 + 0.45 * rim + 0.25 * swell)
-        pixels.append(tuple(round(c * level * (1 - dusk) + ember * dusk)
-                            for c, ember in zip((26, 37, 120), (12, 3, 0))))
+        angle = math.tau * i / 32
+        height = (1 + math.cos(angle)) / 2
+        # The water leans a little to one side and back, as in a bowl somebody carries.
+        edge = top + 0.05 * pace * math.sin(angle) * way * math.sin(math.tau * t / 13)
+        deep = 1 / (1 + math.exp((height - edge) * 13 / width))
+        foam = math.exp(-(((height - edge) * 8 / width) ** 2)) * up
+        shine = 0.94 + 0.06 * math.sin(i * 0.9 + t * 0.8)
+        sea = [(c * (0.16 + 0.62 * height) * deep + f * foam * 0.5) * shine for c, f in zip((4, 62, 120), (70, 118, 112))]
+        night = (1, 2, 9 * (1 - max(0, min(1, (t - 44) / 3)) * 0.8))
+        pixels.append(tuple(round((max(a, b) * dawn) * (1 - dusk) + ember * dusk) for a, b, ember in zip(sea, night, (13, 7, 1))))
     return pixels
 
 
@@ -40,7 +46,7 @@ def float_up(t, way, height):
 
 
 async def light_show_calm(robot, size=1.0, speed=1.0):
-    """Drifts through fifty seconds of deep indigo, rising once in a long swell and sinking to a dim ember."""
+    """Lets slow blue waves come up the ring and draw back for fifty seconds, one high in the middle, down to an ember."""
     way = random.choice((-1, 1))
     width = max(0.5, min(1.5, size))
     pace = max(0.5, min(1.5, speed))

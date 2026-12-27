@@ -3,58 +3,55 @@
 import math
 import random
 
-from pai_act.flow import Flow
+from pai_act.flow import COLOURS, Flow
 
-# Position in pixels from twelve o'clock. Keep counting through both turns.
-PATH = ((0, -4), (1, -11), (1.5, -12), (2, -24), (2.6, -28), (3, -32),
-        (3.7, -41), (4, -48), (4.5, -56), (5.2, -58), (5.5, -56), (6, -68))
-COLOURS = [
-    (73, 5, 120), (120, 4, 49), (3, 24, 120), (0, 104, 120), (0, 111, 46),
-    (120, 86, 0), (120, 34, 0), (120, 0, 9), (120, 61, 8), (120, 63, 10),
-]
-
-
-def tip(seconds):
-    for (a, start), (b, end) in zip(PATH, PATH[1:]):
-        if seconds <= b:
-            t = (seconds - a) / (b - a)
-            return start + (end - start) * t * t * (3 - 2 * t)
-    return PATH[-1][1]
+# Fireworks: when each opens, its colour, and where on the ring it opens, in pixels from twelve o'clock.
+# They come alone at first, then two together; and after a held breath six at the last lift.
+ROCKETS = (
+    (2.2, "yellow", 0), (6.0, "blue", -3), (9.8, "pink", 3), (13.0, "green", 0),
+    (15.6, "purple", 4), (16.3, "orange", -4),
+    # Nothing for a moment, as everybody waits.
+    (21.4, "yellow", 0), (22.1, "pink", -6), (22.6, "cyan", 6), (23.2, "red", -3), (23.7, "green", 4), (24.3, "white", 0),
+)
+UP = 1.5  # seconds a spark climbs before it opens
 
 
-def torch(way, width, pace, seconds):
-    at = seconds % 6
-    head = way * tip(at + pace * math.sin(math.pi * at / 3))
-    part = min(9, int(seconds / 3))
-    mix = max(0, seconds - 3 * part - 2) ** 2
-    tint = COLOURS[part]
-    following = COLOURS[min(part + 1, 9)]
-    colour = [a + (b - a) * mix for a, b in zip(tint, following)]
-
-    # A second flame gathers opposite the first. Both open into one full burst at the top of the lift.
-    build = min(1, seconds / 24)
-    burst = math.exp(-((seconds - 24) / (0.64 if seconds < 24 else 1.7)) ** 2)
-    finish = (1 - math.cos(math.pi * max(0, seconds - 24) / 6)) / 2
-    pixels = []
-    for i in range(32):
-        angle = (i - head) * math.pi / 16
-        flame = (0.5 + 0.5 * math.cos(angle)) ** width
-        twin = (0.5 - 0.5 * math.cos(angle)) ** width * build**2
-        trail = (0.5 + 0.5 * math.cos(angle - way * 0.85)) ** 3
-        hot = flame + twin
-        pixel = []
-        for c, crest, white, warm in zip(colour, (120, 100, 62), (120, 117, 98), (68, 33, 6)):
-            fire = (c * (0.27 + 0.65 * trail) * (1 - hot) + crest * hot) * (0.48 + 0.52 * build)
-            lit = fire * (1 - burst) + white * burst
-            pixel.append(round(lit * (1 - finish) + warm * finish))
-        pixels.append(tuple(pixel))
-    return pixels
+def fireworks(way, width, pace, seconds):
+    pixels = [[1.5, 0.6, 0.3] for _ in range(32)]
+    for opens, name, where in ROCKETS:
+        since = seconds - opens
+        if not -UP < since < 3.2:
+            continue
+        tint = COLOURS[name]
+        for i in range(32):
+            if since < 0:
+                # Two sparks climb from the foot of the ring, slower and slower, and meet where it opens.
+                climbed = 1 - (since / UP) ** 2
+                away = abs(abs((i - where * way + 16) % 32 - 16) - 16 * (1 - climbed))
+                lit = 0.55 * math.exp(-((away / 1.1) ** 2))
+                add = (120 * lit, 74 * lit, 22 * lit)
+            else:
+                # It opens at once, white in its middle, runs down both sides and goes out in glints.
+                away = abs((i - where * way + 16) % 32 - 16)
+                front = 13 * width * (1 - math.exp(-since * 2.6))
+                inside = 1 / (1 + math.exp((away - front) * 1.4))
+                fades = math.exp(-since * (1.45 + 0.3 * pace))
+                glint = 0.62 + 0.38 * math.sin(i * 2.4 + since * (7 + i % 5)) if since > 0.5 else 1
+                hot = math.exp(-since * 7) * math.exp(-((away / 5) ** 2))
+                add = [120 * (c * inside * fades * glint + hot) for c in tint]
+            pixels[i] = [a + b for a, b in zip(pixels[i], add)]
+    # While it waits for the last ones it glows, a little more with each breath.
+    waits = max(0, min(1, (seconds - 18.6) / 1.2)) * max(0, min(1, (21.4 - seconds) / 0.8))
+    pixels = [[a + b * waits * (0.10 + 0.05 * math.sin(seconds * 4)) for a, b in zip(pixel, (120, 58, 8))] for pixel in pixels]
+    # What is left is the warm light they had.
+    home = (1 - math.cos(math.pi * max(0, min(1, (seconds - 27) / 2.6)))) / 2
+    return [tuple(round(min(120, c) * (1 - home) + warm * home) for c, warm in zip(pixel, (68, 33, 6))) for pixel in pixels]
 
 
 async def light_show(robot, size=1.0, speed=1.0):
-    """Sways under spinning fire for thirty seconds, lifting into one bright burst and settling to a warm glow."""
+    """Sends up fireworks for thirty seconds: sparks climb and open in colour, then a held breath, six at once, and a warm glow."""
     way = random.choice((-1, 1))
-    width = 16 / max(0.5, min(1.5, size))
+    width = max(0.7, min(1.3, size))
     pace = max(-0.45, min(0.45, speed - 1))
 
     def reach(turn, shoulder, elbow, nod):
@@ -73,7 +70,13 @@ async def light_show(robot, size=1.0, speed=1.0):
     ]
     for start, colour, body in arcs:
         move = Flow(body, beat=1, size=min(size, 1.1))
-        frames = [torch(way, width, pace, start + i * move.seconds / 100) for i in range(101)]
         going = move.play(robot)
-        robot.light(colour, frames=frames, step_ms=round(move.seconds * 10), beside=going)
+        # A spark that opens needs a picture every 60 ms, so a long move has two lights.
+        parts = math.ceil(move.seconds / 6.1)
+        each = move.seconds / parts
+        for part in range(parts):
+            if part:
+                await move.at(move.beats * part / parts)
+            frames = [fireworks(way, width, pace, start + part * each + i * each / 100) for i in range(101)]
+            robot.light(colour, frames=frames, step_ms=round(each * 10), beside=None if part else going)
         await going
