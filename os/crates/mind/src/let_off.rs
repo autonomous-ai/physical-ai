@@ -23,6 +23,7 @@
 use crate::acts::{self, NOT_ANY_MORE};
 use crate::model::{Ask, Call, Model, Piece};
 use crate::remembered::Wish;
+use crate::said::one_persons;
 use crate::{Line, Mind};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -39,6 +40,7 @@ const WITHIN: Duration = Duration::from_secs(90);
 pub(crate) struct Open {
     pub turn: u64,
     pub face: Option<String>,
+    pub voice: Option<u64>,
     pub said: Vec<(String, String)>,
 }
 
@@ -108,19 +110,17 @@ impl Mind {
         }
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
+        let by = (&line.face, line.voice);
         let theirs = line.said().theirs().pieces.into_iter();
-        let mut now: Vec<_> = theirs.map(|piece| (piece.line, piece.words)).collect();
-        // Words before the call may have been for somebody else: "You don't have to whisper any more, sweetheart. Hey
-        // Lamp, what time is it?" ended the lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the
-        // question still ended it in 4 of 11, or thought on without an end.
-        if let Some((_, newest)) = now.last_mut()
-            && let Some(call) = line.call_within()
-        {
-            *newest = crate::call::from_the_call(&line.words, &call).to_owned();
-        }
+        let now: Vec<_> = (theirs)
+            .map(|piece| {
+                let words = piece.to_it().to_owned();
+                (piece.line, words)
+            })
+            .collect();
         let words = {
             let mut open = self.let_off_open.lock().ok()?;
-            let at = open.iter().position(|one| one.face == line.face);
+            let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
             let mut said = at.map_or_else(Vec::new, |at| open.remove(at).said);
             said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
             said.extend(now);
@@ -129,6 +129,7 @@ impl Mind {
             open.push(Open {
                 turn,
                 face: line.face.clone(),
+                voice: line.voice,
                 said,
             });
             words
@@ -144,12 +145,8 @@ impl Mind {
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
     /// or forgotten meanwhile.
     fn let_off_counts(&self, turn: u64) -> bool {
-        let Ok(mut open) = self.let_off_open.lock() else {
-            return false;
-        };
-        let before = open.len();
-        open.retain(|one| one.turn != turn);
-        open.len() < before && !self.taken_back(turn)
+        let open = self.let_off_open.lock();
+        open.is_ok_and(|open| open.iter().any(|one| one.turn == turn)) && !self.taken_back(turn)
     }
 
     /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known.
@@ -166,10 +163,11 @@ impl Mind {
         let (line, said_us) = (line.line.clone(), line.said_us());
         tokio::spawn(async move {
             let over = asking.await.unwrap_or_default();
-            if !mind.let_off_counts(turn) {
-                return;
-            }
             for at in over {
+                // Looked at before each: "No, wait, leave the other one" may come while the first is taken back.
+                if !mind.let_off_counts(turn) {
+                    break;
+                }
                 let Some(wish) = wishes.get(at) else {
                     continue;
                 };
@@ -207,6 +205,9 @@ impl Mind {
                         .did(&line, said_us, vec![(shown.id.clone(), shown, result)]);
                 }
             }
+            if let Ok(mut open) = mind.let_off_open.lock() {
+                open.retain(|one| one.turn != turn);
+            }
         });
     }
 }
@@ -214,6 +215,25 @@ impl Mind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_lines_are_one_persons_by_face_and_else_by_voice() {
+        let by = |face: Option<&str>, voice| (face.map(str::to_owned), voice);
+        for (one, other, same) in [
+            (by(Some("7"), Some(1)), by(Some("7"), Some(2)), true),
+            (by(Some("7"), Some(1)), by(Some("8"), Some(1)), false),
+            (by(None, Some(1)), by(Some("7"), Some(1)), true),
+            (by(None, Some(1)), by(None, Some(2)), false),
+            (by(None, Some(1)), by(None, None), true),
+            (by(Some("7"), None), by(None, None), false),
+        ] {
+            assert_eq!(
+                one_persons((&one.0, one.1), (&other.0, other.1)),
+                same,
+                "{one:?} {other:?}"
+            );
+        }
+    }
 
     #[test]
     fn only_a_line_that_says_over_ends_one() {

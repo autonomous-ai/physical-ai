@@ -211,6 +211,8 @@ fn run(args: Args) -> Result<(), String> {
         eprintln!("pai-mind: on the clock in {} (boot {boot})", file.display());
     }
     let before = pai_mind::bus_door::talk_before(&bus);
+    let harm_lines =
+        pai_mind::aloud::harm_lines(&bus).map_err(|error| format!("hearing/line: {error}"))?;
     let decisions =
         Arc::new(BusDecisions::new(&bus).map_err(|error| format!("mind/decision: {error}"))?);
     {
@@ -345,12 +347,12 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("mind/hear thread: {error}"))?
     };
     let harm = {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        let (bus, mind, handle) = (bus.clone(), mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()
             .name("mind-harm".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                pai_mind::aloud::serve_harm(&bus, mind, handle, &stop)
+                pai_mind::aloud::serve_harm(&bus, harm_lines, mind, handle, &stop)
             })
             .map_err(|error| format!("hearing/line thread: {error}"))?
     };

@@ -178,6 +178,7 @@ enum Of {
         store_id: String,
         id: u64,
         word: u64,
+        refused_ask: Option<String>,
         cause: Option<String>,
         /// Memory's id of who asked for it.
         person: Option<String>,
@@ -387,7 +388,7 @@ const WAITS: &str = "waits for your answer";
 /// Who does it: a skill or other work.
 fn by(skill: bool) -> &'static str {
     match skill {
-        true => "your skill",
+        true => "you yourself, by your skill",
         false => "your agent",
     }
 }
@@ -908,6 +909,11 @@ fn had_of(item: &Value, heard: &[HeardOf]) -> String {
             text if kind == WORK => {
                 let asked = item["asked"].as_str().unwrap_or_default();
                 let stands = item["stands"].as_str().unwrap_or_default();
+                let text = if text.is_empty() {
+                    item["why"].as_str().unwrap_or_default()
+                } else {
+                    text
+                };
                 format!(
                     "a {kind} they asked for, {}, {stands}: {}",
                     quoted(asked),
@@ -1201,8 +1207,29 @@ impl Mind {
     /// ([`HAD`]): of a telling that was cut, and of an answer made knowing it, once that is over.
     /// With no clear yes it is told: better once more than never.
     pub(crate) async fn had_it(&self, id: &str) -> bool {
-        let asked = self.owed.lock().ok().and_then(|owed| {
-            let owed = owed.iter().find(|owed| owed.request.id == id)?;
+        let asked = self.owed.lock().ok().and_then(|mut owed| {
+            let owed = owed.iter_mut().find(|owed| owed.request.id == id)?;
+            // A refusal may have arrived after the talk was told what was due.
+            // Submit the correction to the usual hearing check. The act of
+            // writing or even speaking an answer is no receipt by itself.
+            if let Of::Work {
+                refused_ask: Some(ask),
+                cause: Some(line),
+                ..
+            } = &owed.of
+                && let Some((written_us, words, cut)) = self.held.take_correction(ask, line)
+                && !owed
+                    .heard
+                    .iter()
+                    .any(|old| old.written_us == written_us && old.words == words)
+            {
+                owed.heard.push(HeardOf {
+                    written_us,
+                    words,
+                    cut,
+                    with: owed.all(),
+                });
+            }
             let to_ask = !owed.plain && owed.heard.len() > owed.judged;
             // Compare against the same result we gave the speaker. Its
             // progress preview would make the full result look like a second job.
@@ -1288,6 +1315,9 @@ impl Mind {
 
     /// The answer to `line` is over, and they heard these `words` of it, begun at `written_us`.
     pub(crate) fn owed_answered(&self, line: &str, heard: Option<(u64, String, bool)>) {
+        if let Some(words) = heard.as_ref() {
+            self.held.heard_refusal(line, words);
+        }
         let Ok(mut owed) = self.owed.lock() else {
             return;
         };
@@ -1557,6 +1587,9 @@ impl Mind {
                     store_id: now.store_id.clone(),
                     id: work.id,
                     word: *word,
+                    refused_ask: work.ask.clone().filter(|_| {
+                        *word == TaskWork::NEVER_BEGAN && work.status == WorkStatus::Failed
+                    }),
                     person: work.person.clone(),
                     for_person: work
                         .for_person
@@ -3972,6 +4005,84 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_heard_correction_belongs_to_one_ask_and_is_forgotten_with_it() {
+        let (_, mind, _) = lamp(Vec::new());
+        let call = crate::model::Call {
+            id: "c-2".into(),
+            name: crate::tasks::START_TASK.into(),
+            args: json!({}),
+        };
+        let result = json!({"state":"failed", "reported_separately":true, "begun":false, "why":"folder_missing"});
+        mind.held
+            .did("l-2", 2, vec![("d-2-a1".into(), call, result)]);
+        mind.owed_answered("l-2", None);
+        assert!(mind.held.take_correction("d-2-a1", "l-2").is_none());
+        mind.owed_answered("l-2", Some((3, "I couldn't start.".into(), false)));
+        assert!(mind.held.take_correction("d-2-a2", "l-2").is_none());
+        assert!(mind.held.take_correction("d-2-a1", "l-1").is_none());
+        assert!(mind.held.take_correction("d-2-a1", "l-2").is_some());
+        assert!(mind.held.take_correction("d-2-a1", "l-2").is_none());
+        mind.owed_answered("l-2", Some((3, "I couldn't start.".into(), false)));
+        mind.held.forget_asked(4);
+        assert!(mind.held.take_correction("d-2-a1", "l-2").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_start_refusal_uses_the_correction_they_heard_in_either_order() {
+        for progress_first in [true, false] {
+            for (heard, reply, had) in [
+                ("It couldn't start. The folder is missing.", "yes", true),
+                ("I've started sorting them.", "no", false),
+            ] {
+                let (room, mind, model) = lamp(vec![
+                    Turn::says(&[reply]),
+                    Turn::says(&["The folder is missing."]),
+                ]);
+                ana_there(&room);
+                let mut now = works(Some(TaskWork::NEVER_BEGAN));
+                let job = &mut now.tasks[0];
+                job.status = WorkStatus::Failed;
+                job.why = Some("folder_missing".into());
+                job.note = None;
+                job.ask = Some("d-7-a1".into());
+                let request = crate::model::Call {
+                    id: "c-1".into(),
+                    name: crate::tasks::START_TASK.into(),
+                    args: json!({}),
+                };
+                let result = json!({"state":"failed", "reported_separately":true, "begun":false, "why":"folder_missing"});
+                mind.held
+                    .did("l-0", 1, vec![("d-7-a1".into(), request, result)]);
+                if progress_first {
+                    mind.work(&now);
+                }
+                mind.owed_answered("l-0", Some((1, heard.to_owned(), !had)));
+                if !progress_first {
+                    mind.work(&now);
+                }
+                assert!(room.told.lock().unwrap().is_empty());
+                let ask = room.asked.lock().unwrap()[0].clone();
+                let told = worded(&mind, &ask).await;
+                let questions = model.asked();
+                assert_eq!(questions[0].system, HAD);
+                let checked = json!(questions[0].messages).to_string();
+                assert!(
+                    checked.contains(heard) && checked.contains("folder_missing"),
+                    "{checked}"
+                );
+                assert_eq!(told.said, !had);
+                *room.end.lock().unwrap() = Some(if had {
+                    (Went::Dropped, Some(crate::moment::quiet::UNSAID))
+                } else {
+                    (Went::Did, None)
+                });
+                mind.work(&now);
+                assert_eq!(room.told.lock().unwrap().len(), 1);
+            }
+        }
+    }
+
     /// "Is it done?", asked as it ends: the answer tells it, so it isn't told a second time. An
     /// answer about something else leaves it to be told, and so does somebody else's question.
     #[tokio::test]
@@ -4280,8 +4391,8 @@ mod tests {
             skill: Some("act-it-out".into()),
             ..of(None)
         };
-        let own = work_item(&skill, true).to_string();
-        assert!(own.contains("your skill") && !own.contains("agent"));
+        assert_eq!(work_item(&skill, true)["by"], "you yourself, by your skill");
+        assert_eq!(work_item(&of(None), true)["by"], "your agent");
         let never = TaskWork {
             status: WorkStatus::Failed,
             note: None,

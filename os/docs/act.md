@@ -601,6 +601,10 @@ watch read it, and `pai-world`, to tell an act and not its pieces.
 
 `pai-mind` tells whoever called the lamp why it has no answer. While it is gone, or starting, `pai-act` does
 (`alone.rs`): no program publishes `mind/decision` then, which the bus itself says, so no time is waited for.
+The bus still lists a mind that went for up to 3 s. So a line also counts as left when another mind (another `boot`)
+is there than when it came, or than when its answer was begun: a new one is never given what was said before it. If the
+new one comes to that line all the same, its answer is refused (`answered`), so that nobody is answered twice. Once
+`pai-act`'s own line has ended and wasn't heard whole, a late answer is taken again.
 
 - **Whom it answers:** the newest line, if `call/verdict` said it was for the lamp before the mind went,
   a hand or a paired computer opened it, or the lamp heard its name in it. A sure sound may come anywhere
