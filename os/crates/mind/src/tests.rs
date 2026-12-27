@@ -8268,7 +8268,7 @@ async fn the_list_of_reminders_says_what_it_leaves_out() {
     let _ = hear(&mind, line("l-water", "Do you remind me to drink water?")).await;
     let told = json!(told_of_acts(&model)).to_string();
     assert!(
-        told.contains("What you do by yourself is never on it") && !told.contains("sip-of-water"),
+        told.contains("What you do by yourself isn't on it") && !told.contains("sip-of-water"),
         "{told}"
     );
 }

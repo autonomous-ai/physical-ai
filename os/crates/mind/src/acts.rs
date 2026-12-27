@@ -796,7 +796,7 @@ impl Listed {
     /// where the lamp does nothing by itself, or its skills couldn't be read.
     pub(crate) fn beside_reminders(&self) -> Option<&'static str> {
         (!self.by_itself.is_empty()).then_some(
-            "This list holds only what somebody set. What you do by yourself is never on it, and goes on whether \
+            "This list holds only what somebody set. What you do by yourself isn't on it, and goes on whether \
              anything is set or not: how each of those stands, you are told beside their line.",
         )
     }
