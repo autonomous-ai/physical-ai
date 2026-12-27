@@ -1545,7 +1545,10 @@ def cases_of(bus, said, start_us, hands=None):
             speaking = m.body.get("state") == "speaking"
         elif m.topic == "controls/touch" and on_the_head(m.body) and m.body.get("contact_id") not in contacts:
             contacts.add(m.body.get("contact_id"))
-            if speaking:
+            # On its last word: its words are over by themselves as the hand is told, and the gate asks nothing. It stopped nothing.
+            over = next((v.at_us for v in bus.of["voice/state"] if v.at_us >= m.at_us and v.body.get("state") != "speaking"), bus.end_us)
+            stop = bus.on("act/request", m.at_us - S // 10, m.at_us + S, lambda b: (b.get("action") or {}).get("kind") == "stop")
+            if speaking and (stop or over - m.at_us > S // 10):
                 until = min([f.at_us for f in finals if f.at_us > m.at_us + S] or [bus.end_us])
                 came = min(m.body.get("began_us") or m.at_us, m.at_us)
                 cases[11].append({"from": came if m.at_us - came < 5 * S else m.at_us, "until": until,

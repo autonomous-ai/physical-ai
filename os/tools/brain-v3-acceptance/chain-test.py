@@ -275,6 +275,11 @@ class Chain(unittest.TestCase):
         self.assertEqual([case["from"] for case in cases(TAP, None)[11]], [10 * S])
         # A hand that comes while it is silent stops no words.
         self.assertEqual(cases(without(TAP, "voice/state"), None)[11], [])
+        # Nor does one on its last word, which the gate asks no stop for. One it should have asked for is missed.
+        no_stop = lambda over: [m for m in without(TAP, "act/request", lambda b: (b.get("action") or {}).get("kind") == "stop")
+                                if m[1] != "voice/state"] + [(9, "voice/state", "voice", {"state": "speaking"}), (over, "voice/state", "voice", {"state": "resting"})]
+        self.assertEqual(cases(sorted(no_stop(10.1), key=lambda m: m[0]), None)[11], [])
+        self.assertEqual([case["from"] for case in cases(sorted(no_stop(11), key=lambda m: m[0]), None)[11]], [10 * S])
         self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, None)[12]], [(int(10.2 * S), None)])
         self.assertEqual([case["there"] for case in cases(PUSH, [])[12]], [False])
         self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, [10])[12]], [(10 * S, True)])
