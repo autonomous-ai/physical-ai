@@ -422,7 +422,7 @@ class topics:
     goals_state = Topic("goals/state")
     """No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone."""
     humans_seems = Topic("humans/seems")
-    """Stays on the robot: no program gets it."""
+    """No longer sent: the robot does not read how a face seems any more, and nothing replaces this."""
     mood_nudge = Topic("mood/nudge")
     """No longer sent: a program cannot push the robot's mood any more."""
     mood_state = Topic("mood/state")

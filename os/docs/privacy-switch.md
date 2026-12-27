@@ -636,9 +636,9 @@ before any skill sees it unless `consent/state` holds the yes
 (`Faces::for_skills`, the Reviewer-lead's P2 on #7450), and takes `felt`,
 what the lamp feels, out of `expression/state` and `world/state` the same way (`Mood::for_skills`,
 #1671): a smile or someone low starts it, and no
-skill reads `humans/seems` at all (`NEVER_READ`). Neither `humans/seems` nor
-`felt` is sent to a client of the developer kit's bridge, yes or no
-(`pai_msgs::STAYS_ON_THE_LAMP`, `FIELDS_STAY_ON_THE_LAMP`). A skill that
+skill reads `humans/seems` at all (`NEVER_READ`). `felt` is not sent to a
+client of the developer kit's bridge, yes or no
+(`FIELDS_STAY_ON_THE_LAMP`). A skill that
 reads either, in a trigger or a `[[while]]`, either's `sooner` included
 (`Skill::reads_what_stays_on_the_lamp`, which also counts the other topics of
 `STAYS_ON_THE_LAMP`, such as `ears/body`; today only the feelings skill), says

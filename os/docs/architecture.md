@@ -890,7 +890,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `humans/hands/tracked` | — | control | events |
 | `humans/hands/wanted` | — | eyes_hands | kept value |
 | `humans/posture` | — | skills | — |
-| `humans/seems` | — | mood | kept value |
 | `lamp/did` | — | — | events |
 | `lamp/health` | health | skills | kept value |
 | `lamp/online` | health | — | kept value |

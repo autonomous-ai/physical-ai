@@ -47,6 +47,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
   - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
   - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
+  - `humans/seems`: the lamp has not read how a face seems since 24 Dec 2026, and it never left the lamp.
 
 ## 0.1.113rc15 · release candidate 15
 

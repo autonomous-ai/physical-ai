@@ -406,12 +406,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/HumanPosture"
   },
-  "humans/seems": {
-   "count": 0,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/HumanSeems"
-  },
   "robot/health": {
    "count": 2,
    "lamp_kind": "latest",

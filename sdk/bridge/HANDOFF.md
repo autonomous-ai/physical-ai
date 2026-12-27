@@ -72,8 +72,7 @@ See the [lifecycle boundary](../../os/docs/developer-kit-product.md).
 - **Channels**: every bus topic (`Bus::topics`), read again every 2 s, but
   those that stay on the lamp (`pai_msgs::stays_on_the_lamp`: a person's own
   topic below `memory/people`, a person's body
-  sounds, #7685, what the lamp did, #7757, how a face seems,
-  `humans/seems`, #1671, and what the person at the desk is doing,
+  sounds, #7685, what the lamp did, #7757, and what the person at the desk is doing,
   `humans/doing_now`, #10529), never channels, so no client reads one, switched on
   or not; the fields that stay on the lamp (`pai_msgs::FIELDS_STAY_ON_THE_LAMP`:
   `expression/state`'s `mood.felt`) taken out of each message sent (`channels::payload`,
