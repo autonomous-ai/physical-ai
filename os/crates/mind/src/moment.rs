@@ -1258,13 +1258,13 @@ impl Mind {
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
-            if taken.said {
-                if let Some(answers) = &talk.answers {
-                    if makes_up && let Some(say) = &taken.say {
-                        self.made_good_with(&answers.line, say);
-                    }
-                    self.line_answered(&answers.line);
+            if taken.said
+                && let Some(answers) = &talk.answers
+            {
+                if makes_up && let Some(say) = &taken.say {
+                    self.made_good_with(&answers.line, say);
                 }
+                self.line_answered(&answers.line);
             }
             reply(taken);
         };

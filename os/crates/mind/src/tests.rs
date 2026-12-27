@@ -20994,7 +20994,7 @@ async fn a_let_off_is_told_of_words_before_the_name_and_keeps_a_secret() {
         });
         mind.take_back_let_off(turn, &line, asking, vec![wish]);
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let did = mind.held.did_for(&[line.line.clone()]);
+        let did = mind.held.did_for(std::slice::from_ref(&line.line));
         assert_eq!(did.len(), 1);
         assert_eq!(did[0].0.args[acts::BETWEEN_US] == true, secret);
     }
