@@ -35,7 +35,7 @@ fn stored(keeps: MemoryKeeps) -> String {
         "saving new pictures off"
     };
     let trace = if keeps.trace_hours == 0 { "off" } else { "on" };
-    format!("Recordings here: {text}. Pictures: {pictures}. Separate private text log {trace}.")
+    format!("Recordings here: {text}. Photo storage policy: {pictures}. Private text log {trace}.")
 }
 
 pub(super) fn note(f: SenseFacts) -> String {
@@ -54,17 +54,37 @@ pub(super) fn note(f: SenseFacts) -> String {
     let kept = f.keeps.map(|v| stored(v.value)).unwrap_or_else(|| {
         format!("Whether text or photos are stored here and for how long is {UNKNOWN}. Storage may be active.")
     });
+    let vision = match (
+        f.gate.map(|g| g.value),
+        f.camera.map(|c| c.value),
+        f.watching.map(|w| w.value),
+    ) {
+        (Some(false), _, _) | (_, Some(false), _) => {
+            "No new pictures or visual uploads now, regardless of desk setting."
+        }
+        (Some(true), Some(true), Some(false)) => {
+            "No automatic watching or saving new moments. A requested look sends a photo online."
+        }
+        (Some(true), Some(true), Some(true)) => {
+            "Sequences of pictures can go online without being asked, also a photo for a requested look."
+        }
+        (_, _, Some(false)) => {
+            "Automatic watching disabled. A requested look needs a working camera."
+        }
+        _ => "Whether pictures can go online now is unknown.",
+    };
     let voice = match (f.microphone, f.room_mic) {
         (Some(speech), Some(room)) if !speech.value && !room.value => {
             "Both mics are closed. No new sound from the room."
         }
+        _ if f.gate.is_some_and(|g| !g.value) => "Hearing disabled by the gate.",
         _ => {
-            "When hearing is active, detected speech goes online for transcription before you know who it is for, even people talking to each other."
+            "When hearing is active, detected speech goes online for transcription even before you know who it addresses."
         }
     };
     format!(
-        "\n\nPrivacy now: {devices} {voice} With camera and watching on, sequences of pictures can go online unasked, also a photo for a requested look. Earlier words and context can still go online for answers or learning, even with mics off. Human listeners and service retention unknown.\n\
-        On the lamp, sound is temporary in RAM. {kept} Recognized people can request and confirm deletion here. Answer the privacy point in ONE short sentence with its conditions. For missing facts say you don't know, without guessing or calling status again."
+        "\n\nPrivacy status (already read): {devices} {vision} On this lamp sound is temporary. {kept} Recognized people can request and confirm deletion.\n\
+        Who hears: {voice} Prior words and context can still go online for answers or learning, even with mics off. Human listeners and service retention unknown. Answer only the privacy point asked, in ONE short sentence. For missing facts say you don't know, without guessing or calling status again."
     )
 }
 
@@ -85,7 +105,7 @@ mod tests {
         assert!(old.contains("Storage may be active"));
         assert!(!old.contains("Both mics are closed"));
         assert!(!old.contains("camera off"));
-        assert!(!old.contains("private text log off"));
+        assert!(!old.contains("Private text log off"));
         assert!(!old.contains("8 days"));
         assert!(old.contains("how long is not known right now"));
         assert!(!old.contains("Recordings here:"));
@@ -93,7 +113,7 @@ mod tests {
         let before = note(now(Some(&world), 2));
         assert!(before.contains("guest-marked 8 days, others until forgotten"));
         assert!(before.contains("selected moments as still photos"));
-        assert!(before.contains("private text log on"));
+        assert!(before.contains("Private text log on"));
         assert!(before.contains("camera not known right now"));
         assert_eq!(before.trim().lines().count(), 2);
     }
@@ -108,6 +128,6 @@ mod tests {
         });
         assert!(message.contains("conversations as text for 5 days"));
         assert!(message.contains("saving new pictures off."));
-        assert!(message.contains("private text log off"));
+        assert!(message.contains("Private text log off"));
     }
 }

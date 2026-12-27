@@ -29302,11 +29302,23 @@ async fn what_the_lamp_keeps_on_every_question() {
                 open
             );
             assert_eq!(system.contains("Storage may be active"), mode == "stale");
-            assert!(system.contains("sound is temporary in RAM"));
-            assert!(system.contains("sequences of pictures can go online unasked"));
+            assert!(system.contains("sound is temporary"));
+            assert_eq!(
+                system.contains("Sequences of pictures can go online"),
+                mode == "on"
+            );
+            assert_eq!(system.contains("No new pictures or visual uploads"), !open);
+            assert_eq!(
+                system.contains("No automatic watching"),
+                mode == "watching_off"
+            );
+            assert_eq!(
+                system.contains("Whether pictures can go online now is unknown"),
+                mode == "stale"
+            );
             assert!(system.contains("learning, even with mics off"));
             assert!(system.contains("Human listeners and service retention unknown"));
-            assert_eq!(system.contains("even people talking to each other"), open);
+            assert_eq!(system.contains("before you know who it addresses"), open);
             assert_eq!(system.contains("Recordings here:"), mode != "stale");
             assert_eq!(
                 system.contains("selected moments as still photos"),
