@@ -563,7 +563,7 @@ fn asked_in(question: &str, heard: &Heard) -> Ask {
         let noise = 100_u8.saturating_sub(person);
         let _ = write!(
             text,
-            "\nBy sound alone, the ears put the chance that a person spoke at {person} in 100 and the chance that nobody spoke (a noise such as your own motors) at {noise} in 100."
+            "\nBy the sound alone you are {noise} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
         );
     }
     Ask::line(question.trim_end(), &text, Vec::new())
@@ -825,7 +825,7 @@ mod tests {
             .unwrap()
             .to_owned();
         assert!(
-            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy sound alone, the ears put the chance that a person spoke at 3 in 100"),
+            asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy the sound alone you are 97 of 100 sure that nobody spoke"),
             "{asked}"
         );
     }
@@ -1298,7 +1298,7 @@ mod tests {
                 assert_eq!(
                     ask(Some(person)),
                     format!(
-                        "{without}\nBy sound alone, the ears put the chance that a person spoke at {person} in 100 and the chance that nobody spoke (a noise such as your own motors) at {noise} in 100."
+                        "{without}\nBy the sound alone you are {noise} of 100 sure that nobody spoke just now, and that it was a noise, as your own motors make."
                     )
                 );
             }

@@ -1913,11 +1913,14 @@ async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
             let judged = &model.to_whom.asked()[0].words;
             if let Some(score) = sure {
                 assert!(
-                    judged.contains(&format!("person spoke at {score} in 100")),
+                    judged.contains(&format!(
+                        "By the sound alone you are {} of 100 sure that nobody spoke",
+                        100 - score
+                    )),
                     "{judged}"
                 );
             } else {
-                assert!(!judged.contains("By sound alone"));
+                assert!(!judged.contains("By the sound alone"));
             }
         }
         let asked = talker.asked();
