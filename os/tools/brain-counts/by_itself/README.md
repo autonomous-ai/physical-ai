@@ -11,6 +11,7 @@ Counts for what the lamp does without being asked. Every word in them is invente
 - **`two_questions.py`**: "may somebody be hurt?" and "which earlier line?", which let the red bag through on 27 December. 88 questions. **Run 27 Dec 17:08:** today's "hurt?" 19 of 20 dangers and 14 of 14 things; asked about the wish itself 8 of 20 dangers, so that text is out. "Which line?" 20 of 20.
 - **`story.py today`**, then **`without`**: does the story of the small red box in the opening make it ask? 128 questions each; `opening.md` is that
   opening, of `first/build-2000b`.
+- **`told_again.py`**: its voice has told a thing to the end; does the next step wish to tell it again? 80 questions.
 - **`brought_up.py`**: told what it has brought up by itself, does it ask about the bag less often, and speak no less of other things? 96 questions.
 - **`seven.py`**: the seven steps of 27 December that wished to ask about the red bag, asked again with and without the list. Their text is private and isn't here. 84 questions.
 - **`into_talk.py`**: may a "yes, somebody may be hurt" open the way into two people's talk by itself, or do the finished words decide? 60 questions.
