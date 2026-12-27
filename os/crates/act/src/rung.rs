@@ -8,7 +8,7 @@
 //! second what is due, and that is when it is looked at.
 
 use pai_msgs::{
-    ActFrom, ActRequest, MindState, RobotOutcome, ScheduleDue, ScheduleNotice, ScheduledKind, Went,
+    ActFrom, ActRequest, RobotOutcome, ScheduleDue, ScheduleNotice, ScheduledKind, Went,
 };
 use serde_json::{Value, json};
 
@@ -32,13 +32,6 @@ pub struct Rung {
     told: Option<String>,
     /// How it begins was heard, and the voice couldn't make the rest.
     begun: bool,
-}
-
-/// Whether the mind is gone, by a fresh `world/state`: not while the world hasn't heard from one yet, as at the
-/// lamp's start, nor while it is there and can't think, as it tells what is due without a model then.
-pub fn gone(world: &Value) -> bool {
-    serde_json::from_value::<MindState>(world["signals"]["mind"].clone())
-        .is_ok_and(|mind| mind.why.as_deref() == Some(MindState::GONE))
 }
 
 impl Rung {
@@ -222,13 +215,5 @@ mod tests {
         rung.read(due(2, 4, Value::Null));
         assert!(rung.waits());
         assert_eq!(rung.due(&[], None), None);
-    }
-
-    #[test]
-    fn a_mind_nobody_heard_from_yet_isnt_gone() {
-        let world = |why: Value| json!({"signals": {"mind": {"at_us": 5, "thinking": false, "why": why, "since_us": 1}}});
-        assert!(gone(&world(json!("gone"))));
-        assert!(!gone(&world(json!("offline"))));
-        assert!(!gone(&json!({"signals": {}})));
     }
 }

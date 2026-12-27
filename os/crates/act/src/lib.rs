@@ -421,6 +421,8 @@ pub struct Act {
     /// `schedule/due`: what a mind tells, and this program while there is none.
     dues: Subscriber,
     rung: rung::Rung,
+    /// A mind was there since this program began: with none on the bus now, it is gone.
+    mind_was: bool,
     heard: Subscriber,
     names: Subscriber,
     /// Which hearing was the name last ([`pai_msgs::NameHeard::hearing`]).
@@ -604,6 +606,7 @@ impl Act {
                 SCHEDULE,
             )?,
             rung: rung::Rung::default(),
+            mind_was: false,
             decisions: bus.publisher_declared(
                 pai_msgs::Decision::TOPIC,
                 &pai_msgs::Decision::declaration(),
@@ -1001,12 +1004,9 @@ impl Act {
 
     /// Tells what is due while no mind is there to ([`rung`]).
     fn ring_alone(&mut self, gate: &turns::Gate, now_us: u64) {
-        let fresh = |at: u64| now_us.saturating_sub(at) <= STALE_US;
-        let world = self.world_at.as_ref().filter(|(at, _)| fresh(*at));
-        let world = world.and(self.world_seen.as_ref());
-        // The world says that it is gone, and the bus that no other has come since.
+        // Not `mind/state`: that is the thinking's, which goes on without the mind.
         if !self.rung.waits()
-            || !world.is_some_and(rung::gone)
+            || !self.mind_was
             || !(self.bus.publishers(pai_msgs::MindDecision::TOPIC)).is_ok_and(|by| by.is_empty())
         {
             return;
@@ -1823,6 +1823,9 @@ impl Act {
             self.hold_at = Some((now_us, scopes));
         }
         if let Some(due) = newest::<pai_msgs::ScheduleDue>(&mut self.dues, &*self.note) {
+            // The schedule says it each second, due or not: so a mind is seen before anything is.
+            let minds = self.bus.publishers(pai_msgs::MindDecision::TOPIC);
+            self.mind_was |= minds.is_ok_and(|by| !by.is_empty());
             self.rung.read(due);
         }
         if let Some(world) = newest::<Value>(&mut self.world, &*self.note) {
@@ -3872,19 +3875,21 @@ mod tests {
                 "oldest": {"id": 7, "delivery": 1, "due_unix_ms": 1, "late": false,
                     "words": {"kind": "timer", "text": "rice"}}});
             dues.publish_json(now, &due).unwrap();
-            act.world_seen = Some(json!({"signals": {"mind": {"at_us": now, "thinking": false,
-                "why": "gone", "since_us": 1}}}));
+            // The thinking is another program, and goes on.
+            act.world_seen = Some(json!({"signals": {"mind": {"at_us": now, "thinking": true}}}));
             act.world_at = Some((now, Vec::new()));
             let asleep = GateMaySay::of(pai_msgs::MaySay::Set);
             (act.may_say_at, act.hold_at) = (Some((now, asleep)), Some((now, Vec::new())));
             act.poll(now);
             now
         };
+        turn(&mut act);
+        assert!(act.turns.now().voice.now.is_none(), "none has come yet");
         let declared = MindDecision::declaration();
         let mind = bus.publisher_declared(MindDecision::TOPIC, &declared, "mind");
         turn(&mut act);
         assert!(act.turns.now().voice.now.is_none(), "a mind is there");
-        drop(mind);
+        drop(mind.unwrap());
         let mut said = Vec::new();
         for _ in 0..400 {
             let now = turn(&mut act);
