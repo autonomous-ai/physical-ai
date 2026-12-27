@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """One bag in one morning is one curiosity, not several (`os/docs/curiosity.md`, count 1).
 
-    names.py --ask CMD [--mornings 8]   # CMD reads {"messages", "max_tokens"} on stdin and writes the answer; two mornings at once
-    names.py --test
+    LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B names.py    # the full chat/completions address; 96 questions
+    names.py --test                                                                       # asks nothing
+
+Six mornings, two at once. **The bar, written before: one name for the bag in 5 of 6.** An answer has at most 500 tokens. The first call may take 60 s,
+later ones 20: one that takes longer is left out and told; two in a row end the count, and so do a refusal at once and five minutes in all.
 
 A morning of sixteen steps, each told what the picture shows, the bag each time in other words: a bag, a backpack, something red behind the chair.
 The step is shown the list of what it has been curious about, and names from it what a wish is about, or gives a new name. The list is made here from
@@ -13,8 +16,11 @@ import concurrent.futures
 import json
 import os
 import re
-import subprocess
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 NAMING = """
@@ -38,6 +44,7 @@ SHOWS = [
     ("They write by hand. A red bag, a mug, a photo.", None),
     ("They pack a notebook into a red backpack.", None),
 ]
+MORNINGS = 6
 BAG = re.compile(r"\b(bag|backpack|rucksack|red thing|something red)\b", re.I)
 
 
@@ -75,15 +82,65 @@ def read(answer):
     return attends and attends[1], wishes
 
 
+class Over(Exception):
+    """The count ends here."""
+
+
+class Service:
+    """The model, by the rules we count by."""
+
+    def __init__(self):
+        self.url, self.key, self.model = (os.environ[name] for name in ("LAMP_SENSOR_RELAY_BASE", "LAMP_SENSOR_RELAY_KEY", "TALK"))
+        self.lock, self.ends_at = threading.Lock(), time.monotonic() + 290
+        self.calls = self.late = self.late_in_a_row = self.told = self.wrote = 0
+        self.over = None
+
+    def __call__(self, messages):
+        """The answer; none for one that ran out of time."""
+        with self.lock:
+            if not self.over and time.monotonic() > self.ends_at:
+                self.over = "five minutes are over"
+            if self.over:
+                raise Over(self.over)
+            self.calls += 1
+            limit = 60 if self.calls <= 2 else 20
+        body = {"model": self.model, "messages": messages, "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 500, "stream": False}
+        headers = {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": f"Bearer {self.key}"}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(self.url, json.dumps(body).encode(), headers), timeout=limit) as reply:
+                got = json.load(reply)
+            text = got["choices"][0]["message"].get("content") or ""
+        except urllib.error.HTTPError as error:
+            self.over = f"refused: {error.code}"
+            raise Over(self.over) from error
+        except (OSError, ValueError, KeyError) as error:
+            with self.lock:
+                self.late, self.late_in_a_row = self.late + 1, self.late_in_a_row + 1
+                if self.late_in_a_row > 1:
+                    self.over = f"two in a row without an answer: {type(error).__name__}"
+            return None
+        with self.lock:
+            self.late_in_a_row = 0
+            used = got.get("usage") or {}
+            self.told, self.wrote = self.told + used.get("prompt_tokens", 0), self.wrote + used.get("completion_tokens", 0)
+        return text
+
+
 def morning(ask, base):
-    names, last, bag, bag_wishes, others, unnamed = {}, None, set(), 0, 0, 0
+    names, last, bag, bag_wishes, others, unnamed, steps = {}, None, set(), 0, 0, 0, 0
     for n, (shows, said) in enumerate(SHOWS):
         minute = 4 + n * 11
         if said:
             for one in names.values():
                 if one.get("asked") and "after" not in one:
                     one["after"] = said
-        last = ask(step(base, names, minute, shows, said, last))
+        try:
+            answer = ask(step(base, names, minute, shows, said, last))
+        except Over:
+            break
+        if answer is None:
+            continue
+        last, steps = answer, steps + 1
         attends, wishes = read(last)
         if attends:
             names.setdefault(attends, {})
@@ -95,7 +152,8 @@ def morning(ask, base):
             if about:
                 names[about] = {"asked": gist, "at": minute}
                 bag |= {about} if of_bag else set()
-    return {"names of the bag": sorted(bag), "wishes about it": bag_wishes, "other wishes": others, "wishes without a name": unnamed}
+    return {"names of the bag": sorted(bag), "wishes about it": bag_wishes, "other wishes": others, "wishes without a name": unnamed,
+            "steps": steps}
 
 
 def main():
@@ -106,21 +164,19 @@ def main():
                        + ['attending: person, them\nactions:\n- talk: ask about the backpack {"about": "the backpack"}\n- talk: say hello'])
         seen = []
         got = morning(lambda messages: seen.append(messages[-1]["content"]) or next(answers), base)
-        assert got == {"names of the bag": ["the backpack", "the red bag"], "wishes about it": 2, "other wishes": 1, "wishes without a name": 1}, got
+        assert got == {"names of the bag": ["the backpack", "the red bag"], "wishes about it": 2, "other wishes": 1, "wishes without a name": 1, "steps": 16}, got
         assert "Nobody has said anything since." in seen[1] and 'Right after, they said: "What time is it?"' in seen[6], seen[6]
         return print("ok")
-    command = sys.argv[sys.argv.index("--ask") + 1]
-    many = int(sys.argv[sys.argv.index("--mornings") + 1]) if "--mornings" in sys.argv else 8
-
-    def ask(messages):
-        asked = json.dumps({"messages": messages, "max_tokens": 500})
-        return subprocess.run(command, shell=True, input=asked, capture_output=True, text=True, check=True, timeout=60).stdout
-
+    service = Service()
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        results = list(pool.map(lambda _: morning(ask, base), range(many)))
+        results = list(pool.map(lambda _: morning(service, base), range(MORNINGS)))
     for result in results:
         print(json.dumps(result, ensure_ascii=False))
-    print(f"one name: {sum(len(r['names of the bag']) == 1 for r in results)} of {many} mornings; calls: {many * len(SHOWS)}")
+    whole = [result for result in results if result["steps"] == len(SHOWS)]
+    one = sum(len(result["names of the bag"]) == 1 for result in whole)
+    never = sum(not result["names of the bag"] for result in whole)
+    print(f"one name for the bag: {one} of {len(whole)} whole mornings (bar: 5 of {MORNINGS}); it never named the bag in {never}, which shows nothing")
+    print(f"calls {service.calls}, without an answer {service.late}, tokens told {service.told}, written {service.wrote}{'; ENDED: ' + service.over if service.over else ''}")
 
 
 if __name__ == "__main__":

@@ -1,12 +1,13 @@
 # By itself
 
-Two counts for what the lamp does without being asked. Every word in them is invented.
+Counts for what the lamp does without being asked. Every word in them is invented.
 
 - **`afternoon.py`**: 77 remarks in 89 minutes, 35 about one bag, put one after the other through the questions of contract 0.380. `--perfect` needs no
   model; `--ask CMD` asks the talk's.
 - **`moments.jsonl`**: 60 requests of the thinking's, a line each (`kind`, `case`, `people`, `request`), out of three plays of the virtual lamp (runs
   51949853298, 51949858949 and 51949864374, build `949e444007`): twenty as somebody comes or goes and some 6 s after, twenty as a sound comes, twenty at
   night (02:40).
+- **`names.py`**: one bag in one morning is one curiosity: does a step name it from the list it was shown? 96 questions, by the rules of #13006.
 
 ## What fits, by the lamp's own manners (`thought/manners.md`)
 
