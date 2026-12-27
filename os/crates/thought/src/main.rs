@@ -440,6 +440,8 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
 /// other nothing is said: a talk of its own that was said ends under the voice's id.
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
+    let over = pai_mind::looked::is_over(outcome);
+    fresh.ended.push((outcome.ask.clone(), over));
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
@@ -1199,6 +1201,8 @@ fn run(args: Args) -> Result<(), String> {
                     secret_told(decision, &mut secrets);
                 }
             }
+            let never_sent = not_sent.iter().map(|did| (did.ask.clone(), false));
+            fresh.ended.extend(never_sent);
             fresh.did.append(&mut not_sent);
             if let Some(Out::Cut(id)) =
                 pai_thought::stops::take(&mut stops, &mut stream, &mut fresh)
@@ -1481,6 +1485,8 @@ fn run(args: Args) -> Result<(), String> {
             let wall = view.wall_ms;
             let asked = newest_day.asked_beside(&view.world);
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
+            let once = newest_day.once();
+            view.once = pai_thought::once::waiting(once, &view.world, zone.as_ref(), wall);
             view.kept = moments.told(now);
             view.kept_since_us = moments.since_us();
             if handing.as_ref().is_none_or(|task| task.is_finished())
@@ -1589,6 +1595,7 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         alive_us = Some(now);
                     }
+                    Out::Once(act) => not_sent.extend(ask_act(&mut acts, now, &act)),
                     Out::Say(act) => {
                         if let Err(error) = act.check().map_err(|why| why.to_string()).and_then(|()| {
                             acts.publish_json(now, &*act).map_err(|e| e.to_string())
@@ -2212,6 +2219,17 @@ mod tests {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
+            // Whatever it is told as, nobody heard it: what was asked for once waits on.
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), false));
+        }
+        // Nor is one cut before a word of it was heard. Words are told by themselves, so it is no act.
+        for (heard, over) in [(0, false), (12, true)] {
+            let mut talk = ended("run-5-3", "voice", "talk", "cut", Some("user_interrupted"));
+            talk.heard = Some(heard);
+            let acts = fresh.did.len();
+            outcome_told(&talk, "run", 9, &mut fresh);
+            assert_eq!(fresh.did.len(), acts);
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
         for (ask, how, why, told) in [

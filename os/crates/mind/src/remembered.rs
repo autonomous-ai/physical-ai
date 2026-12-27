@@ -104,7 +104,14 @@ impl Remembered {
                     text.push_str(&format!("\n{whose}"));
                 }
                 number += 1;
-                text.push_str(&format!("\n- ({number}) {}", one.text));
+                // Told alone, the talk might do it in its next answer, and it would come once more in its time.
+                let once = match one.when {
+                    Some(_) => {
+                        "Once, and you say it by yourself when that happens, not in an answer: "
+                    }
+                    None => "",
+                };
+                text.push_str(&format!("\n- ({number}) {once}{}", one.text));
             }
         }
         text
@@ -197,6 +204,8 @@ pub struct Wish {
     pub text: String,
     /// It is between the two of them.
     pub secret: bool,
+    /// It is to be done once, when something happens, and is no wish for how the lamp is until then.
+    pub once: bool,
     /// When it ends, if it does.
     pub until_unix_ms: Option<u64>,
 }
@@ -207,6 +216,7 @@ impl Wish {
             back: TakeBack::of(person, one.id),
             text: one.text.clone(),
             secret: one.secret,
+            once: one.when.is_some(),
             until_unix_ms: one.until_unix_ms,
         }
     }
@@ -397,6 +407,7 @@ mod tests {
             text: text.into(),
             until_unix_ms: None,
             secret: false,
+            when: None,
         }]
     }
 
@@ -438,6 +449,7 @@ mod tests {
             text: "say nothing until noon".into(),
             until_unix_ms: Some(500),
             secret: false,
+            when: None,
         });
         let all = Remembered {
             today: Some(MemoryToday {
@@ -550,6 +562,7 @@ mod tests {
                 back: TakeBack::of(person, 7),
                 text: text.to_owned(),
                 secret: false,
+                once: false,
                 until_unix_ms: None,
             })
         );

@@ -4973,7 +4973,8 @@ Example values (made up from the type, not from a lamp):
       "id": 1,
       "text": "example",
       "until_unix_ms": 1,
-      "secret": true
+      "secret": true,
+      "when": "example"
     }
   ],
   "forgot": "example"
@@ -8611,6 +8612,7 @@ One thing asked of the lamp, as it is on the list.
 | `text` | string | — | — |
 | `until_unix_ms` | integer (may be absent) | ms since 1970 | When it ends, where they said for how long. |
 | `secret` | boolean (may be absent) | — | Whether it is about something of theirs that stays between the two of them: so is the one that takes its place. |
+| `when` | string (may be absent) | — | What has to happen first, for one that is to be done once, then: `text` begins with it. |
 
 <a id="type-askedstand"></a>
 

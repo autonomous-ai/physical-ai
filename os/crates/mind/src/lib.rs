@@ -3915,6 +3915,9 @@ impl Mind {
                 .filter(|_| corrects)
                 .and_then(|wish| wish.until_unix_ms);
             call.args[acts::OLD_ENDS] = serde_json::json!(ends);
+            if takes.is_some_and(|wish| wish.once) {
+                call.args[acts::OLD_WAITS] = true.into();
+            }
             // What takes a secret's place is that secret still: they open it by taking it back.
             if takes.is_some_and(|wish| wish.secret) {
                 call.args[acts::BETWEEN_US] = true.into();
