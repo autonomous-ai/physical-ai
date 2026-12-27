@@ -4212,7 +4212,14 @@ impl Mind {
         answer: &mut Answer,
         turn: u64,
     ) -> (Option<Act>, Value) {
-        let person = person_of(line, self.senses.world().as_ref());
+        // The newest line carries the answer's verdict. It need not be
+        // the line that asked for this work.
+        let named = answer.several.asked(call).ok().flatten();
+        let person = if named.is_some() {
+            self.who_said(answer, call).await
+        } else {
+            person_of(line, self.senses.world().as_ref())
+        };
         let mut ask = self.task_ask(id, line, person.clone());
         let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
@@ -4322,7 +4329,17 @@ impl Mind {
             };
             // A job still choosing its facts has no service number yet.
             // A numbered stop must always go to the service.
-            if let Some(told) = self.stop_preparing(line, &ask, call, task, tasks.as_ref()) {
+            let mut earlier;
+            let stopping = match named {
+                Some((by, _)) if !answer.several.is_the_newest(call) => {
+                    earlier = line.clone();
+                    earlier.face = by.face.clone();
+                    earlier.voice = None;
+                    &earlier
+                }
+                _ => line,
+            };
+            if let Some(told) = self.stop_preparing(stopping, &ask, call, task, tasks.as_ref()) {
                 let setting = told["why"].as_str().unwrap_or("accepted");
                 return (
                     Some(Act::new("tasks", "stop", Some(setting.to_owned()))),
@@ -4418,7 +4435,9 @@ impl Mind {
         }
         ask.tell = !is_skill && call.args["tell"] == true;
         use tasks::Reservation;
-        let reservation = self.reserve_job(line, answer, &ask, skill.as_deref(), &task);
+        // Only the newest speaker's wishes and exchanges were recalled.
+        let theirs = answer.several.is_the_newest(call).then_some(line);
+        let reservation = self.reserve_job(theirs, answer, &ask, skill.as_deref(), &task);
         match &reservation {
             Reservation::Queued(id) | Reservation::Existing(id) => {
                 let mut told = serde_json::json!({"state":"preparing","begun":false,"queued":id,

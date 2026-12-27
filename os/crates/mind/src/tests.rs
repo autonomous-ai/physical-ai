@@ -21150,6 +21150,73 @@ async fn a_line_with_an_earlier_one_answers_both() {
 /// stands with the newest. What nobody was seen saying is nobody's beside a known one's, and one
 /// person's lines, or lines said with no face seen at all, stay one.
 #[tokio::test]
+async fn handover_a_job_from_joined_lines_belongs_to_the_one_who_asked() {
+    let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
+    let (first, last) = ("Find my books.", "Plan my trip.");
+    for (which, face, expected) in [
+        (Some(first), Some("f1"), Some(ana)),
+        (Some(last), Some("f1"), Some(ben)),
+        (Some(first), None, None),
+        (None, Some("f1"), None),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([{"track":"f1", "ids":["f1"], "person":ana, "face":{"n":1,"ids":["f1"]}},
+            {"track":"f2","ids":["f2"],"person":ben,"face":{"n":2,"ids":["f2"]}}]);
+        let senses = Given {
+            world: Some(world),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let held = Handed::answering(Ok(()));
+        let mut args = json!({"task":which.unwrap_or(first)});
+        if let Some(which) = which {
+            args["asked_in"] = which.into();
+        }
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, args),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            held.clone(),
+        );
+        let joined = Line {
+            face: Some("f2".into()),
+            earlier: vec![EarlierLine {
+                line: "l-1".into(),
+                words: first.into(),
+                who: None,
+                face: face.map(str::to_owned),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Name),
+                },
+                start_us: clock::now_us(),
+                early: false,
+                voice: None,
+            }],
+            ..line("l-2", last)
+        };
+        hear(&mind, joined).await;
+        let jobs = held.asks();
+        if which.is_none() {
+            assert!(jobs.is_empty());
+            assert!(
+                json!(model.asked().last().unwrap().messages)
+                    .to_string()
+                    .contains("whose")
+            );
+        } else {
+            assert_eq!(jobs.len(), 1);
+            assert_eq!(jobs[0].1.person.as_deref(), expected);
+        }
+    }
+}
+
+#[tokio::test]
 async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
     let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
     let (cat, dog) = ("I have a cat", "I have a dog");

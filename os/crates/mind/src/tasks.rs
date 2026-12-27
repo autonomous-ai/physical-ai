@@ -980,13 +980,13 @@ impl crate::Mind {
     /// local preparation and the service's own pending or accepted work.
     pub(super) fn reserve_job(
         &self,
-        line: &crate::Line,
+        line: Option<&crate::Line>,
         answer: &crate::Answer,
         ask: &TaskAsk,
         skill: Option<&str>,
         task: &str,
     ) -> Reservation {
-        let context = self.context(line, answer);
+        let context = line.and_then(|line| self.context(line, answer).map(|c| (line, c)));
         let request = ask.request(skill, task);
         let (cancel, withdrawn) = tokio::sync::oneshot::channel();
         let (mind, tasks, context) = {
@@ -1009,7 +1009,7 @@ impl crate::Mind {
                     Reservation::OtherJob
                 };
             }
-            let (Some(mind), Some(tasks), Some(context)) =
+            let (Some(mind), Some(tasks), Some((line, context))) =
                 (self.me.upgrade(), self.tasks.clone(), context)
             else {
                 return Reservation::Direct;
