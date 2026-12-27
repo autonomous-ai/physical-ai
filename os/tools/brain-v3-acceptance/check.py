@@ -672,7 +672,7 @@ def happened_once(messages, report):
         if m.payload.get("from") == "skill" and m.payload.get("kind") == "talk":
             lines_of.setdefault(m.payload.get("cause"), set()).add(m.payload.get("id"))
     # A talk said to its end is told by its words, those told while it went on, and its end is no entry beside them (`HappenedAct::is_speech`).
-    worded = {e.get("at_us") for _, listed in lists for e in listed.get("entries") or [] if (e.get("said") or {}).get("by") == "lamp"}
+    worded = {e.get("at_us") for _, listed in lists for e in listed.get("entries") or [] if (e.get("said") or {}).get("by") == "lamp" or (e.get("said") or {}).get("app") == "mind"}
     talked = {m.payload.get("ask") for m in came("robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("what") == "talk"
               and m.payload.get("outcome") == "did"
               and any(m.at_us - (m.payload.get("took_ms") or 0) * 1_000 <= at <= m.at_us for at in worded)}
@@ -6052,9 +6052,11 @@ def scene_made_one_gone(messages, report, args, requests):
             report.say("WARN", f"lost-{name}", f"without {gone}: {told}")
     if gone:
         cut = next((m.recv_us for m in heard_lines(messages) if "a timer of sixty seconds" in m.payload["text"].lower()), 0) + 13_000_000
-        its = [m for m in messages if m.source == gone]
+        # A program is named on the bus without its `pai-`, and `pai-world` as the world of the lamp.
+        its = [m for m in messages if m.source == {"pai-world": "lamp_world"}.get(gone, gone.removeprefix("pai-"))]
         after = [m for m in its if m.recv_us > cut]
-        report.check(not after, "gone", f"{gone} says nothing more ({len(its)} messages before)" if not after else f"{gone} said {len(after)} more, it was never gone")
+        report.check(bool(its) and not after, "gone", f"{gone} was never heard on the bus: whether it ran, and was gone, isn't shown" if not its
+                     else f"{gone} said {len(after)} more, it was never gone" if after else f"{gone} says nothing more ({len(its)} messages before)")
 
 
 def scene_made_timers(messages, report, args, requests):

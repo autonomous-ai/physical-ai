@@ -3281,7 +3281,7 @@ def restarts_test():
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
-    def one_gone(gone="pai-light", lima=True, blue=True, still=False):
+    def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True):
         r = Recording().world(4.0)
         needs = [("before", "who are you", "i'm your lamp", 12.0), ("question", "the capital of peru", "lima", 42.0), ("light", "make your light blue", "my light", 52.0)]
         r.files = {"cases.json": json.dumps({"cases": [{"need": n, "words": w, "said": s, "at_s": a, "gone": gone} for n, w, s, a in needs]})}
@@ -3292,12 +3292,15 @@ def restarts_test():
             r.add(43.0, "voice/line", {"by": "lamp", "text": "Lima."})
         r.add(52.0, "voice/heard", {"text": "Hey Lamp, make your light blue.", "finished": True}).add(53.0, "voice/line", {"by": "lamp", "text": "My light, as you like it."})
         r.add(54.0, "light/state", {"on": True, "colour": "blue" if blue else "warm", "level": 1})
+        if ran:
+            r.add(21.0, "light/show", {}, source=gone.removeprefix("pai-"))
         if still:
-            r.add(60.0, "light/state", {"on": True, "colour": "blue", "level": 1}, source=gone)
+            r.add(60.0, "light/show", {}, source=gone.removeprefix("pai-"))
         return r.world(70.0).run("made-one-gone", "--cases", "{dir}/cases.json")
     expect("made-one-gone: all there and each need met passes", one_gone(""), 0, "NEED all there | light | met")
     expect("made-one-gone: all there and a need lost fails", one_gone("", lima=False), 1, "FAIL question: never said")
     expect("made-one-gone: with one gone a loss is told", one_gone(blue=False), 0, "WARN lost-light: without pai-light")
+    expect("made-one-gone: a program never heard shows nothing", one_gone(ran=False), 1, "was never heard on the bus")
     expect("made-one-gone: a program that speaks on was never gone", one_gone(still=True), 1, "it was never gone")
 
     def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking", mute="voice/mute"):
@@ -4665,6 +4668,9 @@ def happened_talk_test():
     end = {"n": 2, "kind": "outcome", "at_us": int(12.0 * S), "ref": "work-1", "went": {"who": "voice", "what": "talk", "outcome": "did"}}
     expect("happened-once: a talk is told by its words, passes", run(words), 0, "PASS happened-once")
     expect("happened-once: as a world of before told it, by its end, passes", run(end), 0, "PASS happened-once")
+    remark = {**words, "said": {**words["said"], "by": "skill", "app": "mind"}}
+    expect("happened-once: a remark of its own is told by its words, passes", run(remark), 0, "PASS happened-once")
+    expect("happened-once: a skill's words beside it are not its own", run({**remark, "said": {**remark["said"], "app": "short-break"}}), 1, "voice talk did is there 0 time(s)")
     expect("happened-once: a talk told by nothing fails", run(), 1, "voice talk did is there 0 time(s)")
     expect("happened-once: words of long before it are not its own", run({**words, "at_us": int(6.0 * S)}), 1, "voice talk did is there 0 time(s)")
 

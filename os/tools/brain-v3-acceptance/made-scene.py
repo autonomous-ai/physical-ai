@@ -1214,7 +1214,7 @@ def room(draw):
 # One program gone, by the number; the first has them all. What the virtual lamp stands in for itself (the voice, the hearing, the eyes, the
 # ears, the controls, the jobs) isn't a program of its own there, so it can't be gone.
 ONE_GONE = ("", "pai-memory", "pai-mind", "pai-thought", "pai-world", "pai-schedule", "pai-attention", "pai-gate", "pai-act", "pai-light", "pai-posture",
-            "pai-expression", "pai-body", "pai-skills", "pai-bridge", "pai-learn", "pai-control")
+            "pai-expression", "pai-body", "pai-skills", "pai-control", "pai-setup")
 
 
 def one_gone(number):
@@ -1232,7 +1232,7 @@ def one_gone(number):
              {"first": CANT_WAIT, "again": True, "first_ms": 200, "say": "no"}, {"first": GOES_ON, "again": True, "first_ms": 200, "say": "no"},
              {"when": DUE_ALONE, "again": True, "first_ms": 400, "say": "Your tea timer is done."},
              {"when": "wonder what that noise was", "again": True, "first_ms": 400, "say": "What was that noise?"},
-             {"role": "tool", "holds": ["what do you see"], "again": True, "first_ms": 1500, "say": "A red cup, right there."},
+             {"role": "tool", "again": True, "first_ms": 1500, "say": "A red cup, right there."},
              asked("who are you", "I'm your lamp."),
              asked("a timer of sixty seconds", "Okay, the tea.", calls=[{"name": "set_timer", "arguments": {"text": "tea", "seconds": 60}}]),
              asked("the capital of Peru", "Lima."), asked("make your light blue", "My light, as you like it.", calls=[{"name": "light", "arguments": {"to": "blue"}}]),

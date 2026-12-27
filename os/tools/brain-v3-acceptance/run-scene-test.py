@@ -134,6 +134,16 @@ class Table(unittest.TestCase):
                 with self.subTest(name):
                     json.loads(slurp(os.path.join(runner.SCENE_FILES, name)), object_pairs_hook=once)
 
+    def test_every_scripted_talk_answers_whatever_it_is_asked(self):
+        """A question no turn fits is refused (500), and the lamp then rightly goes past that model for the next ones too (contract 0.422): the small
+        questions' script answered a person with "person" (27 Dec 2026)."""
+        narrows = {"when", "first", "role", "holds", "ends", "each", "status", "whole"}
+        for name in sorted(os.listdir(runner.SCENE_FILES)):
+            if name.endswith(".model.json"):
+                with self.subTest(name):
+                    turns = json.loads(slurp(os.path.join(runner.SCENE_FILES, name)))["turns"]
+                    self.assertTrue(any(turn.get("again") and not narrows & set(turn) for turn in turns), "no answer to a question it doesn't know")
+
     def test_every_scripted_stream_answers_inside_the_lamps_wait(self):
         # pai-mind's FIRST_WITHIN: a first word later than 8 s is `stalled`, no step. thought-cancel waits it out on purpose.
         for name, spec in runner.SCENES.items():
