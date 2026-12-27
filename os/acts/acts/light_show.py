@@ -6,12 +6,12 @@ import random
 from pai_act.flow import COLOURS, Flow
 
 # Fireworks: when each opens, its colour, and where on the ring it opens, in pixels from twelve o'clock.
-# They come alone at first, then two together; and after a held breath six at the last lift.
+# They come alone at first, then two together; and after a held breath six, the last as the arm is at its highest.
 ROCKETS = (
     (2.2, "yellow", 0), (6.0, "blue", -3), (9.8, "pink", 3), (13.0, "green", 0),
     (15.6, "purple", 4), (16.3, "orange", -4),
     # Nothing for a moment, as everybody waits.
-    (21.4, "yellow", 0), (22.1, "pink", -6), (22.6, "cyan", 6), (23.2, "red", -3), (23.7, "green", 4), (24.3, "white", 0),
+    (21.3, "yellow", 0), (22.0, "pink", -6), (22.5, "cyan", 6), (23.0, "red", -3), (23.4, "green", 4), (24, "white", 0),
 )
 UP = 1.5  # seconds a spark climbs before it opens
 
@@ -41,8 +41,11 @@ def fireworks(way, width, pace, seconds):
                 add = [120 * (c * inside * fades * glint + hot) for c in tint]
             pixels[i] = [a + b for a, b in zip(pixels[i], add)]
     # While it waits for the last ones it glows, a little more with each breath.
-    waits = max(0, min(1, (seconds - 18.6) / 1.2)) * max(0, min(1, (21.4 - seconds) / 0.8))
+    waits = max(0, min(1, (seconds - 18.6) / 1.2)) * max(0, min(1, (21.3 - seconds) / 0.8))
     pixels = [[a + b * waits * (0.10 + 0.05 * math.sin(seconds * 4)) for a, b in zip(pixel, (120, 58, 8))] for pixel in pixels]
+    # The last one is all of the ring.
+    last = math.exp(-(((seconds - 24) / (0.1 if seconds < 24 else 0.55)) ** 2))
+    pixels = [[a + (b - a) * last for a, b in zip(pixel, (120, 114, 96))] for pixel in pixels]
     # What is left is the warm light they had.
     home = (1 - math.cos(math.pi * max(0, min(1, (seconds - 27) / 2.6)))) / 2
     return [tuple(round(min(120, c) * (1 - home) + warm * home) for c, warm in zip(pixel, (68, 33, 6))) for pixel in pixels]

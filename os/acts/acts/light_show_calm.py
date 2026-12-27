@@ -6,8 +6,8 @@ import random
 
 def drift(t, way, width, pace):
     # The sea at night: a wave comes up both sides from the foot of the ring, slower and slower, rests, and draws back
-    # longer than it came. No two are as high.
-    waves = ((0, 8.5, 0.50), (8.5, 9.5, 0.68), (18, 8.6, 0.56), (26.6, 12.4, 0.98), (39, 7.5, 0.34))
+    # longer than it came. No two are as high, and the highest is there as the arm is, at 35 s.
+    waves = ((0, 10.4, 0.42), (10.4, 10.4, 0.64), (20.8, 9.8, 0.5), (30.6, 11.4, 0.88), (42, 6.5, 0.3))
     begun, lasts, high = next(wave for wave in reversed(waves) if t >= wave[0])
     at = min(1, (t - begun) / lasts)
     up = math.sin(math.pi / 2 * min(1, at / 0.36)) if at < 0.42 else (1 + math.cos(math.pi * (at - 0.42) / 0.58)) / 2
@@ -24,7 +24,7 @@ def drift(t, way, width, pace):
         deep = 1 / (1 + math.exp((height - edge) * 13 / width))
         foam = math.exp(-(((height - edge) * 8 / width) ** 2)) * up
         shine = 0.94 + 0.06 * math.sin(i * 0.9 + t * 0.8)
-        sea = [(c * (0.16 + 0.62 * height) * deep + f * foam * 0.5) * shine for c, f in zip((4, 62, 120), (70, 118, 112))]
+        sea = [(c * (0.16 + 0.62 * height) * deep + f * foam * 0.66) * shine for c, f in zip((4, 62, 120), (70, 118, 112))]
         night = (1, 2, 9 * (1 - max(0, min(1, (t - 44) / 3)) * 0.8))
         pixels.append(tuple(round((max(a, b) * dawn) * (1 - dusk) + ember * dusk) for a, b, ember in zip(sea, night, (13, 7, 1))))
     return pixels
