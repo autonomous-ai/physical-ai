@@ -1720,10 +1720,10 @@ impl Senses for BusSenses {
     }
 
     fn places(&self) -> Vec<String> {
-        self.work_places().0
+        self.work_places().names
     }
 
-    fn work_places(&self) -> (Vec<String>, Option<bool>) {
+    fn work_places(&self) -> crate::WorkPlaces {
         self.with_computers(BRIEF_LIMIT, |answer| {
             answer
                 .as_ref()

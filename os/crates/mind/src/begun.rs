@@ -43,6 +43,7 @@ struct Read {
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
     lamp_agent: Option<bool>,
+    offline: Vec<String>,
     requires: Value,
     camera_waits: Vec<String>,
     turnable: Vec<(String, String)>,
@@ -65,7 +66,7 @@ pub(crate) struct First {
     pub settings: Vec<Value>,
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
-    /// Every startable page, whatever a care turn narrowed the offer to (the door's own check).
+    /// Every page on offer, whatever a care turn narrowed the offer to (the door's own check).
     pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
     pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
@@ -700,7 +701,11 @@ impl Mind {
             (phrases, helps),
             (listed, pause_clock),
             search,
-            (places, lamp_agent),
+            crate::WorkPlaces {
+                names: places,
+                lamp_agent,
+                offline,
+            },
         ) = offered.0;
         let settings = rules::settings(&offered);
         let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
@@ -722,6 +727,7 @@ impl Mind {
             camera_waits: listed.camera_waits,
             places,
             lamp_agent,
+            offline,
             requires: catalog["requires"].clone(),
             turnable: listed.turnable,
             skill_states: listed.states,
@@ -1234,7 +1240,7 @@ impl Mind {
                 tasks::offer_skills(&mut tools, &offer_pages);
             }
         }
-        offer.keep(&mut tools);
+        offer.keep(&mut tools, &read.offline);
         let several = Several::of(line, &left.open, world, read.forgot_us);
         several.declared(&mut tools);
         // Somebody in need asks for themselves, and a program's note asks nothing.

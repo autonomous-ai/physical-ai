@@ -853,6 +853,16 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
 const SPOKEN_CHARS: u64 = 10;
 const BEGINS_WITHIN: Duration = Duration::from_secs(10);
 
+/// The names from one tasks/targets reply, with what is known about them.
+/// A computer has the same name in the question and in the eventual handover.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct WorkPlaces {
+    pub names: Vec<String>,
+    pub offline: Vec<String>,
+    /// None before the first settled reply.
+    pub lamp_agent: Option<bool>,
+}
+
 /// What the mind reads of the lamp. Blocking: the mind calls it off its answer's task.
 pub trait Senses: Send + Sync + 'static {
     /// The kept world view, if one is there and in date.
@@ -963,8 +973,11 @@ pub trait Senses: Send + Sync + 'static {
         status::none(status::why::AWAY)
     }
     /// Destinations from the same lookup. Older sources know only computer names.
-    fn work_places(&self) -> (Vec<String>, Option<bool>) {
-        (self.places(), None)
+    fn work_places(&self) -> WorkPlaces {
+        WorkPlaces {
+            names: self.places(),
+            ..Default::default()
+        }
     }
     /// The person's computers that work can go to ([`pai_msgs::places`]): none by default, or while
     /// `pai-tasks` doesn't answer. Blocking, on the way to every answer.
@@ -4797,7 +4810,7 @@ impl Mind {
     }
 
     /// Where work can be sent; nothing is asked of nobody.
-    async fn places(&self) -> (Vec<String>, Option<bool>) {
+    async fn places(&self) -> WorkPlaces {
         if self.tasks.is_none() {
             return Default::default();
         }

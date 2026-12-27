@@ -28900,8 +28900,73 @@ async fn a_closed_camera_does_not_bring_back_generic_run_skill() {
     }
 }
 
+/// The slide may be opened before a future run. Permission is still needed to book one.
 #[tokio::test]
-async fn only_work_that_can_start_is_offered_before_the_question() {
+async fn a_closed_slide_allows_later_work_only_with_permission() {
+    use crate::tasks::START_SKILL;
+    struct Shut(bool);
+    impl Senses for Shut {
+        fn world(&self) -> Option<Value> {
+            Some(json!({"signals":{"camera":false}}))
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(
+                &json!({"skills":[{"skill":"find","does":"Find","page":true,"camera_waits":!self.0}]}),
+            )
+        }
+    }
+    for allowed in [true, false] {
+        let words = "Find my keys tomorrow at nine";
+        let when = json!({"kind":"at","day":"tomorrow","time":"09:00"});
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(
+                START_SKILL,
+                json!({"skill":"find","task":words,"when":when}),
+            ),
+            Turn::says(&["Hm."]),
+        ]);
+        let reply = json!({
+            "ok": true, "store_id":"0123456789abcdef0123456789abcdef",
+            "revision":1, "id":7, "local":"2026-12-28T09:00"
+        });
+        let stage = Stage {
+            skills: json!({"tools":[],"requires":{"find":["camera"]}}),
+            ..Stage::default()
+        };
+        let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(reply)));
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Shut(allowed)),
+            Arc::new(Kept::default()),
+            stage.clone(),
+            handed.clone(),
+        );
+        hear(&mind, line("line-42", words)).await;
+        assert!(model.asked()[0].tools.iter().any(|t| t == START_SKILL));
+        assert!(handed.asks().is_empty());
+        let scheduled = stage
+            .asked()
+            .into_iter()
+            .filter(|(_, _, body)| body["op"] == "set_skill")
+            .map(|(_, _, body)| body["when"].clone())
+            .collect::<Vec<_>>();
+        let result = told_of_acts(&model);
+        if allowed {
+            assert_eq!(scheduled, [when]);
+            assert_eq!(result[0]["state"], "scheduled");
+        } else {
+            assert!(scheduled.is_empty());
+            assert_eq!(result[0]["why"], "skill_unavailable");
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_offer_keeps_the_way_to_grant_permission_and_the_computer_named() {
     use crate::tasks::{START_SKILL, START_TASK, STOP_TASK};
     struct Here {
         targets: Value,
@@ -28915,7 +28980,7 @@ async fn only_work_that_can_start_is_offered_before_the_question() {
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             vec![]
         }
-        fn work_places(&self) -> (Vec<String>, Option<bool>) {
+        fn work_places(&self) -> crate::WorkPlaces {
             crate::begun::work_places(&self.targets)
         }
         fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
@@ -28940,12 +29005,17 @@ async fn only_work_that_can_start_is_offered_before_the_question() {
     struct Offered(Arc<Scripted>, Mutex<Vec<Value>>);
     impl Model for Offered {
         fn ask(&self, ask: model::Ask) -> tokio::sync::mpsc::Receiver<model::Piece> {
-            *self.1.lock().unwrap() = ask.tools.clone();
+            let mut tools = self.1.lock().unwrap();
+            if tools.is_empty() {
+                *tools = ask.tools.clone();
+            }
             self.0.ask(ask)
         }
     }
     let lamp = json!({"alias":"lamp","engine":"hermes"});
     let pc = json!({"alias":"office","name":"Desk","engine":"codex"});
+    let asleep = json!({"alias":"office","name":"Desk","engine":"codex","status":"offline"});
+    let other = json!({"alias":"laptop","name":"Laptop","engine":"claude","status":"online"});
     for (targets, body, camera, jobs, places, pages) in [
         (json!([]), false, false, false, Value::Null, Value::Null),
         (
@@ -28954,7 +29024,7 @@ async fn only_work_that_can_start_is_offered_before_the_question() {
             true,
             true,
             Value::Null,
-            json!(["mail"]),
+            json!(["mail", "waiting"]),
         ),
         (
             json!([lamp]),
@@ -28962,7 +29032,23 @@ async fn only_work_that_can_start_is_offered_before_the_question() {
             false,
             true,
             Value::Null,
-            json!(["mail"]),
+            json!(["mail", "find", "waiting"]),
+        ),
+        (
+            json!([asleep]),
+            true,
+            true,
+            true,
+            json!(["Desk"]),
+            Value::Null,
+        ),
+        (
+            json!([lamp, asleep, other]),
+            true,
+            true,
+            true,
+            json!(["robot", "Desk", "Laptop"]),
+            json!(["mail", "find", "waiting"]),
         ),
         (json!([pc]), true, true, true, json!(["Desk"]), Value::Null),
         (
@@ -28971,35 +29057,53 @@ async fn only_work_that_can_start_is_offered_before_the_question() {
             true,
             true,
             json!(["robot", "Desk"]),
-            json!(["mail", "find"]),
+            json!(["mail", "find", "waiting"]),
         ),
     ] {
+        let offline = targets.as_array().unwrap().contains(&asleep);
         let senses = Arc::new(Here {
             targets: json!({"targets":targets}),
             body,
             camera,
         });
-        let model = Arc::new(Offered(
-            Scripted::new(vec![Turn::says(&["Hm."])]),
-            Mutex::default(),
-        ));
+        let script = if offline {
+            vec![
+                Turn::says(&[]).calling(START_TASK, json!({"task":"file my notes","on":"Desk"})),
+                Turn::says(&["Hm."]),
+            ]
+        } else {
+            vec![Turn::says(&["Hm."])]
+        };
+        let model = Arc::new(Offered(Scripted::new(script), Mutex::default()));
         let stage = Arc::new(Stage {
             skills: json!({
                 "tools":[{"name":"point_light"},{"name":"show_verdict"},{"name":"who_was_here"},
                     {"name":"hand_over"},{"name":"photo_now"},
                     {"name":"keep_watch","parameters":{"properties":{"turn":{"enum":["on","off"]}}}}],
                 "skills":{"point_light":"point-light","show_verdict":"marks","who_was_here":"history","keep_watch":"guard","hand_over":"agent-work","photo_now":"picture"},
-                "requires":{"point-light":["camera","body"],"marks":["body"],"guard":["watch"],"find":["body","camera"],"agent-work":["lamp_agent"]}}),
+                "requires":{"picture":["camera"],"waiting":["camera"],"point-light":["camera","body"],"marks":["body"],"guard":["watch"],"find":["body","camera"],"agent-work":["lamp_agent"]}}),
             ..Stage::default()
         });
+        let handed = Handed::answering(Err("computer_offline".into()));
         let mind = Mind::with_tasks(
             model.clone(),
             senses,
             Arc::new(Kept::default()),
             stage,
-            Handed::answering(Ok(())),
+            handed.clone(),
         );
-        hear(&mind, said_by("l-20", "Find my keys", Some(1))).await;
+        let words = if offline {
+            "File my notes on Desk"
+        } else {
+            "Find my keys"
+        };
+        let (answer, _) = hear(&mind, said_by("l-20", words, Some(1))).await;
+        if offline {
+            let sent = handed.asks();
+            assert_eq!(sent.len(), 1);
+            assert_eq!(sent[0].1.on.as_deref(), Some("Desk"));
+            assert_eq!(answer.acts, [task("run", "computer_offline")]);
+        }
         let tools = model.1.lock().unwrap();
         let tool = |name: &str| tools.iter().find(|t| t["function"]["name"] == name);
         let choices = |name, arg: &str| {
@@ -29010,12 +29114,29 @@ async fn only_work_that_can_start_is_offered_before_the_question() {
         assert_eq!(tool(START_TASK).is_some(), jobs);
         // Other choices (no preference, another computer) aren't destinations.
         let offered = choices(START_TASK, "on");
-        for dest in [pai_msgs::ROBOT, "Desk"] {
+        for dest in [pai_msgs::ROBOT, "Desk", "Laptop"] {
             let has = |list: &Value| list.as_array().is_some_and(|a| a.iter().any(|v| v == dest));
             assert_eq!(has(&offered), has(&places), "{dest} in {offered}");
         }
         assert_eq!(tool("hand_over").is_some(), !pages.is_null());
-        assert!(tool("photo_now").is_none());
+        if let Some(start) = tool(START_TASK) {
+            let on = &start["function"]["parameters"]["properties"]["on"];
+            let hint = on["description"].as_str().unwrap();
+            assert_eq!(hint.contains("Offline now: [\"Desk\"]"), offline, "{hint}");
+        }
+        let hint = |name| {
+            tool(name).unwrap()["function"]["description"]
+                .as_str()
+                .unwrap()
+        };
+        assert!(hint("photo_now").contains("in your app, under Skills"));
+        if !pages.is_null() {
+            assert!(hint(START_SKILL).contains("in your app, under Skills"));
+            assert_eq!(
+                hint(START_SKILL).contains("Your camera is closed now."),
+                !camera
+            );
+        }
         assert_eq!(choices(START_SKILL, "skill"), pages);
         assert!(tool(STOP_TASK).is_some());
         assert!(tool("who_was_here").is_some());

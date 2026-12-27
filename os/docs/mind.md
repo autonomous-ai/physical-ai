@@ -59,16 +59,20 @@ label. The automatic lookup before a line or remark stays unchanged.
 
 ## What it asks
 
-Before the first question, `begun/offer.rs` selects what can start from the same reads
-used to answer the line. The installed list and the person's switches stay as they were.
+Before the first question, `begun/offer.rs` uses the same reads that answer the line
+to tell the model what it can do and what needs attention. The installed list
+and the person's switches stay as they were.
 
 - `tools.json` carries `requires` by skill, including pages. A declared body need uses
   `act/library.available.body`. A fresh picture needs an open camera and the skill's
-  permission in `skills/brief`. History remains available with the slide shut, and a
-  watch can still be stopped. Filtering out the last skill leaves no generic shortcut.
+  permission in `skills/brief`. A skill waiting on consent tells the model where the
+  owner can grant it in the app. A page can be scheduled with the slide shut if
+  permission is in place. The camera must be open when it runs. History remains
+  available and a watch can still be stopped. Filtering out the last skill leaves no generic shortcut.
 - `tasks/targets` names the lamp and computers. A settled empty reply removes new
   agent jobs. A failed read or a lamp still starting leaves availability unknown.
-  Computers keep their original names when an offline one drops out. A page or
+  An offline computer stays listed under its own name, with its state beside the
+  choices. The job goes to that name for the task service to check. A page or
   `do.task` needs the lamp's agent. A `do.run` script runs independently. An existing
   job can still be stopped and the person can still sign in.
 
