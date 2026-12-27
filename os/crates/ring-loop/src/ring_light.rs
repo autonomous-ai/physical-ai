@@ -779,6 +779,12 @@ impl RingLight {
         its && self.requested.is_some() && self.testing.is_none()
     }
 
+    /// The level of the light the lamp chose, while what it feels breathes in it ([`crate::ring_face::Face::chosen`]).
+    pub fn chosen(&self) -> Option<u8> {
+        let chosen = self.chosen.as_ref().filter(|_| self.feeling())?;
+        Some(chosen.level)
+    }
+
     /// Whether an act of the lamp's own draws the ring itself now, each pixel of it, as a dance does. It is there to be
     /// looked at, so the speaking face gives way to it. A light of one colour that the lamp's mind asks for is only the
     /// light it speaks over.
@@ -2423,6 +2429,7 @@ mod tests {
                 .unwrap();
             let (mut ring, _) = super::rig::ring(&root.0, None).unwrap();
             ring.take_requests(&root.0, "boot-test").unwrap();
+            let level = chosen.as_ref().map(|light| light.level);
             let mut asked = request(MIND, pai_msgs::Priority::Skill, 10_000_000, "warm");
             asked.light.level = 2;
             let show = LightShow {
@@ -2435,6 +2442,7 @@ mod tests {
             out.publish_json(1, &show).unwrap();
             ring.tick(STEP_US);
             assert_eq!((ring.feeling(), ring.dims_words()), (feels, dims));
+            assert_eq!(ring.chosen(), level);
         }
     }
 
