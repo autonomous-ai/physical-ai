@@ -29297,11 +29297,21 @@ async fn what_the_lamp_keeps_on_every_question() {
             );
             assert_eq!(system.contains("No current readings"), mode == "stale");
             assert_eq!(system.contains("Both mics are closed"), !open);
-            assert_eq!(system.contains("audio goes online for transcription"), open);
+            assert_eq!(
+                system.contains("detected speech goes online for transcription"),
+                open
+            );
             assert_eq!(system.contains("Storage may be active"), mode == "stale");
-            assert!(system.contains("the sound itself is transient on the lamp"));
+            assert!(system.contains("sound is temporary in RAM"));
+            assert!(system.contains("sequences of pictures can go online unasked"));
+            assert!(system.contains("learning, even with mics off"));
+            assert!(system.contains("Human listeners and service retention unknown"));
+            assert_eq!(system.contains("even people talking to each other"), open);
             assert_eq!(system.contains("Recordings here:"), mode != "stale");
-            assert_eq!(system.contains("occasional still photos"), mode != "stale");
+            assert_eq!(
+                system.contains("selected moments as still photos"),
+                mode != "stale"
+            );
             println!(
                 "KEEPS {}",
                 json!({"id":format!("{mode}-{n}"), "messages":ask.messages, "tools":ask.tools})

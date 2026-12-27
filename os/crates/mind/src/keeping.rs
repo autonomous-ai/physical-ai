@@ -25,24 +25,22 @@ fn state(reading: Option<Observed<bool>>) -> &'static str {
 fn stored(keeps: MemoryKeeps) -> String {
     let days = keeps.days;
     let text = if keeps.guests_only {
-        format!(
-            "conversations as text (guests {days} days, others until forgotten, this setting does not identify the speaker)"
-        )
+        format!("conversation text (guest-marked {days} days, others until forgotten)")
     } else {
         format!("conversations as text for {days} days")
     };
     let pictures = if keeps.pictures {
-        "occasional still photos with no expiry when watching is allowed and the camera is open"
+        "selected moments as still photos with no expiry"
     } else {
         "saving new pictures off"
     };
     let trace = if keeps.trace_hours == 0 { "off" } else { "on" };
-    format!("Recordings here: {text}, {pictures}. Separate private text log {trace}.")
+    format!("Recordings here: {text}. Pictures: {pictures}. Separate private text log {trace}.")
 }
 
 pub(super) fn note(f: SenseFacts) -> String {
     let devices = if f == SenseFacts::default() {
-        "No current readings. Whether you can hear, see or watch right now is unknown. The question reaching you proves none of these.".to_owned()
+        "No current readings. Hearing, camera and watching status unknown.".to_owned()
     } else {
         format!(
             "Mic/camera permission {}, speech mic {}, room mic {}, camera {}, permission to watch the desk on your own {}.",
@@ -58,13 +56,15 @@ pub(super) fn note(f: SenseFacts) -> String {
     });
     let voice = match (f.microphone, f.room_mic) {
         (Some(speech), Some(room)) if !speech.value && !room.value => {
-            "Both mics are closed. No speech in the room reaches you or goes online through you now."
+            "Both mics are closed. No new sound from the room."
         }
-        _ => "For a voice request, the speaker's audio goes online for transcription.",
+        _ => {
+            "When hearing is active, detected speech goes online for transcription before you know who it is for, even people talking to each other."
+        }
     };
     format!(
-        "\n\nYour own privacy facts now (already read): {devices} {voice} Words sent to you go online for answers, a requested view goes online as a photo. You cannot tell whether any human is listening nearby or online.\n\
-        Local retention: the sound itself is transient on the lamp. {kept} Recognized people can request and confirm deletion. Answer just the privacy point asked in ONE short sentence. For missing facts say you don't know, without guessing or calling status again."
+        "\n\nPrivacy now: {devices} {voice} With camera and watching on, sequences of pictures can go online unasked, also a photo for a requested look. Earlier words and context can still go online for answers or learning, even with mics off. Human listeners and service retention unknown.\n\
+        On the lamp, sound is temporary in RAM. {kept} Recognized people can request and confirm deletion here. Answer the privacy point in ONE short sentence with its conditions. For missing facts say you don't know, without guessing or calling status again."
     )
 }
 
@@ -89,9 +89,10 @@ mod tests {
         assert!(!old.contains("8 days"));
         assert!(old.contains("how long is not known right now"));
         assert!(!old.contains("Recordings here:"));
-        assert!(!old.contains("occasional still photos"));
+        assert!(!old.contains("selected moments as still photos"));
         let before = note(now(Some(&world), 2));
-        assert!(before.contains("guests 8 days"));
+        assert!(before.contains("guest-marked 8 days, others until forgotten"));
+        assert!(before.contains("selected moments as still photos"));
         assert!(before.contains("private text log on"));
         assert!(before.contains("camera not known right now"));
         assert_eq!(before.trim().lines().count(), 2);
