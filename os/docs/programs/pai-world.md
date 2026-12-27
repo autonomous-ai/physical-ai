@@ -99,7 +99,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-setup`, `pai-thought` |
-| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
+| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-speak`, `pai-tasks`, `pai-thought` |
 
 ## Services and actions
 

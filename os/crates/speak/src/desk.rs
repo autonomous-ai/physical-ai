@@ -307,6 +307,20 @@ impl Desk {
         }
     }
 
+    /// Whether something rings until somebody is awake.
+    pub fn rings_on(&self) -> bool {
+        (self.asks.iter()).any(|saying| saying.begun.is_some() && saying.words.rings_on())
+    }
+
+    /// Somebody was seen or felt to stir at `at_us` (contract 0.479): what rang before that has woken them, as a word of
+    /// theirs would have shown.
+    pub fn stirred(&mut self, at_us: u64) {
+        let rang = |saying: &&mut Saying| saying.begun.is_some_and(|us| us < at_us);
+        for saying in self.asks.iter_mut().filter(rang) {
+            saying.words.rang();
+        }
+    }
+
     /// More of a talk's words.
     pub fn more(&mut self, piece: TalkPiece) -> Result<(), &'static str> {
         let saying = self.asks.iter_mut().find(|one| one.talk == piece.talk);
