@@ -377,16 +377,16 @@ fn talk(n: u32, text: &str, more: Value) -> Value {
 }
 
 /// A talk's words come in pieces, are heard once each and in order, and end with one outcome; a
-/// phrase of it is told, and the phrases' end.
+/// phrase of it is told under the line it answers, in whichever piece its mark came, and the phrases' end.
 #[test]
 fn a_talk_is_heard_and_ends_once() {
     let mut lamp = Lamp::new();
     let mut handed = lamp.bus.subscribe(SpeakerPlay::TOPIC, "test").unwrap();
-    let mark = json!({"marks": [{"id": "m-1", "at": 9}]});
-    lamp.goal("c-1", talk(1, "Hello. I", mark)).unwrap();
+    let line = json!({"answers_line": "l-2"});
+    lamp.goal("c-1", talk(1, "Hello. I", line)).unwrap();
     // Asked twice: it is one talk.
-    lamp.goal("c-2", talk(2, " am here.", json!({"ended": "whole"})))
-        .unwrap();
+    let mark = json!({"ended": "whole", "marks": [{"id": "m-1", "at": 9}]});
+    lamp.goal("c-2", talk(2, " am here.", mark)).unwrap();
     assert_eq!(
         lamp.goal("c-3", talk(3, "x", json!({}))),
         Err("cut".to_owned())
@@ -410,7 +410,7 @@ fn a_talk_is_heard_and_ends_once() {
     let mut phrases = Vec::new();
     while let Some(message) = lamp.phrases.recv(Duration::from_millis(200)).unwrap() {
         let phrase: VoicePhrase = message.parse().unwrap();
-        assert_eq!(phrase.of, "c-1");
+        assert_eq!(phrase.of, "l-2");
         phrases.push(phrase.mark);
     }
     assert_eq!(phrases, [Some("m-1".to_owned()), None]);
@@ -912,6 +912,20 @@ fn one_that_starts_again_says_so_before_its_first_ask() {
     lamp.starts();
     let said = now.recv(Duration::ZERO).unwrap();
     assert_ne!(said.expect("before its first step").header.boot, first);
+}
+
+/// An answer given up before its first word has no phrase, so no end of one is told either: that would
+/// end what the next answer to that line has marked.
+#[test]
+fn an_answer_nobody_heard_tells_no_end_of_its_phrases() {
+    let mut lamp = Lamp::new();
+    let unsaid = json!({"answers_line": "l-1", "marks": [{"id": "m-1", "at": 0}],
+        "start_before_us": monotonic_us() + 300_000});
+    lamp.goal("c-1", talk(1, "He", unsaid)).unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Dropped);
+    let told = lamp.phrases.recv(Duration::from_millis(200)).unwrap();
+    assert!(told.is_none());
 }
 
 /// While an answer isn't over it says whose line that answers, again and again: without it the mind
