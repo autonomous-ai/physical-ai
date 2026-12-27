@@ -4,7 +4,7 @@
 //! whoever tells people of their work asks them.
 //!
 //! In memory alone: a question lives as long as the call that asked it.
-use pai_msgs::{TaskWork, TasksProgress, WaitsFor, WorkStatus};
+use pai_msgs::{TaskWork, TasksProgress, WaitsFor};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -41,7 +41,7 @@ impl Asks {
             return Err("bad_request");
         }
         let work = now.tasks.iter().find(|work| work.id == id);
-        let work = work.filter(|work| work.status == WorkStatus::Started && work.goal.is_some());
+        let work = work.filter(|work| work.may_act() && work.goal.is_some());
         if work.ok_or("not_running")?.cause.is_none() {
             return Err("nobody_to_ask");
         }
@@ -115,9 +115,7 @@ impl Asks {
     pub(crate) fn follow(&mut self, now: &TasksProgress) {
         let going = |id: &u64| {
             let mut tasks = now.tasks.iter();
-            tasks.any(|work| {
-                work.id == *id && work.status == WorkStatus::Started && work.goal.is_some()
-            })
+            tasks.any(|work| work.id == *id && work.may_act() && work.goal.is_some())
         };
         self.0.retain(|id, question| {
             let keep = going(id);
@@ -154,6 +152,18 @@ mod tests {
             {"id": 7, "status": status, "line_us": 5, "cause": "line-1", "goal": "answer Ben's mail"},
             {"id": 8, "status": "started", "line_us": 5, "goal": "nobody's"}]}))
         .unwrap()
+    }
+
+    #[test]
+    fn the_stop_request_alone_withdraws_permission_to_ask() {
+        let mut asks = Asks::default();
+        let mut work = now("started");
+        let question = ("Which train?", &[][..]);
+        asks.ask(&work, 7, question, 100).unwrap();
+        work.tasks[0].stop_requested = true;
+        asks.tell(&mut work);
+        assert!(work.tasks[0].asks.is_none());
+        assert_eq!(asks.ask(&work, 7, question, 101), Err("not_running"));
     }
 
     #[test]

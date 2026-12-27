@@ -20,7 +20,7 @@ use pai_msgs::{
     ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesChangeReply,
     ServicesChangeRequest, ServicesLinkedReply, ServicesLinkedRequest, ServicesReadReply,
     ServicesReadRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller, Went,
-    WorkStatus, WouldDo,
+    WouldDo,
     camera_glimpse::{self, Glimpse},
     status, timer_tool,
 };
@@ -221,7 +221,7 @@ impl Tools {
     fn work(&self, said: &TasksProgress) {
         if said.check().is_ok() {
             let work = said.tasks.iter().map(|work| {
-                let over = work.status != WorkStatus::Started;
+                let over = !work.may_act();
                 let waits = work.waits_for.is_some();
                 let line = work.cause.clone();
                 let person = work.person.clone();
@@ -1676,8 +1676,10 @@ pub(crate) mod tests {
     fn work_that_is_over_has_no_more_of_the_robot_until_it_goes_on_again() {
         let act = Act::new(Duration::ZERO, given, did);
         let nod = json!({"moves": [{"name": "nod"}]});
-        for status in ["done", "failed", "stopped"] {
-            act.tools.work(&work(&[(7, status), (8, "started")]));
+        for status in ["done", "failed", "stopped", "started"] {
+            let mut jobs = work(&[(7, status), (8, "started")]);
+            jobs.tasks[0].stop_requested = status == "started";
+            act.tools.work(&jobs);
             for (name, args) in [("move", &nod), ("see", &json!({})), ("stop", &json!({}))] {
                 assert_eq!(act.call(Some(7), name, args), failed("stopped"), "{name}");
             }

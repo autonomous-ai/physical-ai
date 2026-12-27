@@ -99,10 +99,10 @@ impl Several {
         let mut same = (open().map(Same::of_open))
             .chain((line.earlier.iter()).map(|earlier| Same::of(earlier, line, world)));
         let one = same.all(|same| matches!(same, Same::Seen(true) | Same::Heard(true)));
-        let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
-        let said = earlier
-            .chain([(&line.face, &line.words)])
-            .map(|(face, words)| (Sayer::seen(face.as_deref(), world), on_one_line(words)));
+        let said = line.said().pieces.into_iter().map(|piece| {
+            let by = Sayer::seen(piece.face.as_deref(), world);
+            (by, on_one_line(&piece.words))
+        });
         let open = open().map(|one| (one.by.clone(), on_one_line(&one.words)));
         let lines: Vec<(Sayer, String)> = open.chain(said).collect();
         if one || line.is_note() || lines.iter().all(|(by, _)| by.person.is_none()) {

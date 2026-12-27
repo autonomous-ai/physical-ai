@@ -13,8 +13,8 @@ use crate::{
 use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
-    AnswerEnd, AnswerOver, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine,
-    MindHearRequest, OwnLine, ReadAgain, TalkPiece, Went, trouble,
+    AnswerEnd, AnswerOver, CallKind, CallVerdict, CalledWhy, HeardBy, HearingLine, MindHearRequest,
+    OwnLine, ReadAgain, TalkPiece, Went, trouble,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -620,6 +620,7 @@ impl Mind {
             return None;
         }
         let (id, start_us, note) = (line.line.clone(), line.start_us, line.is_note());
+        let takes_back = crate::repair::takes_back(&line.words);
         if line.care {
             self.care_turn(&line);
         }
@@ -648,8 +649,7 @@ impl Mind {
             // Begun as if that one had ended.
             self.drop_begun(&id, "went_on");
         } else if newer() {
-            self.newest.fetch_add(1, Ordering::SeqCst);
-            self.turned.notify_waiters();
+            self.supersede(takes_back);
         }
         // Only now: what waits for the word finds the answer ended, or left to go on.
         drop(beside);
@@ -1952,25 +1952,8 @@ fn together(lines: &[Line]) -> Option<Line> {
     let (newest, older) = lines.split_last()?;
     let mut line = newest.clone();
     line.care |= older.iter().any(|one| one.care);
-    line.earlier = older.iter().map(earlier).collect();
+    line.earlier = older.iter().map(EarlierLine::of).collect();
     Some(line)
-}
-
-/// `line` as one that goes beside a newer.
-fn earlier(line: &Line) -> EarlierLine {
-    EarlierLine {
-        line: line.line.clone(),
-        words: line.words.clone(),
-        who: line.who,
-        called: Called {
-            open: true,
-            why: line.why,
-        },
-        start_us: line.start_us,
-        early: line.early,
-        voice: line.voice,
-        face: line.face.clone(),
-    }
 }
 
 #[cfg(test)]

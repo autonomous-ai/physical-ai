@@ -23,52 +23,71 @@
 use crate::acts::{self, NOT_ANY_MORE};
 use crate::model::{Ask, Call, Model, Piece};
 use crate::remembered::Wish;
+use crate::said::one_persons;
 use crate::{Line, Mind};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::task::JoinHandle;
+use tokio::sync::watch;
+use tokio::task::AbortHandle;
 
 const QUESTION: &str = include_str!("let_off.md");
 
 /// The longest of 648 took 72 s, and nobody waits for it. A service that hangs holds nothing.
-const WITHIN: Duration = Duration::from_secs(90);
+pub(super) const WITHIN: Duration = Duration::from_secs(90);
 
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
-/// together with it, in its place.
+/// together with it, in its place. Dropped, for that or as something was forgotten, its question is closed at the model too:
+/// its answer would count for nothing.
 pub(crate) struct Open {
     pub turn: u64,
     pub face: Option<String>,
     pub voice: Option<u64>,
     pub said: Vec<(String, String)>,
+    /// The newest forget as what it asks was read: after a later one it is asked no more, and nobody's line takes it along.
+    pub forgot_us: u64,
+    pub asking: AbortHandle,
 }
 
-/// Whether two lines are taken for one person's, by their face and else by their voice. Of two nobody has seen or can
-/// tell apart by voice they are: "No, wait" is too short for a voice to be known by.
-fn one_persons(one: (&Option<String>, Option<u64>), other: (&Option<String>, Option<u64>)) -> bool {
-    match (one, other) {
-        ((Some(one), _), (Some(other), _)) => one == other,
-        ((_, Some(one)), (_, Some(other))) => one == other,
-        ((one, _), (other, _)) => one == other,
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.asking.abort();
     }
 }
 
-/// What of a line's `words` was said to the lamp for certain, as `why` it is for it. Words before the call may have
-/// been for somebody else: "You don't have to whisper any more, sweetheart. Hey Lamp, what time is it?" ended the
-/// lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the question still ended it in 4 of 11, or
-/// thought on without an end.
-fn said_to_it(words: &str, why: Option<pai_msgs::CalledWhy>) -> &str {
-    use pai_msgs::CalledWhy::{ForMe, Name};
-    let call = match why {
-        Some(Name) => crate::call::within(words, true),
-        Some(ForMe) => crate::call::within(words, false),
-        _ => None,
-    };
-    call.map_or(words, |call| crate::call::from_the_call(words, &call))
+/// Which of the wishes a line was told with it lets the lamp off, as places in their list.
+/// The talk and any job from this line use the same answer. Dropping a job's
+/// reader leaves the question alive for the talk, which alone changes memory.
+#[derive(Clone)]
+pub(crate) struct Asking {
+    answer: watch::Receiver<Option<Vec<usize>>>,
+    producer: AbortHandle,
 }
 
-/// Which of the wishes a line was told with it lets the lamp off, as places in their list.
-pub(crate) type Asking = JoinHandle<Vec<usize>>;
+impl Asking {
+    pub(crate) fn new(answer: impl Future<Output = Vec<usize>> + Send + 'static) -> Self {
+        let (send, receive) = watch::channel(None);
+        let producer = tokio::spawn(async move {
+            let _ = send.send(Some(answer.await));
+        });
+        Self {
+            answer: receive,
+            producer: producer.abort_handle(),
+        }
+    }
+
+    pub(crate) fn abort_handle(&self) -> AbortHandle {
+        self.producer.clone()
+    }
+
+    /// Cancellation leaves the question unanswered. Only an answer can
+    /// tell the job that every wish still stands.
+    pub(crate) async fn removed(&self) -> Option<Vec<usize>> {
+        let mut answer = self.answer.clone();
+        let ready = answer.wait_for(Option::is_some).await;
+        ready.ok().and_then(|a| a.clone())
+    }
+}
 
 fn quoted(words: &str) -> String {
     let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
@@ -127,53 +146,62 @@ impl Mind {
     }
 
     /// Asks beside its answer what `line` lets the lamp off of `wishes`; none where nothing stands, for a program's note
-    /// and for a care turn.
-    pub(crate) fn ask_let_off(&self, turn: u64, line: &Line, wishes: &[Wish]) -> Option<Asking> {
+    /// and for a care turn, nor where something was forgotten since `forgot_us`, as the wishes were read.
+    pub(crate) fn ask_let_off(
+        &self,
+        turn: u64,
+        line: &Line,
+        wishes: &[Wish],
+        forgot_us: u64,
+    ) -> Option<Asking> {
         if wishes.is_empty() || line.is_note() || line.care {
             return None;
         }
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
-        let theirs = line.earlier.iter();
         let by = (&line.face, line.voice);
-        let theirs = theirs.filter(|before| one_persons((&before.face, before.voice), by));
-        let theirs = theirs.map(|before| {
-            let words = said_to_it(&before.words, before.called.why);
-            (before.line.clone(), words.to_owned())
-        });
-        let to_it = said_to_it(&line.words, line.why);
-        let now: Vec<_> = theirs
-            .chain([(line.line.clone(), to_it.to_owned())])
+        let theirs = line.said().theirs().pieces.into_iter();
+        let now: Vec<_> = (theirs)
+            .map(|piece| {
+                let words = piece.to_it().to_owned();
+                (piece.line, words)
+            })
             .collect();
-        let words = {
-            let mut open = self.let_off_open.lock().ok()?;
-            let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
-            let mut said = at.map_or_else(Vec::new, |at| open.remove(at).said);
-            said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
-            said.extend(now);
-            let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
-            let words = words.join("\n");
-            open.push(Open {
-                turn,
-                face: line.face.clone(),
-                voice: line.voice,
-                said,
-            });
-            words
-        };
-        let (ask, most) = (ask(wishes, &words), wishes.len());
-        Some(tokio::spawn(async move {
+        let mut open = self.let_off_open.lock().ok()?;
+        let newest_us = self.senses.forgot_us();
+        open.retain(|one| one.forgot_us >= newest_us);
+        if forgot_us < newest_us {
+            return None;
+        }
+        let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
+        let mut said = at.map_or_else(Vec::new, |at| std::mem::take(&mut open.remove(at).said));
+        said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
+        said.extend(now);
+        let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
+        let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
+        let asking = Asking::new(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             let answer = answer.await.ok().flatten().unwrap_or_default();
             over(&answer, most)
-        }))
+        });
+        open.push(Open {
+            turn,
+            face: line.face.clone(),
+            voice: line.voice,
+            said,
+            forgot_us,
+            asking: asking.abort_handle(),
+        });
+        Some(asking)
     }
 
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
     /// or forgotten meanwhile.
     fn let_off_counts(&self, turn: u64) -> bool {
+        let forgot_us = self.senses.forgot_us();
         let open = self.let_off_open.lock();
-        open.is_ok_and(|open| open.iter().any(|one| one.turn == turn)) && !self.taken_back(turn)
+        let counts = |one: &Open| one.turn == turn && one.forgot_us >= forgot_us;
+        open.is_ok_and(|open| open.iter().any(counts)) && !self.taken_back(turn)
     }
 
     /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known.
@@ -189,7 +217,7 @@ impl Mind {
         };
         let (line, said_us) = (line.line.clone(), line.said_us());
         tokio::spawn(async move {
-            let over = asking.await.unwrap_or_default();
+            let over = asking.removed().await.unwrap_or_default();
             for at in over {
                 // Looked at before each: "No, wait, leave the other one" may come while the first is taken back.
                 if !mind.let_off_counts(turn) {
