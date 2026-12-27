@@ -463,7 +463,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "ask-grok",
             "comfort-break",
             "desk-tutor",
-            "desk-tutor-marks",
             "dusty-air",
             "guard-mode",
             "look-for-things",
@@ -1060,7 +1059,7 @@ fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
         assert_eq!(skill.permissions.refuses(&Call::Look), None, "{name}");
     }
     // And the talk is told whose calls it answers with a picture (contract 0.490): those two, and no other.
-    let named = ["desk-tutor", "point-light", "desk-tutor-marks", "pose"];
+    let named = ["desk-tutor", "point-light", "pose"];
     let mut skills: Vec<_> = (named.iter())
         .map(|name| load(&skills_root().join(name)).unwrap())
         .collect();
@@ -12043,7 +12042,6 @@ fn a_skill_only_a_persons_word_starts_is_never_picked() {
             "ask-grok",
             "bedtime-morning",
             "desk-tutor",
-            "desk-tutor-marks",
             "faq",
             "guard-mode",
             "light-scenes",
