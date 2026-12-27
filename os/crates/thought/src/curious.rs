@@ -43,6 +43,15 @@ struct Ask {
     thing: String,
 }
 
+/// What its voice said for one ask.
+#[derive(Debug, Clone)]
+struct Spoken {
+    ask: String,
+    words: String,
+    /// Of one cut short, how many of its characters were heard, spaces left out.
+    heard: Option<u32>,
+}
+
 /// What its voice said for one wish.
 #[derive(Debug, Clone)]
 struct Remark {
@@ -50,7 +59,7 @@ struct Remark {
     thing: String,
     at_us: u64,
     /// By the voice's asks, in the order they were said.
-    words: Vec<(String, String)>,
+    words: Vec<Spoken>,
     /// The next line heard, if it came before its next remark: its id, when, and its words.
     next: Option<(String, u64, String)>,
 }
@@ -62,6 +71,25 @@ pub struct Curiosities {
     asks: VecDeque<Ask>,
     /// What was said for an ask no decision has told of yet: the ask, when, and the words.
     loose: VecDeque<(String, u64, String)>,
+}
+
+impl Spoken {
+    fn whole(ask: String, words: String) -> Self {
+        Self {
+            ask,
+            words,
+            heard: None,
+        }
+    }
+
+    /// The words of it that were heard.
+    fn heard(&self) -> &str {
+        match self.heard {
+            Some(heard) => pai_mind::held::parts(&self.words, heard, std::iter::empty()).0,
+            None => &self.words,
+        }
+        .trim()
+    }
 }
 
 impl Curiosities {
@@ -113,23 +141,26 @@ impl Curiosities {
             return Self::keep(&mut self.loose, (id, at_us, words));
         };
         if let Some(one) = self.remarks.iter_mut().find(|one| one.wish == of.wish) {
-            return one.words.push((id, words));
+            return one.words.push(Spoken::whole(id, words));
         }
         let remark = Remark {
             wish: of.wish.clone(),
             thing: of.thing.clone(),
             at_us,
-            words: vec![(id, words)],
+            words: vec![Spoken::whole(id, words)],
             next: None,
         };
         Self::keep(&mut self.remarks, remark);
     }
 
-    /// Nobody heard any of `ask`: that hasn't been said.
-    pub fn unheard(&mut self, ask: &str) {
-        self.loose.retain(|(of, ..)| of != ask);
+    /// `ask` was cut short with `heard` of its characters heard. What nobody heard any of hasn't been said; what somebody
+    /// talked into is over, and brought up all the same.
+    pub fn cut(&mut self, ask: &str, heard: u32) {
         for one in &mut self.remarks {
-            one.words.retain(|(of, _)| of != ask);
+            for of in one.words.iter_mut().filter(|of| of.ask == ask) {
+                of.heard = Some(heard);
+            }
+            one.words.retain(|of| of.heard != Some(0));
         }
         self.remarks.retain(|one| !one.words.is_empty());
     }
@@ -184,9 +215,12 @@ impl Curiosities {
                 if one.next.is_none() && n + 1 < of.len() {
                     continue;
                 }
-                let words: Vec<&str> = one.words.iter().map(|(_, words)| words.as_str()).collect();
+                let words: Vec<&str> = one.words.iter().map(Spoken::heard).collect();
                 let words = quoted(&words.join(" "));
                 text.push_str(&format!(" {} you said: \"{words}\"", ago(one.at_us)));
+                if one.words.iter().any(|of| of.heard() != of.words) {
+                    text.push_str(" (cut short there)");
+                }
                 text.push_str(&match &one.next {
                     Some((_, at_us, words)) => {
                         let later = crate::stream::ago(at_us.saturating_sub(one.at_us));
@@ -314,12 +348,19 @@ mod tests {
         list.decided(&says("s-1", &["d-1-s1", "d-1-s2"]));
         list.said("d-1-s1", 2 * S, "That bag!");
         list.said("d-1-s2", 3 * S, "What's in it?");
-        list.unheard("d-1-s2");
-        assert!(list.told(9 * S).contains("you said: \"That bag!\""));
-        list.unheard("d-1-s1");
+        list.cut("d-1-s2", 0);
+        assert!(list.told(9 * S).contains("you said: \"That bag!\" They"));
+        list.cut("d-1-s1", 0);
         assert_eq!(list.told(9 * S), "");
         list.said("d-1-s1", 4 * S, "That bag!");
         assert!(!list.told(9 * S).is_empty());
+        // Talked into: over, and brought up, by the words that were heard.
+        list.cut("d-1-s1", 4);
+        let told = list.told(9 * S);
+        assert!(
+            told.contains("you said: \"That\" (cut short there) They"),
+            "{told}"
+        );
         list.forget();
         assert_eq!(list.told(9 * S), "");
     }

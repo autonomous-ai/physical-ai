@@ -3858,12 +3858,12 @@ impl Stream {
             }
             self.happens(now_us, said.at_us, What::Said(said));
         }
-        for (ask, _) in fresh.cut.iter().filter(|(_, heard)| *heard == 0) {
-            self.curious.unheard(ask);
-        }
         self.cut.extend(std::mem::take(&mut fresh.cut));
         while self.cut.len() > pai_mind::LINES_KEPT {
             self.cut.pop_front();
+        }
+        for (ask, heard) in &self.cut {
+            self.curious.cut(ask, *heard);
         }
         for past in &mut self.past {
             if let What::Said(said) = &mut past.what

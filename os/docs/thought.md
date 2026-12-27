@@ -589,7 +589,7 @@ after the newest entry of the history; a forget drops them. They are not `note` 
 **What it has brought up by itself** (`curious.rs`, [the design](curiosity.md)) is told with each moment once there is something: the words its voice really said for a
 wish (`mind/decision`, `voice/line`), how long ago, and the next line heard, if one came before its next remark and wasn't for somebody else. Else they left it open. Remarks about one
 thing stand together, by `about` on `mind/decision` (contract [0.456](contract/0.456.md)): how many times, the ones that got a line, and the newest. The step writes nothing for it. A wish not said
-and words nobody heard are not in it. A forget clears it whole, and so does a restart; the oldest of 64 goes. While a word is about that no record may have, nothing is taken in.
+and words nobody heard are not in it; one somebody talked into is, by the words that were heard. A forget clears it whole, and so does a restart; the oldest of 64 goes. While a word is about that no record may have, nothing is taken in.
 
 **A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and
 feeling go in the talk's `args` as `moves`, `light` and `feeling`, and are no acts of
