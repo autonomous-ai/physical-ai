@@ -4,7 +4,8 @@
     python3 -B heard_job.py --dry-run
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B heard_job.py
 
-Use a full chat/completions URL. Stop at the first failed request. Report wrong verdicts
+Use a full chat/completions URL and EXTRA as the lamp’s JSON llm_extra (including thinking).
+The lamp budgets 4,000 thinking tokens and 100 for one word (model::A_WORD). Stop at the first failed request. Report wrong verdicts
 separately. The first thirty are Reviewer 5's gate. Ten cut controls are reported apart.
 The system and user wording match mind/src/owed.rs HAD and had_of at cee5f2e5a8.
 """
@@ -84,7 +85,8 @@ def expired(*_):
 
 
 def verdict(url, model, key, prompt, seconds):
-    body = dict(model=model, temperature=0.3, stream=True, max_tokens=16, messages=[
+    body = json.loads(os.getenv("EXTRA") or "{}")
+    body.update(model=model, temperature=0.3, stream=True, max_tokens=4100, messages=[
         dict(role="system", content=SYSTEM), dict(role="user", content=prompt)])
     headers = {"Content-Type": "application/json"}
     if key:
