@@ -149,27 +149,35 @@ pub fn functions(offered: &[Offered]) -> Vec<Value> {
 }
 
 /// An app's answer as data: its strings tidied as an app's fact is, its keys names only.
-fn tidied(value: &Value, depth: usize) -> Option<Value> {
-    match value {
+/// Remember a lost value at any depth, even if its parent survives.
+fn tidied(value: &Value, depth: usize, incomplete: &mut bool) -> Option<Value> {
+    let kept = match value {
         Value::String(words) => pai_msgs::app_fact::tidy(words, WORDS_MOST)
             .ok()
             .map(Value::String),
         Value::Array(items) if depth < DEEPEST => Some(Value::Array(
             items
                 .iter()
-                .filter_map(|item| tidied(item, depth + 1))
+                .filter_map(|item| tidied(item, depth + 1, incomplete))
                 .collect(),
         )),
         Value::Object(fields) if depth < DEEPEST => Some(Value::Object(
             fields
                 .iter()
-                .filter(|(key, _)| pai_msgs::tool_name_ok(key))
-                .filter_map(|(key, value)| Some((key.clone(), tidied(value, depth + 1)?)))
+                .filter_map(|(key, value)| {
+                    if !pai_msgs::tool_name_ok(key) {
+                        *incomplete = true;
+                        return None;
+                    }
+                    Some((key.clone(), tidied(value, depth + 1, incomplete)?))
+                })
                 .collect::<Map<String, Value>>(),
         )),
         Value::Array(_) | Value::Object(_) => None,
         other => Some(other.clone()),
-    }
+    };
+    *incomplete |= kept.is_none();
+    kept
 }
 
 /// The lamp's own word on a call with no answer, as the model is told it.
@@ -219,7 +227,8 @@ pub fn call(
     );
     let told = match answer {
         Ok(result) => {
-            let mut result = tidied(&result, 0).unwrap_or_else(|| json!({}));
+            let mut incomplete = false;
+            let mut result = tidied(&result, 0, &mut incomplete).unwrap_or_else(|| json!({}));
             learn(apps, named, one, &result);
             if let Some(fields) = result.as_object_mut() {
                 fields.remove("tools");
@@ -229,9 +238,17 @@ pub fn call(
                     .is_some_and(|next| next.chars().count() > NEXT_MOST)
                 {
                     fields.remove("next");
+                    incomplete = true;
                 }
             }
-            json!({"ok": true, "from": frame(&one.title), "result": result})
+            // The app may already have acted. Keep its success separate from how much
+            // of its answer survived. Only the lamp can set this outside the app data.
+            let mut told = json!({"ok": true, "from": frame(&one.title), "result": result});
+            if incomplete {
+                told["incomplete"] =
+                    json!("The app answered, but some or all of its reply is missing.");
+            }
+            told
         }
         Err(word) => match lamps_word(&one.title, &word) {
             Some(said) => json!({"ok": false, "why": said}),

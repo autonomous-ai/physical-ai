@@ -269,6 +269,11 @@ Eighth's part, beside app views piece 2.
   quoted frame. An answer for a call not sent to that app, a second answer
   or a late one is answered `{"ok": true, "taken": false}` and told to
   nobody, as `app.took` is.
+- When filtering drops a value, `pai-mind` adds an `incomplete` notice beside
+  `result` for the model. The call succeeded and the app may already have
+  acted. Even an empty object can be what remains of a longer answer.
+  A genuinely empty answer or a `tools` list consumed by the lamp needs no
+  notice. The app's wire format stays the same.
 - **A timeout of 5 s** (built: the voice waits 5 s; pai-control ends a call at 4.5 s as `timeout` and tells the app `app.call.stopped`), counted from the voice's publish. Past
   it the model is told "Gym Coach did not answer in time; it may or may not
   have done it", and a later answer is dropped. **The `call` id is an
