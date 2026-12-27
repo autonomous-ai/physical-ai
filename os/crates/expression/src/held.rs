@@ -42,6 +42,8 @@ pub struct Around<'a> {
     pub says: bool,
     /// It has begun to say something that isn't over, and stands still as somebody speaks (`voice/state`'s `holds`).
     pub stands: bool,
+    /// The head makes an act that has a beat, and brings no light of its own (`act/now`): the ring goes with it.
+    pub acts: bool,
     /// The newest line said to the lamp, by its id, and since when it is as it is: being said, or over (`hearing/turn`).
     pub line: Option<(&'a str, Option<u64>)>,
     /// Whether somebody is there. None: not known.
@@ -62,6 +64,8 @@ pub struct Held {
     /// What the lamp says something with, while it stands still for somebody who speaks: it listens to them, and has it again
     /// as the same words go on.
     aside: Option<Felt>,
+    /// While an act keeps it: when its own breath is over.
+    after_act_us: Option<u64>,
     /// Somebody began to speak while the lamp said something: if that ends now, its feeling ends with it.
     spoken_into: bool,
     /// The last line somebody said to the lamp, and whether somebody was there.
@@ -79,6 +83,7 @@ impl Held {
             calm_words: None,
             aside: None,
             spoken_into: false,
+            after_act_us: None,
             line: None,
             someone: None,
             breath: MoodBreath {
@@ -262,10 +267,16 @@ impl Held {
         let Some(felt) = self.felt.as_mut() else {
             return;
         };
+        let breath_us = now_us.saturating_add(crate::glow::breath_us(felt.dials()));
         if goes_on {
+            (felt.until_us, self.after_act_us) = (NOT_YET_US, None);
+        } else if around.acts {
+            // Its breath runs on under the act, and it goes with the act where that is the longer.
+            let ends_us = Some(felt.until_us).filter(|until_us| *until_us != NOT_YET_US);
+            self.after_act_us = ends_us.or(self.after_act_us).or(Some(breath_us));
             felt.until_us = NOT_YET_US;
         } else if felt.until_us == NOT_YET_US {
-            felt.until_us = now_us.saturating_add(crate::glow::breath_us(felt.dials()));
+            felt.until_us = self.after_act_us.take().unwrap_or(breath_us).max(now_us);
         }
     }
 
@@ -427,6 +438,7 @@ mod tests {
         talks: true,
         says: true,
         stands: false,
+        acts: false,
         line: None,
         someone: None,
     };
@@ -604,6 +616,32 @@ mod tests {
                 goes_on(&mut held, (9 * S, 12 * S), Around { line, ..TALKS });
                 assert_eq!(kind(&held), Some(FeltKind::Sad));
             }
+        }
+    }
+
+    /// An act with a beat goes on after the words: the feeling stays with it, and goes with its end, or a breath after the words
+    /// where that is later. A short act takes nothing away.
+    #[test]
+    fn a_feeling_stays_for_as_long_as_its_act() {
+        let acts = Around {
+            acts: true,
+            ..Around::default()
+        };
+        let breath = crate::glow::breath_us(FeltKind::Happy.dials());
+        for (act_us, ends_us) in [(9 * S, 9 * S), (2 * S, breath)] {
+            let mut held = Held::new(S);
+            held.asked(&spoken("happy"), S).unwrap();
+            goes_on(&mut held, (S, 10 * S), TALKS);
+            goes_on(&mut held, (10 * S, 10 * S + act_us), acts);
+            assert_eq!(kind(&held), Some(FeltKind::Happy), "{act_us}");
+            let over = 10 * S + ends_us;
+            if act_us < ends_us {
+                let until = (10 * S + act_us, over - S / 10);
+                goes_on(&mut held, until, Around::default());
+                assert_eq!(kind(&held), Some(FeltKind::Happy));
+            }
+            goes_on(&mut held, (over, over + S / 10), Around::default());
+            assert_eq!(kind(&held), None, "{act_us}");
         }
     }
 

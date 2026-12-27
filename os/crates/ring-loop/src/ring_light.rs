@@ -1656,6 +1656,7 @@ mod tests {
                 kind,
                 period_ms,
                 low: 1,
+                beat_ms: None,
             });
             asked
         };
@@ -1999,6 +2000,7 @@ mod tests {
             kind: PatternKind::Breathe,
             period_ms: 10_000,
             low: 2,
+            beat_ms: None,
         });
         glows.publish_json(2, &evening).unwrap();
         // Until the ring has taken the request off the bus, on the clock it

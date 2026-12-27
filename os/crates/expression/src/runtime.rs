@@ -781,6 +781,10 @@ impl Service {
                 talks: self.engine.talks(began),
                 says: self.engine.speaks(began),
                 stands: self.engine.stands_still(began),
+                acts: self
+                    .head
+                    .as_ref()
+                    .is_some_and(|head| head.beat(began).is_some()),
                 line: view.and_then(|view| {
                     let line =
                         crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;
@@ -1042,6 +1046,7 @@ impl Service {
                 felt.map(|felt| felt.dials()).or(aside),
                 may,
                 self.engine.person_light(),
+                self.head.as_ref().and_then(|head| head.beat(at_us)),
             ) {
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }

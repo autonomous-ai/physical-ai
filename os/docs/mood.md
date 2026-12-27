@@ -37,6 +37,8 @@ head, the ring and the arm breathe as one with nothing said for each breath.
   10 s for sad and shy. Words that begin within that breath take it on.
 - **One that the thinking names with no words around it** is one breath too, and 5 s at the least (`FELT_STAYS_US`), the
   time of its move. Before those 5 s neither another nor `calm` takes its place.
+- **While the head makes an act that goes there and back** (`act/now`'s `beat`), it stays to the end of that act, and its
+  light beats with it ([ring-choreography.md](ring-choreography.md)). Its own breath runs on meanwhile.
 - **Somebody who speaks into what the lamp says may mean somebody else.** It listens, and what it feels is set aside for
   as long as its words stand still (`voice/state`'s `holds`). With the first sound after that it is there again, also a
   calm one, and no second move or lift is made for it. The thinking's own waits meanwhile. When the words end instead, by

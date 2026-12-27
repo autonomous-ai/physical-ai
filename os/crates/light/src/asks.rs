@@ -1608,11 +1608,13 @@ mod tests {
             kind: pai_msgs::PatternKind::Breathe,
             period_ms: 9_960,
             low,
+            beat_ms: None,
         };
         let candle = LightPattern {
             kind: pai_msgs::PatternKind::Candle,
             period_ms: 1_500,
             low: 1,
+            beat_ms: None,
         };
         // Who asked, for what, how it moves, whether a person said it, whether the feeling glows, and what is shown.
         for (source, asked, moves, said_us, glows, shown, felt) in [

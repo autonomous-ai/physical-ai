@@ -23,8 +23,8 @@
 //! out, and a person who changes their light has it back until the lamp feels
 //! something anew. It asks at `idle`, under every app's light.
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, Dials, Light, LightPattern, LightRequest, PatternKind,
-    StepAction,
+    ActBeat, ActFrom, ActRequest, ActionKind, Dials, Light, LightPattern, LightRequest,
+    PatternKind, StepAction,
 };
 
 /// What it is asked for. It names no feeling: the bus is read by others, and
@@ -74,8 +74,27 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
         kind: PatternKind::Breathe,
         period_ms: breath_ms(felt),
         low: person.level.min(level - 1),
+        beat_ms: None,
     });
     (light != *person || pattern.is_some()).then_some((light, pattern))
+}
+
+/// `pattern` with an act that the head makes: its beats are the act's, as many whole ones in a breath as make it long enough
+/// to be one. A quick act has two of its own to each beat. With no act, or one too slow for it, the feeling's own.
+fn in_time(pattern: LightPattern, felt: Dials, beat: Option<ActBeat>) -> LightPattern {
+    let every_ms = beat.map(|beat| {
+        let quick = beat.every_ms.max(1);
+        let twos = LightPattern::BEAT_MS.start().div_ceil(quick);
+        quick * twos
+    });
+    let every_ms = every_ms.filter(|every| LightPattern::BEAT_MS.contains(every));
+    LightPattern {
+        period_ms: every_ms.map_or(breath_ms(felt), |every| {
+            every * LightPattern::BREATHE_MS.start().div_ceil(every)
+        }),
+        beat_ms: every_ms,
+        ..pattern
+    }
 }
 
 /// One breath of a feeling, by its energy.
@@ -171,6 +190,8 @@ struct Lit {
     person: Light,
     light: Light,
     pattern: Option<LightPattern>,
+    /// The beat of the act it goes with.
+    beat: Option<ActBeat>,
     /// When it is next asked again.
     renew_us: u64,
 }
@@ -197,6 +218,7 @@ impl Glow {
         felt: Option<Dials>,
         may: May,
         person: Option<&Light>,
+        beat: Option<ActBeat>,
     ) -> Option<ActRequest> {
         if felt != self.felt {
             self.felt = felt;
@@ -223,6 +245,7 @@ impl Glow {
                 person: person.clone(),
                 light,
                 pattern,
+                beat: None,
                 renew_us: now_us,
             });
         }
@@ -235,6 +258,12 @@ impl Glow {
         if !may.go_on {
             self.lit = None;
             return None;
+        }
+        // An act that begins or ends is told at once: the ring goes with it, and then as the feeling alone.
+        if beat != lit.beat {
+            lit.beat = beat;
+            lit.pattern = lit.pattern.map(|pattern| in_time(pattern, felt, beat));
+            lit.renew_us = now_us;
         }
         if now_us < lit.renew_us {
             return None;
@@ -291,7 +320,7 @@ mod tests {
         (from..to)
             .step_by(20_000)
             .filter_map(|now| {
-                glow.step(now, "boot", felt, may, Some(person))
+                glow.step(now, "boot", felt, may, Some(person), None)
                     .map(|ask| (now, ask))
             })
             .collect()

@@ -6314,6 +6314,7 @@ mod tests {
             cause: None,
             what: None,
             since_us: 1,
+            beat: None,
         };
         assert!(heard.recv(Duration::ZERO).unwrap().is_some(), "the voice's");
         for (id, why) in [

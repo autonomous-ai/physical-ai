@@ -2835,6 +2835,7 @@ fn a_light_files_pattern_is_loaded_and_held_to_its_bounds() {
                 kind: PatternKind::Breathe,
                 period_ms: LightPattern::BREATHE_DEFAULT_MS,
                 low: 1,
+                beat_ms: None
             }),
             keep: false,
             until_ends: false,
@@ -5618,6 +5619,7 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
             kind: PatternKind::Breathe,
             period_ms: 10_000,
             low: 1,
+            beat_ms: None
         })
     );
     assert!(asked.check().is_ok(), "{asked:?}");

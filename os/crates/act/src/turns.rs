@@ -1298,6 +1298,7 @@ impl Turns {
             cause: None,
             what: None,
             since_us: at_us,
+            beat: None,
         });
     }
 
@@ -1323,6 +1324,15 @@ impl Turns {
         let turn = self.held.get_mut(&Device::Head);
         if let Some(turn) = turn.filter(|turn| turn.act.id == id) {
             turn.until_us = now_us.saturating_add(MOVE_HOLDS_US);
+        }
+    }
+
+    /// The body has begun a move of the act `id`: its beat goes with the act's turn, for as long as that move plays.
+    pub fn beats(&mut self, id: &str, beat: Option<pai_msgs::ActBeat>) {
+        if let Some(turn) = self.held.get_mut(&Device::Head)
+            && turn.act.id == id
+        {
+            turn.act.beat = beat;
         }
     }
 
@@ -2234,10 +2244,12 @@ impl Turns {
                 cause: end.cause.clone(),
                 what: Some(name.to_owned()),
                 since_us: at_us,
+                beat: None,
             }),
         }
         .map(|act| ActHeld {
             since_us: at_us,
+            beat: None,
             ..act
         });
     }
@@ -2701,6 +2713,7 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
         cause: request.cause.clone(),
         what: what.filter(|name| pai_msgs::RobotOutcome::act("run", Some(name)).is_some()),
         since_us,
+        beat: None,
     }
 }
 

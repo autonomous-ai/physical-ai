@@ -511,6 +511,7 @@ mod tests {
             kind,
             period_ms,
             low,
+            beat_ms: None,
         }
     }
 

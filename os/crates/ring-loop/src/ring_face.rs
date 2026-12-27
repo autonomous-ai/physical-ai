@@ -911,8 +911,12 @@ impl Face {
             follow(step_us, FEELS_EASE_US)
         };
         self.warmth += (felt.map_or(0.0, |felt| felt.warmth) - self.warmth) * step;
-        self.shape
-            .toward(felt.map_or(Shape::BREATH, Shape::of), step);
+        let shape = felt.map_or(Shape::BREATH, Shape::of);
+        let beats = self.pattern.and_then(|(pattern, _)| {
+            let every_ms = pattern.beat_ms?;
+            Some(shape.with_an_act(pattern.period_ms as f32 / every_ms as f32))
+        });
+        self.shape.toward(beats.unwrap_or(shape), step);
         let shape = self.shape;
         let lit = self.lit.felt(self.warmth);
         let (tint, least) = speaking(self.felt);
@@ -1258,6 +1262,17 @@ impl Shape {
             bursts,
             // A burst has them in half the time already.
             many: (BEATS * (1.0 + quicker * (1.0 - bursts))).round(),
+        }
+    }
+
+    /// The same with an act that the head makes meanwhile: it beats as the body does, `many` times a breath, and doesn't rest
+    /// while that goes on.
+    fn with_an_act(self, many: f32) -> Self {
+        Self {
+            beats: 1.0,
+            bursts: 0.0,
+            many: many.round(),
+            ..self
         }
     }
 
@@ -1872,10 +1887,53 @@ mod tests {
                 kind,
                 period_ms,
                 low,
+                beat_ms: None,
             },
             0,
         )));
         face
+    }
+
+    /// With an act the feeling's light beats as the head does, and doesn't rest: a laugh's bursts and a joy's quicker beats give
+    /// way to it, and it never flashes.
+    #[test]
+    fn a_feelings_light_beats_with_the_act_the_head_makes() {
+        for kind in [FeltKind::Happy, FeltKind::Amused, FeltKind::Excited] {
+            for (every_ms, period_ms) in [(1_300_u32, 5_200), (900, 4_500), (500, 4_000)] {
+                let mut face = Face::new();
+                face.light(Lit::of(true, "warm", 3).unwrap());
+                face.feels(Some(kind.dials()));
+                face.feeling(true);
+                let pattern = LightPattern {
+                    kind: PatternKind::Breathe,
+                    period_ms,
+                    low: 1,
+                    beat_ms: Some(every_ms),
+                };
+                pattern.check(3).unwrap();
+                face.pattern(Some((pattern, 0)));
+                let light: Vec<u32> = play(&mut face, Mood::Resting, 0, 0, 500)
+                    .iter()
+                    .map(brightness)
+                    .collect();
+                let (low, high) = (*light.iter().min().unwrap(), *light.iter().max().unwrap());
+                let middle = u32::midpoint(low, high);
+                let ups: Vec<usize> = (1..light.len())
+                    .filter(|n| light[n - 1] < middle && light[*n] >= middle)
+                    .collect();
+                for two in ups.windows(2) {
+                    let apart_ms = (two[1] - two[0]) as u32 * 20;
+                    assert!(
+                        apart_ms.abs_diff(every_ms) <= 60,
+                        "{kind:?}: {apart_ms} for {every_ms}"
+                    );
+                }
+                assert!(
+                    ups.len() as u32 >= 10_000 / every_ms - 1,
+                    "{kind:?} {ups:?}"
+                );
+            }
+        }
     }
 
     /// #940 item 3: a breath goes smoothly from the low level to the light's
@@ -2839,6 +2897,7 @@ mod tests {
             kind,
             period_ms: 5_000,
             low: 1,
+            beat_ms: None,
         };
         face.pixels(None);
         face.light(Lit::of(true, "warm", 2).unwrap());
@@ -3154,6 +3213,7 @@ mod tests {
             kind: PatternKind::Breathe,
             period_ms: 5_200,
             low: 1,
+            beat_ms: None,
         };
         face.pattern(Some((pattern, 1_000_000)));
         face.feels(Some(kind.dials()));
@@ -3228,6 +3288,7 @@ mod tests {
                 kind,
                 period_ms: 5_000,
                 low: 1,
+                beat_ms: None,
             };
             face.light(Lit::of(true, "warm", 2).unwrap());
             face.pattern(Some((pattern, 2_000_000)));
@@ -3274,6 +3335,7 @@ mod tests {
                     kind: PatternKind::Breathe,
                     period_ms: 5_200,
                     low: 1,
+                    beat_ms: None,
                 };
                 face.pattern(Some((pattern, 1_000_000)));
                 face.feels(Some(kind.dials()));
