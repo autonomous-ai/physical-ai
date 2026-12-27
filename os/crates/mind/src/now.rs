@@ -10,6 +10,26 @@ pub fn dust_comparison(times: f64) -> String {
     format!("about {times:.1} times the {mark} µg/m³ mark")
 }
 
+/// What no eye saw is told to neither model: of somebody the eyes can't judge, `facing` is false in the world (contract 0.507),
+/// which reads as turned away. Both fields go together, and the count of who faces the lamp with them, as it isn't one then.
+pub fn facing_for_model(picture: &mut serde_json::Map<String, Value>) {
+    let people = picture.get_mut("people").and_then(Value::as_array_mut);
+    let mut unknown = false;
+    for person in people
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        if person.remove("facing_unknown") == Some(Value::Bool(true)) {
+            person.remove("facing");
+            unknown = true;
+        }
+    }
+    if unknown {
+        picture.remove("facing_lamp");
+    }
+}
+
 /// The base heats up. Keep its two measurements separate from the room's air in
 /// both models' pictures. Only `pai-air` knows the bands (contract 0.362).
 pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {

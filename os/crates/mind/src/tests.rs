@@ -30062,6 +30062,27 @@ fn air_unavailable_is_told_to_the_talk() {
     assert_eq!(told_world(&world)["air_unavailable"], "no_reading_now");
 }
 
+/// In the dark the eyes can't tell which way somebody is turned: the model is told no direction, and no count of who faces the
+/// lamp. Of whom they can judge it is told as before.
+#[test]
+fn the_talk_is_told_no_direction_that_no_eye_saw() {
+    let told = |people: serde_json::Value, facing_lamp: u64| -> serde_json::Value {
+        let world = json!({"people_in_view": 1, "facing_lamp": facing_lamp, "people": people});
+        told_world(&world)
+    };
+    let dark = json!({"track": "f1", "facing": false, "facing_unknown": true});
+    let away = json!({"track": "f2", "facing": false});
+    let to_it = json!({"track": "f3", "facing": true});
+    assert_eq!(
+        told(json!([dark, to_it]), 1),
+        json!({"people_in_view": 1, "people": [{"track": "f1"}, to_it]})
+    );
+    assert_eq!(
+        told(json!([away, to_it]), 1),
+        json!({"people_in_view": 1, "facing_lamp": 1, "people": [away, to_it]})
+    );
+}
+
 /// Runs an answer the voice finds no moment for, twenty times at most; `meanwhile` runs after the first.
 async fn waits_on(meanwhile: impl AsyncFn(&Arc<Mind>, &Room)) -> usize {
     let (mind, _, room, stage, _) = in_a_room(

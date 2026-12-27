@@ -293,9 +293,10 @@ impl Heard {
             });
             let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
             let them = world.people.iter().find(|person| person.track == *track);
-            // What was told of them earlier isn't how they stand now, where the eyes can't tell any more.
+            // What was told of them earlier isn't how they stand now, where the eyes can't tell any more. Nor of somebody who
+            // has left the picture: nobody knows whether they were seen until then (Rooms 16, 27 Dec).
             let last = last.filter(|entry| {
-                entry.since_us >= began_us || them.is_none_or(|person| !person.facing_unknown)
+                entry.since_us >= began_us || them.is_some_and(|person| !person.facing_unknown)
             });
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
                 Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
@@ -1247,6 +1248,18 @@ mod tests {
             let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
             assert_eq!(heard.turned, turned);
             assert!(!told(&heard).contains("turned away"));
+        }
+        // They left the picture as they ended: only the turn seen as the line began is still so.
+        for (entries, turned) in [
+            (vec![], None),
+            (vec![turn("facing", 50)], None),
+            (vec![turn("facing_away", 50)], None),
+            (vec![turn("facing", 100)], Some(Turned::AsTheyBegan)),
+        ] {
+            let mut world = world(look(0), entries.into());
+            world.people.clear();
+            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+            assert_eq!((heard.turned, heard.who), (turned, voice("f1")));
         }
         // "Can't tell", "turned away" and "facing you" are three things to the judge, and one put right into another while it
         // still thinks is asked about anew.
