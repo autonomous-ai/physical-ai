@@ -45,8 +45,9 @@ esac
 exit 3
 """
 BUS = """#!/bin/sh
-# The recorder's stand-in: writes its file (the last argument) and stays.
+# The recorder's stand-in: writes its file (the last argument) and stays. Asked what it dropped, it says so.
 for last; do :; done
+[ "$last" = drops ] && { [ -n "$STUB_NO_DROPS" ] && { echo "no bus here" >&2; exit 1; }; echo "hearing/turn world.7.28 dropped=2"; exit 0; }
 echo '{"recording": {"format": 1}}' > "$last"
 exec sleep 600
 """
@@ -224,6 +225,19 @@ class Runs(Bench):
         scene = slurp(os.path.join(folder, "scene-args")).split()
         self.assertEqual(scene[-2:], ["--speed", "10"])
         self.assertTrue(scene[1].endswith("company-answered.scene"), scene)
+
+    def test_what_the_bus_dropped_is_asked_while_the_lamp_runs_and_given_to_the_check(self):
+        self.go("line")
+        kept = os.path.join(self.only_folder(), "drops.txt")
+        self.assertEqual(slurp(kept), "hearing/turn world.7.28 dropped=2\n")
+        script(self.check, '#!/bin/sh\necho "PASS args: $*"\n')
+        code, _ = self.go("line")
+        logs = [slurp(os.path.join(self.root, name, "check.log")) for name in self.folders()]
+        self.assertEqual((code, sum("--drops" in log for log in logs)), (0, 1))
+
+    def test_a_bus_that_doesnt_say_what_it_dropped_is_no_play(self):
+        code, _ = self.go("line", STUB_NO_DROPS="1")
+        self.assertEqual(code, 2)
 
     def test_a_failed_check_exits_1_and_says_which(self):
         code, out = self.go("company-answered", STUB_CHECK_FAILS="1")

@@ -825,6 +825,7 @@ def run(arguments):
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
         time.sleep(arguments.settle_after)
+        write_drops(os.path.join(release_dir, "pai-bus"), folder, environment)
         pids.stop("beside")
         pids.stop("recorder")
         pids.stop("lamp")
@@ -870,6 +871,8 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     said_asked = os.path.join(folder, "brain", "asked.asked.jsonl")
     if os.path.isfile(said_asked):
         command += ["--said-asked", said_asked]
+    if os.path.isfile(os.path.join(folder, "drops.txt")):
+        command += ["--drops", os.path.join(folder, "drops.txt")]
     if SCENES[scene].get("made"):
         command += ["--cases", os.path.join(folder, "cases.json")]
     if SCENES[scene].get("pages"):
@@ -911,6 +914,17 @@ def follow_chains(folder, scene, recording):
     for line in done.stdout.splitlines():
         if line.startswith("flow ") and "none in here" not in line:
             say(f"chain, {line}")
+
+
+def write_drops(bus_tool, folder, environment):
+    """What the bus could not give its readers, while its publishers still run: theirs is the count. Of those that ended before, the lines
+    each wrote of it in the lamp's log."""
+    told = subprocess.run([bus_tool, "--root", os.path.join(folder, "bus"), "drops"], env=environment, capture_output=True, text=True, timeout=60)
+    if told.returncode != 0:
+        raise Failed("the bus did not say what it dropped: " + told.stderr.strip()[-200:])
+    logged = [line for name in ("sim.log", "rec.log") for line in read(folder, name).splitlines(True) if "pai-bus: drops topic=" in line]
+    with open(os.path.join(folder, "drops.txt"), "w") as out:
+        out.write(told.stdout + "".join(line[line.index("pai-bus: drops topic="):] for line in logged))
 
 
 def write_topics(recording, path):
