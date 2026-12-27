@@ -352,7 +352,16 @@ pub fn timers_told_since(
     };
     let mut told = of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms));
     if let Some(what) = due(world, to) {
-        told.push_str(&format!("{what} is due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n"));
+        // The scheduled delivery already belongs to the voice. Its deadline
+        // is known before the voice has a turn or any sound has played.
+        let age = world["signals"]["due"]["due_unix_ms"]
+            .as_u64()
+            .and_then(|due| wall_ms.checked_sub(due))
+            .map(|ms| format!(" (due {})", pai_mind::ago(Duration::from_millis(ms))))
+            .unwrap_or_default();
+        told.push_str(&format!(
+            "Your voice has an announcement queued for {what}{age}. If they are back, it says hello with it.\n"
+        ));
     }
     let deeds = announced(world, to, wall_ms, now_us, forgot_us);
     if !deeds.is_empty() {
@@ -2760,6 +2769,7 @@ impl Stream {
         for owed in &owes {
             text.push_str(&owed.told(now_us));
         }
+        text.push_str(&view.timers);
         if step && !owes.is_empty() {
             text.push_str(THE_REST);
         }
@@ -2770,7 +2780,6 @@ impl Stream {
                 wait.what
             ));
         }
-        text.push_str(&view.timers);
         if view.now.eyes_shut.is_none()
             && let Some(eyes) = self.eyes(now_us)
         {

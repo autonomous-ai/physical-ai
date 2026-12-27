@@ -57,9 +57,9 @@ pub fn due(world: &Value, to: To<'_>) -> Option<String> {
         .and_then(|v| ScheduleWords::deserialize(v).ok())
         .filter(|v| v.check().is_ok())
     else {
-        return Some("A timer or a reminder".into());
+        return Some("a timer or a reminder".into());
     };
-    Some(format!("The {}", named(&words, to)))
+    Some(format!("the {}", named(&words, to)))
 }
 
 /// The same deeds in both minds, with the age of the acknowledgement rather
@@ -296,7 +296,7 @@ mod tests {
             "told":[{"id":1,"delivery":1,"said_unix_ms":1000,"words":words}]},
             "self":{"timers":{"items":[{"id":2,"kind":"timer","text":"bread",
                 "set_unix_ms":0,"due_unix_ms":36000,"due_local":"2026-12-25T10:00"}],"more":0}}});
-        assert_eq!(due(&w, To::Room).unwrap(), "The timer without a name");
+        assert_eq!(due(&w, To::Room).unwrap(), "the timer without a name");
         assert!(voices(&of(&w).unwrap(), To::Room, 1000).contains("\"bread\""));
         let deeds = announced(&w, To::Room, 5000, 9_000_000, 0);
         assert_eq!(deeds[0].1, "you already announced the timer without a name");
