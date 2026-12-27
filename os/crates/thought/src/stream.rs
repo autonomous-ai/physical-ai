@@ -388,6 +388,8 @@ pub struct View {
     pub awake: bool,
     /// Its eyes and ears are shut, by the slide or the mute.
     pub closed: bool,
+    /// Somebody sent it to sleep, and it sleeps ([`Stream::rests`]).
+    pub sent_to_sleep: bool,
     /// The wall clock, which `pai-skills` says by when a skill was last done.
     pub wall_ms: Option<u64>,
     pub people: u8,
@@ -511,6 +513,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     };
     View {
         closed: false,
+        sent_to_sleep: false,
         wall_ms: None,
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
@@ -4357,11 +4360,21 @@ impl Stream {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             if changed || self.pending {
                 self.begin(Cause::Change, view, now_us);
-            } else if due && !self.awaits_a_start(view) {
+            } else if due && !self.awaits_a_start(view) && !self.rests(view, now_us) {
                 self.begin(Cause::Clock, view, now_us);
             }
         }
         out
+    }
+
+    /// Whether no step begins by the clock alone: somebody sent the lamp to sleep, and nothing in the room is
+    /// new to a lamp whose eyes and ears are shut. Whatever happens still begins one, and is told until a step
+    /// took it. So does a wake-up call that nobody has answered: there the silence is the news.
+    fn rests(&self, view: &View, now_us: u64) -> bool {
+        view.sent_to_sleep
+            && self.events.is_empty()
+            && self.lines.is_empty()
+            && self.unanswered(view, now_us).is_none()
     }
 
     /// Lets go of what a moment took (`took`: its events, lines and frames), once it was

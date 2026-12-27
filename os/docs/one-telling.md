@@ -41,7 +41,7 @@ A person doesn't compare sentences. They know *that thing, I've told you.*
 |---|---|
 | its part was heard whole | the owner says whether it arrived |
 | "wait" | stays with whoever has it: they go on |
-| "stop" | over: nobody tells it again |
+| "stop", said by a person | over for what had been told to them when they said it: nobody tells it again. A stop the lamp itself asked for, or one that came before the part that tells it, gives it back to the owner |
 | a newer line, a mute, the slide, or never a sound of it | goes back to the owner, who still owes it |
 | the program that had it is gone | goes back to the owner |
 
@@ -111,5 +111,6 @@ Read in `first/build-8b` `3bc8dffcd6`.
 
 - **Rooms 16:** "heard whole" isn't "arrived", and an ask with two names can be cut between them. Both changed point 3. Their five plays (silent, "okay" alone, cut before the fact, cut after it, complete), with the job first and second and with somebody else waiting, are the test of step 4.
 - **Stage:** an answer in parts lost its name between two parts; "whoever had it goes on" is wrong after a "stop" or a mute; the same line answered anew was let go as told. All three changed points 3 and 4.
+- **Builder 4,** against the day's recordings (c8116407885): a "stop" that no person had said would have ended a reminder for good. Changed the table in point 4. And two things this isn't meant to catch: one answer that says the same twice by itself (one program, one name), and the thinking that *does* a wish the talk has done already, as setting a timer anew. That is the same sentence one step earlier: the wish has a name too, the line it was said in, and a deed for it is done once. It is Brain Loop's piece.
 - **Rebrand,** played on `3e8d72e1c5`: two things due at once, and the order of the queue decided whether the wake-up counted as heard. Changed point 3.
 - Next: Builder 4 and Quiet 2, by the PM's word. Stage (the end of every ask), Rebrand (timers), Mirror PM (the line), Brain Loop (remarks), please.
