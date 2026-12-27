@@ -1,4 +1,4 @@
-//! Which line may take back an answer that is under way (contract 0.500, `docs/an-owed-answer.md`): only one more of whoever
+//! Which line may take back an answer that is under way (contract 0.506, `docs/an-owed-answer.md`): only one more of whoever
 //! asked. An answer is owed to them. What somebody else says to the lamp meanwhile is answered behind it, and so is a line
 //! of which nobody can tell whose it is: three short lines of other voices each took the answer to a call along, and whoever
 //! had called heard nothing for 13 s (27 Dec, #13006).
@@ -8,6 +8,7 @@
 //!   name: whoever talks into a story is listened to. A line said over the lamp's own voice has no number, so it is
 //!   "nobody can tell" nearly always (Mirror PM, 27 Dec).
 //! - Where one person is there and no second voice has been heard since they came, a line nobody can tell is theirs.
+//! - Words that take something back ("No, don't!") do so if they may be theirs: nobody could undo what is done meanwhile.
 //! - Words in need wait for nobody, whoever says them. A stop, a mute and a forget end every answer, as ever, in their own way.
 //! - The voice is told as soon as the words are here (`call/pause`), before anybody has judged whom they were for, and once
 //!   more before that is settled: another answer may be under way by then.
@@ -89,6 +90,10 @@ impl Mind {
             }
         }
         if unknown && self.only_one_is_there(world) {
+            return None;
+        }
+        // A deed not done can be asked for again, one done can't be taken back.
+        if unknown && crate::repair::takes_back(&line.words) {
             return None;
         }
         let calls = || crate::call::opening(&line.words).names;

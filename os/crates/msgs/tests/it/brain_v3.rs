@@ -840,7 +840,7 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
             .is_err()
         );
     }
-    // Over, and somebody else's: the answer under way stays (contract 0.500).
+    // Over, and somebody else's: the answer under way stays (contract 0.506).
     for (leaves, finished, right) in [
         ("l-3", "not_known", true),
         ("l-7", "not_known", false),

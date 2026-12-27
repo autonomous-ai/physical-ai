@@ -1539,7 +1539,7 @@ pub struct CallPause {
     /// 0.450): `pai-hear` then has the caller's words cut out of the line. Only with a `no`, and good after they spoke on too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub others_follow: bool,
-    /// Of a line that is over: the older line whose answer is under way and stays (contract 0.500). This one is somebody
+    /// Of a line that is over: the older line whose answer is under way and stays (contract 0.506). This one is somebody
     /// else's, or nobody can tell whose, and gets its answer behind that one, if it was for the lamp: `pai-speak` waits for no
     /// verdict on it, and none ends that answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]

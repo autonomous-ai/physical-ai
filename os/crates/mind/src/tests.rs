@@ -17746,6 +17746,48 @@ async fn a_line_into_an_answer_they_hear_is_listened_to() {
     }
 }
 
+/// "No, don't!" is too short for a voice's number. Whoever may have asked, a deed not done yet can be asked for again, and one
+/// done can't be taken back (core-loop-m2, 27 Dec): it isn't done. One known to be another's takes nothing back.
+#[tokio::test]
+async fn a_no_that_may_be_theirs_stops_what_is_about_to_be_done() {
+    for (words, voice, done) in [
+        ("No, don't!", None, false),
+        ("No, don't!", Some(8), true),
+        ("Yes, she can hear you.", None, true),
+    ] {
+        let turns = vec![
+            Turn::says(&["Sure, a nod. ", " ", " ", " "])
+                .every(Duration::from_millis(150))
+                .calling(acts::ACT, json!({"name": "nod"})),
+            Turn::says(&["Okay."]),
+        ];
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let stage = stage.answering(BODY_MOVE, Ok(json!({"accepted": true})));
+        let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+        *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}, "people": []}));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(Scripted::new(turns), room, kept, stage.clone());
+        let first = Line {
+            voice: Some(7),
+            ..said_ago("h-1.2-3", "give me a nod", 2)
+        };
+        let second = Line {
+            voice,
+            ..said_ago("h-1.2-4", words, 0)
+        };
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            mind.hear_aloud(second).await
+        };
+        let (first, _) = tokio::join!(mind.hear_aloud(first), next);
+        let acts = first.expect("answered").decision.acts;
+        assert_eq!(!acts.is_empty(), done, "{words} {voice:?}: {acts:?}");
+    }
+}
+
 /// A line of somebody else that came behind an answer isn't in the way of what that answer does.
 #[tokio::test]
 async fn what_an_answer_does_waits_for_no_line_that_leaves_it_alone() {

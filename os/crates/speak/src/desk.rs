@@ -575,7 +575,7 @@ impl Desk {
 
     /// A line said to the lamp ends the words it was said over, and what the mind had yet to begin: an answer, as it
     /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on, and so does an
-    /// answer that the mind says it leaves alone (contract 0.500). Any other line leaves them all, and they go on.
+    /// answer that the mind says it leaves alone (contract 0.506). Any other line leaves them all, and they go on.
     fn settled(&mut self, line: &str, to_the_lamp: bool) {
         let Some(at) = self.unsettled.iter().position(|one| one == line) else {
             return;

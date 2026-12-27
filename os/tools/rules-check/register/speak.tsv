@@ -1,5 +1,5 @@
 speak/cut.rs FIRST_WORDS	plumbing	The old voice's own first piece (CONFIGURED_FIRST_WORDS), kept so that it sounds and begins as it does now; the words are the same however they are cut
-speak/desk.rs LEAVES_KEPT	plumbing	the list of lines that leave an answer alone (0.500) can't grow without end; more are kept than are said while one answer is under way, and one forgotten does as before
+speak/desk.rs LEAVES_KEPT	plumbing	the list of lines that leave an answer alone (0.506) can't grow without end; more are kept than are said while one answer is under way, and one forgotten does as before
 speak/door.rs MIND	safety	Who may ask in a person's name or say a talk: the mind and its hands, as the kernel names them
 speak/door.rs PERSONS	safety	The app's two doors, as the kernel names them: they say only what a person asked for
 speak/main.rs REPORT	plumbing	How often it says that it is well, as the other programs do

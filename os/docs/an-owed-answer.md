@@ -1,6 +1,6 @@
 # Which line may take back an answer that is under way
 
-Built as designed here on 27 December ([0.500](contract/0.500.md), `mind/src/behind.rs`). The table under "Shown by" is tested in `pai-mind` and `pai-speak`; the evening's stretch as a whole isn't played yet.
+Built as designed here on 27 December ([0.506](contract/0.506.md), `mind/src/behind.rs`). The table under "Shown by" is tested in `pai-mind` and `pai-speak`; the evening's stretch as a whole isn't played yet.
 
 The first question of the evening of 27 December on `71719bd5bc` (#13006, 8121742217, 1). Files are under `os/crates/`, as at `d3ff3ac075`.
 
@@ -41,6 +41,7 @@ It was made for one person who goes on: "What's the weather … in Hue, I mean."
 | **somebody else**, seen or heard to be another | **stays.** Theirs is answered behind it, if it was for the lamp |
 | **nobody can tell, and they have heard some of the answer** | **gives way, as today.** A line over the lamp's own voice has no number, so whoever asked and now talks into its story is nearly always "nobody can tell". So does an answer that sounds when anybody calls the lamp by name (Mirror PM, 27 December) |
 | **nobody can tell, and no word was heard** | **stays, and theirs is answered behind it. But** where only one person is there and no other voice has been heard since they came, it was theirs |
+| **nobody can tell, and it takes something back,** "No, don't!" | gives way, as today: a deed not done can be asked for again, one done can't be undone (core-loop-m2) |
 | somebody else *calls* it too | the same: both are answered, whoever asked first goes first |
 
 - **Whose a line is,** the mind knows already: `whose::Same`, seen, heard or unknown. It is used for telling the model, and not where it is decided who takes what along.
