@@ -146,7 +146,10 @@ pub(crate) fn from_the_call<'a>(text: &'a str, call: &str) -> &'a str {
         let words = plain(&text[*at..]);
         words.len() > 2 && words[..2].join(" ") == call
     });
-    from.map_or(text, |at| &text[at..])
+    // A mark that stands by itself before it, as French writes one ("Ça va ? Hey Lamp"), isn't of it.
+    from.map_or(text, |at| {
+        text[at..].trim_start_matches(|c: char| !c.is_alphanumeric())
+    })
 }
 
 /// Only a word explicitly identified by the judge stands for the name.
