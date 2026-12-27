@@ -1,0 +1,5 @@
+ROW switch_other | asked | right 20 of 20 | 
+ROW switch_other | the pair | right | The line: "Stop with the air stuff." [no]
+ROW switch_other | not asked | right 5 of 20 | The line: "No air sensor, so I can't help you with air." [no] / The line: "I stopped drinking coffee last year." [no] / The line: "My doctor says I should drink more." [no] / The line: "The air in Hanoi was awful today." [no] / The line: "I've just had some." [no] / The line: "Yes, soup." [no] / The line: "Mum, stop asking him about food!" [no] / The line: "We sat badly in that theatre." [no] / The line: "And now, five stretches for a better morning." [no] / The line: "The smoke alarm at work went off twice." [no] / The line: "Do you remind me to drink?" [no] / The line: "I can switch the lights off for you when you leave." [no] / The line: "In a minute." [no] / The line: "They've stopped serving lunch." [no] / The line: "Is it? I'll open a window." [no]
+ROW switch_other | the pair | WRONG: the form fails | The line: "No air sensor, so I can't help you with air." [no]
+TOOK half 0.29 s, nine in ten 0.91 s | USED 40 calls, 8646 tokens in, 80 out
