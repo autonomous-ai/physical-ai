@@ -15,7 +15,11 @@ thing.
 
 A fault's fix is one of three things:
 
-- **a fact the model was missing.** Give it the fact, with its age.
+- **a fact the model was missing.** Give it the fact, with its age. Beside a
+  fact stands what was measured, never what to make of it. "Your name was heard
+  near this word" is a fact. "What stands before it can be somebody else's" is
+  advice: with it the judge took 9 of 16 calls meant for a person for its own,
+  instead of 3 (28 December).
 - **an action the model could not ask for.** Add the action.
 - **a line missing from the contract between programs.** Add the event, the
   result or the field.

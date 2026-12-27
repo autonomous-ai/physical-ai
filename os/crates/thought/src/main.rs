@@ -440,6 +440,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        "their_turn" => {
+            Some("not said: you had asked them something, and it was still theirs to answer")
+        }
         quiet::ASKED_BEFORE => {
             Some("not said: you have brought this up before, and they left it open")
         }
@@ -2353,6 +2356,10 @@ mod tests {
             (
                 "others_are_talking",
                 "not said: they are talking with each other",
+            ),
+            (
+                "their_turn",
+                "not said: you had asked them something, and it was still theirs to answer",
             ),
             (
                 "asked_before",
