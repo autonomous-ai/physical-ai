@@ -116,7 +116,7 @@ pub(crate) fn plain(item: &Value) -> String {
 
 fn owner_only() -> Value {
     json!({"ok": false, "why": "owner_only",
-        "next": "Nothing is started. Only whoever set you up may let this skill run. Tell them so."})
+        "next": "Tell them that nothing is started, as only whoever set you up may let this skill run."})
 }
 
 impl Mind {
@@ -203,7 +203,7 @@ impl Mind {
                 json!({"ok": true, "now": "It stays off. You won't ask them again by yourself."}),
             ),
             Err(why) if why == "changed" => Some(json!({"ok": false, "why": "changed_meanwhile",
-                    "next": "Nothing is started: its files changed since you asked them. Say so, and that they \
+                    "next": "Tell them that nothing is started, as its files changed since you asked them, and that they \
                              can ask for it again."})),
             Err(why) => Some(acts::not_taken(&why)),
         }

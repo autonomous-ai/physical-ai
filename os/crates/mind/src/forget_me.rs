@@ -95,7 +95,7 @@ const MONITORED: &str = "the last days' talks with everybody, which your old mon
 /// Nobody can tell who asks.
 pub fn nobody() -> Value {
     json!({"ok": false, "why": "cant_tell_who_asked",
-        "next": "Nothing is forgotten: you can't tell who this is, so you can't tell what is theirs. \
+        "next": "Tell them that nothing is forgotten, as you can't tell who they are and what is theirs. \
                  Ask them to look at you and say it again. One thing you can forget by itself."})
 }
 
@@ -160,5 +160,5 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
 /// Memory didn't say that it had let go.
 fn nothing_went(why: &str) -> Value {
     json!({"ok": false, "why": why,
-        "next": "It didn't work: you have no word that anything is gone. They can ask again."})
+        "next": "Tell them that it didn't work, as you have no word that anything is gone, and that they can ask again."})
 }
