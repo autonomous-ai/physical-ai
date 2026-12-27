@@ -144,7 +144,7 @@ impl VoiceSentence {
 /// of it is heard, and once more with its end as all of it has. Counted in the samples that
 /// `speaker/played` counts, so with it a listener knows when each of the lamp's own words sounds. A sentence begun
 /// once more, as somebody spoke in the middle of it, is said again with the same `at` and its new `from`: the newest
-/// holds (contract 0.475).
+/// holds (contract 0.476).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceSaying {
     /// The ask, as `speaker/played` names it.
