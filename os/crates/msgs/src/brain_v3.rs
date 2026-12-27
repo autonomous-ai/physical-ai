@@ -1296,6 +1296,13 @@ impl HearingLine {
     /// the lamp as [`Self::TOPIC`] does. It goes with the old voice.
     pub const BESIDE: &str = "hear2/line";
 
+    /// From when its sound is: from [`HeardSound::before_ms`] before somebody was noticed.
+    pub fn sounds_from_us(&self) -> u64 {
+        let before_ms = self.sound.and_then(|sound| sound.before_ms);
+        let before_us = u64::from(before_ms.unwrap_or(0)) * 1_000;
+        self.start_us.saturating_sub(before_us)
+    }
+
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }

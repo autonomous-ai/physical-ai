@@ -153,7 +153,7 @@ read.
   begun over the lamp's voice (26 and 27 Dec) 23 had begun up to 2.5 s after the person, when the lamp fell silent, and their
   first words were lost. With it 7. Of the words said 19 in 100 are lost for 25, and in 11 lines some of the lamp's own words
   come first. So two things are told apart: `start_us` is when somebody was noticed, as ever, and `sound.before_ms` how long before
-  that the line's sound begins. Who judges the line is told what the lamp was saying from there on (`voice/saying`). Whose voice it is,
+  that the line's sound begins (contract 0.451). Who judges the line is told what the lamp was saying from there on (`voice/saying`). Whose voice it is,
   whether it is a person's, how long they spoke and whether they have finished is told from the sound since they were noticed.
 - **What they say is read from `mic2/over_voice`.** The lamp's voice is taken out of `mic2/audio` so thoroughly that a person over
   it goes too, in holes of up to 0.6 s: of 824 words that people read over its story 200 were understood from there, and 380 from

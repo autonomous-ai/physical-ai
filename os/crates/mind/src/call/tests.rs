@@ -458,6 +458,25 @@ fn the_name_counts_from_just_before_the_line_until_it_ends() {
     call.heard(0.97, 100 * S - NAME_BEFORE_US, 0);
     begun(&mut call, "opening", 100 * S);
     assert_eq!(why(&mut call, 100 * S), Some(CalledWhy::Name));
+    // Said over the lamp's voice, and somebody was noticed only 2.5 s later: it is in the line's own sound.
+    let over_its_voice = |before_ms| {
+        let mut call = Call::new();
+        call.heard(0.97, 97 * S + 600 * MS, 0);
+        begun(&mut call, "over-its-voice", 100 * S);
+        let mut line = final_line("over-its-voice", "ma'am, a bit softer", 100 * S);
+        line.sound = Some(HeardSound {
+            for_ms: 1_500,
+            over_room_db: None,
+            heard_by: None,
+            early: false,
+            voice: None,
+            before_ms,
+        });
+        call.words(&line, 102 * S);
+        let verdicts = take(&mut call, 102 * S);
+        (verdicts.iter()).any(|verdict| verdict.called.why == Some(CalledWhy::Name))
+    };
+    assert!(over_its_voice(Some(2_500)) && !over_its_voice(None));
     // "Hey, … Lamp." heard 1.93 s in (26 Nov), said 0.8 s after it began,
     // past the 2.5 s: still the line's call.
     let mut call = Call::new();

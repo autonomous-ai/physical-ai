@@ -241,6 +241,8 @@ pub struct Unanswered {
 struct Line {
     id: String,
     start_us: u64,
+    /// From when its sound is: they can have spoken over the lamp's voice before they were noticed.
+    sounds_from_us: u64,
     judged: bool,
     /// Begun while the lamp spoke.
     over_words: bool,
@@ -423,6 +425,7 @@ impl Call {
         self.lines.push_back(Line {
             id: line.to_owned(),
             start_us: since_us,
+            sounds_from_us: since_us,
             // Its sound is gone: nothing waits on its verdict.
             judged: state == TurnState::Ended,
             over_words: self.spoke_at(since_us) || asked.is_some_and(|heard| heard.of_words),
@@ -613,6 +616,7 @@ impl Call {
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
         if let Some(line) = line.filter(|line| !line.heard) {
             line.opening = opening;
+            line.sounds_from_us = heard.sounds_from_us();
         }
     }
 
@@ -1320,6 +1324,7 @@ impl Call {
         line.opened = heard.opened.or(typed.then_some(OpenedBy::Typed));
         // One seen only once it was over is judged now: its words are here.
         line.judged &= line.called.is_some() || line.asked.is_some();
+        line.sounds_from_us = heard.sounds_from_us();
         let pause = line.pause.take();
         let Some(words) = heard.words.as_deref() else {
             line.wordless = true;
@@ -1865,7 +1870,7 @@ impl Call {
                         self.lines
                             .iter()
                             .filter(|known| {
-                                at < known.start_us && NameHeard::opens(at, known.start_us)
+                                at < known.start_us && NameHeard::opens(at, known.sounds_from_us)
                             })
                             .min_by_key(|known| known.start_us)
                     })
