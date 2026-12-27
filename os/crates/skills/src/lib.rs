@@ -6420,7 +6420,7 @@ fn manifest(
 
 /// Whether `path` is a sound the voice will play, by the voice's own check
 /// (`crate::wav::read_sound_bytes`: a regular file, not a link, of 16-bit
-/// mono PCM at 24 kHz, at most 3 s, no 10 ms louder than -30 dBFS RMS and
+/// mono PCM at 24 kHz, at most 3 s, no 10 ms louder than -20 dBFS RMS and
 /// no peak past -12 dBFS), so that the two never differ.
 pub fn check_sound(path: &Path) -> Result<(), String> {
     crate::wav::check(path)

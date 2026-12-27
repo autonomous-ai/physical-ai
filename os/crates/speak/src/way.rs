@@ -88,6 +88,17 @@ impl Way {
         self.at_once = self.sent + self.hand.len() as u64;
     }
 
+    /// Of what isn't handed over yet, what lies past sample `end` isn't played. What comes next follows there.
+    pub fn end_at(&mut self, end: u64) {
+        self.hand.truncate(end.saturating_sub(self.sent) as usize);
+        self.pause();
+    }
+
+    /// Whether all that came was handed over.
+    pub fn is_empty(&self) -> bool {
+        self.hand.is_empty()
+    }
+
     /// All its sound has come. With none at all it is over: the speaker has nothing to tell of it.
     pub fn whole(&mut self) {
         self.whole = true;

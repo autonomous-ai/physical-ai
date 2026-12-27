@@ -3,10 +3,10 @@
 //!
 //! Its state alone, with no clock and no thread. Whoever holds it asks the service for what
 //! [`Talk::to_ask`] gives, hands the sound back, and says [`Talk::way`]'s blocks on `speaker/play`.
-use crate::{cut::Cut, way::Way};
+use crate::{cut::Cut, own_sound, way::Way};
 use pai_msgs::{
-    AnswerEnd, Audio, PhrasesEnd, PlayedEnd, SpeakerPlayed, TalkPiece, VoicePhrase, VoiceSaying,
-    WordMark,
+    AnswerEnd, Audio, PhrasesEnd, PlayedEnd, Ring, SpeakerPlayed, TalkPiece, VoicePhrase,
+    VoiceSaying, WordMark,
 };
 
 /// Why a piece isn't taken.
@@ -90,6 +90,8 @@ pub struct Talk {
     written: Option<bool>,
     pub(crate) unbroken: bool,
     stopped: bool,
+    /// It rings before its words, still: where the ring may end.
+    rings: Option<Vec<u64>>,
     /// The way of its sound to the speaker.
     pub way: Way,
 }
@@ -110,7 +112,43 @@ impl Talk {
             written: None,
             unbroken: false,
             stopped: false,
+            rings: None,
             way: Way::new(id),
+        }
+    }
+
+    /// Words with a ring before them, as the first part. They are made into sound while it rings.
+    pub fn ringing(id: &str, ring: Ring) -> Self {
+        let mut talk = Self::new(id);
+        let rung = own_sound::ring(ring);
+        talk.part(String::new());
+        talk.asked = 1;
+        talk.sound(0, &rung.samples);
+        talk.way.pause();
+        talk.rings = Some(rung.ends);
+        if ring == Ring::Timer {
+            talk.rang();
+        }
+        talk
+    }
+
+    /// The ring is heard: its words follow as soon as the telling that sounds now is over.
+    pub fn rang(&mut self) {
+        let Some(ends) = self.rings.take() else {
+            return;
+        };
+        let sent = self.way.sent;
+        if let Some(end) = ends.into_iter().find(|end| *end >= sent) {
+            self.parts[0].samples = end;
+            self.way.end_at(end);
+        }
+        self.sounded(0);
+    }
+
+    /// Once all of the ring is on its way to the speaker, its words follow.
+    pub fn rings_out(&mut self) {
+        if self.rings.is_some() && self.way.is_empty() {
+            self.rang();
         }
     }
 

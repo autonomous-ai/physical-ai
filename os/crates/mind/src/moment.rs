@@ -31,7 +31,7 @@ use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
 use pai_msgs::memory_asked::TakeBack;
 use pai_msgs::memory_record::Withheld;
-use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
+use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest, Ring};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io;
@@ -1325,10 +1325,16 @@ impl Mind {
             before: Vec::new(),
             by,
             to: if ring {
-                SaidFor::Ring
+                SaidFor::Ring(self.owed_ring(&talk.id))
             } else if due {
                 SaidFor::Due {
                     rings: wake || self.owed_rings(&talk.id),
+                    asks: self.owed_asks(&talk.id),
+                    ring: if wake {
+                        Some(Ring::WakeUp)
+                    } else {
+                        self.owed_ring(&talk.id)
+                    },
                 }
             } else {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
@@ -1897,8 +1903,8 @@ impl Mind {
         let (call_id, cause) = (say_id(id, n), id.to_owned());
         let line = to.line().map(str::to_owned);
         let owed = match to {
-            SaidFor::Due { rings } => Some(SaidFor::Due { rings }),
-            SaidFor::Ring => Some(SaidFor::Ring),
+            SaidFor::Due { rings, ring, asks } => Some(SaidFor::Due { rings, ring, asks }),
+            SaidFor::Ring(ring) => Some(SaidFor::Ring(ring)),
             SaidFor::Line(_) | SaidFor::Own => None,
         };
         let acts = self.senses.acts();
@@ -1921,6 +1927,7 @@ impl Mind {
             ask: call_id.clone(),
             at: Instant::now(),
             chars: text.chars().count(),
+            rings_s: to.ring().map_or(0, Ring::at_most_s),
         };
         let taken = tokio::task::spawn_blocking(move || {
             let to = owed.unwrap_or(SaidFor::answering(line.as_deref()));

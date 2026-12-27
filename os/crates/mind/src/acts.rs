@@ -31,8 +31,8 @@ use pai_bus::service::Writer;
 use pai_msgs::memory_asked::{CHANGED_SINCE, Keep, TakeBack, holds_of};
 use pai_msgs::memory_note::MOST_CHARS;
 use pai_msgs::{
-    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
-    StepAction, TaskWords,
+    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, Ring,
+    RobotOutcome, StepAction, TaskWords,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -62,10 +62,15 @@ pub enum SaidFor<'a> {
     Line(&'a str),
     /// What a person asked to be told of, now due: asked at a person's rank (contract 0.177), as a
     /// talk whose end tells how much of it was heard (0.209). `rings`: they set it to sound at its
-    /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't.
-    Due { rings: bool },
+    /// time, so it does on a lamp they sent to sleep too (0.367). Ended work doesn't. `ring`: what sounds
+    /// before the words. `asks`: they are a question, which stays whole.
+    Due {
+        rings: bool,
+        ring: Option<Ring>,
+        asks: bool,
+    },
     /// The same in plain words, whose beginning the voice has as sound: one line, said with no link.
-    Ring,
+    Ring(Option<Ring>),
     /// Nobody asked: the lamp's own words.
     Own,
 }
@@ -79,7 +84,14 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due { .. } | Self::Ring | Self::Own => None,
+            Self::Due { .. } | Self::Ring(_) | Self::Own => None,
+        }
+    }
+    /// What sounds before them.
+    pub fn ring(self) -> Option<Ring> {
+        match self {
+            Self::Due { ring, .. } | Self::Ring(ring) => ring,
+            Self::Line(_) | Self::Own => None,
         }
     }
 }
@@ -1756,7 +1768,12 @@ pub(crate) fn servers(service: Service) -> &'static [Writer] {
 }
 
 /// The talk `id` of `text`, all written: its pieces, each with the marks in its words.
-fn whole_talk(id: &str, text: &str, marks: &[pai_msgs::WordMark]) -> Vec<pai_msgs::TalkPiece> {
+fn whole_talk(
+    id: &str,
+    text: &str,
+    marks: &[pai_msgs::WordMark],
+    unbroken: bool,
+) -> Vec<pai_msgs::TalkPiece> {
     let (mut left, mut marks) = (text.to_owned(), marks.iter().peekable());
     let (mut pieces, mut chars) = (Vec::new(), 0);
     for n in 1.. {
@@ -1765,7 +1782,7 @@ fn whole_talk(id: &str, text: &str, marks: &[pai_msgs::WordMark]) -> Vec<pai_msg
         chars += words.chars().count();
         let its = std::iter::from_fn(|| marks.next_if(|mark| last || (mark.at as usize) < chars));
         pieces.push(pai_msgs::TalkPiece {
-            unbroken: false,
+            unbroken,
             talk: id.to_owned(),
             n,
             text: words,
@@ -2057,7 +2074,7 @@ impl Actors for BusActors {
         let (now, clock_id) = self.clock();
         let claim = Claim {
             source: "pai-mind".to_owned(),
-            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring) {
+            priority: if matches!(to, SaidFor::Due { .. } | SaidFor::Ring(_)) {
                 Priority::Person
             } else {
                 Priority::Skill
@@ -2070,8 +2087,8 @@ impl Actors for BusActors {
             "cause": cause, "claim": claim});
         // In pieces, as an answer goes: a result put into one was refused for its length, each time it was asked.
         let mut pieces = Vec::new().into_iter();
-        if matches!(to, SaidFor::Due { .. }) {
-            pieces = whole_talk(call_id, text, marks).into_iter();
+        if let SaidFor::Due { asks, .. } = to {
+            pieces = whole_talk(call_id, text, marks, asks).into_iter();
             asked = json!(pieces.next());
             // The voice lets an answer go first by this (Arena on #12992: left out, it didn't).
             asked["answers"] = json!(false);
@@ -2084,8 +2101,11 @@ impl Actors for BusActors {
         if let Some(line) = to.line() {
             asked["answers_line"] = json!(line);
         }
-        if matches!(to, SaidFor::Due { rings: true } | SaidFor::Ring) {
+        if matches!(to, SaidFor::Due { rings: true, .. } | SaidFor::Ring(_)) {
             asked[ActRequest::RINGS] = json!(true);
+        }
+        if let Some(ring) = to.ring() {
+            asked[Ring::ARG] = json!(ring);
         }
         let goal = self.ask_voice(call_id, &asked, within)?;
         for piece in pieces {

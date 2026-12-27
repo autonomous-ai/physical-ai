@@ -47,10 +47,21 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.292). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
 | `voice/state` | `listening`, `thinking`, `speaking` or `resting`. Listening: somebody says a line that is known to be for the lamp. Thinking: that line is over, and nobody has heard its answer yet. Whether anybody at all is heard is on `hearing/turn` |
 
+**What a person set rings before its words** ([0.468](contract/0.468.md); `own_sound.rs`, `ring` of `speak/say`: `timer` or `wake_up`, asked by
+`pai-mind` beside `rings`). The ring is the first part of the talk and has no words: what ends words ends it, it has no end
+of its own on `act/progress`, and none of it counts as heard. The words are made into sound meanwhile. A timer, an alarm
+and a reminder ring once, 0.8 s. A wake-up call begins at -42 dBFS and grows to the lamp's own sounds, -20, in half a
+minute. Once somebody says a word in a line they began over it (`hearing/turn`) its words follow as the telling that sounds is over, and
+if nobody does they follow at its end. Of what they heard some of already, only the rest is said, with no ring.
+Another sound is another `telling` there.
+
 **A timer during a story** ([0.401](contract/0.401.md)). When a scheduled call has sound ready,
 `pai-speak` lets the current sentence finish. The call's first block names the answer in
 `speaker/play.before`. The player keeps the answer's sample position while the call sounds,
 then continues the answer. Each ask reports its own words and ends once.
+It is the same over the news of a job and a skill's line: what somebody set to sound at its time comes after the sentence,
+and the rest follows. A remark of the lamp's own ends with that sentence (`outranked`): nobody waits for the rest of it. A
+timer lets in no other, and news only what was set, never other news.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
 end names which. **What only silences them:** a noise, or a word to somebody else. It goes on from the sample where it stopped. After a noise it does so at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
