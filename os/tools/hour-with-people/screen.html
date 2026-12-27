@@ -3,12 +3,12 @@
 <meta charset="utf-8">
 <title>An hour with the lamp</title>
 <style>
-  :root { --paper: #fbf7ee; --ink: #1d1a16; --soft: #7d7466; --you: #0b5c8a; --friend: #a23d12; --now: #ffd23f; }
+  :root { --paper: #fbf7ee; --ink: #1d1a16; --you: #0b5c8a; --friend: #a23d12; --now: #ffd23f; }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
   body { background: var(--paper); color: var(--ink); font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; display: grid;
          grid-template-rows: auto 1fr auto; padding: 3vh 4vw; gap: 2vh; overflow: hidden; }
-  header, footer { display: flex; justify-content: space-between; align-items: baseline; color: var(--soft); font-size: 3.2vh; }
+  header, footer { display: flex; justify-content: space-between; align-items: baseline; color: var(--ink); font-size: 3.2vh; }
   header b { color: var(--ink); font-size: 4.5vh; }
   main { min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: .8em; font-size: 7vh; line-height: 1.22; }
   .do { font-weight: 600; text-wrap: pretty; }
@@ -22,13 +22,13 @@
   body.now { background: var(--now); }
   body.now main { align-items: center; text-align: center; }
   .huge { font-size: 2.6em; font-weight: 800; }
-  kbd { font: inherit; color: var(--ink); border: .08em solid var(--soft); border-radius: .3em; padding: .02em .45em; margin-right: .3em; }
+  kbd { font: inherit; color: var(--ink); border: .08em solid var(--ink); border-radius: .3em; padding: .02em .45em; margin-right: .3em; }
   footer span + span { margin-left: 2em; }
 </style>
 <body>
 <header><b id="step"></b><span id="clock"></span></header>
 <main id="main" aria-live="polite"></main>
-<footer><div><span><kbd>Enter</kbd>next</span><span><kbd>A</kbd>again</span><span><kbd>S</kbd>skip</span></div><span id="rest"></span></footer>
+<footer><div id="keys"><span><kbd>Enter</kbd>next</span><span><kbd>A</kbd>again</span><span><kbd>S</kbd>skip</span></div><span id="rest"></span></footer>
 <script>
 "use strict";
 const by = (id) => document.getElementById(id);
@@ -42,18 +42,22 @@ function draw(at) {
   on = at.step;
   by("clock").textContent = at.ran === undefined ? "" : `${clock(at.ran)} of about ${clock(at.takes)}`;
   by("step").textContent = at.of ? `Step ${at.step} of ${at.of}` : "";
-  const key = [at.step, at.now].join();
+  const key = [at.step, at.now, at.was_over].join();
   if (key === shown) return;
   shown = key;
   document.body.classList.toggle("now", !!at.now);
+  by("keys").hidden = at.step === "over";
   main.replaceChildren();
   by("rest").textContent = at.step === "over" ? "" : at.who === "both" ? "the two of you" : "";
   if (at.step === 0) {
     put("p", "do", "Hello, and thank you for coming.");
+    if (at.first > 1) put("p", "", `This begins at step ${at.first}.`);
+    put("p", "", "If the lamp loses its power by mistake: everybody a metre away, and nobody touches it until the body is held again.");
     put("p", "", "You are Sam today. Never push, hold or bend the lamp. If it gets something wrong, don't help it: go on.");
     put("p", "", "Enter shows the first step. The clock at the top says how long it has been.");
   } else if (at.step === "over") {
-    put("p", "do", "That was all. Thank you!");
+    put("p", "do", at.was_over ? "This hour is over already." : "That was all. Thank you!");
+    if (at.was_over) put("p", "", "Press N to begin a new one. The old one is kept.");
   } else if (at.now) {
     put("p", "huge", "NOW");
     put("p", "", "Look at the lamp.");
@@ -90,7 +94,7 @@ const ask = async (path, options) => draw(await (await fetch(path, options)).jso
 const press = (key) => ask(`/${key}/${on}`, { method: "POST", headers: { "X-Hour": "1" } });
 
 addEventListener("keydown", (event) => {
-  const key = { Enter: "next", a: "again", A: "again", s: "skip", S: "skip" }[event.key];
+  const key = { Enter: "next", a: "again", A: "again", s: "skip", S: "skip", n: "new", N: "new" }[event.key];
   if (!key || event.repeat || event.metaKey || event.ctrlKey) return;
   event.preventDefault();
   press(key);

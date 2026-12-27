@@ -26,7 +26,7 @@ class Pieces(unittest.TestCase):
                     to.writelines(lines)
             steps, out = os.path.join(at, "steps.json"), os.path.join(at, "out.jsonl")
             with open(steps, "w") as to:
-                json.dump({"1": 1_000_000, "end": 1_100_000}, to)
+                json.dump({"log": [{"step": 1, "what": "begin", "at": 1_000_000}, {"step": 1, "what": "end", "at": 1_100_000}]}, to)
             told = io.StringIO()
             with contextlib.redirect_stdout(told):
                 pieces.main(steps, out, os.path.join(at, "two"), os.path.join(at, "one"))

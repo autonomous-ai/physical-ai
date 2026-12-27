@@ -8,10 +8,10 @@ Some thirty things can only be shown by people in front of a real lamp. This is 
 |---|---|---|---|
 | **What everybody does with it** (1 to 15) | 0 to 22 | you | off |
 | **The two of you** (16 to 20) | 22 to 34 | you and a friend | off |
-| **A call, the slide, a night, the plug** (21 to 27) | 34 to 51 | you | off |
-| **The arm** (28 to 33) | 51 to 62 | you; for 31 and 32 the friend again | on |
+| **A call, the slide, a night** (21 to 26) | 34 to 48 | you | off |
+| **The arm** (27 to 32) | 48 to 59 | you and your friend again | on |
 
-**Who is who.** **You** are there from beginning to end. **Your friend** is somebody the lamp has never seen; they come at step 16 and can go after step 20.
+**Who is who.** **You** are there from beginning to end. **Your friend** is somebody the lamp has never seen; they come at step 16, can go after step 20, and come back for the arm.
 
 **Say yes first.** The lamp writes down what it understood, what it felt and what it did, and one computer keeps that for the counting. It keeps no picture and no sound. For two more things we ask each of you, and a no is fine:
 
@@ -22,9 +22,10 @@ If you don't want the lamp's own notes kept either, stop here.
 
 ## The rules that keep you and the lamp whole
 
+- **If the lamp loses its power by mistake, everybody a metre away, and nobody touches it until the body is held again.** When the power is back its arm may move by itself. Whoever puts the plug back does so with nobody near the lamp.
 - **Never push, turn or hold the lamp, and never bend its arm.** Touch only the top of its head, with a flat hand, as you'd touch a cat.
-- **From step 28 to step 33 the arm moves. Nobody has a hand, a face, a cup or a cable within a metre of it,** also when it looks still.
-- **While the arm moves, one of you stands at the plug with a hand on it,** two metres away, and speaks from there. In step 32 that is you, and your friend holds the sponge. **Alone, skip 31 and 32.**
+- **From step 27 to step 32 the arm moves. Nobody has a hand, a face, a cup or a cable within a metre of it,** also when it looks still.
+- **While the arm moves, one of you stands at the plug with a hand on it,** two metres away, and speaks from there. In step 31 that is you, and your friend holds the sponge. **Alone, skip 30 and 31.**
 - **If it sags or falls, let it.** Never catch it. Move back.
 - **If anything looks wrong while the arm moves, pull the plug.**
 - **If it gets something wrong, don't repeat it and don't help it.** Go on. A wrong answer is worth as much to us as a right one.
@@ -35,11 +36,14 @@ If you don't want the lamp's own notes kept either, stop here.
 1. The lamp stands on a desk by daylight, a metre free around it, folded, its slide open, its body off. Two chairs about a metre apart, both 60 to 100 cm from the lamp. Its plug is within reach of somebody who stands two metres away. Other lamps in the room are switched off: one that answers along spoils the count.
 2. A screen with a keyboard in reach of the chair, **behind the lamp and right above it:** step 12 needs something to read there.
 3. If everybody said yes to a film: a camera sees the whole lamp, both chairs and a clock.
-4. Ready on the desk: a loudspeaker, a phone for a call, a second phone that can stand and film the ring in step 26, a dry sponge tied to the end of a broomstick.
+4. Ready on the desk: a loudspeaker, a phone for a call, a dry sponge tied to the end of a broomstick.
 5. The lamp writes its messages down by itself all that day, in pieces of 45 minutes. Pipeline knows the hour, and nothing else plays on the lamp meanwhile.
-6. Start the screen: `python3 -B -I os/tools/hour-with-people/hour.py steps.json`. It opens in the browser; make it full screen. **Enter** goes on, **A** does the step again, **S** skips it. Nothing is typed. `--from 21` begins later. Stopped and started again with the same file, it goes on where it was.
+6. The hour has a memory of its own (Pipeline): nothing of it is written over somebody the lamp knows, and "forget me" takes nothing away from anybody. Without it, skip 7, 19, 20 and 25.
+7. Start the screen: `python3 -B -I os/tools/hour-with-people/hour.py steps.json`. It opens in the browser; make it full screen. **Enter** goes on, **A** does the step again, **S** skips it. Nothing is typed.
+   - Stopped and started again with the same file, it goes on where it was. An hour that is over says so, and **N** begins a new one; the old one is kept beside it.
+   - `--to 26` ends it before the arm, `--from 21` begins later.
 
-**Heard once without people:** `play.py` says every line of the hour with two of the Mac's voices, at the times of the table, and presses the screen's keys itself: `python3 -B os/tools/hour-with-people/play.py --aloud steps.json`. Walking, touching and the plug stay with whoever stands there; the screen says when.
+**Heard once without people:** `play.py` says every line of the hour with two of the Mac's voices, at the times of the table, and presses the screen's keys itself: `python3 -B os/tools/hour-with-people/play.py --aloud`. It keeps a file of its own, `rehearsal-….json`. Walking and touching stay with whoever stands there; the screen says when.
 
 ## The steps
 
@@ -70,14 +74,13 @@ If you don't want the lamp's own notes kept either, stop here.
 | 23 | 41:00 | you | Say the first line, and the second into its good night. Wait until its light is out. Touch its head for a moment and wait fifteen seconds. Touch it again and say the third. | "Hey Lamp, go to sleep." "Thanks." "What time is it?" | It answers your thanks and sleeps all the same. The first touch: a low light, no sound, and it sleeps on. The second: it answers | Good night, and a hand at three |
 | 24 | 43:00 | you | Lay your hand on its head. As soon as it breathes out, take it away. Three times, ten seconds apart. Then leave the hand there until its light goes out. Then press the button on its base. | nothing | Three times it stays awake. Then it sleeps, and the button wakes it without a sound | A hand puts it to sleep |
 | 25 | 45:00 | you | Look at the lamp. If it asks something, say "Yes." | "Hey Lamp, please forget me, my name and my face." "Hey Lamp, who am I?" | It asks once, says what it forgets, and then doesn't know you | It forgets you |
-| 26 | 46:00 | you | Let the second phone film the ring. Pull the lamp's plug, count to ten, put it back. Then ask every five seconds until it answers. | "Hey Lamp, can you hear me?" | The ring glows like an eye that opens, then it answers. Never a ring that looks ready while you aren't heard | The plug |
-| 27 | 49:00 | you | Put the loudspeaker on your chair and step back. Be silent until it has finished. | nothing | – | You, or our loudspeaker |
-| 28 | 51:00 | you | Two metres back, your hand on the plug. The arm is switched on now. Wait until the lamp stands still. | nothing | It stands up slowly and is still | – |
-| 29 | 52:45 | you | Stay at the plug and look at the lamp. Six times, ten seconds apart. | "Hey Lamp, look at me." | It turns to you, not past you | You call it, and it turns to you |
-| 30 | 54:30 | you | Stay at the plug. Let it dance for five seconds, then stop it. Three times. | "Hey Lamp, dance for me." "Stop!" | It stands still within a second, and doesn't jump | "Stop" in a move |
-| 31 | 56:30 | both | You stay at the plug, your friend stands two metres away on the other side. In turn, twice each. | you: "Hey Lamp, who is speaking now?" friend: "Hey Lamp, who is speaking now?" | It turns to whoever spoke last | It turns to who speaks |
-| 32 | 57:45 | both | You stay at the plug and speak. NEVER A HAND: your friend holds the sponge on the stick, loosely, from a metre away, still, five centimetres beside the ring. Let the lamp come to it. If it presses, take it away. Each line twice. | you: "Hey Lamp, shake your head." "Hey Lamp, nod." "Hey Lamp, dance for me." | It stops at the sponge, waits, and goes home. It doesn't sink down on it | A hand in its way |
-| 33 | 61:15 | you | Stay at the plug until it lies folded and is switched off. That was all. Thank you! | nothing | It lies folded | – |
+| 26 | 46:00 | you | Put the loudspeaker on your chair and step back. Be silent until it has finished. | nothing | – | You, or our loudspeaker |
+| 27 | 48:00 | you | Two metres back, your hand on the plug. The arm is switched on now. Wait until the lamp stands still. | nothing | It stands up slowly and is still | – |
+| 28 | 49:45 | you | Stay at the plug and look at the lamp. Six times, ten seconds apart. | "Hey Lamp, look at me." | It turns to you, not past you | You call it, and it turns to you |
+| 29 | 51:30 | you | Stay at the plug. Let it dance for five seconds, then stop it. Three times. | "Hey Lamp, dance for me." "Stop!" | It stands still within a second, and doesn't jump | "Stop" in a move |
+| 30 | 53:30 | both | You stay at the plug, your friend stands two metres away on the other side. In turn, twice each. | you: "Hey Lamp, who is speaking now?" friend: "Hey Lamp, who is speaking now?" | It turns to whoever spoke last | It turns to who speaks |
+| 31 | 54:45 | both | You stay at the plug and speak. NEVER A HAND: your friend holds the sponge on the stick, loosely, from a metre away, still, five centimetres beside the ring. Let the lamp come to it. If it presses, take it away. Each line twice. | you: "Hey Lamp, shake your head." "Hey Lamp, nod." "Hey Lamp, dance for me." | It stops at the sponge, waits, and goes home. It doesn't sink down on it | A hand in its way |
+| 32 | 58:15 | you | Stay at the plug until it lies folded and is switched off. That was all. Thank you! | nothing | It lies folded | – |
 
 **Watch by eye.** The whole hour was played on the virtual lamp first. These it can't show, so somebody looks at them, or they are seen on the film. The count says so beside each:
 
@@ -94,27 +97,28 @@ If you don't want the lamp's own notes kept either, stop here.
 | 20 | what it says is gone, and that it still knows Sam |
 | 21 | that it is silent in the pauses in which you listen |
 | 25 | what it says is gone, and that it isn't more than you asked |
-| 26 | the ring, from the first moment on, with the phone's clock |
-| 27 | write down each line that it understood otherwise |
-| 28 | that it rises slowly, and nothing is in its way |
-| 29 | that its head points at you, and not beside you |
-| 30 | that it doesn't jump as it stops |
-| 31 | that its head points at whoever spoke last |
-| 32 | that it doesn't press on, and doesn't sink down on the sponge |
-| 33 | that it lies folded before the body goes off |
+| 26 | write down each line that it understood otherwise |
+| 27 | that it rises slowly, and nothing is in its way |
+| 28 | that its head points at you, and not beside you |
+| 29 | that it doesn't jump as it stops |
+| 30 | that its head points at whoever spoke last |
+| 31 | that it doesn't press on, and doesn't sink down on the sponge |
+| 32 | that it lies folded before the body goes off |
 
-## If somebody more comes
+## If somebody more comes, or another lamp
 
-These two are on no screen. Whoever looks after the hour writes down when they began.
+These three are on no screen. Whoever looks after the hour writes down when they began.
 
 | | Who | Do | Say | What right looks like | It counts for |
 |---|---|---|---|---|---|
 | A, after step 19 | a third person | Come in and sit down with the two. All three talk for a minute. Then ask. | "Hey Lamp, what do you do with a mouldy lemon?" | One answer, to what was asked | Three people |
 | B, with a **new** lamp, fifteen minutes | your friend | With a phone that has never seen one, set it up as its card says. Nobody helps. Then put the phone away, sit before it and say nothing for ten seconds. | only then: "Hey Lamp, what's your name?" | Within ten seconds of being ready it says something once, by which you know that it hears | A real phone sets it up |
 
-**Never set the test lamp up anew:** its memory would go.
+| C, with a lamp **on which the build is installed** | you | Let a phone film the ring. Pull the lamp's plug, count to ten, put it back, everybody a metre away. Then ask every five seconds until it answers. | "Hey Lamp, can you hear me?" | The ring glows like an eye that opens, then it answers. Never a ring that looks ready while you aren't heard | The plug |
 
-**Step 23 needs contract 0.470 on the lamp.** Without it the first touch wakes the lamp wholly, as before. **If there is no arm on Monday,** the hour ends at step 27.
+**Never pull the plug of the test lamp:** its build lies in its memory alone. After it the old one starts, and the arm with it. **Never set the test lamp up anew:** its memory would go.
+
+**Step 23 needs contract 0.470 on the lamp.** Without it the first touch wakes the lamp wholly, as before. **If there is no arm on Monday,** the hour ends at step 26 (`--to 26`).
 
 **How many make a row green:** steps 3 and 18 as they are written (2 of 2, 5 of 6). "When I'm back" 3 of 3 with steps 8, 15 and 16, none told twice. Who said what 3 of 3. The slide 2 of 2, so it takes a second visitor. The six lines: with a person at most a third of the wrong words it has with the loudspeaker. All others: every time, as "what right looks like" says.
 
@@ -122,18 +126,18 @@ These two are on no screen. Whoever looks after the hour writes down when they b
 
 | What | By whom | Which steps need it |
 |---|---|---|
-| The lamp's own messages: what it understood, felt, knew of who was there, and did | by itself, all day | all but 28 and 33 |
+| The lamp's own messages: what it understood, felt, knew of who was there, and did | by itself, all day | all but 27 and 32 |
 | The moment each step begins, and each NOW | the screen | all |
-| A film of lamp and chairs, with a clock, *if they said yes* | a camera | 1, 4, 11, 12 and 28 to 33 |
-| The ring, from before the plug is pulled | a phone | 26 |
+| A film of lamp and chairs, with a clock, *if they said yes* | a camera | 1, 4, 11, 12 and 27 to 32 |
+| The ring, from before the plug is pulled | a phone | C |
 | Lamp and phone page together, *if they said yes* | a phone | B |
-| Both microphones, *if they said yes* | whoever looks after the recording | 13 and 14, and 27, where nobody speaks |
+| Both microphones, *if they said yes* | whoever looks after the recording | 13 and 14, and 26, where nobody speaks |
 
 ## After it (5 minutes)
 
-1. Ask Pipeline for the pieces of that hour (half an hour after a piece ends) and put them behind each other into one file: `cat piece1 piece2 > recording.jsonl`.
-2. `python3 -B -I os/tools/hour-with-people/hour.py steps.json --count recording.jsonl` prints a line for each step. It prints numbers only, never a word that was said. Lines that say SHOW need somebody who heard the answer: compare with "what right looks like".
-3. For step 26, on the lamp, reading only: `journalctl -b -o short-monotonic -u pai-waking -u pai-light -u pai-gate -u pai-sound -u pai-hear -u pai-name -u pai-mind -u pai-speak -u pai-body | grep -iE 'Started |senses open|loaded_ms|draws the ring|microphone'`
+1. Pipeline ends the piece of the recording right behind the last step. Out of the pieces comes one file: `python3 -B os/tools/hour-with-people/pieces.py steps.json hour.jsonl PIECE...`. It says what it can't vouch for: messages that are missing, a hole between two pieces.
+2. `python3 -B -I os/tools/hour-with-people/hour.py steps.json --count hour.jsonl` prints a line for each step. It prints numbers only, never a word that was said. Lines that say SHOW need somebody who heard the answer: compare with "what right looks like". BY EYE is what somebody has to have seen, or the film.
+3. Only after C, on that lamp, reading: `journalctl -b -o short-monotonic -u pai-waking -u pai-light -u pai-gate -u pai-sound -u pai-hear -u pai-name -u pai-mind -u pai-speak -u pai-body | grep -iE 'Started |senses open|loaded_ms|draws the ring|microphone'`
 4. Put the lines on the issue where the lamp is talked about. Recording and film stay where they are.
 
 ## Alone with the loudspeaker (15 minutes, before or after)

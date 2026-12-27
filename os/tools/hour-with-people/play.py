@@ -85,17 +85,16 @@ STEPS = {
          line(262, "Hey Lamp, how long have I been sitting here?")],
     23: [line(1, "Hey Lamp, go to sleep."), line(6, "Thanks."), (45, "touch"), (62, "touch"), line(64, "What time is it?")],
     25: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Yes."), line(30, "Hey Lamp, who am I?")],
-    26: [line(n, "Hey Lamp, can you hear me?") for n in range(16, 171, 8)],
-    27: [*lines(1, SIX[:5]), *stop(60), line(72, SIX[5]), line(86, "Hey Lamp, cancel all my timers.")],
-    29: [step for n, side in enumerate(["left there", "left there", "right there", "right there", "there", "there"]) for step in
+    26: [*lines(1, SIX[:5]), *stop(60), line(72, SIX[5]), line(86, "Hey Lamp, cancel all my timers.")],
+    28: [step for n, side in enumerate(["left there", "left there", "right there", "right there", "there", "there"]) for step in
          ([] if n % 2 else [(n * 17, "leave"), (n * 17 + 5, "face new"), (n * 17 + 5, f"arrive {side}".replace("arrive there", "arrive"))])
          + [line(n * 17 + 9, "Hey Lamp, look at me.")]],
-    30: [step for n in (0, 40, 80) for step in [line(n + 1, "Hey Lamp, dance for me."), *stop(n + 12)]],
-    31: lines(1, ["Hey Lamp, who is speaking now?"] * 4, 17),
+    29: [step for n in (0, 40, 80) for step in [line(n + 1, "Hey Lamp, dance for me."), *stop(n + 12)]],
+    30: lines(1, ["Hey Lamp, who is speaking now?"] * 4, 17),
 }
 
 # Said at a real lamp alone: here the made hand turns the base, in the plays with hands.
-ONLY_ALOUD = {32: lines(1, [words for words in ("Hey Lamp, shake your head.", "Hey Lamp, nod.", "Hey Lamp, dance for me.") for _ in range(2)], 34)}
+ONLY_ALOUD = {31: lines(1, [words for words in ("Hey Lamp, shake your head.", "Hey Lamp, nod.", "Hey Lamp, dance for me.") for _ in range(2)], 34)}
 
 # What can't be played here, and why: somebody watches it on the day.
 EYE = {
@@ -109,12 +108,11 @@ EYE = {
     19: "who said what, for the same reason",
     20: "that it is Alex who is forgotten, and not Sam: the made voice is one and the same",
     21: "that it is a call: nobody holds a phone here",
-    26: "the ring from the first moment, and how long a real board takes",
-    27: "the whole step but its times: there is no loudspeaker",
-    28: "putting the body on: here it is always on",
-    31: "whom it turns to: the voice here has no direction",
-    32: "the sponge: the made hand turns the base, nothing is in the head's way",
-    33: "putting the body off",
+    26: "the whole step but its times: there is no loudspeaker",
+    27: "putting the body on: here it is always on",
+    30: "whom it turns to: the voice here has no direction",
+    31: "the sponge: the made hand turns the base, nothing is in the head's way",
+    32: "putting the body off",
 }
 
 FORGET = {"name": "forget_everything", "arguments": {}}
@@ -177,7 +175,7 @@ def scene(plan, zero):
 
 class Lamp:
     def __init__(self, folder, programs):
-        self.folder, self.programs, self.running, self.cut = folder, programs, {}, 0
+        self.folder, self.programs, self.running = folder, programs, {}
         self.env = dict(os.environ, PAI_SIM_SPEAKER="silent", PATH=programs + os.pathsep + os.environ.get("PATH", ""))
         self.env.pop("XDG_RUNTIME_DIR", None)
         os.makedirs(folder, mode=0o700)
@@ -194,7 +192,7 @@ class Lamp:
         return subprocess.run([os.path.join(self.programs, name), *args], env=self.env, capture_output=True, text=True, **more)
 
     def begin(self, name, *command):
-        with open(os.path.join(self.folder, f"{name}{self.cut}.log"), "w") as log:
+        with open(os.path.join(self.folder, f"{name}0.log"), "w") as log:
             self.running[name] = subprocess.Popen(command, env=self.env, stdout=log, stderr=log, start_new_session=True)
 
     def start(self, flags, clock):
@@ -208,10 +206,10 @@ class Lamp:
         until = time.monotonic() + 60
         while not os.path.isdir(os.path.join(self.folder, "bus", "world", "state")):
             if self.running["sim"].poll() is not None or time.monotonic() > until:
-                sys.exit("the lamp did not start: " + open(os.path.join(self.folder, f"sim{self.cut}.log")).read()[-2000:])
+                sys.exit("the lamp did not start: " + open(os.path.join(self.folder, f"sim0.log")).read()[-2000:])
             time.sleep(0.1)
         bus = [os.path.join(self.programs, "pai-bus"), "--root", os.path.join(self.folder, "bus")]
-        self.begin("rec", *bus, *(clock or []), "record-all", "--max-mb", "900", os.path.join(self.folder, f"rec{self.cut}.jsonl"))
+        self.begin("rec", *bus, *(clock or []), "record-all", "--max-mb", "900", os.path.join(self.folder, f"rec0.jsonl"))
 
     def stop(self, name, how=signal.SIGINT):
         process = self.running.pop(name, None)
@@ -223,14 +221,6 @@ class Lamp:
                     break
                 except (subprocess.TimeoutExpired, ProcessLookupError):
                     continue
-
-    def power_goes(self):
-        """Every program of it ends at once, and its bus with it."""
-        self.stop("scene", signal.SIGKILL)
-        self.stop("rec")
-        self.stop("sim", signal.SIGKILL)
-        os.rename(os.path.join(self.folder, "bus"), os.path.join(self.folder, f"bus{self.cut}"))
-        self.cut += 1
 
 
 class Screen:
@@ -275,41 +265,35 @@ def people(args, lamp, plan):
     if made.returncode:
         sys.exit(made.stderr)
     screen = Screen(os.path.join(lamp.folder, "steps.json"), plan[0]["n"])
-    halves = [[s for s in plan if s["n"] < 26], [s for s in plan if s["n"] >= 26]]
-    offsets = {}
-    for half in filter(None, halves):
-        if half[0]["n"] == 26 and lamp.running:
-            lamp.power_goes()
-            time.sleep(10)
-        lamp.start(["--full", "--called-looks"], clock)
-        time.sleep(1 if lamp.cut else args.settle)
-        events = scene(half, half[0]["at_s"])
-        if half[0]["n"] > 1:  # somebody has been there since step 1, and it knows them since step 7
-            there = [(1, "arrive"), (2, "sit")] + ([(1, f"known {SAM}")] if half[0]["n"] > 7 else [])
-            events = sorted(there + ([(3, "another arrives")] if 17 < half[0]["n"] < 21 else []), key=lambda row: row[0]) + events
-        if any(what.startswith("slide") for _, what in events):
-            events.insert(0, (0.0, "slide open"))
-        after = [step["at_s"] for step in hour.steps() if step["n"] == half[-1]["n"] + 1] or [half[-1]["at_s"] + 20]
-        end = after[0] - half[0]["at_s"] + LEAD
-        path = os.path.join(lamp.folder, f"hour{lamp.cut}.scene")
-        with open(path, "w") as out:
-            out.write("".join(f"{at:.2f} {what}\n" for at, what in events if at < end) + f"{end:.2f} end\n")
-        lamp.begin("scene", os.path.join(lamp.programs, "pai-sim"), "scene", path, lamp.folder, "--speed", "1")
-        zero = time.time()
-        for step in half:
-            time.sleep(max(0.0, zero + step["at_s"] - half[0]["at_s"] + LEAD - time.time()))
-            screen.goes_to(step["n"])
-            offset = int(open(clock_file).read().split()[1]) - time.time() * 1000
-            offsets[step["n"]] = offset
-        code = lamp.running["scene"].wait(end + 60)
-        if code:
-            sys.exit("the scene did not play: " + open(os.path.join(lamp.folder, f"scene{lamp.cut}.log")).read()[-1500:])
+    lamp.start(["--full", "--called-looks"], clock)
+    time.sleep(args.settle)
+    zero_s, first = plan[0]["at_s"], plan[0]["n"]
+    events = scene(plan, zero_s)
+    if first > 1:  # somebody has been there since step 1, and it knows them since step 7
+        there = [(1, "arrive"), (2, "sit")] + ([(1, f"known {SAM}")] if first > 7 else []) + ([(3, "another arrives")] if 17 < first < 21 else [])
+        events = sorted(there, key=lambda row: row[0]) + events
+    if any(what.startswith("slide") for _, what in events):
+        events.insert(0, (0.0, "slide open"))
+    after = [step["at_s"] for step in hour.steps() if step["n"] == plan[-1]["n"] + 1] or [plan[-1]["at_s"] + 20]
+    end = after[0] - zero_s + LEAD
+    path = os.path.join(lamp.folder, "hour0.scene")
+    with open(path, "w") as out:
+        out.write("".join(f"{at:.2f} {what}\n" for at, what in events if at < end) + f"{end:.2f} end\n")
+    lamp.begin("scene", os.path.join(lamp.programs, "pai-sim"), "scene", path, lamp.folder, "--speed", "1")
+    zero, offsets = time.time(), {}
+    for step in plan:
+        time.sleep(max(0.0, zero + step["at_s"] - zero_s + LEAD - time.time()))
+        screen.goes_to(step["n"])
+        offset = int(open(clock_file).read().split()[1]) - time.time() * 1000
+        offsets[step["n"]] = offset
+    if lamp.running["scene"].wait(end + 60):
+        sys.exit("the scene did not play: " + open(os.path.join(lamp.folder, "scene0.log")).read()[-1500:])
     # The scene has its own hour of the day; the screen's computer has the real one.
     return [dict(one, at=one["at"] + offsets.get(one["step"], offset)) for one in screen.over()]
 
 
 HEAD = ["head-1", "head-2", "head-3", "head-4"]
-HANDS = (4, 5, 6, 23, 24, 32)
+HANDS = (4, 5, 6, 23, 24, 31)
 
 
 def hands(args, lamp):
@@ -365,7 +349,7 @@ def hands(args, lamp):
             time.sleep(8)
             lay(0.2, "primary")
             time.sleep(6)
-        if n == 32:
+        if n == 31:
             for words, after in (("Hey Lamp, dance for me.", 6), ("Hey Lamp, dance for me.", 12)):
                 ask(words, after)
                 lamp.tool("pai-sim", "push", lamp.folder, timeout=20)
@@ -389,7 +373,10 @@ def aloud(args):
         if not any(one.startswith(voice + " ") for one in there.splitlines()):
             sys.exit(f"this Mac has no voice {voice}: `say -v '?'` lists those it has")
     plan = [step for step in hour.steps() if args.first <= step["n"] <= args.to]
-    screen = Screen(args.folder, args.first, browser=not args.silent)
+    path = args.folder or f"rehearsal-{time.strftime('%Y%m%d-%H%M%S')}.json"
+    if os.path.exists(path):
+        sys.exit(f"{path} is there already: a rehearsal keeps a file of its own")
+    screen = Screen(path, args.first, browser=not args.silent)
     zero = time.time() - plan[0]["at_s"]
     for step in plan:
         time.sleep(max(0.0, zero + step["at_s"] - time.time()))
@@ -416,25 +403,28 @@ def aloud(args):
     time.sleep(max(0.0, zero + after[0] - time.time()))
     screen.press()
     log = screen.over()
-    with open(args.folder, "w") as out:
+    with open(path, "w") as out:
         json.dump({"log": log}, out)
+    print(f"\nKept in {path}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("folder", help="a new folder with a short path: the bus's sockets are in it")
+    parser.add_argument("folder", nargs="?", help="a new folder with a short path: the bus's sockets are in it")
     parser.add_argument("--bin", help="the built programs of the virtual lamp")
     parser.add_argument("--from", dest="first", type=int, default=1)
-    parser.add_argument("--to", type=int, default=33)
+    parser.add_argument("--to", type=int, default=32)
     parser.add_argument("--hands", action="store_true")
     parser.add_argument("--settle", type=float, default=10)
-    parser.add_argument("--aloud", action="store_true", help="at a real lamp, by two of the Mac's voices; FOLDER is then steps.json")
+    parser.add_argument("--aloud", action="store_true", help="at a real lamp, by two of the Mac's voices; FOLDER is then the file of the rehearsal, a new one")
     parser.add_argument("--you", default="Samantha")
     parser.add_argument("--friend", default="Daniel")
     parser.add_argument("--silent", action="store_true", help="with --aloud: only print what is said and done, and when")
     args = parser.parse_args()
     if args.aloud:
         return aloud(args)
+    if not args.folder or not args.bin:
+        parser.error("the virtual lamp needs a FOLDER and --bin")
     signal.signal(signal.SIGINT, signal.default_int_handler)  # started with nohup, it and all it starts would be deaf to it
     lamp = Lamp(os.path.abspath(args.folder), os.path.abspath(args.bin))
     try:
@@ -445,12 +435,7 @@ def main():
     finally:
         for name in ("scene", "rec", "sim"):
             lamp.stop(name)
-    recording = os.path.join(lamp.folder, "recording.jsonl")
-    with open(recording, "wb") as out:
-        for n in range(lamp.cut + 1):
-            with open(os.path.join(lamp.folder, f"rec{n}.jsonl"), "rb") as part:
-                while chunk := part.read(1 << 20):
-                    out.write(chunk)
+    recording = os.path.join(lamp.folder, "rec0.jsonl")
     with open(os.path.join(lamp.folder, "steps.json"), "w") as out:
         json.dump({"log": log}, out)
     hour.told(hour.read(recording), log, lambda n: n in HANDS if args.hands else n in STEPS)

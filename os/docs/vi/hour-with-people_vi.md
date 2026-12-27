@@ -8,10 +8,10 @@ Có khoảng ba mươi điều chỉ người thật trước một chiếc đè
 |---|---|---|---|
 | **Điều ai cũng làm với đèn** (1 đến 15) | 0 đến 22 | bạn | tắt |
 | **Hai người** (16 đến 20) | 22 đến 34 | bạn và một người bạn | tắt |
-| **Cuộc gọi, nắp trượt, một đêm, phích cắm** (21 đến 27) | 34 đến 51 | bạn | tắt |
-| **Tay đèn** (28 đến 33) | 51 đến 62 | bạn; bước 31 và 32 lại có người bạn | bật |
+| **Cuộc gọi, nắp trượt, một đêm** (21 đến 26) | 34 đến 48 | bạn | tắt |
+| **Tay đèn** (27 đến 32) | 48 đến 59 | lại có cả người bạn | bật |
 
-**Ai là ai.** **Bạn** có mặt từ đầu đến cuối. **Người bạn** là người đèn chưa từng thấy; họ đến ở bước 16 và có thể về sau bước 20.
+**Ai là ai.** **Bạn** có mặt từ đầu đến cuối. **Người bạn** là người đèn chưa từng thấy; họ đến ở bước 16, có thể đi sau bước 20, và quay lại cho phần tay đèn.
 
 **Đồng ý trước đã.** Đèn ghi lại điều nó hiểu, cảm nhận và làm, và một máy tính giữ những điều đó để đếm. Nó không giữ hình và không giữ âm thanh. Chúng tôi hỏi từng người thêm hai điều, và trả lời không cũng được:
 
@@ -22,9 +22,10 @@ Nếu bạn cũng không muốn giữ những ghi chép của chính đèn, hãy
 
 ## Quy tắc để bạn và đèn đều an toàn
 
+- **Nếu đèn lỡ bị mất điện, mọi người lùi ra một mét, và không ai chạm vào đèn cho đến khi thân đèn được giữ lại.** Khi có điện trở lại, tay đèn có thể tự chuyển động. Ai cắm lại phích thì phải chắc không có ai ở gần đèn.
 - **Không bao giờ đẩy, xoay hay giữ đèn, và không bẻ tay đèn.** Chỉ chạm lên đỉnh đầu đèn, bằng bàn tay mở, như chạm vào một con mèo.
-- **Từ bước 28 đến bước 33 tay đèn chuyển động. Không ai để tay, mặt, cốc hay dây trong vòng một mét,** kể cả khi trông nó đứng yên.
-- **Khi tay đèn chuyển động, một người đứng ở phích cắm, tay đặt lên đó,** cách đèn hai mét, và nói từ đó. Ở bước 32 đó là bạn, còn người bạn cầm miếng bọt biển. **Nếu chỉ có một mình, bỏ qua bước 31 và 32.**
+- **Từ bước 27 đến bước 32 tay đèn chuyển động. Không ai để tay, mặt, cốc hay dây trong vòng một mét,** kể cả khi trông nó đứng yên.
+- **Khi tay đèn chuyển động, một người đứng ở phích cắm, tay đặt lên đó,** cách đèn hai mét, và nói từ đó. Ở bước 31 đó là bạn, còn người bạn cầm miếng bọt biển. **Nếu chỉ có một mình, bỏ qua bước 30 và 31.**
 - **Nếu đèn chùng xuống hoặc đổ, cứ để nó.** Không đỡ. Lùi lại.
 - **Nếu có gì trông không ổn khi tay đèn chuyển động, hãy rút phích cắm.**
 - **Nếu đèn làm sai, đừng lặp lại và đừng giúp nó.** Cứ đi tiếp. Một câu trả lời sai có giá trị với chúng tôi như một câu đúng.
@@ -35,20 +36,23 @@ Nếu bạn cũng không muốn giữ những ghi chép của chính đèn, hãy
 1. Đèn đứng trên bàn, ánh sáng ban ngày, quanh đèn trống một mét, đèn gập lại, nắp trượt mở, thân tắt. Hai chiếc ghế cách nhau khoảng một mét, cả hai cách đèn 60 đến 100 cm. Người đứng cách đèn hai mét với tới được phích cắm. Tắt các đèn khác trong phòng: một chiếc trả lời theo sẽ làm hỏng kết quả.
 2. Một màn hình với bàn phím trong tầm tay của ghế, **ở sau đèn và ngay phía trên đèn:** bước 12 cần có gì đó để đọc ở đó.
 3. Nếu mọi người đồng ý quay phim: một máy quay thấy cả đèn, hai ghế và một chiếc đồng hồ.
-4. Để sẵn trên bàn: một chiếc loa, một điện thoại để gọi, một điện thoại thứ hai đứng được để quay vòng sáng ở bước 26, một miếng bọt biển khô buộc vào đầu cán chổi.
+4. Để sẵn trên bàn: một chiếc loa, một điện thoại để gọi, một miếng bọt biển khô buộc vào đầu cán chổi.
 5. Hôm đó đèn tự ghi các thông điệp của nó cả ngày, thành từng đoạn 45 phút. Pipeline biết giờ, và trong lúc đó không phát gì khác trên đèn.
-6. Mở màn hình: `python3 -B -I os/tools/hour-with-people/hour.py steps.json`. Nó mở trong trình duyệt; hãy phóng to toàn màn hình. **Enter** đi tiếp, **A** làm lại bước đó, **S** bỏ qua. Không phải gõ gì. `--from 21` bắt đầu muộn hơn. Nếu tắt rồi mở lại với cùng tệp, nó đi tiếp từ chỗ cũ.
+6. Giờ này có trí nhớ riêng của nó (Pipeline): không có gì ghi đè lên người mà đèn đã biết, và "forget me" không lấy đi gì của ai. Nếu không có nó, bỏ qua bước 7, 19, 20 và 25.
+7. Mở màn hình: `python3 -B -I os/tools/hour-with-people/hour.py steps.json`. Nó mở trong trình duyệt; hãy phóng to toàn màn hình. **Enter** đi tiếp, **A** làm lại bước đó, **S** bỏ qua. Không phải gõ gì.
+   - Tắt rồi mở lại với cùng tệp, nó đi tiếp từ chỗ cũ. Giờ đã xong thì nó nói vậy, và **N** bắt đầu giờ mới; giờ cũ được giữ bên cạnh.
+   - `--to 26` kết thúc trước phần tay đèn, `--from 21` bắt đầu muộn hơn.
 
-**Nghe thử một lần không có người:** `play.py` nói mọi câu của giờ này bằng hai giọng của máy Mac, đúng giờ trong bảng, và tự nhấn các phím của màn hình: `python3 -B os/tools/hour-with-people/play.py --aloud steps.json`. Đi lại, chạm và phích cắm vẫn do người đứng đó làm; màn hình nói khi nào.
+**Nghe thử một lần không có người:** `play.py` nói mọi câu của giờ này bằng hai giọng của máy Mac, đúng giờ trong bảng, và tự nhấn các phím của màn hình: `python3 -B os/tools/hour-with-people/play.py --aloud`. Nó giữ một tệp riêng, `rehearsal-….json`. Đi lại và chạm vẫn do người đứng đó làm; màn hình nói khi nào.
 
 ## Các bước
 
 Bảng các bước chỉ có trong [trang tiếng Anh](../hour-with-people.md), vì chương trình đọc từ đó, và các câu nói với đèn là tiếng Anh. Mỗi bước ghi: ai, làm gì, nói gì, thế nào là đúng, và cho hàng nào.
 
-Hai bước không có trên màn hình, **nếu có thêm người đến:** ba người cùng nói chuyện (A, sau bước 19), và cài đặt một đèn **mới** bằng điện thoại thật (B). Không bao giờ cài đặt lại đèn thử: trí nhớ của nó sẽ mất.
+Ba bước không có trên màn hình, **nếu có thêm người đến hoặc có đèn khác:** ba người cùng nói chuyện (A, sau bước 19), cài đặt một đèn **mới** bằng điện thoại thật (B), và phích cắm, với một đèn **đã cài sẵn bản dựng** (C). **Không bao giờ rút phích cắm của đèn thử:** bản dựng chỉ nằm trong bộ nhớ của nó, sau đó bản cũ khởi động, và tay đèn cũng vậy. Không bao giờ cài đặt lại đèn thử: trí nhớ của nó sẽ mất.
 
 - **Bước 23 cần hợp đồng 0.470 trên đèn.** Nếu không có, lần chạm đầu đánh thức đèn hoàn toàn như trước.
-- **Nếu thứ Hai chưa có tay đèn,** giờ này kết thúc ở bước 27.
+- **Nếu thứ Hai chưa có tay đèn,** giờ này kết thúc ở bước 26 (`--to 26`).
 
 **Bao nhiêu lần thì một hàng là đạt:** bước 3 và 18 như đã viết (2 trên 2, 5 trên 6). "Khi tôi về" 3 trên 3 với bước 8, 15 và 16, không lần nào nhắc hai lần. Ai nói gì: 3 trên 3. Nắp trượt: 2 trên 2, nên cần người khách thứ hai. Sáu câu: với người thật, nhiều nhất một phần ba số từ sai so với loa. Các bước khác: mọi lần, như cột "What right looks like".
 
@@ -56,18 +60,18 @@ Hai bước không có trên màn hình, **nếu có thêm người đến:** ba
 
 | Gì | Ai ghi | Bước nào cần |
 |---|---|---|
-| Thông điệp của chính đèn: điều nó hiểu, cảm nhận, biết ai ở đó, và làm | đèn tự ghi, cả ngày | tất cả trừ 28 và 33 |
+| Thông điệp của chính đèn: điều nó hiểu, cảm nhận, biết ai ở đó, và làm | đèn tự ghi, cả ngày | tất cả trừ 27 và 32 |
 | Lúc mỗi bước bắt đầu, và mỗi NOW | màn hình | tất cả |
-| Phim quay đèn và ghế, có đồng hồ, *nếu họ đồng ý* | một máy quay | 1, 4, 11, 12 và 28 đến 33 |
-| Vòng sáng, từ trước khi rút phích cắm | một điện thoại | 26 |
+| Phim quay đèn và ghế, có đồng hồ, *nếu họ đồng ý* | một máy quay | 1, 4, 11, 12 và 27 đến 32 |
+| Vòng sáng, từ trước khi rút phích cắm | một điện thoại | C |
 | Đèn và trang trên điện thoại cùng lúc, *nếu họ đồng ý* | một điện thoại | B |
-| Cả hai micro, *nếu họ đồng ý* | người lo việc ghi | 13 và 14, và 27, khi không ai nói |
+| Cả hai micro, *nếu họ đồng ý* | người lo việc ghi | 13 và 14, và 26, khi không ai nói |
 
 ## Sau đó (5 phút)
 
-1. Xin Pipeline các đoạn của giờ đó (nửa giờ sau khi một đoạn kết thúc), nối chúng thành một tệp: `cat piece1 piece2 > recording.jsonl`.
-2. `python3 -B -I os/tools/hour-with-people/hour.py steps.json --count recording.jsonl` in một dòng cho mỗi bước: chỉ số, không bao giờ có lời đã nói. Dòng ghi SHOW cần người đã nghe câu trả lời: so với cột "What right looks like". BY EYE là điều phải nhìn tận mắt hoặc xem trên phim.
-3. Cho bước 26, trên đèn, chỉ đọc: lệnh `journalctl` trong trang tiếng Anh.
+1. Pipeline kết thúc đoạn ghi ngay sau bước cuối. Từ các đoạn làm thành một tệp: `python3 -B os/tools/hour-with-people/pieces.py steps.json hour.jsonl PIECE...`. Nó nói những gì nó không bảo đảm được: thông điệp bị thiếu, chỗ trống giữa hai đoạn.
+2. `python3 -B -I os/tools/hour-with-people/hour.py steps.json --count hour.jsonl` in một dòng cho mỗi bước: chỉ số, không bao giờ có lời đã nói. Dòng ghi SHOW cần người đã nghe câu trả lời: so với cột "What right looks like". BY EYE là điều phải nhìn tận mắt hoặc xem trên phim.
+3. Chỉ sau C, trên đèn đó, chỉ đọc: lệnh `journalctl` trong trang tiếng Anh.
 4. Đưa các dòng đó lên issue nơi mọi người nói về đèn. Bản ghi và phim ở nguyên chỗ của chúng.
 
 ## Một mình với chiếc loa (15 phút, trước hoặc sau)

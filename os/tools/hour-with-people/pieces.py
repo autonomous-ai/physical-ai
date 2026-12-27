@@ -15,7 +15,7 @@ def main(steps, out, *pieces):
     if os.path.exists(out):
         sys.exit(f"{out} is there already: take another name, nothing is overwritten")
     with open(steps, encoding="utf-8") as at:
-        began = json.load(at).values()
+        began = [one["at"] for one in json.load(at)["log"]]
     since, until = min(began) - 120_000, max(began) + 600_000
     rows, seen, bad, spans = [], set(), 0, []
     for piece in pieces:
