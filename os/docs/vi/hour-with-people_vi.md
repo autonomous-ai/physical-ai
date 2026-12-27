@@ -59,7 +59,7 @@ Bảng các bước chỉ có trong [trang tiếng Anh](../hour-with-people.md),
 
 **Hai người và còn mười phút nữa?** Sau bước 19 là [mười phút với hai người](../ten-minutes-with-two.md) (tiếng Anh): ai trong hai bạn nói, miệng ai chỉ cử động, ai nhìn đi đâu. Dừng màn hình ở đó (`--to 19`), làm các bước ấy, rồi tiếp tục với `--from 20` và cùng một tệp. Trong giờ đầu tiên hãy bỏ qua: giờ ấy đã đủ dài.
 
-Ba bước không có trên màn hình, **nếu có thêm người đến hoặc có đèn khác:** ba người cùng nói chuyện (A, sau bước 19), cài đặt một đèn **mới** bằng điện thoại thật (B), và phích cắm, với một đèn **đã cài sẵn bản dựng** (C). **Đừng rút phích cắm của đèn thử cho việc này:** bản dựng chỉ nằm trong bộ nhớ của nó, sau đó bản cũ khởi động, và tay đèn cũng vậy. Từ bước 27 đến 32 điều này không áp dụng: ở đó nếu có gì không ổn, rút ngay. Không bao giờ cài đặt lại đèn thử: trí nhớ của nó sẽ mất.
+Ba bước không có trên màn hình, **nếu có thêm người đến hoặc có đèn khác:** ba người cùng nói chuyện (A, sau bước 19), cài đặt một đèn **mới** bằng điện thoại thật (B), và phích cắm, với một đèn **đã cài sẵn bản dựng** (C). **Đừng rút phích cắm của đèn thử cho việc này:** bản dựng chỉ nằm trong bộ nhớ của nó, sau đó bản cũ khởi động, và tay đèn cũng vậy. Khi tay đèn đang bật thì điều này không áp dụng: nếu có gì không ổn, rút ngay. Không bao giờ cài đặt lại đèn thử: trí nhớ của nó sẽ mất.
 
 - **Bước 23 tùy bản dựng.** Có hợp đồng 0.470, lần chạm đầu chỉ mở tai đèn, như trang này viết. Không có, lần chạm đầu đánh thức đèn, kèm tiếng "hm", và khi đó như vậy là đúng.
 - **Nếu thứ Hai chưa có tay đèn,** giờ này kết thúc ở bước 26 (`--to 26`).
