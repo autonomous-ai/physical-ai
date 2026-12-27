@@ -1066,7 +1066,8 @@ def note_of(skill):
         steps = tomllib.load(page)["do"]
     step = next(step for step in steps if "say" in step)
     say, its = step["say"], [other for other in steps if other.get("on") == step.get("on")]
-    parts = [told for key, told in (("body", "movement"), ("light", "light")) if any(key in other for other in its)]
+    # Each step by itself: getting up is a look and a gesture, and the look alone is half of it.
+    parts = [told for key, told in (("body", "movement"), ("light", "light")) for other in its if key in other]
     return (say if isinstance(say, str) else say["note"])[:60], step.get("on"), parts
 
 

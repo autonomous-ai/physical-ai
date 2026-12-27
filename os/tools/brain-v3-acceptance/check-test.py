@@ -3711,6 +3711,9 @@ def made_skills_test():
     expect("made-skills: a light that came is right", run(parts=("movement", "light"), made=("act.curious", "light.dim")), 0, "CASE ok sip-of-water")
     expect("made-skills: a movement that was stopped is bad", run(moved="stopped"), 1, "its movement was never made: ['stopped'")
     expect("made-skills: a movement told as completed and never asked for is bad", run(made=()), 1, "its movement was never made: not asked for")
+    two = ("movement", "movement")
+    expect("made-skills: a look with no gesture behind it is bad", run(parts=two), 1, "1 of its 2 times movement was made")
+    expect("made-skills: a look and a gesture are right", run(parts=two, made=("move.look_at_face", "act.curious")), 0, "CASE ok sip-of-water")
     expect("made-skills: a line nobody picked is bad", run(more=True), 1, "FAIL nothing-else")
 
 
