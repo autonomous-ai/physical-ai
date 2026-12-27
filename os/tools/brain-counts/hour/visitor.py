@@ -22,6 +22,15 @@ both in 14, note in 14. "all you saw" stood in all three, so it isn't what makes
      one        "14 min ago, somebody came and was here for 2 min, with nobody else in"
      old        the same one line, "4 h ago"
    Written before the run: one right in 14 of 16, and at least 5 more than two; old no more than 2 fewer than one.
+   Counted 17:08, by hand: two 3 of 16, one 4, old 4. The list isn't where it looks for a visit.
+4  TALK=where: World's stays (visits.py, 17:07) tell whose a visit was, and by hand 13 of 36 answers told of it, 14 more gave it a name from
+   another day: "Jon was here". With the thinking's note no answer did. What makes the note better, its place or what it says?
+     page       the program's bare fact, on the page: "- 14:16 somebody you didn't recognise was here for 2 min"
+     detail     the note's words, in the list: "from 14 to 12 min ago, somebody was at the desk, on the telephone, and went again"
+     no-name    World's stays in the list, and every line of the request that names Jon taken out
+   Written before the run, right in 14 of 16 without a wrong name: page alone, then the place does it, and the program can write the
+   visit there by itself; detail alone, then only the thinking can; both, then either. If no-name is right and the other two aren't, the
+   fault is that it takes a person of another day for today's, and no telling of the visit mends that.
 Read every answer: the marks are a first sort. Right is only an answer that tells of this visit.
 
   visitor.py dry                   makes the pictures and the texts, sends nothing
@@ -122,6 +131,15 @@ def systems():
     if os.environ.get("TALK") == "list":
         lists = {"two": TWO, "one": ONE.format("14 min"), "old": ONE.format("4 h")}
         return {way: text.replace("{NOTE}", "").replace("{LIST}", told) for way, told in lists.items()}
+    if os.environ.get("TALK") == "where":
+        stays = "- from 29 to 23 min ago, the one speaking to you now was here\n{}- since 59 s ago, the one speaking to you now is here again\n"
+        text = once(text, "{LIST}- 40 s ago, someone arrived\n", "{LIST}")
+        bare = stays.format("- from 14 to 12 min ago, somebody you didn't recognise was here\n")
+        detail = stays.format("- from 14 to 12 min ago, somebody was at the desk, on the telephone, and went again\n")
+        page = once(text, "{NOTE}", "").replace("came round to the shelf", "came round to the shelf\n- 14:16 somebody you didn't recognise was here for 2 min")
+        no_name = "\n".join(line for line in text.split("\n") if "Jon" not in line)
+        return {"page": page.replace("{LIST}", stays.format("")), "detail": text.replace("{NOTE}", "").replace("{LIST}", detail),
+                "no-name": no_name.replace("{NOTE}", "").replace("{LIST}", bare)}
     return {"list": text.replace("{NOTE}", "").replace("{LIST}", LIST), "both": text.replace("{NOTE}", NOTE).replace("{LIST}", LIST),
             "note": text.replace("{NOTE}", NOTE).replace("{LIST}", "")}
 
