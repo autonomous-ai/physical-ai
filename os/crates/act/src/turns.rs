@@ -4754,7 +4754,7 @@ mod tests {
         given(&turns.request(&dance, &open(), &judged, 0));
         let taken = turns.request(&stretch("k1"), &open(), &judged, 1);
         assert_eq!(taken, Taken::Passed("busy"));
-        // A stop ends what waits.
+        // While it waits it can be taken back.
         let mut turns = Turns::new();
         given(&turns.request(&turn_to("a1", Some("called")), &open(), &unjudged, 0));
         let taken = turns.request(&stretch("k1"), &open(), &judged, 1);

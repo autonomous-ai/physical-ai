@@ -249,7 +249,8 @@ before that.
 - **While the body looks to someone who called** (`body/now`'s `reflex`), or a move
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
   head isn't free: what a person asks waits for that to end, and a move of the
-  thinking's behind it.
+  thinking's behind it. A move of a skill's own run waits out a look too, `pai-attention`'s as well, and goes before the
+  thinking's: its words are being said. Behind a dance a person asked for it is `busy`, as it would come long after them.
   The first move of an act a person asked for waits too when the look begins after the act had
   its turn (`waits` on `act/turns`), and goes as the look ends. An act of the lamp's own ends there, `busy`.
 - **An answer the voice gives a person has the voice** for as long as
