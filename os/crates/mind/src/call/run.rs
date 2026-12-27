@@ -262,6 +262,8 @@ enum Told {
     Finished {
         line: String,
         until_us: u64,
+        asked_us: u64,
+        /// How long no word had come as it was asked.
         quiet: Duration,
         finished: Finished,
         /// The line as it was asked about, where the model said that they are done with it.
@@ -596,7 +598,11 @@ impl Asking {
         let told = told.clone();
         let asked = pause.line.clone();
         let (line, until_us) = (pause.line.line.clone(), pause.until_us);
-        let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
+        let since = |at_us: u64| Duration::from_micros(now_us.saturating_sub(at_us));
+        let quiet = for_me::Quiet {
+            word: since(pause.since_us),
+            sound: (until_us > pause.since_us).then(|| since(until_us)),
+        };
         let waited = pause.waited.clone();
         self.runtime.spawn(async move {
             let began = Instant::now();
@@ -635,12 +641,13 @@ impl Asking {
             };
             eprintln!(
                 "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms)",
-                quiet.as_millis()
+                quiet.word.as_millis()
             );
             let _ = told.send(Told::Finished {
                 line,
                 until_us,
-                quiet,
+                asked_us: now_us,
+                quiet: quiet.word,
                 finished,
                 done,
                 in_reach,
@@ -1040,13 +1047,13 @@ pub fn serve(
                 Told::Finished {
                     line,
                     until_us,
+                    asked_us,
                     quiet,
                     finished,
                     done,
                     in_reach,
                 } => {
                     // What a later question has shown isn't undone by an earlier one's.
-                    let asked_us = until_us + quiet.as_micros() as u64;
                     if asked_us >= reach.0 {
                         reach = (asked_us, in_reach);
                     }
@@ -1148,7 +1155,7 @@ pub fn serve(
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
             // The answer is begun beside the questions, once for each pause.
             let talk = (call.if_for_me(&line.line, now_us))
-                .filter(|_| pause.waited.is_empty())
+                .filter(|_| pause.first)
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
             let asked_whom = !pause.to_whom
                 || asking.is_some_and(|asking| {

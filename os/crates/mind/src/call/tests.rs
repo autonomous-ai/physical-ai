@@ -2299,6 +2299,48 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
     }
 }
 
+/// A sound without a word, their chair or the lamp's own voice, is no answer to what they were waited for: at its pause the
+/// silence is still the one since their last word, and what was said of it is told. The line waits for the answer as at any
+/// pause. With another word it is all new.
+#[test]
+fn a_sound_without_a_word_begins_no_new_silence() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let short = "How long does the dough have to";
+    at_a_pause(&mut call, "l-1", short, 102 * S);
+    let ask = call.pauses_to_ask();
+    assert_eq!((ask[0].since_us, ask[0].first), (102 * S, true));
+    call.finished("l-1", 102 * S, QUIET, Finished::No, 103 * S);
+    let mut waited = vec![QUIET];
+    for (n, at) in [110 * S, 120 * S].into_iter().enumerate() {
+        call.turn("l-1", TurnState::Resumed, at - S);
+        at_a_pause(&mut call, "l-1", short, at);
+        let ask = call.pauses_to_ask();
+        assert_eq!((ask.len(), ask[0].until_us), (1, at));
+        assert_eq!((ask[0].since_us, ask[0].first), (102 * S, true));
+        assert_eq!(ask[0].waited, waited, "{n}");
+        assert!(!ask[0].finished);
+        // Nothing was said of this pause yet, so the hearing is told that it is asked about.
+        let said = call.being_asked(at + 1);
+        assert_eq!((said.len(), said[0].until_us), (1, at));
+        let quiet = Duration::from_micros(at - 102 * S);
+        let no = call.finished("l-1", at, quiet, Finished::No, at + S);
+        assert_eq!(no.unwrap().finished, Finished::No);
+        waited.push(quiet);
+        assert_eq!(call.pauses_to_ask()[0].waited, waited, "quiet still");
+    }
+    call.turn("l-1", TurnState::Resumed, 129 * S);
+    at_a_pause(
+        &mut call,
+        "l-1",
+        "How long does the dough have to rest?",
+        130 * S,
+    );
+    let ask = call.pauses_to_ask();
+    assert_eq!((ask[0].since_us, ask[0].first), (130 * S, true));
+    assert!(ask[0].waited.is_empty());
+}
+
 /// A radio goes on in their line. While nobody knows whose voice it is, nobody asks again; the voice
 /// says the same pause again once it knows that it isn't theirs, and then they are asked about.
 #[test]

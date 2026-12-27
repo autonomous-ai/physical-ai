@@ -155,8 +155,14 @@ struct Pause {
     said_to: Option<pai_msgs::SaidTo>,
     /// The question as asked, even if the ears read better words meanwhile.
     room: Option<Room>,
-    /// How long they had been quiet each time the model said they were in the middle of it.
+    /// The first pause with these very words: no other word came since.
+    since_us: u64,
+    /// How long no word had come each time the model said they were in the middle of it, at the pauses before this one too
+    /// while the words are the same: a sound without a word is no answer to what they were waited for. Counted anew at each,
+    /// the model read "0.46 s" up to 55 times, and nobody closed the line for 41 s (the PM on #12992, 27 Dec).
     waited: Vec<Duration>,
+    /// It said so of this pause.
+    middle: bool,
     /// Somebody has spoken since, in the same line.
     over: bool,
     /// The model is being asked whether they have finished.
@@ -208,8 +214,12 @@ pub struct AtAPause {
     /// The line as it stood, with its words so far.
     pub line: HearingLine,
     pub until_us: u64,
-    /// How long they had been quiet each time the model said they were in the middle of it.
+    /// Since when no word came: before `until_us` where only a sound without one was heard since.
+    pub since_us: u64,
+    /// How long no word had come each time the model said they were in the middle of it.
     pub waited: Vec<Duration>,
+    /// Nothing was asked of this pause yet.
+    pub first: bool,
     /// Ask too whom it was said to: nothing else calls it, and that wasn't asked yet.
     pub to_whom: bool,
     /// They had finished with these very words at a pause before: that isn't asked again.
@@ -515,7 +525,9 @@ impl Call {
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
+                since_us: pause.since_us,
                 waited: pause.waited.clone(),
+                first: !pause.middle,
                 to_whom,
                 finished: pause.done,
             });
@@ -567,7 +579,7 @@ impl Call {
                 pause.done &= pause.says_the_same(heard);
                 pause.heard = heard.clone();
                 // Not asked at all yet, it is asked with these, and the answer begun on them.
-                let first = pause.waited.is_empty() && self.pauses.contains(&heard.line);
+                let first = !pause.middle && self.pauses.contains(&heard.line);
                 if !same && !first {
                     self.better.push(heard.line.clone());
                 }
@@ -578,8 +590,14 @@ impl Call {
             }
             return;
         }
-        let done =
-            (line.pause.as_ref()).is_some_and(|before| before.done && before.says_the_same(heard));
+        let before = line
+            .pause
+            .take()
+            .filter(|before| before.says_the_same(heard));
+        let done = before.as_ref().is_some_and(|before| before.done);
+        let (since_us, waited) = before.map_or((until_us, Vec::new()), |before| {
+            (before.since_us, before.waited)
+        });
         line.pause = Some(Pause {
             done,
             heard: heard.clone(),
@@ -588,7 +606,9 @@ impl Call {
             to: ToWhom::NotKnown,
             said_to: None,
             room: None,
-            waited: Vec::new(),
+            since_us,
+            waited,
+            middle: false,
             over: false,
             asked: false,
             said_us: None,
@@ -685,6 +705,7 @@ impl Call {
         };
         if finished == Finished::No {
             pause.waited.push(quiet);
+            pause.middle = true;
             if !pause.over {
                 self.pauses.push(line.id.clone());
             }
@@ -716,8 +737,7 @@ impl Call {
     pub fn is_nobodys(&mut self, line: &str, until_us: u64, now_us: u64) -> Option<CallPause> {
         let line = self.lines.iter_mut().find(|known| known.id == line)?;
         let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
-        let held =
-            (pause.asked || !pause.waited.is_empty()) && !line.heard && line.ended_us.is_none();
+        let held = (pause.asked || pause.middle) && !line.heard && line.ended_us.is_none();
         if !held || pause.to != ToWhom::Said(Answer::NotForIt) {
             return None;
         }
@@ -753,7 +773,7 @@ impl Call {
         // Whether they have finished is as it was said last.
         let finished = if others || pause.unwaited {
             Finished::NotKnown
-        } else if !pause.waited.is_empty() {
+        } else if pause.middle {
             Finished::No
         } else if pause.asked {
             Finished::Asked
@@ -809,7 +829,7 @@ impl Call {
         let open = (self.lines.iter_mut()).filter(|line| !line.heard && line.ended_us.is_none());
         let asked = |line: &mut Line| {
             let pause = line.pause.as_mut()?;
-            let waits = pause.asked && !pause.over && pause.waited.is_empty() && !pause.unwaited;
+            let waits = pause.asked && !pause.over && !pause.middle && !pause.unwaited;
             let due = (pause.said_us).is_none_or(|at| pause.taken && now_us >= at + every);
             if !waits || !due || pause.to == ToWhom::Said(Answer::NotForIt) {
                 return None;
