@@ -275,9 +275,11 @@ The voice says the words so far of a line still open when whoever began it pause
 and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
 answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
-answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
-and whoever looks for a word mostly finds it when they are left alone. That ends the line as
+again while they stay quiet, and told how often it has waited and how long that has been. The judge's own model gets its two questions one by one then. Whether the words are whole doesn't change with the
+silence, so it is asked that once more in other words (`at_a_pause_yours.md`), and not told that it said no. After that it is asked of the silence
+alone, with their words and nothing else of the room (`at_a_silence.md`): go on waiting, or say something. Asked both at once beside the room's
+lines (`at_a_longer_pause.md`) it kept to its own first word: of 40 whole sentences it had once taken for half it found 9, and so 40
+(invented lines on Qwen, 27 Dec). The talk's model still has the one question, with a third answer beside "done" and "go on waiting": it is time to say something. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
 speech to text lost, stands before a silent lamp. With `--judge talk` both questions go to the talk's model, the
 first in its own words (`at_a_pause_yours.md`): with the room's earlier lines before it the other one took whole questions for the
