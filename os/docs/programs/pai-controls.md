@@ -56,7 +56,7 @@ From the hardware: touch pads, button, slide.
 - **On a lamp:** `os/deploy/product/pai-controls.service`
 - **Tests:** beside the code and in `os/crates/controls/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-controls`
-- **Scenes that check a topic it writes:** none
+- **Scenes that check a topic it writes:** `seam-tap-stop`
 
 <!-- /facts -->
 

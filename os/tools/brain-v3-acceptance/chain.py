@@ -987,11 +987,16 @@ def senses(bus, case):
                 held[-1][2] = m.at_us
             if not held or held[-1][0] != what:
                 held.append([what, m.at_us, m.at_us])
-        whole = [(what, since) for what, since, last in held if what is not None and last - since >= S]
+        whole = [(what, since, last) for what, since, last in held if what is not None and last - since >= S]
         if not whole:
             return UNSEEN, "nothing told for a second"
-        for what, since in whole:
+        for what, since, last in whole:
+            # What it told last may still be so, until it says something else.
+            over = next((m.at_us for m in bus.on(topic, last, z + 2 * S) if says(m.body) != what), z + 3 * S)
             after = next((m for m in worlds if m.at_us >= since + S), None)
+            if after and after.at_us >= over:
+                # It was over before the world's next word, which may tell what came after: its last word until then counts.
+                after = next((m for m in reversed(worlds) if m.at_us < over), after)
             if after and tells(after.body) != what:
                 return WRONG, "none of it within a second" if not tells(after.body) else "another one after a second"
         return by_whom(worlds[-1:], "world/state") if worlds else (WRONG, "no world told")
@@ -1316,15 +1321,27 @@ def in_line(bus, final, s):
     return min(ends, s.e) - max(begins, sounds_from(bus, s)) > S // 5
 
 
+# What a person did that shuts the lamp's ears, as `gate/senses` says why. Shut for any other reason, a call it missed is still a case.
+SHUT_BY_A_PERSON = ("slide", "muted", "put_to_sleep")
+
+
+def shut_all_through(bus, from_us, to_us):
+    """Whether a person had shut its ears before `from_us`, and nobody opened them until `to_us`: it mustn't hear what is said then."""
+    told = [m for m in bus.of["gate/senses"] if m.body.get("why") != "unknown" and m.at_us <= to_us]
+    stood = [m for m in told if m.at_us <= from_us][-1:] + [m for m in told if m.at_us > from_us]
+    return bool(stood) and stood[0].at_us <= from_us and all(m.body.get("why") in SHUT_BY_A_PERSON for m in stood)
+
+
 def talked(bus, said, start_us):
-    """The cases of flows 4, 1, 5 and 22, by what was really said."""
+    """The cases of flows 4, 1, 5 and 22, by what was really said. What was said while a person had shut its ears is none: that it
+    hears nothing then is flow 21's."""
     calls, stops_said, lines, nobodys = [], [], [], []
     finals = bus.finals
     spans, holds = {line for line, told in bus.lines.items() if told[-1].body.get("state") == "ended"}, collections.Counter()
     sounds, spoken, theirs, used, last = bus.of["stop/heard"], [s.a for s in said], set(), set(), None
     ended = {m.body.get("line"): m.body["ended_us"] for m in bus.of["call/verdict"] if m.body.get("ended_us")}
     kinds = {m.body.get("line"): m.body["kind"] for m in bus.of["call/verdict"] if m.body.get("kind") in ("stop", "pause")}
-    for s in (s for s in said if s.words):
+    for s in (s for s in said if s.words and not shut_all_through(bus, s.a, s.e)):
         kind = stop_kind(s.words)
         # A stop's sound and its words a moment later are one stop, so what comes next is neither.
         its_words = {other.a for other in said if kind and stop_kind(other.words) and s.a <= other.a < s.e + 2 * S}

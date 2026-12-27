@@ -818,7 +818,7 @@ pub(crate) fn in_view(world: &Value) -> Vec<String> {
 }
 
 /// Whether a turn that tells a find and ended so was its last: somebody heard some of it, or it isn't to be said.
-fn is_over(end: &RobotOutcome) -> bool {
+pub(crate) fn is_over(end: &RobotOutcome) -> bool {
     use crate::moment::quiet::{NO_WORDS, UNSAID};
     let why = end.why.as_deref().unwrap_or_default();
     let unheard = end.outcome != Went::Did && end.heard.is_none_or(|heard| heard == 0);

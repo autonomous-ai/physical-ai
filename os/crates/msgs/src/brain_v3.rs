@@ -1543,6 +1543,21 @@ pub enum Finished {
     Asked,
 }
 
+/// What the judge heard when the settled line wasn't addressed to the lamp (0.425).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SaidTo {
+    Person,
+    Phone,
+    #[serde(rename = "self")]
+    Themselves,
+    Pet,
+    Radio,
+    Own,
+    Nobody,
+    NotKnown,
+}
+
 /// Whether a line was meant for the lamp (`call/verdict`), decided before
 /// its words are known: by the lamp's name heard in its sound, a tap on the
 /// head, or the conversation's window; or, with none of these, by the
@@ -1552,6 +1567,9 @@ pub enum Finished {
 /// its settled verdict alone (contract 0.114).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CallVerdict {
+    /// Only on a settled no. Absent from older verdicts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_to: Option<SaidTo>,
     /// The judge confirmed the address in the words of this line (0.376).
     /// A sound alone can give `why: name`, even on a settled verdict.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1643,6 +1661,9 @@ impl CallVerdict {
                 && !matches!(self.kind, Some(CallKind::Stop | CallKind::Pause)))
         {
             return invalid("only a settled spoken call can confirm a name".into());
+        }
+        if self.said_to.is_some() && self.to_the_lamp() != Some(false) {
+            return invalid("said_to belongs to a settled line for someone else".into());
         }
         if self.seems_for_it && (self.settled || self.called.open || self.line.is_empty()) {
             return invalid("what a line seems is said only until it is known".into());
