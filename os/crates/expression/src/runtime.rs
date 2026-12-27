@@ -779,6 +779,8 @@ impl Service {
                 .map(|(_, view)| view);
             let around = crate::held::Around {
                 talks: self.engine.talks(began),
+                says: self.engine.speaks(began),
+                stands: self.engine.stands_still(began),
                 line: view.and_then(|view| {
                     let line =
                         crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;
@@ -960,6 +962,10 @@ impl Service {
         let hands = view.and_then(crate::reflexes::Told::of);
         let mood = self.mood.as_ref().map(|(_, held)| held.mood());
         let felt = (mood.as_ref()).and_then(|mood| mood.felt_at(at_us).cloned());
+        // While its words stand still for somebody who speaks: not shown, and no new one as they go on.
+        let aside = (self.mood.as_ref())
+            .and_then(|(_, held)| held.aside())
+            .map(|felt| felt.dials());
         self.engine.set_felt(felt.clone());
         if held != self.held {
             eprintln!("pai-expression: the gate holds {}", held.said());
@@ -1024,7 +1030,8 @@ impl Service {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
-            let may = if paused || self.unplug.as_ref().is_some_and(|unplug| unplug.latched) {
+            let latched = self.unplug.as_ref().is_some_and(|unplug| unplug.latched);
+            let may = if paused || latched || aside.is_some() {
                 crate::glow::May::default()
             } else {
                 self.engine.may_glow()
@@ -1032,7 +1039,7 @@ impl Service {
             if let Some(ask) = glow.step(
                 at_us,
                 &self.clock,
-                felt.map(|felt| felt.dials()),
+                felt.map(|felt| felt.dials()).or(aside),
                 may,
                 self.engine.person_light(),
             ) {

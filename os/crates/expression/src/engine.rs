@@ -962,6 +962,14 @@ impl Engine {
         self.talks(now_us) && !self.thinks(now_us)
     }
 
+    /// Whether it has begun to say something that isn't over, and stands still as somebody speaks.
+    pub fn stands_still(&self, now_us: u64) -> bool {
+        self.legacy_voice.is_some_and(|(at, now)| {
+            let age = std::time::Duration::from_micros(now_us.saturating_sub(at));
+            now.holds && now.state == Voice::Listening && age <= VoiceState::LASTS
+        })
+    }
+
     /// Whether its voice is at rest, as `voice/state` says.
     pub fn voice_rests(&self, now_us: u64) -> bool {
         self.legacy_voice.is_some_and(|(at, now)| {

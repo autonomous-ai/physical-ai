@@ -37,13 +37,17 @@ head, the ring and the arm breathe as one with nothing said for each breath.
   10 s for sad and shy. Words that begin within that breath take it on.
 - **One that the thinking names with no words around it** is one breath too, and 5 s at the least (`FELT_STAYS_US`), the
   time of its move. Before those 5 s neither another nor `calm` takes its place.
+- **Somebody who speaks into what the lamp says may mean somebody else.** It listens, and what it feels is set aside for
+  as long as its words stand still (`voice/state`'s `holds`). With the first sound after that it is there again, also a
+  calm one, and no second move or lift is made for it. The thinking's own waits meanwhile. When the words end instead, by
+  a line for the lamp or a stop, it is gone.
 - **Somebody who begins to speak to the lamp ends it.** The lamp listens. One the world tells
   late, that was over before the feeling came, is what the lamp feels something about, and ends nothing.
 - **The same name again keeps nothing alive**, and begins nothing once it has gone (`felt_already`). It is a new feeling
   after a line somebody said to the lamp, after somebody came, after `calm` or another feeling, or when it is stronger.
 
 **Words said calmly are calm in the ring too:** a line's `calm` ends whatever the lamp felt, and until its last word the
-thinking's own waits. The thinking's `calm` ends what the thinking felt, and nothing a line is said with (`held_by_other`). A step with nothing new to
+thinking's own waits. A remark's calm is named before its first word, and holds for a breath until that comes. The thinking's `calm` ends what the thinking felt, and nothing a line is said with (`held_by_other`). A step with nothing new to
 feel says `still`, which asks for nothing. Each code goes to `pai-act`'s journal.
 
 The numbers are authored, not fitted to a lamp. They are the mood's and not a feeling's. `felt` carries the feeling, and it
