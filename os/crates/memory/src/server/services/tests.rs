@@ -270,6 +270,94 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     assert!(!worker.join().unwrap().join("\n").contains("private"));
 }
 
+/// Control can ask for one bit through the real private service. Nothing
+/// else, even when attached to a valid owner check, reaches recall.
+#[test]
+fn control_only_gets_an_owner_bit() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!(
+        "/tmp/lmc{}-{}",
+        std::process::id(),
+        pai_bus::monotonic_us()
+    ));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(CONTROL.unit.into()),
+            };
+            let allowed: Vec<_> = allowed
+                .iter()
+                .map(|w| {
+                    if *w == CONTROL {
+                        Writer::new(CONTROL.unit, "root")
+                    } else {
+                        *w
+                    }
+                })
+                .collect();
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let owner = scratch.0.join("owner");
+    fs::write(&owner, "Robin").unwrap();
+    server.keeping_pages(pages.owner_file(Some(owner)));
+    let stop = server.stopper();
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(
+            Options {
+                dir: store_dir,
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            },
+            NOW,
+        )
+        .unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let mut recall = client(&bus, Operation::Recall);
+    let id = pai_msgs::known::person_id("Robin");
+    for (person, yes) in [(id.as_str(), true), (PERSON, false)] {
+        assert_eq!(
+            recall
+                .call(person, &json!({"is_owner":person}), WAIT)
+                .unwrap(),
+            json!({"owner":yes})
+        );
+    }
+    for (i, body) in [
+        json!({}),
+        json!({"query":"tea"}),
+        json!({"ahead":"q"}),
+        json!({"op":"said_by"}),
+        json!({"is_owner":"Robin"}),
+        json!({"is_owner":null}),
+        json!({"is_owner":id,"op":"recall"}),
+        json!({"is_owner":id,"ahead":"q"}),
+        json!({"is_owner":id,"query":"tea"}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let why = recall.call(&format!("bad-{i}"), body, WAIT).unwrap_err();
+        assert!(why.to_string().contains("not allowed"), "{why}");
+    }
+    stop.stop();
+    worker.join().unwrap();
+}
+
 /// The mind recalls, keeps what it is asked to keep and journals the lines it
 /// answers (Brain v3: the talk has no other writer), and has only one thing
 /// of the room's forgotten (contract 0.105).

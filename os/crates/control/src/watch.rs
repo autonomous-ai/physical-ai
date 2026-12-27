@@ -133,7 +133,6 @@ fn said_line(payload: &Value) -> Option<Out> {
     let (by, source) = (payload["by"].as_str()?, payload["source"].as_str()?);
     let to = match (by, source) {
         ("lamp", "cached") => SaidTo::Everyone,
-        ("lamp", "reply") if payload["scope"] == "owner" => SaidTo::Everyone,
         ("computer", "exact") => SaidTo::Client(payload["app"].as_str()?.to_owned()),
         _ => return None,
     };
@@ -464,10 +463,8 @@ impl Watch {
             // What the lamp said, gated before it goes anywhere (privacy read
             // of the `speech` design, Thirteen's P2-2): a fixed phrase to
             // every computer; a computer's own exact line back to that
-            // computer alone; a reply only when the voice says it was said
-            // in the owner's own scope. A reply with no scope, another
-            // person's, and a skill's line are not sent: unknown is not
-            // sent.
+            // computer alone. A reply needs the independent evidence in
+            // replies.rs, even if a publisher marked it as the owner's.
             "voice/line" => said_line(payload).into_iter().collect(),
             "ears/classes" => self.sounds(payload),
             "controls/gesture" => {
@@ -1674,15 +1671,10 @@ mod tests {
                 to: SaidTo::Everyone
             }]
         );
-        // A reply in the owner's own scope, cut: told as cut.
-        assert_eq!(
-            said(
-                json!({"text": "It is", "by": "lamp", "source": "reply", "scope": "owner", "cut": true, "request": 4})
-            ),
-            [Out::Said {
-                fields: json!({"text": "It is", "by": "lamp", "source": "reply", "cut": true}),
-                to: SaidTo::Everyone
-            }]
+        // The legacy mark alone proves neither the question nor the audience.
+        assert!(
+            said(json!({"text":"It is", "by":"lamp", "source":"reply", "scope":"owner"}))
+                .is_empty()
         );
         // A reply with no scope, or any other scope, is not sent.
         assert!(said(json!({"text": "Four.", "by": "lamp", "source": "reply"})).is_empty());

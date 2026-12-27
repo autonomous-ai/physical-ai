@@ -1223,6 +1223,16 @@ impl Shared {
             .map(str::to_owned)
     }
 
+    /// Skip asking memory when nobody could receive a reply. Delivery still
+    /// checks the subscription and grant for each individual connection.
+    pub(crate) fn wants_replies(&self) -> bool {
+        self.open.lock().expect("open").values().any(|open| {
+            open.client.is_some()
+                && open.grants.contains(&Grant::Speech)
+                && open.events.contains(&EventKind::LampSaid)
+        })
+    }
+
     /// What the bus said, handed on: each event to every connection that
     /// subscribed to it and holds its grant; words heard only as the
     /// phrases each connection listens for, never the words; the lamp's own
@@ -3341,6 +3351,10 @@ pub fn watch_bus(
     shared: Arc<Shared>,
     simulator: bool,
 ) -> std::io::Result<()> {
+    // Only product services can prove their identity to the kernel.
+    if !simulator && cfg!(target_os = "linux") {
+        crate::replies::start(bus, shared.clone())?;
+    }
     let (sent, mut taken) = mpsc::unbounded_channel::<(String, Value, u64)>();
     for topic in TOPICS {
         let mut subscriber = watched(bus, topic, simulator, |bus, topic, type_name, writers| {
