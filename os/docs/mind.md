@@ -201,6 +201,16 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   looks at that while it waits for an answer: when the mind it asked is gone, or has started again, the
   answer has failed, and the person is told.
 
+## A protective seat
+
+An arm seated by its guard needs one explanation of the cause and the way to stand
+again. Mind keeps this with its other pending news, keyed by the seat's start. It waits
+for somebody to be there, quiet hours and mute to be over, and the voice to be free.
+A missed turn leaves the explanation due. A completed telling or the listener's stop
+settles it. A turn of its own lets the talker drop stale advice without losing a reminder.
+It checks `world/state.signals.arm_seat` and the listener before wording the explanation
+and again before speaking. A release ends the obligation.
+
 ## A line, step by step
 
 When the judge settles a line for someone else, `call/verdict.said_to` carries its answer ([0.425](contract/0.425.md)). An answer at a pause belongs to the final words only if that pause still applies. A call, stop or wait has no such field.
@@ -340,8 +350,12 @@ put it. The reminder still rings on time, even in an empty room.
 how much of it was heard (`heard`). A newer line doesn't drop it. While a line is answered knowing what is due, it isn't asked: "is my tea
 ready?", said just then, is answered first. No other line keeps it, open or not judged yet: the voice begins nothing over one, says it at
 once when that was nobody's, and ends it unheard, to be told again, when it was for the lamp. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
-of are said at the next ask as they were written, but not past a forget or a mute. While the voice's own service is away
-(`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
+of are said at the next ask as they were written, however often that is, but not past a forget or a mute. They are written anew only
+when what they tell is another: one more is due or one less, its words or the company have changed, some of it was heard, or a hello
+in them was said meanwhile. Words that come after their turn is over are kept for the next, which waits for them; a timer or a reminder
+doesn't wait, and is said in the plain ones. While the voice's own service is away
+(`voice/link`), the plain words are said, which it has rendered already; so they are where the model's words had no sound in them
+("…"): the voice came to their end, and nobody heard a thing. Until it was heard to its end, a line's own call
 is told that it is due, so "is my tea ready?" has an answer.
 
 **When a wake-up call goes unanswered**, the speaker's completion time and the time the person set

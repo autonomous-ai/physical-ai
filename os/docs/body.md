@@ -1528,9 +1528,12 @@ Always on in the product's body (#4899, after lamp-52e6's runs on #4501;
   health says `seated: the elbow sat down hot twice in an hour; it stands
   again by itself once it reads under 50 for 5 min, or when its head is
   held a second` (`Glimpse::seat_rests`).
-- **A seat says no line of its own.** That it sits, why, and what brings it up again is on its health, and the mind is
-  told it in those words (`world/state`'s `self.unwell`, contract 0.321). Until 26 December it asked the voice for one of
-  two fixed lines.
+- **Explaining a protective seat.** On `body/now`, `arm_seat` names the joint and the reason for
+  the seat. The body reports whether cooling will let it stand by itself and how long a deliberate
+  touch of a head pad takes. The start stays the same through heartbeats and changes of act.
+  A release clears the field. The ordinary seated posture and a single retreat leave it absent.
+  World passes it on to the thinking. The talker words the explanation. The separate health
+  report remains available for diagnostics.
 - **Each sit-down says why** (#7281). The journal says `sat down: {why}`
   (e.g. `elbow_pitch at 69 degrees`) as it happens, not only in the exit
   report, and the fold line says `it sat down hot` when one was for heat.
@@ -5339,6 +5342,9 @@ came another way (the voice's nod, an app's or a computer's, by the mood socket 
 says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
 `sits_since_us` (contract 0.148) is since when it has sat at rest the way it sits: absent while it is folded, on its
 way into another posture or held, and kept through a talk or a nod.
+`stand_motion` says whether the stand controller itself is raising the lamp, lowering it or
+holding its height. A tall gesture can move the arm in either direction while the controller
+is still. Posture measures the height and movement from the joints throughout.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (the stop's `at_us`) is dropped as `stop`, though it reached the body after
