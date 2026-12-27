@@ -3128,7 +3128,9 @@ and stays there, however long: `upright`, `back`, `bent` or `low`, each the
 shoulder and the elbow a little down their own way to the fold (at most 0.27 of
 it), with the breath going on under it. A feeling, a move of the arm or an
 app's hold takes it out in 2 s; when that is over it settles into another one,
-never the one it left, in 4 s. A move is drawn on a standing lamp: where it takes a joint the
+never the one it left, in 4 s. Asked for a height by a `stand`, it settles into `upright` first, so
+that asked to stand up tall it doesn't sink again by itself, and leaves that as it leaves any other
+(`asked_to_stand_up_tall_it_stays_tall`). A move is drawn on a standing lamp: where it takes a joint the
 way the posture has taken it already, it goes from the stand and not from the seat, so the
 joint is as far down as the further of the two asks and never at their sum
 (`rest::taken_over`). `laugh` begun in a low seat threw the lamp 22 mm back where it is drawn to
