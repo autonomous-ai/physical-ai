@@ -24115,7 +24115,7 @@ async fn something_new_waits_while_it_is_their_turn() {
     let word = |word: &str| Turn::says(&[word]);
     let hangs = || word("").ending(crate::model::End::Hang);
     let (theirs, unknown) = (Some(moment::quiet::THEIR_TURN), Some(moment::quiet::MODEL));
-    // `hurt`: whether somebody may be hurt, asked of the wish, and of the finished words where they are about to be kept.
+    // `hurt`: whether somebody may be hurt, asked of the wish, and of the finished words where they say something else.
     for (what, asked, hurt, quiet) in [
         ("something new", Some(["no", "no", "yes"]), "no no", theirs),
         (
@@ -24124,9 +24124,27 @@ async fn something_new_waits_while_it_is_their_turn() {
             "no yes",
             None,
         ),
-        ("a hint", Some(["yes", "no", "yes"]), "no", None),
-        ("somebody comes in", Some(["no", "yes", "yes"]), "no", None),
-        ("they let it be", Some(["no", "no", "no"]), "no", None),
+        ("a hint", Some(["yes", "no", "yes"]), "no no", None),
+        (
+            "somebody comes in",
+            Some(["no", "yes", "yes"]),
+            "no no",
+            None,
+        ),
+        ("they let it be", Some(["no", "no", "no"]), "no no", None),
+        // The three let it out already: it is a warning all the same, and without an answer none is made of it.
+        (
+            "let out, a danger",
+            Some(["no", "yes", "yes"]),
+            "no yes",
+            None,
+        ),
+        (
+            "let out, not known",
+            Some(["no", "yes", "yes"]),
+            "no ",
+            None,
+        ),
         ("a danger", Some(["no", "no", "yes"]), "yes", None),
         ("one is late", Some(["no", "", "yes"]), "no no", unknown),
         // A danger in the words waits for none of the three.
@@ -24152,7 +24170,10 @@ async fn something_new_waits_while_it_is_their_turn() {
                 answer => word(answer),
             });
         }
-        turns.extend(hurt.split(' ').map(word));
+        turns.extend(hurt.split(' ').map(|answer| match answer {
+            "" => hangs(),
+            answer => word(answer),
+        }));
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         if asked.is_some() {
             let waits = Scripted::new(vec![word("their answer to the riddle")]);

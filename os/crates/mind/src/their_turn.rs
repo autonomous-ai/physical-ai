@@ -10,13 +10,13 @@
 //!   lamp that says nothing of its own any more.
 //!
 //! Any of them that lets it out does so, and a danger waits for none of them. With one unanswered and no other that lets it
-//! out it waits, as beside others' talk ([`crate::guest`]). Before it is kept back its finished words are asked about once
-//! too, whether somebody may be hurt: "mention the pan" is no danger yet, "The pan is on fire!" is one (Reviewer 1, 27 Dec).
+//! out it waits, as beside others' talk ([`crate::guest`]). Its finished words are asked about
+//! once too, whether somebody may be hurt: "mention the pan" is no danger yet, "The pan is on fire!" is one (Reviewer 1, 27 Dec).
 use crate::Mind;
 use crate::asked_before::Warning;
 use crate::clock;
 use crate::guest::Answer;
-use crate::moment::quiet;
+use crate::moment::{MARGIN, quiet};
 use std::time::Instant;
 
 /// Is it about the matter that is open?
@@ -71,31 +71,24 @@ impl Mind {
             return Ok(None);
         };
         let answers = async {
-            tokio::join!(
+            Ok(tokio::join!(
                 Self::guest_word(belongs, until),
                 Self::guest_word(now, until),
                 Self::guest_word(still, until)
-            )
+            ))
         };
         // Beside the three and not behind them: one of them that is late took the time of this one with it, and "The pan is on
-        // fire!" was kept back (Rooms A and Customize, 27 Dec).
+        // fire!" was kept back. And waited for whatever they say: let out by them alone it was a remark that somebody can talk
+        // over, and no warning (Rooms A and Customize, 27 Dec).
+        // Without an answer it goes out as the three say, in time for the voice.
         let danger = async {
             if words != wish {
+                let until = until.checked_sub(MARGIN).unwrap_or(until);
                 self.may_be_hurt(&open, words, until).await?;
             }
             Ok::<(), Warning>(())
         };
-        tokio::pin!(answers, danger);
-        let mut safe = false;
-        let (belongs, now, still) = loop {
-            tokio::select! {
-                told = &mut answers => break told,
-                told = &mut danger, if !safe => {
-                    told?;
-                    safe = true;
-                }
-            }
-        };
+        let ((belongs, now, still), ()) = tokio::try_join!(answers, danger)?;
         let why = match (belongs.as_deref(), now.as_deref(), still.as_deref()) {
             (Some("yes"), ..) | (_, Some("yes"), _) | (.., Some("no")) => None,
             (Some("no"), Some("no"), Some("yes")) => Some(quiet::THEIR_TURN),
@@ -109,9 +102,6 @@ impl Mind {
             told(still),
             why.unwrap_or("allowed")
         );
-        if why.is_some() && !safe {
-            danger.await?;
-        }
         Ok(why)
     }
 }
