@@ -7883,3 +7883,53 @@ async fn an_earlier_completed_job_is_not_the_end_of_the_new_request() {
     );
     assert!(!text.contains("Reported completed"), "{text}");
 }
+
+#[tokio::test]
+async fn said_to_reaches_the_step_from_the_bus_or_world_without_importing_words() {
+    for source in ["verdict", "heard", "judged"] {
+        let model = Scripted::new(vec![
+            Turn::says(&[NOTED]),
+            Turn::says(&[NOTED]),
+            Turn::says(&[NOTED]),
+        ]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        let mut fresh = heard_words("l-1", "Who is this?");
+        let called = json!({"open":false});
+        match source {
+            "verdict" => fresh.judged(
+                serde_json::from_value(json!({
+                    "line":"l-1","at_us":1_000_001,"settled":true,"waited_ms":300,
+                    "called":called,"said_to":"phone"
+                }))
+                .unwrap(),
+            ),
+            _ => {
+                let mut entry = json!({"kind":source,"ref":"l-1","said_to":"phone"});
+                entry[source] = if source == "heard" {
+                    json!({"called":called,"words":"private words"})
+                } else {
+                    called
+                };
+                view.world = json!({"happened":{"entries":[entry,{"kind":"heard","ref":"other","said_to":"pet","heard":{"called":{"open":false},"words":"unrelated"}}]}});
+            }
+        }
+        stream.poll(1_000_001, &view, fresh);
+        let now = asks_until(&mut stream, &model, 1).await;
+        assert!(
+            now.contains("said on the phone") && now.contains("Who is this?"),
+            "{source}: {now}"
+        );
+        let past = asks_until(&mut stream, &model, 2).await;
+        assert!(
+            past.contains("said on the phone: \"Who is this?\""),
+            "{source}: {past}"
+        );
+        assert!(
+            !past.contains("private words")
+                && !past.contains("unrelated")
+                && !past.contains("said to a pet")
+        );
+    }
+}

@@ -3573,3 +3573,60 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
         );
     }
 }
+
+#[test]
+fn said_to_follows_the_answer_that_settles_the_line() {
+    use crate::for_me::To;
+    use pai_msgs::SaidTo;
+    for (to, expected) in [
+        (To::Person, SaidTo::Person),
+        (To::Phone, SaidTo::Phone),
+        (To::Themselves, SaidTo::Themselves),
+        (To::Pet, SaidTo::Pet),
+        (To::Radio, SaidTo::Radio),
+        (To::Own, SaidTo::Own),
+        (To::Nobody, SaidTo::Nobody),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        words(&mut call, "l-1", "Which one?", 102 * S);
+        let early = take(&mut call, 102 * S);
+        assert!(early.iter().all(|v| v.said_to.is_none()));
+        call.judged_line("l-1", Answer::NotForIt, to.said_to());
+        call.judged_line("l-1", Answer::NotForIt, Some(SaidTo::NotKnown));
+        let verdict = settled_of(&mut call, 103 * S);
+        assert_eq!(verdict.said_to, Some(expected));
+        assert_eq!(verdict.to_the_lamp(), Some(false));
+        assert!(verdict.check().is_ok());
+    }
+}
+
+#[test]
+fn said_to_at_a_pause_is_reused_only_for_the_same_words() {
+    use pai_msgs::SaidTo;
+    for same in [true, false] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "Can it fly?", 102 * S);
+        assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+        assert!(call.judged_pause("l-1", 102 * S, Answer::NotForIt, Some(SaidTo::Phone)));
+        let text = if same {
+            "Can it fly?"
+        } else {
+            "Can it fly over the hill?"
+        };
+        words(&mut call, "l-1", text, 103 * S);
+        if !same {
+            call.answered("l-1", Answer::NobodyKnows);
+        }
+        let verdict = settled_of(&mut call, 104 * S);
+        assert_eq!(
+            verdict.said_to,
+            Some(if same {
+                SaidTo::Phone
+            } else {
+                SaidTo::NotKnown
+            })
+        );
+    }
+}

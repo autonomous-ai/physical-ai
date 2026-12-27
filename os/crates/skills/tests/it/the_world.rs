@@ -112,6 +112,7 @@ impl Sense {
                             words_unknown: line.words_unknown,
                             ..HappenedLine::default()
                         }),
+                        said_to: None,
                         judged: None,
                         said: None,
                         went: None,

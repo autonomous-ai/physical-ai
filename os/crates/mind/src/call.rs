@@ -155,6 +155,7 @@ struct Pause {
     /// Up to where `pai-hear` had listened as it was told: a stop word heard before then is in its words.
     listened_us: u64,
     to: ToWhom,
+    said_to: Option<pai_msgs::SaidTo>,
     /// The question as asked, even if the ears read better words meanwhile.
     room: Option<Room>,
     /// How long they had been quiet each time the model said they were in the middle of it.
@@ -255,6 +256,7 @@ struct Line {
     spoke_until_us: Option<u64>,
     /// What the model said of it, once asked.
     answer: Option<Answer>,
+    said_to: Option<pai_msgs::SaidTo>,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
     to_others: bool,
     /// The model took it for somebody else's: whether they answer it.
@@ -429,6 +431,7 @@ impl Call {
             ended_us: None,
             spoke_until_us: None,
             answer: None,
+            said_to: None,
             to_others: false,
             others: Answered::NotLookedFor,
             over: None,
@@ -584,6 +587,7 @@ impl Call {
             until_us,
             listened_us: until_us.max(self.listened_us),
             to: ToWhom::NotKnown,
+            said_to: None,
             room: None,
             waited: Vec::new(),
             over: false,
@@ -853,6 +857,16 @@ impl Call {
     /// same words, or, if that has come already, its answer. False when it is of another pause than
     /// the line's newest: it says nothing any more.
     pub fn answered_at_a_pause(&mut self, line: &str, until_us: u64, answer: Answer) -> bool {
+        self.judged_pause(line, until_us, answer, None)
+    }
+
+    fn judged_pause(
+        &mut self,
+        line: &str,
+        until_us: u64,
+        answer: Answer,
+        said_to: Option<pai_msgs::SaidTo>,
+    ) -> bool {
         let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
             return false;
         };
@@ -874,8 +888,10 @@ impl Call {
             return true;
         }
         pause.to = ToWhom::Said(answer);
-        if line.heard {
-            line.answer.get_or_insert(answer);
+        pause.said_to = said_to;
+        if line.heard && line.answer.is_none() {
+            line.answer = Some(answer);
+            line.said_to = said_to;
         }
         true
     }
@@ -890,6 +906,7 @@ impl Call {
             why: Some(CalledWhy::ForMe),
         };
         Some(CallVerdict {
+            said_to: None,
             called: if verdict.called.open {
                 verdict.called
             } else {
@@ -901,8 +918,15 @@ impl Call {
 
     /// What the model said of `line`. The first answer stands.
     pub fn answered(&mut self, line: &str, answer: Answer) {
-        if let Some(line) = self.lines.iter_mut().find(|known| known.id == line) {
-            line.answer.get_or_insert(answer);
+        self.judged_line(line, answer, None);
+    }
+
+    fn judged_line(&mut self, line: &str, answer: Answer, said_to: Option<pai_msgs::SaidTo>) {
+        if let Some(line) = self.lines.iter_mut().find(|known| known.id == line)
+            && line.answer.is_none()
+        {
+            line.answer = Some(answer);
+            line.said_to = said_to;
         }
     }
 
@@ -931,6 +955,7 @@ impl Call {
         let ours = matches!(answer, Answer::ForTheLamp | Answer::ByName);
         if ours {
             line.answer = Some(answer);
+            line.said_to = None;
         }
         ours
     }
@@ -1338,8 +1363,11 @@ impl Call {
         let told_at_its_pause = told && line.pause.is_some();
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();
-            if let ToWhom::Said(answer) = pause.to {
-                line.answer.get_or_insert(answer);
+            if let ToWhom::Said(answer) = pause.to
+                && line.answer.is_none()
+            {
+                line.answer = Some(answer);
+                line.said_to = pause.said_to;
             }
         }
         // The sound and the words agree on a stop: what else is in a short
@@ -1497,6 +1525,7 @@ impl Call {
             over: Vec::new(),
             stop_sound: known.is_some_and(|known| known.stop_at_us.is_some()),
             ended_us,
+            said_to: None,
             name_confirmed: false,
             seems_for_it: false,
             again: None,
@@ -1770,6 +1799,7 @@ impl Call {
                 over: Vec::new(),
                 stop_sound: line.stop_at_us.is_some(),
                 ended_us: None,
+                said_to: None,
                 name_confirmed: false,
                 seems_for_it: false,
                 again: None,
@@ -1968,6 +1998,8 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
     CallVerdict {
         line: line.id.clone(),
         kind: line.asked.or(start),
+        said_to: (settled && !called.open && line.asked.is_none())
+            .then_some(line.said_to.unwrap_or(pai_msgs::SaidTo::NotKnown)),
         called,
         score,
         waited_ms: waited_ms(line.start_us, now_us),
