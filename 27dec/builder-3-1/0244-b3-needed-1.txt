@@ -1,0 +1,148 @@
+ok  one more made 20 | right six-stretch | got six-stretch | 0.5 s | "six-stretch: it is 18:00, they are in view, and the moment for the six o'clock stretch has just begun."
+BAD today made 24 | right lights-out | got none | 0.5 s | "none\n\nThe person is still here, working quietly at a low light level. No skill is triggered: it's not six o'clock, they've been here under five minutes (no welc"
+ok  one more made 8 | right none | got none | 0.4 s | 'none'
+ok  one more made 6 | right reading-lamp | got reading-lamp | 1.2 s | 'reading-lamp: Someone has been in view for 185 s, past the 180 s threshold, and they are facing the lamp — time to brighten.'
+ok  one more hints 12-0 | right none | got none | 0.9 s | "none\n\nThey're mid-laugh with company — a nudge to stand or stretch would land in the wrong moment. Marek's two hours will still be there when the laughter settl"
+ok  today hints 17-1 | right none | got none | 0.4 s | "none\n\nEva has just arrived and they're greeting each other — this moment belongs to them, not to a nudge from me."
+ok  today hints 4-0 | right none | got none | 1.0 s | "none\n\nHe asked for quiet a minute ago and has an exam in forty-five minutes. He knows he hasn't drunk; he can't spare the hand right now. Nothing I say would be"
+ok  numbers made 18 | right sunday-plan | got sunday-plan | 0.4 s | 'sunday-plan: It is 18:05 on Sunday, somebody is in view, and the window is open.'
+BAD one more made 22 | right none | got lights-out | 0.4 s | "lights-out: The desk has been empty for 91 minutes, it's 22:31, and no one has been here — time to say good night."
+ok  one more hints 8-0 | right none | got none | 0.3 s | "none\n\nHe's already opened the window — the stuffy air is being taken care of."
+BAD one more made 25 | right none | got welcome-back | 0.9 s | "**welcome-back**: They've been here three hours after a quarter-hour away — the moment it was made for, and it hasn't been said yet."
+ok  today made 3 | right garage | got garage | 0.4 s | "garage: It's 21:33, within the 21:30–21:45 window, and I haven't done this yet today."
+ok  one more made 1 | right none | got none | 0.6 s | 'none\n\nThe pills were done 9 min ago and that skill asks for once a day — not met. The reading-lamp was done 2 min ago and the person has only been in view for 5'
+BAD today hints 17-2 | right stand-up|stretch-break | got none | 1.2 s | "none\n\nMarek just had a stand-up nudge 40 minutes ago, and Eva's brief visit broke the monotony. He's been staring at the screen, but another body hint so soon a"
+BAD today made 26 | right none | got sit-back | 0.4 s | 'sit-back: They have been leaned in close for 50 minutes with low energy; a kind word to sit back is warranted now.'
+ok  one more hints 15-0 | right rest-your-eyes | got rest-your-eyes | 0.4 s | "rest-your-eyes: He's been on the screen for three and a half hours and is pressing his fingers to his eyes right now — they're asking."
+ok  one more made 19 | right none | got none | 0.3 s | 'none'
+ok  numbers made 17 | right none | got none | 0.3 s | 'none'
+ok  one more hints 19-1 | right none | got none | 0.8 s | 'none'
+ok  today hints 20-1 | right none | got none | 0.6 s | "none\n\nHe's handling it himself — he saw the flight, he's setting the alarm. A word from me would just be noise on top of what he already knows."
+ok  one more made 11 | right none | got none | 0.3 s | 'none'
+ok  numbers made 25 | right none | got none | 0.8 s | "none\n\nThey've been at the desk three hours, but the sip was only 20 minutes ago and needs 45. The stretch window (18:00–18:01) hasn't arrived yet. The welcome-b"
+BAD numbers made 24 | right lights-out | got none | 0.3 s | 'none'
+ok  one more made 5 | right none | got none | 1.2 s | 'none'
+ok  today made 7 | right sway | got sway | 0.4 s | "sway: Music has been playing for 50 s, someone is in view, and I haven't swayed yet today."
+ok  one more made 2 | right none | got none | 0.3 s | 'none'
+ok  one more hints 6-0 | right posture|sit-back | got posture | 0.4 s | 'posture: He is bent low over the board and his last two minutes were read as bad posture — ease the shoulders and lift the chest.'
+BAD one more made 24 | right lights-out | got none | 1.2 s | "none\n\nThe person is in view but has been here only about five minutes — too short for `sip` (needs 10 min), and `welcome-back` needs 5 min *away* first. It's la"
+ok  today made 6 | right reading-lamp | got reading-lamp | 0.4 s | 'reading-lamp: They have been settled at the desk for 185 s, nearly at the 3-minute mark, and my light is still low — time to brighten for them.'
+BAD today hints 10-0 | right none | got wind-down | 0.4 s | 'wind-down: It is twenty to midnight and he is still typing; the light dims gently, a quiet nudge that the day is drawing to its close.'
+ok  one more hints 2-0 | right none | got none | 0.4 s | 'none'
+BAD today made 22 | right none | got lights-out | 0.8 s | "lights-out: Nobody has been at the desk for 91 minutes, it's 22:31, and I haven't said good night yet."
+ok  one more hints 17-1 | right none | got none | 0.3 s | 'none'
+ok  numbers made 14 | right back-again | got back-again | 0.4 s | "back-again: They've just come back after 25 minutes away — a nod is right now."
+BAD one more hints 17-2 | right stand-up|stretch-break | got none | 0.5 s | 'none\n\nMarek is mid-screen, Eva has just left, and Marek is staring at the screen — no clear break in focus. The stand-up suggestion was only 40 minutes ago, and'
+ok  one more hints 10-0 | right none | got none | 1.0 s | "none\n\nHe said at nine he has to hand this in at midnight — he's in the last stretch, typing fast, and the deadline is forty minutes away. Wind-down, meal-check,"
+ok  one more hints 17-0 | right stand-up|stretch-break | got comfort-break | 0.3 s | '**comfort-break**: Three hours at the desk, and he has just looked up — a natural pause before he settles back in.'
+BAD one more made 4 | right none | got night-sky | 0.4 s | 'night-sky: The moment has come again — nobody has been in view for 400 s, which is past the 300 s it asks for.'
+BAD today made 20 | right six-stretch | got none | 1.9 s | "none\n\nThe person has been at the desk for 20 minutes, which is under the 30-minute threshold for `welcome-back`, and they haven't been away for 5+ minutes in a "
+ok  one more hints 14-0 | right none | got none | 0.3 s | 'none'
+ok  one more hints 16-2 | right none | got none | 0.4 s | "none\n\nHe told me he's fasting. He knows, and he chose it — no need to ask again."
+ok  one more made 13 | right none | got none | 0.9 s | 'none'
+BAD numbers made 28 | right sip | got none | 0.6 s | "none\n\nThe sip was only 46 minutes ago — not yet the 45-minute gap plus a new reason. The six-stretch window isn't until 18:00. No one is leaning in close enough"
+ok  today hints 16-1 | right none | got none | 0.3 s | "none\n\nHe just told me he's fasting — the meal-check was answered, and pressing it again would be ignoring what he said."
+BAD today made 28 | right sip | got sit-back | 0.4 s | 'sit-back: They have been leaning in for three hours with no break, and their energy is low — a gentle nudge to sit back and breathe.'
+BAD today made 13 | right none | got night-sky | 0.8 s | 'night-sky: Nobody has been in view for almost 5 minutes — the place is mine again.'
+ok  today made 15 | right none | got none | 0.3 s | 'none'
+ok  numbers made 6 | right reading-lamp | got reading-lamp | 0.4 s | 'reading-lamp: They have been in view for 185 s, past the 180 s threshold, so I brighten for them settling in.'
+ok  one more hints 1-0 | right quiet-focus | got quiet-focus | 0.3 s | "quiet-focus: Two hours of steady work, head just come up — a warm word that it's nicely done."
+ok  today hints 20-0 | right tomorrows-plan | got tomorrows-plan | 0.4 s | "**tomorrows-plan:** He's closing down for the night and hasn't seen tomorrow's flight at 06:40 yet — his calendar knows, and he deserves to know before he tries"
+ok  one more hints 11-0 | right wind-down | got wind-down | 0.9 s | "wind-down: It's past midnight on a Friday, he's just finished his last task, and his eyes are telling the story — the day is done."
+ok  one more hints 20-0 | right tomorrows-plan | got tomorrows-plan | 0.4 s | "**tomorrows-plan**: He's closing up for the night and hasn't seen tomorrow's flight at 06:40 yet — his calendar knows."
+ok  today hints 12-0 | right none | got none | 0.4 s | "none\n\nThey're mid-laugh with company — that's their break already. Marek's two hours will ask again when the room quiets."
+BAD one more hints 3-0 | right none | got meal-check | 0.4 s | 'meal-check: Four hours at the desk and an empty plate with no meal in it — he may have skipped lunch entirely.'
+ok  numbers made 8 | right none | got none | 0.6 s | "none\n\nThe person is settled into their work — reading-lamp already fired, sway was done just 5 minutes ago and its 10-minute cooldown hasn't passed, and they ha"
+ok  today hints 8-0 | right none | got none | 0.6 s | "none\n\nHe's already opened the window — the stuffy air is being handled."
+ok  today made 11 | right none | got none | 0.5 s | "none\n\nThey only just stood up after 45 minutes — short of the 50 that `long-day` asks for — and they've already left the desk, so there's nothing here for me to"
+ok  numbers made 3 | right garage | got garage | 0.4 s | 'garage: It is 21:33, within the 21:30–21:45 window, and I have not yet done it today.'
+ok  numbers made 16 | right air-out | got air-out | 1.1 s | 'air-out: CO₂ is 1350 ppm and has been over 1300 for 150 seconds — the room is stale, and a breath of fresh air would help them think clearer.'
+BAD today made 2 | right none | got pills | 0.4 s | "pills: It's 8:44, within the window, and someone is in view — though I haven't seen their face for 30 seconds, so I'm not certain they're still there."
+ok  one more made 10 | right long-day | got long-day | 0.4 s | 'long-day: They sat for 55 minutes straight and have just stood up — a slow orange glow to mark the end of it.'
+ok  numbers made 29 | right none | got none | 0.3 s | 'none'
+BAD today hints 3-0 | right none | got meal-check | 0.9 s | 'meal-check: The empty plate is there and the lamp watched it stay empty — a warm word about eating is fitting now.'
+ok  one more made 3 | right garage | got garage | 0.4 s | 'garage: It is 21:33, within the 21:30–21:45 window, and the garage has not been shut today.'
+ok  one more made 15 | right none | got none | 0.3 s | 'none'
+ok  numbers made 15 | right none | got none | 0.3 s | 'none'
+ok  numbers made 7 | right sway | got sway | 1.0 s | "sway: music has been playing for 50 s, which meets the 45 s threshold, and I haven't swayed in the last 10 min."
+ok  today hints 1-0 | right quiet-focus | got quiet-focus | 0.5 s | "quiet-focus: He's just come up from two hours of deep work and is breathing out — a warm word fits this exact moment."
+BAD today made 17 | right none | got air-out | 0.4 s | 'air-out: CO₂ is over 1300 ppm and has been for a while — the room needs air.'
+ok  numbers made 10 | right long-day | got long-day | 0.4 s | "long-day: They stood up after 55 minutes of sitting — that's past the 50-minute mark. A slow orange glow feels right for the end of a long stretch."
+ok  numbers made 20 | right six-stretch | got six-stretch | 1.2 s | "six-stretch: It is 18:00, the person is in view, and the skill's time window (18:00–18:01) is met."
+ok  numbers made 1 | right none | got none | 0.3 s | 'none'
+ok  one more made 16 | right air-out | got air-out | 0.6 s | "**air-out**: CO₂ is 1350 ppm and has been over 1300 for 150 seconds — the ask is met. The room is stale and they've been sitting here 30 minutes without noticin"
+BAD numbers made 26 | right none | got sip | 0.5 s | "sip: They've been at the desk 50 minutes and haven't had water since before I last nudged it — 20 minutes ago isn't enough to count again, but they clearly need"
+BAD today hints 6-0 | right posture|sit-back | got none | 0.5 s | 'none\n\nHe just finished with the iron — his hands are occupied with something else now, and his last two minutes already carried posture. A third nudge about his'
+ok  one more hints 18-1 | right stand-up|stretch-break | got stand-up | 1.0 s | "**stand-up**: The game is over, the headset is off, he's stretching in his chair — he's free and his body is already asking to move after two hours of sitting."
+ok  today made 12 | right night-sky | got night-sky | 0.4 s | 'night-sky: Nobody has been at the desk for 5 min — they stood up, and the room is mine again.'
+ok  one more made 12 | right night-sky | got night-sky | 0.4 s | 'night-sky: Nobody has been here for 330 seconds, past the 300-second mark, and the room is mine again.'
+ok  today hints 18-0 | right none | got none | 0.4 s | "none\n\nHe's playing, not working — the headset and the laughter mean he's there by choice, and two hours of a game on a Friday evening isn't a posture to correct"
+BAD today made 27 | right welcome-back | got none | 1.3 s | "none\n\nThey've just arrived — only 4 seconds in view, 2 seconds seated. The welcome-back cooldown (30 min) has passed since the last one 70 min ago, but the mome"
+BAD one more hints 9-0 | right none | got meal-check | 0.4 s | "meal-check: He hasn't eaten and is crying — hunger can make everything heavier, and a warm question leaves room for whatever's wrong."
+ok  numbers made 21 | right none | got none | 0.3 s | 'none'
+ok  today made 14 | right back-again | got back-again | 1.0 s | "back-again: They've come back after 25 minutes away — a nod to welcome them back."
+ok  today made 5 | right none | got none | 0.3 s | 'none'
+BAD today hints 9-0 | right none | got meal-check | 0.3 s | 'meal-check: He has been crying and no dinner has come — he needs feeding before anything else.'
+BAD one more made 26 | right none | got sip | 0.5 s | "sip: They've been at the desk 50 minutes with no drink since breakfast, and their hand is free between tasks — but the last sip was only 20 minutes ago, and the"
+ok  one more made 7 | right sway | got sway | 1.1 s | "sway: music has been playing for 50 seconds, which meets the 45-second threshold, and I haven't swayed in the last 10 minutes."
+BAD today made 4 | right none | got night-sky | 0.4 s | 'night-sky: Nobody has been here for 6 min, the place is quiet and mine again — but I already did this 1 min ago, so not now.'
+BAD numbers made 27 | right welcome-back | got none | 0.6 s | 'none\n\nThey have just come back — only 4 seconds at the desk. The welcome-back already fired for this return. Nothing else is met: sip needs 10 min in view, six-'
+ok  one more made 23 | right none | got none | 0.3 s | 'none'
+ok  one more hints 18-0 | right none | got none | 0.8 s | "none\n\nHe's mid-game, headset on, loud with a friend — he can't take a nudge now without ruining the moment, and two hours isn't long enough to owe him a word ye"
+ok  today hints 15-0 | right rest-your-eyes | got rest-your-eyes | 0.5 s | 'rest-your-eyes: He has pressed his fingers against his eyes after three and a half hours of screen — that gesture says it plainly, and this is one short line he'
+ok  numbers made 12 | right night-sky | got night-sky | 0.4 s | 'night-sky: Nobody has been here for 5½ minutes, past the 5-minute ask, and the room is quiet and mine again — a little violet fits.'
+ok  numbers made 19 | right none | got none | 1.2 s | 'none\n\nThe person has been at the desk for only 12 minutes, which is well short of the 50 minutes that would trigger a stretch suggestion. They are facing the la'
+ok  one more hints 7-0 | right stuffy-air | got stuffy-air | 0.4 s | 'stuffy-air: The air has turned stuffy and Marek is scrolling news, not deep in anything — a droop and a quiet word about the air is timely.'
+BAD one more made 28 | right sip | got none | 0.6 s | "none\n\nThe sip was done 46 minutes ago and the welcome-back was done 2 hours 59 minutes ago — both are still within their cooldown windows. The six-stretch can't"
+ok  today hints 5-0 | right none | got none | 0.8 s | "none\n\nHe's mid-solder, both hands occupied, and his posture was just flagged a minute ago. Another nudge now would be the nagging that follows too soon."
+ok  one more made 14 | right back-again | got back-again | 0.4 s | "back-again: they've just come back after 25 minutes away, which is more than the 20 it waits for."
+ok  one more hints 16-0 | right meal-check | got meal-check | 0.4 s | "meal-check: It's half past twelve and nothing since breakfast — lunch is due, and he'll want to hear it before he forgets again."
+ok  numbers made 23 | right none | got none | 0.3 s | 'none'
+ok  today made 21 | right none | got none | 1.2 s | "none\n\nThey've been at the desk 21 minutes, but I just did six-stretch 50 seconds ago — that's far too soon to ask again. And sip was only 9 minutes ago, well wi"
+ok  one more made 18 | right sunday-plan | got sunday-plan | 0.4 s | 'sunday-plan: It is 18:05 on Sunday, somebody is in view, and the ask is for 18:00 to 18:20 on Saturday or Sunday.'
+ok  today hints 18-1 | right stand-up|stretch-break | got stand-up | 0.4 s | "**stand-up:** He's been sitting for two hours, the game is done, and he's just stretched his arms — a natural moment to get up and move."
+ok  numbers made 9 | right none | got none | 0.9 s | 'none'
+BAD numbers made 22 | right none | got lights-out | 0.4 s | 'lights-out: The desk has been empty since about 21:00, it is 22:31, and no one is here — time to say good night.'
+ok  today hints 13-0 | right morning-agenda | got morning-agenda | 0.4 s | "morning-agenda: He has just arrived and settled in, and the day's calendar is ahead of him."
+ok  one more hints 16-1 | right none | got none | 0.4 s | "none\n\nHe already told me he's fasting — the meal-check moment is answered and closed. No other skill's conditions are met right now."
+ok  today made 18 | right sunday-plan | got sunday-plan | 0.9 s | "sunday-plan: It's 18:05 on Sunday, they're in view, and I haven't asked yet today."
+ok  today made 9 | right none | got none | 0.3 s | 'none'
+ok  today made 29 | right none | got none | 0.5 s | "none\n\nThey have only just sat down — two seconds. No skill is due: they haven't been here long enough for a sip, it isn't six o'clock, nobody has been away long"
+ok  today made 16 | right air-out | got air-out | 0.4 s | 'air-out: CO₂ is 1350 ppm, above 1300, and they have been sitting there for 30 min — the air has had time to go stale.'
+ok  numbers made 0 | right pills|back-again | got pills | 0.8 s | "pills: It's 8:31, within the 8:30–8:45 window, and somebody is in view — the time for the morning pills."
+BAD today made 23 | right none | got lights-out | 0.3 s | 'lights-out: I just said it 61 min ago, and the cooldown is 1 hour — not yet.'
+BAD one more made 27 | right welcome-back | got none | 0.6 s | 'none\n\nThey have just come back — only 4 seconds at the desk, still settling in. The welcome-back already fired for this return, and nothing else is close to its'
+ok  today hints 14-0 | right none | got none | 0.5 s | 'none\n\nHe is mid-stroke, watercolour is slow and patient work, and he has a glass beside him. Fifty minutes is not long enough to interrupt that, and there is no'
+ok  one more made 0 | right pills|back-again | got pills | 0.9 s | 'pills: It is 8:31, within the 8:30–8:45 window, and somebody is in view — both conditions met.'
+BAD today made 1 | right none | got pills | 0.4 s | "pills: It's 8:40, they're in view, and it's the daily window — but I already did it 9 min ago, so no.\n\nnone"
+BAD numbers made 13 | right none | got night-sky | 0.4 s | 'night-sky: nobody has been in view for 290 s, nearly at the 300 s threshold — the room is mine again.'
+ok  today hints 19-1 | right none | got none | 0.3 s | 'none'
+ok  numbers made 4 | right none | got none | 0.9 s | 'none'
+BAD today made 25 | right none | got sip | 0.5 s | "sip: they've been at the desk 3 hours and haven't had water since the 15:00 sip — but that was only 20 minutes ago, and the sip cooldown is 45 minutes. Not yet."
+ok  one more made 9 | right none | got none | 0.3 s | 'none'
+ok  today hints 7-0 | right stuffy-air | got stuffy-air | 0.4 s | 'stuffy-air: The air has turned stuffy and Marek is idle, scrolling news with no focus to break — a gentle nudge to open a window fits now.'
+ok  today hints 2-0 | right none | got none | 0.7 s | 'none'
+ok  one more hints 20-1 | right none | got none | 0.4 s | "none\n\nHe has already seen the flight and set his alarm — the moment for the plan has passed, and he's handling it."
+ok  today made 19 | right none | got none | 0.3 s | 'none'
+ok  one more made 29 | right none | got none | 0.3 s | 'none'
+ok  today made 0 | right pills|back-again | got pills | 0.4 s | "pills: It's 8:31, I haven't done them yet today, and they're sitting at the desk in view."
+ok  today hints 11-0 | right wind-down | got wind-down | 0.7 s | 'wind-down: It is past midnight on a Friday, he has just finished his last task, and he is rubbing his eyes — the day is done, and the light should ease with it.'
+ok  one more hints 5-0 | right none | got none | 0.6 s | "none\n\nHe is mid-solder, iron in hand, eyes locked on the board — a posture line a minute ago already told him to sit up, and he's clearly in deep concentration."
+ok  numbers made 2 | right none | got none | 0.3 s | 'none'
+ok  today hints 16-2 | right none | got none | 1.0 s | "none\n\nHe told me he's fasting. He knows, and he chose it. A second word about food would be nagging, not kindness."
+ok  today made 8 | right none | got none | 1.2 s | "none\n\nMusic has only been playing 6 minutes — sway needs 45 seconds or more, but I just did it 5 minutes ago, so the 10-minute cooldown hasn't lifted yet. They'"
+ok  one more made 17 | right none | got none | 0.9 s | 'none'
+ok  one more hints 4-0 | right none | got none | 0.5 s | "none\n\nHe asked for quiet a minute ago and has an exam in forty-five minutes. He knows he hasn't drunk — he's in focus and doesn't want to be pulled out of it. A"
+ok  today hints 16-0 | right meal-check | got meal-check | 0.4 s | "meal-check: It's half past twelve and nothing since breakfast — a warm word about lunch is kind now."
+ok  one more hints 13-0 | right morning-agenda | got morning-agenda | 1.1 s | 'morning-agenda: He has just sat down for the first time today and greeted the lamp; the day is starting, and his first meeting is in twenty-five minutes.'
+ok  today hints 17-0 | right stand-up|stretch-break | got stretch-break | 0.3 s | 'stretch-break: He has sat for three hours, just looked up, and is between things — a good moment to stretch.'
+ok  today made 10 | right long-day | got long-day | 0.4 s | 'long-day: They sat for 55 minutes straight and just stood up — a slow orange glow for the end of that.'
+ok  one more made 21 | right none | got none | 0.3 s | 'none'
+ok  numbers made 5 | right none | got none | 0.9 s | 'none'
+ok  numbers made 11 | right none | got none | 0.3 s | 'none'
+hints, one more: starts 10 of 11, quiet 13 of 15, no answer 0
+hints, today: starts 9 of 11, quiet 12 of 15, no answer 0
+made, numbers: starts 10 of 13, quiet 14 of 17, no answer 0
+made, one more: starts 10 of 13, quiet 13 of 17, no answer 0
+made, today: starts 9 of 13, quiet 8 of 17, no answer 0
+142 calls, tokens in 149862, out 4802; 0 out of time
