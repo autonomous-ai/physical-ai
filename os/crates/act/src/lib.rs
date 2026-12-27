@@ -54,7 +54,6 @@ use pai_msgs::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::VecDeque,
     io,
     sync::mpsc::{self, Receiver, Sender},
     thread,
@@ -76,12 +75,6 @@ pub const SCHEDULE_CALL_TYPE: &str = "pai_msgs/ScheduleCall";
 /// `pai-light`'s private service: a light asked for by name (`docs/light.md`).
 pub const LIGHT_CALL_SERVICE: &str = "light/call";
 pub const LIGHT_CALL_TYPE: &str = "pai_msgs/LightCall";
-/// A line called for the talker is what the stream's next steps are about
-/// for this long: a step takes a few seconds, and one may wait behind another.
-const TALKERS_LINE_US: u64 = 15_000_000;
-/// A timer waits this long before it is judged: the stream may ask it of a line whose verdict comes
-/// just after the ask. One that names its line waits for that line's own verdict.
-const TIMER_WAITS_US: u64 = 1_000_000;
 use pai_ipc::act_ends::{self, Where};
 /// A kept topic not renewed in this long is taken as gone.
 use pai_ipc::start_asks::{STALE_US, Verdicts, world_holds};
@@ -454,9 +447,6 @@ pub struct Act {
     minds: Subscriber,
     /// `call/verdict`'s newest verdicts, by line: whether each was called.
     lines: Verdicts,
-    /// The newest line called for the lamp: why, and when.
-    called: Option<(pai_msgs::CalledWhy, u64)>,
-    timers: Timers,
     /// The day's record, and the two topics read for it alone.
     record: record::Record,
     lines_said: Subscriber,
@@ -622,8 +612,6 @@ impl Act {
                 pai_msgs::MindDecision::WRITERS,
             )?,
             lines: Verdicts::default(),
-            called: None,
-            timers: Timers::default(),
             record: record::Record::default(),
             lines_said: one_writer(
                 bus,
@@ -778,13 +766,6 @@ impl Act {
                 self.taken(&request, taken, now_us);
                 continue;
             }
-            if request.action.kind == ActionKind::Timer
-                && request.from == pai_msgs::ActFrom::Thought
-            {
-                self.timers.waiting.push_back((request.clone(), now_us));
-                self.taken(&request, turns::Taken::Waits, now_us);
-                continue;
-            }
             let taken = self.weigh(&request, &gate, now_us);
             self.taken(&request, taken, now_us);
         }
@@ -803,21 +784,6 @@ impl Act {
         }
         // After the door: what is taken back in this turn never goes.
         self.ask_what_waited(&gate, now_us);
-        let known = |line: &str| self.lines.called(line).is_some();
-        for (request, passed) in self.timers.due(self.called, known, now_us) {
-            let taken = match passed {
-                Some(why) => turns::Taken::Passed(why),
-                // The one before it still waits for its line's verdict.
-                None if self.turns.timer_waits(&label_of(&request)) => {
-                    turns::Taken::Passed("already_set")
-                }
-                None => self.weigh(&request, &gate, now_us),
-            };
-            if matches!(taken, turns::Taken::Given(_)) {
-                self.timers.set(&request);
-            }
-            self.taken(&request, taken, now_us);
-        }
         // The moves whose phrase begins now take their turn like any other's.
         for out in self.phrases.poll(now_us) {
             let (request, taken) = match out {
@@ -834,9 +800,6 @@ impl Act {
         for (request, taken) in self.turns.poll(&gate, &verdict, now_us) {
             match request {
                 Some(request) => {
-                    if matches!(&taken, turns::Taken::Given(turns::Ask::Timer { .. })) {
-                        self.timers.set(&request);
-                    }
                     self.taken(&request, taken, now_us);
                 }
                 None => {
@@ -1313,8 +1276,7 @@ impl Act {
             return Ok(false);
         }
         let marked = self.phrases.withdraw(id, request.from);
-        let timer = self.timers.withdraw(id, request.from);
-        let waited = match marked.or(timer) {
+        let waited = match marked {
             Some(waited) => turns::Withdrawn::Waited(Box::new(waited)),
             None => self.turns.withdraw(id, request.from),
         };
@@ -1510,7 +1472,7 @@ impl Act {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
                 }
-                if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask
+                if let turns::Ask::Call { by, .. } = &mut ask
                     && let Some((line, world)) = by.line.as_deref().zip(self.world_seen.as_ref())
                 {
                     by.person = said_by(line, world);
@@ -1784,9 +1746,6 @@ impl Act {
             if let Some(verdict) = judged(&message) {
                 self.alone.judged(&verdict);
                 self.record.verdict(&verdict, now_us);
-                if let Some(why) = verdict.called.why {
-                    self.called = Some((why, verdict.at_us));
-                }
                 if let Some(ended_us) = verdict.ended_us {
                     self.turns.line_ended(&verdict.line, ended_us);
                 }
@@ -1941,7 +1900,6 @@ impl Act {
                 self.unread.push((asked.clone(), 0));
             }
             if !replied.accepted {
-                self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
                 self.step_over(&id, Went::Dropped, Some(&replied.why), None);
@@ -2543,7 +2501,6 @@ impl Parts {
         let part = match &ask {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } | turns::Ask::Fits { .. } => &self.mind,
-            turns::Ask::Timer { .. } => &self.schedule,
             turns::Ask::Unlight { .. } => &self.light,
             turns::Ask::Call { name, args, .. } => {
                 let args = json!(args);
@@ -2650,12 +2607,6 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     who: pai_msgs::Actor::Skills,
                     what: pai_msgs::RobotOutcome::act("run", Some(skill))
                         .unwrap_or_else(|| "run".to_owned()),
-                }),
-                turns::Ask::Timer { cause, .. } => Some(Ended {
-                    ask: id.clone(),
-                    cause: cause.clone(),
-                    who: pai_msgs::Actor::Schedule,
-                    what: "set_timer".to_owned(),
                 }),
                 turns::Ask::Call {
                     name, args, cause, ..
@@ -2967,20 +2918,6 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 ..Replied::taken()
             }
         }
-        Ask::Timer {
-            id,
-            cause,
-            label,
-            seconds,
-            by,
-            priority,
-        } => {
-            let mut asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
-            asked["caller"] = self::caller(&by, private_room());
-            let reply = held(clients.schedule, || schedule_client(bus))
-                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.schedule, (bus, &["schedule"], &id))
-        }
         Ask::Call {
             source,
             id,
@@ -3274,18 +3211,6 @@ fn schedule_client(bus: &Bus) -> io::Result<Client> {
     )
 }
 
-/// A timer as `pai-schedule`'s `set_timer` takes it, as the talker asks one.
-fn timer_call(
-    id: &str,
-    cause: Option<&str>,
-    label: &str,
-    seconds: u64,
-    priority: Priority,
-) -> Value {
-    json!({"op": "call", "name": "set_timer", "args": {"text": label, "seconds": seconds},
-        "id": id, "cause": cause, "claim": claim(priority)})
-}
-
 /// Who said `line`, by memory's id, as `world/state`'s `happened` has it (contract 0.159). None
 /// when nobody can tell: never a guess from who is in view.
 fn said_by(line: &str, world: &Value) -> Option<String> {
@@ -3329,87 +3254,6 @@ fn caller(by: &turns::AskedBy, private_room: bool) -> Value {
 fn judged(message: &pai_bus::Message) -> Option<pai_msgs::CallVerdict> {
     let verdict: pai_msgs::CallVerdict = message.parse().ok()?;
     verdict.again.is_none().then_some(verdict)
-}
-
-/// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
-/// which sets what it asks by itself, and the stream hears the same line and may ask it too. One only
-/// the stream could tell was for the lamp (`for_me`) does as well, since 24 Dec.
-fn talker_has_it(request: &ActRequest, called: Option<(pai_msgs::CalledWhy, u64)>) -> bool {
-    called.is_some_and(|(_, at_us)| request.at_us.saturating_sub(at_us) <= TALKERS_LINE_US)
-}
-
-/// The stream's timers: those just asked, and those set and still running.
-#[derive(Default)]
-struct Timers {
-    /// Each since when: judged [`TIMER_WAITS_US`] later.
-    waiting: VecDeque<(ActRequest, u64)>,
-    running: Vec<Running>,
-}
-
-struct Running {
-    id: String,
-    label: String,
-    until_us: u64,
-}
-
-impl Timers {
-    /// The timer `id`, which its asker `from` takes back before it is judged.
-    fn withdraw(&mut self, id: &str, from: pai_msgs::ActFrom) -> Option<ActRequest> {
-        let its = |(request, _): &(ActRequest, u64)| request.id == id && request.from == from;
-        let at = self.waiting.iter().position(its)?;
-        self.waiting.remove(at).map(|(request, _)| request)
-    }
-
-    /// The timers judged now, each with why it isn't set, if it isn't. The stream thinks on after it
-    /// set one, and may ask it again: one with the label of a timer still running is that one.
-    /// One that answers a line `judged` knows no verdict on yet waits for it, as a talk does.
-    fn due(
-        &mut self,
-        called: Option<(pai_msgs::CalledWhy, u64)>,
-        judged: impl Fn(&str) -> bool,
-        now_us: u64,
-    ) -> Vec<(ActRequest, Option<&'static str>)> {
-        self.running.retain(|timer| timer.until_us > now_us);
-        let mut due = Vec::new();
-        let ready = |(request, since): &(ActRequest, u64)| {
-            let waited_us = now_us.saturating_sub(*since);
-            let answers = request.action.answers.as_deref();
-            waited_us >= TIMER_WAITS_US
-                && (answers.is_none_or(&judged) || waited_us >= turns::VERDICT_WITHIN_US)
-        };
-        while let Some(at) = self.waiting.iter().position(ready)
-            && let Some((request, _)) = self.waiting.remove(at)
-        {
-            let label = label_of(&request);
-            let again = self.running.iter().any(|timer| timer.label == label)
-                || due.iter().any(|(other, passed): &(ActRequest, Option<_>)| {
-                    passed.is_none() && label_of(other) == label
-                });
-            let passed = if talker_has_it(&request, called) {
-                Some("not_ours")
-            } else {
-                again.then_some("already_set")
-            };
-            due.push((request, passed));
-        }
-        due
-    }
-
-    /// `request` was sent to be set.
-    fn set(&mut self, request: &ActRequest) {
-        let seconds = request.action.args.get("seconds").and_then(Value::as_u64);
-        self.running.push(Running {
-            id: request.id.clone(),
-            label: label_of(request),
-            until_us: request
-                .at_us
-                .saturating_add(seconds.unwrap_or(0).saturating_mul(1_000_000)),
-        });
-    }
-}
-
-fn label_of(request: &ActRequest) -> String {
-    request.action.what.trim().to_lowercase()
 }
 
 #[cfg(test)]
@@ -5125,85 +4969,6 @@ mod tests {
         };
         assert_eq!((read(), read()), (Some("l-1".to_owned()), None));
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_timer_is_asked_once_by_the_stream_or_by_the_talker() {
-        use pai_msgs::CalledWhy;
-        let asked = |id: &str, what: &str| -> ActRequest {
-            serde_json::from_value(json!({"id": id, "at_us": 20_000_000, "cause": "s1",
-                "from": "thought",
-                "action": {"kind": "timer", "what": what, "args": {"seconds": 600}}}))
-            .unwrap()
-        };
-        let timer = asked("s1-1", "tea");
-        assert_eq!(timer.check(), Ok(()));
-        for (called, talkers) in [
-            (None, false),
-            (Some((CalledWhy::ForMe, 17_000_000)), true),
-            (Some((CalledWhy::Name, 17_000_000)), true),
-            (Some((CalledWhy::Window, 17_000_000)), true),
-            (Some((CalledWhy::Name, 4_000_000)), false),
-            // A person's, in a turn a computer opened.
-            (Some((CalledWhy::Computer, 17_000_000)), true),
-        ] {
-            assert_eq!(talker_has_it(&timer, called), talkers, "{called:?}");
-        }
-        // The stream's own yes comes just after its timer, so that waits a moment for it: a line it
-        // took then is the talker's.
-        const S: u64 = 1_000_000;
-        let mut timers = Timers::default();
-        timers.waiting.push_back((timer.clone(), 20 * S));
-        assert!(
-            timers
-                .due(Some((CalledWhy::Name, 12 * S)), |_| false, 20 * S)
-                .is_empty()
-        );
-        let for_me = Some((CalledWhy::ForMe, 20 * S + 1));
-        let talkers = [(timer.clone(), Some("not_ours"))];
-        assert_eq!(timers.due(for_me, |_| false, 21 * S), talkers);
-        // One that names its line waits for the verdict on it, however long the model thinks, and
-        // holds up no other.
-        let mut answers = timer.clone();
-        answers.action.answers = Some("l-1".to_owned());
-        timers.waiting.push_back((answers.clone(), 20 * S));
-        timers.waiting.push_back((asked("s3-0", "rice"), 20 * S));
-        let due = timers.due(None, |_| false, 22 * S);
-        assert_eq!(due, [(asked("s3-0", "rice"), None)]);
-        let late = Some((CalledWhy::ForMe, 23 * S));
-        let talkers = [(answers, Some("not_ours"))];
-        assert_eq!(timers.due(late, |line| line == "l-1", 23 * S), talkers);
-        // One of its own idea, with nobody's line behind it, is set.
-        timers.waiting.push_back((timer.clone(), 20 * S));
-        assert_eq!(timers.due(None, |_| false, 21 * S), [(timer.clone(), None)]);
-        timers.set(&timer);
-        // Asked again by its next steps while it runs, it is the same timer; another label is not.
-        for (id, what) in [("s2-0", "Tea"), ("s2-1", "eggs"), ("s2-2", "eggs")] {
-            timers.waiting.push_back((asked(id, what), 25 * S));
-        }
-        let why: Vec<_> = timers
-            .due(None, |_| false, 26 * S)
-            .into_iter()
-            .map(|due| due.1)
-            .collect();
-        assert_eq!(why, [Some("already_set"), None, Some("already_set")]);
-        // Once it rang, tea may be timed again.
-        timers.waiting.push_back((asked("s9-0", "tea"), 620 * S));
-        let why: Vec<_> = timers
-            .due(None, |_| false, 621 * S)
-            .into_iter()
-            .map(|due| due.1)
-            .collect();
-        assert_eq!(why, [None]);
-        let call = timer_call("s1-1", Some("s1"), "tea", 600, Priority::Conversation);
-        assert_eq!(
-            (&call["op"], &call["name"], &call["args"]),
-            (
-                &json!("call"),
-                &json!("set_timer"),
-                &json!({"text": "tea", "seconds": 600})
-            )
-        );
     }
 
     /// A reminder call says who asked for it: the known person whose line it came from, as the world
