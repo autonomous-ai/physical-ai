@@ -33,7 +33,7 @@ An installable skill: from the Skills Store, not in the product.
 ## Store listing
 
 - **Name:** Ask Grok
-- **One line:** Ask Grok about the news and what people are saying on X.
+- **One line:** Ask for Grok’s answer or hear what people are saying on X.
 - **Description:** Ask for Grok’s answer or for posts on X. The lamp passes
   your spoken question to Grok and tells you what its sources say.
   You pay xAI directly through your own account.
