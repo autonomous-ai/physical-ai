@@ -26645,6 +26645,8 @@ struct Remembers {
     ends: Mutex<Option<u64>>,
     /// After so many reads what the person asked is gone from the list.
     gone_after: Mutex<Option<usize>>,
+    /// The room asked the same as the person, in the same words.
+    room_too: std::sync::atomic::AtomicBool,
     /// The work there is, as `tasks/progress` and the view tell it.
     works: Mutex<Option<pai_msgs::TasksProgress>>,
 }
@@ -26727,7 +26729,10 @@ impl Senses for Remembers {
             }),
             today: Some(pai_msgs::memory_told::MemoryToday {
                 text: "- 08:00 good morning".into(),
-                asked: asked(pai_msgs::memory_asked::TO_ITSELF),
+                asked: asked(match self.room_too.load(Ordering::SeqCst) {
+                    true => "Speak only when asked.",
+                    false => pai_msgs::memory_asked::TO_ITSELF,
+                }),
                 ..Default::default()
             }),
             ..Default::default()
@@ -27208,13 +27213,15 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
         let stage = Stage::default()
             .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})))
             .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
-        let (mind, _, _, stage) = remembering(
+        let (mind, _, senses, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(acts::FROM_NOW_ON, args.clone()),
                 Turn::says(&["Okay."]),
             ],
             stage,
         );
+        // Both lists have it as their number 1: only theirs may go (Arena and Rebrand on #13006, 28 Dec).
+        senses.room_too.store(true, Ordering::SeqCst);
         // The first is asked of what stands already ([`let_off`]).
         let words = std::iter::once("1 stands").chain(says);
         let judge = Scripted::new(words.map(|word| Turn::says(&[word])).collect());
@@ -27241,6 +27248,10 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
         let mut want = vec![acts::MEMORY_REMEMBER.name];
         want.extend((!stays).then_some(acts::MEMORY_FORGET.name));
         assert_eq!(asked, want, "{args} {heard} {says:?}");
+        let back = json!(pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1));
+        for (.., body) in stage.asked().iter().skip(1) {
+            assert_eq!(*body, back);
+        }
         let owed = mind.owed_note("l-3", crate::timers::To::One(Some(ANA)));
         assert_eq!(owed.is_none(), stays, "{owed:?}");
         if !stays {

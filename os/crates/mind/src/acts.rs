@@ -955,6 +955,9 @@ fn over(result: &mut Value) {
 /// Where it is told that an old one was to go, and holds.
 const STILL_HOLDS: &str = "the_old_one";
 
+/// Memory's number for a wish as it was kept. For the mind alone, which takes it off again ([`crate::Mind`]).
+pub(crate) const KEPT_AS: &str = "kept_as";
+
 /// The two things that are kept so.
 const KEPT: &str = "something you keep";
 const WISH: &str = "what they asked of you";
@@ -1657,9 +1660,13 @@ pub(crate) fn act_with_reader(
             let held = (kept.as_ref().ok())
                 .filter(|kept| kept["existing"] == true)
                 .is_some_and(|kept| keep.takes.as_ref().is_none_or(|old| kept["id"] == old.id));
+            let id = kept.as_ref().ok().and_then(|kept| kept["id"].as_u64());
             let mut result = told(kept);
             if result["ok"] == true {
                 stands(&mut result, WISH, &keep.text);
+                if let Some(id) = id {
+                    result[KEPT_AS] = id.into();
+                }
                 if held {
                     result["effect"] = json!(pai_msgs::Effect::Already);
                 } else if keep.takes.is_some() {

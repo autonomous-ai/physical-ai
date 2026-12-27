@@ -3836,6 +3836,8 @@ impl Mind {
             }
             // A correction of what they asked of the lamp is a wish from here on.
             let name = call.name.clone();
+            // On whose list it goes: whoever is found later may be another.
+            let whose = call.args[acts::SPEAKER].as_str().map(str::to_owned);
             // Match the upcoming view even when the speaker is out of sight
             // now. A forget since that view drops the identity.
             let reader = (name == pai_schedule::tools::LIST).then(|| pai_msgs::ScheduleCaller {
@@ -3934,9 +3936,11 @@ impl Mind {
                             .wish_changes
                             .confirmed(&calls[at], &result, &answer.wishes);
                         answer.heeded |= result["ok"] == true;
-                        if result["ok"] == true {
-                            self.was_it_asked(&line.line, &calls[at], &result, answer)
-                                .await;
+                        let kept_as = (result.as_object_mut())
+                            .and_then(|result| result.remove(acts::KEPT_AS))
+                            .and_then(|id| id.as_u64());
+                        if let Some(id) = kept_as {
+                            self.was_it_asked(&line.line, (&calls[at], id, whose), &result, answer);
                         }
                     }
                     answer.acts.extend(act);

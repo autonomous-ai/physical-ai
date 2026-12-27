@@ -19,6 +19,7 @@ use crate::acts::{self, NOT_ANY_MORE};
 use crate::asked_first::{self, Asked, For, Whose};
 use crate::model::{A_WORD, Ask, Call};
 use crate::{Answer, LINES_KEPT, Mind, Yes, clock, for_me, let_off};
+use pai_msgs::memory_asked::TakeBack;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -74,12 +75,12 @@ impl Mind {
         (one.forgot_us == forgot_us).then(|| one.told.clone())
     }
 
-    /// Asks beside the answer whether somebody asked for the wish that `call` of `line` has just kept, as `result` tells
-    /// it. Where nobody did, or no word comes, it is taken back and they are asked.
-    pub(crate) async fn was_it_asked(
+    /// Asks beside the answer whether somebody asked for the wish that `call` of `line` has just kept, under memory's `id` on
+    /// the list of `person`, as `result` tells it. Where nobody did, or no word comes, it is taken back and they are asked.
+    pub(crate) fn was_it_asked(
         &self,
         line: &str,
-        call: &Call,
+        (call, id, person): (&Call, u64, Option<String>),
         result: &Value,
         answer: &Answer,
     ) {
@@ -88,7 +89,7 @@ impl Mind {
         };
         let args = &call.args;
         let wish = Of {
-            person: self.who_said(answer, call).await,
+            person,
             kept: kept.to_owned(),
         };
         // Said again, or their yes: what was still in doubt of it isn't any more, and this line's own question counts.
@@ -135,7 +136,7 @@ impl Mind {
                 asking.len() < before
             });
             if counts && came != "they asked for it" && mind.senses.forgot_us() == forgot_us {
-                mind.let_go_of_wish(&line, wish, args).await;
+                mind.let_go_of_wish(&line, (wish, id), args).await;
             }
         });
     }
@@ -151,11 +152,14 @@ impl Mind {
     }
 
     /// Takes back the wish `of`, which nobody seems to have asked for, and owes them the question.
-    async fn let_go_of_wish(&self, line: &str, of: Of, args: Value) {
+    async fn let_go_of_wish(&self, line: &str, (of, id): (Of, u64), args: Value) {
         let page = self.remembered(of.person.clone()).await;
         let wishes = page.takes_back(of.person.as_deref());
-        // The newest with these words: memory tells its list after each change.
-        let Some(wish) = wishes.into_iter().rfind(|wish| wish.text == of.kept) else {
+        // That very one: another list may have the same words under the same number.
+        let back = TakeBack::of(of.person.as_deref(), id);
+        let Some(wish) =
+            (wishes.into_iter()).find(|wish| wish.back == back && wish.text == of.kept)
+        else {
             eprintln!("pai-mind: line {line}: that wish is on no list, so it is left");
             return;
         };

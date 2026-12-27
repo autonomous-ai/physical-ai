@@ -2580,22 +2580,23 @@ impl Mind {
             |of| matches!(of, Of::Wish { at_us, .. } if *at_us <= forgot_us),
             None,
         );
+        let world = self.senses.world().unwrap_or_default();
+        let private = self.senses.private_room();
+        // The oldest whose person is there. Who is away keeps theirs, and holds up nobody else's.
         let next = self.owed.lock().ok().and_then(|owed| {
-            let mut owed = owed.iter();
-            let one = owed.find(|one| matches!(one.of, Of::Wish { .. }))?;
+            let mut wishes = owed.iter().filter(|one| matches!(one.of, Of::Wish { .. }));
+            let one = wishes.find(|one| one.said || one.of.present(&world, private))?;
             Some((one.begins.clone(), one.of.clone()))
         });
         let Some((begins, of)) = next else { return };
         let Of::Wish { args, .. } = &of else { return };
-        let world = self.senses.world().unwrap_or_default();
         // One question at a time: another they were asked waits for its answer first.
         let other = |open: &crate::asked_first::Asked| {
             !(open.call()).is_some_and(|call| call.name == FROM_NOW_ON && call.args == *args)
         };
         let not_now = (self.asked_first.lock()).is_ok_and(|open| open.iter().any(other))
             || crate::moment::on_a_call(&*self.senses)
-            || self.somebody_said_hard(&world)
-            || !of.present(&world, self.senses.private_room());
+            || self.somebody_said_hard(&world);
         if !self.had_whole(&begins) && not_now {
             return;
         }
@@ -4081,6 +4082,30 @@ mod tests {
         room.forgot_us.store(u64::MAX, Ordering::SeqCst);
         mind.whether_meant();
         assert!(mind.owed.lock().unwrap().is_empty(), "forgotten");
+    }
+
+    /// Bo's is owed first, and Bo is away: Ana is asked hers, and Bo's waits (Arena on #13006, 28 Dec).
+    #[test]
+    fn who_is_away_holds_up_nobody_elses_question() {
+        let (room, mind, _) = lamp(Vec::new());
+        for (line, who) in [("l-1", BO), ("l-2", ANA)] {
+            let wish = crate::asked_for::Of {
+                person: Some(who.into()),
+                kept: "Stay quiet.".into(),
+            };
+            mind.owe_whether_meant(line, wish, json!({"text": "Stay quiet."}));
+        }
+        ana_there(&room);
+        for _ in 0..3 {
+            mind.whether_meant();
+        }
+        let asked = room.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 3);
+        assert!(
+            asked.iter().all(|ask| ask.id.starts_with("meant-l-2-")),
+            "{asked:?}"
+        );
+        assert_eq!(mind.owed.lock().unwrap().len(), 2, "Bo's waits");
     }
 
     /// The question is for the face in the photo. Somebody else who stands there by the time its turn
