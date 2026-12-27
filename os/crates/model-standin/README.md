@@ -32,10 +32,10 @@ A scene played by `pai-sim scene` (the rig's part 1) moves its own clock, kept i
 
 ```json
 {"model": "lamp-mind", "turns": [
-  {"when": "timer", "first_ms": 900, "every_ms": 60, "say": "One minute, starting now.",
+  {"when": "timer", "role": "user", "again": true, "first_ms": 900, "every_ms": 60, "say": "One minute, starting now.",
    "calls": [{"name": "set_timer", "arguments": {"text": "timer", "seconds": 60}}]},
   {"role": "tool", "when": "\"ok\":false", "say": "I couldn't set it."},
-  {"role": "tool", "say": "It's set."},
+  {"role": "tool", "again": true, "say": "It's set."},
   {"when": "think", "first_ms": 3500, "say": "Past three seconds, on purpose."},
   {"when": "relay down", "status": 503},
   {"again": true, "say": "Sorry, could you say that again?"}

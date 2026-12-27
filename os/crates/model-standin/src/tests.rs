@@ -656,7 +656,28 @@ fn the_desk_script_sets_a_timer_the_schedule_takes_and_tells_how_it_went() {
         )),
         "I couldn't set it."
     );
-    assert_eq!(said(&tool(r#"{"ok":true,"state":"done"}"#)), "It's set.");
+    let answered = |body: &Value| {
+        let (status, reply, _) = post(
+            &standin,
+            "/v1/chat/completions",
+            Some(standin.token()),
+            body,
+        );
+        assert_eq!(status, 200);
+        let reply: Value = serde_json::from_str(&reply).unwrap();
+        reply["choices"][0]["message"].clone()
+    };
+    // Twice in one run: each request is a call of its own, and each call that went well is told.
+    for _ in 0..2 {
+        let asked = answered(&user("Hey Lamp, set a timer for one minute", false));
+        assert_eq!(asked["content"], "One minute, starting now.");
+        assert_eq!(asked["tool_calls"][0]["function"]["name"], "set_timer");
+        assert_eq!(said(&tool(r#"{"ok":true,"state":"done"}"#)), "It's set.");
+    }
+    // A tool's answer that holds the word asks for no next timer.
+    let held = answered(&tool(r#"{"ok":true,"state":"done","text":"timer"}"#));
+    assert_eq!(held["content"], "It's set.");
+    assert!(held["tool_calls"].is_null(), "{held}");
     let due = |kind: &str, text: &str| {
         let told = "Something the person asked you to tell them is due now.";
         let item = format!(r#"{{"kind":"{kind}","text":"{text}"}}"#);
