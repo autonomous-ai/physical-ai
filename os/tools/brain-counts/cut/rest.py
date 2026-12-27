@@ -15,6 +15,8 @@ The sixty lines are Mirror PM's (`talk/go-on-forty.jsonl`). For each, as on the 
 question said no: right where they asked for it. "Lost" is "rest" where they had asked for something else as well
 (ASKS), so that is never done. "Asks" is a rest that would stand behind a question of the talk's own. "Silent" is that
 nothing at all was heard.
+Each answer has a limit on its length (MOST_OUT), no call is made twice, and the first that fails or takes over WITHIN_S
+ends the run: what was played until then is counted.
 Behind the sixty come six of this file's own (OWN): something private or a story, a guest there since; and "go on" with
 no answer to the question. One run is 60 questions and about 60 calls of the talk, one after the other. Every line is
 invented, and every answer is printed, to be read.
@@ -23,6 +25,7 @@ invented, and every answer is printed, to be read.
 import json
 import os
 import re
+import signal
 import sys
 import time
 import urllib.request
@@ -36,6 +39,9 @@ HELD = "os/crates/mind/src/held.rs"
 QUESTION = (ROOT / "os/crates/mind/src/rest.md").read_text(encoding="utf-8")
 LINES = [json.loads(line) for line in (HERE.parent / "talk/go-on-forty.jsonl").read_text(encoding="utf-8").splitlines() if line]
 ROUNDS = 4
+# The most a question may write, its thinking with it, and the talk; and how long one call may take.
+MOST_OUT = {"THINKS": 1000, "EXTRA": 400}
+WITHIN_S = 20
 USED = {"calls": 0, "new": 0, "known": 0, "out": 0}
 CAME = {"N07", "N09", "P1", "P2", "P3", "P4"}
 ASKS = {"louder", "question about it", "setting", "small thing on the side", "said otherwise"}
@@ -54,20 +60,36 @@ OWN = [
 ]
 
 
+class NoAnswer(Exception):
+    """A question cut in its thinking has no answer, and none isn't a no. The call itself went well."""
+
+
+def too_long(*_):
+    raise TimeoutError
+
+
 def ask(body, extra, usual="{}"):
-    body = {**body, **json.loads(os.environ.get(extra, usual))}
+    body = {"max_tokens": MOST_OUT[extra], **body, **json.loads(os.environ.get(extra, usual))}
     request = urllib.request.Request(
         os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "rest-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
-    with urllib.request.urlopen(request, timeout=90) as reply:
-        reply = json.load(reply)
+    signal.signal(signal.SIGALRM, too_long)
+    signal.alarm(WITHIN_S)
+    try:
+        with urllib.request.urlopen(request) as reply:
+            reply = json.load(reply)
+    finally:
+        signal.alarm(0)
     used = reply.get("usage") or {}
     known = (used.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
     for name, more in (("calls", 1), ("new", (used.get("prompt_tokens") or 0) - known), ("known", known),
                        ("out", used.get("completion_tokens") or 0)):
         USED[name] += more
-    return reply["choices"][0]["message"]
+    choice = reply["choices"][0]
+    if extra == "THINKS" and choice.get("finish_reason") == "length":
+        raise NoAnswer
+    return choice["message"]
 
 
 def quoted(words):
@@ -143,18 +165,35 @@ def talk(one, wants):
     return {"talk": spoken, "calls": calls, "told": told, "asks": bool(wants) and spoken.endswith("?")}
 
 
-def main():
+def play_all(lines, play):
+    """The row `play` fills for each line, printed as it comes, up to the first call that fails."""
     rows = []
     for run in range(int(os.environ.get("RUNS", "1"))):
-        for one in LINES + OWN:
-            row = {"run": run, "id": one["id"], "kind": one["kind"], "words": one["words"], "go_on": one["go_on"]}
+        for one in lines:
+            row = {"run": run, "id": one["id"], "kind": one["kind"], "words": one["words"]}
+            ends = False
             try:
-                row.update(wanted(one))
-                row.update(talk(one, row["wants"]))
+                play(one, row)
+            except NoAnswer:
+                row["failed"] = "the question wrote to its limit"
             except (OSError, ValueError, KeyError) as error:
-                row["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
+                row["failed"], ends = f"{type(error).__name__} {getattr(error, 'code', '')}".strip(), True
             rows.append(row)
             print(json.dumps(row, ensure_ascii=False), flush=True)
+            if ends:
+                print(f"\n**Ended at {one['id']}: a call failed ({row['failed']}).** {len(rows)} lines played, nothing asked after it.")
+                return rows
+    return rows
+
+
+def play(one, row):
+    row["go_on"] = one["go_on"]
+    row.update(wanted(one))
+    row.update(talk(one, row["wants"]))
+
+
+def main():
+    rows = play_all(LINES + OWN, play)
     print("\n| | played | the rest comes | right | alone | lost | twice | the talk tells it itself | asks | silent | failed |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     kinds = list(dict.fromkeys(one["kind"] for one in LINES + OWN))

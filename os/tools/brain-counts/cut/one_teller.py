@@ -13,7 +13,7 @@ The sixty lines are those of `rest.py`, and ten more (`otherwise.jsonl`): told i
 which the rest as it was written isn't, and only louder or slower, which it is. EXTRA goes in the request of the talk,
 THINKS in the question's (as it is, `reasoning_effort: low`). A run is 70 questions and about 160 calls of the talk, one
 after the other. Every line is invented, and every answer is printed, to be read: whether what they asked for was done,
-and whether the talk made up a rest of its own, which no column can say.
+and whether the talk made up a rest of its own, which no column can say. The limits are those of `rest.py`.
 """
 
 import json
@@ -53,7 +53,8 @@ def talk(one, told):
     return {**answer, "took": round(time.monotonic() - began, 1)}
 
 
-def play(one):
+def play(one, row):
+    row["wants"] = one["go_on"] and one["kind"] != "said otherwise"
     began = time.monotonic()
     body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": rest.question(one)}]}
     text = rest.ask(body, "THINKS", '{"reasoning_effort": "low"}').get("content") or ""
@@ -63,24 +64,14 @@ def play(one):
     cut = CUT.replace("{heard}", one["heard"])
     beside = talk(one, cut + IF_WANTED)
     first = talk(one, cut + FOLLOWS if yes else NOTE(one))
-    return {"question": text.strip(), "yes": yes, "thought": took, "first": first, "beside": beside}
+    row.update({"question": text.strip(), "yes": yes, "thought": took, "first": first, "beside": beside})
 
 
 NOTE = rest.note
 
 
 def main():
-    rows = []
-    for run in range(int(os.environ.get("RUNS", "1"))):
-        for one in LINES:
-            wants = one["go_on"] and one["kind"] != "said otherwise"
-            row = {"run": run, "id": one["id"], "kind": one["kind"], "words": one["words"], "wants": wants}
-            try:
-                row.update(play(one))
-            except (OSError, ValueError, KeyError) as error:
-                row["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
-            rows.append(row)
-            print(json.dumps(row, ensure_ascii=False), flush=True)
+    rows = rest.play_all(LINES, play)
     print("\n| | played | yes | right | first: twice | told by the talk alone | a question before the rest | nothing heard "
           "| beside: twice | told by the talk alone | a question before the rest | nothing heard | the talk whole first | failed |")
     print("|---|" + "---:|" * 13)

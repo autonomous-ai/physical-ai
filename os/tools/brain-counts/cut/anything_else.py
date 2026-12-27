@@ -38,23 +38,19 @@ def main():
     if len(sys.argv) > 1:
         with open(sys.argv[1], encoding="utf-8") as printed:
             first = {(row["run"], row["id"]): row for row in map(json.loads, (line for line in printed if line.startswith("{")))}
-    rest.QUESTION, rows = QUESTION, []
-    for run in range(int(os.environ.get("RUNS", "1"))):
-        for one in one_teller.LINES:
-            row = {"run": run, "id": one["id"], "kind": one["kind"], "words": one["words"]}
-            try:
-                body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": rest.question(one)}]}
-                row["question"] = (rest.ask(body, "THINKS", '{"reasoning_effort": "low"}').get("content") or "").strip()
-                word = re.search(r"\w+", row["question"])
-                row["more"] = bool(word) and word.group(0).lower() == "yes"
-            except (OSError, ValueError, KeyError) as error:
-                row["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
-            beside = first.get((run, one["id"]), {})
-            if "failed" not in row and "yes" in beside:
-                row["then"] = "the talk" if not beside["yes"] else "the talk, then the rest" if row["more"] else "the rest alone"
-                row["twice"] = row["then"] == "the talk, then the rest" and beside["first"]["told"]
-            rows.append(row)
-            print(json.dumps(row, ensure_ascii=False), flush=True)
+    rest.QUESTION = QUESTION
+
+    def play(one, row):
+        body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": rest.question(one)}]}
+        row["question"] = (rest.ask(body, "THINKS", '{"reasoning_effort": "low"}').get("content") or "").strip()
+        word = re.search(r"\w+", row["question"])
+        row["more"] = bool(word) and word.group(0).lower() == "yes"
+        beside = first.get((row["run"], one["id"]), {})
+        if "yes" in beside:
+            row["then"] = "the talk" if not beside["yes"] else "the talk, then the rest" if row["more"] else "the rest alone"
+            row["twice"] = row["then"] == "the talk, then the rest" and beside["first"]["told"]
+
+    rows = rest.play_all(one_teller.LINES, play)
     print("\n| | played | asks for more | right | the rest alone | lost | the talk, then the rest | twice | failed |")
     print("|---|" + "---:|" * 8)
     for kind in [*dict.fromkeys(row["kind"] for row in rows), None]:
