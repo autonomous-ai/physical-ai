@@ -30,14 +30,17 @@ A person doesn't compare sentences. They know *that thing, I've told you.*
 
 **2. Every ask to speak says what it tells:** `tells`, a list of such names, beside its words. An answer that also tells the timer has two. A new timer, a new delivery, a new job is a new name, so nothing is ever kept back that is new.
 
-**3. `pai-act` keeps for each name how far it is:** nobody has it · somebody has it · it is being said · heard, up to here · heard whole. It is the only place all of them pass, and it knows each end already.
+**3. Two facts, each in one place.** *(Changed after Rooms 16, #13006 c8115347560: a result whose ask was heard to its end hasn't always arrived. "Okay." sounds whole, too.)*
+
+- **Who has it now** is `pai-act`'s: from the moment an ask takes a name until that ask has ended. Nobody else can take it meanwhile, and all asks pass here.
+- **Whether it arrived** is its owner's, the one program that may ask for it again: `pai-schedule`'s and `pai-tasks`' things are `pai-mind`'s to tell, and so is what it looked up. `act/progress` gives it the end with the names and how far it was heard, and everybody else reads it there.
 
 | Another ask for the same name comes while it is … | then |
 |---|---|
-| taken, or being said | it waits for that one's end, and is let go if that was heard whole |
-| cut | whoever had it goes on with the rest. Nobody else begins it anew |
-| taken back, never sounded, or its asker is gone | it is free again |
-| heard whole | let go: `told` |
+| taken, or being said | it waits for that end. If a sound of it was heard, one that isn't the owner's is let go: `told`. The owner decides whether something is left |
+| over, and the owner says that it arrived | let go |
+| over, and the owner says that it didn't, or only half | the owner asks again, for what is left. One ask with two names, cut after the first: only the second is asked again |
+| taken back, never sounded, or its asker is gone | free again |
 
 **4. The durable truth stays where it is.** `pai-schedule` and `pai-tasks` keep what is still owed, also over a restart, and are told by the end of the ask, as now. `pai-act` writes nothing down. If it restarts, what isn't acknowledged is told once more: better once more than never.
 
@@ -67,13 +70,28 @@ It adds no number, no clock and no list of words.
 | "What did you say?" | an answer to a new line. It has that line's name, and may say the old thing again |
 | The new names aren't there for something | it goes as today. No telling is lost because a name is missing |
 
+## What is there already, and what is missing
+
+Read in `first/build-8b` `3bc8dffcd6`.
+
+| What | Its name today | Where it gets lost |
+|---|---|---|
+| a line and its answer | `answers` on `act/request`, the line's id; `also` on `mind/decision` for several | the thinking's remark names its line only if its step was told that line anew |
+| a timer or reminder that rings | in the ask's *id*: `due-<store>-<number>-<delivery>-` | nobody reads it out of there. An answer that tells it too has only its line's name |
+| a job's result or question | in the id: `work-<store>-<number>-<word>-` | the same. A job refused before it began has its request's id (`not-<id>-`) |
+| what it looked up | in the id: `found-<start>-<n>-` | the same, and it is gone with a restart |
+| a remark | `about` and `taken_up` on `mind/decision` (0.456): which *earlier remark* it goes back to | says what it repeats, not what it is about. The curiosity has no name on the bus yet |
+| a hello | none | three programs can greet; nobody numbers a visit |
+| a skill's own line | its run (`cause`) | a job's late answer names no run (found with 0.394) |
+
 ## In which order, each with its own number
 
 | | | who | right when |
 |---|---|---|---|
 | 1 | the line keeps its name on the thinking's wish, also while nobody has judged it | Mirror PM (has it) | 10 of 93 → 1 |
 | 2 | the thinking isn't told of a timer the voice has | Rebrand (counts it at 16:15) | 0 told by the thinking |
-| 3 | `tells` on every ask, and `pai-act` keeps it, for timers, reminders and look-ups | Quiet, read by Stage and Bus | 3 of 10 → 0 of 40, and none lost in 40 |
+| 3a | **the smallest step:** `tells` on `act/request` and `act/progress`, filled from the ids that have the name already. `pai-act` keeps who has what, and writes into its journal what it *would* have let go. Nothing said changes | Quiet | a day of lists: every double shows, and nothing that was no double |
+| 3b | it does let go, for timers, reminders and look-ups | Quiet, read by Stage and Bus | 3 of 10 → 0 of 40, and none lost in 40 |
 | 4 | jobs and their questions | Quiet with Rooms 16 | told once in 20 of 20, cut or not |
 | 5 | remarks | Brain Loop | the bag once in a morning |
 
@@ -86,4 +104,5 @@ It adds no number, no clock and no list of words.
 
 ## Who tried to break it
 
-Nobody yet. Please: Stage (the end of every ask), Rebrand (timers), Rooms 16 (jobs), Mirror PM (the line), Brain Loop (remarks).
+- **Rooms 16:** "heard whole" isn't "arrived", and an ask with two names can be cut between them. Both changed point 3. Their five plays (silent, "okay" alone, cut before the fact, cut after it, complete), with the job first and second and with somebody else waiting, are the test of step 4.
+- Next: Builder 4 and Quiet 2, by the PM's word. Stage (the end of every ask), Rebrand (timers), Mirror PM (the line), Brain Loop (remarks), please.
