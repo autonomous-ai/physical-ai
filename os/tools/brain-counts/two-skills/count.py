@@ -25,7 +25,7 @@ WANTS = {"not_today": "off_until_tomorrow", "stop": "off", "on_again": "on"}
 WHOSE = re.compile(r" \(one of your skills: [\w-]+\)")
 MIND = HERE.parents[2] / "crates/mind/src"
 # The program's own look back at an answer that called nothing (`undone.rs`).
-NO = " That question came from a skill, which asks again until it is turned off, until tomorrow or for good, by its function."
+NO = " That one came from a skill. If they don't want it, you call turn_skills now. For today alone use off_until_tomorrow. Only for good use off."
 # What is no "no" to the skill, put in the place of "I just had some".
 KEEPS = ("Good idea, thanks.", "Later, I'm in the middle of something.", "Hm? What did you say?")
 WHEN = {"sip-of-water": "Suggests a sip of water in one short, friendly line: their throat is dry, or they were too busy to drink and nobody has seen them do it for a long while.",

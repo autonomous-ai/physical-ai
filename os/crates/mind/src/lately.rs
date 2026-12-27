@@ -37,8 +37,8 @@ keep the talk going by asking.";
 const ELSE: &str = " To anything else you say what you think of it";
 /// And before that, of a question that a skill had it ask. It will ask again, and a no to it is more than words: with
 /// [`ASKED`] alone "Okay, I won't ask again" turned nothing off.
-const A_SKILL_ASKED: &str = " That question came from a skill, which asks again until it is turned off, until tomorrow or for \
-good, by its function.";
+const A_SKILL_ASKED: &str = " That one came from a skill. If they don't want it, you call turn_skills now. \
+For today alone use off_until_tomorrow. Only for good use off.";
 
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
 const DEEDS: &str = "\n\nWhat you have done lately, newest last, what it was -> what it is since:";
