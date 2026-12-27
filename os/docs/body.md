@@ -1276,6 +1276,21 @@ the shoulder (servo 2) and the elbow (servo 3):
   `Stop::Temperature`
   (`a_lamp_found_standing_with_a_warm_or_unreadable_elbow_folds_then_lets_go`).
 
+In a move, or on its way home from a hand, a shoulder or an elbow over its load bound may have something in its way (a palm
+on the ring loads both). Under `--give-way` it stops pushing first: its goal becomes where it is, the move is `ended: by a
+hand`, `body/hand` says so, and the lamp stands there two seconds before it eases home. If it meets something there too, it waits again; met a second time in the same
+place, with nobody having moved it, it is a thing and no hand, and the lamp sits down, away from it.
+A hand's load goes with the push. What still loads the joint six steps later, when it pushes at nothing, is its own weight,
+and then it sits down as below (`an_arm_that_meets_a_hand_stops_and_does_not_sit_down`,
+`an_arm_that_strains_in_a_move_still_sits_down`).
+
+On its way down, whatever it folds for, the arm's goal waits for the arm once it is more than `Standing::TRACKING` ahead of
+it (160 counts, 14 degrees; `GESTURE_ARM_TRACKING`, 260, for half a second after a move, as for "astray"). It went on by its own clock, 47 degrees ahead of an arm that was held, which jumped 35 of them in
+half a second as it was let go. What a held arm may still be behind it makes up at once. It waits by what was wanted of it, not by
+the goal last written, and the rule against stalling stays out meanwhile: that one writes an arm that pushes at something where it
+is, and the way went on under it. An arm still held two seconds later ends the run
+(`an_arm_held_as_it_folds_is_not_left_behind_by_its_goal`).
+
 A shoulder or an elbow that reads over its load bound (`--arm-load`, 950
 and 950 without it) for six steps, is more than 160 counts from its goal for
 half a second, or reads 69 or warmer for a second sends the lamp back down
