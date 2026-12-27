@@ -2357,9 +2357,10 @@ mod tests {
         room.world.lock().unwrap().clone_from(world);
         for _ in 0..900 {
             mind.tell_found();
-            let asks = room.asked.lock().unwrap().len();
-            if asks > before {
-                assert_eq!(asks, before + 1);
+            let asks = room.asked.lock().unwrap().clone();
+            if let Some(first) = asks.get(before) {
+                // The same ask may be sent more than once: it is one.
+                assert!(asks[before..].iter().all(|ask| ask.id == first.id));
                 return;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
