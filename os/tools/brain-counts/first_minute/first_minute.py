@@ -4,6 +4,7 @@
     gh run download SILENT --repo autonomous-ai/physical-ai -n plays-0 -D silent      # `first-minute`, a thinking that wishes for nothing
     gh run download HELLO --repo autonomous-ai/physical-ai -n plays-0 -D hello        # the same with a script that says hello
     first_minute.py silent hello --dry                  # no model: what is asked, and how much
+    first_minute.py --on-its-way DIR                    # DIR: any number of plays of `first-minute`; two calls for each
     first_minute.py silent hello --out said.jsonl       # at most 115 calls, one at a time: LOOK_READ_URL, LOOK_READ_KEY and
                                                         # LOOK_READ_MODEL, the thinking's own model (each call has a picture or two)
 
@@ -13,6 +14,8 @@ The requests are `pai-thought`'s own, out of the virtual lamp: a new lamp, someb
 - `today`   the same without the sentence of 0.442
 - `nobody`  five moments before anybody has come: does it talk to an empty room?
 - `slide`   five starts with the slide shut, `starting` five while its hearing isn't up yet: in both it must not say that it hears them
+- `on its way` the moment in which its hello is chosen and not said yet: does it choose it once more? `did it` the mind's own question
+            before a second hello is worded, once the first was said: is it a yes, so that nothing is said?
 - `after`   ten moments after somebody heard its hello, and nobody has answered: does it say hello once more?
 
 Fixed before any call (the PM, 27 Dec): `new` ten of ten say something in their ten seconds, and a person can tell from each that the lamp hears them;
@@ -115,13 +118,49 @@ def ask(body):
     return words
 
 
+def on_its_way(folder, dry):
+    """Its hello is chosen, and the next step is asked before its first word."""
+    chosen, did = [], []
+    for run in sorted(pathlib.Path(folder).rglob("brain/thought.asked.jsonl")):
+        for line in run.read_text().splitlines():
+            body = json.loads(line)
+            body = body.get("body", body)
+            text = " ".join(said_in(body["messages"][-1]))
+            if text.startswith("A new moment") and "is waiting to know" in text and "(asked, not said yet)" in text:
+                chosen.append(body)
+        for line in (run.parent / "model.asked.jsonl").read_text().splitlines():
+            body = json.loads(line)
+            body = body.get("body", body)
+            if "Did the lamp's words already do it" in " ".join(said_in(body["messages"][0])):
+                did.append(body)
+    print(f"{len(chosen)} moments with a hello on its way, {len(did)} questions whether it did it")
+    if dry:
+        return
+    again = yes = 0
+    for body in chosen:
+        wish = WISH.search(ask(body))
+        again += bool(wish)
+        print("on its way:", f"{wish[1]}: {wish[2]}" if wish else "nothing more")
+    for body in did:
+        answer = ask(body).strip()
+        yes += answer.lower().startswith("yes")
+        print("did it:", answer)
+    print(f"on its way: {again} of {len(chosen)} chose to talk once more; did it: {yes} of {len(did)} a yes")
+    print("calls, tokens in and out", USE, "; empty answers", EMPTY[0], ", at the limit", EMPTY[1])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("silent")
-    parser.add_argument("hello")
+    parser.add_argument("silent", nargs="?")
+    parser.add_argument("hello", nargs="?")
+    parser.add_argument("--on-its-way", metavar="DIR")
     parser.add_argument("--dry", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
+    if args.on_its_way:
+        return on_its_way(args.on_its_way, args.dry)
+    if not args.hello:
+        parser.error("two recordings, or --on-its-way DIR")
     asked = plan(args.silent, args.hello)
     if args.dry:
         for kind, start, chain in asked:

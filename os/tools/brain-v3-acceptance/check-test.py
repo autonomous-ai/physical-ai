@@ -4457,7 +4457,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True):
+    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True, remark=False):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -4482,12 +4482,20 @@ def happened_test():
         if reminder:
             r.add(24.4, "voice/line", {"text": "You have a reminder.", "by": "lamp", "source": "reply", "own": "reminder"}, source="voice")
             r.outcome(24.5, "remind-1", "remind", who="skills", what="say.reminders", outcome="did")
+        if remark:   # a talk its own thinking chose: the talk ends under its wish, the words under their own ask
+            r.add(23.7, "voice/line", {"ask": "r1-s1", "text": "Hi!", "by": "skill", "source": "exact", "app": "mind"}, source="voice")
+            r.add(23.7, "mind/decision", {"id": "r1", "cause": "moment", "cause_id": "t2-0", "says": ["r1-s1"], "said": True, "acts": []}, source="mind")
+            for ask, what, cause in (("t2-0", "talk", "t2"), ("r1-s1", "say", "r1")):
+                r.add(24.6, "robot/outcome", {"ask": ask, "cause": cause, "who": "voice", "what": what, "outcome": "did", "at_us": int(24.6 * S), "took_ms": 900}, source="act")
         for k, entries in enumerate(lists):
             tell(25.0 + 5 * k, {"n": 20, "entries": entries})
         _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
         return int("FAIL happened-" in printed), printed
     expect("happened: a line, the answer and a nod, each once, passes", run([line, said, nod], [said, nod], [nod]), 0, "PASS happened-once")
     expect("happened: the same list inside `world/state` passes", run([line, said, nod], [nod], in_state=True), 0, "PASS happened-once")
+    hi = {"n": 14, "kind": "said", "at_us": int(23.7 * S) - 11, "ref": "r1-s1", "said": {"text": "Hi!", "by": "skill", "app": "mind"}}
+    expect("happened: a remark of its own, told by its words alone, passes", run([line, said, nod, hi], [nod, hi], remark=True), 0, "PASS happened-once")
+    expect("happened: a remark of its own that is on no list fails", run([line, said, nod], [nod], remark=True), 1, "FAIL happened-once")
     expect("happened: an answer with no words is no entry", run([line, said, nod], [nod], more_heard=0), 0, "PASS happened-once")
     expect("happened: an answer with words that is on no list fails", run([line, said, nod], [nod], more_heard=5), 1, "FAIL happened-once: voice say did is there 0")
     ended = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut"}}
