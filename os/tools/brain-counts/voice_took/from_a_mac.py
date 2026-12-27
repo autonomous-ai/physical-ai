@@ -3,16 +3,20 @@
 
     BASE=https://… KEY=… VOICE=<voice id> [MODEL=eleven_v4_turbo] python3 -B -I from_a_mac.py
 
-BASE ends before `/text-to-speech`. 120 short sentences, all invented, one at a time on one kept connection, as `pai-speak`
+BASE ends before `/text-to-speech` (the relay's own is `…/ai/v1/elevenlabs`).
+
+**The lamp doesn't ask there:** the relay names it a nearer server for the voice (`relay/near`, contract 0.309), and all of its
+1,961 sentences went to that one. So with `NEAR=yes` each sentence is asked at both doors, in turns which is first, on a kept
+connection each: 240 requests, some 5,500 letters, some ten minutes. Where the nearer one is, isn't printed. 120 short sentences, all invented, one at a time on one kept connection, as `pai-speak`
 asks for them (`service.rs`); some 2,700 letters. Every sixth waits 16 s first, the others 1 s: after a break the lamp's were
 late twice as often. No sound is kept. Some eight minutes. Two in a row that fail end it, a refusal at once.
 
-How it is read, written down before any run. On the lamp some one in ten of such sentences is late (from 900 ms):
+How it is read, written down before any run; with `NEAR` it goes for the nearer door, and the relay's own must have 2 or fewer. On the lamp some one in ten of such sentences is late (from 900 ms):
   6 and more late of 120    it is behind us both: the relay, or the voice's maker
-  2 and fewer               it is the lamp's own way to the relay: its Wi-Fi, its connections
+  2 and fewer               it is the lamp's own way to that door: its Wi-Fi, its connections
   between                   this count can't say
 Headers of the answer that tell a time are printed for the late ones beside the middle of the others, if there are any."""
-import collections, http.client, json, os, re, socket, ssl, time, urllib.parse
+import collections, http.client, json, os, re, socket, ssl, time, urllib.parse, urllib.request
 
 RATE, LATE_MS, BREAK_S = 24000, 900, 16
 BEGIN = ["Sure.", "Yes, I do.", "Good morning.", "Let me see.", "Of course.", "Oh, a boat.", "It's Monday.", "Not yet.", "I like that.", "Here I am."]
@@ -33,9 +37,23 @@ def header_times(reply):
     return told
 
 
+def nearer():
+    """The voice's nearer server, asked for as `pai-cloud` does (`relay_near.rs`). None if the relay names none."""
+    base = os.environ["BASE"].rstrip("/").removesuffix("/elevenlabs")
+    ask = urllib.request.Request(os.environ.get("ROUTES", f"{base}/relay/routes"),
+                                 headers={"authorization": f"Bearer {os.environ['KEY']}", "User-Agent": "brain-counts/1.0"})
+    with urllib.request.urlopen(ask, timeout=20) as reply:
+        url = (json.load(reply).get("data") or {}).get("speech")
+    # The key goes there: only over TLS.
+    if not (isinstance(url, str) and url.startswith("https://")):
+        return None
+    # As `service.rs` has it: the maker's own path on a relay.
+    return f"{url.rstrip('/')}/elevenlabs"
+
+
 class Way:
-    def __init__(self):
-        self.url = urllib.parse.urlsplit(os.environ["BASE"].rstrip("/"))
+    def __init__(self, base):
+        self.url = urllib.parse.urlsplit(base.rstrip("/"))
         self.line = None
 
     def ask(self, words):
@@ -83,29 +101,39 @@ def told(rows):
         print(f"  the others say {name}: {middle([row['says'][name] for row in usual if name in row['says']])}")
 
 
-def main(way):
-    rows, failed = [], 0
+def main(ways):
+    rows, failed = {name: [] for name in ways}, 0
     for at, words in enumerate(LINES):
         rested = at % 6 == 5
         time.sleep(BREAK_S if rested else 1)
-        try:
-            status, row = way.ask(words)
-        except (OSError, http.client.HTTPException) as error:
-            failed += 1
-            print("no answer:", type(error).__name__, flush=True)
-            if failed == 2:
-                print("**Two in a row had no answer.**")
-                break
-            continue
-        if status != 200:
-            print(f"**Refused ({status}).**")
-            break
-        failed = 0
-        rows.append(row | {"rested": rested})
-    if rows:
-        told(rows)
-    print(f"Used: {len(rows)} sentences, {sum(map(len, LINES[:len(rows)]))} letters.")
+        for name in (list(ways) if at % 2 else reversed(list(ways))):
+            try:
+                status, row = ways[name].ask(words)
+            except (OSError, http.client.HTTPException) as error:
+                failed += 1
+                print(f"no answer, {name}:", type(error).__name__, flush=True)
+                if failed == 2:
+                    print("**Two in a row had no answer.**")
+                    return rows
+                continue
+            if status != 200:
+                print(f"**Refused, {name} ({status}).**")
+                return rows
+            failed = 0
+            rows[name].append(row | {"rested": rested})
+    return rows
 
 
 if __name__ == "__main__":
-    main(Way())
+    doors = {"the relay's own door": Way(os.environ["BASE"])}
+    if os.environ.get("NEAR") == "yes":
+        near = nearer()
+        if near is None:
+            raise SystemExit("The relay names no nearer server for the voice here: nothing asked.")
+        doors["the nearer door"] = Way(near)
+    counted = main(doors)
+    for door, asked in counted.items():
+        if asked:
+            print(f"\n**{door}**")
+            told(asked)
+    print(f"\nUsed: {sum(map(len, counted.values()))} sentences, {sum(len(LINES[at]) for asked in counted.values() for at in range(len(asked)))} letters.")
