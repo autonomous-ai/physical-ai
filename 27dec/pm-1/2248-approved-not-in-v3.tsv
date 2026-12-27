@@ -1,0 +1,219 @@
+older	branch	head	yes (UTC)	lines there	lines added	hold after the yes	clashes with Brain v3	first missing commit
+older	b2/a-rest-goes-on-u7	5a1549a56d	12-27T02:13	733	1269	HOLD	clash	mind: an answer that was cut goes on
+older	b2/each-question-by-itself	499e05239b	12-26T19:13	48	418		clash	mind: with two questions open, each has its own answer
+older	b2/that-day-has-more	90d46dc02a	12-26T19:13	109	153		clash	memory: asked for a day with words, the answer says how much that day has
+older	b2/what-was-heard-and-by-whom	61c3fa2a55	12-26T18:38	72	495		clash	mind: with two questions open, each has its own answer
+older	blue/light-show-chosen	64a2f35452	12-27T09:42	769	1235		clash	mind: a newer line ends the answer under way only if it changes something
+older	brain-loop/a-timer-of-theirs	93132ab450	12-27T09:21	715	1204		clash	mind: a newer line ends the answer under way only if it changes something
+older	brain-loop/about-what-and-taken-up	8274a95576	12-27T08:06	57	87		clash	docs: a curiosity is named by the step, and keeps what they said; 0.456
+older	bus/three-topics	d44c62a9f5	12-27T09:20	0	5727			brain-counts: twenty talks to count the talk as turns with
+older	bus/two-jobs-7q	1899cfc5e5	12-26T13:42	0	2		clash	docs: how long an answer took is not sent home
+older	core-loop-m2/a-light-goes-with-its-word	c0245d5747	12-26T11:10	11	37		clash	act: what is marked in an answer goes as its phrase begins, whose name the voice gives by its ask
+older	core-loop-m2/a-light-goes-with-its-word-7	6db06f2c3c	12-26T11:06	11	37		clash	act: what is marked in an answer goes as its phrase begins, whose name the voice gives by its ask
+older	core-loop-m2/a-waiting-line-is-in-the-talk-7	9c3ccc9148	12-26T11:23	21	34	HOLD	clash	mind: a line that waits for the same answer stands in the talk, not in a note under everything else
+older	core-loop-m2/no-list-and-the-jobs-7u8	f2c4acce81	12-27T07:19	85	665	HOLD	clash	mind: a newer line ends the answer under way only if it changes something
+older	core-loop-m2/nobody-knows-yet-7t	8ae92ccf8d	12-26T16:57	8	40		clash	thought: a line nobody has judged is told as that, with who answers it, and that the voice looks things up too
+older	core-loop-m2/okay-lets-it-go-on-7u7	eac1789205	12-27T04:53	68	467	HOLD	clash	mind: a newer line ends the answer under way only if it changes something
+older	core-loop-m2/theirs-to-tell-7n	90a8aef068	12-26T11:51	5	18		clash	mind: not all is well, says the lamp to nobody but itself, and sends them to the one whose it is
+older	customize/abilities	c74dbf36e5	12-27T08:56	134	688		clash	mind: a newer line ends the answer under way only if it changes something
+older	customize/desk-u5	2569ba4511	12-26T23:13	106	252	HOLD	clash	seen: let the talker explain a spoken desk opt-in once and recover if it never plays
+older	customize/legacy-skills	f2d0f72c09	12-26T19:51	36	177			control: retire the old voice socket grant and keep check and revoke
+older	customize/pack-when	27eb0b4f99	12-26T14:22	3	6		clash	cloud: match the skill packer’s Vietnamese refusal to the SKILL.md when field
+older	customize/preferred-address	ac138f7e29	12-26T14:07	1	3		clash	mind: describe a preferred form of address as a standing request
+older	customize/reminder-owner	6e7cce99f7	12-26T14:57	10	13		clash	mind: describe the posture reminder on its own page and distinguish scheduled reminders from skill hints
+older	customize/settings-7s-proof	af6c606b13	12-26T14:05	1	2		clash	mind: describe a preferred form of address as a standing request
+older	devsh/project-2000	fef32b42d2	12-27T08:46	9	35			Ask which project to change before handing a job to a computer
+older	docs/filament-one-night	9c594fb0f6	12-27T02:32	206	1477		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	echo/name-over-its-voice	1d986452b3	12-27T08:27	14	156			sound: whose the sound with a person kept is, is asked of what is left in it
+older	fourth/one-move-a-phrase-2	9d9e86262d	12-27T07:04	5	56		clash	lampOS: a phrase goes with one move, the one next to it
+older	fourth/what-was-not-told-2	6e893d3f72	12-27T00:32	28	204	HOLD	clash	lampOS: a yes to what can't be undone is held against its parts, and only a missing one is told and asked again
+older	hear-m2/begins-where-they-do	454f39a8a1	12-27T06:49	31	331	HOLD	clash	hear: a line over the lamp's voice begins where the person does
+older	hearing-dec-27/say-again-cut-2	3ac5260b23	12-27T09:43	14	102		clash	mind: what they cut short can be said again whole; an old promise is no new one
+older	light/a-dusk-in-a-scene	04315aab3b	12-27T09:09	10	96			sim: a scene can grow dark on somebody who reads
+older	light/a-night-played	ab88de1e1e	12-27T09:42	706	1170		clash	mind: a newer line ends the answer under way only if it changes something
+older	light/asleep-by-the-night	d543f6519a	12-27T09:27	706	1170		clash	mind: a newer line ends the answer under way only if it changes something
+older	look-up/two-engines	7290667249	12-27T09:40	884	1357		clash	mind: a newer line ends the answer under way only if it changes something
+older	look-up/whose-job-2	a32fc279f4	12-26T13:32	594	1120		clash	tasks: keep scheduled work due until handoff and report blocked starts that were missed
+older	mirror/arena-arm-support	770581ff46	12-26T12:32	1188	2515		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	mirror/arena-played-end	0a5f8d56c6	12-27T06:24	13	163		clash	Measure the follow-up window from the last played speech sample (#12992)
+older	mirror/learn-day-build	6c4c1a934e	12-26T20:07	188	236		clash	memory: asked for a day with words, the answer says how much that day has
+older	mirror/learn-day-check-u2	1c47170549	12-26T20:19	260	728		clash	mind: with two questions open, each has its own answer
+older	mirror/learn-day-on-u1	048b92588b	12-26T20:01	256	680		clash	mind: with two questions open, each has its own answer
+older	mirror/learn-early-meaning	f918b9198d	12-26T15:37	20	366		clash	pai-memory: begin the local question vector while the person is speaking
+older	mirror/rooms-a-pause-times	856d6423aa	12-27T00:07	29	307		clash	mind: give the judge the speech estimate without changing its answer choices
+older	mirror/rooms-a-prior-calls	6248961400	12-26T19:13	1	74		clash	mind: tell the addressee judge which earlier lines called the lamp, were taken or were left alone
+older	mirror/rooms-a-short-bus	53f8e4e7e9	12-26T13:31	9	157		clash	count: pair forty short follow-ups with voice and conversation controls
+older	mood-2/a-feeling-ends	beb06aaf3e	12-27T09:29	706	1170		clash	mind: a newer line ends the answer under way only if it changes something
+older	mood-2/feeling-in-its-own-light	d5724ab9ab	12-27T09:42	318	782		clash	mind: a newer line ends the answer under way only if it changes something
+older	playground-rooms/job-delivery-count	559d0bad79	12-26T23:30	737	928	HOLD	clash	msgs: carry the occasion and answer destination on tasks/request (0.424)
+older	playground-rooms/job-follow-2000b	4c0e36efae	12-27T08:59	101	500		clash	tasks: queue additions for the same person and computer agent and verify each turn
+older	playground-rooms/job-follow-reader	5d4c2600b2	12-27T09:42	126	669		clash	tasks: bind an addition to the original agent and wait for that turn
+older	playground-rooms/last-start	bd34cd152e	12-26T12:46	184	743		clash	tasks: keep scheduled work due until handoff and report blocked starts that were missed
+older	radio/cut-by-its-words	0baef8c1ae	12-27T09:13	17	103		clash	hear: an unsure name in words that seem for the lamp is a call, and its words are cut out
+older	rebrand/count-conditions	8ecdc23e53	12-26T17:25	73	143	HOLD	clash	Give the talk the age and purpose of missed jobs and report empty attempts (#12992)
+older	rebrand/timer-length-from	d88c582447	12-27T04:31	9	114		clash	Tell Talk who chose a timer's length with the confirmed duration
+older	rebrand/wake-2000b	4e8c394b48	12-27T09:24	772	1437		clash	mind: a newer line ends the answer under way only if it changes something
+older	rebrand/wake-2000c	e56c04ad44	12-27T09:57	66	290		clash	Keep the original wake-up request behind a receipted follow-up through sleep
+older	results/eyes-shut-7t	500b128f19	12-26T15:54	142	186		clash	world: tell both minds why the eyes are shut and for how long
+older	results/faq-recordings	e7d3f898aa	12-27T06:45	1	14		clash	Explain speech, the journal and saved pictures in the lamp FAQ (#12992)
+older	results/permission-8b	dd13fdf80e	12-27T08:32	900	1327		clash	mind: a newer line ends the answer under way only if it changes something
+older	results/skill-rest-picker	9591363692	12-27T02:24	0	13	HOLD		mind: date each before and after state to its action (#12992)
+older	sdk/release-rc16	349f6eff8c	12-27T03:37	206	1483		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	second/mail-to-self-short	a007fb5869	12-26T11:13	22	167		clash	services, control, tasks, mind: a mail to the linked address alone is asked by subject and length, its text at hand (contract 0.368)
+older	second/two-for-2000	e70525b747	12-27T09:42	813	1277		clash	mind: a newer line ends the answer under way only if it changes something
+older	seventh/first-piece-number	2b608e96fe	12-26T14:20	224	1735		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	seventh/lite-own-echo	4e87044f39	12-26T21:43	270	2094		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	seventh/lite-prefix-bound	a352e33f99	12-26T17:36	228	1611		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	seventh/lite-room-lead	07146dc34c	12-26T13:12	222	1244		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	seventh/r11-piece-bound	17261f4498	12-26T21:04	246	1884		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	sounds/by-name-2	4cbbf0f523	12-26T11:30	38	791	HOLD	clash	world: what a sound was like, once, on its own line (0.370)
+older	stage/two-tests-1630	317d4b7c90	12-27T07:14	0	4		clash	tests: the point has the call's own source, and the door ends a clause with a space
+older	telegram-sdk/guide-sound-level	f3b5c8f798	12-27T08:30	246	1909		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	telegram-sdk/readme-four-games	c82dfff485	12-27T06:24	206	1490		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	telegram-sdk/robot-new-shows-lamp	db9ccee9d9	12-27T07:07	215	1600		clash	lampOS voice: on the ReSpeaker Lite nothing over the lamp's voice pauses or cuts it before a word, and stop words are heard over it (#12837)
+older	third/when-seen	9b5d1b2990	12-27T08:54	165	568		clash	mind: a newer line ends the answer under way only if it changes something
+older	touch/a-hand-in-a-move-7p	de20d0b891	12-27T07:15	5	43			body: a hand ends the move on a lamp that goes limp too
+older	touch/a-pat-is-a-pat	f28a2a5972	12-27T08:29	142	545		clash	mind: a newer line ends the answer under way only if it changes something
+older	touch/a-short-test-folder	c5e1bf65b3	12-26T11:40	0	2			act: a test's folder leaves room for the voice's reply socket
+older	touch/half-hour	ffeac58708	12-27T09:09	0	237		clash	docs: half an hour with a person at the lamp
+older	touch/one-test-twice	1a358b33f1	12-27T09:42	706	1170		clash	mind: a newer line ends the answer under way only if it changes something
+older	touch/the-arm-in-a-hand	5ff0e0ada2	12-27T09:42	66	300			body: a hand ends the move on a lamp that goes limp too
+older	welcome/named-by-the-line	3960b75e88	12-27T09:42	766	1230		clash	mind: a newer line ends the answer under way only if it changes something
+older	world/sight-untold	d44f8b9969	12-26T13:36	0	13		clash	mind: what its eyes saw is told as not known, and not as nothing
+	b2/a-cut-has-no-clock	bb6ec61df4	12-27T13:55	0	33			mind: an answer that is cut is known as cut, however long it was
+	b2/a-find-has-a-rest-2	9d9802afdb	12-27T13:55	29	122		clash	mind: "louder" in the middle of what it looked up, and that goes on too
+	b2/a-forget-keeps-the-rest	bf9660977c	12-27T11:59	28	244			memory: a forget leaves what was learned before the forgotten line was said
+	b2/a-forget-names-what-stays-2	1e8830d33d	12-27T13:32	15	184			mind: a forget tells which reminder or job about it is still on
+	b2/a-reminder-once	da3a738e1f	12-27T14:58	7	27		clash	act: the same reminder asked for again takes the older ask's place
+	b2/a-timer-by-its-length	69cc461716	12-27T10:02	758	1235		clash	mind: a newer line ends the answer under way only if it changes something
+	b2/a-timer-needs-no-mind	9f9ead9b83	12-27T14:47	37	371			act: a due timer is told while the mind is gone, and the schedule lets it go
+	b2/the-schedule-answers-facts	39c82fa585	12-27T10:35	47	123		clash	mind: a look back is told what the answer had done that was cut
+	b2/timers-once	f9df56ce91	12-27T10:35	47	91		clash	mind: a look back is told what the answer had done that was cut
+	bench-m2/functions-told-once	cfcec9690f	12-27T15:21	26	351			mind: each function tells its purpose and the limits of its arguments, once
+	bench-m2/recall-says-what-for	831198a858	12-27T14:27	28	209			mind: what recall brought says what it is for, and stays for the next line
+	brain-loop/a-question-of-its-own	d19b7da006	12-27T13:40	32	171		clash	mind: a question that grew out of their word is no second answer
+	brain-loop/called-again-is-not-told	d0306e8425	12-27T13:18	17	34		clash	thought: a call it wants to repeat has told nobody
+	brain-loop/not-knowing-is-no-sleep-2	1e50dd392a	12-27T14:43	4	256			thought: not knowing who is there is no reason to forget what they said
+	brain-loop/the-owed-answer	1310600175	12-27T15:13	49	481			mind: only whoever asked takes their answer back
+	brain-loop/the-voice-that-asked	638973b45d	12-27T15:13	0	6			docs: the voice that asked is contract 0.505
+	brain-loop/what-was-asked-is-answered	cfa4e531f2	12-27T12:08	10	42	HOLD		thought: a line that was answered is told as answered
+	bus/a-missed-stop	4f2ccd7f6b	12-27T14:59	33	295	HOLD		world: happened keeps whether a line was for the lamp, a stop's too
+	bus/act-gone	cd134f3501	12-27T13:24	34	218			sound: whoever says a played block again is told where its ask stands
+	bus/for-the-lamp-is-kept	d4abd6b92a	12-27T13:55	14	154			world: happened keeps whether a line was for the lamp, a stop's too
+	bus/for-the-lamp-page	b8fafb5952	12-27T14:23	14	162			world: happened keeps whether a line was for the lamp, a stop's too
+	bus/nobody-says-it	9fe49a326a	12-27T12:24	15	951		clash	docs: who reads and writes these topics, as on the running lamp
+	bus/pages-as-it-is	708ba21b27	12-27T11:22	3	806		clash	docs: who reads and writes these topics, as on the running lamp
+	bus/sound-goes-on	971092a2fc	12-27T13:10	10	66			sound: whoever says a played block again is told where its ask stands
+	bus/three-ghosts	273ec5b27d	12-27T11:49	0	22		clash	msgs: humans/seems goes, which nothing says or reads
+	bus/who-says-a-call	63170d38e5	12-27T10:59	0	115			counts: who tells the lamp of a call, the model or the cue
+	core-loop-m2/need-is-asked-once	cc2e9ed4c4	12-27T13:55	10	69			mind: the first words of need are asked of the model once, as the talk begun beside the question knows what follows it
+	customize/put-back	eb6dc9c2ae	12-27T12:05	60	646		clash	settings: restore one confirmed change at its owner under current limits
+	customize/seven-on-ring	9d0e161ab8	12-27T11:16	1	260			ring: draw seven shapes from the dials of a resting feeling
+	customize/softer-in-context	728bc58729	12-27T11:02	6	45			talk: let softer and put it back refer to what changed for the speaker
+	devsh/private-voice	d2067c207b	12-27T11:25	47	1053			update: require a private spoken answer and a healthy voice before keeping the candidate
+	devsh/quiet-ready	db717caac9	12-27T11:17	15	151			update: wait through the first welcome once the lamp can answer
+	eighth/monday-head	c2a9c0fc00	12-27T14:18	959	3042		clash	bridge: the old voice's topics say what to read instead, for when it is gone (adds no rule)
+	fourth/the-line-does-not-forget-its-speed	cfb8adc1ad	12-27T12:36	1	23			deploy: a connection keeps its speed over a rest, so the talk's question is on its way sooner
+	fourth/what-it-asked-is-told	697ddc05cc	12-27T15:16	17	86			mind: what it read of its skills is told, also after "Let me look"
+	fourth/what-leaves-the-lamp	3de47943bf	12-27T12:08	0	26			docs: architecture.md names what the new programs send out of the lamp, each for its job
+	hear-2/a-remark-for-the-night	1f3fb86f02	12-27T12:14	17	39		clash	speak: a remark that others' talk kept back ends with that word
+	hear-2/which-word-it-was-2	cf5310388d	12-27T14:59	85	539			hear: a line isn't held by a "middle" about words that it won't have
+	hearing-dec-27/a-stop-in-its-moment	21b4dedaf8	12-27T15:07	27	264			world: happened keeps whether a line was for the lamp, a stop's too
+	hearing-dec-27/a-stop-was-said-to-you	1f731ff412	12-27T14:08	17	167			world: happened keeps whether a line was for the lamp, a stop's too
+	hearing-dec-27/a-warning-goes-on	5e76c35df6	12-27T12:07	90	129		clash	mind, speak: a warning is known by what let it out, and a remark is over with its second half
+	hearing-dec-27/called-comes-back	70788071b7	12-27T14:33	33	185			speak: a call that isn't settled is waited for in each part of a line, until a verdict was lost
+	hearing-dec-27/called-in-the-middle	7f38df1300	12-27T11:05	13	53		clash	speak: the old answer stays silent until a call in a parted line is judged
+	hearing-dec-27/how-alike-the-voices-are	b13cec186b	12-27T14:47	3	66			same-voice: diagnostics say how many voices are held and how like the last line was
+	hearing-dec-27/its-name-and-whose-voice	5fab176e47	12-27T14:11	70	473			hear: an unsure name in words that seem for the lamp is a call, and its words are cut out
+	hearing-dec-27/one-piece-has-no-word	fcdd8ef6ef	12-27T13:49	39	194			hear: a line isn't held by a "middle" about words that it won't have
+	hearing-dec-27/which-words-were-compared	90a22e5e05	12-27T13:49	49	302			hear: a line isn't held by a "middle" about words that it won't have
+	light/a-long-moment	6f778782bf	12-27T12:36	23	100			light: a short light of theirs is a moment in a longer one
+	light/a-moment-in-theirs	89933320e7	12-27T12:05	23	96			light: a short light of theirs is a moment in a longer one
+	light/my-four-skills	cf4d20f084	12-27T14:41	8	269			scenes: light scenes, point light and light out, each whole
+	light/point-light-sees	c9191bbb34	12-27T14:06	4	216			scenes: light scenes, point light and light out, each whole
+	light/ready-or-asked-for	f68102b8ef	12-27T11:55	22	136			light: leave the ring to the waking face until the lamp is ready
+	light/sign	9f462896ea	12-27T13:32	58	1059			light: the ring says which sign it shows, why and since when
+	light/sign-told	c4e06d7276	12-27T15:02	105	1793			docs: three answers stay three, the page for the contract
+	light/the-night	6495d083ab	12-27T15:20	54	565			volume: whoever asks for louder at night gets it, for that night, and the talk knows what keeps it low
+	light/two-signs-more	a177a31445	12-27T12:36	6	50			faq: every look of the ring and what it says
+	light/what-shows-now	28683de7a2	12-27T12:46	0	44			contract: the program that draws says which sign shows, why and since when
+	light/what-the-ring-says	12c1905405	12-27T12:05	5	44	HOLD		faq: every look of the ring and what it says
+	look-up/asked-twice-2000d	da9e175032	12-27T10:13	9	61		clash	mind: a call for another look is told what is out for them, and says itself whether it is something else
+	look-up/for-the-night	fecf018000	12-27T12:44	117	308		clash	mind: nobody is promised what waits for who asked, and her own line ends that wait (0.475)
+	look-up/once-more	f322d7b8ac	12-27T11:15	11	95		clash	mind: a call says which open search it only asks for once more
+	look-up/their-time-here-3	f10e92a97d	12-27T12:04	77	187		clash	mind: what was looked up isn't told to an empty chair, and nobody is promised what is kept (0.475)
+	look-up/tutor-sees	125c56174e	12-27T15:26	41	366			mind, skills: a skill that looks hands the talk its picture (0.490)
+	mirror/a-long-answer-by-its-end	330a65f0c2	12-27T11:26	32	74	HOLD	clash	thought: a long answer is told by its last sentence, not by its first 300 characters
+	mirror/arena-act-parts	9d99ad1400	12-27T11:31	35	571		clash	act: keep the installed library and offer only complete performances
+	mirror/arena-ask-grok	82bc06f93e	12-27T14:58	46	403			Count 40 independent FAQ and Ask Grok choices on the virtual talk request (#13006)
+	mirror/arena-asked-switch	f1d07f801b	12-27T15:21	0	36			skills: respect pause and off when a built-in skill only starts by request
+	mirror/arena-faq-notes	763cc8404e	12-27T15:21	0	6			faq: explain release before unplugging and what a lamp remembers about a face
+	mirror/arena-function-offer	415537eed1	12-27T12:14	106	1030		clash	act: keep the installed library and offer only complete performances
+	mirror/arena-skill-sources	b185511f55	12-27T15:23	46	422			Count 40 independent FAQ and Ask Grok choices on the virtual talk request (#13006)
+	mirror/learn-same-question	dbef628ca8	12-27T14:58	35	368			Count recall receipts by caller and group completed searches by answered line
+	mirror/learn-thought-forget	ecee6a2029	12-27T15:15	34	668			Let the thinking drop linked memories after a verified single-subject forget
+	mirror/rooms-a-gaze10	6d707f1127	12-27T10:13	25	283		clash	Tell the judge where the speaker looked before their line began (0.466)
+	mirror/rooms-a-two-replies	0afae004f3	12-27T12:29	16	183			sim: test the handoff to the lamp and a corrected timer request
+	mood-2/in-the-acts-beat	6fa717aec9	12-27T15:07	90	676			expression: a feeling is set aside while somebody speaks into the words, and comes back with them
+	mood-2/set-aside	4b0afe5dbb	12-27T12:33	36	207			expression: a feeling is set aside while somebody speaks into the words, and comes back with them
+	mood-2/what-the-arc-is-for	2a6508961e	12-27T13:32	1	32			expression: the arc for work that waits says so, and not that it noticed somebody
+	moves/five-as-drawn	1a0fa5f7a2	12-27T14:27	3	23			acts: stretching, listening, playful, music_jazz and music_chill frame by frame from the designer's files
+	moves/the-same-place	94d2dacfc2	12-27T14:17	43	690		clash	thought: what came between two pictures is told to the next step, once
+	pipeline/hour-pieces	8fe68944a4	12-27T13:56	0	1900		clash	docs: half an hour with a person at the lamp
+	playground-rooms/job-follow-2000d	648bd681ff	12-27T12:05	167	907		clash	tasks: keep additions with the same speaker and agent through long turns and questions
+	playground-rooms/visit-questions	826f689735	12-27T14:57	0	1			Check visit times even when the lamp cannot identify the visitor
+	quiet-2/how-it-was-left	2aa6558552	12-27T15:18	0	280			brain-counts: how a subject was left, told in four ways
+	quiet-not-today	c8dc70535c	12-27T14:06	7	96	HOLD		skills: "not today" holds until the morning for a lamp that was unplugged too
+	radio/a-radio-said	5ef7d1c97a	12-27T10:38	2	129			mind: a radio's sentence and one said on the phone stand in the talk's list as what they are
+	radio/cut-by-its-words-2	b1bcb1619e	12-27T10:51	18	105		clash	msgs: format the first sign's test
+	radio/for-whom-it-was-2	a9887a2bd5	12-27T12:54	7	114			world: people talk with each other only by a line that was for a person
+	radio/no-job-waits-says-more	79d87915d6	12-27T15:21	8	29			tasks: whoever waits for the robot's tools is told when they end, also in the middle of a line, and that it may have gone through
+	radio/stand-in-beside-others	89bdf4b753	12-27T10:02	10	107			sim: the stand-in voice lets a remark begin and go on beside words for others, as the lamp's does
+	radio/what-was-said-stays-3	72cc653943	12-27T11:48	21	133		clash	world: a full list lets go of what it has most of, so the lamp's moves push out nothing that was said
+	radio/what-was-that	e2e6ca758a	12-27T14:27	64	957		clash	controls: say which touch place feels nothing
+	rebrand/call-alert	14772a474b	12-27T12:08	150	477		clash	Ring on time during a phone call and keep the reminder’s words pending
+	rebrand/job-look	5b06bbde07	12-27T12:37	27	249			tasks: a job says when its computer gives no answer (0.473), and the first thread waits for a caller instead of asking 200 times a second
+	rebrand/skill-pair	55b205da2e	12-27T14:27	18	290			Count Talk's unplug choices and owner controls using the virtual lamp's functions
+	results/account-day	3fbf5f6d35	12-27T14:17	12	38			Read the calendar and quiet hours on the same day as the lamp
+	results/picker-account	2784e68816	12-27T15:15	13	141			Put each automatic read’s own account and link capability beside its moment
+	results/second-look	9023cb36df	12-27T12:37	58	463		clash	tasks: let a scheduled comparison read its first answer by the original ask
+	results/second-look-0200	db216d7c45	12-27T12:46	58	463			tasks: let a scheduled comparison read its first answer by the original ask
+	results/skill-occasion	9c13c47856	12-27T12:35	30	392		clash	thought, tasks: give a skill one start on the same occasion
+	results/step-wishes	de2efffefc	12-27T12:34	31	431		clash	thought, tasks: give a skill one start on the same occasion
+	second/a-maybe-keeps-nothing	52647f5d29	12-27T14:06	44	325			mind: a test's line by the helper's name
+	second/a-no-is-an-answer	66632e55f8	12-27T14:47	0	95			mind: a job that couldn't be done is told once, as hearing so is having its answer
+	second/asks-at-the-computer	769c230ec4	12-27T14:47	114	733			tasks, mind: a turn that ends with a question waits for their answer
+	second/ends-with-a-question	cfbb3f907c	12-27T14:06	114	732			tasks, mind: a turn that ends with a question waits for their answer
+	second/no-answer-2000e	3cb38b85d5	12-27T11:06	11	148			tasks: a job says when its computer gives no answer (0.473), and the first thread waits for a caller instead of asking 200 times a second
+	second/no-answer-there	de44e460b9	12-27T10:25	818	1364		clash	mind: a newer line ends the answer under way only if it changes something
+	second/told-as-it-is-heard	c36c2372dc	12-27T14:58	21	182			mind: a job that couldn't be done is told once, as hearing so is having its answer
+	sounds/a-lost-verdict	ddc47802b6	12-27T13:51	22	131	HOLD		speak: a call that isn't settled is waited for in each part of a line, until a verdict was lost
+	sounds/a-ring-without-words	d65e2f1649	12-27T11:50	13	86			speak: a timer may ring without a word, for whoever is on the phone
+	sounds/a-throat	83171f0b35	12-27T15:17	3	306			speak: its hm, its waking and its breath are made as a throat makes them, and never twice alike
+	sounds/louder-at-night	01963bcb64	12-27T13:47	70	127			mind, skills: the talk knows what holds its volume down, and turning that skill off ends it
+	sounds/louder-at-night-2	5a3ae3c564	12-27T14:40	41	333			volume: whoever asks for louder at night gets it, for that night, and the talk knows what keeps it low
+	sounds/quieter-at-night	abde1b0e4e	12-27T15:23	59	465			volume: whoever asks for louder at night gets it, for that night, and the talk knows what keeps it low
+	stage/ends-over-0200	a4de0b368f	12-27T12:35	40	262	HOLD		mind: a test's line by the helper's name
+	stage/ends-small	ca7234299c	12-27T14:49	49	460			mind: a test's line by the helper's name
+	stage/nobody-knows	b20f003829	12-27T11:59	15	139			mind: the end settles what nobody had answered for, and one nobody can tell is told as that
+	stage/since-when-the-air	6d39ce97db	12-27T13:32	18	207			mind: a test's line by the helper's name
+	stage/what-came-of-it	4fb59c5de8	12-27T11:37	3	44			thought: an answer that is decided, one heard to its end and one broken off are three
+	stage/who-reads-the-ends	e12c6101cb	12-27T12:24	35	254		clash	mind: the end settles what nobody had answered for, and one nobody can tell is told as that
+	stage/why-a-light-goes	2a3664f240	12-27T12:18	7	47			act: a light given back says what took it away
+	tests-9674/one-gone	c4a39db259	12-27T15:15	17	327			scenes: one program gone, and what somebody still has without it
+	tests-9674/one-gone-b2	cb24a638e2	12-27T13:43	33	311			act: a due timer is told while the mind is gone, and the schedule lets it go
+	tests-9674/one-gone-b2-asleep	733cb80191	12-27T13:57	37	352	HOLD		act: a due timer is told while the mind is gone, and the schedule lets it go
+	tests-9674/voice-says-started	f6257253da	12-27T15:15	18	309			scenes: one program gone, and what somebody still has without it
+	third/made-skill-starts	475a054e6a	12-27T14:18	56	234			mind, skills: a skill made here starts when somebody says its words
+	third/music-stops-2	90854e9b41	12-27T13:55	4	41			world, thought: music that ends under the lamp's own long words is told as stopped
+	third/now-and-needed	19de8eaef0	12-27T12:05	38	729		clash	skills, thought: what a skill asks for in numbers stands beside what is so now
+	touch/couldnt-listen	24392f49ab	12-27T13:36	9	219		clash	controls: say which touch place feels nothing
+	touch/hour-with-people	1797377cc2	12-27T14:06	0	1939		clash	docs: half an hour with a person at the lamp
+	welcome/about-itself	e0ea98cfb6	12-27T13:10	15	137			faq: every look of the ring and what it says
+	welcome/hello-check	44de4aa0d9	12-27T12:36	0	8			sim: who is there from the first look on never arrived
+	welcome/not-made-is-told	cf0740a0b3	12-27T14:47	37	105			skills: what goes with a line that was never heard to begin is told as not made
+	world/last-seen	27ad418b4d	12-27T13:18	41	441			mind: nobody was here is not said over a shut slide
+	world/like-nobody-here	052ab55cb4	12-27T14:58	28	308			eyes, world: a visitor between two visits is told as somebody else (0.499)
+	world/monday	8fd91f65cd	12-27T15:21	175	2550			mind: nobody was here is not said over a shut slide
+	world/self-sign	66048c058c	12-27T14:27	101	1745			docs: three answers stay three, the page for the contract
+	world/three-answers-3	299f573400	12-27T14:39	27	520	HOLD		docs: three answers stay three, the page for the contract
