@@ -381,8 +381,10 @@ fn asked(opening: &str, moment: &str) -> Ask {
             json!({"role": "system", "content": opening}),
             json!({"role": "user", "content": moment}),
         ],
-        tools: Vec::new(),
+        ..Ask::default()
     }
+    // Nobody gives it up by the clock.
+    .of("whether a skill fits", 1_000)
 }
 
 /// Whether an answer names nothing on purpose, not a skill that isn't there.
