@@ -8110,6 +8110,53 @@ async fn the_reminder_list_has_the_same_listener_as_the_upcoming_timers() {
     }
 }
 
+/// "Do you remind me to drink?" reads the list of reminders, which is empty: its answer says what the lamp does by itself,
+/// so that the talk isn't told of nothing (the real lamp, 28 Dec).
+#[tokio::test]
+async fn the_list_of_reminders_says_what_it_leaves_out() {
+    struct Desk;
+    impl Senses for Desk {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills":[
+                {"skill":"sip-of-water","does":"Offers a sip.","turned":"on","by_itself":"Offers a sip."},
+                {"skill":"stretch","does":"Stretches.","turned":"off","by_itself":"Stretches."}
+            ]}))
+        }
+    }
+    let stage = Arc::new(
+        Stage {
+            settings: vec![json!({"name":"list_reminders"})],
+            ..Stage::default()
+        }
+        .answering(
+            acts::SCHEDULE_CALL,
+            Ok(json!({"ok":true,"result":{"items":[]}})),
+        ),
+    );
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling("list_reminders", json!({})),
+        Turn::says(&["I do."]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Desk),
+        Arc::new(Kept::default()),
+        stage,
+    );
+    let _ = hear(&mind, line("l-water", "Do you remind me to drink water?")).await;
+    let told = json!(told_of_acts(&model)).to_string();
+    assert!(
+        told.contains("What you do by yourself isn't on it") && !told.contains("sip-of-water"),
+        "{told}"
+    );
+}
+
 /// "what reminders do I have?" is worded at once, with no `state`, never after the bound as started.
 #[tokio::test]
 async fn a_read_is_told_at_once_with_no_state() {
@@ -8432,17 +8479,26 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
     let turnable = Skilled.skills_listed().turnable;
     let names: Vec<&str> = turnable.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["sip-of-water", "sit-back"]);
-    assert_eq!(acts::turn_skills(&[]), None);
+    assert_eq!(acts::turn_skills(&[], &[]), None);
     // A name alone may say nothing: what each does is told beside it, whether it is on or off.
-    let tool = acts::turn_skills(&turnable).unwrap();
+    let tool = acts::turn_skills(&turnable, &[]).unwrap();
     let told = tool["function"]["description"].as_str().unwrap();
     assert!(
         told.ends_with(
-            "What each does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
+            "What each of the others does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
         ),
         "{told}"
     );
     assert!(!told.contains("startle"));
+    // One that the opening tells of is named here, and its words stand there alone.
+    let own = [turnable[0].clone()];
+    let tool = acts::turn_skills(&turnable, &own).unwrap();
+    let told = tool["function"]["description"].as_str().unwrap();
+    assert!(
+        told.ends_with("does:\n- sit-back: Asks them to sit back.") && !told.contains("a sip"),
+        "{told}"
+    );
+    assert!(tool.to_string().contains("sip-of-water"));
     let asked = [
         json!({"skills": ["sip-of-water"], "to": "off"}),
         json!({"skills": ["sip-of-water"]}),
@@ -31338,11 +31394,13 @@ async fn a_reply_over_a_question_is_judged_with_only_what_played() {
 fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
     let minute = 60_000_000;
     let listed = acts::Listed::of(&json!({"skills":[
-        {"skill":"sip-of-water","does":"Offers a sip.","when":"Offers a sip, for the thirsty.","turned":"off_until_tomorrow",
+        {"skill":"sip-of-water","does":"Offers a sip.","when":"For the thirsty.","by_itself":"Offers a sip.","turned":"off_until_tomorrow",
          "rest":{"until_us":30*minute,"reason":{"done":"just_drank"}}},
         {"skill":"sit-back","does":"Offers a rest.","turned":"off_until_tomorrow"},
         {"skill":"stretch","does":"Offers a stretch.","turned":"off"},
-        {"skill":"tea","does":"Offers tea.","turned":"on","when":"After lunch."},
+        {"skill":"tea","does":"Offers tea.","turned":"on","when":"After lunch.","by_itself":"Offers tea after lunch."},
+        {"skill":"night","does":"Keeps quiet at night.","turned":"on","by_itself":"Keeps quiet at night."},
+        {"skill":"startle","does":"Looks up at a bang.","by_itself":"Looks up at a bang."},
         {"skill":"sit-up","does":"Sees them slouch.","turned":"on","camera_waits":true}
     ]}));
     let now = acts::PauseClock {
@@ -31362,9 +31420,21 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
             .trim()
             .starts_with("What you do by yourself when its moment comes")
     );
-    assert!(first.contains("\n- tea: After lunch.\n"), "{first}");
     assert!(
-        first.contains("- sip-of-water: Offers a sip, for the thirsty. Now: paused because somebody said they already did it (just drank), until 14:55 today, about 25 min left."),
+        first.contains("\n- tea (on): Offers tea after lunch.\n"),
+        "{first}"
+    );
+    // Whoever starts it: one no moment is picked for, and one that is part of the lamp.
+    assert!(
+        first.contains("\n- night (on): Keeps quiet at night.\n"),
+        "{first}"
+    );
+    assert!(
+        first.contains("\n- startle (on): Looks up at a bang. Part of you"),
+        "{first}"
+    );
+    assert!(
+        first.contains("- sip-of-water (paused because somebody said they already did it (just drank), until 14:55 today, about 25 min left): Offers a sip."),
         "{first}"
     );
     // The others only where they aren't simply on.
@@ -31389,9 +31459,13 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
     // Its pause over, it is simply on.
     let end = acts::skill_note(&listed.states, &listed.by_itself, 30 * minute, None);
     assert!(
-        end.contains("for the thirsty.\n") && !end.contains("just drank"),
+        end.contains("Offers a sip.\n") && !end.contains("just drank"),
         "{end}"
     );
+    // The answer of the list of reminders says that none of it is on that list, by no name.
+    let beside = listed.beside_reminders().unwrap();
+    assert!(!beside.contains("sip-of-water"), "{beside}");
+    assert_eq!(acts::Listed::default().beside_reminders(), None);
     let mut switches =
         json!({"sip-of-water":"off_until_tomorrow","missing":"off_until_tomorrow","stretch":"off"});
     listed.explain_switches(&mut switches, 30 * minute, None);
