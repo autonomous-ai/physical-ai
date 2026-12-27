@@ -279,6 +279,18 @@ class Chain(unittest.TestCase):
         no_stop = lambda over: [m for m in without(TAP, "act/request", lambda b: (b.get("action") or {}).get("kind") == "stop")
                                 if m[1] != "voice/state"] + [(9, "voice/state", "voice", {"state": "speaking"}), (over, "voice/state", "voice", {"state": "resting"})]
         self.assertEqual(cases(sorted(no_stop(10.1), key=lambda m: m[0]), None)[11], [])
+        # Told late, it came while the lamp still spoke, however short a time was left when it was told (Rebrand, 27 Dec).
+        def told_at(told, over):
+            rows = [(told, *m[1:]) if m[1] == "controls/touch" and m[3]["gesture"] == "touch" else m for m in no_stop(over)
+                    if m[1] != "controls/touch" or m[3]["gesture"] == "touch"]
+            rows += [(1, "act/request", "gate", {"id": "x"})] + [(9 + k / 10, "voice/state", "voice", {"state": "speaking"}) for k in range(1, int((over - 9) * 10))]
+            rows = sorted(rows, key=lambda m: m[0])
+            return [tapped(rows) for case in cases(rows, None)[11]]
+        self.assertEqual(told_at(10.05, 10.1), [])
+        self.assertEqual([steps[0] for steps in told_at(10.45, 10.5)], [(chain.WRONG, "told late")])
+        self.assertEqual([steps[0][0] for steps in told_at(11.25, 11.3)], [chain.WRONG])
+        self.assertEqual([steps[0][0] for steps in told_at(11.25, 11.0)], [chain.WRONG])
+        self.assertEqual([steps[1][0] for steps in told_at(10.05, 11.4)], [chain.WRONG])
         self.assertEqual([case["from"] for case in cases(sorted(no_stop(11), key=lambda m: m[0]), None)[11]], [10 * S])
         self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, None)[12]], [(int(10.2 * S), None)])
         self.assertEqual([case["there"] for case in cases(PUSH, [])[12]], [False])
