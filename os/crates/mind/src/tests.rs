@@ -9627,7 +9627,7 @@ async fn handover_late_refusal_reaches_the_same_reader_only_once() {
 }
 
 #[tokio::test]
-async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_question() {
+async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
     struct Paused(mpsc::UnboundedSender<mpsc::Sender<crate::model::Piece>>);
     impl crate::model::Model for Paused {
         fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
@@ -9642,7 +9642,14 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
             rx
         }
     }
-    for (cancel, answered) in [(false, 0), (true, 0), (false, 1), (true, 1), (false, 2)] {
+    for (cancel, answered) in [
+        (false, 0),
+        (true, 0),
+        (false, 1),
+        (true, 1),
+        (false, 2),
+        (true, 2),
+    ] {
         let held = Arc::new(Handed {
             start: Start::Asked,
             answer: Ok(()),
@@ -9704,6 +9711,30 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
                     .contains("start_unconfirmed")
             );
         }
+        if !cancel {
+            // The answer to a status question does not finish preparing the job.
+            assert!(held.asks().is_empty());
+            assert!(!stream.is_closed());
+            assert!(questions.try_recv().is_err());
+            assert!(mind.job_question.try_lock().is_err());
+            // Say yes to the offer and both public wishes, including each
+            // question that was still open when the person spoke again.
+            for at in answered..3 {
+                let pending = if at == answered {
+                    stream.clone()
+                } else {
+                    tokio::time::timeout(Duration::from_secs(5), questions.recv())
+                        .await
+                        .unwrap()
+                        .unwrap()
+                };
+                pending
+                    .send(crate::model::Piece::Text("yes".into()))
+                    .await
+                    .unwrap();
+                pending.send(crate::model::Piece::Done).await.unwrap();
+            }
+        }
         sent_after_selection(&mind).await;
         assert_eq!(held.asks().len(), usize::from(!cancel));
         assert!(questions.try_recv().is_err());
@@ -9712,8 +9743,8 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
         if !cancel {
             let asks = held.asks();
             let facts = &asks[0].1.handover;
-            assert_eq!(facts.before.is_some(), answered >= 1);
-            assert_eq!(facts.wishes.len(), usize::from(answered >= 2));
+            assert!(facts.before.is_some());
+            assert_eq!(facts.wishes, ["Large print only.", "Hardcovers."]);
         }
     }
 }

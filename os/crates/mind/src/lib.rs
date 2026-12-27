@@ -1216,7 +1216,8 @@ pub struct Mind {
     /// The newest line's turn whose words took back the answer before it ([`repair::takes_back`]:
     /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
     /// acts its words promised.
-    said_no: AtomicU64,
+    /// A job can wait on this same fact even after its turn is over.
+    said_no: tokio::sync::watch::Sender<u64>,
     /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
     let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
     /// The newest forget that let go of what was open ([`Mind::let_go_of_the_forgotten`]).
@@ -1820,7 +1821,7 @@ impl Mind {
             to_sleep: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
-            said_no: AtomicU64::new(0),
+            said_no: tokio::sync::watch::Sender::new(0),
             let_off_open: std::sync::Mutex::default(),
             let_go_us: AtomicU64::new(0),
             in_care: AtomicU64::new(0),
@@ -2127,7 +2128,7 @@ impl Mind {
     fn supersede(&self, takes_back: bool) -> u64 {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         if takes_back {
-            self.said_no.fetch_max(turn, Ordering::SeqCst);
+            self.said_no.send_modify(|last| *last = (*last).max(turn));
         }
         self.turned.notify_waiters();
         turn
@@ -2232,7 +2233,7 @@ impl Mind {
         }
         self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
-            self.said_no.fetch_max(turn, Ordering::SeqCst);
+            self.said_no.send_modify(|last| *last = (*last).max(turn));
         }
         if line.care {
             self.in_care.fetch_max(turn, Ordering::SeqCst);
@@ -3003,7 +3004,7 @@ impl Mind {
 
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
     fn taken_back(&self, turn: u64) -> bool {
-        self.said_no.load(Ordering::SeqCst) > turn
+        *self.said_no.borrow() > turn
     }
 
     /// What a round said, from the byte `told` of the answer, is whole, and the next words come only after

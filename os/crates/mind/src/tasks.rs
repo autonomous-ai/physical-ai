@@ -750,8 +750,8 @@ struct Context {
     forgot: u64,
 }
 
-/// Completed choices belong to the queued job, even when the next line
-/// ends an unfinished question. An unanswered fact never travels.
+/// Choices belong to the queued job. Check expiry again when the last
+/// question is answered, since earlier wishes may have expired meanwhile.
 #[derive(Default)]
 struct Selected {
     before: Option<pai_msgs::TaskExchange>,
@@ -780,7 +780,8 @@ impl Selected {
 }
 
 impl Context {
-    async fn select(&self, mind: &crate::Mind, task: &str, selected: &mut Selected) -> Option<()> {
+    async fn select(&self, mind: &crate::Mind, task: &str) -> Option<Selected> {
+        let mut selected = Selected::default();
         let ask = |fact| needed(mind, &self.words, task, fact);
         if mind.senses.forgot_us() != self.forgot {
             return None;
@@ -824,7 +825,7 @@ impl Context {
         if mind.senses.forgot_us() != self.forgot {
             return None;
         }
-        Some(())
+        Some(selected)
     }
 }
 
@@ -914,21 +915,19 @@ impl crate::Mind {
         }
         let mut launch = ask.clone();
         tokio::spawn(async move {
-            let turned = mind.turned.notified();
-            // Subscribe before comparing the generation in select(). A phone
-            // can forget while the very first question is still unanswered.
+            // A follow-up can ask about this job while it is still choosing.
+            // Only a retraction or forget ends its outstanding question early.
+            // The watch remembers even a retraction before this task first ran.
+            let mut retracted = mind.said_no.subscribe();
             let forgot = mind.senses.on_forget().map(|n| n.notified_owned());
-            if mind.newest.load(std::sync::atomic::Ordering::SeqCst) == turn {
-                let mut selected = Selected::default();
-                let keep = tokio::select! {
-                    biased;
-                    () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => false,
-                    () = turned => true,
-                    facts = tokio::time::timeout(crate::let_off::WITHIN, context.select(&mind, &request.words, &mut selected)) => matches!(facts, Ok(Some(()))),
-                };
-                if keep {
-                    launch.handover = selected.finish();
-                }
+            let selected = tokio::select! {
+                biased;
+                _ = retracted.wait_for(|at| *at > turn) => None,
+                () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => None,
+                facts = tokio::time::timeout(crate::let_off::WITHIN, context.select(&mind, &request.words)) => facts.ok().flatten(),
+            };
+            if let Some(selected) = selected {
+                launch.handover = selected.finish();
             }
             let skill = request.skill.clone();
             let words = request.words.clone();
