@@ -245,6 +245,8 @@ pub(crate) struct Grown {
     /// The ear for its name is at work, by the last `robot/health`: it says its first word once its model is loaded, and is
     /// the last to be up after a start.
     knows_its_name: bool,
+    /// Since when it hears, understands and speaks, all of it.
+    ready_since: Option<u64>,
     heard_through: Option<(u64, bool)>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
@@ -2224,6 +2226,7 @@ impl World {
         let speaks = (self.voice).is_some_and(|(at, _)| fresh(at, crate::VOICE_STATE_US));
         let knows_its_name = health.is_some() && grown.knows_its_name;
         let ready = hears && knows_its_name && speaks && self.signals.talk_is_there(now_us);
+        let ready_us = ready.then(|| grown.ready_since.unwrap_or(now_us));
         let meeting = grown.meeting.filter(pai_msgs::SetupMeeting::open);
         let mut view = WorldView {
             state,
@@ -2247,6 +2250,7 @@ impl World {
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
                 ready: Some(ready),
+                ready_us,
                 meeting,
                 first_start: meeting.map(|met| {
                     use pai_msgs::{EyesShutBy, FirstHearing};
@@ -2306,6 +2310,7 @@ impl World {
             self.grown.event_since(kind, now_us, about, since, face);
         }
         // Last: a change seen in this look is news in it, and has happened.
+        self.grown.ready_since = ready_us;
         view.news = self.grown.news(now_us);
         view.happened = Some(self.grown.happened.told());
         view

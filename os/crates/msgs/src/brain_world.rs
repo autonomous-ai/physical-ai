@@ -307,6 +307,10 @@ pub struct WorldSelf {
     /// (`robot/online`). Absent from an older `pai-world`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ready: Option<bool>,
+    /// Since when it has been ready without a stop, on this boot's clock. Words that began before that were nobody's to
+    /// answer: a lamp that said "I'm still starting" hasn't said that it hears. Absent while it isn't ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_us: Option<u64>,
     /// What is true now during setup's first meeting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub first_start: Option<FirstStart>,
