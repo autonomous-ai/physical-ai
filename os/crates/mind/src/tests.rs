@@ -29646,6 +29646,76 @@ async fn whoever_takes_it_back_is_not_looked_at() {
     }
 }
 
+/// Taken back, or gone, just as the head comes to rest: both are there at the next look, and nothing of them is looked at
+/// (Arena on #13006: 26 of 40 were).
+#[tokio::test]
+async fn taken_back_as_the_head_comes_to_rest_nobody_is_looked_at() {
+    const CHECK: &str = "check_my_work";
+    struct Resting {
+        began: tokio::sync::Notify,
+        rests: std::sync::Barrier,
+        saw: AtomicU64,
+    }
+    impl Senses for Resting {
+        fn world(&self) -> Option<Value> {
+            Some(json!({"conversation_open": true}))
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn body_moves(&self) -> Option<bool> {
+            self.began.notify_one();
+            self.rests.wait();
+            None
+        }
+        fn see(&self, _: u64, _: bool) -> Result<see::Seen, &'static str> {
+            self.saw.fetch_add(1, Ordering::SeqCst);
+            Err(see::why::AWAY)
+        }
+    }
+    for n in 0..8 {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": CHECK, "description": "Check their work."}],
+                "skills": {CHECK: "desk-tutor"},
+                "looks": {CHECK: null},
+            }),
+            ..Stage::default()
+        };
+        let taken = json!({"accepted": true, "next": "Say what is right."});
+        let stage = Arc::new(stage.answering(SKILLS_RUN, Ok(taken)));
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
+            Turn::says(&["Unasked."]),
+        ]);
+        let senses = Arc::new(Resting {
+            began: tokio::sync::Notify::new(),
+            rests: std::sync::Barrier::new(2),
+            saw: AtomicU64::new(0),
+        });
+        let mind = Mind::new(model, senses.clone(), Arc::new(Kept::default()), stage);
+        let (tx, mut rx) = mpsc::channel(16);
+        let answered = tokio::spawn({
+            let mind = mind.clone();
+            async move {
+                mind.hear(line("l-work", "can you check my work?"), tx)
+                    .await
+            }
+        });
+        senses.began.notified().await;
+        if n % 2 == 0 {
+            mind.supersede(true);
+        } else {
+            rx.close();
+        }
+        senses.rests.wait();
+        // This test's one thread is busy until the head's rest is known too.
+        std::thread::sleep(Duration::from_millis(20));
+        answered.await.unwrap();
+        assert_eq!(senses.saw.load(Ordering::SeqCst), 0, "trial {n}");
+    }
+}
+
 /// What a skill refused to begin leaves nothing to ask: a yes after it is to nothing.
 #[tokio::test]
 async fn a_skill_that_didnt_begin_asks_them_nothing() {

@@ -5216,6 +5216,10 @@ impl Mind {
             there = rests => there.unwrap_or_default(),
             () = self.nobody_waits(turn, answer) => return,
         };
+        // Both can be so at once, and then either is taken.
+        if self.taken_back(turn) || answer.out.is_closed() {
+            return;
+        }
         answer.view_us = clock::now_us();
         let picture = self.see(line, call, there, answer).await;
         if self.taken_back(turn) || answer.out.is_closed() {
