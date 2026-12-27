@@ -650,6 +650,8 @@ impl Mind {
                 };
                 thrown_away(&line.line, "other_words");
                 anew_now = Some((first, after(came, rest), by));
+            } else if let Some(rest) = &mut begun.rest {
+                rest.holds_for(line);
             }
         }
         if let Some((first, pieces, by)) = anew_now {

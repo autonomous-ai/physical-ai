@@ -14244,16 +14244,22 @@ async fn the_rest_of_a_code_is_never_asked_of() {
 }
 
 /// It goes out at a pause in the line, beside the talk begun there, and once: the settled line has the same words over the
-/// same rest. With other words it is asked again.
+/// same rest. Better words that ask the same take its answer over, as they do the talk's: asked anew, 13 answers of 136
+/// waited 1 s for what was known (the lamp, 28 Dec). Where they ask something else it is asked again.
 #[tokio::test]
 async fn the_question_of_the_rest_goes_out_at_a_pause() {
-    for (words, asks) in [("go on", 1), ("go on, louder", 2)] {
+    for (words, same, asks) in [
+        ("go on", "", 1),
+        ("go on, please", "yes", 1),
+        ("go on, louder", "no", 2),
+    ] {
         let (mind, _, _, _) = acting(
             vec![
                 Turn::says(&["Once upon a time. ", "Then a ship came."]),
                 Turn::says(&["Yes!"]).ending(End::Hang),
-                Turn::says(&["Yes!"]).ending(End::Hang),
-                Turn::says(&["Yes!"]).ending(End::Hang),
+                // Whether both ask the same, and beside it the talk asked anew.
+                Turn::says(&[same]),
+                Turn::says(&["Yes!"]).every(Duration::from_millis(400)),
             ],
             Stage::default(),
         );

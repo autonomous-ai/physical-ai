@@ -138,6 +138,11 @@ impl Drop for Asking {
 }
 
 impl Asking {
+    /// `line` asks the same in better words: what is asked for the first ones holds for these.
+    pub(crate) fn holds_for(&mut self, line: &Line) {
+        self.words = line.said().theirs().words();
+    }
+
     /// Its answer. What `came` meanwhile of the talk's own, in `pieces`, is kept.
     async fn answered(
         &mut self,
