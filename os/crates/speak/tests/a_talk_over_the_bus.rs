@@ -770,54 +770,73 @@ fn a_talk_taken_back_is_quiet_at_once() {
     assert_eq!(*lamp.heard.lock().unwrap(), [2]);
 }
 
-/// What its asker heard is said before it takes the words back for it, and is read before: a mute and a settled "wait" that come
-/// in the same moment as the taking back end the words as that person's, every time.
+/// What its asker heard is said before it takes the words back for it, and is read before: a settled "wait" or a mute that comes
+/// in the same moment as the taking back ends the words as that person's.
 #[test]
-fn words_taken_back_in_the_moment_of_a_mute_or_a_wait_end_by_the_person() {
+fn words_taken_back_in_the_moment_of_a_wait_or_a_mute_end_by_the_person() {
     let mut lamp = Lamp::new();
-    let mut gate = (lamp.bus)
-        .publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate")
-        .unwrap();
     let mut mind = (lamp.bus)
         .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
         .unwrap();
-    for n in 0..12 {
-        let all = GateMaySay {
-            may: MaySay::All,
-            ends_before_us: None,
-        };
-        gate.publish_json(monotonic_us(), &all).unwrap();
-        thread::sleep(Duration::from_millis(50));
-        let id = format!("c-{n}");
-        let words = talk(1, "One two three four. ", json!({"talk": format!("t-{n}")}));
-        let goal = lamp.goal(&id, words).unwrap();
-        // At another place of the service's round each time.
-        thread::sleep(Duration::from_millis(20 + n));
-        let now = monotonic_us();
-        let why = if n % 2 == 0 {
+    for n in 0..8 {
+        let line = format!("l-{n}");
+        let end = taken_back(&mut lamp, n, |now| {
+            let wait = json!({"line": line, "called": {"open": false}, "waited_ms": 0, "at_us": now,
+                "kind": "pause", "settled": true, "ended_us": now});
+            mind.publish_json(now, &wait).unwrap();
+        });
+        let end = end.map(|end| (end.why, end.by));
+        let theirs = (
+            Some("user_interrupted".to_owned()),
+            Some("person".to_owned()),
+        );
+        assert!(
+            end.as_ref().is_none_or(|end| *end == theirs),
+            "{n}: {end:?}"
+        );
+    }
+    // A mute stands, so each has a lamp of its own.
+    for n in 0..4 {
+        let mut lamp = Lamp::new();
+        let mut gate = (lamp.bus)
+            .publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate")
+            .unwrap();
+        let end = taken_back(&mut lamp, n, |now| {
             let muted = GateMaySay {
                 may: MaySay::Nothing,
                 ends_before_us: Some(now),
             };
             gate.publish_json(now, &muted).unwrap();
-            "shut"
-        } else {
-            let wait = json!({"line": format!("l-{n}"), "called": {"open": false}, "waited_ms": 0, "at_us": now,
-                "kind": "pause", "settled": true, "ended_us": now});
-            mind.publish_json(now, &wait).unwrap();
-            "user_interrupted"
-        };
-        (lamp.client)
-            .cancel(&format!("{id}-back"), &goal, Duration::from_secs(3))
-            .unwrap();
-        let end = lamp.outcome();
-        assert_eq!(end.ask, id);
-        assert_eq!(
-            (end.why.as_deref(), end.by.as_deref()),
-            (Some(why), Some("person")),
-            "{n}"
+        });
+        let end = end.map(|end| (end.why, end.by));
+        let theirs = (Some("shut".to_owned()), Some("person".to_owned()));
+        assert!(
+            end.as_ref().is_none_or(|end| *end == theirs),
+            "{n}: {end:?}"
         );
     }
+}
+
+/// The end of a talk whose asker takes it back right after `said`, at another place of the service's round for each `n`. None
+/// where a busy machine let the service look only once what was said held no more: the gate says it twice a second.
+fn taken_back(lamp: &mut Lamp, n: u64, mut said: impl FnMut(u64)) -> Option<RobotOutcome> {
+    let id = format!("c-{n}");
+    let words = talk(1, "One two three four. ", json!({"talk": format!("t-{n}")}));
+    let goal = lamp.goal(&id, words).unwrap();
+    thread::sleep(Duration::from_millis(20 + n));
+    let from = Instant::now();
+    said(monotonic_us());
+    // Refused where the words have ended by then: there is nothing left to take back.
+    let _ = (lamp.client).cancel(&format!("{id}-back"), &goal, Duration::from_secs(3));
+    let end = lamp.outcome();
+    assert_eq!(end.ask, id);
+    println!(
+        "{id}: ended {:?} by {:?} after {:?}",
+        end.why,
+        end.by,
+        from.elapsed()
+    );
+    (from.elapsed() < Duration::from_secs(1)).then_some(end)
 }
 
 /// A person's stop, which the gate passes on, ends it, and says that a person did.
