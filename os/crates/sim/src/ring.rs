@@ -316,7 +316,11 @@ impl Ring {
             pattern: moving.as_ref().map(|m| (m.pattern, m.since_us)),
             fade_ms: shown.and_then(|request| request.fade_ms),
             pixels: shown.and_then(|request| request.pixels.clone()),
-            feeling: shown.is_some_and(|request| request.claim.source == LightRequest::FEELING),
+            // The feeling's own light, or one the lamp chose with that breathing in it, as `RingLight::feeling`.
+            feeling: shown.is_some_and(|request| {
+                settled.is_some_and(|(show, _)| show.chosen.is_some())
+                    || request.claim.source == LightRequest::FEELING
+            }),
         };
         self.pixels = match (&moving, shown.and_then(|request| request.pixels.as_ref())) {
             (Some(m), _) => self::moving(&light, m.pattern, now.saturating_sub(m.since_us)),

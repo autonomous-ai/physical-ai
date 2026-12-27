@@ -420,7 +420,7 @@ pub struct LightShow {
     /// a renewal. Always with a `request`, never without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taken_at_us: Option<u64>,
-    /// The light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.457):
+    /// The light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459):
     /// it is then drawn in the feeling's shape, as the feeling's own light is ([`LightRequest::FEELING`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Light>,

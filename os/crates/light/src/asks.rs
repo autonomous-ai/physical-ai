@@ -88,19 +88,21 @@ impl ForAWhile {
 
 /// A light the lamp chose by itself is part of its mood: what it feels breathes in it, as it would in the light at
 /// rest, and isn't covered by it. `request` so, one of those `held`: with the pace and depth of what it `feels`, down from
-/// its own level, or one up where there is nothing under it; its colour stays as chosen. None for one that a person or
-/// their computer asked for, one that is out and one that moves by itself: they stay as they are.
+/// its own level, or one up where there is nothing under it; its colour stays as chosen. None for one that a person,
+/// their computer, a skill or an agent asked for, one that is out and one that moves by itself: they stay as they are.
 fn breathing(
     held: &[ForAWhile],
     feels: Option<&(Light, LightPattern)>,
     request: &LightRequest,
 ) -> Option<LightRequest> {
     let (glow, breath) = feels?;
-    let own = held.iter().any(|held| {
-        held.request.id == request.id
-            && held.said_us.is_none()
-            && !held.request.claim.source.starts_with(SDK)
-    });
+    // The lamp's own mind asks under this program's name (`calls.rs`), and a person who said it is known. An agent's
+    // light, a skill's and a computer's come under names of their own: they are for something, and stay steady.
+    let own = request.claim.source == SOURCE
+        && held.iter().any(|held| {
+            let one = &held.request;
+            one.claim.source == SOURCE && one.id == request.id && held.said_us.is_none()
+        });
     if !own || !request.light.on || request.pattern.is_some() {
         return None;
     }
@@ -1545,15 +1547,26 @@ mod tests {
             period_ms: 1_500,
             low: 1,
         };
-        // What was asked for, how it moves, whether a person said it, whether the feeling glows, and what is shown.
-        for (asked, moves, said_us, glows, shown, felt) in [
-            (light("warm", 1), None, None, true, 2, Some(1)),
-            (light("pink", 2), None, None, true, 2, Some(1)),
-            (light("warm", 4), None, None, true, 4, Some(3)),
-            (light("warm", 1), None, Some(1), true, 1, None),
-            (light("warm", 1), None, None, false, 1, None),
-            (light("warm", 3), Some(candle), None, true, 3, None),
-            (out, None, None, true, 1, None),
+        // Who asked, for what, how it moves, whether a person said it, whether the feeling glows, and what is shown.
+        for (source, asked, moves, said_us, glows, shown, felt) in [
+            (SOURCE, light("warm", 1), None, None, true, 2, Some(1)),
+            (SOURCE, light("pink", 2), None, None, true, 2, Some(1)),
+            (SOURCE, light("warm", 4), None, None, true, 4, Some(3)),
+            (SOURCE, light("warm", 1), None, Some(1), true, 1, None),
+            ("agent:7", light("blue", 1), None, None, true, 1, None),
+            (
+                "skill:desk-tutor",
+                light("white", 4),
+                None,
+                None,
+                true,
+                4,
+                None,
+            ),
+            ("control:c_1", light("blue", 1), None, None, true, 1, None),
+            (SOURCE, light("warm", 1), None, None, false, 1, None),
+            (SOURCE, light("warm", 3), Some(candle), None, true, 3, None),
+            (SOURCE, out, None, None, true, 1, None),
         ] {
             let _ = std::fs::remove_dir_all(&root);
             std::fs::create_dir_all(&root).unwrap();
@@ -1583,7 +1596,7 @@ mod tests {
             }
             let lit = Lit {
                 id: "t-1".into(),
-                source: SOURCE.into(),
+                source: source.into(),
                 cause: None,
                 light: asked.clone(),
                 pattern: moves,
@@ -1603,7 +1616,7 @@ mod tests {
             request.check().unwrap();
             // The ring says that it showed the light as it was given it.
             let drawn = LightReached {
-                source: SOURCE.into(),
+                source: source.into(),
                 light: request.light.clone(),
             };
             reached.publish_json(S, &drawn).unwrap();
@@ -1617,8 +1630,10 @@ mod tests {
             assert!(asks.requests.take(call, 2 * S, false));
             asks.look(2 * S);
             let lifted = asks.said.clone().unwrap().0;
+            // A computer keeps the ring to itself.
             let level = lifted.request.unwrap().light.level;
-            assert_eq!(level, if asked.on { shown + 1 } else { 1 });
+            let lifts = u8::from(asked.on && !source.starts_with(SDK));
+            assert_eq!(level, shown + lifts, "{source}");
             assert_eq!(lifted.chosen, None);
         }
         let _ = std::fs::remove_dir_all(&root);
