@@ -18,7 +18,11 @@ fn sign(ask: ActRequest) -> LightRequest {
     let args = &ask.action.args;
     LightRequest {
         claim: Claim {
-            source: format!("expression-{}", ask.cause.unwrap()),
+            source: match ask.cause.as_deref().unwrap() {
+                // That it thinks takes the place of its answer to the call.
+                ActRequest::THINKS => LightRequest::CALLED.into(),
+                cause => format!("expression-{cause}"),
+            },
             priority: Priority::Conversation,
             clock_id: "boot".into(),
             until_us: ask.at_us + args["lasts_ms"].as_u64().unwrap() * 1000,
