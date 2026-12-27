@@ -68,6 +68,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
+SCENES += ("skill-light-scenes", "skill-point-light", "skill-light-out")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -7313,6 +7314,78 @@ def scene_power_gone(messages, report, args, requests):
     report.check(len(told) == 1, "told-once", f"the reminder was told {len(told)} time(s)")
     last = on(messages, "schedule/due")[-1]
     report.check(not last.payload.get("pending"), "done-in-the-schedule", f"{last.payload.get('pending') or 0} pending at the end")
+
+
+def skill_runs(messages):
+    """Each run of a skill that was asked for, in order, by its own end: how it ended, and what its lights came to, each by its
+    cause and so with no clock: (its end, the last light it left, the lights that weren't done)."""
+    ends = [m.payload for m in on(messages, "act/progress") if m.payload.get("status") in ("done", "failed", "stopped")]
+    runs = []
+    lines = [m.payload.get("line") for m in on(messages, "call/verdict")]
+    skills = [e for e in ends if e.get("kind") == "skill" and e.get("cause") in lines]
+    # By the line it was asked in, and then by its place in that answer: a run that lasts ends after the next one began.
+    for run in sorted(skills, key=lambda e: (lines.index(e["cause"]), e["id"])):
+        lit = [e for e in ends if e.get("cause") == run["id"] and e.get("kind") == "light"]
+        last = next((c.get("now") for e in reversed(lit) for c in e.get("changes") or [] if c.get("thing") == "your light"), None)
+        runs.append((run, last, [e.get("why") or e.get("status") for e in lit if e.get("status") != "done"]))
+    return runs
+
+
+def drawn_lights(messages):
+    """What the ring showed, each time it changes, the lamp's own signs left out: (when it was recorded, colour, level, on)."""
+    found = []
+    for m in on(messages, "light/show"):
+        request = m.payload.get("request") or {}
+        if str((request.get("claim") or {}).get("source")).startswith("expression"):
+            continue
+        shown = request.get("light") or m.payload.get("person") or {}
+        light = (shown.get("colour"), shown.get("level"), shown.get("on"))
+        if shown and (not found or found[-1][1:] != light):
+            found.append((m.recv_us, *light))
+    return found
+
+
+def scene_skill_light_scenes(messages, report, args, requests):
+    """Light scenes: each of the six is the light its page names, once, also while the head is still down for the one before."""
+    wanted = (("reading", "white", 4), ("focus", "white", 3), ("relax", "warm", 2), ("movie", "warm", 1), ("night", "orange", 1),
+              ("energise", "white", 5))
+    runs = skill_runs(messages)
+    if not report.check(len(runs) == 6, "six", f"{len(runs)} runs of the skill"):
+        return
+    for (run, last, lost), (name, colour, level) in zip(runs, wanted):
+        report.check(last == f"{colour} at level {level} of 5" and not lost and run.get("why") != "under_way", name,
+                     f"their light: {last}; the run ended {run.get('status')} {run.get('why') or ''} after {run.get('took_ms', 0) / 1000:.1f} s"
+                     + (f"; not done: {lost}" if lost else ""))
+
+
+def scene_skill_point_light(messages, report, args, requests):
+    """Point the light: their light is a clear white, it turns left once and no more, and the head is up again after two minutes."""
+    runs = skill_runs(messages)
+    if not report.check(len(runs) >= 2, "two", f"the look ahead and the turn: {len(runs)} runs"):
+        return
+    (ahead, last, lost), (left, *_rest) = runs[:2]
+    lit = last or runs[1][1]
+    report.check(lit == "white at level 4 of 5" and not lost, "white", f"their light: {lit}" + (f"; not done: {lost}" if lost else ""))
+    report.check(len(runs) == 2 and ahead.get("why") == "superseded" and left.get("why") != "under_way", "turns-once",
+                 f"ahead ended {ahead.get('status')} {ahead.get('why')}, left {left.get('status')} {left.get('why') or ''}, {len(runs)} runs")
+    took = left.get("took_ms", 0) / 1000
+    report.check(left.get("status") == "done" and 118 < took < 125, "head-comes-up", f"the turn lasted {took:.0f} s")
+
+
+def scene_skill_light_out(messages, report, args, requests):
+    """Light out: once nobody is there the ring goes out, without a word; as somebody comes it is the light it was."""
+    shown = drawn_lights(messages)
+    theirs = next((n for n, light in enumerate(shown) if light[1] == "blue" and light[3]), None)
+    if not report.check(theirs is not None, "blue", "their light was blue"):
+        return
+    after = shown[theirs + 1:]
+    out = next((light for light in after if light[3] is False), None)
+    report.check(out is not None, "goes-out", f"what showed after it: {[light[1:] for light in after]}")
+    if out:
+        back = next((light for light in after if light[0] > out[0] and light[3]), None)
+        report.check(back is not None and back[1:] == shown[theirs][1:], "comes-back", f"after it: {back and back[1:]}")
+        said = [m for m in lines_of_its_own(messages) if out[0] - 5e6 < m.recv_us < (back or (float("inf"),))[0]]
+        report.check(not said, "no-word", f"said meanwhile: {[m.payload.get('text') for m in said] or 'nothing'}")
 
 
 def scene_setting_not_kept(messages, report, args, requests):

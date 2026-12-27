@@ -1,0 +1,38 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "light my book",
+      "first_ms": 300,
+      "calls": [
+        {
+          "name": "point_light",
+          "arguments": {
+            "toward": "ahead"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "first_ms": 500,
+      "calls": [
+        {
+          "name": "point_light",
+          "arguments": {
+            "toward": "left"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "first_ms": 300,
+      "say": "There's your book."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}
