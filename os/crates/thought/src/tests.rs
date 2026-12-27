@@ -954,7 +954,7 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
         };
         Fresh {
             said: vec![Said::told(&serde_json::from_value(line).unwrap(), at_us)],
-            did: vec![crate::stream::Did {
+            did: vec![Did {
                 at_us: at_us + 1,
                 ask: format!("{step}-0"),
                 what: "talk".into(),
