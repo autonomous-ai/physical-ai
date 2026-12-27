@@ -3360,9 +3360,9 @@ impl<P: Persistence> Engine<P> {
                     work.status != WorkStatus::Started
                         && work.untold.is_some()
                         && work
-                            .person
+                            .for_person
                             .as_deref()
-                            .or(work.for_person.as_deref())
+                            .or(work.person.as_deref())
                             .is_some_and(|person| {
                                 Some(person) != new.person && !here.contains(person)
                             })
