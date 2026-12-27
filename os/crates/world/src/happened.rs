@@ -274,7 +274,7 @@ impl List {
 
     /// Whose voice `line` is, by all that has been heard since it was said (contract 0.512): its entry says so from now on, and
     /// so does the work it gave.
-    pub(crate) fn voice_is(&mut self, line: &str, voice: Option<u64>) {
+    pub(crate) fn voice_is(&mut self, line: &str, voice: Option<u64>, has_work: bool) {
         if let Some(known) = self.lines.iter_mut().find(|known| known.id == line) {
             known.voice = voice;
         }
@@ -285,11 +285,17 @@ impl List {
                 sound.voice = voice;
             }
         }
-        if self.task_voices.remove(line).is_some()
+        if (self.task_voices.remove(line).is_some() || has_work)
             && let Some(voice) = voice
         {
             self.task_voices.insert(line.to_owned(), voice);
         }
+    }
+
+    /// The line that `work` came of, if whose voice it was is kept with it: not from before the last forget.
+    pub(crate) fn line_of<'a>(&self, work: &'a pai_msgs::TaskWork) -> Option<&'a String> {
+        let line = work.cause.as_ref()?;
+        (work.goal.is_some() && work.line_us > self.forgot_us).then_some(line)
     }
 
     /// The number of the voice that said `line`.

@@ -1428,9 +1428,10 @@ impl HearingLine {
         self.seen_by = serde::Deserialize::deserialize(&seen["seen_by"]).ok();
         self.not_by = serde::Deserialize::deserialize(&seen["not_by"]).unwrap_or_default();
         self.faced |= self.r#final && seen["faced"] == true;
-        // Whose voice it was may be known better since it was said.
-        let known = &seen["sound"];
-        if let Some(sound) = self.sound.as_mut().filter(|_| known.is_object()) {
+        // Whose voice it was may be known better since it was over. While it was open it was known less.
+        let known = over.map(|over| &over["sound"]);
+        let known = known.filter(|known| known.is_object());
+        if let Some((sound, known)) = self.sound.as_mut().zip(known) {
             sound.voice = known["voice"].as_u64();
         }
         self

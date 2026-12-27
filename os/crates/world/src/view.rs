@@ -1572,10 +1572,7 @@ impl World {
             .collect();
         let happened = &self.grown.happened;
         let voices = said.tasks.iter().filter_map(|work| {
-            let line = work.cause.as_ref()?;
-            if work.goal.is_none() || work.line_us <= happened.forgot_us {
-                return None;
-            }
+            let line = happened.line_of(work)?;
             let known = happened.task_voices.get(line).copied();
             Some((line.clone(), known.or_else(|| happened.voice_of(line))?))
         });
@@ -1972,7 +1969,10 @@ impl World {
             list.heard(line, unseen, face_n, person, at_us);
         }
         for known in &line.voices {
-            self.grown.happened.voice_is(&known.of, known.voice);
+            let list = &mut self.grown.happened;
+            let work = self.grown.work.as_deref().unwrap_or_default();
+            let has_work = (work.iter()).any(|work| list.line_of(work) == Some(&known.of));
+            list.voice_is(&known.of, known.voice, has_work);
         }
     }
 
