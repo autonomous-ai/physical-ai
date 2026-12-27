@@ -477,6 +477,18 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-stop --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "a job for their agent: it begins once, ends once, and what came of it is told once"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task --root "$HOME/.p" --no-build
+      - name: "two jobs at once: each is known by its own words, the one named is stopped, the other is told"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-two --root "$HOME/.p" --no-build
+      - name: "a job their agent can't do: told once, and as not done"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-fails --root "$HOME/.p" --no-build
+      - name: "a job with a long result: told knowing all of it, and read out whole when they ask"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-long --root "$HOME/.p" --no-build
       - name: "work whose agent confirms the stop late is never told as stopped before it is"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-stop-late --root "$HOME/.p" --no-build
