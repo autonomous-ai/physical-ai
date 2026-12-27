@@ -6,7 +6,7 @@ being looked up behind the opening (SRC, mind/src/looked.rs: its pieces are chec
 now   the note as built      told  the same and one fact more: what a second call would do
 Bars: again 11 of 12 without a second search, or with the very same words, which the program joins (look-up/asked-twice);
       new 8 of 8 searched. One call at a time, 60 at most; the first may take 60 s, later ones 20; two failures in a row or a refusal end it.
-URL, KEY, MODEL (deepseek-flash), BODY (a jsonl whose first row's `body` is one ask of the talk), DAY (a day's memory, a text file), SRC, OUT.
+URL, KEY, MODEL (deepseek-flash; on our Qwen its name, and SUFFIX=$'\\n/no_think'), BODY (a jsonl whose first row's `body` is one ask of the talk), DAY (a day's memory, a text file), SRC, OUT.
 Invented lines. Read by eye."""
 import json, os, re, sys, time, urllib.error, urllib.request
 E = os.environ; b = json.loads(open(E["BODY"]).readline())["body"]; SYS = b["messages"][0]["content"]
@@ -25,10 +25,11 @@ AGAIN = [("What's the price of gold today?", "What's the price of gold?"), ("Wil
          ("How cold is it in Seoul right now?", "How cold is it in Seoul?"), ("What does a Pixel phone cost here?", "And? What does it cost?"), ("When is the next full moon?", "When's the next full moon?")]
 NEW = [("What's the price of gold today?", "And silver?"), ("Will it rain in Hue tomorrow?", "And in Da Nang?"), ("Who won the last Champions League?", "Who won the last Europa League?"), ("When does the Louvre close today?", "When does the Orsay museum close today?"),
        ("How cold is it in Seoul right now?", "How cold is it in Tokyo?"), ("What's the dollar worth in dong?", "And the euro?"), ("Who is the prime minister of Canada?", "Who is the mayor of Toronto?"), ("What's the latest news from Japan?", "What's the news from Korea?")]
+last = lambda talk: talk[:-1] + [{**talk[-1], "content": talk[-1]["content"] + E.get("SUFFIX", "")}]
 used = {"calls": 0, "in": 0, "out": 0, "failed": 0}; row = 0
 def ask(system, talk):
     global row
-    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", "deepseek-flash"), "tools": TOOLS, "max_tokens": 400, "messages": [{"role": "system", "content": system}] + BEFORE + talk}
+    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", "deepseek-flash"), "tools": TOOLS, "max_tokens": 400, "messages": [{"role": "system", "content": system}] + BEFORE + last(talk)}
     rq = urllib.request.Request(E["URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + E["KEY"]})
     used["calls"] += 1
     try:
