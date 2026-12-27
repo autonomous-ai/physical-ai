@@ -1,5 +1,7 @@
 # Four Monday moments on the virtual lamp
 
+
+[Official overnight build comparison at a1b10ba2fd](first-0200-a1b10ba2fd.md)
 27 December, Mac M2. Each row pairs two fresh lamps at normal speed. No real
 microphone, output audio, person, website, credentials or paid model. The
 measurements cover the software's speech events and setting changes. They
