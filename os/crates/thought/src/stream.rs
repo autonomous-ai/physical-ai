@@ -352,6 +352,7 @@ const DUE_NOW: &str = "A timer or a reminder is due now. Your voice tells them b
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
 pub struct View {
+    pub choices: crate::handover::Choices,
     /// Awake ([`awake`]): only then does the stream step or keep what arrives.
     pub awake: bool,
     /// Its eyes and ears are shut, by the slide or the mute.
@@ -498,6 +499,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         time: String::new(),
         due: Vec::new(),
         asked: Vec::new(),
+        choices: Default::default(),
         who: Vec::new(),
         linked: None,
         kept: Vec::new(),
@@ -1017,11 +1019,18 @@ pub fn step_id(run: &str, n: u64) -> String {
     }
 }
 
+/// The work ready to start after publishing the step that chose it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Finished {
+    pub took: Duration,
+    pub jobs: Vec<pai_msgs::TasksRequest>,
+}
+
 /// What a poll gave, for the bus and the journal.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Out {
     /// A whole step, checked by the contract, and how long its call took.
-    Step(Box<ThoughtStep>, Duration),
+    Step(Box<ThoughtStep>, Finished),
     /// The model answered, but not with a record the contract takes.
     Refused(u64, Refused),
     /// The step's call failed: a short reason.
@@ -1051,6 +1060,7 @@ pub enum Out {
 /// A skill picked for the moment, by a question of its own beside the steps.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fit {
+    job: Option<Box<(String, pai_msgs::TaskHandover)>>,
     /// The question's id, the cause of what it starts.
     pub id: String,
     pub skill: crate::fits::Skill,
@@ -1097,14 +1107,15 @@ impl Fit {
 
     /// The work that does it, asked of `pai-tasks`, for one an agent does by its page.
     pub fn skill_request(&self) -> Option<pai_msgs::TasksRequest> {
-        self.skill.page.then(|| pai_msgs::TasksRequest {
-            handover: Default::default(),
+        let (goal, handover) = self.job.as_deref()?;
+        Some(pai_msgs::TasksRequest {
+            handover: handover.clone(),
             id: self.ask(),
             at_us: self.asked_us,
             from: pai_msgs::ActFrom::Thought,
             skill: Some(self.skill.name.clone()),
             on: None,
-            words: self.skill.does.clone(),
+            words: goal.clone(),
             cause: None,
             line_us: None,
             person: None,
@@ -1406,6 +1417,7 @@ async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
 }
 
 struct Running {
+    seen: crate::handover::Seen,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
     id: u64,
@@ -1645,6 +1657,7 @@ pub struct Stream {
 
 /// A question whether a skill fits, under way.
 struct Asking {
+    seen: crate::handover::Seen,
     fitting: crate::fits::Fitting,
     began: Instant,
     asked_us: u64,
@@ -2974,8 +2987,20 @@ impl Stream {
                 ago(us)
             ));
         }
+        let seen = crate::handover::Seen::at(view);
+        // Only facts fit for the agent. The paged history, who is here, their
+        // words and the private reason for the choice stay in the first call.
+        let mut facts = of_the_desk(view, now_us, true);
+        facts.push_str(&as_they_sit(view, now_us));
+        if let Some(at) = view.now.sitting {
+            facts.push_str(&format!(
+                "Someone has sat for {}.\n",
+                pai_mind::now::for_how_long(now_us.saturating_sub(at))
+            ));
+        }
+        let public = seen.occasion(&facts);
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, n);
+        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, public, n);
         let forgot_us = view.forgot_us();
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&self.fit_id(n));
@@ -2994,6 +3019,7 @@ impl Stream {
             about
         });
         self.fitting = Some(Asking {
+            seen,
             fitting,
             began: Instant::now(),
             asked_us: now_us,
@@ -3025,7 +3051,7 @@ impl Stream {
 
     /// The answer of [`Self::fits`], once it has come: the skill it picked, told as an act of the lamp's
     /// own from now on, so that neither a step nor the next question asks for it again.
-    fn fit_found(&mut self, now_us: u64) -> Option<Out> {
+    fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
         let asking = self.fitting.as_mut()?;
         let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
             crate::fits::Fits::Waits => return None,
@@ -3035,7 +3061,7 @@ impl Stream {
                 }
                 return None;
             }
-            crate::fits::Fits::Ended(picked, said) => (picked, said),
+            crate::fits::Fits::Ended(picked, said) => (picked.map(|pick| *pick), said),
         };
         let asking = self.fitting.take()?;
         if let Some(about) = &asking.about {
@@ -3046,14 +3072,55 @@ impl Stream {
             };
             crate::day_rows::came_back(about, now_us, took_ms, how, text, why);
         }
-        let Some(crate::fits::Pick { skill, step, why }) = picked else {
+        let Some(crate::fits::Pick {
+            skill,
+            step,
+            why,
+            job,
+        }) = picked
+        else {
             return match said {
                 Ok(text) if crate::fits::is_none(&text) => None,
                 Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
                 Err(why) => Some(Out::FitUnknown(why)),
             };
         };
+        let job = if skill.page {
+            let goal = job["goal"].as_str().and_then(crate::handover::brief);
+            let extra = if goal.is_none()
+                || asking.withheld.is_some()
+                || self.withheld.is_some()
+                || !asking.seen.still_public(view)
+            {
+                None
+            } else {
+                asking.seen.handover(
+                    view,
+                    now_us.saturating_sub(asking.asked_us),
+                    why.as_deref(),
+                    &job,
+                )
+            };
+            let goal = extra
+                .as_ref()
+                .and(goal)
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("Carry out {} as its page describes.", skill.name));
+            // The authorisation to share the answer can disappear with the
+            // audience. A generic autonomous job owes no public speech.
+            let mut handover = extra.unwrap_or_else(crate::handover::silent);
+            if matches!(
+                handover.then,
+                Some(pai_msgs::TaskAnswer::Summary | pai_msgs::TaskAnswer::Verbatim)
+            ) {
+                handover.for_person = asking.seen.listener(view);
+            }
+            Some(Box::new((goal, handover)))
+        } else {
+            None
+        };
         let fit = Fit {
+            job,
             id: self.fit_id(asking.fitting.n),
             skill,
             step,
@@ -3137,6 +3204,8 @@ impl Stream {
             .collect();
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
         let mut moment = self.moment(cause, view, now_us, shown);
+        let seen = crate::handover::Seen::at(view);
+        seen.instruction(&mut moment);
         let rang_us = self.unanswered(view, now_us);
         if let Some(at) = rang_us
             && let Some((_, when)) = &view.rang
@@ -3194,6 +3263,7 @@ impl Stream {
         });
         self.pending = false;
         self.running = Some(Running {
+            seen,
             rang_us,
             id,
             cause,
@@ -3222,7 +3292,7 @@ impl Stream {
         let mut out = self.step(now_us, view, fresh);
         if view.awake {
             self.fit_passed(view);
-            out.extend(self.fit_found(now_us));
+            out.extend(self.fit_found(now_us, view));
             self.fits(now_us, view);
         }
         out
@@ -3661,6 +3731,7 @@ impl Stream {
                                     self.notes.pop_front();
                                 }
                             }
+                            let jobs = skill_requests(&step, now_us, &running.seen, view);
                             for (n, action) in step.actions.iter().enumerate() {
                                 let words =
                                     format!("{} {}", record::name(action.kind), action.what);
@@ -3695,7 +3766,9 @@ impl Stream {
                                 self.asked.pop_front();
                             }
                             match step.check() {
-                                Ok(()) => out.push(Out::Step(Box::new(step), took)),
+                                Ok(()) => {
+                                    out.push(Out::Step(Box::new(step), Finished { took, jobs }))
+                                }
                                 Err(_) => out.push(Out::Refused(
                                     running.id,
                                     Refused("a step the contract refuses"),
@@ -3956,22 +4029,58 @@ fn skill_of(action: &record::Action) -> Option<&str> {
 /// The skills a published step starts, asked of `pai-tasks` (`tasks/request`, contract 0.217), each
 /// under the id its act would have. One a person asked for names their line; when that ended is in
 /// the line's verdict, which `pai-tasks` waits for. Any other names none: it is the lamp's own.
-pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequest> {
+pub(crate) fn skill_requests(
+    step: &ThoughtStep,
+    at_us: u64,
+    seen: &crate::handover::Seen,
+    view: &View,
+) -> Vec<pai_msgs::TasksRequest> {
     let named = step.actions.iter().enumerate();
     let asked = named.filter_map(|(n, action)| Some((n, action, skill_of(action)?)));
     asked
-        .map(|(n, action, skill)| pai_msgs::TasksRequest {
-            handover: Default::default(),
-            id: format!("{}-{n}", step.id),
-            at_us,
-            from: pai_msgs::ActFrom::Thought,
-            skill: Some(skill.to_owned()),
-            on: None,
-            words: action.what.clone(),
-            cause: action.answers.clone(),
-            line_us: None,
-            person: None,
-            tell: false,
+        .map(|(n, action, skill)| {
+            // The step sees the private day. Its task is the one it already
+            // asked for. No new free text from that conversation goes with it.
+            let reason = action.answers.as_ref().map(|_| "A person asked");
+            let fallback = || {
+                if action.answers.is_none() {
+                    crate::handover::silent()
+                } else {
+                    Default::default()
+                }
+            };
+            let mut handover = if step.withheld.is_some() {
+                fallback()
+            } else {
+                seen.handover(
+                    view,
+                    at_us.saturating_sub(step.at_us),
+                    reason,
+                    &json!(action.args),
+                )
+                .unwrap_or_else(fallback)
+            };
+            if action.answers.is_none()
+                && matches!(
+                    handover.then,
+                    Some(pai_msgs::TaskAnswer::Summary | pai_msgs::TaskAnswer::Verbatim)
+                )
+            {
+                handover.for_person = seen.listener(view);
+            }
+            pai_msgs::TasksRequest {
+                handover,
+                id: format!("{}-{n}", step.id),
+                at_us,
+                from: pai_msgs::ActFrom::Thought,
+                skill: Some(skill.to_owned()),
+                on: None,
+                words: action.what.clone(),
+                cause: action.answers.clone(),
+                line_us: None,
+                person: None,
+                tell: false,
+            }
         })
         .collect()
 }
