@@ -1479,6 +1479,7 @@ impl World {
                 pattern: request.pattern.map(|pattern| pattern.kind),
                 whose: LightOwner::of(source),
                 skill: source.strip_prefix("skill:").and_then(to_code),
+                asked_by: (request.id.as_ref()).and_then(|id| self.grown.happened.asked_by(id)),
                 ask: request.id.clone(),
                 since_us: Some(at_us),
                 drawn: false,
@@ -1486,6 +1487,10 @@ impl World {
             // The same light of the same asker, asked for again, also under a
             // new id: since it began.
             if let Some((_, Some(was))) = &self.grown.light {
+                // Shown for longer than what the lamp did is kept.
+                if asked.ask == was.ask {
+                    asked.asked_by = was.asked_by.clone().or(asked.asked_by);
+                }
                 let same = WorldLight {
                     ask: was.ask.clone(),
                     since_us: was.since_us,
@@ -1505,6 +1510,7 @@ impl World {
                 whose: LightOwner::Person,
                 skill: None,
                 ask: None,
+                asked_by: None,
                 since_us: Some(since_us),
                 drawn: false,
             })
@@ -1763,6 +1769,12 @@ impl World {
     pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
         if let Some(by) = &turn.asked_by {
             self.grown.happened.asked(&turn.id, by);
+            // Its light may show already.
+            if let Some((_, Some(light))) = &mut self.grown.light
+                && light.ask.as_ref() == Some(&turn.id)
+            {
+                light.asked_by = Some(by.clone());
+            }
         }
         if turn.kind != pai_msgs::ActionKind::Act
             || !matches!(turn.turn.as_str(), "given" | "follows")
@@ -1863,6 +1875,7 @@ impl World {
                         whose: LightOwner::Person,
                         skill: None,
                         ask: None,
+                        asked_by: None,
                         since_us: None,
                         drawn: false,
                     })

@@ -395,6 +395,17 @@ impl List {
         self.asked.push_back((id.to_owned(), by.to_owned()));
     }
 
+    /// In what a person asked for the act `id`, if anybody has said so.
+    pub(crate) fn asked_by(&self, id: &str) -> Option<String> {
+        let waits = self.asked.iter().find(|(ask, _)| ask == id);
+        waits.map(|(_, by)| by.clone()).or_else(|| {
+            let mut told = self.entries.iter().chain(&self.new);
+            let told =
+                told.find(|told| told.went.is_some() && told.r#ref.as_deref() == Some(id))?;
+            told.went.as_ref()?.asked_by.clone()
+        })
+    }
+
     /// What an act came to.
     pub(crate) fn outcome(&mut self, outcome: &RobotOutcome) {
         let mut went = HappenedAct::from(outcome);

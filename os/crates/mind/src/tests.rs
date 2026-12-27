@@ -10409,6 +10409,13 @@ fn the_light_is_told_in_words_with_whose_it_is_and_since_when() {
             format!("\nYour light now: warm at level 3 of 5, {words}, since 40 s ago.")
         );
     }
+    // Somebody's wish, though the lamp carries it out.
+    let mut wished = lit("lamp");
+    wished["asked_by"] = json!("l-1");
+    assert_eq!(
+        told(wished),
+        "\nYour light now: warm at level 3 of 5, the light a person asked you for, since 40 s ago."
+    );
     let mut dance = lit("skill");
     dance["skill"] = json!("dance");
     dance["pattern"] = json!("breathe");
