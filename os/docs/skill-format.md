@@ -272,7 +272,7 @@ uses are the protocol's events, read where they come from:
 | `button` | `topic = "controls/gesture"` | none |
 
 A skill with a trigger and no `when` of its own is told to the thinking by its trigger in words, the ones the facts
-have: "When somebody pats your head", "When somebody laughs", "When the air is dusty". A `when` in the author's own words
+have: "When somebody pats your head", "When somebody laughs", "When PM2.5 is over 8 µg/m³". A `when` in the author's own words
 says more, and stands in its place.
 
 Keys of a trigger:
