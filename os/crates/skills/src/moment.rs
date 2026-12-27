@@ -214,6 +214,9 @@ fn holds(topic: &str, test: &Test) -> String {
         (crate::LOCAL_CLOCK_TOPIC, Test::Equals(field, Value::Bool(true))) if field == "known" => {
             "it is".to_owned()
         }
+        ("room/presence", Test::Above(field, seconds)) if field == "nobody_s" => {
+            lasting("nobody is at the desk".to_owned(), (*seconds * 1e6) as u64)
+        }
         ("humans/faces/tracked", Test::Faces(_)) => "somebody is in view".to_owned(),
         ("humans/faces/tracked", Test::NoFaces) => "nobody is in view".to_owned(),
         ("humans/faces/tracked", Test::FacesAtMost(most)) => {
@@ -438,6 +441,11 @@ mod tests {
                 "room/presence",
                 not("someone", true.into()),
                 "nobody is at the desk",
+            ),
+            (
+                "room/presence",
+                Test::Above("nobody_s".into(), 60.0),
+                "nobody is at the desk, for 1 min or more",
             ),
         ] {
             assert_eq!(holds(topic, &test), told, "{topic} {test:?}");
