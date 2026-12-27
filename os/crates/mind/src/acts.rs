@@ -500,6 +500,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                     name,
                     crate::search::NAME
                         | crate::see::NAME
+                        | crate::say_again::NAME
                         | crate::status::NAME
                         | crate::remembered::RECALL
                         | crate::work::READ
@@ -1177,6 +1178,7 @@ pub fn is_harmless_twice(name: &str) -> bool {
             name,
             STOP | GO_TO_SLEEP
                 | crate::see::NAME
+                | crate::say_again::NAME
                 | crate::remembered::RECALL
                 | crate::time::THERE
                 | crate::time::CALENDAR

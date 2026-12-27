@@ -50,6 +50,7 @@ pub mod repair;
 pub mod route;
 pub mod rules;
 mod said;
+pub(crate) mod say_again;
 pub mod search;
 pub mod see;
 pub mod set_up;
@@ -2679,6 +2680,29 @@ impl Mind {
                 answer.after_acts = true;
                 continue;
             }
+            // Its last words, said here as they were: an answer, after which nothing is left to say but what else was asked.
+            // Stopped, nothing more is said, and what else was called is asked still.
+            let (again, calls): (Vec<Call>, Vec<Call>) = calls
+                .into_iter()
+                .partition(|call| call.name == say_again::NAME);
+            let words =
+                (again.first()).and_then(|_| self.held.once_more(&line.line, line.said_us()));
+            let repeats = words.is_some();
+            let calls = match words {
+                Some(words) => {
+                    if answer.stopped.is_none() {
+                        self.whole_so_far(answer, told).await;
+                        if !self.send_bits(answer, vec![marks::Bit::Text(words)]).await {
+                            return quiet::CUT;
+                        }
+                    }
+                    if calls.is_empty() {
+                        return answer.stopped.unwrap_or(ended::WHOLE);
+                    }
+                    calls
+                }
+                None => again.into_iter().chain(calls).collect(),
+            };
             // As the model asked them, which it is told them back as, and as the acts they are.
             // All of them: with only four taken, "cancel all of them" left the fifth timer running, and
             // the words before the calls had said they were gone.
@@ -2744,7 +2768,10 @@ impl Mind {
                 Some(said) => said,
                 None => answer.text[told..].trim().to_owned(),
             };
-            let worded = !said.is_empty();
+            // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
+            // them is seen, and needs no word.
+            let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
+            let worded = !said.is_empty() && (!repeats || seen);
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
@@ -2794,7 +2821,7 @@ impl Mind {
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
-                "content": worded.then_some(said),
+                "content": (!said.is_empty()).then_some(said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()},
@@ -3583,6 +3610,10 @@ impl Mind {
                 results.push(
                     read.unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
                 );
+                continue;
+            }
+            if call.name == say_again::NAME {
+                results.push(say_again::nothing());
                 continue;
             }
             if call.name == status::NAME {
