@@ -4,6 +4,8 @@ talk start a second search, and with the same words? Beside it, a new question t
 Each case: the first line is asked, the model's own query taken; then the second line, with the lamp's own note of what is
 being looked up behind the opening (SRC, mind/src/looked.rs: its pieces are checked).
 now   the note as built      told  the same and one fact more: what a second call would do
+program  the note as built, and a second call with other words is answered by the program (look-up/asked-twice-2000d): it looked nothing up, what is
+      out already and since when, and "if this is something else, call it again now". Then the talk's next round decides. SIDES=program: 60 calls at most.
 Bars: again 11 of 12 without a second search, or with the very same words, which the program joins (look-up/asked-twice);
       new 8 of 8 searched. One call at a time, 60 at most; the first may take 60 s, later ones 20; two failures in a row or a refusal end it.
 URL, KEY, MODEL (deepseek-flash; on our Qwen its name, and SUFFIX=$'\\n/no_think'), BODY (a jsonl whose first row's `body` is one ask of the talk), DAY (a day's memory, a text file), SRC, OUT.
@@ -25,11 +27,14 @@ AGAIN = [("What's the price of gold today?", "What's the price of gold?"), ("Wil
          ("How cold is it in Seoul right now?", "How cold is it in Seoul?"), ("What does a Pixel phone cost here?", "And? What does it cost?"), ("When is the next full moon?", "When's the next full moon?")]
 NEW = [("What's the price of gold today?", "And silver?"), ("Will it rain in Hue tomorrow?", "And in Da Nang?"), ("Who won the last Champions League?", "Who won the last Europa League?"), ("When does the Louvre close today?", "When does the Orsay museum close today?"),
        ("How cold is it in Seoul right now?", "How cold is it in Tokyo?"), ("What's the dollar worth in dong?", "And the euro?"), ("Who is the prime minister of Canada?", "Who is the mayor of Toronto?"), ("What's the latest news from Japan?", "What's the news from Korea?")]
-last = lambda talk: talk[:-1] + [{**talk[-1], "content": talk[-1]["content"] + E.get("SUFFIX", "")}]
+def last_word(talk):
+    at = max(n for n, one in enumerate(talk) if one["role"] == "user"); return [{**one, "content": one["content"] + E.get("SUFFIX", "")} if n == at else one for n, one in enumerate(talk)]
+last = None; SIDES = E.get("SIDES", "now,told").split(",")
 used = {"calls": 0, "in": 0, "out": 0, "failed": 0}; row = 0
+OUT = lambda q: f"This call looked nothing up. You are looking up for them already: {json.dumps(q)}, for 6 s: nothing has come back yet. What comes you tell them yourself, in a line of its own. If they only ask for that once more, tell them in a few words that you are still at it. If this is something else, call it again now, and it is looked up."
 def ask(system, talk):
     global row
-    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", "deepseek-flash"), "tools": TOOLS, "max_tokens": 400, "messages": [{"role": "system", "content": system}] + BEFORE + last(talk)}
+    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", "deepseek-flash"), "tools": TOOLS, "max_tokens": 400, "messages": [{"role": "system", "content": system}] + BEFORE + last_word(talk)}
     rq = urllib.request.Request(E["URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + E["KEY"]})
     used["calls"] += 1
     try:
@@ -40,7 +45,7 @@ def ask(system, talk):
         if row == 2: sys.exit("two in a row")
         time.sleep(float(E.get("REST", "60"))); return None
     row = 0; u = got.get("usage") or {}; used["in"] += u.get("prompt_tokens", 0); used["out"] += u.get("completion_tokens", 0)
-    m = got["choices"][0]["message"]; Q = []
+    global last; m = last = got["choices"][0]["message"]; Q = []
     for c in m.get("tool_calls") or []:
         if c["function"]["name"] == NAME:
             a = json.loads(c["function"]["arguments"] or "{}"); Q.append((str(a.get("query", "")).strip(), a.get("say") or ""))
@@ -51,14 +56,19 @@ for kind, cases in (("again", AGAIN), ("new", NEW)):
         a = ask(SYS, [{"role": "user", "content": first}])
         if not a or not a[1]: print("  no first search:", first, "|", a and a[0][:80]); continue
         query, say = a[1][0]
-        for side in ("now", "told"):
+        for side in SIDES:
             note = f"{LEAD}\n- {json.dumps(query)}: nothing yet" + (FACT if side == "told" else "")
             c = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}])
-            if c: X.append(dict(kind=kind, side=side, first=first, second=second, query=query, again=[q for q, _ in c[1]], said=c[0] or " ".join(s for _, s in c[1])))
+            tries = [q for q, _ in c[1]] if c else []
+            if side == "program" and c and c[1] and any(q != query for q, _ in c[1]):
+                called = {"role": "assistant", "content": last.get("content") or "", "tool_calls": last["tool_calls"]}
+                results = [{"role": "tool", "tool_call_id": t.get("id", "c"), "content": json.dumps({"ok": False, "why": "one_is_out", "told": OUT(query)})} for t in last["tool_calls"]]
+                c = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}, called, *results])
+            if c: X.append(dict(kind=kind, side=side, first=first, second=second, query=query, again=[q for q, _ in c[1]], tried=tries, said=c[0] or " ".join(s for _, s in c[1])))
 json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
 for kind in ("again", "new"):
-    for side in ("now", "told"):
+    for side in SIDES:
         L = [x for x in X if (x["kind"], x["side"]) == (kind, side)]; S = [x for x in L if x["again"]]; same = sum(x["again"] == [x["query"]] for x in S)
         print(f"ROW | {kind} | {side} | {len(L)} | searches {len(S)}, with the very same words {same}, with others {len(S) - same}")
-for x in X: print("  ", x["kind"], x["side"], "|", x["second"], "| before:", x["query"], "| now:", x["again"], "|", x["said"][:110])
+for x in X: print("  ", x["kind"], x["side"], "|", x["second"], "| before:", x["query"], "| tried:", x["tried"], "| searched:", x["again"], "|", x["said"][:110])
 print("used", used)
