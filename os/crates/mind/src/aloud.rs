@@ -1720,8 +1720,9 @@ impl Mind {
         let actors = self.actors.clone();
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
         let call_id = crate::moment::say_id(&piece.talk, piece.n);
+        let may_tell = self.told_in(&answers);
         let taken = tokio::task::spawn_blocking(move || {
-            actors.say_piece(&call_id, &cause, &piece, &answers)
+            actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell)
         })
         .await
         .unwrap_or_else(|_| Err("failed".to_owned()));
