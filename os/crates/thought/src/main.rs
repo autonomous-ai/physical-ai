@@ -1216,7 +1216,12 @@ fn run(args: Args) -> Result<(), String> {
                             false => stream::Became::Nothing,
                         };
                         let lines = decision.also.iter().chain([&decision.cause_id]);
-                        fresh.answered.extend(lines.map(|line| (line.clone(), answered)));
+                        fresh
+                            .answered
+                            .extend(lines.clone().map(|line| (line.clone(), answered)));
+                        if !decision.also.is_empty() {
+                            fresh.together.push(lines.cloned().collect());
+                        }
                     }
                     secret_told(decision, &mut secrets);
                 }
