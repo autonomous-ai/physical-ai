@@ -2759,7 +2759,6 @@ Fields of `SaidLine` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `private_read` | boolean (may be absent) | — | Lamp only, omitted by the bridge for programs. |
 | `text` | string | — | — |
 | `by` | one of `lamp`, `computer`, `skill` | — | — |
 | `source` | one of `reply`, `exact`, `cached`, `recording` | — | — |
@@ -2775,7 +2774,6 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "private_read": true,
   "text": "example",
   "by": "lamp",
   "source": "reply",

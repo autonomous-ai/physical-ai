@@ -70,7 +70,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SpeakerVolume>(&mut failed, "topics.md speaker/volume", r#"{"at_floor": true, "volume": 10, "muted": false}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md speaker1/play", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::Speech>(&mut failed, "topics.md voice/heard", r#"{"text": "example", "finished": true, "locale": "example", "request": 1}"#);
-    check::<pai_msgs::SaidLine>(&mut failed, "topics.md voice/line", r#"{"private_read": true, "text": "example", "by": "lamp", "source": "reply", "app": "example", "request": 1, "cut": true, "scope": "owner", "ask": "example", "own": "turn_lost", "answers": "example"}"#);
+    check::<pai_msgs::SaidLine>(&mut failed, "topics.md voice/line", r#"{"text": "example", "by": "lamp", "source": "reply", "app": "example", "request": 1, "cut": true, "scope": "owner", "ask": "example", "own": "turn_lost", "answers": "example"}"#);
     check::<pai_msgs::VoiceMute>(&mut failed, "topics.md voice/mute", r#"{"muted": true, "reason": "sleep", "muted_by": "sleep", "control": true, "hears_name": true}"#);
     check::<pai_msgs::VoiceNow>(&mut failed, "topics.md voice/now", r#"{"answers": "example", "at_us": 1}"#);
     check::<pai_msgs::VoicePhrase>(&mut failed, "topics.md voice/phrase", r#"{"of": "example", "mark": "example", "at_us": 1, "ended": "done"}"#);
