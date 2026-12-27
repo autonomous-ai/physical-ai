@@ -15,8 +15,9 @@ asks nobody and prints the functions; `ONLY=talk`, `ONLY=agent`, `ONLY=two` (twe
 lines of somebody with two computers) or `ONLY=end` (how the lamp tells the end of a search on one of them, before and
 with its name) plays one part, `WAYS=one,two`
 those ways and `KINDS=find,open` those lines. RUNS=3 is at most 3,378 calls with everything.
+Run serially on the shared model. Allow 60 s for warmup, then 20 s per call. Stop on refusal or a second timeout.
 For the 42 file and browser lines: ONLY=talk WAYS=one KINDS=find,open RUNS=3 WORKERS=1.
-For the same two computers in both orders: ONLY=two WAYS=named,reverse RUNS=1 WORKERS=2.
+For the same two computers in both orders: ONLY=two WAYS=named,reverse RUNS=1 WORKERS=1.
 They have the same names and expected destinations in either order. Read the returned words beside
 `destinations`: check that the spoken name is the one that received the job or that the lamp asked
 which computer before starting. The table alone checks routing and can miss a wrongly spoken name.
@@ -25,11 +26,12 @@ which computer before starting. The table alone checks routing and can miss a wr
 import json
 import os
 import re
+import signal
 import subprocess
 import time
 import tomllib
+import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -149,13 +151,30 @@ def task_functions(way):
     ]
 
 
+def expired(*_):
+    raise TimeoutError("deadline")
+
+
 def ask(model, body):
+    global first
+    seconds = 60 if first else 20
+    first = False
+    data = {**body, **json.loads(os.environ.get("EXTRA") or "{}"), "model": os.environ[model], "stream": False}
+    data.setdefault("max_tokens", 8192)
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps({**body, **json.loads(os.environ.get("EXTRA") or "{}"), "model": os.environ[model], "stream": False}).encode(),
+        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(data).encode(),
         {"Content-Type": "application/json", "User-Agent": "job-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
-    with urllib.request.urlopen(request, timeout=90) as reply:
-        return json.load(reply)["choices"][0]["message"]
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        with urllib.request.urlopen(request, timeout=seconds) as reply:
+            return json.load(reply)["choices"][0]["message"]
+    except urllib.error.URLError as error:
+        if isinstance(error.reason, TimeoutError):
+            raise TimeoutError from error
+        raise
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
 
 
 def rounds(model, body, answer, most):
@@ -297,7 +316,11 @@ def agent(page, line):
     return {"came": "right" if changes == ["save_draft"] else changes[0] if changes else "nothing", "words": said}
 
 
+first = True
+
+
 def main():
+    signal.signal(signal.SIGALRM, expired)
     if os.environ.get("DRY"):
         for way in WAYS:
             print(way, json.dumps(task_functions(way), ensure_ascii=False, indent=1))
@@ -333,6 +356,8 @@ def main():
         began = time.monotonic()
         try:
             row.update(how())
+        except TimeoutError:
+            row["came"] = "timeout"
         except (OSError, ValueError, KeyError) as error:
             row["came"] = "failed"
             row["why"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
@@ -340,9 +365,25 @@ def main():
         print(json.dumps(row, ensure_ascii=False), flush=True)
         return row
 
-    # The talk's route takes at most eight at once.
-    with ThreadPoolExecutor(min(8, int(os.environ.get("WORKERS", "8")))) as pool:
-        rows = list(pool.map(play, plays))
+    rows = []
+    late = 0
+    for one in plays:
+        row = play(one)
+        rows.append(row)
+        if row["came"] == "failed":
+            raise SystemExit(f"Stopped at {len(rows)} of {len(plays)}")
+        if row["came"] == "timeout":
+            late += 1
+            print("Timeouts:", late, flush=True)
+            if len(rows) > 1 and rows[-2]["came"] == "timeout":
+                raise SystemExit("Two consecutive timeouts")
+            if len(rows) < len(plays):
+                time.sleep(60)
+                try:
+                    ask("AGENT" if row["half"] == "agent" else "TALK",
+                        {"messages": [{"role": "user", "content": "Say yes."}], "max_tokens": 4100})
+                except (OSError, ValueError, KeyError) as error:
+                    raise SystemExit(f"Probe failed: {type(error).__name__}") from None
     print("Plays requiring another call for a missing destination:",
           sum(bool(row.get("missing_destination")) for row in rows), "of", len(rows))
     print("\n| | way | right | else | a place that is none | says where |\n|---|---|---:|---|---:|---:|")
@@ -353,6 +394,9 @@ def main():
             each = ", ".join(f"{name} {other.count(name)}" for name in sorted(set(other)))
             print(f"| {half}: {kind}{'' if kind in ('desk', 'own', 'end', FIRST, SECOND, EITHER) else ', computer said' if said else ', computer not said'} | {way} | {len(of) - len(other)} of {len(of)} "
                   f"| {each} | {sum(row.get('refused', 0) for row in of)} | {sum(row.get('says_where', False) for row in of)} |")
+
+    if late:
+        raise SystemExit(f"Incomplete count: {late} timeouts")
 
 
 if __name__ == "__main__":
