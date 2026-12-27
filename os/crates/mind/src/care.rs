@@ -188,6 +188,9 @@ impl Mind {
     /// owed.
     pub(crate) fn care_turn(&self, line: &Line) {
         let now = Instant::now();
+        // Read before `mark` below: once it runs the need this line opens or carries on already
+        // holds, and starting could never be told from carrying on again.
+        let starting = !self.somebody_in_need();
         self.place
             .mark(now, self.place.asked_again(&line.words, now));
         // The lamp's own words that it is still here are no words of theirs.
@@ -196,11 +199,37 @@ impl Mind {
         }
         // The body keeps still from now on.
         self.talk(|talk| talk.in_need_us = Some(line.said_us().max(1)));
+        // The need this line opens or carries on began here only if nobody was in need the moment
+        // before: a later line of the same, open need leaves where it began alone (26 Dec).
+        if starting {
+            *self.in_need_line.lock().unwrap() = Some(line.line.clone());
+            self.in_need_since_us
+                .store(line.said_us().max(1), std::sync::atomic::Ordering::SeqCst);
+        }
     }
 
     /// Somebody said words a while ago that may mean they might harm themselves ([`pai_care::HOLD`]).
     pub(crate) fn somebody_in_need(&self) -> bool {
         self.place.holds(Instant::now())
+    }
+
+    /// Whether work asked for as `line_us`, by `cause`, came since the need began (26 Dec): the
+    /// line that began it, by its id alone, whatever clock a call in between gives `line_us`; or,
+    /// for any other line, `line_us` at or after when it began ([`Self::in_need_since_us`], which
+    /// [`Self::care_turn`] sets once as a need starts and leaves alone for as long as it stays
+    /// open). Right after a restart, before a fresh care turn, the line that began it isn't known
+    /// (a restart has no line id to give back): but [`looked::Mind::take_up`] gives `since_us`
+    /// the last such words it still knows of, so from there on `line_us` alone decides it; only
+    /// work asked between the need's true first line and that last one, both before the restart,
+    /// still waits.
+    pub(crate) fn since_need(&self, line_us: u64, cause: Option<&str>) -> bool {
+        let began = self.in_need_line.lock().ok().and_then(|line| line.clone());
+        (cause.is_some() && cause == began.as_deref()) || {
+            let since = self
+                .in_need_since_us
+                .load(std::sync::atomic::Ordering::SeqCst);
+            since != 0 && line_us >= since
+        }
     }
 
     /// The line with a place to turn, and who says it: the voice's word, or with no voice the
