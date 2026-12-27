@@ -1311,6 +1311,9 @@ mod feeling_light {
         world_says: bool,
         /// Whether the voice still says where it is.
         voice_says: bool,
+        /// Work that waits for a person's answer, and a look on the web, as the world has them.
+        waits: bool,
+        looks: bool,
         /// Its `voice/state`, which goes with its timing.
         voice_state: Publisher,
         /// What `pai-act` says has the head; none, and it says nothing.
@@ -1393,6 +1396,8 @@ mod feeling_light {
                 line_since: None,
                 world_says: true,
                 voice_says: true,
+                waits: false,
+                looks: false,
                 turns: Some(ActNow::default()),
                 _root: root,
             }
@@ -1416,8 +1421,19 @@ mod feeling_light {
                         }))
                         .unwrap()
                     }),
+                    looking: (self.looks)
+                        .then(|| {
+                            serde_json::from_value(json!({"line": "l-1", "since_us": 1})).unwrap()
+                        })
+                        .into_iter()
+                        .collect(),
                     ..Default::default()
                 });
+                if self.waits {
+                    let work = json!({"doing": [], "tasks": [{"id": 7, "status": "started",
+                        "line_us": 5, "waits_for": "person", "asks": 1}]});
+                    view.lamp = Some(serde_json::from_value(work).unwrap());
+                }
                 self.world.publish_json(self.now_us, &view).unwrap();
             }
             let mut timing = voice(self.now_us);
@@ -1824,6 +1840,33 @@ mod feeling_light {
         assert!(!asked(&steps).is_empty() && steps.iter().all(|step| step.head.is_some()));
         lamp.run(4);
         assert!(asked(&lamp.run(3)).is_empty(), "its breath is over");
+    }
+
+    /// Through the program: work that waits for them is seen once, after the lamp's own words; and while it looks something
+    /// up for them the point goes round though its voice rests.
+    #[test]
+    fn the_ring_says_that_work_waits_and_that_it_is_still_looking() {
+        let lifts = |steps: &[Step]| steps.iter().map(|step| step.lifts).sum::<usize>();
+        let points = |steps: &[Step]| {
+            let point = |ask: &&ActRequest| ask.cause.as_deref() == Some(ActRequest::THINKS);
+            asked(steps).into_iter().filter(point).count()
+        };
+        let mut lamp = Lamp::new(NOON);
+        lamp.here = Some(true);
+        lamp.run(1);
+        (lamp.waits, lamp.state) = (true, Voice::Speaking);
+        assert_eq!(lifts(&lamp.run(3)), 0, "it still says what it asks them");
+        lamp.state = Voice::Resting;
+        assert_eq!(lifts(&lamp.run(20)), 1);
+        (lamp.waits, lamp.looks) = (false, true);
+        let steps = lamp.run(4);
+        assert!(points(&steps) >= 4, "{}", points(&steps));
+        lamp.state = Voice::Speaking;
+        lamp.run(1);
+        assert_eq!(points(&lamp.run(2)), 0, "it says what came");
+        (lamp.looks, lamp.state) = (false, Voice::Resting);
+        lamp.run(1);
+        assert_eq!(points(&lamp.run(2)), 0);
     }
 
     /// The world says its picture at a change and else once a second, and a

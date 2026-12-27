@@ -54,6 +54,16 @@
 //! ring lifts for that first, and so it does at a touch, which is seen to have opened its ear once it has thought. Just after its answer the voice says so of every line; for one that
 //! follows a line to somebody else the point waits until it is judged ([`Said::to_others`]).
 //!
+//! It goes on, once "let me look" is said, for as long as the talk looks something up for them (`signals.looking`): it is
+//! still at their answer. What came, their next line, a stop and a mute end the look, and this with it.
+//!
+//! **Work that waits for a person's answer** (`self.tasks`, `waits_for: person`) is the only work in which nothing goes on
+//! without them, so the ring says it by itself: one soft arc goes round in the standing colour as the work begins to wait
+//! and the lamp isn't talking, and again in the place of the lift when somebody comes, or turns to the lamp. Between
+//! these it rests: it asks when it is looked at, as somebody does who has a question, and is no alarm. It ends with their
+//! answer. It says that something waits, to a guest too, and never what. How work ended is told in words, and those have
+//! the feeling the talk says them with; the ring shows that one and makes none of its own.
+//!
 //! What it never does but for a call: show over a light the person put out, or while the gate holds
 //! the lamp's own light, as it does after a stop until someone calls. What it never does at all:
 //! show late what it couldn't show then.
@@ -65,8 +75,8 @@
 //! it nor are cut by it.
 use crate::glow;
 use pai_msgs::{
-    ActRequest, CallKind, CalledWhy, Faces, Light, LightPattern, PatternKind, TurnState,
-    WorldEventKind, WorldHappened, WorldView,
+    ActRequest, CallKind, CalledWhy, Faces, Light, LightPattern, PatternKind, TaskWork, TurnState,
+    WaitsFor, WorkStatus, WorldEventKind, WorldHappened, WorldView,
 };
 
 /// How sure `pai-name` is, in percent, when the light lifts at a word like the lamp's name: a person
@@ -81,6 +91,8 @@ pub const CAUSE: &str = ActRequest::NOTICED;
 pub const ARRIVAL_US: u64 = 1_500_000;
 /// A look's lift holds this long.
 pub const LOOK_US: u64 = 1_000_000;
+/// The arc goes round once.
+const ARC_US: u64 = LightPattern::PULSE_DEFAULT_MS as u64 * 1_000;
 /// A face turned to the lamp this long is a look, not a face passing by.
 pub const LOOKED_US: u64 = 600_000;
 /// A look follows at least this long of looking elsewhere: a turn back to
@@ -126,9 +138,21 @@ pub struct Said {
     pub for_it: Option<String>,
     /// The light that shows, whoever asked for it, under any sign of its own.
     pub light: Option<Light>,
+    /// Whether the talk looks something up for somebody (`signals.looking`).
+    pub looks: bool,
+    /// The newest work that waits for a person's answer: its number, and its question's.
+    pub waits: Option<(u64, Option<u64>)>,
+    /// Whether the lamp thinks of an answer or says it. Not the world's: the planner knows it from the voice itself.
+    pub talks: bool,
 }
 
 impl Said {
+    /// Whether the lamp is still at somebody's answer though its voice rests: it looks something up for them, and nobody
+    /// is saying another line to it.
+    pub fn still_looks(&self) -> bool {
+        self.looks && !self.talks && self.call.is_none() && self.line.is_none()
+    }
+
     pub fn of(view: &WorldView) -> Self {
         Self {
             line: line_for_it(view).map(str::to_owned),
@@ -139,6 +163,9 @@ impl Said {
             unjudged: unjudged(view),
             to_others: to_others(view),
             for_it: for_it(view).map(str::to_owned),
+            looks: (view.signals.as_ref()).is_some_and(|now| !now.looking.is_empty()),
+            waits: waits(view),
+            talks: false,
             light: (view.lamp.as_ref())
                 .and_then(|lamp| lamp.light.as_ref())
                 .map(|shows| shows.light.clone()),
@@ -148,6 +175,18 @@ impl Said {
             }),
         }
     }
+}
+
+/// The newest work that waits for a person's answer, and wasn't told to stop.
+fn waits(view: &WorldView) -> Option<(u64, Option<u64>)> {
+    let tasks = view.lamp.as_ref()?.tasks.as_ref()?;
+    let theirs = |work: &&TaskWork| {
+        work.status == WorkStatus::Started
+            && work.waits_for == Some(WaitsFor::Person)
+            && !work.stop_requested
+    };
+    let work = tasks.iter().filter(theirs).max_by_key(|work| work.id)?;
+    Some((work.id, work.asks))
 }
 
 /// The line being said that calls the lamp, whoever says it and wherever they stand: the camera
@@ -272,6 +311,23 @@ pub fn lifted(person: &Light) -> Option<Light> {
     })
 }
 
+/// One soft arc round the ring in the standing colour: something waits for them. None over a light they put out.
+fn arc(person: &Light, clock_id: &str, now_us: u64) -> Option<ActRequest> {
+    let pattern = LightPattern {
+        kind: PatternKind::Pulse,
+        period_ms: LightPattern::PULSE_DEFAULT_MS,
+        low: 1,
+    };
+    // At the lowest nobody would see it.
+    let light = Light {
+        level: person.level.max(LightPattern::PULSE_LEAST_LEVEL),
+        ..person.clone()
+    };
+    let id = glow::ask_id(CAUSE, clock_id, now_us);
+    let ask = glow::ask(id, CAUSE, now_us, &light, Some(pattern), None, ARC_US);
+    person.on.then_some(ask)
+}
+
 /// Whether a face looks at the lamp: its eyes, where they were read, or else
 /// its head turned to it. Unknown is no look.
 fn looks(face: &pai_msgs::Face) -> bool {
@@ -284,6 +340,8 @@ pub enum Why {
     Look,
     Heard,
     Called,
+    /// Work waits for a person's answer.
+    Waits,
 }
 
 /// The lift for a line heard, while it is said.
@@ -317,6 +375,8 @@ pub struct Notice {
     line: Option<String>,
     /// What the ring was last asked for a call.
     named: Option<ActRequest>,
+    /// The work that waits for a person, seen in the ring.
+    waited: Option<(u64, Option<u64>)>,
     /// What the ring was last asked while the lamp thinks.
     thinking: Option<ActRequest>,
     /// Presence as last known: `None` while not known.
@@ -641,10 +701,15 @@ impl Notice {
             self.turned_back = false;
         }
         let looked = look_due && rested;
+        // Not in the middle of a talk, and not to an empty room: it is seen as they come.
+        let waits = said.filter(|said| !said.talks).and_then(|said| said.waits);
+        let begins = may && someone != Some(false) && waits.is_some() && waits != self.waited;
         let (why, lasts) = if arrived {
             (Why::Arrival, ARRIVAL_US)
         } else if looked {
             (Why::Look, LOOK_US)
+        } else if begins {
+            (Why::Waits, ARC_US)
         } else {
             return None;
         };
@@ -659,7 +724,14 @@ impl Notice {
         // The person's light, or, before anyone set one, the light a new
         // lamp's ring rests in.
         let first = at_first();
-        let light = lifted(person.unwrap_or(&first))?;
+        let person = person.unwrap_or(&first);
+        if waits.is_some() {
+            self.waited = waits;
+            let ask = arc(person, clock_id, now_us)?;
+            self.lit_until = Some(now_us + ARC_US);
+            return Some((why, ask));
+        }
+        let light = lifted(person)?;
         self.lit_until = Some(now_us + lasts);
         Some((why, lift(CAUSE, &light, clock_id, now_us, lasts)))
     }
@@ -729,6 +801,190 @@ mod tests {
                 ask.map(|(why, ask)| (now, why, ask))
             })
             .collect()
+    }
+
+    /// Work begins to wait for them: one arc in their colour, once the lamp has said its words. Then the ring rests, and has the
+    /// arc again when they turn to it or come back, until they answer. Another question is seen anew.
+    #[test]
+    fn work_that_waits_for_them_is_seen_as_it_begins_and_when_they_look() {
+        let person = Light::new(true, "green", 1).unwrap();
+        let mut notice = Notice::default();
+        let waits = |asks, talks| Said {
+            waits: Some((7, asks)),
+            talks,
+            ..Said::default()
+        };
+        assert!(named(&mut notice, (0, S), &waits(Some(1), true), &person).is_empty());
+        let asks = named(&mut notice, (S, 30 * S), &waits(Some(1), false), &person);
+        let [(at, why, ask)] = &asks[..] else {
+            panic!("{asks:?}");
+        };
+        assert_eq!(
+            (*at, *why, ask.action.what.as_str()),
+            (S, Why::Waits, "green")
+        );
+        assert_eq!(ask.action.args["level"], 2);
+        assert_eq!(ask.action.args["pattern"]["kind"], "pulse");
+        ask.check().unwrap();
+        // They look up from their page, and get it for an answer; and as they come back.
+        let here = |someone, joined| Presence {
+            someone: Some(someone),
+            joined,
+        };
+        let mut step = |now, said: &Said, room, looks| {
+            let faces = Faces {
+                faces: vec![face(Some(looks), None)],
+            };
+            let faces = Some((now, &faces));
+            notice.step(
+                now,
+                "boot",
+                Some(said),
+                room,
+                faces,
+                0.5,
+                all(true),
+                Some(&person),
+            )
+        };
+        let still = waits(Some(1), false);
+        for at in 30..36 {
+            assert!(step(at * S, &still, here(true, false), false).is_none());
+        }
+        assert!(step(36 * S, &still, here(true, false), true).is_none());
+        let (why, ask) = step(37 * S, &still, here(true, false), true).unwrap();
+        assert_eq!(
+            (why, &ask.action.args["pattern"]["kind"]),
+            (Why::Look, &json!("pulse"))
+        );
+        assert!(step(50 * S, &still, here(false, false), false).is_none());
+        let (why, ask) = step(60 * S, &still, here(true, false), false).unwrap();
+        assert_eq!(
+            (why, &ask.action.args["pattern"]["kind"]),
+            (Why::Arrival, &json!("pulse"))
+        );
+        // Another question of the same work. Answered, a look has the plain lift again.
+        let (why, _) = step(70 * S, &waits(Some(2), false), here(true, false), false).unwrap();
+        assert_eq!(why, Why::Waits);
+        assert!(step(80 * S, &Said::default(), here(false, false), false).is_none());
+        let (_, ask) = step(90 * S, &Said::default(), here(true, false), false).unwrap();
+        assert!(!ask.action.args.contains_key("pattern"));
+    }
+
+    /// Nothing of it over a light they put out, under a hold, or in an empty room; it is seen once that is over.
+    #[test]
+    fn work_that_waits_shows_over_no_light_put_out_and_under_no_hold() {
+        let on = Light::new(true, "warm", 3).unwrap();
+        let off = Light {
+            on: false,
+            ..on.clone()
+        };
+        let said = Said {
+            waits: Some((7, None)),
+            ..Said::default()
+        };
+        let mut notice = Notice::default();
+        let mut step = |now, person: &Light, may, someone| {
+            notice.step(
+                now,
+                "boot",
+                Some(&said),
+                room(someone),
+                None,
+                0.5,
+                all(may),
+                Some(person),
+            )
+        };
+        assert!(step(S, &on, false, Some(true)).is_none(), "held");
+        assert!(step(2 * S, &on, true, Some(false)).is_none(), "nobody");
+        assert!(step(3 * S, &on, true, Some(true)).is_some(), "they come");
+        assert!(step(9 * S, &on, true, Some(true)).is_none(), "seen");
+        let mut notice = Notice::default();
+        let asked = notice.step(
+            S,
+            "boot",
+            Some(&said),
+            room(None),
+            None,
+            0.5,
+            all(true),
+            Some(&off),
+        );
+        assert!(asked.is_none());
+    }
+
+    /// What the world says of work: only what waits for a person, and wasn't told to stop.
+    #[test]
+    fn only_work_that_waits_for_a_person_waits() {
+        let work = |id: u64, more: serde_json::Value| {
+            let mut one = json!({"id": id, "status": "started", "line_us": 5});
+            let (one_of, more) = (
+                one.as_object_mut().unwrap(),
+                more.as_object().unwrap().clone(),
+            );
+            one_of.extend(more);
+            serde_json::from_value::<TaskWork>(one).unwrap()
+        };
+        let of = |tasks: Option<Vec<TaskWork>>| {
+            let mut lamp = json!({"doing": []});
+            if let Some(tasks) = tasks {
+                lamp["tasks"] = json!(tasks);
+            }
+            let view: WorldView = serde_json::from_value(json!({
+                "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
+                "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
+                "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
+                "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+                "at_ms": 1, "seq": 1, "self": lamp
+            }))
+            .unwrap();
+            Said::of(&view).waits
+        };
+        let person = || json!({"waits_for": "person", "asks": 4});
+        assert_eq!(of(None), None);
+        assert_eq!(
+            of(Some(vec![
+                work(1, json!({})),
+                work(2, json!({"waits_for": "turn"}))
+            ])),
+            None
+        );
+        assert_eq!(
+            of(Some(vec![work(3, person()), work(1, person())])),
+            Some((3, Some(4)))
+        );
+        let mut stops = person();
+        stops["stop_requested"] = json!(true);
+        assert_eq!(of(Some(vec![work(3, stops)])), None);
+        assert_eq!(of(Some(vec![work(3, json!({"status": "failed"}))])), None);
+    }
+
+    /// "Let me look": the point goes on while the look does. Their next line, and the lamp's own words, end it.
+    #[test]
+    fn it_is_at_their_answer_while_it_looks_something_up() {
+        let looks = || Said {
+            looks: true,
+            ..Said::default()
+        };
+        assert!(looks().still_looks());
+        assert!(!Said::default().still_looks());
+        for ends in [
+            Said {
+                talks: true,
+                ..looks()
+            },
+            Said {
+                line: Some("l-2".into()),
+                ..looks()
+            },
+            Said {
+                call: Some("l-2".into()),
+                ..looks()
+            },
+        ] {
+            assert!(!ends.still_looks(), "{ends:?}");
+        }
     }
 
     fn signed(at_us: u64) -> Said {

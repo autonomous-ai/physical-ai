@@ -1051,7 +1051,11 @@ impl Service {
             {
                 said.light = self.engine.person_light().cloned();
             }
-            let thinks = self.engine.thinks(at_us);
+            if let Some(said) = &mut said {
+                said.talks = self.engine.talks(at_us);
+            }
+            let thinks = self.engine.thinks(at_us)
+                || said.as_ref().is_some_and(crate::notice::Said::still_looks);
             if let Some((begins, ask)) =
                 (self.notice).thinks(at_us, &self.clock, thinks, said.as_ref(), may)
             {
@@ -1077,6 +1081,7 @@ impl Service {
                         crate::notice::Why::Look => "a look",
                         crate::notice::Why::Heard => "a line heard",
                         crate::notice::Why::Called => "a call",
+                        crate::notice::Why::Waits => "work that waits for them",
                     },
                     ask.action.args["level"]
                 );
