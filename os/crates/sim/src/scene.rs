@@ -68,6 +68,7 @@
 //! - `pat UNTIL`: a hand laid there strokes to and fro until then (`controls/pet`, with the pads' `controls/touch_state` all scene long).
 //! - `does drink`, `does eat`, `does yawn`, `does stretch`, `does celebrate`: the eyes see them do it at the desk, once
 //!   (`humans/doing`, `humans/doing_more`). Said again every 30 s while they sit, as `pai-seen` does.
+//! - `does type`, `does write`, `does read`: from now on they are at that work, seen once a minute, until they stand up.
 //! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
 //!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
@@ -443,6 +444,8 @@ pub enum Seen {
     Yawn,
     Stretch,
     Celebrate,
+    /// At that work from then on.
+    Work(DeskWork),
 }
 
 /// One line of a scene: when, from the scene's start, and what.
@@ -572,6 +575,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("does", "yawn") => Act::Does(Seen::Yawn),
             ("does", "stretch") => Act::Does(Seen::Stretch),
             ("does", "celebrate") => Act::Does(Seen::Celebrate),
+            ("does", "type") => Act::Does(Seen::Work(DeskWork::Computer)),
+            ("does", "write") => Act::Does(Seen::Work(DeskWork::Writing)),
+            ("does", "read") => Act::Does(Seen::Work(DeskWork::Reading)),
             ("remind", rest) => {
                 let (due, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
                 match (time_of(due), text.trim()) {
@@ -634,7 +640,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, does type, does write, does read, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -794,11 +800,21 @@ struct Done {
     yawned: (u64, u32),
     stretched: (u64, u32),
     celebrated: (u64, u32),
+    /// The work they are at, when they began with that kind, and when with any.
+    works: Option<(DeskWork, u64, u64)>,
 }
+
+/// How far apart `pai-seen` looks at what somebody does at the desk.
+const LOOKS_US: u64 = 60_000_000;
 
 impl Done {
     fn does(&mut self, what: Seen, now_us: u64) {
         let one = match what {
+            Seen::Work(kind) => {
+                let first = self.works.map_or(now_us, |(.., first)| first);
+                self.works = Some((kind, now_us, first));
+                return;
+            }
             Seen::Drink => &mut self.drank,
             Seen::Eat => &mut self.ate,
             Seen::Yawn => &mut self.yawned,
@@ -822,6 +838,11 @@ impl Done {
             .max_by_key(|((at, _), _)| *at)
             .map_or(Doing::Nothing, |(_, kind)| *kind);
         let tired = self.yawned.max(self.stretched);
+        // The last look at them at work, and how long that is after the first: as `pai-seen` adds it up.
+        let worked = self.works.map(|(kind, since, first)| {
+            let looked = since + (now_us.saturating_sub(since) / LOOKS_US) * LOOKS_US;
+            (kind, ago(looked), ((looked - first) / 1_000_000) as u32)
+        });
         let doing = HumanDoing {
             drank_s_ago: since(self.drank),
             ate_s_ago: since(self.ate),
@@ -840,9 +861,9 @@ impl Done {
             tired_seen: self.yawned.1 + self.stretched.1,
             drank_seen: self.drank.1,
             ate_seen: self.ate.1,
-            desk_work_s_ago: ago(sat_us),
-            desk_work: DeskWork::Nothing,
-            desk_s: 0,
+            desk_work_s_ago: worked.map_or(ago(sat_us), |(_, ago, _)| ago),
+            desk_work: worked.map_or(DeskWork::Nothing, |(kind, ..)| kind),
+            desk_s: worked.map_or(0, |(.., for_s)| for_s),
             celebrate_seen: self.celebrated.1,
             yawn_seen: self.yawned.1,
             yawn_s_ago: since(self.yawned),

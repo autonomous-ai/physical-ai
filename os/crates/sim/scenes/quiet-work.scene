@@ -1,0 +1,15 @@
+# Twenty quiet minutes of work (#13006, the hour at the desk, row 4). He comes, says hello, writes, drinks once, and says nothing
+# more; then he goes for a coffee and comes back. The scripted stream wishes for nothing: the scene is there for what the thinking is
+# TOLD in each of those minutes. At real time, since a permission's life is the computer's clock. `brain-counts/quiet-work/minutes.py` takes its questions out and puts them to the real model.
+0:10 arrive
+0:15 sit
+0:25 say Hey Lamp, good morning.
+0:50 look away
+1:00 does write
+9:00 does drink
+9:10 does write
+21:30 stand
+21:32 leave
+23:30 arrive
+23:35 sit
+24:00 end

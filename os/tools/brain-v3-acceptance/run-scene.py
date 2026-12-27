@@ -89,6 +89,7 @@ TASK_LONG = os.path.join(SCENE_FILES, "task-long.model.json")
 TASK_LONG_ANSWER = os.path.join(SCENE_FILES, "task-long.answer.txt")
 TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
+QUIET_WORK_THOUGHT = os.path.join(SCENE_FILES, "quiet-work.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
 THOUGHT_NONSTOP = os.path.join(SCENE_FILES, "thought-nonstop.thought.json")
@@ -299,6 +300,7 @@ SCENES = {
                             run=("--brain", "--mind-script", MIND_ARRIVES, "--thought-script", MIND_QUIET_THOUGHT)),
     "idle-sitting": dict(file="idle-sitting.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", SEAM_LOOKS_THOUGHT)),
+    "quiet-work": dict(file="quiet-work.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--thought-script", QUIET_WORK_THOUGHT)),
     "idle-feeling": dict(file="idle-feeling.scene", at="10:00", speed=1,
                          run=LOOP + ("--thought-script", IDLE_FEELING_THOUGHT)),
     "idle-shift": dict(file="idle-shift.scene", at="10:00", speed=1, run=LOOP + ("--thought-script", IDLE_SHIFT_THOUGHT)),

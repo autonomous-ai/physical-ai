@@ -48,7 +48,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-stories", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
-           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
+           "seam-need-focus", "seam-looks-line", "idle-sitting", "quiet-work", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "go-on-after-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -7356,6 +7356,16 @@ def scene_idle_sitting(messages, report, args, requests):
         return
     for line in idle.table(counted).splitlines()[2:]:
         report.say("INFO", "idle", line.strip("| "))
+
+
+def scene_quiet_work(messages, report, args, requests):
+    """Twenty minutes of quiet work: the thinking goes on through them, and the lamp says nothing by itself."""
+    spoken = [m for m in on(messages, "voice/line") if m.payload.get("text")]
+    steps = on(messages, "thought/step")
+    if need(report, steps, "steps", "the thinking's steps"):
+        report.check(steps[-1].recv_us - steps[0].recv_us >= 100 * 1_000_000, "thinks-on",
+                     f"{len(steps)} steps over {(steps[-1].recv_us - steps[0].recv_us) // 1_000_000} s of the computer's clock")
+    report.check(len(spoken) <= 1, "leaves-them-to-it", f"{len(spoken)} lines said, the answer to the hello among them")
 
 
 STANCE_WINDOW_S = 10   # some breaths long: its middle place is the stance, not the breath
