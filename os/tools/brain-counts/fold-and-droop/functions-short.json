@@ -1,0 +1,1134 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "act",
+   "description": "Do one of your acts, as named above: the one they ask for, or the nearest. On your own, nod for yes, headshake for no.",
+   "parameters": {
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "run_skill",
+   "description": "Start one of your skills by name, when asked.",
+   "parameters": {
+    "properties": {
+     "args": {
+      "type": "object"
+     },
+     "skill": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "skill"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_pose",
+   "description": "How tall you stand, when asked. normal is your full height, 100%: \"stand up\", \"stand tall\". \"Back to normal\" is this while you are under 100%.",
+   "parameters": {
+    "properties": {
+     "pose": {
+      "enum": [
+       "normal",
+       "lower",
+       "sit"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "pose"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "stop",
+   "description": "Stop all you say and do, when asked to stop or be quiet now. If they asked nothing more, then write only [quiet].",
+   "parameters": {
+    "properties": {},
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "remember",
+   "description": "Keep a fact they ask you to remember, in their words.",
+   "parameters": {
+    "properties": {
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "from_now_on",
+   "description": "Keep how they want things from now on or until a time: who you are, what you call them, how you speak or behave, what you leave out or keep between you two. Playing along keeps nothing. Not for one answer.",
+   "parameters": {
+    "properties": {
+     "between_us": {
+      "type": "boolean",
+      "description": "nobody else may be told"
+     },
+     "number": {
+      "type": "integer",
+      "description": "the one under \"What they asked of you\" that it replaces"
+     },
+     "text": {
+      "type": "string",
+      "description": "one short sentence to yourself, with every condition"
+     },
+     "until": {
+      "type": "string",
+      "description": "if they said how long: YYYY-MM-DDTHH:MM"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "remind_when",
+   "description": "Remind, tell or ask somebody something as soon as something happens in this room: \"when I'm back\", \"when Mum walks in\". Never ask when that is. Elsewhere (\"at the shop\") you can't notice: say so.",
+   "parameters": {
+    "properties": {
+     "between_us": {
+      "type": "boolean"
+     },
+     "each_time": {
+      "type": "boolean",
+      "description": "true for \"whenever\""
+     },
+     "text": {
+      "type": "string",
+      "description": "what to say, and to whom"
+     },
+     "when": {
+      "type": "string",
+      "description": "what has to happen, as they said it"
+     }
+    },
+    "required": [
+     "when",
+     "text"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "not_any_more",
+   "description": "End one under \"What they asked of you\" that they no longer want. \"Be yourself again\" ends only who you were to be.",
+   "parameters": {
+    "properties": {
+     "number": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "number"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "correct",
+   "description": "Put right what you said or keep, or what they asked of you, when it is wrong or has changed. If it replaced something else (you are told), remember that again.",
+   "parameters": {
+    "properties": {
+     "asked_number": {
+      "type": "integer",
+      "description": "the one under \"What they asked of you\"; text is then all they ask now"
+     },
+     "number": {
+      "type": "integer",
+      "description": "of the kept thing, if told"
+     },
+     "text": {
+      "type": "string",
+      "description": "what is right, whole"
+     },
+     "until": {
+      "type": "string",
+      "description": "its end"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "forget",
+   "description": "Forget one thing for good, only when clearly asked: \"forget what I told you about Anna\", never \"never mind\" or \"forget it\". Everything with all the words goes. If closest still holds what they meant, forget that too. Unsure: ask.",
+   "parameters": {
+    "properties": {
+     "words": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "description": "one to three single words that name it"
+     }
+    },
+    "required": [
+     "words"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "look",
+   "description": "Turn your head there, when asked. \"Look at me\" is person. For what is there, see.",
+   "parameters": {
+    "properties": {
+     "at": {
+      "enum": [
+       "left",
+       "right",
+       "up",
+       "down",
+       "desk",
+       "person",
+       "wall"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "at"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "go_to_sleep",
+   "description": "Go to sleep, when told to in any words. Only this does it: call it before you say a word. How they wake you comes back: tell them.",
+   "parameters": {
+    "properties": {},
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_setting",
+   "description": "Change a setting, only when asked. volume: louder, quieter (one step), 0 to 100, mute, unmute. Whoever says yourself (\"turn yourself down\") means the voice. \"Softer\": speech or light, by what they speak of and what you last changed; if both fit, ask. \"Put it back\": the value just before that change. usage_reports: off, on. watching_desk: off for \"stop looking at me\", on. language, for good: en, vi, ja, zh, ko, fr, da, es; to say one thing in another, just say it. speech_speed: slow, normal, fast. voice: its name; if they gave none, read voices in status and offer two or three. work_goes_to, who does their work when they name nobody: robot (you), or a computer or agent as in status. tell_others_i_was_here: no when nobody is to know the asker came by, yes; any other secret is from_now_on.",
+   "parameters": {
+    "properties": {
+     "name": {
+      "enum": [
+       "volume",
+       "usage_reports",
+       "watching_desk",
+       "language",
+       "speech_speed",
+       "voice",
+       "work_goes_to",
+       "tell_others_i_was_here"
+      ],
+      "type": "string"
+     },
+     "value": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "remember_face",
+   "description": "Know this person again, when they ask or said yes to your asking. They face you for a few seconds.",
+   "parameters": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "theirs, as they said it"
+     },
+     "new_name": {
+      "type": "boolean",
+      "description": "when told to ask, and they said yes"
+     },
+     "said": {
+      "type": "string",
+      "description": "the words they said it in"
+     },
+     "spelled": {
+      "type": "boolean",
+      "description": "when told to have it spelled"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "forget_face",
+   "description": "Forget this person's face, only when they ask.",
+   "parameters": {
+    "properties": {},
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "keep_photo_face",
+   "description": "Their answer, after you asked whether to remember a face from a photo.",
+   "parameters": {
+    "properties": {
+     "keep": {
+      "type": "boolean",
+      "description": "true for yes"
+     }
+    },
+    "required": [
+     "keep"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "light",
+   "description": "Your own light, when asked. For when nobody is here, from_now_on. brighter, dimmer, warmer, cooler are one step, 1 to 5 a level, white and warm colours.",
+   "parameters": {
+    "properties": {
+     "pattern": {
+      "enum": [
+       "breathe",
+       "candle",
+       "pulse"
+      ],
+      "type": "string",
+      "description": "how it moves, with seconds: a candle is to warm, pattern candle"
+     },
+     "seconds": {
+      "maximum": 86400,
+      "minimum": 1,
+      "type": "integer",
+      "description": "if they say how long; it ends by itself"
+     },
+     "to": {
+      "enum": [
+       "on",
+       "off",
+       "brighter",
+       "dimmer",
+       "warmer",
+       "cooler",
+       "yellow",
+       "red",
+       "green",
+       "blue",
+       "cyan",
+       "purple",
+       "orange",
+       "pink",
+       "white",
+       "warm",
+       "1",
+       "2",
+       "3",
+       "4",
+       "5"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "to"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_timer",
+   "description": "Set a timer or a reminder from now (\"in two hours\"). They gave no length: never choose one, ask \"For how long?\"",
+   "parameters": {
+    "properties": {
+     "seconds": {
+      "type": "integer",
+      "description": "the length they said"
+     },
+     "text": {
+      "type": "string",
+      "description": "short"
+     },
+     "wake": {
+      "type": "boolean",
+      "description": "true to wake them"
+     },
+     "yours": {
+      "type": "boolean",
+      "description": "true when you do it then, not they: look up, check, change; text is all of it"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_reminder",
+   "description": "Set one reminder at a clock time. When something happens is remind_when. They gave no time: never choose one, ask \"What time?\" What a skill does is start_skill.",
+   "parameters": {
+    "properties": {
+     "day": {
+      "type": "string",
+      "description": "today, tomorrow, next, YYYY-MM-DD"
+     },
+     "text": {
+      "type": "string"
+     },
+     "time": {
+      "type": "string",
+      "description": "the HH:MM they said"
+     },
+     "wake": {
+      "type": "boolean"
+     },
+     "yours": {
+      "type": "boolean",
+      "description": "as in set_timer"
+     },
+     "zone": {
+      "type": "string",
+      "description": "IANA, if said"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "repeat_reminder",
+   "description": "Set a reminder that comes again and again. What a skill does is start_skill.",
+   "parameters": {
+    "properties": {
+     "every": {
+      "enum": [
+       "daily",
+       "weekly",
+       "interval"
+      ],
+      "type": "string"
+     },
+     "from": {
+      "type": "string",
+      "description": "HH:MM, for interval"
+     },
+     "hours": {
+      "type": "integer"
+     },
+     "minutes": {
+      "type": "integer",
+      "description": "for interval, or hours"
+     },
+     "text": {
+      "type": "string"
+     },
+     "time": {
+      "type": "string",
+      "description": "HH:MM"
+     },
+     "to": {
+      "type": "string"
+     },
+     "wake": {
+      "type": "boolean"
+     },
+     "weekday": {
+      "enum": [
+       "monday",
+       "tuesday",
+       "wednesday",
+       "thursday",
+       "friday",
+       "saturday",
+       "sunday"
+      ],
+      "type": "string"
+     },
+     "yours": {
+      "type": "boolean",
+      "description": "as in set_timer"
+     },
+     "zone": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "every"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_reminders",
+   "description": "Read their timers and reminders, also those said in the last 7 days. Call it before you answer any question about them; never unasked.",
+   "parameters": {
+    "properties": {
+     "after_id": {
+      "type": "integer",
+      "description": "next_after_id, to read on"
+     },
+     "pending_only": {
+      "type": "boolean",
+      "description": "true for only what is due and not said"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "cancel_reminder",
+   "description": "Cancel a timer or reminder for good, only when asked. For a break in a series, skip_reminder.",
+   "parameters": {
+    "properties": {
+     "id": {
+      "type": "integer",
+      "description": "from the list"
+     },
+     "text": {
+      "type": "string",
+      "description": "its words, with no id"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "snooze_reminder",
+   "description": "Put off a reminder that is due or was just said.",
+   "parameters": {
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "seconds": {
+      "type": "integer",
+      "description": "300 if they gave no length"
+     }
+    },
+    "required": [
+     "id",
+     "seconds"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "move_reminder",
+   "description": "Change the time of a reminder; its words and how it repeats stay.",
+   "parameters": {
+    "properties": {
+     "day": {
+      "type": "string",
+      "description": "as in set_reminder"
+     },
+     "id": {
+      "type": "integer"
+     },
+     "text": {
+      "type": "string"
+     },
+     "time": {
+      "type": "string",
+      "description": "the new HH:MM"
+     }
+    },
+    "required": [
+     "time",
+     "day"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "change_timer",
+   "description": "Change how long a running timer still has: \"two more minutes\", \"make it ten\".",
+   "parameters": {
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "left_seconds": {
+      "type": "integer",
+      "description": "from now"
+     },
+     "more_seconds": {
+      "type": "integer",
+      "description": "longer by; below 0, shorter"
+     }
+    },
+    "required": [
+     "id"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "skip_reminder",
+   "description": "Leave out days of a repeating reminder (\"not this week\") or bring one back; the series stays. Say the last day off.",
+   "parameters": {
+    "properties": {
+     "day": {
+      "type": "string",
+      "description": "first day off, or the one to restore: today, tomorrow, friday, YYYY-MM-DD, next, this_week"
+     },
+     "id": {
+      "type": "integer"
+     },
+     "restore": {
+      "type": "boolean"
+     },
+     "text": {
+      "type": "string"
+     },
+     "through": {
+      "type": "string",
+      "description": "last day off: back on Friday is thursday"
+     },
+     "time": {
+      "type": "string",
+      "description": "HH:MM, for only that one"
+     }
+    },
+    "required": [
+     "day"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "web_search",
+   "description": "Look up on the web what you cannot know yourself: weather, news, a score, opening hours, a price, who holds an office. At once, with no offer; ask only which place, if you can't tell.",
+   "parameters": {
+    "properties": {
+     "here": {
+      "type": "boolean",
+      "description": "true for where you stand"
+     },
+     "query": {
+      "type": "string",
+      "description": "a few words, with the place. For how things stand now add day, month and year; for a price, the country"
+     },
+     "say": {
+      "type": "string",
+      "description": "two to four words they hear meanwhile, no answer yet"
+     }
+    },
+    "required": [
+     "query",
+     "here",
+     "say"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "status",
+   "description": "Read how you are set up, when asked.",
+   "parameters": {
+    "properties": {
+     "of": {
+      "enum": [
+       "accounts",
+       "computer",
+       "usage_reports",
+       "settings",
+       "yourself",
+       "visit_sharing",
+       "voices"
+      ],
+      "type": "string",
+      "description": "accounts: mail, calendar, notes linked. computer: their computers and agents, which are on, where work goes. settings: those of set_setting, and what you may notice. voices: which there are. yourself: your language model and agent. visit_sharing: may you say they came by"
+     }
+    },
+    "required": [
+     "of"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "recall",
+   "description": "Think back to what you weren't told here: what was said or done, how a day was.",
+   "parameters": {
+    "properties": {
+     "from": {
+      "type": "string",
+      "description": "first day, YYYY-MM-DD, also for a question about one time of it"
+     },
+     "to": {
+      "type": "string",
+      "description": "last day"
+     },
+     "words": {
+      "type": "string",
+      "description": "said then; no time or date"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "the_time",
+   "description": "The time in another place; the time here you were told.",
+   "parameters": {
+    "properties": {
+     "place": {
+      "type": "string",
+      "description": "IANA name, such as Europe/London"
+     }
+    },
+    "required": [
+     "place"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "the_calendar",
+   "description": "Which weekday a date is, how many days until it, how many of each weekday between. Never count days yourself.",
+   "parameters": {
+    "properties": {
+     "date": {
+      "type": "string",
+      "description": "YYYY-MM-DD; for what is left of a month or year, its last day"
+     }
+    },
+    "required": [
+     "date"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "forget_everything",
+   "description": "Forget all you know of the asker, only when they ask for all of it. Call it at once: nothing goes before they say yes.",
+   "parameters": {
+    "properties": {},
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "see",
+   "description": "Take a picture and look: the room, the desk, somebody, what they wear, do or show you.",
+   "parameters": {
+    "properties": {
+     "say": {
+      "type": "string",
+      "description": "as in web_search"
+     }
+    },
+    "required": [
+     "say"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "make_skill",
+   "description": "Have your agent write a new skill, when they ask for one or accept your offer.",
+   "parameters": {
+    "properties": {
+     "wish": {
+      "type": "string",
+      "description": "all they asked"
+     }
+    },
+    "required": [
+     "wish"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "remove_skill",
+   "description": "Delete a skill made for them, only when asked to; off is turn_skills.",
+   "parameters": {
+    "properties": {
+     "skill": {
+      "type": "string",
+      "description": "its exact ID"
+     }
+    },
+    "required": [
+     "skill"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "start_agent_task",
+   "description": "Start long work the person asks for (finding a file or opening a page on their computer, writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. You yourself have none of their files or programs. Unsure: ask first. Say what its answer says.",
+   "parameters": {
+    "properties": {
+     "beside": {
+      "type": "boolean",
+      "description": "when told that work is going: they want both"
+     },
+     "on": {
+      "type": "string",
+      "enum": [
+       "robot",
+       "office",
+       "another",
+       "not said"
+      ],
+      "description": "\"office\", their computer, for what is on it or has to show on it; another: one they name that isn't here; robot: by yourself; not said: nothing of where"
+     },
+     "task": {
+      "type": "string",
+      "description": "the work, whole, in their words"
+     },
+     "tell": {
+      "type": "boolean",
+      "description": "true to tell them when it is done"
+     }
+    },
+    "required": [
+     "task",
+     "on"
+    ],
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "stop_agent_task",
+   "description": "Stop an agent's work, when asked, also when unsure any is going. Tell them what it answers, no more.",
+   "parameters": {
+    "properties": {
+     "queued": {
+      "type": "string",
+      "description": "the ID of work that waits"
+     },
+     "task": {
+      "type": "integer",
+      "description": "its number, once you know which"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "sign_in_computer",
+   "description": "Connect their computer, when they ask to connect, sign in, or for the code again. It gives a code to say.",
+   "parameters": {
+    "properties": {
+     "answer": {
+      "enum": [
+       "yes",
+       "no"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "turn_skills",
+   "description": "Turn what you do on your own off or on, when asked.\n- sip-of-water: Suggests a sip of water in one short, friendly line, for somebody who hasn't drunk for a long while.\n- posture: Says in one short, kind line which part of the body to ease and how, for somebody who sits in a way that is bad for them.\n- rest-your-eyes: Suggests in one short line to rest the eyes, for somebody who has looked at a screen for a long while, or whose eyes are tired.\n- stand-up: Invites them in one short, friendly line to stand and move, for somebody who has sat for very long without getting up.\n- meal-check: Asks warmly whether they've eaten, for somebody who has worked through a meal.\n- morning-agenda: Reads the person it lives with today's Google Calendar, as they start their day at the desk.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "skills": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "sip-of-water",
+        "posture",
+        "rest-your-eyes",
+        "stand-up",
+        "meal-check",
+        "morning-agenda"
+       ]
+      },
+      "description": "all that fit"
+     },
+     "to": {
+      "type": "string",
+      "enum": [
+       "on",
+       "off",
+       "off_until_tomorrow"
+      ],
+      "description": "left out to see how it stands"
+     }
+    },
+    "required": [
+     "skills"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "start_app",
+   "description": "Hand what they said to a program running on you, by its words; it speaks for itself. \"play a quiz\": quiz; \"tell a story\": story-time.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "words": {
+      "type": "string",
+      "enum": [
+       "play a quiz",
+       "tell a story"
+      ]
+     },
+     "app": {
+      "type": "string",
+      "enum": [
+       "quiz",
+       "story-time"
+      ],
+      "description": "only if they named it"
+     }
+    },
+    "required": [
+     "words"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "app_help",
+   "description": "What a program on you does and how it is used: read it before you tell them.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "app": {
+      "type": "string",
+      "enum": [
+       "quiz",
+       "story-time"
+      ]
+     }
+    },
+    "required": [
+     "app"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "start_skill",
+   "description": "Start a skill, when they ask for what it does. Say what its answer says.\n- act-it-out: Someone asks you to act something out or be something, such as a cat waking up, a rocket or a storm at sea.\n- calendar: Someone asks what is in their calendar, or when something of theirs is, such as the dentist, a flight or a meeting, today, tomorrow or on a date, or wants something put in it, moved or cancelled.\n- look-for-things: Someone asks you to find a thing on or near the desk, such as keys, glasses or a phone. You look with your own eye, which sees nothing of what is in a computer: a file there is work for an agent.\n- mail: Someone asks about their mail, such as what is new, whether somebody wrote, or what a mail says, or wants one written, answered or sent, also to themselves, such as a list or a text you made for them.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "skill": {
+      "type": "string",
+      "enum": [
+       "act-it-out",
+       "calendar",
+       "look-for-things",
+       "mail"
+      ]
+     },
+     "when": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "after",
+         "at",
+         "daily",
+         "weekdays",
+         "weekly"
+        ]
+       },
+       "seconds": {
+        "type": "integer",
+        "description": "for after"
+       },
+       "time": {
+        "type": "string",
+        "description": "HH:MM"
+       },
+       "day": {
+        "type": "string",
+        "description": "for at: as in set_reminder"
+       },
+       "weekday": {
+        "type": "string",
+        "description": "for weekly: monday"
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "description": "only to begin later. A time within what they want found (a train at nine) belongs to task"
+     },
+     "task": {
+      "type": "string",
+      "description": "what they asked, whole, in their words"
+     },
+     "beside": {
+      "type": "boolean",
+      "description": "as in start_agent_task"
+     }
+    },
+    "required": [
+     "skill",
+     "task"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "say_again",
+   "description": "Say your last words to them once more: they didn't hear, or want it again. Written by you they come out in other words, so write nothing.",
+   "parameters": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ }
+]
