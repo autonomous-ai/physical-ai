@@ -10,7 +10,7 @@ pub fn named(answer: &str) -> Option<Option<FeltKind>> {
 /// What a step's mood answer says: the whole answer is the name, in any case, and after a comma how
 /// strong it is ("happy, big"); a name alone is a small one. `Some(None)` is `calm`, however strong.
 /// An empty answer and anything outside the twelve names and the three strengths say nothing: no word
-/// is looked for in it.
+/// is looked for in it. So does `still`, which the opening teaches for a moment that changed nothing.
 pub fn felt(answer: &str) -> Option<Option<(FeltKind, FeltStrength)>> {
     let (name, strength) = match answer.split_once(',') {
         None => (answer, FeltStrength::Small),
@@ -48,7 +48,14 @@ mod tests {
             assert_eq!(named(answer), Some(Some(FeltKind::Happy)), "{answer}");
         }
         assert_eq!(felt("calm, big"), Some(None));
-        for answer in ["happy, very", "happy, big, sad", "big", "happy big", ","] {
+        for answer in [
+            "still",
+            "happy, very",
+            "happy, big, sad",
+            "big",
+            "happy big",
+            ",",
+        ] {
             assert_eq!(felt(answer), None, "{answer}");
         }
     }
