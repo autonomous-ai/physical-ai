@@ -39,7 +39,7 @@ What it draws (`crates/light/src/ring.rs`):
 |---|---|---|
 | rests, listens or thinks | its own light, as settled below | `light/show`, read by the loop |
 | is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
-| speaks | the speaking face, as loud as its voice sounds | `voice/state`, `speaker/played` |
+| speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
 | was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |

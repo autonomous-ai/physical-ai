@@ -30,6 +30,7 @@ It plans the lamp's small body language, every 20 ms. It asks for head offsets o
 | `expression/rest_request` | – | `pai-skills` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `speaker/played` | – | `pai-hear`, `pai-sound` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/progress` | kept | `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
