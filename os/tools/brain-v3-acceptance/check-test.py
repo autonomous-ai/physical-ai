@@ -2528,7 +2528,7 @@ def act_dance_test():
     expect("act-dance-wait: something held for it fails", run(**wait, held=True), 1, "FAIL nothing-held")
     expect("act-dance-wait: the world not knowing fails", run(**wait, known=False), 1, "FAIL wait-is-known")
     whole = "First oil, then clay, then glass, and now small bright chips."
-    def go_on(rest="Okay! then glass, and now small bright chips.", more=(), dances=1, early=False, by_ask="wait-l6"):
+    def go_on(rest="Okay! then glass, and now small bright chips.", more=(), dances=1, early=False, by_ask="wait-l6", first="cut", resumed="did"):
         r = Recording().world(4.0)
         lines = {12.0: "tell me about the history of lamps.", 20.0: "wait.", 25.0: "what time is it?", 31.0: "go on.",
                  58.0: "do the hype dance.", 65.0: "wait.", 70.0: "what time is it?", 76.0: "go on."}
@@ -2539,12 +2539,21 @@ def act_dance_test():
             rows.append((at, "act/request", {"id": f"a{n}", "cause": "l", "from": "talk", "action": {"kind": "act", "what": "music_hype"}}, {}))
         end = {"ask": "a0", "cause": "l", "who": "body", "what": "act.music_hype", "outcome": "cut", "why": "stopped", "by": "person",
                "at_us": int(65.3 * S), "took_ms": 6000}
-        rows.append((65.3, "robot/outcome", {**end, **({"by_ask": by_ask} if by_ask else {})}, {}))
+        rows.append((65.3, "robot/outcome", {**end, "outcome": first, **({"by_ask": by_ask} if by_ask else {})}, {}))
+        if resumed and dances:
+            rows.append((93.0, "robot/outcome", {"ask": "a1", "cause": "l", "who": "body", "what": "act.music_hype",
+                                                   "outcome": resumed, "at_us": int(93 * S), "took_ms": 16000}, {}))
         stops = {20.1: "wait-l2", 65.1: "wait-l6"}
         for at, topic, payload, more_of_it in sorted(rows + [(at, None, ident, None) for at, ident in stops.items()], key=lambda row: row[0]):
             r.add(at, topic, payload, **more_of_it) if topic else r.stop(at, payload, by="wait")
         return r.world(105.0).run("go-on-after-wait")
     expect("go-on-after-wait: the rest said once, the dance begun again, passes", go_on(), 0, "PASS says-the-rest")
+    expect("go-on-after-wait: the resumed dance completes", go_on(), 0, "PASS dance-finished")
+    expect("go-on-after-wait: a missing result fails", go_on(resumed=None), 1, "FAIL dance-finished")
+    expect("go-on-after-wait: a second refusal fails", go_on(resumed="dropped"), 1, "FAIL dance-finished")
+    expect("go-on-after-wait: a turn that takes the dance fails", go_on(by_ask="look-at-face"), 1, "FAIL end-names-the-wait")
+    expect("go-on-after-wait: the story's wait doesn't count", go_on(by_ask="wait-l2"), 1, "FAIL end-names-the-wait")
+    expect("go-on-after-wait: an uninterrupted dance fails", go_on(first="did"), 1, "FAIL end-names-the-wait")
     expect("go-on-after-wait: the story from its start fails", go_on(rest=whole), 1, "FAIL says-the-rest")
     expect("go-on-after-wait: words of the model's own fail", go_on(rest="Okay! And then every lamp went dark."), 1, "FAIL says-the-rest")
     expect("go-on-after-wait: the rest said twice fails", go_on(more=("then glass, and now small bright chips.",)), 1, "FAIL says-the-rest")

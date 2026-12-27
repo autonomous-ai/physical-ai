@@ -287,8 +287,13 @@ fn private_timer_receipts_connect_both_ids_and_keep_list_order() {
     let schedule = Schedule::new();
     let a = schedule.actions();
     let mine = |name: &str, args: Value| a.call_as(name, args, caller(Some(ANN), false));
-    let args = json!({"text":"Tea","seconds":300});
-    let set = mine("set_timer", args.clone());
+    let set_tea = |act: &str| {
+        a.raw(json!({
+            "op":"call","name":"set_timer","args":{"text":"Tea","seconds":300},
+            "id":act,"cause":"l-tea","caller":caller(Some(ANN),false)
+        }))
+    };
+    let set = set_tea("a-tea");
     let first = &set["result"]["now"];
     assert_eq!(set["result"]["effect"], "changed", "{set}");
     assert_eq!(set["result"]["was"], "none");
@@ -298,7 +303,7 @@ fn private_timer_receipts_connect_both_ids_and_keep_list_order() {
         "{set}"
     );
     assert!(!set.to_string().contains(ANN));
-    let duplicate = mine("set_timer", args);
+    let duplicate = set_tea("a-tea-retry");
     assert_eq!(duplicate["result"]["effect"], "already");
     assert_eq!(duplicate["result"]["was"], *first);
     assert_eq!(duplicate["result"]["now"], *first);
@@ -1838,27 +1843,58 @@ fn a_reminder_said_late_is_listed_as_said_to_its_own_line_only() {
     assert_eq!(list["result"]["said_recently"], json!([]), "{list}");
 }
 
-/// 29e7, 2 Nov: one "remind me in 5 minutes" left two water timers. The
-/// same timer asked for again in a moment is the one already set; another
-/// length with the same words is set, and the model is told the first is
-/// still there.
 #[test]
-fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
+fn a_repeat_delivery_and_another_egg_timer_are_different_requests() {
+    let (mut retries, mut seconds) = (0, 0);
+    for (i, ms) in [0, 1, 350, 900, 1_000, 2_900, 9_999, 29_000, 65_000, 120_000]
+        .into_iter()
+        .enumerate()
+    {
+        let schedule = Schedule::new();
+        let actions = schedule.actions();
+        let ask = |act: &str, line: &str| {
+            actions.raw(json!({
+                "op":"call", "name":"set_timer", "id":format!("a-{i}-{act}"),
+                "cause":format!("line-{i}-{line}"),"caller":caller(Some(ANN),false),
+                "args":{"text":"Egg","seconds":300}
+            }))
+        };
+        let first = ask("first", "one");
+        assert_eq!(first["result"]["status"], "committed", "{first}");
+        *schedule.clock.0.lock().unwrap() = sample(ms);
+        let retry = ask("retry", "one");
+        let second = ask("another", "two");
+        let list = actions.call_as("list_reminders", json!({}), caller(Some(ANN), false));
+        retries += usize::from(
+            retry["result"]["status"] == "already_set"
+                && retry["result"]["id"] == first["result"]["id"],
+        );
+        seconds += usize::from(
+            second["result"]["status"] == "committed"
+                && second["result"]["id"] != first["result"]["id"]
+                && texts(&list).len() == 2,
+        );
+    }
+    assert_eq!((retries, seconds), (10, 10));
+}
+
+/// Retrying an act for a line reuses its timer. The line may have
+/// another length in it, and another person may ask the same thing.
+#[test]
+fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
     let schedule = Schedule::new();
     let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
-    let first = actions.call_as(
-        "set_timer",
-        json!({"text":"Drink water","seconds":300}),
-        ann.clone(),
-    );
+    let ask = |act: &str, text: &str, seconds: u64| {
+        actions.raw(json!({
+            "op":"call","name":"set_timer","cause":"l-1","caller":ann,"id":act,
+            "args":{"text":text,"seconds":seconds}
+        }))
+    };
+    let first = ask("a-1", "Drink water", 300);
     assert_eq!(first["result"]["status"], "committed", "{first}");
-    *schedule.clock.0.lock().unwrap() = sample(29_000);
-    let again = actions.call_as(
-        "set_timer",
-        json!({"text":"drink water","seconds":300}),
-        ann.clone(),
-    );
+    *schedule.clock.0.lock().unwrap() = sample(181_000);
+    let again = ask("a-2", "drink    water", 300);
     assert_eq!(again["result"]["status"], "already_set", "{again}");
     assert_eq!(again["result"]["id"], first["result"]["id"]);
     assert_eq!(again["result"]["clock"], first["result"]["clock"]);
@@ -1874,25 +1910,44 @@ fn the_same_timer_asked_for_twice_in_a_moment_is_one() {
     );
     assert_eq!(bo["result"]["status"], "committed", "{bo}");
     // Another length: set, with the first named beside it.
-    let other = actions.call_as(
-        "set_timer",
-        json!({"text":"Drink water","seconds":120}),
-        ann.clone(),
-    );
+    let other = ask("a-3", "Drink water", 120);
     assert_eq!(other["result"]["status"], "committed", "{other}");
     assert_eq!(
         other["result"]["same_words_set"][0]["id"], first["result"]["id"],
         "{other}"
     );
     assert_eq!(other["result"]["note"], tools::SAME_WORDS);
-    // Past the window, the same again is a new one.
-    *schedule.clock.0.lock().unwrap() = sample(3 * 60_000);
+    // No cause means there is no evidence of a retry.
     let later = actions.call_as(
         "set_timer",
         json!({"text":"Drink water","seconds":300}),
         ann,
     );
     assert_eq!(later["result"]["status"], "committed", "{later}");
+}
+
+#[test]
+fn a_retried_timer_can_be_beyond_the_first_page() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    for n in 0..8 {
+        let set = actions.call(
+            "set_timer",
+            json!({"text":format!("tea {n}"),"seconds":600}),
+        );
+        assert_eq!(set["result"]["status"], "committed", "{set}");
+    }
+    let ask = |id: &str| {
+        actions.raw(json!({
+            "op":"call","id":id,"cause":"@".repeat(64),"name":"set_timer",
+            "args":{"text":"Egg","seconds":300}
+        }))
+    };
+    let first = ask("a-9");
+    let again = ask("a-10");
+    assert_eq!(first["result"]["id"], 9, "{first}");
+    assert_eq!(again["result"]["status"], "already_set", "{again}");
+    assert_eq!(again["result"]["id"], first["result"]["id"]);
 }
 
 /// The memory owner's option 2 (4 Nov, 29e7: "what reminders do I have?"

@@ -7,8 +7,8 @@ use pai_bus::{
     service::{Client, Server},
 };
 use pai_msgs::{
-    AgainHad, CallPause, Finished, HearingHeard, HearingOpen, MicrophoneSound, ReadAgain, Somebody,
-    StopHeard, TurnState,
+    AgainHad, CallPause, Finished, HearingHeard, HearingOpen, MicrophoneSound, PlayedEnd,
+    ReadAgain, Somebody, StopHeard, TurnState,
 };
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{
@@ -1287,6 +1287,24 @@ fn whose_voice_it_is_goes_with_the_line() {
         "the lamp sounded in it"
     );
     assert!(asked.try_recv().is_err(), "and nobody was asked");
+
+    // An answer dropped before its first sound says only that it is over.
+    let now_us = room.clock.unwrap();
+    room.hears(1_000, true);
+    let dropped = SpeakerPlayed {
+        to: 0,
+        start_us: now_us + 200_000,
+        end_us: now_us + 200_000,
+        level: 0.0,
+        ended: Some(PlayedEnd::Dropped),
+        ..sounded
+    };
+    dropped.check().unwrap();
+    played.publish_json(monotonic_us(), &dropped).unwrap();
+    thread::sleep(Duration::from_millis(50));
+    room.hears(1_000, true);
+    let sent = asked.recv_timeout(Duration::from_secs(5));
+    assert_eq!(sent, Ok(WhoseVoice::ASKED_SAMPLES), "the lamp was silent");
 }
 
 /// Up to where it has listened: whoever heard a word in the same sound knows by it whether a line has that word, or

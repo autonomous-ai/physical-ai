@@ -345,6 +345,9 @@ before that.
     (`args.line`) is the one the act was asked in, or ended before it (0.205).
     Somebody who calls from out of view is found once their dance has begun, and
     the turn would cut it. A look for a newer call waits behind what the person asked for.
+    A look on hearing the line (`heard`) or recognizing the call (`called`) also
+    waits behind a library act the talker marks in its reply. Such an act has
+    no `asked_by`. A nod on the body can still give way to the look.
     Only the newest look waits. A stop or wait still ends the act itself and clears a pending
     look, so the end of the act names the interruption that actually stopped it.
   - Through the turn, a move of the thinking's waits, and any other own idea is

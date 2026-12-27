@@ -3407,7 +3407,7 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     // Each asker by its name, in this one place.
     for (source, whose) in [
         ("pai-act", LightOwner::Lamp),
-        ("expression-notice", LightOwner::Mood),
+        ("expression-feeling", LightOwner::Mood),
         ("control:c_1", LightOwner::Computer),
         ("cloud", LightOwner::App),
         ("someone", LightOwner::Part),
@@ -3423,7 +3423,7 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     );
 }
 
-/// The light's answer to a call, and that it thinks, lie over a light and are nobody's: asked "what
+/// The light's answer to a call, that it thinks, and that it notices someone, lie over a light and are nobody's: asked "what
 /// colour is your light?", the talk is told the one under them, at each ask and however long the
 /// sign is up. A light set while it is up is told at once.
 #[test]
@@ -3438,7 +3438,10 @@ fn a_sign_over_the_light_is_not_told_as_the_light() {
         }
         show
     };
-    let sign = Some(("expression-called", "white"));
+    let signs = [
+        Some(("expression-called", "white")),
+        Some(("expression-notice", "white")),
+    ];
     let (first, then) = (1_899_999_940_000_u64, 1_899_999_990_000_u64);
     let skill = Some(("skill:calm", "green"));
     for (under, whose, colour) in [
@@ -3460,9 +3463,10 @@ fn a_sign_over_the_light_is_not_told_as_the_light() {
         };
         let before = told(under, ("blue", first));
         assert_eq!((before.0, before.1.as_str()), (whose, colour));
-        for _ in 0..6 {
+        for sign in signs.repeat(3) {
             assert_eq!(told(sign, ("blue", first)), before);
         }
+        let sign = signs[0];
         let set = told(sign, ("red", then));
         assert_eq!((set.0, set.1.as_str()), (LightOwner::Person, "red"));
         assert_eq!(told(sign, ("red", then)), set);
