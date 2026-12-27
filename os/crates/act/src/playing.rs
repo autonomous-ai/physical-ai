@@ -719,7 +719,15 @@ mod tests {
             self.act.world_at = Some((now, Vec::new()));
             self.act.world_seen = Some(json!({}));
             self.act.poll(now);
-            while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
+            loop {
+                let message = match self.ends.recv(Duration::ZERO) {
+                    Ok(Some(message)) => message,
+                    Ok(None) => break,
+                    Err(error) => {
+                        eprintln!("TRY the test can't read an end: {error}");
+                        break;
+                    }
+                };
                 self.ended.push(message.parse().unwrap());
             }
             while let Ok(Some(message)) = self.lights.recv(Duration::ZERO) {
@@ -2134,7 +2142,14 @@ mod tests {
                 }
                 player.given(block.len(), now);
                 for told in player.sounded(0, now) {
-                    let _ = played.publish_json(now, &told);
+                    let sent = played.publish_json(now, &told);
+                    let lost = !sent.as_ref().is_ok_and(|sent| sent.dropped == 0);
+                    if told.ended.is_some() || lost {
+                        eprintln!(
+                            "TRY speaker {:?} to {} {:?} {sent:?}",
+                            told.of, told.to, told.ended
+                        );
+                    }
                 }
                 next += Duration::from_millis(20);
                 std::thread::sleep(next.saturating_duration_since(Instant::now()));

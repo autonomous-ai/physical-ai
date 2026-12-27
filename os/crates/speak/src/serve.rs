@@ -397,8 +397,17 @@ impl Serve {
         }
         for message in waiting(&mut self.doors.played) {
             if let Ok(played) = message.parse::<SpeakerPlayed>()
-                && played.check().is_ok()
+                && played
+                    .check()
+                    .inspect_err(|why| eprintln!("TRY refused {played:?}: {}", why.0))
+                    .is_ok()
             {
+                if played.ended.is_some() {
+                    eprintln!(
+                        "TRY voice reads {:?} to {} {:?}",
+                        played.of, played.to, played.ended
+                    );
+                }
                 self.begun |= played.of.is_none();
                 self.under_way_until = tells_by();
                 self.desk.played(&played);
@@ -569,6 +578,10 @@ impl Serve {
     /// `end` is told. One that can't go out now stands on the list and goes out by itself, so the voice
     /// speaks on.
     fn ended(&mut self, now_us: u64, end: &RobotOutcome) {
+        eprintln!(
+            "TRY voice tells {} {:?} {:?}",
+            end.ask, end.outcome, end.why
+        );
         if let Err(error) = self.ends.tell(now_us, end) {
             eprintln!("pai-speak: {}: its end is told later: {error}", end.ask);
         }
@@ -706,6 +719,7 @@ impl Serve {
             && !handed
             && let Some(block) = talk.way.again()
         {
+            eprintln!("TRY again {:?}", block.header);
             let payload = block.header.block(&block.samples)?;
             self.play
                 .publish_bytes(monotonic_us(), Audio::ENCODING, &payload)?;
