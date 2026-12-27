@@ -13792,12 +13792,10 @@ impl Senses for Called {
 async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     for kind in [pai_msgs::CallKind::Pause, pai_msgs::CallKind::Stop] {
         let holds = kind == pai_msgs::CallKind::Pause;
-        // The question is answered before the talk's own answer is whole.
-        let on = if holds { End::Hang } else { End::Done };
         let model = Scripted::new(vec![
             Turn::says(&["Once upon a time. ", "Then a ship came."]),
             Turn::says(&["It's ten."]),
-            Turn::says(&["Okay!"]).ending(on),
+            Turn::says(&["Okay!"]),
             Turn::says(&["Bye."]),
         ]);
         let senses = Arc::new(Called::default());
@@ -13808,8 +13806,8 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             Arc::new(Stage::default()),
         );
         let thinks = Scripted::new(
-            // Whether they want it, and whether anything comes before it.
-            (["no", "first", "yes", "nothing"].iter())
+            // Whether they want it, and whether anything comes before it. Later, which they want, and then the same.
+            (["no", "first", "1", "nothing"].iter())
                 .map(|word| Turn::says(&[word]))
                 .collect(),
         );
@@ -13848,6 +13846,84 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             }
         }
         assert!(!offered(3), "it is said");
+    }
+}
+
+/// The lamp after a story was cut and a timer was asked for: the last lines, as the voice tells them, the story's own too.
+struct Since;
+
+impl Senses for Since {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        let own = |of: &str, theirs: bool, text: &str, unheard: &str| Own {
+            ago: Duration::ZERO,
+            theirs,
+            by: Sayer::default(),
+            text: text.to_owned(),
+            cut: !unheard.is_empty(),
+            as_is: false,
+            of: vec![of.to_owned()],
+            unheard: unheard.to_owned(),
+        };
+        vec![
+            own("l-1", false, "Once upon a time.", "Then a ship came."),
+            own("l-2", true, "three minutes for the tea", ""),
+            own("l-2", false, "It'll ring.", ""),
+        ]
+    }
+}
+
+/// A line later than the first after a cut has one question of all that are kept: with how long ago each was cut and what
+/// was said since. On the lamp "can you hear me?" brought back a story from before a timer (27 Dec).
+#[tokio::test]
+async fn a_later_line_is_asked_of_a_rest_with_what_was_said_since() {
+    let model = Scripted::new(vec![
+        Turn::says(&["Once upon a time. ", "Then a ship came."]),
+        Turn::says(&["It'll ring."]),
+        Turn::says(&["Yes, I can."]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Since),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let thinks = Scripted::new(vec![
+        Turn::says(&["no"]),
+        Turn::says(&["first"]),
+        Turn::says(&["none"]),
+    ]);
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, line("l-1", "tell me a story")).await;
+    hear(&mind, over("l-2", "three minutes for the tea", "l-1", 14)).await;
+    let (_, said) = hear(&mind, line("l-3", "can you hear me?")).await;
+    assert_eq!(said.concat().trim(), "Yes, I can.");
+    let asked = thinks.asked();
+    assert_eq!(asked.len(), 3);
+    let (_, since) = (asked[2].words)
+        .split_once("What was said and what happened")
+        .expect("told what was said since");
+    for told in ["three minutes for the tea", "you said: \"It'll ring.\""] {
+        assert!(since.contains(told), "{told}: {since}");
+    }
+    assert!(!since.contains("Once upon a time"), "{since}");
+    assert_eq!(since.matches("can you hear me?").count(), 1, "{since}");
+}
+
+/// `words` said over the answer to `of`, of which so much was heard.
+fn over(id: &str, words: &str, of: &str, heard: u32) -> Line {
+    Line {
+        cut: Some(CutHeard {
+            line: of.into(),
+            heard,
+            unheard: false,
+        }),
+        ..line(id, words)
     }
 }
 
@@ -13940,7 +14016,7 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
     mind.thinks_first_with(Scripted::new(vec![
         Turn::says(&[]).ending(End::Failed),
         Turn::says(&["nothing"]),
-        Turn::says(&["", "yes"]).every(Duration::from_millis(200)),
+        Turn::says(&["", "1"]).every(Duration::from_millis(200)),
         Turn::says(&["nothing"]),
     ]));
     hear(&mind, line("l-1", "tell me a story")).await;
@@ -13959,85 +14035,62 @@ async fn the_question_of_the_rest_is_waited_for_and_may_fail() {
     assert_eq!(came.concat().trim(), "Then a ship came.");
 }
 
-/// Two answers were cut. Both rests are asked of at once, however long the newer one's answer takes: a line waits no longer
-/// for two than for one. The older is said once the newer is known not to be wanted.
+/// Two answers were cut. That of just now is asked of by itself, and beside it the one from before, by its own question: a
+/// line waits no longer for seven than for two. What comes before the older one is asked once that is the one they want.
 #[tokio::test]
-async fn every_rest_is_asked_of_at_once_and_the_newest_that_is_wanted_is_said() {
-    for (newer, said) in [
-        (["no", "nothing"], "Then a ship came."),
-        (["yes", "nothing"], "And it's sunny."),
+async fn the_rest_of_just_now_is_asked_of_beside_those_from_before() {
+    for (newer, older, asks, said) in [
+        ("no", "1", 6, "Then a ship came."),
+        ("no", "none", 5, "Sure."),
+        ("yes", "1", 5, "And it's sunny."),
     ] {
         let (mind, _, _, _) = acting(
             vec![
                 Turn::says(&["Once upon a time. ", "Then a ship came."]),
                 Turn::says(&["It's ten. ", "And it's sunny."]),
-                Turn::says(&["Yes!"]).ending(End::Hang),
-                Turn::says(&["Yes!"]).ending(End::Hang),
+                Turn::says(&["Sure."]),
+                Turn::says(&["Sure."]),
             ],
             Stage::default(),
         );
-        let late = |word: &str| Turn::says(&["", word]).every(Duration::from_millis(150));
-        let thinks = Scripted::new(vec![
-            Turn::says(&["no"]),
-            Turn::says(&["first"]),
-            late(newer[0]),
-            late(newer[1]),
-            Turn::says(&["yes"]),
-            Turn::says(&["nothing"]),
-        ]);
+        // In the order they are asked: that of those from before goes out first.
+        let thinks = Scripted::new(
+            (["no", "first", older, newer, "nothing", "nothing"].iter())
+                .map(|word| Turn::says(&[word]))
+                .collect(),
+        );
         mind.thinks_first_with(thinks.clone());
-        let over = |id: &str, words: &str, of: &str, heard: u32| Line {
-            cut: Some(CutHeard {
-                line: of.into(),
-                heard,
-                unheard: false,
-            }),
-            ..line(id, words)
-        };
         hear(&mind, line("l-1", "tell me a story")).await;
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
         assert_eq!(thinks.asked().len(), 2);
         let next = || over("l-3", "go on", "l-2", 8);
         mind.begin(next(), &tokio::runtime::Handle::current());
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        assert_eq!(thinks.asked().len(), 6, "with none of the newer answered");
         let (_, came) = hear(&mind, next()).await;
-        assert_eq!(came.concat().trim(), said, "{newer:?}");
-        assert_eq!(thinks.asked().len(), 6, "{newer:?}");
+        assert_eq!(came.concat().trim(), said, "{newer} {older}");
+        assert_eq!(thinks.asked().len(), asks, "{newer} {older}");
     }
 }
 
 /// Two answers were cut. "What did you say?" is about the newer one: the rest of the older isn't said in its place.
 #[tokio::test]
 async fn once_more_of_the_newer_answer_does_not_bring_the_rest_of_the_older() {
-    for older in ["nothing", "first"] {
-        let (mind, _, _, _) = acting(
-            vec![
-                Turn::says(&["Once upon a time. ", "Then a ship came."]),
-                Turn::says(&["It's ten. ", "And it's sunny."]),
-                Turn::says(&["It's ten, and sunny."]),
-                Turn::says(&["It's ten, and sunny."]),
-            ],
-            Stage::default(),
-        );
-        mind.thinks_first_with(Scripted::new(
-            (["no", "nothing", "yes", "again", "yes", older].iter())
-                .map(|word| Turn::says(&[word]))
-                .collect(),
-        ));
-        let over = |id: &str, words: &str, of: &str, heard: u32| Line {
-            cut: Some(CutHeard {
-                line: of.into(),
-                heard,
-                unheard: false,
-            }),
-            ..line(id, words)
-        };
-        hear(&mind, line("l-1", "tell me a story")).await;
-        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
-        let (_, came) = hear(&mind, over("l-3", "what did you say?", "l-2", 8)).await;
-        assert_eq!(came.concat().trim(), "It's ten, and sunny.", "{older}");
-    }
+    let (mind, _, _, _) = acting(
+        vec![
+            Turn::says(&["Once upon a time. ", "Then a ship came."]),
+            Turn::says(&["It's ten. ", "And it's sunny."]),
+            Turn::says(&["It's ten, and sunny."]),
+        ],
+        Stage::default(),
+    );
+    mind.thinks_first_with(Scripted::new(
+        (["no", "nothing", "1", "yes", "again"].iter())
+            .map(|word| Turn::says(&[word]))
+            .collect(),
+    ));
+    hear(&mind, line("l-1", "tell me a story")).await;
+    hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+    let (_, came) = hear(&mind, over("l-3", "what did you say?", "l-2", 8)).await;
+    assert_eq!(came.concat().trim(), "It's ten, and sunny.");
 }
 
 /// A sign-in's code that was cut in the middle isn't asked of, nor said again by itself: the talk has a tool for it.
