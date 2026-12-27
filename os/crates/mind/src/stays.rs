@@ -268,7 +268,7 @@ pub(crate) fn told(list: &WorldHappened, told: &Told<'_>) -> Vec<(u64, String)> 
         let is = if *until == Until::Here { "is" } else { "was" };
         let who = match whose {
             Whose::Known(id) => format!("{} {is} here", named(id, told)),
-            Whose::Another => format!("somebody else {is} here, whom you don't know"),
+            Whose::Another => format!("somebody else, a stranger to you, {is} here"),
             Whose::Unseen => format!("somebody {is} here, whose face you didn't see"),
             // Whom it knows it would mostly have recognised. With nobody known there is nothing to go by.
             _ if told.now.is_some_and(|now| knows(now, told)) => {

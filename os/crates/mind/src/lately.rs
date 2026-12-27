@@ -1324,7 +1324,7 @@ mod tests {
             lines,
             [
                 "What was said and what happened lately, oldest first:",
-                "- since 15 min ago, somebody else is here, whom you don't know",
+                "- since 15 min ago, somebody else, a stranger to you, is here",
                 "- 10 min ago, there was a sudden sound",
                 "- 5 min ago, they said: \"Dance for me\"",
                 "- 4 min ago, you did nod",
@@ -1620,7 +1620,7 @@ mod tests {
                  \"Is nobody here?\"",
                 "- until 8 min ago, somebody was here; you can't tell whether it was the one speaking to you now",
                 "- since 1 min ago, the one speaking to you now is here",
-                "- since 50 s ago, somebody else is here, whom you don't know",
+                "- since 50 s ago, somebody else, a stranger to you, is here",
             ]
         );
     }
