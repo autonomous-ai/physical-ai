@@ -1629,23 +1629,25 @@ mod tests {
     /// The lamp's line is known for one no record may have by the line it answers, or by its own ask,
     /// as the decision told them; any other answer's isn't.
     #[test]
-    fn a_line_with_a_sign_ins_code_is_known_by_its_decision() {
+    fn a_withheld_line_is_known_by_its_decision() {
         let decision = |id: &str, withheld: Option<&str>| -> MindDecision {
             let told = serde_json::json!({"id": id, "cause": "line", "cause_id": format!("{id}-line"),
                 "said": true, "says": [format!("{id}-say")], "withheld": withheld});
             serde_json::from_value(told).unwrap()
         };
-        let mut secrets = std::collections::VecDeque::new();
-        secret_told(decision("d-1", None), &mut secrets);
-        secret_told(decision("d-2", Some("sign_in")), &mut secrets);
         let line = |by: &str, of: &str| -> SaidLine {
             let mut said = serde_json::json!({"text": "1 2 3 4", "by": "lamp", "source": "reply"});
             said[by] = serde_json::json!(of);
             serde_json::from_value(said).unwrap()
         };
-        assert!(is_secret(&line("answers", "d-2-line"), &secrets));
-        assert!(is_secret(&line("ask", "d-2-say"), &secrets));
-        assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
+        for why in ["sign_in", "care", "forgot", "between_us"] {
+            let mut secrets = std::collections::VecDeque::new();
+            secret_told(decision("d-1", None), &mut secrets);
+            secret_told(decision("d-2", Some(why)), &mut secrets);
+            assert!(is_secret(&line("answers", "d-2-line"), &secrets));
+            assert!(is_secret(&line("ask", "d-2-say"), &secrets));
+            assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
+        }
     }
 
     /// That a line is read a second time, and how sure the ears are of a person in it, is between programs: the model is
