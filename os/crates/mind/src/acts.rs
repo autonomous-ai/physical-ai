@@ -757,15 +757,18 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             "remember",
-            "Keep a fact they ask you to remember, in their words. How they want you to address them belongs to from_now_on.",
+            "Keep a fact they ask you to remember, in their words. A name they mention or quote is no request to change theirs.",
             json!({"type": "object", "properties": {"text": {"type": "string"}},
                    "required": ["text"]}),
         ),
         function(
             FROM_NOW_ON,
-            "Keep what the person asks of you for good: who you are to be, what you are to call them, how you are to speak or \
+            "Keep what the person asks of you for good: who you are to be, a title they prefer, how you are to speak or \
              behave with them, what you are to leave out, or what of theirs you are to keep between \
-             the two of you. Playing along in one answer keeps nothing: without this you have \
+             the two of you. A change of name is different. If they ask you to call them by a different \
+             name from the one you know them by, ask first whether to change their name to it. \
+             Only if the same person says yes, use remember_face with new_name true and their \
+             original words. Playing along in one answer keeps nothing: without this you have \
              forgotten it by the next. Not for this one answer, and not for something about them, \
              which is remember. For a time is for good until then: \
              asked to be quiet for an hour or until seven, saying nothing now is not enough, you \

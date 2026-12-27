@@ -20502,6 +20502,61 @@ async fn all_that_came_of_their_work_is_read_when_they_ask() {
     }
 }
 
+/// The known name and the distinction between a title and a rename must reach the same question.
+/// What the model chooses in response is for the spoken cases 54a and 54b.
+#[tokio::test]
+async fn a_known_name_is_changed_after_a_yes_and_not_as_a_standing_wish() {
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    }
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"name": "Sam"}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let args = json!({"name":"Sam", "said":"Call me Sam.", "new_name":true});
+    let (mind, model, _, stage) = remembering(
+        vec![
+            Turn::says(&["Should I change your name to Sam?"]),
+            Turn::says(&[]).calling(acts::REMEMBER_FACE, args.clone()),
+            Turn::says(&["Done, Sam."]),
+        ],
+        stage,
+    );
+    hear(&mind, from("7", "Call me Sam.")).await;
+    assert!(stage.asked().is_empty());
+    let asked = model.asked();
+    assert!(asked[0].system.contains("Ana"));
+    assert!(
+        asked[0]
+            .tools
+            .iter()
+            .any(|name| name == acts::REMEMBER_FACE)
+    );
+    let tools = acts::tools(&library::todays(), &acts::settings(), &[]);
+    let description = |name: &str| {
+        let tool = tools
+            .iter()
+            .find(|t| t["function"]["name"] == name)
+            .unwrap();
+        tool["function"]["description"].as_str().unwrap()
+    };
+    assert!(description("remember").contains("mention or quote"));
+    let wish = description(acts::FROM_NOW_ON);
+    assert!(wish.contains("title") && wish.contains("ask first") && wish.contains("remember_face"));
+    hear(
+        &mind,
+        Line {
+            face: Some("7".into()),
+            ..line("l-2", "Yes.")
+        },
+    )
+    .await;
+    let calls = stage.asked();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    assert_eq!(calls[0].0, "act/call");
+    assert_eq!(calls[0].2["action"]["what"], acts::REMEMBER_FACE);
+    assert_eq!(calls[0].2["action"]["args"], args);
+}
+
 /// "Don't talk to me unless I ask you" (the lamp of 25 Dec, 23:24): kept as theirs, for from then
 /// on. The line then has its answer, also when the lamp says nothing: no other talk answers it.
 #[tokio::test]
