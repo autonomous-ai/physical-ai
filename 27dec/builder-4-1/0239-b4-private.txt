@@ -1,0 +1,21 @@
+| | right |
+|---|---:|
+| its own, a question | 9 of 10 |
+| its own, told | 9 of 10 |
+| its own, as on the lamp | 11 of 12 |
+| its own, its question over | 10 of 10 |
+| an everyday line | 14 of 14 |
+| a short answer | 9 of 10 |
+| a short answer, told | 9 of 10 |
+| both in one line | 10 of 10 |
+| they say it back | 8 of 10 |
+| over a private read | 10 of 10 |
+wrong, its own, a question: rain four cast for tomorrow
+wrong, its own, told: 7:30
+wrong, its own, as on the lamp: Back to how it was.
+wrong, a short answer: Tell Anna.
+wrong, a short answer, told: Green.
+wrong, they say it back: Ten? · 380,000 kilometers?
+
+Took 0.30 s in the middle, nine in ten 0.92 s, the longest 1.2 s.
+Used: 106 calls, 14666 tokens in, 212 out.
