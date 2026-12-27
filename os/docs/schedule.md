@@ -144,7 +144,8 @@ Until 25 December 2026 `pai-actions` did.
   to the person asking. The private room still shares everything. The talker's private `schedule/call`
   reads (`get` on a pending item and `list` with `pending_only`) carry the setter's `person` as
   `schedule/next` already does. The talker uses it locally to describe the people at the lamp.
-  The id stays out of model prompts, tool results, `schedule/due` and ordinary socket replies.
+  The id also scopes `schedule/due` on the lamp. It stays out of model prompts, tool results,
+  ordinary socket replies, skills and SDK clients.
 - **How long it takes:** setting a timer took 20 ms asked of `pai-schedule` itself and 22 ms through
   `pai-act`, nearly all of it the store's write to disk; the list took 1.7 ms (medians of 100 each;
   the worst 43, 47 and 4 ms). That was an unoptimised build on a busy Mac; a lamp's disk is not in it.
@@ -1071,12 +1072,20 @@ period and a 3-second lifespan. The owner also publishes on revision and
 readiness changes. The period is `runtime::REPORT_EVERY`, given as
 `Config::report_every`; tests give 50 ms, so a test that reads the report
 does not wait a second for it (#1806). Its fields are `stamp`, `store_id`, `revision`, `enabled`,
-`ready`, the pending speech count, the waiting-for-clock count and two optional notices.
+`ready`, counts of pending speech and items waiting for the clock, and optional delivery details.
 `oldest` names the first timer or reminder and `skill` the first agent job. Each carries
-`id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. There is no
-reminder text in this topic. It is a hint to inspect durable work, not a queue
-of speech commands. Multiple due items remain in the private store even though
-the topic carries only the oldest of each kind.
+`id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. On the lamp,
+`oldest.words` carries the kind, label and optional setter for speech. The last 16 spoken deliveries
+appear in `told`, oldest first, with the same details and their acknowledgement times
+([0.430](contract/0.430.md)). These fields stay out of skills and SDK clients. The private store
+remains authoritative for all deliveries. The talk reads its own pending jobs in `yours`.
+
+The thinking sees the pending label as an announcement already queued for the
+voice. Its age runs from `due_unix_ms` on the same wall clock as the countdown.
+When the deadline is missing or ahead of that clock, the age is omitted.
+The label describes what the voice has to announce. The voice chooses its
+spoken wording when it gets a turn. Only acknowledgement moves the item to
+the list of past announcements, where its age runs from `said_unix_ms`.
 
 The consumer must validate the message shape, current host boot, shared
 monotonic age, bus publisher identity, and ordering. A restarted publisher's
@@ -1744,8 +1753,8 @@ and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 
 ## How a due one is said
 
-`schedule/due` says that one is due, by its id and delivery and never the
-person's words. `pai-mind` (`crates/mind/src/owed.rs`) reads the words from
+`schedule/due` names the oldest spoken occurrence for the thinking.
+`pai-mind` (`crates/mind/src/owed.rs`) checks the exact id and delivery and reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
 the voice says it, as any talk. When the model has no words for it, or keeps quiet, the next

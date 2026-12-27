@@ -14302,6 +14302,7 @@ say = "Something is waiting."
 
     fn report(pending: u32, ready: bool, enabled: bool) -> ScheduleDue {
         ScheduleDue {
+            told: Vec::new(),
             stamp: ClockStamp {
                 clock_id: "schedule".into(),
                 at_us: 0,
@@ -14317,6 +14318,7 @@ say = "Something is waiting."
             yours: Vec::new(),
             missed_skill: false,
             oldest: (pending > 0 && ready && enabled).then_some(ScheduleNotice {
+                words: None,
                 id: 188,
                 delivery: 1,
                 due_unix_ms: 1_792_130_400_000,

@@ -7,7 +7,8 @@ use crate::{
 };
 use pai_local_time::LocalTime;
 use pai_msgs::{
-    ClockStamp, ScheduleDue, ScheduleNext, ScheduleNotice, ScheduledItem, ScheduledKind,
+    ClockStamp, ScheduleDue, ScheduleNext, ScheduleNotice, ScheduleTold, ScheduleWords,
+    ScheduledItem, ScheduledKind,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -300,6 +301,21 @@ impl Item {
         self.snooze.as_ref().unwrap_or_else(|| self.series())
     }
 
+    fn speech(&self) -> Option<ScheduleWords> {
+        let Content::Speech(text) = &self.text else {
+            return None;
+        };
+        Some(ScheduleWords {
+            kind: if self.timer() {
+                ScheduledKind::Timer
+            } else {
+                ScheduledKind::Reminder
+            },
+            text: text.clone(),
+            person: self.person.clone(),
+        })
+    }
+
     /// A timer: a duration from now (`set_timer`'s `After`), the only kind
     /// whose deadline keeps an elapsed clock. A snooze never changes the
     /// original deadline, so a snoozed timer stays a timer (#1595).
@@ -470,6 +486,14 @@ struct State {
         deserialize_with = "stored::readable_said"
     )]
     said: Vec<Said>,
+    /// The last acknowledged spoken occurrences, including repeats. Separate from
+    /// snooze and late-answer state: neither operation undoes what was said.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "stored::readable_said"
+    )]
+    told: Vec<ScheduleTold>,
     /// Occurrences that builds before contract 0.352 dropped as too late, never said. None is added any more: read, so that a
     /// `forget` reaches them.
     #[serde(
@@ -622,6 +646,10 @@ impl State {
                 }
             }
             last_id = item.id;
+        }
+        ScheduleTold::check_list(&self.told).map_err(|_| invalid())?;
+        if self.told.iter().any(|one| one.id >= self.next_id) {
+            return Err(invalid());
         }
         for record in [&self.said, &self.dropped_late] {
             if record.len() > SAID_KEPT || record.iter().any(|said| !said.valid(self.next_id)) {
@@ -972,6 +1000,7 @@ impl<P: Persistence> Engine<P> {
                     unread: Vec::new(),
                     last_receipt: None,
                     said: Vec::new(),
+                    told: Vec::new(),
                     dropped_late: Vec::new(),
                 },
                 None => State {
@@ -983,6 +1012,7 @@ impl<P: Persistence> Engine<P> {
                     unread: Vec::new(),
                     last_receipt: None,
                     said: Vec::new(),
+                    told: Vec::new(),
                     dropped_late: Vec::new(),
                 },
             },
@@ -1387,6 +1417,7 @@ impl<P: Persistence> Engine<P> {
         let notice = |item: &Item| {
             let (late, late_by_ms) = self.late(item, now);
             ScheduleNotice {
+                words: item.speech(),
                 id: item.id,
                 delivery: item.delivery,
                 due_unix_ms: Self::shown(item, now).unix_ms,
@@ -1404,6 +1435,13 @@ impl<P: Persistence> Engine<P> {
             pending: pending as u32,
             waiting_for_clock: waiting as u32,
             oldest: oldest(|text| text.spoken() && !text.yours()),
+            told: self
+                .state
+                .told
+                .iter()
+                .filter(|d| ready && now.unix_ms.saturating_sub(d.said_unix_ms) <= SAID_KEPT_MS)
+                .cloned()
+                .collect(),
             skill: oldest(|text| !text.spoken()),
             yours: offered(Content::yours).into_iter().map(notice).collect(),
             missed_skill: ready
@@ -1979,6 +2017,8 @@ impl<P: Persistence> Engine<P> {
                 // What was said to them goes with what was set (29e7).
                 next.said
                     .retain(|s| s.person.as_deref() != Some(person.as_str()));
+                next.told
+                    .retain(|d| d.words.person.as_deref() != Some(person.as_str()));
                 next.dropped_late
                     .retain(|s| s.person.as_deref() != Some(person.as_str()));
                 json!({"forgotten":before - next.items.len()})
@@ -1988,6 +2028,21 @@ impl<P: Persistence> Engine<P> {
                 let spoken = next.items[index].text.spoken();
                 if spoken != matches!(request, Request::Ack { .. }) {
                     return Err(err("not_found", "Wrong delivery kind."));
+                }
+                // Record this delivery in the very commit that settles it, before a
+                // series advances. A skill or a job the talk ran is not speech.
+                if let Some(words) = next.items[index].speech() {
+                    next.told
+                        .retain(|d| now.unix_ms.saturating_sub(d.said_unix_ms) <= SAID_KEPT_MS);
+                    if next.told.len() == ScheduleNext::MOST {
+                        next.told.remove(0);
+                    }
+                    next.told.push(ScheduleTold {
+                        id: *id,
+                        delivery: *delivery,
+                        words,
+                        said_unix_ms: now.unix_ms,
+                    });
                 }
                 // Said, and a one-time one kept in the said record: one said
                 // late waits there for an answer (29e7, 2 Nov).
@@ -2306,7 +2361,7 @@ mod tests {
     }
 
     #[test]
-    fn the_setter_follows_the_occurrence_only_on_the_talkers_private_read() {
+    fn the_setter_follows_the_occurrence_on_the_lamp_only() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("store")).unwrap();
         let mut at = ClockSample {
@@ -2356,6 +2411,9 @@ mod tests {
         };
         let due = engine.due(&at, stamp, true);
         assert_eq!(due.pending, 1);
-        assert!(!json!(due).to_string().contains(person));
+        assert_eq!(json!(due)["oldest"]["words"]["person"], person);
+        let raw = serde_json::to_vec(&due).unwrap();
+        let public = pai_msgs::leaving_the_lamp(ScheduleDue::TOPIC, &raw);
+        assert!(!std::str::from_utf8(&public).unwrap().contains(person));
     }
 }
