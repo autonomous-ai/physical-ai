@@ -598,7 +598,8 @@ impl Mind {
     }
 
     /// Whether the talker has `line`: heard it and answered it, or is still at it when a talk due
-    /// by `by` can wait no longer. A line it never heard, or was left silent on, it has not.
+    /// by `by` can wait no longer. A line it never heard, or was left silent on, it has not, nor one whose
+    /// answer nobody heard.
     async fn has_line(&self, line: &str, by: Instant) -> bool {
         let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
         loop {
@@ -610,7 +611,7 @@ impl Mind {
             });
             match end {
                 None | Some(LineEnd::Silent) => return false,
-                Some(LineEnd::Answered) => return true,
+                Some(LineEnd::Answered) => return !self.still_without_answer(line).await,
                 Some(LineEnd::Answering) => {}
             }
             let left = until.saturating_duration_since(Instant::now());
@@ -1261,7 +1262,9 @@ impl Mind {
             if taken.said
                 && let Some(answers) = &talk.answers
             {
-                if makes_up && let Some(say) = &taken.say {
+                if self.left_unanswered(&answers.line)
+                    && let Some(say) = &taken.say
+                {
                     self.made_good_with(&answers.line, say);
                 }
                 self.line_answered(&answers.line);

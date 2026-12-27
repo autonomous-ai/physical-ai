@@ -4333,6 +4333,51 @@ async fn a_step_still_answers_a_line_the_talk_came_to_nothing_with() {
     }
 }
 
+/// Whichever way a step names the line, what made up for its answer and was lost opens it once more, and what made up for
+/// that and was heard closes it.
+#[tokio::test]
+async fn a_line_is_open_until_what_makes_up_for_its_answer_is_heard() {
+    for (named, quiet) in [
+        ("heard", moment::quiet::THE_TALKS),
+        ("answers", moment::quiet::ALREADY_SAID),
+    ] {
+        let hearing = Arc::new(Hearing::default());
+        *hearing.said_to.lock().unwrap() = Some(held::SaidTo::TheLamp);
+        let turns = ["Yes, I like tea.", "I do like tea."].map(|words| Turn::says(&[words]));
+        let stage = Arc::new(Stage::default());
+        let mind = Mind::new(
+            Scripted::new(turns.to_vec()),
+            hearing,
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        mind.line_is("world-line-2", moment::LineEnd::Silent);
+        for (id, ends) in [
+            ("s-2-1", Some("dropped")),
+            ("s-3-1", Some("did")),
+            ("s-4-1", None),
+        ] {
+            let mut talk = json!({"id": id, "what": "say that you like tea"});
+            match named {
+                "answers" => talk["answers"] = json!("world-line-2"),
+                _ => talk["args"] = json!({(pai_msgs::MindTalk::HEARD): "world-line-2"}),
+            }
+            let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+            let by = std::time::Instant::now() + Duration::from_secs(3);
+            let decision = mind.talk_by(talk, by, |_| {}).await;
+            assert_eq!(decision.said, ends.is_some(), "{named} {id}");
+            let Some(ends) = ends else {
+                assert_eq!(decision.quiet.as_deref(), Some(quiet), "{named}");
+                continue;
+            };
+            let ask = stage.said.lock().unwrap().last().unwrap().0.clone();
+            let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1,
+                "outcome": ends});
+            stage.outcomes.keep(serde_json::from_value(end).unwrap());
+        }
+    }
+}
+
 /// The stream asks one question again before it has heard the lamp ask it. What the lamp said since
 /// the step that chose it began is held against it first, in a question of its own: done already, it
 /// is taken and never worded; if not, or if nobody knows, it is worded, knowing what was said.
