@@ -11,8 +11,9 @@ body/gesture: name state source why by mark
 body/now: ask reflex other since_us sits_since_us stand_motion arm_seat
 gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words
-light/request: claim light pattern fade_ms pixels drawn id cause
+light/request: claim light pattern fade_ms pixels drawn id cause gone
 light/show: person person_at_ms request taken_at_us chosen
+light/sign: what since_us looks of
 mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up
 relay/near: read_us chat speech listening
 speaker/played: of from to start_us end_us level coming ended
@@ -106,7 +107,6 @@ eyes/near: size
 gate/ask_stop/reply: said
 gate/ask_stop/request: line said_us
 gate/may_say: may ends_before_us
-light/sign: what since_us looks of
 gate/mute/reply: muted kept
 gate/mute/request: muted reason muted_by by
 gate/muted: muted reason muted_by control hears_name

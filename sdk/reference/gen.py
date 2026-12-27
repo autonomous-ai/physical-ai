@@ -2671,6 +2671,7 @@ LEFT_OUT: dict[str, list[str]] = {
     "GateHold": ["told_to_wait"],
     "ScheduleDue": ["skill", "missed_skill", "yours"],
     "Mood": ["felt"],
+    "LightRequest": ["gone"],
     "LightShow": ["chosen"],
 }
 LEFT_OUT_WORDS: dict[str, list[tuple[str, str]]] = {

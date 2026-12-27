@@ -671,6 +671,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         }
     }
 
