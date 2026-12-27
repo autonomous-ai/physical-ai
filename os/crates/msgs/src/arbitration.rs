@@ -435,6 +435,10 @@ pub struct LightShow {
     /// it is then drawn in the feeling's shape, as the feeling's own light is ([`LightRequest::FEELING`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Light>,
+    /// When somebody last asked for more light than the brightest level (wall clock). A limit on the light that began
+    /// before it lets it go (contract 0.499).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more_at_ms: Option<u64>,
 }
 
 impl LightShow {

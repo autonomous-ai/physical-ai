@@ -277,6 +277,17 @@ pub fn goes_from_what_shows(args: &Value) -> bool {
     asked(args).is_some_and(|asked| asked.whole.is_none() && !["on", "off"].contains(&&*asked.to))
 }
 
+/// Whether `args` ask for more light than the brightest level, which `shown` has already.
+pub fn wants_more(args: &Value, shown: Option<&Light>) -> bool {
+    let most = |to: &str| to == "brighter" || level_of(to) == Some(Light::BRIGHTEST);
+    shown.is_some_and(|light| light.on && light.level >= Light::BRIGHTEST)
+        && asked(args)
+            .is_some_and(|asked| asked.whole.is_none() && !asked.ends() && most(&asked.to))
+}
+
+/// What they are told as a limit on the light goes for them.
+pub const NO_LIMIT_NOW: &str = "My light was held down for the night. It isn't any more until the next, and gets brighter now.";
+
 /// On, in the colour and at the level it had.
 fn on(now: Light, covered: bool) -> Job {
     if now.on && !covered {
