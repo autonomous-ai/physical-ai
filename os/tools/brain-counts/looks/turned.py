@@ -11,6 +11,10 @@ Two ways to ask, nothing built yet:
   look     one small question with the picture alone: yes or no
 Bar, written before any run: said to 9 of 10 who turned, and to at most 2 of 10 who didn't. Today it is 10 and 10.
 
+Counted 27 Dec: step 10 and 5, look 8 and 0. One of the two it missed has her eyes plainly on the camera. So the bar wasn't met.
+`closer` asks the small question again with the whole picture, and with the face alone, cut out as the eyes would by their box. Its bar is the same.
+
+  turned.py closer [OUT]   80 tiny calls, two rounds of 20 photos and two pictures, under a minute
   turned.py dry      sends nothing: checks the texts and says how much it would ask
   turned.py [OUT]    40 calls, one at a time. LOOK_READ_URL (the whole address of chat/completions) and LOOK_READ_KEY from the environment. The
                      first may take 60 s, later ones 20; one out of time is left out, a minute's wait and on; two in a row, or a refusal, end it.
@@ -55,6 +59,7 @@ SMALL = "Is the person in this picture looking at the camera, right now, with th
 
 
 def body(way, n, photo):
+    way = "look" if way == "face" else way
     picture = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + photo}}
     said = {"model": MODEL, "reasoning_effort": "none", "stream": False}
     if way == "look":
@@ -67,6 +72,7 @@ def body(way, n, photo):
 
 def says(way, answer):
     """Whether the greeting goes out. None for an answer that can't be read."""
+    way = "look" if way == "face" else way
     if way == "look":
         found = re.match(r"\W*(yes|no)\b", answer, re.I)
         return found and found[1].lower() == "yes"
@@ -85,6 +91,9 @@ def ask(sent, within):
 
 
 def main(argv):
+    ways, rounds = ("step", "look"), 1
+    if argv[:1] == ["closer"]:
+        ways, rounds, argv = ("look", "face"), 2, argv[1:]
     kinds = collections.Counter(photo["kind"] for photo in K["photos"])
     assert kinds == {"turn": 10, "passing": 10}
     folder = pathlib.Path(os.environ.get("TURNED_PHOTOS") or tempfile.mkdtemp())
@@ -92,15 +101,18 @@ def main(argv):
         print("40 calls,", dict(kinds), "the longest", max(len(json.dumps(body("step", n, ""))) for n in range(20)), "characters and a photo")
         return
     # As the thinking gets its newest picture (glimpse.rs, NEWEST).
-    photos = [base64.b64encode(pictures.as_the_lamp_sees({"id": photo["sha256"][:12], "picture": photo, "cut": photo["cut"]}, folder, longest=800)[0]).decode() for photo in K["photos"]]
-    print(len(photos), "photos", flush=True)
+    def seen(photo, cut, longest):
+        return base64.b64encode(pictures.as_the_lamp_sees({"id": photo["sha256"][:12] + cut, "picture": photo, "cut": photo[cut]}, folder, longest=longest)[0]).decode()
+    photos = [seen(photo, "cut", 800) for photo in K["photos"]]
+    faces = [seen(photo, "face", 400) for photo in K["photos"]] if "face" in ways or argv == ["photos"] else []
+    print(len(photos), "photos,", len(faces), "faces", flush=True)
     if argv == ["photos"]:
         return
     rows, used, late, lost, began = [], [0, 0], 0, 0, time.time()
-    for at, (n, way) in enumerate((n, way) for n in (n // 2 + 10 * (n % 2) for n in range(20)) for way in ("step", "look")):
+    for at, (n, way) in enumerate((n, way) for _ in range(rounds) for n in (n // 2 + 10 * (n % 2) for n in range(20)) for way in ways):
         kind = K["photos"][n]["kind"]
         try:
-            answer, took, told, said = ask(body(way, n, photos[n]), 60 if at == 0 else 20)
+            answer, took, told, said = ask(body(way, n, (faces if way == "face" else photos)[n]), 60 if at == 0 else 20)
         except urllib.error.HTTPError as error:
             print("refused:", error.code)
             break
@@ -116,7 +128,7 @@ def main(argv):
         rows.append({"photo": n, "kind": kind, "way": way, "says": says(way, answer), "took_s": round(took, 2), "answer": answer})
         print(way, kind.ljust(7), str(n).rjust(2), "says it" if rows[-1]["says"] else "unread" if rows[-1]["says"] is None else "keeps it", "|", " / ".join(answer.split("\n"))[-160:], flush=True)
     print("\n| asked | said to who turned | said to who didn't | unread | middle answer |\n|---|---:|---:|---:|---:|")
-    for way in ("step", "look"):
+    for way in ways:
         mine = {kind: [row for row in rows if (row["way"], row["kind"]) == (way, kind)] for kind in kinds}
         times = sorted(row["took_s"] for side in mine.values() for row in side)
         cells = [f"{sum(bool(row['says']) for row in side)} of {len(side)}" for side in (mine["turn"], mine["passing"])]
