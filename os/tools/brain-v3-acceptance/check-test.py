@@ -3310,6 +3310,46 @@ def restarts_test():
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
+    def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True, rings=None, back_s=0, again_s=None, may=None):
+        r = Recording().world(4.0)
+        needs = [("before", "who are you", "i'm your lamp", 12.0), ("question", "the capital of peru", "lima", 42.0), ("light", "make your light blue", "my light", 52.0)]
+        if rings is not None:
+            needs.append(("timer", "a timer of sixty seconds", "timer is done", 80.0))
+        r.files = {"cases.json": json.dumps({"cases": [{"need": n, "words": w, "said": s, "at_s": a, "gone": gone, "back_s": back_s, "asleep": may is not None} for n, w, s, a in needs]})}
+        r.add(12.0, "voice/heard", {"text": "Hey Lamp, who are you?", "finished": True}).add(13.0, "voice/line", {"by": "lamp", "text": "I'm your lamp."})
+        r.add(20.0, "voice/heard", {"text": "Hey Lamp, set a timer of sixty seconds for the tea.", "finished": True})
+        r.add(42.0, "voice/heard", {"text": "Hey Lamp, what is the capital of Peru?", "finished": True})
+        if lima:
+            r.add(43.0, "voice/line", {"by": "lamp", "text": "Lima."})
+        r.add(52.0, "voice/heard", {"text": "Hey Lamp, make your light blue.", "finished": True}).add(53.0, "voice/line", {"by": "lamp", "text": "My light, as you like it."})
+        r.add(54.0, "light/state", {"on": True, "colour": "blue" if blue else "warm", "level": 1})
+        if ran:
+            r.add(21.0, "light/show", {}, source=gone.removeprefix("pai-"))
+        if still:
+            r.add(60.0, "light/show", {}, source=gone.removeprefix("pai-"))
+        if may:
+            r.add(30.0, "gate/may_say", {"may": may}, source="gate")
+        for at in rings or ():
+            r.add(at, "voice/line", {"by": "lamp", "text": "Your timer is done. tea"})
+        if again_s:
+            r.add(again_s, "light/show", {}, source=gone.removeprefix("pai-"))
+        return r.world(100.0 if rings is not None else 70.0).run("made-one-gone", "--cases", "{dir}/cases.json")
+    expect("made-one-gone: all there and each need met passes", one_gone(""), 0, "NEED all there | light | met")
+    expect("made-one-gone: all there and a need lost fails", one_gone("", lima=False), 1, "FAIL question: never said")
+    expect("made-one-gone: with one gone a loss is told", one_gone(blue=False), 0, "WARN lost-light: without pai-light")
+    expect("made-one-gone: a timer told by another program is met", one_gone("pai-mind", rings=(82.0,)), 0, "NEED pai-mind | timer | met")
+    expect("made-one-gone: a timer told twice fails", one_gone("pai-mind", rings=(82.0, 88.0)), 1, "FAIL timer-once: the timer was told 2 time(s)")
+    expect("made-one-gone: a timer told half a minute early isn't met", one_gone("pai-mind", rings=(50.0,)), 0, "WARN lost-timer")
+    expect("made-one-gone: back again, a timer told early fails", one_gone("pai-mind", rings=(75.0,), back_s=40, again_s=74.0), 1, "FAIL timer: said -5.0 s after")
+    expect("made-one-gone: it rings on a sleeping lamp passes", one_gone("pai-mind", rings=(82.0,), may="set"), 0, "PASS asleep")
+    expect("made-one-gone: a sleeping lamp that doesn't ring fails", one_gone("pai-mind", rings=(), may="set"), 1, "FAIL timer: never said")
+    expect("made-one-gone: a lamp that was awake shows nothing of sleep", one_gone("pai-mind", rings=(82.0,), may="anything"), 1, "FAIL asleep")
+    expect("made-one-gone: back again, the timer told once passes", one_gone("pai-mind", rings=(84.0,), back_s=52, again_s=83.0), 0, "PASS back")
+    expect("made-one-gone: back again, and the timer lost, fails", one_gone("pai-mind", rings=(), back_s=52, again_s=83.0), 1, "FAIL timer: never said")
+    expect("made-one-gone: never back again fails", one_gone("pai-mind", rings=(84.0,), back_s=52), 1, "FAIL back")
+    expect("made-one-gone: a program never heard shows nothing", one_gone(ran=False), 1, "was never heard on the bus")
+    expect("made-one-gone: a program that speaks on was never gone", one_gone(still=True), 1, "it was never gone")
+
     def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None, talks="speaking", mute="voice/mute"):
         r = Recording().world(4.0).add(10.0, mute, {"muted": False})
         if mute != "voice/mute":
@@ -4672,8 +4712,9 @@ def happened_test():
 
 def happened_talk_test():
     """A talk said to its end is told by its words alone."""
-    def run(*entries):
+    def run(*entries, asked_by="work-1"):
         r = Recording()
+        r.add(9.5, "mind/decision", {"id": "d-1", "cause": "moment", "cause_id": asked_by, "acts": [], "said": True, "says": ["d-1-s1"]}, source="mind")
         r.outcome(12.0, "work-1", None, took_ms=3000, who="voice", what="talk", outcome="did")
         for at in (5.0, 12.5, 20.0):
             r.add(at, "world/state", {"signals": {"turn": None}, "happened": {"n": 3, "entries": list(entries) if at > 12 else []}}, source="lamp_world")
@@ -4683,8 +4724,27 @@ def happened_talk_test():
     end = {"n": 2, "kind": "outcome", "at_us": int(12.0 * S), "ref": "work-1", "went": {"who": "voice", "what": "talk", "outcome": "did"}}
     expect("happened-once: a talk is told by its words, passes", run(words), 0, "PASS happened-once")
     expect("happened-once: as a world of before told it, by its end, passes", run(end), 0, "PASS happened-once")
+    remark = {**words, "said": {**words["said"], "by": "skill", "app": "mind"}}
+    expect("happened-once: a remark of its own is told by its words, passes", run(remark), 0, "PASS happened-once")
+    expect("happened-once: its words are its own by the decision, begun a moment before or not, passes", run({**remark, "at_us": int(8.9 * S)}), 0, "PASS happened-once")
+    expect("happened-once: a remark's words of another talk are not its own", run(remark, asked_by="work-2"), 1, "voice talk did is there 0 time(s)")
+    expect("happened-once: a skill's words beside it are not its own", run({**remark, "ref": "e-9-s1", "said": {**remark["said"], "app": "short-break"}}), 1, "voice talk did is there 0 time(s)")
+    # A skill's line that the talk worded: the skill's end is the entry, and the words beside it are of the talk it asked for.
+    def skill(*entries):
+        r = Recording()
+        r.add(9.5, "mind/decision", {"id": "d-1", "cause": "moment", "cause_id": "skill.1.0", "acts": [], "said": True, "says": ["d-1-s1"]}, source="mind")
+        r.add(9.0, "act/turns", {"id": "skill.1.0", "from": "skill", "kind": "talk", "cause": "fits-0", "turn": "given"}, source="act")
+        r.outcome(12.0, "skill.1.0", "fits-0", took_ms=3000, who="voice", what="talk", outcome="did")
+        r.outcome(12.02, "fits-0", "fits", took_ms=4000, who="skills", what="say", outcome="did")
+        for at in (5.0, 12.5, 20.0):
+            r.add(at, "world/state", {"signals": {"turn": None}, "happened": {"n": 3, "entries": list(entries) if at > 12 else []}}, source="lamp_world")
+        _, printed = r.run("thought-step")
+        return int("FAIL happened-once" in printed), printed
+    its_end = {"n": 2, "kind": "outcome", "at_us": int(12.02 * S), "ref": "fits-0", "went": {"who": "skills", "what": "say", "outcome": "did", "cause": "fits"}}
+    expect("happened-once: a skill's line by its words and the skill's end, passes", skill(remark, its_end), 0, "PASS happened-once")
+    expect("happened-once: a skill's end told twice fails", skill(remark, its_end, {**its_end, "n": 3}), 1, "skills say did is there 2 time(s)")
     expect("happened-once: a talk told by nothing fails", run(), 1, "voice talk did is there 0 time(s)")
-    expect("happened-once: words of long before it are not its own", run({**words, "at_us": int(6.0 * S)}), 1, "voice talk did is there 0 time(s)")
+    expect("happened-once: words of long before it are not its own", run({**words, "at_us": int(6.0 * S)}, asked_by="work-2"), 1, "voice talk did is there 0 time(s)")
 
 
 def happened_put_right_test():

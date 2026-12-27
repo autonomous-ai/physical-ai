@@ -268,6 +268,49 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A line tells that it begins as its first word sounds, to its asker and on `act/progress`, as `pai-speak` does: a skill moves
+/// and lights then. One that is never begun tells none.
+#[test]
+fn a_line_tells_that_it_begins_and_one_never_begun_doesnt() {
+    let (dir, bus, mut skills) = door("begins");
+    let mut acts = bus
+        .subscribe_typed(ActProgress::TOPIC, "t", ActProgress::TYPE)
+        .unwrap();
+    let mut next = || -> ActProgress {
+        let told = acts.recv(Duration::from_secs(25)).unwrap().unwrap();
+        told.parse().unwrap()
+    };
+    let asked = minds_words("fits-1", minds_claim("skill", 25_000_000), 20_000_000);
+    first_goal(&mut skills, "skill-1", &asked).unwrap();
+    let began = next();
+    assert_eq!(began.status, pai_msgs::ActStatus::Started);
+    assert_eq!(
+        (
+            began.id.as_str(),
+            began.cause.as_deref(),
+            began.what.as_str()
+        ),
+        ("skill-1", Some("fits-1"), "say")
+    );
+    let told = skills.feedback(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!(told.body["event"], "begun");
+    assert_eq!(told.body["at_us"], began.at_us);
+    let end = next();
+    assert_eq!(
+        (end.id.as_str(), end.status),
+        ("skill-1", pai_msgs::ActStatus::Done)
+    );
+    assert!(end.at_us >= began.at_us);
+    let late = minds_words("fits-2", minds_claim("skill", 10_000_000), 0);
+    first_goal(&mut skills, "skill-2", &late).unwrap();
+    let end = next();
+    assert_eq!(
+        (end.id.as_str(), end.status, end.began),
+        ("skill-2", pai_msgs::ActStatus::Stopped, false)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The mind's own line is never said over a person: it begins once nobody is heard, or not at all
 /// when its time to start is over by then. Its answer to a line doesn't wait for the room.
 #[test]
@@ -311,6 +354,39 @@ fn the_minds_own_line_waits_while_someone_talks() {
     ask("d-1-s3", 300_000, None);
     let expired = Some("expired".to_owned());
     assert_eq!(ended(), ("d-1-s3".into(), Went::Dropped, expired));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A skill's line, as smoky air's warning, is never said over somebody's: said at once here, it went over him in four of
+/// four plays, which the real voice doesn't do (27 Dec).
+#[test]
+fn a_skills_line_waits_for_whoever_says_one() {
+    let (dir, bus, mut act) = door("skill-waits");
+    let mut heard = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "t")
+        .unwrap();
+    let mut turn = |state, words| {
+        let now = pai_bus::monotonic_us();
+        let turn = HearingTurn {
+            line: "l-1".into(),
+            state,
+            since_us: now,
+            request: None,
+            words,
+        };
+        turns.publish_json(now, &turn).unwrap();
+    };
+    turn(TurnState::Speaking, None);
+    let line = json!({"skill": "smoky-air", "text": "Smoke.", "exact": true, "cause": "s-1",
+        "claim": minds_claim("skill", 25_000_000), "expires_in_ms": 25_000});
+    assert!(first_goal(&mut act, "s-1", &line).is_ok());
+    assert!(heard.recv(Duration::from_millis(500)).unwrap().is_none());
+    // A cough or a noise in the end keeps back nothing.
+    turn(TurnState::Ended, Some(false));
+    assert!(heard.recv(Duration::from_secs(10)).unwrap().is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -514,6 +590,7 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
         phonon: None,
         talks: Arc::new(talk_topics(&bus).unwrap()),
         answer: Arc::default(),
+        begun: mpsc::channel().0,
     };
     let mut turns = bus
         .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
@@ -798,7 +875,7 @@ fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// Words the mind takes back for a stop, a "wait" or a newer line said to the lamp are ended by whoever said that, begun or
+/// Words the mind takes back for a stop, a hand's too, a "wait" or a newer line said to the lamp are ended by whoever said that, begun or
 /// not, as `pai-speak` ends them; for a line that was for somebody else it is the mind's own.
 #[test]
 fn words_taken_back_for_what_a_person_said_end_by_the_person() {
@@ -808,10 +885,14 @@ fn words_taken_back_for_what_a_person_said_end_by_the_person() {
     let mut call = bus
         .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
         .unwrap();
+    let mut gate = bus
+        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
+        .unwrap();
     let long = "One two three four five six seven eight nine ten. ".repeat(8);
     for (n, (kind, open, settled, end)) in [
         (Some("pause"), false, true, (INTERRUPTED, PERSON)),
         (Some("stop"), false, false, (INTERRUPTED, PERSON)),
+        (Some("touch"), false, false, (INTERRUPTED, PERSON)),
         (None, true, true, (INTERRUPTED, PERSON)),
         (None, false, true, ("cancelled", "pai-mind")),
     ]
@@ -831,7 +912,17 @@ fn words_taken_back_for_what_a_person_said_end_by_the_person() {
         let why = open.then_some("name");
         let verdict = json!({"line": format!("l-{n}"), "called": {"open": open, "why": why}, "waited_ms": 0,
             "at_us": now, "kind": kind, "settled": settled, "ended_us": settled.then_some(now)});
-        call.publish_json(now, &verdict).unwrap();
+        if kind == Some("touch") {
+            let stop = GateStop {
+                id: "touch-1".into(),
+                by: pai_msgs::StopBy::Touch,
+                at_us: now,
+                said_us: None,
+            };
+            gate.publish_json(now, &stop.asks()).unwrap();
+        } else {
+            call.publish_json(now, &verdict).unwrap();
+        }
         let _ = mind.cancel(&format!("{id}-stop"), &goal, wait);
         let told: RobotOutcome = acts.recv(wait).unwrap().unwrap().parse().unwrap();
         assert_eq!((told.ask.as_str(), told.outcome), (id.as_str(), Went::Cut));

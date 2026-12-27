@@ -1,6 +1,6 @@
 ---
 name: smoky-air
-description: When the air at the desk suddenly reads like smoke, the lamp says so once, plainly, with a soft amber breath of light. It can't sense gas or carbon monoxide, can't tell burnt toast from anything else that smokes, and says nothing of the air elsewhere in the home.
+description: When the air at the desk suddenly reads like smoke, the lamp says so once, plainly, with a soft amber breath of light. It can't sense gas or carbon monoxide, nor tell burnt toast from anything else that smokes. Asking doesn't turn it off, only the app does, under Skills.
 ---
 
 # Smoky air
@@ -35,7 +35,8 @@ room. Frying in the same room may set it off, once.
 
 It has no way to be stopped by voice (no `[stop]`), on purpose: a passing
 "stop" said to the lamp must not silence this line. If someone asks for it
-off, tell them it can't be turned off by asking.
+off, tell them it can't be turned off by asking, and that they can in the
+app, under Skills.
 
 If asked about it: "When the air near me suddenly reads like smoke, I'll
 say so once. I can't smell gas or carbon monoxide, and smoke reaches the
