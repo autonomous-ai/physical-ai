@@ -11,7 +11,7 @@
 //! sound is worked out beside it, so a name the model misses is no fault of
 //! the program's: how well the model hears is counted elsewhere.
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{Audio, NameHeard, Speech, VoicePlayout, VoiceSentence, VoiceState};
+use pai_msgs::{Audio, NameHeard, SpeakerPlayed, VoiceSaying, VoiceState};
 use pai_name::{
     hear::Hearer,
     quiet::{LEAD, Quiet},
@@ -143,10 +143,9 @@ fn count(
         };
     }
     let mut microphone = says!("mic2/audio", Audio);
-    let mut said = says!("voice/said", Speech);
-    let mut playout = says!(VoicePlayout::TOPIC, VoicePlayout);
+    let mut playout = says!(SpeakerPlayed::TOPIC, SpeakerPlayed);
     let mut state = says!(VoiceState::TOPIC, VoiceState);
-    let mut sentences = says!(VoiceSentence::TOPIC, VoiceSentence);
+    let mut sentences = says!(VoiceSaying::TOPIC, VoiceSaying);
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-name"))
             .args(["--models", models.to_str().unwrap()])
@@ -201,22 +200,37 @@ fn count(
                     While::SaysIt => "Hey Lamp.",
                     _ => "The little boat went slowly down the river.",
                 };
-                let words = serde_json::json!({"text": text, "finished": true, "request": request});
-                said.publish_json(monotonic_us(), &words).unwrap();
-                let sentence = VoiceSentence {
-                    request,
+                let sentence = VoiceSaying {
+                    of: format!("clip-{request}"),
                     at: 0,
-                    characters: u32::try_from(text.len()).unwrap(),
-                    from_ms: 0,
-                    to_ms: (request > 1).then(|| clips[request as usize - 2].len() as u64 / 16),
+                    words: text.into(),
+                    from: 0,
+                    to: (request > 1).then(|| {
+                        clips[request as usize - 2].len() as u64
+                            * u64::from(Audio::SPEAKER_SAMPLE_RATE)
+                            / 16_000
+                    }),
                 };
                 sentences.publish_json(monotonic_us(), &sentence).unwrap();
             }
             let piece_us = start_us + 20_000 * at as u64;
-            let piece = serde_json::json!({
-                "stamp": {"clock_id": "test", "at_us": monotonic_us(), "sequence": at + 1},
-                "session_id": "s", "turn": request, "request": request,
-                "start_us": piece_us, "end_us": piece_us + 20_000, "level": 0.5});
+            let step = u64::from(Audio::SPEAKER_SAMPLE_RATE) / 50;
+            let begin = if request == 1 {
+                0
+            } else {
+                begins[request as usize - 2]
+            };
+            let from = (at - begin) as u64 * step;
+            let piece = SpeakerPlayed {
+                of: Some(format!("clip-{request}")),
+                from,
+                to: from + step,
+                start_us: piece_us,
+                end_us: piece_us + 20_000,
+                level: 0.5,
+                coming: vec![],
+                ended: None,
+            };
             playout.publish_json(monotonic_us(), &piece).unwrap();
         }
         let header = Audio {

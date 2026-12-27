@@ -1614,7 +1614,7 @@ fn a_slow_step_is_counted_and_the_loop_rests_at_least_its_work() {
 /// its loop, which reads the privacy switch, never waits behind the voice's
 /// real-time work.
 #[test]
-fn controls_runs_at_real_time_priority_above_the_voice() {
+fn controls_runs_at_real_time_priority_above_the_sound() {
     fn setting<'a>(unit: &'a str, key: &str) -> Option<&'a str> {
         unit.lines().find_map(|line| line.strip_prefix(key))
     }
@@ -1625,12 +1625,12 @@ fn controls_runs_at_real_time_priority_above_the_voice() {
             .unwrap()
     }
     let controls = include_str!("../../../../deploy/product/pai-controls.service");
-    let voice = include_str!("../../../../crates/voice/pai-voice.service");
+    let sound = include_str!("../../../../deploy/product/pai-sound.service");
     assert_eq!(setting(controls, "CPUSchedulingPolicy="), Some("rr"));
     assert_eq!(priority(controls), 30);
-    // The hand's strip worker must not fall below the voice's priority.
+    // The hand's strip worker must not fall below the sound's priority.
     assert_eq!(setting(controls, "CPUSchedulingResetOnFork="), None);
-    assert!(priority(controls) > priority(voice));
+    assert!(priority(controls) > priority(sound));
     // Niceness means nothing at real-time priority.
     assert_eq!(setting(controls, "Nice="), None);
 }

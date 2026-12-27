@@ -110,7 +110,6 @@ impl Uids {
 /// call taken is then held to what its caller may ask ([`takes`]), as a
 /// line on the socket is.
 pub const ASKERS: &[pai_bus::Writer] = &[
-    pai_bus::Writer::new(VOICE_UNIT, "root"),
     pai_bus::Writer::new(CLOUD_UNIT, "pai"),
     pai_bus::Writer::new(SKILLS_UNIT, "pai"),
     pai_bus::Writer::new(KIT_UNIT, "pai"),
@@ -124,7 +123,6 @@ pub const ASKERS: &[pai_bus::Writer] = &[
 /// that wait for who is known (the voice, pai-skills and pai-world), and
 /// root by hand. Each call is then held to what its caller may ask ([`takes`]).
 pub const KNOWN_ASKERS: &[pai_bus::Writer] = &[
-    pai_bus::Writer::new(VOICE_UNIT, "root"),
     pai_bus::Writer::new(SKILLS_UNIT, "pai"),
     pai_bus::Writer::new(WORLD_UNIT, "pai"),
     pai_bus::Writer::by_hand(),
@@ -177,9 +175,7 @@ pub fn asker_of(
     kit_on: impl FnOnce() -> bool,
 ) -> Option<Asker> {
     let pai = uids.pai;
-    if caller::is_unit_as(caller, Some(0), VOICE_UNIT) {
-        Some(Asker::Voice)
-    } else if caller::is_unit_as(caller, pai, CLOUD_UNIT) {
+    if caller::is_unit_as(caller, pai, CLOUD_UNIT) {
         Some(Asker::Cloud)
     } else if caller::is_unit_as(caller, pai, SKILLS_UNIT) {
         Some(Asker::Skills)
@@ -459,7 +455,6 @@ mod tests {
     /// root by hand with its login session's evidence.
     fn askers() -> Vec<(Asker, Caller, bool)> {
         vec![
-            (Asker::Voice, caller(0, Some(VOICE_UNIT)), false),
             (Asker::Cloud, caller(LAMPOS, Some(CLOUD_UNIT)), false),
             (Asker::Skills, caller(LAMPOS, Some(SKILLS_UNIT)), false),
             (Asker::Kit, caller(LAMPOS, Some(KIT_UNIT)), false),
@@ -483,6 +478,7 @@ mod tests {
             Some(caller(0, Some("lamp-update.service"))),
             Some(caller(0, Some("run-u43.service"))),
             // A unit's name as another user than its own.
+            Some(caller(0, Some(VOICE_UNIT))),
             Some(caller(LAMPOS, Some(VOICE_UNIT))),
             Some(caller(0, Some(CLOUD_UNIT))),
             Some(caller(0, Some(SKILLS_UNIT))),
@@ -549,7 +545,7 @@ mod tests {
         );
         assert_eq!(
             asker_of(Some(&caller(0, Some(VOICE_UNIT))), none, false, || true),
-            Some(Asker::Voice)
+            None
         );
     }
 

@@ -465,11 +465,14 @@ mod tests {
         let call = who.recv(WAIT).unwrap().unwrap();
         match who_call(
             call,
-            crate::who_callers::Uids::default(),
-            || false,
+            crate::who_callers::Uids {
+                pai: Some(0),
+                memory: None,
+            },
+            || true,
             &mut Refusals::default(),
         ) {
-            WhoCall::Ask(Some(Ask::Who), Some(Asker::Voice), call) => {
+            WhoCall::Ask(Some(Ask::Who), Some(Asker::Kit), call) => {
                 let answer =
                     identity_permitted(Some(known), permit.holds(), Duration::from_secs(3));
                 who.reply(call, Ok(answer)).unwrap();
@@ -487,8 +490,11 @@ mod tests {
             pai_msgs::known::WHO_SERVICE,
             pai_msgs::known::WHO_TYPE,
             "eyes",
-            crate::who_callers::ASKERS,
-            voice(),
+            &[pai_bus::Writer::new(crate::who_callers::KIT_UNIT, "root")],
+            Caller {
+                unit: Some(crate::who_callers::KIT_UNIT.into()),
+                ..voice()
+            },
         )
         .unwrap();
         let mut client = Client::new_private(
@@ -558,7 +564,7 @@ mod tests {
             memory: None,
         };
         let cases: Vec<(Caller, Value, &str)> = vec![
-            (voice(), json!({"who":true}), "ask"),
+            (voice(), json!({"who":true}), "authority"),
             // A person's own face is asked of `pai-act` (contract 0.202), no longer of the voice.
             (voice(), json!({"forget":"Ada"}), "authority"),
             (
@@ -586,9 +592,13 @@ mod tests {
                 json!({"tellable_check":["p-0123456789abcdef"]}),
                 "ask",
             ),
-            (voice(), json!({"known_subscribe":true}), "not_understood"),
             (
-                voice(),
+                caller("pai-cloud.service", 0),
+                json!({"known_subscribe":true}),
+                "not_understood",
+            ),
+            (
+                caller("pai-cloud.service", 0),
                 json!({"remember":"x".repeat(1100)}),
                 "not_understood",
             ),

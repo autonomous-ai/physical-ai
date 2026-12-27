@@ -13,11 +13,8 @@ use pai_bus::{Bus, Subscriber, Writer};
 use pai_msgs::{Voice, VoiceState};
 use std::{io, time::Duration};
 
-/// Who says it: `pai-speak`, and `pai-voice` until it goes. Only one of them runs.
-pub const WRITERS: &[Writer] = &[
-    Writer::new("pai-voice.service", "root"),
-    Writer::new("pai-speak.service", "pai"),
-];
+/// Who says it: `pai-speak`.
+pub const WRITERS: &[Writer] = &[Writer::new("pai-speak.service", "pai")];
 /// How long a state is good for after it was last heard. The voice says it
 /// each second; a voice that died speaking lets the head go.
 pub const LASTS: Duration = Duration::from_secs(3);

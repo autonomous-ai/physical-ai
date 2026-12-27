@@ -1470,7 +1470,8 @@ impl Shared {
     /// A finished turn's record (`voice/turn_record`, #8726) is told, as
     /// `turns.finished`, to every running app whose manifest holds `turns`,
     /// and to no other. How many were told.
-    pub fn offer_turn(&self, record: &pai_msgs::doctor::TurnRecord) -> usize {
+    #[cfg(test)]
+    fn offer_turn(&self, record: &pai_msgs::doctor::TurnRecord) -> usize {
         let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
         let running = self.apps.lock().expect("apps").1.running();
         let event = crate::app_turns::turn_event(record);

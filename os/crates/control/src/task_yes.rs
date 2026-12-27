@@ -1832,7 +1832,6 @@ mod tests {
     fn the_asker_uses_these_names() {
         use pai_skills::grants as asker;
         assert_eq!((asker::CHECK, asker::FORGET), (CHECK, FORGET));
-        assert_eq!(VOICE, pai_skills::package::VOICE_LINK);
         assert!(asker::CONTROL_SOCKET.ends_with("/admin.sock"));
         let grants = asker::GRANTS.iter().chain([&asker::NET]);
         let grants: Vec<String> = grants.map(|(grant, _)| (*grant).to_owned()).collect();

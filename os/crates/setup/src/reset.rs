@@ -1523,8 +1523,7 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// folder of `camera/image`'s frame (a picture of the room), and
 /// the apps' socket folder, whose old socket a reset must not leave) and each
 /// `RuntimeDirectory=` its unit
-/// keeps (`RuntimeDirectoryPreserve=yes`: the voice's, with the thread's
-/// set-aside words and the room, the records', pai-controls', with only
+/// keeps (`RuntimeDirectoryPreserve=yes`: pai-controls', with only
 /// the touch strip's device claim, the eyes', made at boot by the
 /// tmpfiles too and kept across
 /// their stop so pai-seen's and pai-npu's hides hold, #10243: its frames,
@@ -1534,7 +1533,7 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// #10152). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 10] = [
+pub const VOLATILE: [&str; 9] = [
     // Wipe the real tmpfiles directory. The product name is a symlink.
     pai_update::UPDATE_BUS_ROOT,
     "/run/pai-apps",
@@ -1543,7 +1542,6 @@ pub const VOLATILE: [&str; 10] = [
     "/run/pai-eyes-image",
     "/run/pai-hermes-pictures",
     "/run/pai-eyes",
-    "/run/pai-records",
     "/run/pai-controls",
     "/run/pai-eyes-camera",
 ];
@@ -1910,18 +1908,17 @@ pub fn stop_and_wait_keeping(
 /// What starts a writer of wiped paths outside `pai.target` on a product
 /// lamp: stopped before the writers are listed, so none starts after
 /// (Second on #3579). `pai-skills-manage.socket` is the sockets target's,
-/// and `pai-records.timer` the timers'. The updater's way back, its timer
+/// as is the setup Wi-Fi socket. The updater's way back, its timer
 /// and a worker already running, can restart `lamp-update.service` for a
 /// pending self-switch (Reviewer-two's P2 on #3579), and the keeper's
 /// restart socket restarts parts: each is stopped here, before the barrier,
 /// so nothing restarts a writer after it.
-pub const STARTERS: [&str; 9] = [
+pub const STARTERS: [&str; 8] = [
     "pai-skills-manage.socket",
     "pai-apps-manage.socket",
     "pai-setup-change.socket",
     "pai-setup-keys.socket",
     "pai-setup-wifi.socket",
-    "pai-records.timer",
     "lamp-update-back.timer",
     "lamp-update-back.service",
     "pai-keeper-restart.socket",
@@ -1932,8 +1929,7 @@ pub const STARTERS: [&str; 9] = [
 /// Second's): setup serving for 600 s after setup (the setup files and the
 /// credential), its recovery, the change, keys and Wi-Fi helpers' accepted
 /// instances (the setup files, `/etc/pai/voice/own`, the Wi-Fi), the
-/// skills' manager's instances (`/var/lib/pai-skills-state`), the
-/// records' check (`/var/lib/pai/voice/sessions`), and the updater and
+/// skills' manager's instances (`/var/lib/pai-skills-state`), the updater and
 /// its apply (the skills' state, `/var/lib/pai`; the reboot after the
 /// reset would end them all the same), and the boot's Wi-Fi restore (the
 /// Wi-Fi file; Third on #3579). And OpenClaw's gateway
@@ -1944,7 +1940,7 @@ pub const STARTERS: [&str; 9] = [
 /// manager ([`agent_manager_unit`], [`Effects::agent_manager`]). Patterns
 /// name only loaded units, and none matches `pai-setup-wipe.service`, the
 /// reset's own unit.
-pub const WRITERS: [&str; 14] = [
+pub const WRITERS: [&str; 13] = [
     "pai-setup.service",
     "pai-setup-recover.service",
     "pai-setup-change@*.service",
@@ -1954,7 +1950,6 @@ pub const WRITERS: [&str; 14] = [
     "pai-apps-manage@*.service",
     "pai-app@*.service",
     "pai-app-net@*.service",
-    "pai-records.service",
     "lamp-update.service",
     "lamp-update-apply.service",
     "pai-setup-wifi-restore.service",
