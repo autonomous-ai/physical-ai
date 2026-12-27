@@ -113,6 +113,10 @@ pub enum Input {
     Zone,
     /// `setup/meeting`: what a new lamp has met.
     Meeting,
+    /// Progress through microphone input, with no audio or words.
+    HearingHeard,
+    /// The updater's own report of its current round.
+    UpdateStatus,
     /// `schedule/next`: the timers and reminders still to come.
     Next,
     /// `tasks/progress`: the work started, how each piece stands and who asked for it.
@@ -151,7 +155,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 63] = [
+    pub const ALL: [Input; 65] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -200,6 +204,8 @@ impl Input {
         Input::HowTheySit,
         Input::Zone,
         Input::Meeting,
+        Input::HearingHeard,
+        Input::UpdateStatus,
         Input::Next,
         Input::Work,
         Input::SignIn,
@@ -272,6 +278,8 @@ impl Input {
             Input::HowTheySit => (HumanPosture::TOPIC, HumanPosture::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
+            Input::HearingHeard => (pai_msgs::HearingHeard::TOPIC, pai_msgs::HearingHeard::TYPE),
+            Input::UpdateStatus => (pai_msgs::UpdateStatus::TOPIC, pai_msgs::UpdateStatus::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
             Input::SignIn => (TaskSignIn::TOPIC, TaskSignIn::TYPE),
@@ -596,6 +604,29 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.zone(v);
             }
         }),
+        Input::HearingHeard => {
+            if message.publisher_restarted || message.expired {
+                world.hearing_stopped();
+            }
+            message.parse::<pai_msgs::HearingHeard>().map(|v| {
+                if !message.expired && v.check().is_ok() {
+                    world.heard_through(v.until_us, clock.now_us);
+                }
+            })
+        }
+        Input::UpdateStatus => {
+            // The updater uses the wall clock, including for the kept value at startup.
+            let age = clock.now_unix_ms.saturating_sub(message.header.at_unix_ms);
+            let left = pai_msgs::UpdateStatus::LASTING.saturating_sub(Duration::from_millis(age));
+            world.update_phase(None);
+            message.parse::<pai_msgs::UpdateStatus>().map(|status| {
+                if !message.expired && !left.is_zero() && status.round.is_some() {
+                    let until = clock.now_us.saturating_add(crate::signals::us(left));
+                    let phase = serde_json::from_value(serde_json::Value::String(status.now)).ok();
+                    world.update_phase(phase.map(|p| (until, p)));
+                }
+            })
+        }
         Input::Meeting => message.parse::<SetupMeeting>().map(|v| {
             if v.check().is_ok() {
                 world.meeting(v);
@@ -676,7 +707,12 @@ fn senses(world: &mut World, message: &Message, clock: Clock, counts: &mut Count
 pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
-        Input::Camera => world.signals.camera_gone(),
+        Input::Camera => {
+            world.signals.camera_gone();
+            world.hearing_stopped();
+        }
+        Input::HearingHeard => world.hearing_stopped(),
+        Input::UpdateStatus => world.update_phase(None),
         Input::HearingTurn => world.hearing_gone(),
         Input::Verdict | Input::Talk => world.mind_gone(),
         Input::Work => world.tasks_gone(),

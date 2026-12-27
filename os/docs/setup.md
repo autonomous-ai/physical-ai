@@ -767,8 +767,13 @@ config as its default site, and V1's page bundle.
 
 After the join, `runtime_phase` stays `preparing`. V1's page then keeps its
 "Preparing your robot's voice…" screen; at `ready` it would reload into its own
-settings, which need V1's server. The lamp's greeting, as in V1, is how the
-person learns it is done. V1's page takes the key from the account page's URL
+settings, which need V1's server. The built-in setup page shows that settings are saved and keeps polling.
+The status response can include `first_start` from a fresh `world/state` during
+the first meeting. Only the hearing state and active first update phase reach
+the page. It invites the person to say “Hey Lamp” when hearing is live.
+If the slide is shut or the microphone muted, the page explains what to do.
+Losing contact after setup was saved offers another status check without
+submitting the settings again. V1's page takes the key from the account page's URL
 (`?llm_api_key=…&device_id=…`) or, with `?debug=true`, in its AI step.
 `serve-own-page.json` answers on port 80 with
 `page: true`: this crate's own page (`src/page.html`, one step: network,
@@ -949,8 +954,9 @@ talk.
 - lamp-update, with the same switch, starts a round at once while the file
   is there and removes it when that round ends, whatever its outcome
   ([updates.md](updates.md), "The first update after setup").
-- `setup/meeting` says `updating` while the check is owed. This flag alone
-  gives the minds no reason to announce an update or a restart
+- `setup/meeting` says `updating` while the check is owed. Only a fresh
+  `update/status` with an active round tells the minds what is happening.
+  A check can end without a restart
   ([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 - pai-cloud tells the app when an update starts and ends
   ([cloud.md](cloud.md), `update.started`, `update.ended`).

@@ -213,6 +213,10 @@ pub(crate) struct Grown {
     zone: Option<String>,
     /// What the lamp has met since it was set up.
     meeting: Option<pai_msgs::SetupMeeting>,
+    update: Option<(u64, pai_msgs::FirstUpdatePhase)>,
+    /// The first open gate report, last progress and whether input advanced.
+    gate_since: Option<u64>,
+    heard_through: Option<(u64, bool)>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The work `pai-tasks` last said it has.
@@ -1282,6 +1286,26 @@ impl World {
         self.grown.zone = said.zone;
     }
 
+    pub(crate) fn update_phase(&mut self, phase: Option<(u64, pai_msgs::FirstUpdatePhase)>) {
+        self.grown.update = phase;
+    }
+
+    pub(crate) fn hearing_stopped(&mut self) {
+        self.grown.heard_through = None;
+    }
+
+    /// A heartbeat alone can repeat the microphone's final stamp forever. One that goes back, as a stop word or an
+    /// earlier line is still being read, takes nothing away from what was heard.
+    pub(crate) fn heard_through(&mut self, until: u64, now: u64) {
+        if until > now || self.grown.gate_since.is_none_or(|since| until <= since) {
+            return;
+        }
+        let before = self.grown.heard_through;
+        let moving = before.is_some_and(|(last, moving)| moving || until > last);
+        let newest = before.map_or(until, |(last, _)| last.max(until));
+        self.grown.heard_through = Some((newest, moving));
+    }
+
     /// `setup/meeting`: kept, and said again when a fact of it comes true.
     pub fn meeting(&mut self, said: pai_msgs::SetupMeeting) {
         self.grown.meeting = Some(said);
@@ -1643,6 +1667,13 @@ impl World {
 
     /// The camera is open, or shut: the ids of the faces it saw are nobody's once it opens again.
     pub fn camera(&mut self, senses: &pai_msgs::GateSenses, at_us: u64) {
+        if !self.signals.gate_open(at_us) || !senses.open || senses.check().is_err() {
+            self.grown.gate_since = None;
+            self.hearing_stopped();
+        }
+        if senses.open && senses.check().is_ok() {
+            self.grown.gate_since.get_or_insert(at_us);
+        }
         self.signals.camera(senses, at_us);
         if !senses.open {
             self.mouths.forget(at_us);
@@ -2027,6 +2058,8 @@ impl World {
                 .map(|light| light.seen),
         };
         let seen = (seen != WorldSeen::default()).then_some(seen);
+        let signals = self.signals_at(now_us, begun_at);
+        let meeting = grown.meeting.filter(pai_msgs::SetupMeeting::open);
         let mut view = WorldView {
             state,
             people,
@@ -2048,7 +2081,29 @@ impl World {
                     .filter(|(at, _)| fresh(*at, TIMERS_US))
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
-                meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
+                meeting,
+                first_start: meeting.map(|met| {
+                    use pai_msgs::{EyesShutBy, FirstHearing};
+                    let hearing = match signals.eyes_shut.map(|shut| shut.why) {
+                        Some(EyesShutBy::Slide) => FirstHearing::Slide,
+                        Some(EyesShutBy::Mute) => FirstHearing::Muted,
+                        // Somebody's line being told shows it as well: the stamp waits for its words.
+                        _ if signals.camera
+                            && (turn.is_some()
+                                || grown.heard_through.is_some_and(|(at, moving)| {
+                                    moving && fresh(at, us(pai_msgs::HearingHeard::LASTS))
+                                })) =>
+                        {
+                            FirstHearing::Listening
+                        }
+                        _ => FirstHearing::Starting,
+                    };
+                    let update = grown
+                        .update
+                        .filter(|(until, _)| met.updating && now_us < *until)
+                        .map(|(_, phase)| phase);
+                    pai_msgs::FirstStart { hearing, update }
+                }),
                 sign_in: grown.sign_in.clone(),
                 // Nobody saying it any more is no word that it is signed out.
                 signed_out_since_us: (grown.signed_out)
@@ -2074,7 +2129,7 @@ impl World {
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
             zone: self.grown.zone.clone(),
-            signals: Some(self.signals_at(now_us, begun_at)),
+            signals: Some(signals),
             happened: None,
         };
         let called = self

@@ -11901,6 +11901,30 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
     assert!(!told.contains("resumed"), "{told}");
 }
 
+#[test]
+fn first_start_only_says_what_is_live() {
+    let mut world = json!({"self":{"meeting":{"updating":true},"first_start":{"hearing":"listening"}},"signals":{"camera":true}});
+    let now = now::Now::of(&world);
+    assert!(now.words(1).contains("you hear by now"));
+    assert!(!now.words_with_gate(1, false).contains("you hear by now"));
+    // In words alone, never as a name beside them.
+    let told = prompt(&library::todays(), Some(&world), None, &[]);
+    assert!(told.contains("you hear by now") && !told.contains("first_start"));
+    assert!(!now.words(1).contains("updat"));
+    world["self"]["first_start"]["update"] = json!("checking");
+    let told = now::Now::of(&world).words(1);
+    assert!(told.contains("checking for an update"));
+    assert!(!told.contains("start again"));
+    // Somebody has heard its hello, or talked with it: they know.
+    for known in ["greeted_ms", "began_ms"] {
+        let mut world = world.clone();
+        world["self"]["meeting"][known] = json!(1);
+        let told = now::Now::of(&world).words(1);
+        assert!(!told.contains("You have been set up"), "{known}: {told}");
+        assert!(told.contains("You are new here"), "{known}: {told}");
+    }
+}
+
 /// A new lamp is told what it has not met yet, once, in words and not as numbers beside them, and
 /// never what to do about it (contract 0.212).
 #[test]

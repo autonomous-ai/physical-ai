@@ -112,11 +112,17 @@ struct Meeting {
     /// The world's time of the first talk's beginning: a state from before it says nothing of its end.
     /// 0 when it began before this program did.
     talk_us: u64,
+    /// Since when the world has said that the lamp hears, while it does.
+    hears_us: Option<u64>,
 }
 
 impl Meeting {
     fn new(met: SetupMeeting) -> Self {
-        Self { met, talk_us: 0 }
+        Self {
+            met,
+            talk_us: 0,
+            hears_us: None,
+        }
     }
 
     /// `world/state`: each of the four the first time it is true, and the end of the first talk.
@@ -146,6 +152,19 @@ impl Meeting {
         );
         let called = world.heard.as_ref().and_then(|heard| heard.called_ms_ago);
         first(&mut met.called_ms, called.map(ago));
+        let hears = (world.lamp.as_ref().and_then(|lamp| lamp.first_start))
+            .is_some_and(|start| start.hearing == pai_msgs::FirstHearing::Listening);
+        self.hears_us = hears.then(|| self.hears_us.unwrap_or(at_us));
+        let told = self
+            .hears_us
+            .filter(|_| world.here.as_ref().is_some_and(|here| here.someone));
+        if let (Some(since), Some(happened)) = (told, &world.happened) {
+            let said = happened.entries.iter().filter(|one| one.at_us >= since);
+            let mut said = said.filter_map(|one| Some((one.at_us, one.said.as_ref()?)));
+            let whole = said.find(|(_, said)| !said.cut && !said.text.is_empty());
+            let at = whole.map(|(said_us, _)| ago(at_us.saturating_sub(said_us) / 1_000));
+            first(&mut met.greeted_ms, at);
+        }
         if met.began_ms.is_some() && at_us > self.talk_us && !world.state.conversation_open {
             first(&mut met.ended_ms, Some(now_ms));
         }
@@ -297,6 +316,63 @@ mod tests {
     fn person(near: bool, known: bool) -> Value {
         json!({"people": [{"track": "t-1", "known": known, "near": near, "facing": true,
             "speaking": false, "here_s": 3}]})
+    }
+
+    /// Its first words are the hello once somebody there heard them whole, and it could hear them by then. Once.
+    #[test]
+    fn the_first_words_somebody_heard_whole_are_its_hello() {
+        let look = |hears: &str, someone: bool, said: Option<(u64, bool)>| {
+            let entries: Vec<Value> = (said.into_iter())
+                .map(|(at_us, cut)| {
+                    json!({"n": 1, "kind": "conversation", "at_us": at_us, "since_us": at_us,
+                        "said": {"text": "Hi! I can hear you.", "cut": cut, "by": "lamp"}})
+                })
+                .collect();
+            world(
+                false,
+                json!({"self": {"meeting": {"updating": false}, "first_start": {"hearing": hears}},
+                    "here": {"someone": someone, "since_us": 1}, "happened": {"n": 1, "entries": entries}}),
+            )
+        };
+        let (hears, starting) = ("listening", "starting");
+        for (what, before, now, greeted) in [
+            (
+                "heard whole",
+                hears,
+                look(hears, true, Some((3_000_000, false))),
+                Some(9_000),
+            ),
+            (
+                "cut short",
+                hears,
+                look(hears, true, Some((3_000_000, true))),
+                None,
+            ),
+            (
+                "nobody there",
+                hears,
+                look(hears, false, Some((3_000_000, false))),
+                None,
+            ),
+            ("nothing said", hears, look(hears, true, None), None),
+            (
+                "said before it heard",
+                starting,
+                look(hears, true, Some((3_000_000, false))),
+                None,
+            ),
+        ] {
+            let mut meeting = Meeting::new(SetupMeeting::default());
+            meeting.state(&look(before, true, None), 2_000_000, 8_000);
+            meeting.state(&now, 4_000_000, 10_000);
+            assert_eq!(meeting.met.greeted_ms, greeted, "{what}");
+            // Nothing said later moves it.
+            if greeted.is_some() {
+                let later = look(hears, true, Some((5_000_000, false)));
+                meeting.state(&later, 6_000_000, 12_000);
+                assert_eq!(meeting.met.greeted_ms, greeted);
+            }
+        }
     }
 
     #[test]
@@ -467,6 +543,7 @@ mod tests {
         let all = SetupMeeting {
             began_ms: Some(1),
             ended_ms: Some(2),
+            greeted_ms: None,
             seen_ms: Some(1),
             face_ms: Some(1),
             petted_ms: Some(1),

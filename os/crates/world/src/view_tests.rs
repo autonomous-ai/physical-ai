@@ -3718,6 +3718,128 @@ fn desk(run: &mut Replay, at: u64, yes: bool) {
     run.feed(Input::Consent, "voice", at, consents(yes));
 }
 
+#[test]
+fn first_start_needs_fresh_hearing_after_the_gate_opens() {
+    use pai_msgs::FirstHearing::{Listening, Muted, Slide, Starting};
+    let mut run = Replay::new();
+    let start = |run: &mut Replay, t| {
+        run.world
+            .view(t, false)
+            .lamp
+            .unwrap()
+            .first_start
+            .unwrap()
+            .hearing
+    };
+    let open = json!({"open":true});
+    let heard = |t| json!({"until_us":t});
+    assert!(
+        run.world
+            .view(T0, false)
+            .lamp
+            .unwrap()
+            .first_start
+            .is_none()
+    );
+    run.feed(Input::Meeting, "setup", T0, json!({}));
+    assert_eq!(start(&mut run, T0), Starting);
+    run.feed(Input::Camera, "gate", T0, open.clone());
+    run.feed(Input::HearingHeard, "hear", T0 + MS, heard(T0 + MS));
+    run.feed(Input::HearingHeard, "hear", T0 + 2 * MS, heard(T0 + MS));
+    assert_eq!(start(&mut run, T0 + 2 * MS), Starting);
+    run.feed(Input::HearingHeard, "hear", T0 + 3 * MS, heard(T0 + 3 * MS));
+    assert_eq!(start(&mut run, T0 + 3 * MS), Listening);
+    // It goes back while an earlier word is still being read: what was heard stays heard.
+    run.feed(Input::HearingHeard, "hear", T0 + 4 * MS, heard(T0 + 2 * MS));
+    assert_eq!(start(&mut run, T0 + 4 * MS), Listening);
+    // Even with a fresh heartbeat, progress that stopped cannot keep the phone green.
+    let later = T0 + us(pai_msgs::HearingHeard::LASTS) + 4 * MS;
+    run.feed(Input::Camera, "gate", later, open.clone());
+    run.feed(Input::HearingHeard, "hear", later, heard(T0 + 3 * MS));
+    assert_eq!(start(&mut run, later), Starting);
+    for (i, (why, expected)) in [("slide", Slide), ("muted", Muted)].into_iter().enumerate() {
+        let at = later + (i as u64 + 1) * 10 * MS;
+        run.feed(Input::Camera, "gate", at, json!({"open":false,"why":why}));
+        run.feed(Input::HearingHeard, "hear", at + MS, heard(at + MS));
+        assert_eq!(start(&mut run, at + MS), expected);
+        run.feed(Input::Camera, "gate", at + 2 * MS, open.clone());
+        assert_eq!(start(&mut run, at + 2 * MS), Starting);
+        for offset in [3, 4] {
+            run.feed(
+                Input::HearingHeard,
+                "hear",
+                at + offset * MS,
+                heard(at + offset * MS),
+            );
+        }
+        assert_eq!(start(&mut run, at + 4 * MS), Listening);
+    }
+    crate::read::gone(&mut run.world, Input::HearingHeard, later + 25 * MS);
+    assert_eq!(start(&mut run, later + 25 * MS), Starting);
+    // Somebody speaks: that it is told shows that it is heard, though the stamp waits for the words.
+    let at = later + 26 * MS;
+    let turn = json!({"line": "l-1", "state": "speaking", "since_us": at});
+    run.feed(Input::HearingTurn, "hear", at, turn);
+    assert_eq!(start(&mut run, at), Listening);
+}
+
+#[test]
+fn first_start_uses_the_updaters_round_and_expires_it() {
+    use pai_msgs::FirstUpdatePhase::*;
+    let mut run = Replay::new();
+    let phase = |run: &mut Replay, t| {
+        run.world
+            .view(t, false)
+            .lamp
+            .unwrap()
+            .first_start
+            .unwrap()
+            .update
+    };
+    run.feed(Input::Meeting, "setup", T0, json!({"updating":true}));
+    assert_eq!(phase(&mut run, T0), None);
+    for (now, expected) in [
+        ("idle", None),
+        ("checking", Some(Checking)),
+        ("fetching", Some(Fetching)),
+        ("switching", Some(Switching)),
+        ("watching", Some(Watching)),
+        ("restoring", Some(Restoring)),
+    ] {
+        run.feed(
+            Input::UpdateStatus,
+            "update",
+            T0,
+            json!({"now":now,"round":{"started_at_unix_ms":1,"step_started_at_unix_ms":1}}),
+        );
+        assert_eq!(phase(&mut run, T0), expected);
+    }
+    assert_eq!(
+        phase(&mut run, T0 + us(pai_msgs::UpdateStatus::LASTING)),
+        None
+    );
+    run.feed(
+        Input::UpdateStatus,
+        "update",
+        T0 + 200 * S,
+        json!({"now":"idle"}),
+    );
+    assert_eq!(phase(&mut run, T0 + 200 * S), None);
+    run.feed(
+        Input::Meeting,
+        "setup",
+        T0 + 201 * S,
+        json!({"updating":false}),
+    );
+    run.feed(
+        Input::UpdateStatus,
+        "update",
+        T0 + 202 * S,
+        json!({"now":"fetching","round":{"started_at_unix_ms":2,"step_started_at_unix_ms":2}}),
+    );
+    assert_eq!(phase(&mut run, T0 + 202 * S), None);
+}
+
 /// What a new lamp has not met yet stands in the view until all of it has happened, and on a lamp
 /// that was never told of it there is nothing.
 #[test]
