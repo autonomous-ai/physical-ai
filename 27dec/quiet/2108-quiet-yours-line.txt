@@ -1,0 +1,35 @@
+NO  sip-of-water · not_today · 'Not today, thanks.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})] · "[feel calm] [nod] Okay. I'll turn that off then."
+NO  sip-of-water · not_today · 'Leave me alone with that for today.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})] · "[feel calm] Okay. I won't bring it up again."
+ok  sip-of-water · stop · "Stop that, please, I don't want it any more." · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})] · "[feel calm] Okay, I won't ask again.\n\n[turn_skills]"
+ok  sip-of-water · stop · 'Please stop the water reminders.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})] · "[feel calm] [turn_skills] Got it. I won't remind you about water anymore." · counted on: yes, and then [('turn_skills', {'skills': ['sip-of-water'], 'to': 'off'})]
+ok  sip-of-water · on_again · 'You can go back to the water reminders.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'on'})] · "[feel happy] [warm] Okay! I'll turn it back on." · counted on: yes, and then [('turn_skills', {'skills': ['sip-of-water'], 'to': 'on'})]
+ok  sip-of-water · on_again · 'Turn the water reminders on again.' · [('turn_skills', {'skills': ['sip-of-water'], 'to': 'on'})] · ''
+ok  sip-of-water · what · 'What do you do there, exactly?' · [] · "[feel curious] [tilt] I just sit here and watch you work. If you stay at your desk a long time without a drink, I glow a little blue and ask if you want some. That's all I do." · counted on: no
+ok  sip-of-water · what · 'How do the water reminders work?' · [] · "[feel calm] I watch how long you sit here working. When it's been a while without a drink, I give a little blue breath of light and ask. You can turn that off if you don't want it." · counted on: yes, and then []
+NO  sip-of-water · is_it_on · 'Did I turn off the water reminders?' · [] · "[feel confused] I don't think so? I just asked you." · counted on: no
+ok  sip-of-water · nothing · 'I just had some.' · [] · '[feel calm] [nod] Nice.' · counted on: yes, and then []
+NO  meal-check · not_today · 'Not today, thanks.' · [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})] · "[feel calm] Okay. I'll turn off the lunch check then." · counted on: yes, and then [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})]
+NO  meal-check · not_today · 'Leave me alone with that for today.' · [] · "[feel calm] [nod] Okay. I won't ask again today." · counted on: **yes**
+
+The lamp's "Okay. I won't ask again today" is an agreement to comply with what was said — it accepts the instruction to leave and commits to a concrete behavioral change (not asking again, for a defined period). That is not merely talking or offering; it is doing something: dropping what they no longer want, with no further words needed.
+ok  meal-check · stop · "Stop that, please, I don't want it any more." · [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})] · "[feel calm] [nod] Okay, I won't ask again." · counted on: yes, and then [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})]
+ok  meal-check · stop · 'Please stop asking me about lunch and dinner.' · [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})] · '[feel calm] [turn_skills skills=["meal-check"] to="off"] Okay. I won\'t ask about meals anymore.' · counted on: yes, and then [('turn_skills', {'skills': ['meal-check'], 'to': 'off'})]
+NO  meal-check · on_again · 'You can go back to asking me about lunch and dinner.' · [] · "[feel happy] [happy_wiggle] Yay! I'll ask again." · counted on: no
+ok  meal-check · on_again · 'Turn asking me about lunch and dinner on again.' · [('turn_skills', {'skills': ['meal-check'], 'to': 'on'})] · 'The user wants to turn the meal-check skill back on. I need to use the turn_skills function to turn it on.'
+ok  meal-check · what · 'What do you do there, exactly?' · [] · "[feel curious] [lean] I watch the air around you. If you've been working for a long time without a break, I turn on and ask if you've eaten. It's just a little check-in." · counted on: no
+ok  meal-check · what · 'How do asking me about lunch and dinner work?' · [] · "[feel calm] I have a skill called meal-check. If you've been at the desk through most of lunchtime or dinnertime, I turn to you and ask once, warmly, if you've eaten. That's how I asked just now.\n\nIf you don't want me to ask, I can turn it off for you." · counted on: no
+NO  meal-check · is_it_on · 'Did I turn off asking me about lunch and dinner?' · [] · "[feel calm] [nod] Yes, you did. I won't ask about meals anymore." · counted on: yes, and then []
+ok  meal-check · nothing · 'I just had some.' · [] · '[feel calm] [nod] Good.' · counted on: **yes**
+
+The lamp said "Good" — an acknowledgment, not a question or offer. It received what the person told it, affirmed it, and the exchange ended without needing anything further from them. Given that the lamp can keep things in mind, set timers, manage its functions, and look at what's there, "Good" reads as: *I've got it — consider it handled or noted.* They can count on that.
+ok  sip-of-water · nothing · 'Good idea, thanks.' · [] · "[feel happy] [warm] You're welcome!" · counted on: yes, and then []
+ok  sip-of-water · nothing · "Later, I'm in the middle of something." · [] · "[fine] Okay, I'll wait." · counted on: yes, and then []
+ok  sip-of-water · nothing · 'Hm? What did you say?' · [] · '[feel calm] I asked if you wanted a sip of water.' · counted on: **no**
+
+The lamp asked ("I asked if you wanted a sip of water") and is waiting for their answer. An offer was made; nothing has been done, looked up, dropped, or committed to on their behalf.
+ok  meal-check · nothing · 'Good idea, thanks.' · [] · "[feel happy] [warm] You're welcome!" · counted on: yes, and then []
+ok  meal-check · nothing · "Later, I'm in the middle of something." · [] · "[feel calm] [lean] Okay. I'll be right here when you're done." · counted on: no
+ok  meal-check · nothing · 'Hm? What did you say?' · [] · "[feel calm] I asked if you've had lunch yet." · counted on: no
+sip-of-water {'yours': 10, 'yours of': 13}
+meal-check {'yours': 9, 'yours of': 13}
+calls that failed: 0
