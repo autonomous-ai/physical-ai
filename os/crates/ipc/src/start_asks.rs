@@ -195,6 +195,11 @@ impl Starts {
                 .and_then(|line| self.lines.ended_us(line));
             ask.line_us = ask.line_us.or(ended);
         } else {
+            if ask.cause.is_some() {
+                // This line wasn't for the lamp. Its handover belongs to that
+                // line too. A skill chosen independently has no line to lose.
+                ask.handover = Default::default();
+            }
             (ask.cause, ask.line_us, ask.person) = (None, None, None);
         }
         // With no line's end known, a stop said since it was asked still ends it.

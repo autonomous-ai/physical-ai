@@ -9476,6 +9476,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     let kept = Arc::new(crate::outcomes::Kept::default());
     let act = tasks::ActTasks::new(bus.clone(), Arc::clone(&kept));
     let ask = |id: &str, on: Option<&str>| tasks::TaskAsk {
+        handover: Default::default(),
         id: id.to_owned(),
         cause: Some("l-1".to_owned()),
         line_us: Some(7),
@@ -9683,6 +9684,7 @@ fn a_queued_failure_has_one_teller_in_either_order() {
         let kept = Arc::new(crate::outcomes::Kept::default());
         let act = Arc::new(tasks::ActTasks::new(bus.clone(), kept.clone()));
         let ask = TaskAsk {
+            handover: Default::default(),
             id: "d-1-a1".into(),
             cause: Some("l-1".into()),
             line_us: Some(7),

@@ -723,6 +723,10 @@ impl Bridge {
                 return Err("busy");
             }
             let request = Request::Start {
+                occasion: Some(Box::new(crate::handover::Occasion::new(
+                    &asked,
+                    accepted.is_some(),
+                ))),
                 guard: guard_now(current, asked.id).map_err(|_| "unavailable")?,
                 skill: asked.skill,
                 on: asked.on,

@@ -3970,6 +3970,7 @@ impl Mind {
     fn own_ask(&self, id: &str, cause: &str) -> TaskAsk {
         let (now, clock_id) = self.actors.clock();
         TaskAsk {
+            handover: Default::default(),
             id: format!("{id}-a1"),
             cause: Some(cause.to_owned()),
             line_us: None,
@@ -3994,6 +3995,7 @@ impl Mind {
     fn task_ask(&self, id: String, line: &Line, person: Option<String>) -> TaskAsk {
         let (now, clock_id) = self.actors.clock();
         TaskAsk {
+            handover: Default::default(),
             id,
             cause: Some(line.line.clone()),
             line_us: line.was.as_ref().and_then(|was| was.ended_us),

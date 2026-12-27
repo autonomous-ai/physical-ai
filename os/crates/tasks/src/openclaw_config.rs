@@ -1431,7 +1431,7 @@ mod tests {
     #[test]
     fn the_guidance_is_hermes_words_with_openclaws_name_and_state() {
         let text = guidance(true);
-        assert!(text.contains("You are OpenClaw, running on the lamp itself"));
+        assert!(text.contains("You are OpenClaw, the worker running on the lamp"));
         assert!(text.contains("`/var/lib/pai-openclaw/state` or anywhere else"));
         assert_eq!(
             text.replace("OpenClaw", "Hermes")

@@ -1098,6 +1098,7 @@ impl Fit {
     /// The work that does it, asked of `pai-tasks`, for one an agent does by its page.
     pub fn skill_request(&self) -> Option<pai_msgs::TasksRequest> {
         self.skill.page.then(|| pai_msgs::TasksRequest {
+            handover: Default::default(),
             id: self.ask(),
             at_us: self.asked_us,
             from: pai_msgs::ActFrom::Thought,
@@ -3960,6 +3961,7 @@ pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequ
     let asked = named.filter_map(|(n, action)| Some((n, action, skill_of(action)?)));
     asked
         .map(|(n, action, skill)| pai_msgs::TasksRequest {
+            handover: Default::default(),
             id: format!("{}-{n}", step.id),
             at_us,
             from: pai_msgs::ActFrom::Thought,
