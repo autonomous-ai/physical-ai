@@ -500,7 +500,8 @@ SCENES = {
     "told-to-sleep": dict(file="told-to-sleep.scene", at="10:00", speed=1, run=("--brain", "--mind-script", TOLD_TO_SLEEP)),
     "slide-sleeps": dict(file="slide-sleeps.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_SLEEPS)),
     "asleep-called-off": dict(file="asleep-called-off.scene", at="10:00", speed=1,
-                              run=(*LOOP, "--mind-script", ASLEEP_CALLED_OFF)),
+                              run=(*LOOP, "--mind-script", ASLEEP_CALLED_OFF,
+                                   "--asked-script", os.path.join(SCENE_FILES, "asleep-called-off.asked.json"))),
     "sleeps-and-rings": dict(file="sleeps-and-rings.scene", at="10:00", speed=1,
                              run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS)),
     "night-rest": dict(file="night-rest.scene", at="23:00", speed=1,
@@ -793,7 +794,7 @@ def run(arguments):
         scene_file = os.path.join(WAITING, spec["file"])
     if not os.path.isfile(scene_file) and not spec.get("made"):
         raise Failed(f"{scene_file} is missing")
-    folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
+    folder = arguments.folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
     script = []
     if spec.get("made"):
         made = subprocess.run([sys.executable, "-B", "-I", MADE, spec["made"], arguments.seed, folder], capture_output=True, text=True)
@@ -1015,9 +1016,28 @@ def play_gone(argv):
                            "--bin", arguments.bin]).returncode
 
 
+def as_asked(argv):
+    """The scene as its step asks for it, its number with it: what the workflow writes before ` --root`."""
+    return " ".join(argv[:argv.index("--root")] if "--root" in argv else argv)
+
+
+def keep_result(played, code, folder=None):
+    """One line to the file `BRAIN_V3_RESULTS` names, for against-branch.py: the scene as its step asks for it, how it ended
+    (0 all checks passed, 1 one failed, 2 it didn't play) and the names of the checks that failed. No path and no words."""
+    path = os.environ.get("BRAIN_V3_RESULTS")
+    if not path:
+        return
+    lines = read(folder, "check.log").splitlines() if folder and os.path.isfile(os.path.join(folder, "check.log")) else []
+    failed = [line.split()[1].rstrip(":") for line in lines if line.startswith("FAIL ") and ":" in line]
+    with open(path, "a") as out:
+        out.write(json.dumps({"scene": played, "code": code, "failed": failed}) + "\n")
+
+
 def main(argv):
     if argv and argv[0] in GONE:
-        return play_gone(argv)
+        code = play_gone(argv)
+        keep_result(as_asked(argv), code)
+        return code
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("scene", choices=sorted(SCENES))
     parser.add_argument("--root", default="~/.p", help="where this run's folder is made (private, short)")
@@ -1036,11 +1056,14 @@ def main(argv):
     parser.add_argument("--timeout", type=float, default=4 * 3600.0, help=argparse.SUPPRESS)
     parser.add_argument("--check-with", help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
+    arguments.folder = None
     try:
-        return run(arguments)
+        code = run(arguments)
     except Failed as why:
         say(f"FAILED: {why}")
-        return 2
+        code = 2
+    keep_result(as_asked(argv), code, arguments.folder)
+    return code
 
 
 if __name__ == "__main__":

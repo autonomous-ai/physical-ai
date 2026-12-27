@@ -800,9 +800,11 @@ def signals_as_said(messages, report, speed=1):
                     break
             if told is not None:
                 took.append((told.at_us - m.at_us) / 1e3)
-            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us < within_us and sum(v.at_us < said[i + 1].at_us for v in views[k:k + 2]) < 2:
+            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us < within_us and sum(
+                    v.at_us < said[i + 1].at_us for v in [v for v in views[k:k + 8] if v.at_us > m.at_us][:2]) < 2:
                 # A newer one came first. `pai-world` reads, then takes the time, then tells: the first it told after the message may be of a look
-                # begun before it, and the second can't be.
+                # begun before it, and the second can't be. One told at the very same time says nothing: the scene's clock stands still
+                # while a model is waited for, and which of the two came first isn't known (4 of 46 in thought-feelings, 28 Dec).
                 soon += 1
             elif any(m.at_us <= at < m.at_us + within_us for at in jumps):
                 jumped += 1
@@ -1146,20 +1148,25 @@ def aims_the_focus(messages, report, speed=1.0):
                  f"{(wrong[0].payload or {}).get('face') or 'no face'}, with the focus on {tracks_at(wrong[0].at_us) or 'nobody'}")
 
 
+# The small questions the mind asks beside a talk, of the same model: each quotes their words, so a count of the talks isn't a
+# count of what holds their line. The virtual lamp answers them itself (`SMALL_QUESTIONS`, crates/sim/src/brain.rs).
+SMALL_QUESTIONS = ("waits_new", "waits_over", "waits_still", "may_be_hurt", "same_again", "guest", "guest-wait", "counts_on",
+                   "rest", "rest_first", "rest_later")
+
+
 def talk_requests(requests):
-    """All but what the lamp asks after an answer, what it waits for from them now: that quotes both sides of the talk."""
+    """The requests without the mind's small questions."""
     folder = os.path.join(os.path.dirname(__file__), "..", "..", "crates", "mind", "src")
-    checks = set()
-    for name in ("waits_new.md", "waits_over.md", "waits_still.md"):
-        with open(os.path.join(folder, name), encoding="utf-8") as prompt:
-            checks.add(prompt.read().strip())
+    asked_as = []
+    for name in SMALL_QUESTIONS:
+        with open(os.path.join(folder, name + ".md"), encoding="utf-8") as prompt:
+            # Its text with their words in its places.
+            asked_as.append(re.compile(".*".join(map(re.escape, re.split(r"\{[a-z]+\}", prompt.read().strip()))), re.DOTALL))
     for request in requests:
         body = request.get("body", request)
-        messages = body.get("messages") or []
-        if (not body.get("tools") and messages and messages[0].get("role") == "system"
-                and str(messages[0].get("content")).strip() in checks):
-            continue
-        yield request
+        first = str(((body.get("messages") or [{}])[0]).get("content")).strip()
+        if body.get("tools") or not any(one.fullmatch(first) for one in asked_as):
+            yield request
 
 
 def answered_line(messages, report, text, requests):
@@ -5355,12 +5362,6 @@ def scene_seam_asks_end(messages, report, args, requests):
     ended("cut", "act", "music_groove", "cut", "by")
     ended("said", "talk", "ask what that knock", "did")
     ended("done", "act", "nod", "did")
-    timers = [a for a in mine if act_kind(a[0]) == "timer"]
-    if report.check(len(timers) >= 2, "asked-timer-twice", f"the stream asked {len(timers)} timer(s); the scene asks one twice"):
-        silent = [m.payload.get("id") for m, ends, _ in timers if not ends]
-        report.check(not silent, "ends-timers", "both asks of the timer ended: " + ", ".join(
-                     str(ends[0].payload.get("outcome")) for _, ends, _ in timers if ends) if not silent
-                     else f"no `robot/outcome` for {len(silent)} of {len(timers)} asks of the timer")
     stops = on(messages, STOPS)
     if need(report, stops, "stopped", "a person's stop"):
         # `body/gesture` says a move was dropped but not why, so `pai-world` kept it as what the lamp does (24 Dec).
@@ -8436,7 +8437,8 @@ def scene_thought_saw(messages, report, args, requests):
                  else f"{len(blind)} ask(s) with the camera shut carry a picture" if blind else "the stream asked nothing after the camera shut")
 
 
-FEEL_SETTLES_US = 8_000_000   # a feeling comes in over a few seconds (#12630's IN_US); judge after it settles
+FEEL_SETTLES_US = 8_000_000   # the lamp is back at rest a while after a feeling is over; judge its calm then
+FEEL_SHOWS_US = 2_500_000     # a feeling goes in one breath, five seconds for a happy one (27 Dec): judge it from the middle on
 FEEL_DIFFER_DEG = 3.0         # the head's servos follow a change this large (Builder 4, 19:35: smaller ones often not)
 
 
@@ -8487,7 +8489,7 @@ def scene_thought_feelings(messages, report, args, requests):
     for felt, start, end in spans:
         seen.setdefault(felt or "calm", []).extend(
             math.degrees(float((m.payload.get("offsets") or {}).get("head_pitch", 0))) for m in body
-            if start + FEEL_SETTLES_US <= m.recv_us < end and not m.payload.get("hold"))
+            if start + (FEEL_SHOWS_US if felt else FEEL_SETTLES_US) <= m.recv_us < end and not m.payload.get("hold"))
     names = ("calm", "happy", "sad")
     for name in names:
         p = seen.get(name) or []

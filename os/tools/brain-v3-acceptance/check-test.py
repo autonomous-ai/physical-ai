@@ -3031,7 +3031,7 @@ def ends_test():
     expect("seam-asks-end: a cut dance told as done fails", run(ends_scene(dance="did")), 1, "FAIL ends-cut")
     expect("seam-asks-end: a cut with nobody named fails", run(ends_scene(by=None)), 1, "FAIL ends-cut")
     expect("seam-asks-end: another why than its turn's fails", run(ends_scene(why="held")), 1, "FAIL same-why-no-such-move")
-    expect("seam-asks-end: a timer asked again and never told fails", run(ends_scene(leave=("s7-0",))), 1, "FAIL ends-timers")
+    expect("seam-asks-end: an ask that never ends fails", run(ends_scene(leave=("s7-0",))), 1, "FAIL every-ask-ends")
     twice = ends_scene()
     twice.outcome(40.0, "s5-0", "s5", who="body", what="move.nod", outcome="dropped")
     expect("seam-asks-end: an ask ended twice fails", run(twice), 1, "1 had more than one (s5-0)")
@@ -4675,6 +4675,7 @@ def signals_test():
     expect("signals-as-said: a newer one before the world said anything stands for both", run(quick=0.6), 0, "PASS signals-as-said")
     expect("signals-as-said: one state of a look begun before the message is no word on it", run(quick=0.6, spoke=(10.0,)), 0, "PASS signals-as-said")
     expect("signals-as-said: nor if its time was taken after it", run(quick=0.6, spoke=(10.02,)), 0, "PASS signals-as-said")
+    expect("signals-as-said: nor are two states told as it was said, by a clock that stood still", run(quick=0.6, spoke=(10.0, 10.0)), 0, "PASS signals-as-said")
     expect("signals-as-said: the world spoke in between and left it out, fails", run(quick=0.6, spoke=(10.02, 10.3)), 1, "1 of `hearing/turn` never came")
     expect("signals-as-said: said just before the clock jumps on for hours, passes", run(hours=9), 0,
            "PASS signals-as-said: 4 message(s) of the senses are in the world as they were said; 1 said just before the clock jumped on")
@@ -5542,6 +5543,14 @@ def main():
             r.files = {"asked.jsonl": stream_asked(turns)}
             expect(f"line: {name} beside {len(turns)-1} talk calls", r.run("line", "--asked", "{dir}/asked.jsonl"),
                    code, ("PASS" if code == 0 else "FAIL") + " one-model-call")
+    with open(os.path.join(HERE, "..", "..", "crates", "mind", "src", "counts_on.md"), encoding="utf-8") as prompt:
+        filled = prompt.read().replace("{they}", '"Hey Lamp, what time is it?"').replace("{lamp}", '"It\'s ten."')
+    counts_on = {"body": {"messages": [{"role": "user", "content": filled}]}}
+    for name, turns, code in (("a small question that quotes his line is no talk", [ask, counts_on], 0),
+                              ("and a talk asked twice is still two", [ask, ask, counts_on], 1)):
+        r = line_scene()
+        r.files = {"asked.jsonl": stream_asked(turns)}
+        expect("line: " + name, r.run("line", "--asked", "{dir}/asked.jsonl"), code, ("PASS" if code == 0 else "FAIL") + " one-model-call")
     expect("line: no asked file is no model call, not a crash",
            line_scene().run("line", "--asked", "{dir}/asked.jsonl"), 1, "FAIL one-model-call")
     r = line_scene()

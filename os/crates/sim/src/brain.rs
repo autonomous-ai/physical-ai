@@ -261,6 +261,7 @@ pub fn model(
         None => pai_model_standin::Script::parse(DEFAULT_ASKED_SCRIPT),
     }
     .map_err(io::Error::other)?;
+    let script = small_questions(script);
     let name = script.model.clone();
     let record = folder.join("asked.asked.jsonl");
     let _ = std::fs::remove_file(&record);
@@ -307,7 +308,7 @@ impl ScriptedFiles {
         token: "model.token",
         asked: "model.asked.jsonl",
         settings: "second.json",
-        also: Some(nothing_is_open),
+        also: Some(small_questions),
     };
     /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
     const THOUGHT: Self = Self {
@@ -442,17 +443,21 @@ fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Sc
     script
 }
 
-/// The mind's question after each answer, what it waits for from them now (`mind/waits_new.md`), is answered nothing unless
-/// the script answers it itself. It quotes their words and the lamp's, so a scene's turns for a talk fitted it: the lamp then
-/// waited for "Okay", and the turn was gone when the talk came.
-fn nothing_is_open(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
-    let its_own = |turn: &pai_model_standin::Turn| {
+/// The mind asks its models small questions beside a talk: may somebody be hurt, do they count on something, do they want the
+/// rest of what was cut? A script that knows nothing of one gives its plain answer here, in either model. They quote their words
+/// and the lamp's, so a scene's turns for the talk fitted them: the turn was spent when the talk came, or the lamp waited for
+/// "Okay". And "person", what the model asked whom a line was said to says to everything else, is no answer to them, so the
+/// mind asked the talk's model as well. What a scene answers itself, by the question's own words, goes first.
+fn small_questions(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
+    let known = |asked: &str, turn: &pai_model_standin::Turn| {
         (turn.first.as_ref())
-            .is_some_and(|first| WAITS_ASKED.to_lowercase().contains(&first.to_lowercase()))
+            .is_some_and(|first| asked.to_lowercase().contains(&first.to_lowercase()))
     };
-    if !script.turns.iter().any(its_own) {
-        script.turns.insert(0, always(WAITS_ASKED, "nothing"));
-    }
+    let (own, talk): (Vec<_>, Vec<_>) = (script.turns.into_iter())
+        .partition(|turn| SMALL_QUESTIONS.iter().any(|(asked, _)| known(asked, turn)));
+    script.turns = own;
+    (script.turns).extend((SMALL_QUESTIONS.iter()).map(|(asked, plain)| always(asked, plain)));
+    script.turns.extend(talk);
     script
 }
 
@@ -468,9 +473,39 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
     }
 }
 
-/// What only that question's opening says.
-const WAITS_ASKED: &str =
-    "Is something open between you now that can't go on until they do their part";
+/// The small questions of the mind: words that only that one says, in its first message, and its plain answer.
+const SMALL_QUESTIONS: [(&str, &str); 9] = [
+    // `mind/waits_new.md`
+    (
+        "Is something open between you now that can't go on until they do their part",
+        "nothing",
+    ),
+    // `mind/may_be_hurt.md`
+    (
+        "May somebody there be hurt, ill, frightened or in danger",
+        "no",
+    ),
+    // `mind/same_again.md`
+    ("Write what that is about, in one or two words", "this: no"),
+    // `mind/guest.md`
+    ("You are given what was said last in a room", "no"),
+    // `mind/guest-wait.md`
+    ("because in a minute it would be too late", "no"),
+    // `mind/counts_on.md`
+    (
+        "Do they now count on it that the lamp has done something for them",
+        "no",
+    ),
+    // `mind/rest.md`
+    ("should it go on with what they haven't heard yet", "no"),
+    // `mind/rest_first.md`
+    ("What do they want of it before it goes on", "nothing"),
+    // `mind/rest_later.md`
+    (
+        "Do they also want to hear how one of those answers went on",
+        "none",
+    ),
+];
 
 /// What only that question's opening says.
 const SKILLS_ASKED: &str = "these are your skills, each with what it is for";
@@ -1707,20 +1742,42 @@ mod tests {
         assert_eq!(said, ["sit-back", "none", "not yet", "a step"]);
     }
 
-    /// Nor is a talk's turn on what the lamp waits for after it.
+    /// Nor is a talk's turn on a small question of the mind's; a scene's own answer to one comes first.
     #[test]
-    fn a_scene_that_plays_no_game_is_answered_nothing() {
-        assert!(include_str!("../../mind/src/waits_new.md").contains(WAITS_ASKED));
+    fn a_small_question_never_spends_a_scenes_turn() {
+        let files = [
+            include_str!("../../mind/src/waits_new.md"),
+            include_str!("../../mind/src/may_be_hurt.md"),
+            include_str!("../../mind/src/same_again.md"),
+            include_str!("../../mind/src/guest.md"),
+            include_str!("../../mind/src/guest-wait.md"),
+            include_str!("../../mind/src/counts_on.md"),
+            include_str!("../../mind/src/rest.md"),
+            include_str!("../../mind/src/rest_first.md"),
+            include_str!("../../mind/src/rest_later.md"),
+        ];
+        assert_eq!(files.len(), SMALL_QUESTIONS.len());
+        for (at, (asked, _)) in SMALL_QUESTIONS.iter().enumerate() {
+            let says: Vec<usize> = (files.iter().enumerate())
+                .filter(|(_, file)| file.contains(asked))
+                .map(|(file, _)| file)
+                .collect();
+            assert_eq!(says, [at], "{asked}");
+        }
         let said = |script: &str| -> Vec<String> {
-            let script = nothing_is_open(pai_model_standin::Script::parse(script).unwrap());
+            let script = small_questions(pai_model_standin::Script::parse(script).unwrap());
             script.turns.into_iter().map(|turn| turn.say).collect()
         };
+        let plain: Vec<&str> = SMALL_QUESTIONS.iter().map(|(_, plain)| *plain).collect();
         assert_eq!(
             said(r#"{"turns": [{"when": "hey", "say": "Hi."}]}"#),
-            ["nothing", "Hi."]
+            [plain.clone(), vec!["Hi."]].concat()
         );
-        let game = r#"{"turns": [{"first": "is something open", "say": "their guess"}]}"#;
-        assert_eq!(said(game), ["their guess"]);
+        let game = r#"{"turns": [{"when": "hey", "say": "Hi."}, {"first": "is something open", "say": "their guess"}]}"#;
+        assert_eq!(
+            said(game),
+            [vec!["their guess"], plain, vec!["Hi."]].concat()
+        );
     }
 
     #[test]

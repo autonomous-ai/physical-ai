@@ -30,6 +30,7 @@ def load(name, file):
 
 runner = load("run_scene", "run-scene.py")
 checker = load("check", "check.py")
+against = load("against_branch", "against-branch.py")
 
 SIM = """#!/bin/sh
 # The lamp's stand-in: scene-clock makes the file, run says it is a sim-paths build and stays, scene ends.
@@ -276,6 +277,16 @@ class Runs(Bench):
         self.assertIn("FAIL asleep: stand-in", out)
         self.assertIn("company-answered: 2 PASS, 1 FAIL, 0 WARN", out)
 
+    def test_its_result_is_kept_for_the_comparison_when_a_file_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            os.environ["BRAIN_V3_RESULTS"] = os.path.join(folder, "results")
+            try:
+                self.go("company-answered", STUB_CHECK_FAILS="1")
+            finally:
+                path = os.environ.pop("BRAIN_V3_RESULTS")
+            kept = against.results([path])
+        self.assertEqual([(one["code"], one["failed"]) for one in kept.values()], [(1, ["asleep"])])
+
     def test_a_scene_that_does_not_play_exits_2(self):
         code, out = self.go("company-answered", STUB_SCENE_RC="1")
         self.assertEqual(code, 2, out)
@@ -405,6 +416,82 @@ class Runs(Bench):
                                 os.path.join(self.temp.name, "a" * 80)])
         self.assertEqual(code, 2)
         self.assertIn("too long", out.getvalue())
+
+
+class AgainstTheBranch(unittest.TestCase):
+    """against-branch.py: red for what is green on the branch and not here, and for nothing else."""
+
+    ok, red, unplayed = {"code": 0, "failed": []}, {"code": 1, "failed": ["asleep"]}, {"code": 2, "failed": []}
+
+    def told(self, here, branch, again=None):
+        scenes = ["one", "made --seed 1", "made --seed 2"]
+        with tempfile.TemporaryDirectory() as folder:
+            def kept(name, found):
+                path = os.path.join(folder, name)
+                with open(path, "w") as out:
+                    out.writelines(json.dumps({"scene": scene, **result}) + "\n" for scene, result in found.items())
+                return path
+            workflow, mends, out = (os.path.join(folder, name) for name in ("w.yml", "mends.json", "out"))
+            with open(workflow, "w") as text:
+                text.writelines(f"        if: matrix.part == {n} && (success() || failure())\n        run: python3 -B -I os/tools/brain-v3-acceptance/"
+                                f'run-scene.py {scene} --root "$HOME/.p" --no-build\n' for n, scene in enumerate(scenes))
+            with open(mends, "w") as text:
+                json.dump({"one": {"who": "Quiet", "why": "it sleeps"}}, text)
+            played = []
+
+            def play(suspects, minutes, root):
+                played.extend(suspects)
+                return {scene: (again or {}).get(scene, self.red) for scene in suspects}, []
+            was, against.play_again = against.play_again, play
+            try:
+                with contextlib.redirect_stdout(io.StringIO()) as said:
+                    code = against.main(["--results", kept("here", here), "--out", out, "--workflow", workflow, "--mends", mends]
+                                        + (["--branch", kept("branch", branch), "--branch-at", "0123456789abc"] if branch is not None else []))
+            finally:
+                against.play_again = was
+            return code, said.getvalue(), played, against.results([out])
+
+    def test_a_scene_red_on_the_branch_too_is_nobodys_red_and_says_who_mends_it(self):
+        code, said, played, _ = self.told({"one": self.red, "made --seed 1": self.ok, "made --seed 2": self.ok},
+                                          {"one": self.red, "made --seed 1": self.ok, "made --seed 2": self.ok})
+        self.assertEqual((code, played), (0, []))
+        self.assertIn("| `one` | asleep | Quiet: it sleeps |", said)
+
+    def test_a_scene_green_there_and_red_here_twice_is_red_by_its_number(self):
+        code, said, played, _ = self.told({"one": self.ok, "made --seed 1": self.ok, "made --seed 2": self.red},
+                                          {"one": self.ok, "made --seed 1": self.red, "made --seed 2": self.ok})
+        self.assertEqual((code, played), (1, ["made --seed 2"]))
+        self.assertIn("- `made --seed 2`: asleep (played twice)", said)
+        self.assertIn("Red on the branch and green here: `made --seed 1`", said)
+
+    def test_green_the_second_time_is_no_red_and_is_said(self):
+        code, said, _, kept = self.told({"one": self.red, "made --seed 1": self.ok, "made --seed 2": self.ok},
+                                        {scene: self.ok for scene in ("one", "made --seed 1", "made --seed 2")}, again={"one": self.ok})
+        self.assertEqual(code, 0)
+        self.assertIn("Red once, and green when played again, so not counted: `one` (asleep)", said)
+        self.assertEqual(kept["one"]["code"], 0)
+
+    def test_what_no_machine_played_and_a_branch_with_no_run_are_no_red(self):
+        code, said, _, _ = self.told({"made --seed 1": self.ok}, {scene: self.ok for scene in ("one", "made --seed 1", "made --seed 2")})
+        self.assertEqual(code, 0)
+        self.assertIn("Without a result, which says nothing of the change: `one`, `made --seed 2`", said)
+        code, said, _, _ = self.told({"one": self.red}, None)
+        self.assertEqual(code, 0)
+        self.assertIn("nothing here is called red", said)
+
+    def test_no_time_left_is_still_red(self):
+        second, left = against.play_again(["one"], 0, "/nowhere", play=lambda scene: self.ok)
+        self.assertEqual((second, left), ({}, ["one"]))
+
+    def test_every_scene_of_the_workflow_is_one_of_ours_and_asked_for_once(self):
+        with open(against.WORKFLOW) as text:
+            text = text.read()
+        scenes = against.asked_for(text)
+        self.assertEqual(len(scenes), len(re.findall(r"if: matrix\.part == \d", text)))
+        self.assertEqual(len(scenes), len(set(scenes)))
+        self.assertEqual([scene for scene in scenes if scene.split()[0] not in runner.SCENES and scene.split()[0] not in runner.GONE], [])
+        with open(against.MENDS) as mends:
+            self.assertLessEqual(set(json.load(mends)) - {"_"}, set(scenes))
 
 
 class Counts(unittest.TestCase):

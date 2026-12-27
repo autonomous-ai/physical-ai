@@ -28,23 +28,33 @@ on:
   push:
     # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
     branches: ['first/brain-v3', 'tests-9674/run-*']
+    # The same as a pull request's: its scenes are held against the branch's own last run, so each change there needs one.
     paths:
       - 'os/crates/thought/**'
       - 'os/crates/sim/**'
+      - 'os/crates/model-standin/**'
       - 'os/crates/choice/**'
       - 'os/crates/mind/**'
       - 'os/crates/msgs/**'
+      - 'os/crates/bus/**'
+      - 'os/crates/body/**'
+      - 'os/crates/light/**'
       - 'os/crates/world/**'
+      - 'os/crates/gate/**'
+      - 'os/crates/setup/src/meeting.rs'
       - 'os/tools/brain-v3-acceptance/**'
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+  # The results of the branch's last run, which a pull request's are held against.
+  actions: read
 
 concurrency:
   group: lampos-brain-v3-scenes-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # The branch's own run is played to its end: people join all day, and ended by each of them it would never have a result.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/first/brain-v3' }}
 
 jobs:
   checks:
@@ -176,6 +186,9 @@ jobs:
     timeout-minutes: 80
     # Not blocking, as the build job above.
     continue-on-error: true
+    env:
+      # A line for each scene played, for `verdict` below.
+      BRAIN_V3_RESULTS: /home/runner/brain-v3-results.jsonl
     strategy:
       fail-fast: false
       matrix:
@@ -741,6 +754,14 @@ jobs:
         if: matrix.part == 6 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py come-back-told --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: keep the scenes' results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brain-v3-results-${{ matrix.part }}
+          path: /home/runner/brain-v3-results.jsonl
+          if-no-files-found: warn
+          retention-days: 7
       - name: which scenes failed (each scene's step says why; a scene waits on its PR until that lands)
         if: always()
         run: |
@@ -778,3 +799,61 @@ jobs:
           # The scenes' folders are under ~/.p, a hidden folder upload-artifact skips unless told.
           include-hidden-files: true
           retention-days: 7
+
+  verdict:
+    # The one check here that turns red, and only for a scene that is green on first/brain-v3's own last run and red here twice.
+    # It lists what is red on the branch itself, with who mends each (os/tools/brain-v3-acceptance/red-on-branch.json).
+    name: brain v3 — what this change breaks
+    needs: [build, scenes]
+    if: always() && needs.build.outputs.built == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: brain-v3-results-*
+          path: ${{ runner.temp }}/here
+      - name: the results of the branch's last whole run
+        id: branch
+        run: |
+          list="repos/$GITHUB_REPOSITORY/actions/artifacts?name=brain-v3-scene-results-branch&per_page=30"
+          found=$(gh api "$list" --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "first/brain-v3")
+            | select(.workflow_run.id != ('"$GITHUB_RUN_ID"'))] | sort_by(.created_at) | last | select(.) | "\(.workflow_run.id) \(.workflow_run.head_sha)"') || found=
+          if [ -n "$found" ] && gh run download "${found% *}" -R "$GITHUB_REPOSITORY" -n brain-v3-scene-results-branch -D "$RUNNER_TEMP/branch"; then
+            echo "at=${found#* }" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::no run of first/brain-v3 has kept its results yet: nothing to hold these against"
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}
+      - name: unpack the virtual lamp, to play a scene a second time
+        run: |
+          mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          mkdir -m 700 -p "$HOME/.p"
+          if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
+            sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
+          fi
+      - name: what is green on the branch and red here
+        run: |
+          python3 -B -I os/tools/brain-v3-acceptance/against-branch.py --results "$RUNNER_TEMP"/here/*/brain-v3-results.jsonl \
+            ${{ steps.branch.outputs.at && format('--branch "$RUNNER_TEMP/branch/results.jsonl" --branch-at {0}', steps.branch.outputs.at) || '' }} \
+            --out "$RUNNER_TEMP/results.jsonl" --replay-minutes 40 --root "$HOME/.p" > "$RUNNER_TEMP/said" && code=0 || code=$?
+          # What the runner of a scene says of its second play is before the table.
+          sed -n '/^### /,$p' "$RUNNER_TEMP/said" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: keep them, for the changes that come after
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          # The branch's under a name of its own, so that it is found however many changes ran since.
+          name: brain-v3-scene-results${{ github.ref == 'refs/heads/first/brain-v3' && '-branch' || '' }}
+          path: ${{ runner.temp }}/results.jsonl
+          if-no-files-found: warn
+          retention-days: 30
