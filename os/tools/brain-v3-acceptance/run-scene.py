@@ -80,6 +80,7 @@ SLIDE_JOB = os.path.join(SCENE_FILES, "slide-job.model.json")
 ASLEEP_CALLED_OFF = os.path.join(SCENE_FILES, "asleep-called-off.model.json")
 SLEEPS_AND_RINGS = os.path.join(SCENE_FILES, "sleeps-and-rings.model.json")
 STORY_DUE = os.path.join(SCENE_FILES, "story-due.model.json")
+STORY_TALKED_INTO = os.path.join(SCENE_FILES, "story-talked-into.model.json")
 SLIDE_WAITS = os.path.join(SCENE_FILES, "slide-waits.model.json")
 SLIDE_SLEEPS = os.path.join(SCENE_FILES, "slide-sleeps.model.json")
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
@@ -503,6 +504,8 @@ SCENES = {
     "night-rest": dict(file="night-rest.scene", at="23:00", speed=1,
                        run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS, "--thought-script", NIGHT_REST_THOUGHT)),
     "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
+    "story-talked-into": dict(file="story-talked-into.scene", at="10:00", speed=1,
+                              run=(*LOOP, "--lamp-speaks", "--mind-script", STORY_TALKED_INTO)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
     "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),
     "see-unwatched": dict(file="see-unwatched.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SEE_UNWATCHED)),
@@ -591,7 +594,7 @@ def run_command(scene, folder, kit_port, listen_port, lamp_speaks=False):
     args = ["run", folder]
     for part in SCENES[scene]["run"]:
         args.append(f"--kit={kit_port}" if part == "--kit" else part)
-    return args + ["--lamp-speaks"] * lamp_speaks + ["--listen", f"127.0.0.1:{listen_port}"]
+    return args + ["--lamp-speaks"] * (lamp_speaks and "--lamp-speaks" not in args) + ["--listen", f"127.0.0.1:{listen_port}"]
 
 
 def child_environment(release_dir):
