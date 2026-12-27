@@ -277,6 +277,17 @@ class Runs(Bench):
         names = [line.split()[0] for line in slurp(os.path.join(folder, "pids")).splitlines()]
         self.assertEqual(names, ["lamp-before", "lamp", "recorder"])
 
+    def test_the_scenes_know_how_a_job_is_told(self):
+        """A script or a check that waits for words the talk is no longer asked with passes over a job nobody told."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        os_folder = os.path.join(here, "..", "..")
+        asks = re.search(r'const WORK_ASK: &str = "([^"]*)"', slurp(os.path.join(os_folder, "crates/mind/src/owed.rs"))).group(1)
+        waits = re.search(r'^TELLS_WORK = "([^"]*)"', slurp(os.path.join(here, "check.py")), re.M).group(1)
+        self.assertIn(waits, asks.lower())
+        for name in ("task", "task-fails", "task-long", "task-plan", "task-two", "task-write", "slide-job"):
+            turns = json.loads(slurp(os.path.join(os_folder, "crates/sim/scenes", name + ".model.json")))["turns"]
+            self.assertIn(waits, [turn.get("when") for turn in turns], name)
+
     def test_a_made_scene_is_made_from_its_number_and_played_with_its_own_script(self):
         code, said = self.go("made-timers", "--seed", "7")
         self.assertEqual(code, 0, said)

@@ -337,7 +337,7 @@ def task_fails_scene(ended="failed", told="failed", twice=False, tellings=1, sta
     told_of_work(r, 22.1, tellings)
     r.add(30.0, "voice/heard", {"text": "Hey Lamp, how did it go?", "finished": True})
     telling = {"scene_us": 23 * S, "body": {"messages": [
-        {"role": "user", "content": f'Something the person asked for has a word for them: {{"stands":"{stands}"}}'}]}}
+        {"role": "user", "content": f'There is news of a job. {{"stands":"{stands}"}}'}]}}
     r.files = {"asked.jsonl": json.dumps(telling) + "\n" + json.dumps({"scene_us": 30 * S, "body": {"messages": [
         {"role": "system", "content": f'What you worked on:\n- "tidy my notes" (number 1), asked for 20 seconds ago: {told}'},
         {"role": "user", "content": "Hey Lamp, how did it go?"}]}})}
@@ -350,7 +350,7 @@ def task_long_scene(knows=True, reads=True, cut=True):
     r.add(20.0, "tasks/progress", {"tasks": [{"id": 1, "status": "done", "note": note, "untold": 1}]})
     told_of_work(r, 22.1, 1)
     all_of = "1. 05:40, train SE7. 12. 22:00, train SP3."
-    telling = f'Something the person asked for has a word for them: {{"text":"{all_of if knows else note}"}}'
+    telling = f'There is news of a job. {{"text":"{all_of if knows else note}"}}'
     asked = [[{"role": "user", "content": telling}],
              [{"role": "user", "content": "Hey Lamp, read me the whole list."}, {"role": "tool", "content": all_of if reads else "no_answer"}]]
     r.files = {"asked.jsonl": "\n".join(json.dumps({"scene_us": 23 * S, "body": {"messages": m}}) for m in asked)}
