@@ -3150,17 +3150,21 @@ impl<P: Persistence> Engine<P> {
     /// writer there, without asking the computer tracker to poll a page.
     /// Work whose hand-over is under way, or may have reached its agent, is there too: it is told on
     /// `tasks/progress`, and [`Self::stop_without_change`] knows what a stop of it comes to. Whether one
-    /// began that nobody looks for any more is told to whoever asked, once: from then on it stands in the
-    /// way of no other's stop.
+    /// began that nobody looks for any more is told to whoever asked, once: from then on, or with nobody to
+    /// tell, it stands in the way of no other's stop.
     pub(crate) fn for_stop(&self, now: &Clock) -> Vec<Recent> {
         let mut recent = self.recent(now);
+        let owed = |task: &Task| {
+            let told = self.work(task, now, &BTreeSet::new(), None, |_| None);
+            told.is_some_and(|work| work.untold.is_some())
+        };
         let handed = |task: &&Task| {
             use DispatchState::{Attempting, Pending, Uncertain};
             let here =
                 (task.dispatch.confirmed.as_ref()).is_some_and(|at| at.boot_id == now.boot_id);
             let open = match task.dispatch.state {
                 Attempting | Pending => true,
-                Uncertain => checking(task) || task.dispatch.told.is_none(),
+                Uncertain => checking(task) || owed(task),
                 _ => false,
             };
             here && open && !over(task)
@@ -7007,8 +7011,14 @@ mod tests {
                 ..clock(5)
             };
             assert!(engine.for_stop(&later).is_empty());
-            // Told that nobody knows whether it began, they have heard all there is.
+            // Of the lamp's own work nobody is told.
             let index = find(&engine.state, id).unwrap();
+            let asked = engine.state.tasks[index].asked.as_mut().unwrap();
+            let cause = asked.cause.take();
+            let own = !engine.for_stop(&clock(1_250)).is_empty();
+            assert_eq!(own, status == Started, "{status:?}");
+            engine.state.tasks[index].asked.as_mut().unwrap().cause = cause;
+            // Told that nobody knows whether it began, they have heard all there is.
             let dispatch = &mut engine.state.tasks[index].dispatch;
             dispatch.told = dispatch.finished.clone();
             let still = !engine.for_stop(&clock(1_300)).is_empty();
