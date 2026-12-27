@@ -119,6 +119,8 @@ struct Lamp {
     /// One servo acknowledges the next goal written to it by itself and
     /// keeps the goal it had.
     drops_goal: Option<usize>,
+    /// From this time, this servo jumps 60 counts when its torque is turned on.
+    jolts: Option<(Duration, usize)>,
     /// Sync goal writes sent in this time (from, until) are lost on the
     /// wire whole: no servo takes them (#6836's P2, a confirming hold lost).
     lost_syncs: Option<(Duration, Duration)>,
@@ -247,6 +249,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             overload_clears: 0,
             may_take_hold: false,
             goal_turns_torque_on: false,
+            jolts: None,
             drops_goal: None,
             lost_syncs: None,
             deaf: None,
@@ -635,6 +638,15 @@ impl Lamp {
                         (40, [value]) if arm_or_held || *value == 0 => {
                             let was = servo.torque;
                             servo.torque = *value;
+                            let jolted = self.jolts.is_some_and(|(from, index)| {
+                                *value == 1
+                                    && self.time.get() >= from
+                                    && usize::from(id) - 1 == index
+                            });
+                            if jolted {
+                                servo.position += 60.0;
+                                servo.goal = servo.position as u16;
+                            }
                             if *value == 1 && (clears == 1 || (clears == 2 && was == 0)) {
                                 servo.status &= !0x20;
                             }
@@ -12698,16 +12710,48 @@ fn a_hand_lets_go_of_the_head_and_base_only_and_a_standing_lamp_stays_up() {
     assert!(after.iter().all(|g| g.stand > 0.9), "{report:?}");
 }
 
-/// The elbow is not seen to come down, so the shoulder keeps its torque
-/// (`arm_may_go`): after the second overload within ten minutes the end of the
-/// run says which motor still holds, not that the torque is off.
+/// The whole line the run ends on after an overload, as it is printed: what still holds comes
+/// first, and no two statements in it go against each other. Three ends: the shoulder left on
+/// because the elbow is not seen down, all off, and taken up again and stopped there.
 #[test]
-fn a_second_overload_with_the_shoulder_still_holding_says_so() {
+fn the_end_of_an_overload_says_first_what_still_holds() {
+    let ends = [
+        overloaded(false, None),
+        overloaded(true, None),
+        overloaded(true, Some((Duration::from_secs(60), 1))),
+    ];
+    let lines = ends
+        .each_ref()
+        .map(|(stop, _)| crate::bus_out::stopped(stop).message);
+    for each in &lines {
+        eprintln!("{each}");
+    }
+    // The servos say the same as the lines.
+    assert_eq!(ends[0].1[1], 1, "{ends:?}");
+    assert_eq!(ends[1].1, [0; 5], "{ends:?}");
+    assert!(ends[2].1.contains(&1), "{ends:?}");
+    assert_eq!(
+        lines,
+        [
+            "stopped with the shoulder still holding, torque on: shoulder was overloaded (load 700); \
+             second overload within ten minutes, and the elbow was not seen to come down",
+            "stopped with its torque off: shoulder was overloaded (load 700); second overload \
+             within ten minutes",
+            "stopped with its motors still holding, torque on: shoulder was overloaded (load 700); \
+             taking the lamp up again: base_pitch moved 60 counts when its torque came on",
+        ]
+    );
+}
+
+/// How a standing lamp ends whose shoulder a hand strains, twice: a limp elbow falls or stays, and
+/// a joint may jump when its torque comes back on. With it, each servo's torque at the end.
+fn overloaded(elbow_falls: bool, jolts: Option<(Duration, usize)>) -> (Stop, [u8; 5]) {
     let secs = Duration::from_secs_f32;
     let (mut lamp, mut clock) = folded(secs(215.0));
     lamp.may_take_hold = true;
     lamp.arm_moves = true;
-    // A limp elbow stays where it is: held up by something.
+    lamp.limp_falls = elbow_falls;
+    lamp.jolts = jolts;
     for (index, at) in [
         (YAW, 2_035.0),
         (1, 2_657.0),
@@ -12757,15 +12801,7 @@ fn a_second_overload_with_the_shoulder_still_holding_says_so() {
         || Some((Mood::Resting, 0)),
         |_| {},
     );
-    let Stop::Overload { detail, .. } = &report.stop else {
-        panic!("{report:?}");
-    };
-    assert_eq!(lamp.servos[1].torque, 1, "{report:?}");
-    assert!(!report.kept_holding, "{report:?}");
-    assert!(
-        detail.contains("the shoulder still holds") && !detail.contains("torque left off"),
-        "{detail}"
-    );
+    (report.stop, lamp.servos.map(|servo| servo.torque))
 }
 
 /// #3702 review: during a hand's rest the arm is still held, and keeps the

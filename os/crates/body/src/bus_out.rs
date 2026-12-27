@@ -549,10 +549,16 @@ pub fn stopped(stop: &Stop) -> Diagnostic {
             joint,
             load,
             detail,
+            holds,
         } => (
             Level::Error,
+            // What still holds comes first: people read the first half.
             format!(
-                "stopped: {} was overloaded (load {load}); {detail}",
+                "stopped with {}: {} was overloaded (load {load}); {detail}",
+                holds.map_or_else(
+                    || "its torque off".to_owned(),
+                    |what| format!("{what} still holding, torque on")
+                ),
                 joint_word(*joint)
             ),
         ),

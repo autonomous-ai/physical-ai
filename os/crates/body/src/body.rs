@@ -421,6 +421,7 @@ const FOLD_PAUSE: f32 = 0.3;
 /// A held arm joint at the trip load for 1.5 s releases all five for `OVERLOAD_REST`.
 /// A second trip within `OVERLOAD_AGAIN` ends the run with torque left off,
 /// but on the shoulder while the elbow is not seen down.
+/// The run's end says first what still holds (`bus_out::stopped`).
 ///
 /// A joint held to a force limit (`--force-limit`) cannot read much more
 /// than that limit, so 800 would never trip on it: V1 says so of itself
@@ -2421,11 +2422,13 @@ pub enum Stop {
     },
     /// It let go a second time within ten
     /// minutes, or could not take the lamp up again. Torque is left as it
-    /// was let go, off.
+    /// stands then: off, or still on where `holds` says.
     Overload {
         joint: u8,
         load: u16,
         detail: String,
+        /// What still holds, torque on, in a person's words. None: all off.
+        holds: Option<&'static str>,
     },
 }
 
@@ -14361,12 +14364,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     joint: joint.id(),
                     load,
                     detail: if shoulder_off {
-                        "let go a second time within ten minutes; torque left off".into()
+                        "second overload within ten minutes".into()
                     } else {
-                        "let go a second time within ten minutes; the elbow was not seen to \
-                         come down, so the shoulder still holds, its torque on"
+                        "second overload within ten minutes, and the elbow was not seen to come down"
                             .into()
                     },
+                    holds: (!shoulder_off).then_some("the shoulder"),
                 };
             }
             // Taken up again: every joint let go held where it is, as
@@ -14381,6 +14384,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         joint: joint.id(),
                         load,
                         detail: format!("taking the lamp up again: {why}"),
+                        // Torque came on before what made it stop was seen.
+                        holds: Some("its motors"),
                     };
                 }
                 Err(stop) => break stop,
