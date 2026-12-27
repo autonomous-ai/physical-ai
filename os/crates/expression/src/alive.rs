@@ -2183,6 +2183,7 @@ mod routine_tests {
                     missed_skill: false,
                     oldest: Some(ScheduleNotice {
                         words: None,
+                        rang: false,
                         id: 1,
                         delivery: 1,
                         due_unix_ms: 1_000,
