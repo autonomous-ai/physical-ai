@@ -962,14 +962,14 @@ pub trait Senses: Send + Sync + 'static {
     fn status(&self, _of: &str) -> Value {
         status::none(status::why::AWAY)
     }
+    /// Destinations from the same lookup. Older sources know only computer names.
+    fn work_places(&self) -> (Vec<String>, Option<bool>) {
+        (self.places(), None)
+    }
     /// The person's computers that work can go to ([`pai_msgs::places`]): none by default, or while
     /// `pai-tasks` doesn't answer. Blocking, on the way to every answer.
     fn places(&self) -> Vec<String> {
         Vec::new()
-    }
-    /// Destinations from the same lookup. Older sources know only computer names.
-    fn work_places(&self) -> (Vec<String>, Option<bool>) {
-        (self.places(), None)
     }
     /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
     /// before one was read.
