@@ -1010,29 +1010,37 @@ impl Held {
         (words, began_us): (&str, u64),
         heard: u32,
     ) -> bool {
-        let now = Instant::now();
-        let ago = Duration::from_micros(crate::clock::now_us().saturating_sub(began_us));
-        let told = Telling {
-            line: ask.to_owned(),
-            about: about.to_owned(),
-            whose: Whose {
-                by: Sayer {
-                    person: person.map(str::to_owned),
-                    ..Sayer::default()
-                },
-                care: false,
+        let whose = Whose {
+            by: Sayer {
+                person: person.map(str::to_owned),
+                ..Sayer::default()
             },
-            decision: ask.to_owned(),
-            words: words.to_owned(),
-            began: now.checked_sub(ago).unwrap_or(now),
-            began_us,
-            cut: true,
-            heard: Some(heard),
-            whole: true,
-            said: false,
-            job: Some(ask.to_owned()),
-            marks: Vec::new(),
+            care: false,
         };
+        let told = Telling {
+            job: Some(ask.to_owned()),
+            ..Telling::cut_at(ask, (whose, about.to_owned()), (words, began_us), heard)
+        };
+        self.keep_told(told)
+    }
+
+    /// The same of what the lamp had looked up for `line`: it is the rest of their answer, and whose that is. `person`
+    /// asked, in a `care` turn or not, where that line is no longer known.
+    pub(crate) fn keep_found(
+        &self,
+        ask: &str,
+        (line, person, care): (&str, Option<&str>, bool),
+        words: (&str, u64),
+        heard: u32,
+    ) {
+        let (mut whose, about) = self.whose(line);
+        whose.by.person = whose.by.person.or_else(|| person.map(str::to_owned));
+        whose.care |= care;
+        self.keep_told(Telling::cut_at(ask, (whose, about), words, heard));
+    }
+
+    fn keep_told(&self, told: Telling) -> bool {
+        let now = Instant::now();
         let rest = Paused::of(told, now, false);
         let kept = rest.is_some();
         if let Ok(mut paused) = self.paused.lock() {
@@ -1429,6 +1437,33 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
 }
 
 impl Telling {
+    /// `words`, told as the ask `ask` from `began_us` on, by themselves and written whole: cut once `heard` of their
+    /// characters were heard.
+    fn cut_at(
+        ask: &str,
+        (whose, about): (Whose, String),
+        (words, began_us): (&str, u64),
+        heard: u32,
+    ) -> Self {
+        let now = Instant::now();
+        let ago = Duration::from_micros(crate::clock::now_us().saturating_sub(began_us));
+        Self {
+            line: ask.to_owned(),
+            about,
+            whose,
+            decision: ask.to_owned(),
+            words: words.to_owned(),
+            began: now.checked_sub(ago).unwrap_or(now),
+            began_us,
+            cut: true,
+            heard: Some(heard),
+            whole: true,
+            said: false,
+            job: None,
+            marks: Vec::new(),
+        }
+    }
+
     /// Whether the rest of `paused` is among its words.
     fn says(&self, paused: &Paused) -> bool {
         squeezed(&self.words).contains(&squeezed(&paused.told.words[paused.from..]))

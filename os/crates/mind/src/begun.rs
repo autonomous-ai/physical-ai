@@ -774,6 +774,7 @@ impl Mind {
     fn take_left(&self, line: &Line, world: Option<&Value>, answer: &mut Answer) -> Left {
         self.never_begun();
         self.settle_told(world);
+        self.settle_found(world);
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world, self.senses.private_room());

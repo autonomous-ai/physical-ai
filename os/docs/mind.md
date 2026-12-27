@@ -739,6 +739,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   private room it is told to whoever is there.
 - **Said meanwhile:** another line for the lamp is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.
+- **Cut while it is told,** its rest is kept as any answer's, for whoever asked: "louder", and it goes on (`Mind::settle_found`).
 - **Two questions in one line are two looks,** each told in a turn of its own. The one that is told says what else is looked up
   for that line (`Looked::ask`): without it "the gold price I haven't looked up yet" was said while that look was under way.
 - **The world is told of it** (0.315): `talk/state`'s `looking` has the line, since when and what for (0.417), from the call until what

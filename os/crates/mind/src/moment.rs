@@ -1753,7 +1753,8 @@ impl Mind {
             if whole && calls.is_empty() {
                 self.found_words(&ids, &written);
             }
-            self.found_said(&ids, &sent);
+            // With a call, what it wrote isn't its answer.
+            self.found_said(&ids, &sent, whole && calls.is_empty());
         }
         // So does one made while this was worded, and these words are kept.
         if self.owed_waits(&ids) || self.found_waits(&ids).await {
@@ -1845,7 +1846,7 @@ impl Mind {
                 }
                 if matches!(to, SaidFor::Due { .. }) {
                     self.owed_words(&ids, id, &sent, whole);
-                    self.found_said(&ids, &sent);
+                    self.found_said(&ids, &sent, whole && calls.is_empty());
                 }
                 feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
