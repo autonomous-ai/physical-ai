@@ -2584,7 +2584,8 @@ def scene_yours_later(messages, report, args, requests):
 
 def scene_due_no_model(messages, report, args, requests):
     """Three timers fall due while the model answers nothing. Each is told once and soon in the lamp's own words, with what it was for, and
-    what somebody wanted to be told of isn't called a timer. Once the model is back it answers as ever."""
+    what somebody wanted to be told of isn't called a timer. Once the model is back it answers as ever. The schedule stamps the computer's
+    clock, so all of it is compared by when it was received."""
     dues, seen = [], 0
     for m in on(messages, "schedule/due"):
         if (m.payload.get("pending") or 0) > seen:
@@ -2596,16 +2597,16 @@ def scene_due_no_model(messages, report, args, requests):
     if not need_asks(report, asks, "case-asked", "the model was asked to word one, and failed,"):
         return
     last = next((m for m in heard_lines(messages) if "how many legs" in m.payload["text"].lower()), None)
-    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text") and m.at_us >= dues[0].at_us
-            and (last is None or m.at_us < last.at_us)]
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text") and m.recv_us >= dues[0].recv_us
+            and (last is None or m.recv_us < last.recv_us)]
     low = lambda m: m.payload["text"].lower()
     named = {name: [m for m in said if name in low(m)] for name in ("stretch", "rice")}
     bare = [m for m in said if not any(name in low(m) for name in named)]
     for name, due, told in (("stretch", dues[0], named["stretch"]), ("rice", dues[1], named["rice"]), ("bare", dues[2], bare)):
-        late = (told[0].at_us - due.at_us) / 1e6 if told else None
-        report.check(len(told) == 1, f"told-once-{name}", f"told {len(told)} time(s)" + (f", {late:.1f} s after it was due" if told else ""))
+        late = (told[0].recv_us - due.recv_us) / 1e6 if told else None
+        report.check(len(told) == 1, f"told-once-{name}", f"told {len(told)} time(s)" + (f", to its end {late:.1f} s after it was due" if told else ""))
         if told:
-            report.check(0 <= late <= 10, f"told-soon-{name}", f"its words began {late:.1f} s after it was due")
+            report.check(0 <= late <= 10, f"told-soon-{name}", f"told to its end {late:.1f} s after it was due")
     wrong = [name for name, told in named.items() if any("timer is done" in low(m) for m in told)]
     report.check(not wrong, "says-what-for", f"called a timer that is done: {', '.join(wrong)}" if wrong else "what they wanted to be told of comes as a reminder")
     report.check(all("timer is done" in low(m) for m in bare), "says-a-timer", "the one with nothing said of what for is a timer that is done")

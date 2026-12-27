@@ -5251,10 +5251,11 @@ def main():
     def due_no_model(words=("You have a reminder. stretch", "You have a reminder. rice", "Your timer is done."), after=1.5, legs=1, asked=True):
         r = Recording().world(0.0)
         for k, text in enumerate(words):
-            r.add(62.0 + 28 * k, "schedule/due", {"ready": True, "pending": 1})
+            ahead = lambda at_s, pending: r.add(at_s + 25, "schedule/due", {"ready": True, "pending": pending}, clock="9f0c-kernel-boot", recv_us=int(at_s * S))
+            ahead(62.0 + 28 * k, 1)
             if text:
                 r.add(62.0 + 28 * k + after, "voice/line", {"by": "lamp", "text": text})
-            r.add(62.0 + 28 * k + 20, "schedule/due", {"ready": True, "pending": 0})
+            ahead(62.0 + 28 * k + 20, 0)
         r.add(140.0, "voice/heard", {"text": "Hey Lamp, how many legs does a spider have?", "finished": True})
         for k in range(legs):
             r.add(141.0 + k, "voice/line", {"by": "lamp", "text": "Eight legs."})
