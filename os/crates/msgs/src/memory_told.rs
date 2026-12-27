@@ -245,8 +245,11 @@ impl MemoryOfPerson {
 /// the age limit for guest exchanges in Days, for every journal in the older store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MemoryKeeps {
+    /// Age limit in days for conversation text subject to expiry.
     pub days: std::num::NonZeroU32,
+    /// Whether that limit applies only to guest conversations.
     pub guests_only: bool,
+    /// Whether the store for selected still pictures opened.
     pub pictures: bool,
     /// Hours covered by the private record, zero when it did not open.
     pub trace_hours: u64,
