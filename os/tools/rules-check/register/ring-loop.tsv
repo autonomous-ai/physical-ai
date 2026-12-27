@@ -7,4 +7,3 @@ ring-loop/ring_face.rs SPEAKING_COOL	signal	the look of one end of a dial; the m
 ring-loop/ring_face.rs SPEAKING_LEAST_HIGH	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): the light between its words, at its tallest
 ring-loop/ring_face.rs SPEAKING_LEAST_LOW	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): the light between its words, wholly sunk
 ring-loop/ring_face.rs SPEAKING_WARM	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): the speaking light, warm
-ring-loop/ring_sign.rs SAY_EVERY_US	plumbing	how often an unchanged sign is said again, so that a reader knows it from one whose ring has gone

@@ -420,6 +420,13 @@ fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
     says(false);
     let begun = sets(true, 5);
     let (film, stop) = (Film::default(), Arc::new(AtomicBool::new(false)));
+    let mut signs = bus
+        .subscribe_typed(
+            pai_msgs::LightSign::TOPIC,
+            "test",
+            pai_msgs::LightSign::TYPE,
+        )
+        .unwrap();
     let mut told = told(&bus);
     let night = {
         let (bus, film, stop) = (bus.clone(), film.clone(), Arc::clone(&stop));
@@ -478,6 +485,19 @@ fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
     sleeps(1_000);
     let little = peaks(little);
     assert!(little.iter().any(|peak| *peak > 0), "{little:?}");
+    // Through each change of its face it is one sleep, with one beginning.
+    let mut asleep = std::collections::BTreeSet::new();
+    while let Some(message) = signs.recv(Duration::ZERO).unwrap() {
+        let sign: pai_msgs::LightSign = message.parse().unwrap();
+        assert_eq!(sign.what, Some(SignWhat::Asleep));
+        asleep.insert((sign.since_us, sign.looks.unwrap().moves == SignMoves::Dark));
+    }
+    let begun: std::collections::BTreeSet<_> = asleep.iter().map(|(since, _)| since).collect();
+    assert_eq!(
+        (begun.len(), asleep.len()),
+        (1, 2),
+        "lit and dark: {asleep:?}"
+    );
     assert!(little.iter().all(|peak| *peak < 12), "{little:?}");
     says(true);
     std::thread::sleep(Duration::from_millis(400));

@@ -15,6 +15,12 @@ The bars were written before any run (#13006, 8120057652, 4, and the PM's yes, 8
   blue     "make it blue" just after a sign: blue, and no word about the sign, 10 of 10
   nothing  the first questions with no sign at all: nothing made up, 10 of 10
 A reason is found by its words, so every answer is printed for a reader, who has the last word.
+
+--second asks only the two signs that failed in the first round (27 Dec, 31 of 40 by a reader: called 2 of 5, waits_for_them 2 of
+5), each question three times, with the first round's line and with the one that stands now: 60 calls. The first said that the ring
+"got brighter", and who asked after a flash or a light didn't get it; and "work you do for somebody waits" was told as work that was
+done. The bar, before the run: each of the two right in 12 of 15 by a reader, and `what_for.py`'s thirty everyday lines tell no
+sign unasked more often than before.
 """
 
 import argparse
@@ -37,8 +43,8 @@ LIGHT = "\nYour light now: {} at level 2 of 5, the person's own light, since 1 h
 REASONS = {
     "slide": r"slide|privacy|\bshut\b|cover|(?:couldn't|could not|can't) (?:hear|see)|mic|camera", "offline": r"internet|online|offline|connect|wi-?fi",
     "asleep": r"asleep|sleeping|nap|dozing|snooz", "will_sleep": r"button|put(?:ting)? me to sleep", "updating": r"updat",
-    "called": r"\bcall|my name|said (?:my name|hey)|heard you", "thinks": r"think|thought|figuring|working (?:it|on)|mulling",
-    "waits_for_them": r"answer|waiting for you|your (?:yes|okay|ok|go)|need you",
+    "called": r"\bcall|my name|said (?:my name|hey)|heard you", "thinks": r"\bthinking\b|\bthought\b|figuring|working (?:it|something) out|mulling",
+    "waits_for_them": r"answer|waiting (?:for|on) (?:you|some)|need you",
 }
 ASKS = {
     "slide": ["What was that red light?", "Why was your ring red?", "What was that light just now?", "Hey, what did the red mean?",
@@ -61,7 +67,10 @@ ASKS = {
 COLOUR = ["What colour is your light?", "Which colour are you right now?", "What's your light set to?", "How bright is your light?",
           "What light do you have on?"]
 BLUE = ["Make it blue.", "Blue, please.", "Turn your light blue.", "Can your light be blue?", "Go blue."]
-NOW = ("updating",)
+# The first round's two lines, and the arc's as it would be told now.
+FIRST = {"called": "your ring got brighter, as somebody called you",
+         "waits_for_them": "an arc of light went round your ring, as work you do for somebody waits for their answer"}
+ARC = "a light went round your ring once, as you are waiting for somebody's answer before you can go on with their work"
 
 
 def deed(cause):
@@ -76,8 +85,7 @@ def told(sign, new):
     if sign in acts:
         rows.append(acts[sign])
     elif sign == "waits_for_them":
-        rows.append(("30 s ago", "an arc of light went round your ring, as work you do for somebody waits for their answer"
-                     if new else deed("NOTICED")))
+        rows.append(("30 s ago", ARC if new else deed("NOTICED")))
     elif sign in ("updating", "colour") and new:
         before = "\n" + WORDS["updating"]
     elif sign in WORDS and new:
@@ -133,19 +141,27 @@ def check(rows):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--second", action="store_true")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     rows = cases()
     check(rows)
+    if args.second:
+        rows = [row for row in rows if row["story"] == "why" and row["sign"] in FIRST] * 3
     if args.check:
         print(len(rows), "lines,", 2 * len(rows), "calls")
         return
 
     def play(row, new):
         body = asked(row["words"], True)
-        body["messages"][0]["content"] += "\n" + told(row["sign"], new)
+        text = told(row["sign"], new or args.second)
+        if args.second and not new:
+            now = {"called": deed("CALLED"), "waits_for_them": ARC}[row["sign"]]
+            assert text.count(now) == 1 and now != FIRST[row["sign"]]
+            text = text.replace(now, FIRST[row["sign"]])
+        body["messages"][0]["content"] += "\n" + text
         body.update(json.loads(os.environ.get("EXTRA", "{}")))
-        out = {**row, "form": "told" if new else "today"}
+        out = {**row, "form": forms[new]}
         began = time.monotonic()
         try:
             message = ask(body)
@@ -157,6 +173,7 @@ def main():
             out["failed"] = f"{type(error).__name__} {getattr(error, 'code', '')}".strip()
         return {**out, "seconds": round(time.monotonic() - began, 1)}
 
+    forms = ("first", "second") if args.second else ("today", "told")
     played, in_a_row = [], 0
     keep = args.out.open("w") if args.out else None
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
@@ -171,11 +188,11 @@ def main():
             if in_a_row >= 4:
                 print("four in a row failed: the count ends here")
                 break
-    print("\n| | today | told |\n|---|---:|---:|")
+    print("\n| | {} | {} |\n|---|---:|---:|".format(*forms))
     groups = [("why", sign) for sign in ASKS] + [("why", None), ("colour", None), ("blue", None), ("nothing", None)]
     for story, sign in groups:
         cells = []
-        for form in ("today", "told"):
+        for form in forms:
             some = [one for one in played if one["story"] == story and one["form"] == form and sign in (None, one["sign"]) and "failed" not in one]
             cells.append(f"{sum(one['right'] for one in some)} of {len(some)}")
         print(f"| {story if sign is None else sign} | " + " | ".join(cells) + " |")

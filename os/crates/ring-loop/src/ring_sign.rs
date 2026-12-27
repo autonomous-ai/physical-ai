@@ -2,11 +2,14 @@
 //! the ring took the frame, and each reason comes from the place that chose the frame, never from its colour.
 use crate::{ring_light::RingLight, ring_update::Look};
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{Light, LightRequest, LightSign, PatternKind, SignLooks, SignMoves, SignWhat};
-use std::{io, path::Path};
-
-/// Said again this often while nothing changes, so that a reader knows a sign from one whose ring has gone.
-const SAY_EVERY_US: u64 = 1_000_000;
+use pai_msgs::{
+    Light, LightRequest, LightShow, LightSign, PatternKind, SignLooks, SignMoves, SignWhat,
+};
+use std::{
+    io,
+    path::Path,
+    sync::{Arc, Mutex},
+};
 
 /// A sign as it was drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,8 +64,18 @@ impl Sign {
     }
 }
 
-/// Tells the signs. One for each thread that draws, and each begins with nothing shown.
-pub struct Signs {
+/// Tells the signs. The thread that draws keeps one and hands it on from face to face, so that a sign that goes on through
+/// such a change is one, with one beginning.
+#[derive(Clone)]
+pub struct Signs(Arc<Mutex<Teller>>);
+
+impl std::fmt::Debug for Signs {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Signs")
+    }
+}
+
+struct Teller {
     out: Publisher,
     shown: Option<(Sign, u64)>,
     said_us: Option<u64>,
@@ -74,15 +87,23 @@ impl Signs {
     }
 
     pub fn on_bus(bus: &Bus) -> io::Result<Self> {
-        Ok(Self {
+        Ok(Self(Arc::new(Mutex::new(Teller {
             out: bus.publisher_declared(LightSign::TOPIC, &LightSign::declaration(), "ring")?,
             shown: None,
             said_us: None,
-        })
+        }))))
     }
 
     /// The ring took a frame at `at_us`, with `sign` on it or none. The same sign goes on, also as its looks change.
-    pub fn drew(&mut self, at_us: u64, sign: Option<Sign>) {
+    pub fn drew(&self, at_us: u64, sign: Option<Sign>) {
+        if let Ok(mut teller) = self.0.lock() {
+            teller.drew(at_us, sign);
+        }
+    }
+}
+
+impl Teller {
+    fn drew(&mut self, at_us: u64, sign: Option<Sign>) {
         let was = self.shown.take();
         let same = was.as_ref().map(|(was, _)| was) == sign.as_ref();
         self.shown = sign.map(|sign| {
@@ -90,7 +111,9 @@ impl Signs {
             let since_us = goes_on.map_or(at_us, |(_, since_us)| since_us);
             (sign, since_us)
         });
-        let lately = (self.said_us).is_some_and(|said| at_us.saturating_sub(said) < SAY_EVERY_US);
+        // Said again while nothing changes, so that a reader knows a sign from one whose ring has gone.
+        let lately = (self.said_us)
+            .is_some_and(|said| at_us.saturating_sub(said) < LightShow::EVERY_MS * 1_000);
         if same && lately {
             return;
         }
@@ -161,7 +184,7 @@ mod tests {
         let mut told = bus
             .subscribe_typed(LightSign::TOPIC, "test", LightSign::TYPE)
             .unwrap();
-        let mut signs = Signs::on_bus(&bus).unwrap();
+        let signs = Signs::on_bus(&bus).unwrap();
         let reset = |moves| Some(Sign::of(SignWhat::WillReset, Some("red"), moves));
         for (at_us, sign) in [
             (S, None),

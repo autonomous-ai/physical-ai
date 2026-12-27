@@ -856,9 +856,9 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
     use pai_msgs::{ActRequest, Actor};
     let cause = act.cause.as_deref().filter(|_| act.who == Actor::Light)?;
     let sign = match cause {
-        ActRequest::CALLED => "your ring got brighter, as somebody called you",
-        ActRequest::TOUCHED => "your ring got brighter, as somebody touched you",
-        ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
+        ActRequest::CALLED => "your ring lit up for a moment, as somebody called you",
+        ActRequest::TOUCHED => "your ring lit up for a moment, as somebody touched you",
+        ActRequest::NOTICED => "your ring lit up for a moment, as you noticed somebody",
         ActRequest::STARTLED => "your ring flinched, as you started at a sudden sound",
         ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
         _ => return None,
@@ -1065,15 +1065,15 @@ mod tests {
         for (cause, told) in [
             (
                 ActRequest::CALLED,
-                "your ring got brighter, as somebody called you",
+                "your ring lit up for a moment, as somebody called you",
             ),
             (
                 ActRequest::TOUCHED,
-                "your ring got brighter, as somebody touched you",
+                "your ring lit up for a moment, as somebody touched you",
             ),
             (
                 ActRequest::NOTICED,
-                "your ring got brighter, as you noticed somebody",
+                "your ring lit up for a moment, as you noticed somebody",
             ),
             (
                 ActRequest::STARTLED,

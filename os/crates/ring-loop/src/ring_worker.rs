@@ -254,6 +254,8 @@ pub struct RingOptions<'a> {
     pub light_requests: bool,
     pub light_keep: Option<&'a std::path::Path>,
     pub output_caps: bool,
+    /// Tells the signs; whoever draws other faces too keeps the same one for them ([`Signs`]).
+    pub signs: Option<&'a Signs>,
 }
 
 /// Supervisor-only lifetime selection. This removes the finite test ceiling,
@@ -284,6 +286,7 @@ pub fn run_continuous(
         light_requests,
         light_keep,
         output_caps,
+        signs,
     } = options;
     let caps = output_caps.then(|| open_caps(bus_root));
     let light = bus_root.and_then(|root| match RingLight::on_keeping(root, light_keep) {
@@ -347,16 +350,9 @@ pub fn run_continuous(
     let reset = bus_root
         .map(|root| crate::ring_head::RingHead::on_source(root, pai_msgs::TouchSource::Reset))
         .transpose()?;
-    // The ring is drawn all the same where nobody can be told of it.
-    let signs = bus_root.and_then(|root| {
-        let signs = Signs::on(root);
-        signs
-            .inspect_err(|error| eprintln!("pai-voice ring: its signs are not told: {error}"))
-            .ok()
-    });
     let senses = Senses {
         caps,
-        signs,
+        signs: signs.cloned(),
         unplug,
         night,
         update,
@@ -654,7 +650,7 @@ fn service(
         eye,
         eye_strong,
         mut sight,
-        mut signs,
+        signs,
         mut head,
         mut mood,
         mut unplug,
@@ -903,7 +899,7 @@ fn service(
                                 if let Some(light) = light.as_mut().filter(|_| own) {
                                     light.drew(write.finished_at().as_micros(), rests);
                                 }
-                                if let Some(signs) = signs.as_mut() {
+                                if let Some(signs) = signs.as_ref() {
                                     signs.drew(write.finished_at().as_micros(), sign);
                                 }
                                 link.publish(RingEvent::Ring {
@@ -1042,7 +1038,7 @@ fn service(
                 shown_at = rest(ring, &pixels, ceiling, own_light, light.as_mut())?;
                 rested = shown_at.is_some();
             }
-            if let (Some(signs), Some(at)) = (signs.as_mut(), shown_at) {
+            if let (Some(signs), Some(at)) = (signs.as_ref(), shown_at) {
                 signs.drew(at, sign);
             }
         }

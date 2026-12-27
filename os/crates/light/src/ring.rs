@@ -55,6 +55,9 @@ pub struct Told {
     line: Subscriber,
     online: Subscriber,
     light: Subscriber,
+    /// Tells what each face shows over the light: one through all of them. None where the bus takes it not, and the ring is
+    /// drawn all the same.
+    signs: Option<Signs>,
     speaks_until_us: u64,
     /// Until when it holds that its answer stands still, as somebody speaks; 0 while it sounds.
     silent_until_us: u64,
@@ -101,6 +104,9 @@ impl Told {
             line: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             online: bus.subscribe_typed(Online::TOPIC, NAME, Online::TYPE)?,
             light: bus.subscribe_typed(Light::TOPICS[1], NAME, Light::TYPE)?,
+            signs: Signs::on_bus(bus)
+                .inspect_err(|error| eprintln!("pai-light: the ring's signs are not told: {error}"))
+                .ok(),
             speaks_until_us: 0,
             silent_until_us: 0,
             open: None,
@@ -513,7 +519,6 @@ fn dim(
     let mut was = told.theirs(bus);
     let face = face(was);
     let sign = told.dim_sign(hears, was, face.is_some());
-    let mut signs = Signs::on_bus(bus).ok();
     while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == hears {
         let now = told.theirs(bus);
         if now != was {
@@ -526,7 +531,7 @@ fn dim(
         if let Some(light) = &mut light {
             light.tick(monotonic_us());
         }
-        if let Some(signs) = &mut signs {
+        if let Some(signs) = &told.signs {
             signs.drew(monotonic_us(), sign.clone());
         }
         std::thread::sleep(LOOK);
@@ -609,6 +614,7 @@ mod on_the_lamp {
         let said = |flags: Vec<String>| !flags.is_empty();
         let eye = ring_sight::arguments_from_environment();
         let keeps = said(ring_light::keep_arguments_from_environment());
+        let signs = told.signs.clone();
         ring_worker::run_continuous(
             Awake::new(told, boot, ceiling, Arc::clone(stop)),
             boot,
@@ -621,6 +627,7 @@ mod on_the_lamp {
                 light_requests: said(ring_light::arguments_from_environment()),
                 light_keep: keeps.then(|| Path::new(ring_light::KEEP_PATH)),
                 output_caps: said(ring_caps::arguments_from_environment()),
+                signs: signs.as_ref(),
             },
         )
     }
@@ -638,7 +645,6 @@ mod on_the_lamp {
     fn slide(bus: &Bus, told: &mut Told, boot: BootId, stop: &AtomicBool) -> io::Result<()> {
         let mut light = taken(bus);
         let mut shut = Shut::new(boot);
-        let mut signs = Signs::on_bus(bus).ok();
         let (mut ring, _) = pai_ring::linux::open_privacy(boot)?;
         let chosen = pai_msgs::privacy_light::on_in_environment();
         while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == Hears::Slide {
@@ -650,7 +656,7 @@ mod on_the_lamp {
                 _ => pai_ring::PrivacyLook::Red,
             };
             shut.show(&mut ring, look)?;
-            if let Some(signs) = &mut signs {
+            if let Some(signs) = &told.signs {
                 signs.drew(monotonic_us(), Some(slide_sign(look)));
             }
             if let Some(light) = &mut light {
