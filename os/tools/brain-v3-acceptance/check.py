@@ -819,46 +819,28 @@ def talks_heard(messages, report):
     report.check(not wrong, "talks-heard", f"{len(ends)} talk(s) in pieces, each with how much of it was heard" if not wrong else "; ".join(wrong))
 
 
-DEALT_WITH = ("done", "stopped")   # `MindTurn::dealt_with`
-TURN_ENDS_WITHIN_US = 20_000_000   # a line or a turn this near the recording's end may still go on
+LINE_DEALT_WITHIN_US = 20_000_000   # a line this near the recording's end may still go on
 
 
-def turns_whole(messages, report):
-    """The mind's one message for each thing it takes up (`mind/turn`, 0.155): every line heard is in one, and dealt with by one answer at most;
-    a turn is said once as it is over, and one with lines for the lamp also as it begins."""
-    said = on(messages, "mind/turn")
-    if not said:
+def lines_dealt_with(messages, report):
+    """Every line heard while `pai-mind` was there is judged for good (`call/verdict`, `settled`), and one that was for the lamp
+    has a `mind/decision`, its own or that of a later line that answers it too (`also`). An answer that says nothing says why."""
+    there = on(messages, "mind/state")
+    if not there:
         return
-    until = max(m.at_us for m in messages) - TURN_ENDS_WITHIN_US
-    turns = {}
-    for m in said:
-        turns.setdefault(m.payload.get("id"), []).append(m)
-    wrong = []
-    for told in turns.values():
-        ends = [bool(m.payload.get("end")) for m in told]
-        if ends in ([True], [False, True]) or ends == [False] and told[0].at_us > until:
-            continue
-        wrong.append("never ended" if True not in ends else "said again after its end" if ends.index(True) < len(ends) - 1 else "said to begin twice")
-    report.check(not wrong, "turns-whole", f"{len(turns)} turn(s) of the mind, each told to its end once" if not wrong
-                 else "; ".join(f"{wrong.count(w)} turn(s) {w}" for w in sorted(set(wrong))))
-    last = [told[-1].payload for told in turns.values()]
-    lines = {m.payload.get("line"): m for m in on(messages, "hearing/line")
-             if m.payload.get("final") and (m.payload.get("words") or "").strip() and m.at_us <= until}
-    bad = []
-    for line in lines:
-        its = [t for t in last if any(x.get("line") == line for x in t.get("lines") or [])]
-        answers = [t for t in its if t.get("half") == "talk" and t.get("end") in DEALT_WITH]
-        if not its:
-            bad.append("in no turn")
-        elif not any(t.get("end") in DEALT_WITH for t in its):
-            bad.append(f"left at `{its[-1].get('end') or 'begun'}`" + (f" ({its[-1]['why']})" if its[-1].get("why") else ""))
-        elif len(answers) > 1:
-            bad.append(f"answered by {len(answers)} turns")
-    report.check(not bad, "lines-dealt-with", f"{len(lines)} line(s) heard, each taken up and dealt with once" if not bad
-                 else "; ".join(f"{bad.count(b)} line(s) {b}" for b in sorted(set(bad))))
-    took = sorted(x["took_ms"] for t in last for x in t.get("lines") or [] if x.get("called") and "took_ms" in x)
-    if took:
-        report.say("INFO", "for-me-took", f"whether a line was for the lamp was known in {took[len(took) // 2]} ms in the middle, {took[-1]} ms at most")
+    # On the mind's own clock: another may be far ahead (a timer's end is told on the host's).
+    until = max(m.at_us for m in messages if m.clock == there[0].clock) - LINE_DEALT_WITHIN_US
+    lines = {m.payload.get("line") for m in on(messages, "hearing/line") if m.payload.get("final")
+             and (m.payload.get("words") or "").strip() and there[0].at_us <= m.at_us <= until}
+    if not lines:
+        return
+    verdicts = {m.payload.get("line"): m.payload.get("called") or {} for m in on(messages, "call/verdict") if m.payload.get("settled") is True}
+    decided = {line for m in on(messages, "mind/decision") if m.payload.get("cause") == "line"
+               for line in (m.payload.get("cause_id"), *(m.payload.get("also") or []))}
+    never = lines - verdicts.keys()
+    left = {line for line in lines - never if verdicts[line].get("open") and line not in decided}
+    bad = [f"{len(of)} line(s) {what}" for of, what in ((never, "never judged for good"), (left, "for the lamp, and no decision")) if of]
+    report.check(not bad, "lines-dealt-with", f"{len(lines)} line(s) heard, each judged, and each for the lamp decided on" if not bad else "; ".join(bad))
 
 
 def common(messages, report, speed=1.0):
@@ -901,7 +883,7 @@ def common(messages, report, speed=1.0):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
     # A check that finds nothing to look at says so: `happened-once` once looked for the wrong program and passed in silence.
     idle = []
-    for name, check_it in (("happened-once", happened_once), ("signals-as-said", lambda messages, report: signals_as_said(messages, report, speed)), ("talks-heard", talks_heard), ("turns-whole", turns_whole)):
+    for name, check_it in (("happened-once", happened_once), ("signals-as-said", lambda messages, report: signals_as_said(messages, report, speed)), ("talks-heard", talks_heard), ("lines-dealt-with", lines_dealt_with)):
         before = report.said
         check_it(messages, report)
         if report.said == before:

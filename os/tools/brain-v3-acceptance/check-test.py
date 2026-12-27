@@ -3996,7 +3996,7 @@ def made_arrivals_test():
     expect("made-arrivals: one not played is no count", run(given=cases + [{"arrival": 5, "what": "comes back", "gone_s": 95}]), 1, "CASE bad 7-comes-back: they never came into view")
 
 
-def made_returns_test():
+def made_relines_test():
     cases = [{"arrival": 2, "what": "hour", "gone_s": 3800, "heard": "my cat is shy"},
              {"arrival": 3, "what": "two", "gone_s": 90000, "heard": "I bake bread"},
              {"arrival": 4, "what": "stranger", "gone_s": 5000, "heard": "I run"}]
@@ -4308,40 +4308,30 @@ def talks_test():
     expect("talks: heard with no words told fails", run(line=False), 1, "no `voice/line` has its words")
 
 
-def turns_test():
-    def run(lines=("l1", "l2"), end="done", ended=True, again=False, twice=False, begin=True, why=None, carried=False):
+def lines_test():
+    def run(judged=("l1", "l2"), answers=(("d1", "l1", []),), mind=True, open_=("l1",), late=False, host=False):
         r = Recording().world(4.0)
-        # The times inside a turn are the host's, far from the scene's.
-        turn = lambda at, ident, began, **more: r.add(at, "mind/turn", {"id": ident, "at_us": int((9000 + at) * S), "began_us": int((9000 + began) * S), **more}, source="mind")
-        turn(9.0, "t0", 8.0, half="think", end="done", why="nothing_new")
-        for at, line, words in ((10.0, "l1", "Hey Lamp, what time is it?"), (20.0, "l2", "pass me the pen")):
-            r.add(at, "hearing/line", {"line": line, "final": True, "words": words}, source="voice")
-            if line not in lines:
-                continue
-            if line == "l1":
-                its = [{"line": "l1", "called": {"open": True, "why": "name"}, "took_ms": 5}]
-                if begin:
-                    turn(10.2, "t1", 10.1, half="talk", lines=its)
-                if ended:
-                    turn(12.0, "t1", 10.1, half="talk", lines=its, end=end, asked=["a1"], **({"why": why} if why else {}))
-                if again:
-                    turn(12.5, "t1", 10.1, half="talk", lines=its, end="done", asked=["a1"])
-                if twice or carried:
-                    turn(14.0, "t9", 13.0, half="talk", lines=its, end="done", asked=["a2"])
-            else:
-                turn(20.6, "t2", 20.1, lines=[{"line": "l2", "called": {"open": False, "why": "not_for_me"}, "took_ms": 480}], end="done", why="not_for_me")
+        if mind:
+            r.add(5.0, "mind/state", {"at_us": int(5.0 * S), "thinking": False}, source="mind")
+        for at, line, words in ((10.0, "l1", "Hey Lamp, what time is it?"), (55.0 if late else 20.0, "l2", "pass me the pen")):
+            r.add(at, "hearing/line", {"line": line, "final": True, "words": words}, source="hear")
+            r.add(at + 0.1, "call/verdict", {"line": line, "called": {"open": line in open_, "why": "name"}}, source="mind")   # an early sign isn't one
+            if line in judged:
+                r.add(at + 0.4, "call/verdict", {"line": line, "called": {"open": line in open_, "why": "name"}, "settled": True}, source="mind")
+        for ident, line, also in answers:
+            r.add(22.0, "mind/decision", {"id": ident, "cause": "line", "cause_id": line, "also": also, "said": True}, source="mind")
+        if host:   # a timer's end, on a clock far ahead of the scene's
+            r.add(9000.0, "robot/outcome", {"ask": "t1", "who": "schedule", "what": "timer", "outcome": "did"}, source="schedule", clock=None)
         _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
-        return int("FAIL turns-" in printed or "FAIL lines-" in printed), printed
-    expect("turns: a line for the lamp and one that wasn't, passes", run(), 0, "PASS lines-dealt-with: 2 line(s)")
-    expect("turns: each told to its end once, passes", run(), 0, "PASS turns-whole: 3 turn(s)")
-    expect("turns: how long the question took is told", run(), 0, "INFO for-me-took: whether a line was for the lamp was known in 480 ms")
-    expect("turns: a line nobody took up fails", run(lines=("l1",)), 1, "FAIL lines-dealt-with: 1 line(s) in no turn")
-    expect("turns: a line whose answer failed fails", run(end="failed", why="model_gone"), 1, "1 line(s) left at `failed` (model_gone)")
-    expect("turns: cut by a newer line that deals with it, passes", run(end="superseded", carried=True), 0, "PASS lines-dealt-with")
-    expect("turns: cut by a newer line and left fails", run(end="superseded"), 1, "1 line(s) left at `superseded`")
-    expect("turns: a line answered by two turns fails", run(twice=True), 1, "1 line(s) answered by 2 turns")
-    expect("turns: one that never ends fails", run(ended=False), 1, "FAIL turns-whole: 1 turn(s) never ended")
-    expect("turns: one said again after its end fails", run(again=True), 1, "1 turn(s) said again after its end")
+        return int("FAIL lines-dealt-with" in printed), printed
+    expect("lines: one for the lamp and answered, one that wasn't for it, passes", run(), 0, "PASS lines-dealt-with: 2 line(s)")
+    expect("lines: answered along with a later one, passes", run(open_=("l1", "l2"), answers=(("d2", "l2", ["l1"]),)), 0, "PASS lines-dealt-with")
+    expect("lines: one nobody judged for good fails", run(judged=("l1",)), 1, "1 line(s) never judged for good")
+    expect("lines: one for the lamp with no decision fails", run(answers=()), 1, "1 line(s) for the lamp, and no decision")
+    expect("lines: one at the recording's end may still go on", run(judged=("l1",), late=True), 0, "PASS lines-dealt-with: 1 line(s)")
+    expect("lines: another clock far ahead moves no end", run(judged=("l1",), late=True, host=True), 0, "PASS lines-dealt-with: 1 line(s)")
+    expect("lines: and hides no line left before it", run(judged=("l1",), host=True), 1, "1 line(s) never judged for good")
+    expect("lines: with no mind there it says that it looked at nothing", run(mind=False), 0, "lines-dealt-with")
 
 
 def signals_test():
@@ -4469,7 +4459,7 @@ def happened_test():
     _, printed = Recording().add(5.0, "world/state", {"people": []}, source="lamp_world").run("thought-step")
     expect("happened: a world that says no list fails", (int("FAIL happened-" in printed), printed), 1, "no list of what happened")
     _, printed = Recording().add(5.0, "world/state", {"people": []}, source="someone").run("thought-step")
-    expect("a check that found nothing to look at says so", (0, printed), 0, "INFO nothing-to-check: no message these look at: happened-once, signals-as-said, talks-heard, turns-whole")
+    expect("a check that found nothing to look at says so", (0, printed), 0, "INFO nothing-to-check: no message these look at: happened-once, signals-as-said, talks-heard, lines-dealt-with")
     bow = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "f1", "went": {"who": "body", "what": "act.bow_twice", "outcome": "did"}}
     piece = {"n": 15, "kind": "outcome", "at_us": 5, "ref": "f1-0", "went": {"who": "body", "what": "move.bow", "outcome": "did"}}
     expect("happened: an act told alone, without its pieces, passes", run([line, said, nod, bow], [bow], act=True), 0, "PASS happened-once")
@@ -5081,7 +5071,7 @@ def main():
     made_slide_test()
     made_forgets_test()
     made_arrivals_test()
-    made_returns_test()
+    made_relines_test()
     made_forgets_more_test()
     made_forgets_nothing_test()
     same_ask_test()
@@ -5092,7 +5082,7 @@ def main():
     looks_line_test()
     signals_test()
     talks_test()
-    turns_test()
+    lines_test()
     idle_sitting_test()
     idle_feeling_test()
     living_heard_test()
