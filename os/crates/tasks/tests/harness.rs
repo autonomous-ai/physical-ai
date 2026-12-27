@@ -950,6 +950,60 @@ fn worked_row(id: &str, name: &str, state: &str, asks: &[&str], about: &str) -> 
     row
 }
 
+#[test]
+fn a_follow_up_goes_only_to_the_idle_agent_at_the_original_address() {
+    use pai_tasks::runtime::Adapter;
+    for state in ["idle", "needs-input", "working", "stopped"] {
+        let mut rig = Rig::new();
+        rig.config.reply_named = true;
+        rig.plan(json!({
+            "show":step(json!({"id":AGENT,"state":state,"ask":"Earlier work","answer":"Earlier answer","truncated":false,"tools":2})),
+            "reply":step(json!({"ok":true,"id":AGENT,"state":"queued"}))
+        }));
+        let mut request = launch();
+        request.session = Some(AGENT.into());
+        let receipt = rig.cli().follow(&request);
+        assert_eq!(
+            matches!(receipt,LaunchOutcome::Joined{ref agent_id,..} if agent_id==AGENT),
+            state == "idle",
+            "{state} {receipt:?}"
+        );
+        let calls = rig.calls();
+        assert_eq!(calls.len(), if state == "idle" { 2 } else { 1 });
+        assert_eq!(calls[0]["args"][0], "show");
+        if state == "idle" {
+            assert_eq!(
+                calls[1]["args"],
+                json!([
+                    "reply",
+                    "--machine",
+                    MACHINE,
+                    AGENT,
+                    "--json",
+                    "--",
+                    request.prompt
+                ])
+            );
+        }
+    }
+}
+
+#[test]
+fn a_follow_up_that_cannot_be_read_back_is_not_typed() {
+    use pai_tasks::runtime::Adapter;
+    let mut rig = Rig::new();
+    rig.config.reply_named = true;
+    rig.plan(json!({}));
+    let mut request = launch();
+    request.session = Some(AGENT.into());
+    request.prompt = "x".repeat(pai_tasks::harness::MAX_ASK_BYTES + 1);
+    assert!(matches!(
+        rig.cli().follow(&request),
+        LaunchOutcome::NotSent { .. }
+    ));
+    assert!(rig.calls().is_empty());
+}
+
 /// A join with how its session is known left out: what the tests of which
 /// session was found compare.
 fn bare(outcome: LaunchOutcome) -> LaunchOutcome {

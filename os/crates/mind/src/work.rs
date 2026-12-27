@@ -62,6 +62,15 @@ fn is_theirs(one: &TaskWork, to: To<'_>, sole_speaker: Option<&str>) -> bool {
 pub(crate) fn job_reply(reply: &mut Value, args: &Value) {
     let tell = args["tell"] == true;
     let mut was = json!({"state":"asked","tell":tell});
+    if let Some(id) = args["continues"].as_u64() {
+        was["continues"] = id.into();
+        if matches!(
+            reply["state"].as_str(),
+            Some("asked" | "preparing" | "taken")
+        ) {
+            reply["now"]="The addition is waiting for the same agent. Delivery hasn't been confirmed. Tell them it is waiting.".into();
+        }
+    }
     if let Some(place) = args["on"].as_str().and_then(pai_msgs::place_named) {
         was["on"] = place.into();
     }

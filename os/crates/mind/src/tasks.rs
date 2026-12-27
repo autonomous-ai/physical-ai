@@ -33,7 +33,7 @@ pub const UNDER_WAY: &str = "already_under_way";
 /// What the talk is told then. Whether they want it a second time, or mean other work, is the
 /// model's to say, and it says it by asking again ([`BESIDE`]).
 pub const WORK_UNDER_WAY: &str = "Nothing new was started. Here is the earlier request. If it is what they \
-                                  mean, tell them how it stands. If they want it once more, or this \
+                                  mean, tell them how it stands. For an addition to their job on a computer, call with `continues` and its number. If they want it once more, or this \
                                   is other work, call again with `beside` true.";
 /// The argument by which work is started beside what is going.
 pub const BESIDE: &str = "beside";
@@ -334,6 +334,7 @@ pub fn tools(places: &[String]) -> Vec<Value> {
             ),
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
+                "continues": {"type":"integer","minimum":1,"description":"For an addition to their running job on a computer, give its work number and just the new instruction. It waits for that same agent. Leave out on and beside. This cannot answer a permission question."},
                 "on": on(places),
                 "tell": {"type": "boolean", "description": "They hear of the result either \
                     way. True when they said they want to (\"let me know when it's done\"). Leave \
@@ -587,6 +588,7 @@ pub struct TaskAsk {
     pub person: Option<String>,
     /// Where they said this work goes ([`pai_msgs::place_named`]); None when they named no place.
     pub on: Option<String>,
+    pub continues: Option<pai_msgs::ContinueJob>,
     /// They asked to be told as it ends.
     pub tell: bool,
     pub claim: Claim,
@@ -765,6 +767,34 @@ struct Preparing {
 }
 
 impl TaskAsk {
+    fn follow(&self, id: u64, progress: &pai_msgs::TasksProgress) -> Option<pai_msgs::ContinueJob> {
+        let person = self.person.as_deref()?;
+        let job = progress.tasks.iter().find(|one| one.id == id)?;
+        (job.person.as_deref() == Some(person)
+            && job.status == pai_msgs::WorkStatus::Started
+            && job.skill.is_none()
+            && !job.stop_requested
+            && job.waits_for.is_none()
+            && job.on.as_deref().is_some_and(|on| on != pai_msgs::ROBOT)
+            && self.line_us.is_some()
+            && self.cause.is_some())
+        .then(|| pai_msgs::ContinueJob {
+            store_id: progress.store_id.clone(),
+            id,
+        })
+    }
+
+    pub(super) fn address(
+        &self,
+        args: &Value,
+        progress: Option<&pai_msgs::TasksProgress>,
+    ) -> Option<pai_msgs::ContinueJob> {
+        if args.get("on").is_some() || args[BESIDE] == true {
+            return None;
+        }
+        self.follow(args["continues"].as_u64()?, progress?)
+    }
+
     pub(super) fn request(&self, skill: Option<&str>, task: &str) -> TasksRequest {
         TasksRequest {
             handover: self.handover.clone(),
@@ -772,7 +802,11 @@ impl TaskAsk {
             at_us: crate::clock::now_us().max(1),
             from: ActFrom::Talk,
             skill: skill.map(str::to_owned),
-            on: self.on.clone(),
+            on: self
+                .continues
+                .clone()
+                .map(pai_msgs::TaskDestination::Job)
+                .or_else(|| self.on.clone().map(pai_msgs::TaskDestination::Place)),
             words: task.to_owned(),
             cause: self.cause.clone(),
             line_us: self.line_us,

@@ -4262,6 +4262,7 @@ impl Mind {
             line_us: None,
             person: None,
             on: None,
+            continues: None,
             tell: false,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
@@ -4287,6 +4288,7 @@ impl Mind {
             line_us: line.was.as_ref().and_then(|was| was.ended_us),
             person,
             on: None,
+            continues: None,
             tell: false,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
@@ -4538,6 +4540,18 @@ impl Mind {
         if call.args[acts::BETWEEN_US] == true {
             return (None, serde_json::json!({"ok":false, "why":"private"}));
         }
+        if call.args.get("continues").is_some() {
+            if !is_skill && !line.is_note() {
+                ask.continues = ask.address(&call.args, tasks_of.progress().as_deref());
+            }
+            if ask.continues.is_none() {
+                return (
+                    None,
+                    serde_json::json!({"ok":false,"why":"no_follow_up",
+                    "now":"No addition was sent. I couldn't confirm a running computer job for this speaker."}),
+                );
+            }
+        }
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
             let pages = self.skills_listed().await.0.paged;
             if !pages
@@ -4578,7 +4592,8 @@ impl Mind {
                 return (None, told);
             }
         }
-        if call.args[tasks::BESIDE] != true
+        if ask.continues.is_none()
+            && call.args[tasks::BESIDE] != true
             && let Some((going, why)) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
         {
             let told = serde_json::json!({"ok": false, "why": why, "going": going,
