@@ -69,6 +69,10 @@ pub enum Told {
     /// They pause since then, after they had gone on from an earlier pause, and whoever hears the line in one piece has listened
     /// up to their last speech and never had a word. The line's words are that one's ([`Live::in_one`]), so there are none.
     NoWord(u64),
+    /// What whoever hears the line in one piece has of it by the pause since then, where that is something else than the pieces
+    /// have, and they still pause. These will be its words, so whoever judges whether they have finished is told them: by the
+    /// pieces a whole request stood for 10 s as unfinished (the lamp, 28 Dec). Asked for nothing, it settles them in the quiet.
+    InOne(u64, String),
     /// What a called line's second reading, begun at the pause since then, has of it, while they still pause. It goes with
     /// the line too, once that is over ([`Ahead`]).
     Better(u64, String),
@@ -201,6 +205,15 @@ pub async fn read(
                 told(Told::Paused(since_us, said));
                 (pause, said_all) = (None, here);
             }
+        }
+        if in_pieces
+            && pause.is_none()
+            && in_one.is_some()
+            && let Some((since_us, _)) = pauses.take_if(|(_, spoke)| words_in_one.covers(*spoke))
+            && let Some(text) = words_in_one.settled()
+            && words.settled() != Some(text)
+        {
+            told(Told::InOne(since_us, write(text, &words_in_one, &after)));
         }
         let by = pause
             .as_ref()
@@ -730,8 +743,9 @@ mod tests {
         assert_eq!(last, Some(words("Hey Lamp, play jazz.")));
     }
 
-    /// A reader that tells these results as its first sound comes, asked by nobody: how far each goes, and its words.
-    async fn tells(results: &'static [(f64, &'static str)]) -> Stream {
+    /// A reader that tells these results as its first sound comes, asked by nobody: how far each goes, and its words, and
+    /// whether they are `settled`.
+    async fn tells(results: &'static [(f64, &'static str)], settled: bool) -> Stream {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(async move {
@@ -739,7 +753,7 @@ mod tests {
             let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
             while !socket.next().await.unwrap().unwrap().is_binary() {}
             for (to, words) in results {
-                let said = serde_json::json!({"type": "Results", "is_final": false, "start": 0.0, "duration": to,
+                let said = serde_json::json!({"type": "Results", "is_final": settled, "start": 0.0, "duration": to,
                     "channel": {"alternatives": [{"transcript": words}]}});
                 let said = tokio_tungstenite::tungstenite::Message::text(said.to_string());
                 socket.send(said).await.unwrap();
@@ -769,7 +783,7 @@ mod tests {
             let whole = whole("500 Not asked", "").await;
             let live = Live {
                 at_pauses: Some(live(&["Oh", "no."], Then::Stays).await),
-                in_one: Some(tells(results).await),
+                in_one: Some(tells(results, false).await),
             };
             let (says, sounds) = mpsc::unbounded_channel();
             let (tells, mut told) = mpsc::unbounded_channel();
@@ -801,6 +815,68 @@ mod tests {
             let (all, _) = tokio::join!(speaks, reads);
             assert_eq!(all.contains(&Told::NoWord(8)), no_word, "{what}: {all:?}");
             assert!(!all.contains(&Told::NoWord(7)), "{what}: {all:?}");
+        }
+    }
+
+    /// In pieces "I scream." was heard, and in one piece "ice cream": that one's words will be the line's, so they are told while
+    /// they still pause, once, and after those of the pieces. Not before it has settled all they said, not where both heard the
+    /// same, and not at a first pause: there the pieces are the line.
+    #[tokio::test]
+    async fn other_words_in_one_piece_are_told_at_the_pause() {
+        const ALL: &str = "Get me ice cream.";
+        for (what, results, goes_on, told_then) in [
+            ("others", &[(2.2, ALL)][..], true, Some(ALL)),
+            (
+                "in two results",
+                &[(1.0, "Get me"), (2.2, "ice cream.")],
+                true,
+                Some(ALL),
+            ),
+            ("the same", &[(2.2, "Get me I scream.")], true, None),
+            ("not that far yet", &[(1.0, "Get me")], true, None),
+            ("nothing yet", &[], true, None),
+            ("no earlier pause", &[(2.2, ALL)], false, None),
+        ] {
+            let whole = whole("500 Not asked", "").await;
+            let live = Live {
+                at_pauses: Some(live(&["Get me", "I scream."], Then::Stays).await),
+                in_one: Some(tells(results, true).await),
+            };
+            let (says, sounds) = mpsc::unbounded_channel();
+            let (tells, mut told) = mpsc::unbounded_channel();
+            let reads = read(live, &whole, sounds, |one| drop(tells.send(one)));
+            let speaks = async {
+                let mut all = Vec::new();
+                for (since_us, spoke) in [(7, 1.0), (8, 2.2)]
+                    .into_iter()
+                    .take(1 + usize::from(goes_on))
+                {
+                    says.send(Sound::Speaks).unwrap();
+                    says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+                    says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+                    says.send(Sound::Pause { since_us, spoke }).unwrap();
+                    while !matches!(all.last(), Some(Told::Paused(..))) {
+                        all.push(told.recv().await.unwrap());
+                    }
+                    all.push(Told::Word);
+                }
+                while let Ok(Some(one)) =
+                    tokio::time::timeout(Duration::from_millis(300), told.recv()).await
+                {
+                    all.push(one);
+                }
+                drop(says);
+                all
+            };
+            let (all, _) = tokio::join!(speaks, reads);
+            let in_one: Vec<_> = (all.iter())
+                .filter(|one| matches!(one, Told::InOne(..)))
+                .cloned()
+                .collect();
+            let wanted: Vec<_> = (told_then.iter())
+                .map(|words| Told::InOne(8, (*words).to_owned()))
+                .collect();
+            assert_eq!(in_one, wanted, "{what}: {all:?}");
         }
     }
 

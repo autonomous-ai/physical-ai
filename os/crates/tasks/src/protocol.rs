@@ -264,6 +264,10 @@ pub enum Request {
     Read {
         store_id: String,
         id: u64,
+        /// The job's audience on an explicit progress question. Replies with
+        /// `TaskStep` instead of `TaskWords`, never both.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step_for: Option<String>,
     },
     /// Start Harness's sign-in by a spoken code, or give back the one open
     /// (`serve --sign-in-by-code`, [`crate::sign_in`]): on the trusted

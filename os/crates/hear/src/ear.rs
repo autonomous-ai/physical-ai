@@ -591,6 +591,13 @@ impl Ear {
                         self.holds_by_its_words();
                     }
                 }
+                Heard::First(Told::InOne(until_us, words)) => {
+                    if self.lines.open() == Some(line.as_str())
+                        && let Some(line) = self.lines.better(until_us, &words)
+                    {
+                        self.say_line(&line);
+                    }
+                }
                 Heard::First(Told::Better(until_us, words)) => {
                     // Begun for a sound like the name, it is told to nobody unless something calls the line.
                     self.held = Some((line, until_us, words));

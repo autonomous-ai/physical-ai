@@ -3580,9 +3580,31 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
-                } else if let Request::Read { store_id, id } = &work.request {
+                } else if let Request::Read {
+                    store_id,
+                    id,
+                    step_for,
+                } = &work.request
+                {
                     // What a person had forgotten and what they stopped are known here.
-                    let answer = if work.route == Route::Voice {
+                    let answer = if work.route != Route::Voice {
+                        Err(EngineError {
+                            code: "untrusted",
+                            message: "This operation requires the trusted Voice route.",
+                        })
+                    } else if let Some(person) = step_for {
+                        let mut now =
+                            engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
+                        engine.waits_at_its_agent(&mut now, crate::direct::lamp_queue);
+                        tracker
+                            .as_ref()
+                            .and_then(|seen| seen.step(&now, store_id, *id, person))
+                            .ok_or(EngineError {
+                                code: "no_step",
+                                message: "No progress step is available.",
+                            })
+                            .and_then(|step| engine.identified(json!(step)))
+                    } else {
                         engine
                             .read(
                                 store_id,
@@ -3592,11 +3614,6 @@ fn owner<C: Clock>(
                                 forgotten.as_ref(),
                             )
                             .and_then(|words| engine.identified(json!(words)))
-                    } else {
-                        Err(EngineError {
-                            code: "untrusted",
-                            message: "This operation requires the trusted Voice route.",
-                        })
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
