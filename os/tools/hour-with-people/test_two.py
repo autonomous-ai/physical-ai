@@ -1,11 +1,16 @@
 """Ten minutes in which everything is right count as right, and each way of being wrong is told as one."""
 
+import base64
+import contextlib
+import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pieces  # noqa: E402
 import two  # noqa: E402
 
 MIN = 100_000
@@ -40,6 +45,22 @@ def ten(whose=None, facing=None, answers=None, seen=None):
 
 def how(rows):
     return {n: word for n, word, _ in two.count(rows, LOG)}
+
+
+def joined(rows):
+    """The same, written down as the lamp's recorder does it and read again."""
+    with tempfile.TemporaryDirectory() as at:
+        piece, steps, out = (os.path.join(at, name) for name in ("piece", "steps.json", "out.jsonl"))
+        os.mkdir(piece)
+        for seq, (when, topic, body) in enumerate(rows):
+            head = {"boot": "a", "seq": seq, "topic": topic, "at_us": when * 1000, "at_unix_ms": when}
+            with open(os.path.join(piece, topic.replace("/", "_") + ".jsonl"), "a", encoding="utf-8") as to:
+                to.write(json.dumps({"header": head, "payload_b64": base64.b64encode(json.dumps(body).encode()).decode()}) + "\n")
+        with open(steps, "w", encoding="utf-8") as to:
+            json.dump({"log": LOG}, to)
+        with contextlib.redirect_stdout(io.StringIO()):
+            pieces.main(steps, out, piece)
+        return two.hour.read(out)
 
 
 class Two(unittest.TestCase):
@@ -77,7 +98,8 @@ class Two(unittest.TestCase):
         self.assertEqual([m for m, word in told.items() if word == "WRONG"], [7])
 
     def test_a_line_belongs_to_the_step_it_was_said_in_whenever_it_is_told(self):
-        """The second question of step 7 is heard right before step 8 begins, and the picture tells it a moment before that or behind it."""
+        """The second question of step 7 is heard right before step 8 begins, and the picture tells it a moment before that or behind it.
+        Counted from the rows, and from a recording of one file a topic that `pieces.py` has joined."""
         rows, begins = ten(), next(one["at"] for one in LOG if one["step"] == 8 and one["what"] == "begin")
         told = next(entry["n"] for _, topic, body in reversed(rows) if topic == "world/state"
                     for entry in (body.get("happened") or {}).get("entries") or [] if entry.get("ref") == "l-7-1")
@@ -93,8 +115,10 @@ class Two(unittest.TestCase):
             mine = [row for row in mine if not (row[1] == "voice/line" and row[2].get("answers") == "l-7-1")]
             mine += [(begins - 80, "hearing/line", {"line": "l-7-1"}), (begins + 110, "call/verdict", {"line": "l-7-1"}), (begins + late, "world/state", whole),
                      (begins + 20_000, "voice/line", {"by": "lamp", "answers": "l-7-1"})]
-            told_of = how(sorted(mine, key=lambda row: row[0]))
-            self.assertEqual((told_of[7], told_of[8]), ("right", "right"), late)
+            mine.sort(key=lambda row: row[0])
+            for way, counted in (("rows", mine), ("pieces", joined(mine))):
+                told_of = how(counted)
+                self.assertEqual((told_of[7], told_of[8]), ("right", "right"), (late, way))
 
     def test_your_face_under_a_new_number_is_not_your_friend(self):
         rows = ten(whose={4: 9}, seen={4: 9})

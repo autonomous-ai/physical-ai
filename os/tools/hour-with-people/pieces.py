@@ -7,8 +7,11 @@ Only the counter's topics, from two minutes before the first step to ten after t
 It says what it can't vouch for: a topic without a file, messages missing by their own numbers, a stretch between two pieces."""
 import collections, glob, gzip, json, os, sys, time
 
-TOPICS = ("world/state world/events voice/state voice/line call/verdict controls/touch controls/pet act/request act/progress body/posture "
-          "gate/senses gate/muted").split()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hour  # noqa: E402
+
+# What the counter reads, by its own list: a topic left out here is one it goes without, and says nothing of.
+TOPICS = sorted(hour.TOPICS)
 # Said at least once a second for as long as the lamp runs.
 EVERY_SECOND = ("world/state", "gate/senses", "gate/muted")
 
