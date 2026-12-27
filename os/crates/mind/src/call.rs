@@ -377,6 +377,8 @@ struct Line {
     so_far_asked: bool,
     /// Its words so far sounded as if they were for the lamp.
     seems: bool,
+    /// At the last look `pai-hear` had told all of it, and its last message wasn't here ([`Call::never_told`]).
+    missed: bool,
 }
 
 /// A stop word heard over something to stop, until it is known what it was.
@@ -527,6 +529,7 @@ impl Call {
             so_far: None,
             so_far_asked: false,
             seems: false,
+            missed: false,
         });
         while self.lines.len() > LINES_KEPT {
             self.lines.pop_front();
@@ -1232,6 +1235,23 @@ impl Call {
         self.words
             .retain(|word| word.line.is_some() || word.asked || word.at_us > until_us);
         self.before_a_line.take_if(|heard| heard.at_us <= until_us);
+    }
+
+    /// The oldest line whose last message `pai-hear` has still to tell began at `untold_us`, as it says itself (`hearing/heard`);
+    /// none if it has told them all, up to `until_us`. Gives the lines before that of which that message never came here, each
+    /// with when it began: it was lost on the way, and would be waited for without an end. Ask at every look, after
+    /// `hearing/line` was read: one told between the two is there at the next look.
+    pub fn never_told(&mut self, untold_us: Option<u64>, until_us: u64) -> Vec<(String, u64)> {
+        let told_us = untold_us.map_or(until_us, |untold_us| untold_us.min(until_us));
+        let mut lost = Vec::new();
+        for line in &mut self.lines {
+            if line.heard || line.start_us >= told_us {
+                line.missed = false;
+            } else if std::mem::replace(&mut line.missed, true) {
+                lost.push((line.id.clone(), line.start_us));
+            }
+        }
+        lost
     }
 
     /// `pai-hear` is gone, or began again, read at `now_us`: no words will come for a stop word heard
