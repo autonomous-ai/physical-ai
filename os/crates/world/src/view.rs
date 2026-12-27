@@ -272,7 +272,7 @@ pub(crate) struct Grown {
     doing_since: Option<(DoingNow, u64)>,
     /// The first and the last look at the last call and the surest, one sitting's as one; and when a line was last for the lamp.
     call_seen: Option<(u64, u64, f32)>,
-    for_lamp_us: Option<u64>,
+    pub(super) for_lamp_us: Option<u64>,
     /// The seen-activity yes, as the voice last said it, and when.
     seen_activity: Option<(u64, bool)>,
     /// A kept no, as distinct from a missing or unreadable preference.
