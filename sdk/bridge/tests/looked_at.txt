@@ -145,7 +145,7 @@ humans/posture: window_s bad_share region
 light/test:
 memory/forget_calls: started_us duration_us result
 memory/forgot: person
-memory/forgot_one:
+memory/forgot_one: forgot
 memory/pages: run pages forgot at_us
 memory/rules: person quiet quiet_mornings rules hello news keep_light_on
 mind/moment/reply: taken said why say
