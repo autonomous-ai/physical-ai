@@ -1042,7 +1042,7 @@ mod tests {
     }
 
     /// It couldn't make out sounds, it could, and nobody says: only the first is told, as only that is known for certain
-    /// (contract 0.494).
+    /// (contract 0.497).
     #[test]
     fn that_it_couldnt_make_out_sounds_is_told_and_nothing_is_made_of_silence() {
         let words = |listening: Value| {

@@ -1,4 +1,4 @@
-//! Whether the ears can make out sounds in the room (contract 0.494): `ears/classes` says a window, or why there is none. That
+//! Whether the ears can make out sounds in the room (contract 0.497): `ears/classes` says a window, or why there is none. That
 //! none was heard and that none could be are two answers.
 use crate::view::SOUND_US;
 use pai_msgs::{CannotListen, Listening, SoundUnavailable};
