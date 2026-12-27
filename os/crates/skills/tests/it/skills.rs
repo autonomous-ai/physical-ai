@@ -200,7 +200,7 @@ fn welcome_back_with(dir: &Path, from: &str, to: &str) -> PathBuf {
 fn every_skill_folder_passes_its_own_recorded_tests() {
     let mut skills = 0;
     for entry in fs::read_dir(skills_root()).unwrap().flatten() {
-        if entry.file_name().to_string_lossy().starts_with('.') {
+        if !entry.path().is_dir() || entry.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
         // Every folder loads; a case with no recording yet is not run.
