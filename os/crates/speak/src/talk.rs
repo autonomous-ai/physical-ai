@@ -80,6 +80,8 @@ pub struct Talk {
     sounds: usize,
     /// The marks of phrases not heard yet, in the order of their places.
     marks: Vec<WordMark>,
+    /// Whether any phrase of it has a mark, in whichever piece it came.
+    pub(crate) marked: bool,
     /// How each phrase is to be said, by its place.
     voices: Vec<(usize, String)>,
     /// How it is said from each place on, up to the next: a feeling, or none.
@@ -102,6 +104,7 @@ impl Talk {
             asked: 0,
             sounds: 0,
             marks: Vec::new(),
+            marked: false,
             voices: Vec::new(),
             feelings: Vec::new(),
             written: None,
@@ -134,6 +137,7 @@ impl Talk {
         self.unbroken |= piece.unbroken;
         self.next += 1;
         // Before the words they stand in, so that none of these goes out without its mark.
+        self.marked |= !piece.marks.is_empty();
         for mark in piece.marks {
             match &mark.voice {
                 voice if mark.holds => self.feelings.push((mark.at as usize, voice.clone())),

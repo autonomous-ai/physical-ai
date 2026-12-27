@@ -17092,10 +17092,27 @@ fn asked_of_act(stage: &Stage) -> Vec<(String, Option<(String, String)>)> {
     let requests = stage.requests.lock().unwrap();
     assert!(requests.iter().all(|r| r.from == pai_msgs::ActFrom::Talk));
     let told = |r: &pai_msgs::ActRequest| {
-        let when = r.phrase().cloned().map(|when| (when.of, when.mark));
+        let when = r.phrase().cloned().map(|when| {
+            // No other answer has a mark of that name.
+            assert_eq!(when.mark, r.id);
+            (when.of, in_its_answer(&when.mark))
+        });
         (r.action.what.clone(), when)
     };
     requests.iter().map(told).collect()
+}
+
+/// A mark's name without its answer's, which a test doesn't know: "m1".
+fn in_its_answer(mark: &str) -> String {
+    let (_, name) = mark.rsplit_once('-').unwrap_or(("", mark));
+    name.to_owned()
+}
+
+fn told_as(mark: &pai_msgs::WordMark) -> pai_msgs::WordMark {
+    pai_msgs::WordMark {
+        id: in_its_answer(&mark.id),
+        ..mark.clone()
+    }
 }
 
 /// A feeling as the voice is told it: from there on, up to the next.
@@ -17110,7 +17127,9 @@ fn feels(id: &str, at: u32, voice: Option<&str>) -> pai_msgs::WordMark {
 /// What the voice was told in all pieces of an answer.
 fn marks_told(stage: &Stage) -> Vec<pai_msgs::WordMark> {
     let pieces = stage.pieces.lock().unwrap();
-    let marks = pieces.iter().flat_map(|(piece, _)| piece.marks.clone());
+    let marks = pieces
+        .iter()
+        .flat_map(|(piece, _)| piece.marks.iter().map(told_as));
     marks.collect()
 }
 
@@ -17698,7 +17717,7 @@ async fn a_move_marked_in_the_words_is_asked_with_its_phrase_and_never_said() {
         // Never after the words it stands in.
         assert!(piece.marks.iter().all(|mark| mark.at >= most));
         most += u32::try_from(piece.text.chars().count()).unwrap();
-        marks.extend(piece.marks.clone());
+        marks.extend(piece.marks.iter().map(told_as));
     }
     assert_eq!(
         marks,
@@ -17786,7 +17805,7 @@ async fn two_pieces_of_good_news_each_get_their_gesture_on_the_word() {
     assert_eq!(
         pieces
             .iter()
-            .flat_map(|(piece, _)| piece.marks.clone())
+            .flat_map(|(piece, _)| piece.marks.iter().map(told_as))
             .collect::<Vec<_>>(),
         [
             feels("f1", 0, Some("happy")),
@@ -17864,7 +17883,7 @@ async fn the_reply_names_a_feeling_without_saying_it_or_repeating_its_move() {
         .lock()
         .unwrap()
         .iter()
-        .flat_map(|(piece, _)| piece.marks.clone())
+        .flat_map(|(piece, _)| piece.marks.iter().map(told_as))
         .collect();
     assert_eq!(marks, [word_mark("m1", 0)]);
     assert_eq!(
@@ -18014,7 +18033,7 @@ async fn an_acts_sound_goes_to_the_voice_with_its_mark() {
         "Lean in. I have a secret. "
     );
     let marks: Vec<_> = (stage.pieces.lock().unwrap().iter())
-        .flat_map(|(piece, _)| piece.marks.clone())
+        .flat_map(|(piece, _)| piece.marks.iter().map(told_as))
         .collect();
     let whisper = pai_msgs::WordMark {
         voice: Some("whispers".into()),

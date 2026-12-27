@@ -1706,7 +1706,7 @@ impl Mind {
             .enumerate()
             .filter(|(_, (mark, _))| mark.timed())
             .map(|(nth, (mark, at))| pai_msgs::WordMark {
-                id: format!("m{}", nth + 1),
+                id: format!("{call_id}-m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
                 voice: mark.voice(&acts),
                 holds: false,
@@ -1754,8 +1754,9 @@ impl Mind {
             if matches!(mark, Marked::Feel(_)) {
                 continue;
             }
-            let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
-            let call_id = format!("{of}-{mark_id}");
+            let of = say_id(id, n);
+            let call_id = format!("{of}-m{}", nth + 1);
+            let mark_id = call_id.clone();
             let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
             if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);

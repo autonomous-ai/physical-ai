@@ -271,7 +271,8 @@ a thought in `<think>`, told by how it is written, never by its words; starred w
 only lose their stars (`I *love* that`). Each
 becomes an `act/request` to `pai-act` (`from: talk`) sent before its words, with `when` naming the
 phrase, and the voice gets where the phrase begins (`marks` on the talk's pieces, at most 32). The move
-goes as the voice begins that phrase (`voice/phrase`), and a cut drops those still waiting. With no
+goes as the voice begins that phrase (`voice/phrase`). A mark has the name of its move's ask
+(`ANSWER-m1`), so two answers to one line never share one, and a cut drops those still waiting. With no
 words at all, or on the chat door, whose caller says no phrase begun, it goes at once. In a moment or a
 talk the marks go with the words on `voice/say`, and the moves are asked with their phrases once the
 voice has taken the words, so none goes for words the voice refused. The acts are in the decision. A

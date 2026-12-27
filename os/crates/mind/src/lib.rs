@@ -2987,7 +2987,9 @@ impl Mind {
                 break;
             }
             answer.marked += 1;
-            let name = format!("m{}", answer.marked);
+            // The mark and what goes with it have one name, and no other answer has it: `pai-act` keeps the last
+            // phrase of an answer said to its end, and the next answer may be to the same line.
+            let name = format!("{}-m{}", answer.id, answer.marked);
             let out = answer
                 .marks_out
                 .as_ref()
@@ -2996,9 +2998,8 @@ impl Mind {
                 of: answer.cause_id.clone(),
                 mark: name.clone(),
             });
-            let id = format!("{}-{name}", answer.id);
             let request = (begun.is_none())
-                .then(|| mark.request(id, &answer.cause_id, when))
+                .then(|| mark.request(name.clone(), &answer.cause_id, when))
                 .flatten();
             if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
                 let mark = pai_msgs::WordMark {
