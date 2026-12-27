@@ -2883,6 +2883,7 @@ async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
             "stop",
             "remember",
             "from_now_on",
+            "remind_when",
             "not_any_more",
             "correct",
             "forget",
@@ -4894,6 +4895,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "stop",
             "remember",
             "from_now_on",
+            "remind_when",
             "not_any_more",
             "correct",
             "forget",
@@ -4915,6 +4917,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "stop",
             "remember",
             "from_now_on",
+            "remind_when",
             "not_any_more",
             "correct",
             "forget",
@@ -5266,6 +5269,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "stop",
             "remember",
             "from_now_on",
+            "remind_when",
             "not_any_more",
             "correct",
             "forget",
@@ -21003,6 +21007,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
         mind.let_off_open.lock().unwrap().push(let_off::Open {
             turn,
             face: line.face.clone(),
+            voice: line.voice,
             said: Vec::new(),
         });
         mind.take_back_let_off(turn, &line, asking, vec![wish]);
@@ -21014,23 +21019,31 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
 }
 
 /// "Remind me when I'm back" is kept by memory with its occasion, and by no clock; with a time it is the clock's as
-/// ever. Asked with both, the time stands.
+/// ever.
 #[tokio::test]
 async fn a_reminder_for_when_something_happens_is_kept_as_a_wish_to_be_done_once() {
-    let bank = json!({"text": "call the bank", "when": "when I'm back"});
-    for (args, kept) in [
-        (bank, true),
-        (json!({"text": "call the bank", "time": "09:00"}), false),
-        (json!({"text": "call", "time": "09:00", "when": "x"}), false),
-        (json!({"text": "call the bank", "when": " "}), false),
+    for (name, args, kept) in [
+        (
+            acts::REMIND_WHEN,
+            json!({"text": "call the bank", "when": "when I'm back"}),
+            true,
+        ),
+        (
+            acts::REMIND_WHEN,
+            json!({"text": "call the bank", "when": " "}),
+            false,
+        ),
+        (acts::REMIND_WHEN, json!({"text": "call the bank"}), false),
+        (
+            "set_reminder",
+            json!({"text": "call the bank", "time": "09:00"}),
+            false,
+        ),
     ] {
         let what = args.to_string();
         let reply = json!({"ok": true, "id": 9, "existing": false});
         let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
-        let turns = vec![
-            Turn::says(&[]).calling("set_reminder", args),
-            Turn::says(&["Okay."]),
-        ];
+        let turns = vec![Turn::says(&[]).calling(name, args), Turn::says(&["Okay."])];
         let (mind, _, _, stage) = remembering(turns, stage);
         hear(&mind, from("7", "Remind me to call the bank.")).await;
         let asked = stage.asked.lock().unwrap();
@@ -21048,14 +21061,8 @@ async fn a_reminder_for_when_something_happens_is_kept_as_a_wish_to_be_done_once
     }
     let settings = acts::settings();
     let reminder = settings.iter().find(|one| one["name"] == "set_reminder");
-    let reminder = reminder.unwrap();
-    let described = reminder["description"].as_str().unwrap();
-    assert!(
-        described.contains("as soon as something happens"),
-        "{described}"
-    );
-    assert!(described.contains("neither a time nor"), "{described}");
-    assert!(reminder["parameters"]["properties"]["when"].is_object());
+    let described = reminder.unwrap()["description"].as_str().unwrap();
+    assert!(described.contains(acts::REMIND_WHEN), "{described}");
 }
 
 /// What was asked for once is taken back when the talk that does it was heard, or was said already, and stands if
@@ -21077,7 +21084,7 @@ async fn what_was_asked_for_once_goes_from_the_list_once_it_was_heard() {
         let by = std::time::Instant::now() + Duration::from_secs(3);
         assert!(mind.talk_by(talk, by, |_| {}).await.said);
         stage.outcomes.keep(
-            &serde_json::from_value(json!({"ask": "s-2-once-0", "who": "voice",
+            serde_json::from_value(json!({"ask": "s-2-once-0", "who": "voice",
             "what": "say", "outcome": ends}))
             .unwrap(),
         );
@@ -21366,7 +21373,12 @@ async fn a_note_corrects_nothing() {
     );
     hear(&mind, note("n-1", "The meeting moved to five.")).await;
     assert!(stage.asked().is_empty());
-    let theirs = ["correct", acts::FROM_NOW_ON, acts::NOT_ANY_MORE];
+    let theirs = [
+        "correct",
+        acts::FROM_NOW_ON,
+        acts::REMIND_WHEN,
+        acts::NOT_ANY_MORE,
+    ];
     let tools = &model.asked()[0].tools;
     assert!(!tools.iter().any(|name| theirs.contains(&name.as_str())));
 }

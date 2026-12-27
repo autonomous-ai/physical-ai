@@ -117,11 +117,13 @@ pub(crate) const BETWEEN_US: &str = "between_us";
 pub(crate) const CHANGES_WISH: &str = "asked_number";
 /// When the wish that a [`CORRECT`] changes ends: the mind writes it, null for one with no end.
 pub(crate) const OLD_ENDS: &str = "old_ends_unix_ms";
-/// `set_reminder`'s occasion in place of a time ("when I'm back"): kept as a wish to be done once, then.
+/// Keeps one thing to say once something happens ("when I'm back"): a wish to be done once, then.
+pub(crate) const REMIND_WHEN: &str = "remind_when";
+/// What has to happen first, in their words.
 pub(crate) const WHEN: &str = "when";
 /// Whether the one a wish takes the place of waits for something, in the call as the mind hands it on.
 pub(crate) const OLD_WAITS: &str = "old_waits";
-/// The function for one reminder, which `pai-schedule` keeps by its time and memory by its occasion.
+/// The function for one reminder at a time, which `pai-schedule` keeps.
 const SET_REMINDER: &str = "set_reminder";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
@@ -302,6 +304,7 @@ pub fn is_a_persons(name: &str) -> bool {
         FORGET_ME,
         crate::set_up::NAME,
         FROM_NOW_ON,
+        REMIND_WHEN,
         NOT_ANY_MORE,
         CORRECT,
         SET_SETTING,
@@ -700,7 +703,7 @@ pub(crate) fn keeps(name: &str) -> bool {
 
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
 pub(crate) fn is_a_wish(name: &str) -> bool {
-    [FROM_NOW_ON, NOT_ANY_MORE].contains(&name)
+    [FROM_NOW_ON, REMIND_WHEN, NOT_ANY_MORE].contains(&name)
 }
 
 /// `call`, or, for a correction of what somebody asked of the lamp ([`CHANGES_WISH`]), that wish as it is
@@ -714,48 +717,26 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
         call.name = FROM_NOW_ON.to_owned();
         call.args["number"] = number;
     }
-    // A reminder for when something happens has no time, so no clock keeps it.
-    if call.name == SET_REMINDER
-        && let Some(args) = call.args.as_object_mut()
-    {
-        let when = args.remove(WHEN).filter(|when| {
-            let when = when.as_str().unwrap_or_default();
-            !when.trim().is_empty()
-        });
-        if let Some(when) = when.filter(|_| args.get("time").is_none_or(Value::is_null)) {
-            call.args = json!({"text": args.get("text"), WHEN: when});
-            call.name = FROM_NOW_ON.to_owned();
-        }
+    if call.name == REMIND_WHEN {
+        // With no occasion it is refused, never kept as what holds from now on.
+        let when = call.args[WHEN].as_str().unwrap_or_default();
+        call.args = json!({"text": call.args["text"], WHEN: when});
+        call.name = FROM_NOW_ON.to_owned();
     }
     call
 }
 
-/// `set_reminder` with a place for "when I'm back" beside the one for a time. Without it the talk asked what time
-/// that would be, made one up, or said it would and kept nothing: none of 40 were kept, and with it 51 of 60
-/// (Qwen, 27 Dec).
+/// `set_reminder`, told that what waits for something to happen has a function of its own. With one function for both,
+/// a time and an occasion, the talk asked for the time in one of four, or made one up (Qwen, 27 Dec).
 fn or_for_an_occasion(mut reminder: Value) -> Value {
     let described = reminder["description"].as_str().unwrap_or_default();
-    let described = described
-        .replace(
-            "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'.",
-            "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, later: at a \
-             requested local clock time, such as 'at nine tomorrow morning', or as soon as something happens, such as \
-             'when I'm back', 'when Mum walks in', 'next time you see me'. Saying that you will keeps nothing: without \
-             this you have forgotten it.",
-        )
+    reminder["description"] = described
         .replace(
             "If the person's words give no time, never choose one:",
-            "If the person's words give neither a time nor something that has to happen, never choose one:",
-        );
-    reminder["description"] = described.into();
-    let given = &mut reminder["parameters"]["properties"];
-    given[WHEN] = json!({"type": "string", "description": "In place of a time: what has to happen first, whole, as \
-        they said it: 'when they are back', 'when Ben is here', 'when the music stops'. You see and hear the room \
-        all the time, so you will notice it and tell them then."});
-    given["time"]["description"] =
-        "The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they \
-        said none; with no `when` either nothing is set, and you ask them what time."
-            .into();
+            "What is for when something happens (\"when I'm back\", \"when it gets dark\") is `remind_when`. If the \
+             person's words give neither, never choose a time:",
+        )
+        .into();
     reminder
 }
 
@@ -835,6 +816,19 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                     "description": "the number, under \"What they asked of you\", of the one this \
                                     takes the place of; left out when it takes nobody's place"},
             }, "required": ["text"]}),
+        ),
+        function(
+            REMIND_WHEN,
+            "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
+             something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
+             know when the music stops\". You see and hear the room all day, also between your answers, so you will \
+             notice it by yourself, and say it then: never ask when that will be. Saying that you will keeps nothing: \
+             without this you have forgotten it.",
+            json!({"type": "object", "properties": {
+                WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
+                    they are back', 'when Ben is here', 'when the music stops'."},
+                "text": {"type": "string", "description": "What you are to remind, tell or ask then, and whom."}},
+                "required": [WHEN, "text"]}),
         ),
         function(
             NOT_ANY_MORE,
@@ -928,6 +922,7 @@ fn fixed(name: &str) -> bool {
             | "run_skill"
             | "remember"
             | FROM_NOW_ON
+            | REMIND_WHEN
             | NOT_ANY_MORE
             | CORRECT
             | FORGET
@@ -1298,7 +1293,7 @@ pub fn act(
                 let mut said = not_taken("when_is_missing");
                 said["next"] = format!(
                     "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
-                     as it is now with {SET_REMINDER}"
+                     as it is now with {REMIND_WHEN}"
                 )
                 .into();
                 return (None, said);
