@@ -8086,7 +8086,7 @@ async fn what_they_say_to_the_agents_question_goes_to_the_agent() {
         let turns = [
             Some(Turn::says(&["All right."])),
             judged.map(|word| Turn::says(&[word])),
-            compared.then(|| Turn::says(&["no"])),
+            compared.then(|| Turn::says(&["1 told"])),
             anew.then(|| Turn::says(&["It has that."])),
         ];
         let model = Scripted::new(turns.into_iter().flatten().collect());
@@ -21402,7 +21402,7 @@ fn nothing_goes_that_the_question_did_not_name() {
         assert_eq!(gone.len(), parts + usize::from(any), "{told}");
         // Also while memory hasn't said who set the lamp up.
         for known in [Some(owner), None] {
-            let will = crate::forget_me::will(known, any);
+            let will = crate::forget_me::would_go(known, any).join("; ");
             for part in gone.iter().map(|part| part.as_str().unwrap()) {
                 assert!(will.contains(part), "{part}: {will}");
             }
@@ -21583,7 +21583,7 @@ async fn her_yes_is_hers_alone_with_anothers_line_beside_it() {
                 Turn::says(&["It's ten."]),
                 Turn::says(&["Yes"]),
                 // Nothing was left out.
-                Turn::says(&["No"]),
+                Turn::says(&[ALL_TOLD]),
                 Turn::says(&["It's gone. And it's ten."]),
             ],
             true,
@@ -21671,8 +21671,8 @@ async fn a_question_nobody_answered_is_gone_once_the_talk_is_over() {
 }
 
 /// A yes to half of it (core-loop-m2 on #12964, 26 Dec): what goes is compared with what they were told of
-/// it, and with anything left out nothing goes. The talk is told all of it and asks again, and what they
-/// were told both times counts.
+/// it, and with anything left out nothing goes. The talk is told what that was and asks again, and what
+/// they were told both times counts.
 #[tokio::test]
 async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
     const HALF: &str = "All you told me goes, for good?";
@@ -21684,14 +21684,14 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
     let turns = vec![
         Turn::says(&[]).calling(acts::FORGET_ME, json!({})),
         says(HALF),
-        // The answer beside their yes, what that was, and whether anything was left out.
+        // The answer beside their yes, what that was, and what of it was left out.
         says("It's gone."),
         says("yes"),
-        says("Yes."),
+        says("1 told\n2 told\n3 missing\n4 told"),
         says(REST),
         says("It's gone."),
         says("yes"),
-        says("no"),
+        says(ALL_TOLD),
         says("Now it's gone."),
     ];
     let (mind, model, senses, stage) = remembering(turns, stage);
@@ -21718,18 +21718,26 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
     for words in ["what you learned of the home", HALF] {
         assert!(asked[4].words.contains(words), "{}", asked[4].words);
     }
-    let told = json!(asked[5].messages).to_string();
-    for words in ["They have just said yes", "for everybody who lives here"] {
-        assert!(told.contains(words), "{told}");
-    }
+    // Only what was left out is named as such.
+    let mut backs = asked[5].messages.iter().rev();
+    let told = backs.find(|message| message["role"] == "tool").unwrap();
+    let told: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
+    let left_out = told["you_left_out"].as_array().unwrap();
+    assert_eq!(left_out.len(), 1, "{told}");
+    let left_out = left_out[0].as_str().unwrap();
+    assert!(left_out.contains("for everybody who lives here"), "{told}");
+    let next = told["next"].as_str().unwrap();
+    assert!(next.contains("They have just said yes"), "{told}");
     tokio::time::sleep(Duration::from_millis(50)).await;
     *senses.own.lock().unwrap() = vec![heard(10, HALF, "l-0"), heard(0, REST, "l-1")];
     hear(&mind, line("l-2", "Yes, those too.")).await;
     assert_eq!(stage.asked().len(), 2, "{:?}", stage.asked());
     let asked = model.asked();
-    for words in [HALF, REST] {
+    for words in [HALF, REST, "1. every day you wrote down"] {
         assert!(asked[8].words.contains(words), "{}", asked[8].words);
     }
+    // What they were told the first time stays told.
+    assert!(!asked[8].words.contains("2. "), "{}", asked[8].words);
 }
 
 /// "Yes. Wait, no!": with anything said while the yes is being looked at, nothing goes.
@@ -21842,6 +21850,9 @@ const IT_WAS_ASKED: &str = "you asked them whether to forget everything";
 
 type Talk = (Vec<(&'static str, &'static str)>, Vec<Turn>);
 
+/// The model's word that no part was left out, however many of these there are.
+const ALL_TOLD: &str = "1 told\n2 told\n3 told\n4 told\n5 told\n6 told\n7 told";
+
 /// Ana asks, is asked, and says yes.
 fn yes_to_it() -> Talk {
     let call = |args| Turn::says(&[]).calling(acts::FORGET_ME, args);
@@ -21853,7 +21864,7 @@ fn yes_to_it() -> Talk {
             Turn::says(&["Okay, I'll do that."]),
             Turn::says(&["Yes"]),
             // Nothing was left out.
-            Turn::says(&["No"]),
+            Turn::says(&[ALL_TOLD]),
             Turn::says(&["It's gone."]),
         ],
     )
@@ -22266,7 +22277,7 @@ async fn a_yes_to_a_skill_that_waited_starts_nothing() {
             Turn::says(&[if yes { "yes" } else { "no" }]),
         ];
         // Nothing was left out.
-        turns.extend(yes.then(|| Turn::says(&["no"])));
+        turns.extend(yes.then(|| Turn::says(&["1 told"])));
         turns.push(Turn::says(&["Good."]));
         let stage = Stage::default()
             .answering(acts::SKILL_YES, Ok(needs.clone()))
@@ -22586,13 +22597,13 @@ async fn a_yes_to_a_question_nobody_heard_forgets_nothing() {
 #[tokio::test]
 async fn removing_a_page_takes_the_owners_second_answer_for_that_page_only() {
     for (owner, yes, skill, interrupted, left_out, count) in [
-        (true, "yes", "movie", false, "no", 1),
+        (true, "yes", "movie", false, "1 told", 1),
         // They weren't told that it is for good, or which one.
-        (true, "yes", "movie", false, "yes", 0),
-        (true, "yes", "movie", true, "no", 0),
-        (true, "no", "movie", false, "no", 0),
-        (true, "yes", "another", false, "no", 0),
-        (false, "yes", "movie", false, "no", 0),
+        (true, "yes", "movie", false, "1 missing", 0),
+        (true, "yes", "movie", true, "1 told", 0),
+        (true, "no", "movie", false, "1 told", 0),
+        (true, "yes", "another", false, "1 told", 0),
+        (false, "yes", "movie", false, "1 told", 0),
     ] {
         let calls =
             |name: &str| Turn::says(&[]).calling(tasks::REMOVE_SKILL, json!({"skill": name}));
@@ -22664,7 +22675,7 @@ async fn removing_a_page_tells_tasks_whose_yes_it_was() {
                 Turn::says(&["Delete movie for good? "]),
                 Turn::says(&["One moment."]),
                 Turn::says(&[judged]),
-                Turn::says(&["no"]),
+                Turn::says(&["1 told"]),
                 Turn::says(&["Okay."]),
             ]),
             Arc::new(Remembers::default()),
@@ -22831,8 +22842,8 @@ async fn a_recipient_said_in_reply_to_a_question_back_counts_for_that_job() {
     let word = crate::clock::now_us().saturating_sub(40_000_000);
     let mail = "To ben@example.test. Bring the keys.";
     for (spoken, missing, sent) in [
-        (mail, "no", 1),
-        ("To ben@example.test.", "yes", 0),
+        (mail, "1 told", 1),
+        ("To ben@example.test.", "1 missing", 0),
         ("To ben@example.test.", "hm", 0),
     ] {
         let senses = Arc::new(Clarified(Two(word, false), Mutex::new(None)));
@@ -22862,7 +22873,10 @@ async fn a_recipient_said_in_reply_to_a_question_back_counts_for_that_job() {
         *senses.1.lock().unwrap() = Some(part);
         hear(&mind, said_by("l-2", "Yes.", Some(0))).await;
         let given = model.asked();
-        let expected = crate::asked_first::all_told(mail, &format!("Shall I send it?\n{spoken}"));
+        let expected = crate::asked_first::all_told(
+            &[mail.to_owned()],
+            &format!("Shall I send it?\n{spoken}"),
+        );
         assert_eq!(given[4].messages, expected.messages);
         assert_eq!(handed.asks().len(), sent, "{missing}");
     }
@@ -22874,7 +22888,7 @@ async fn a_recipient_said_in_reply_to_a_question_back_counts_for_that_job() {
 async fn a_yes_to_half_a_mail_sends_none_and_the_whole_is_told() {
     let word = crate::clock::now_us().saturating_sub(40_000_000);
     let mail = "Shall I do this? To Ben: I can't make it on Friday. Bring the keys.";
-    for (left_out, sent) in [("yes", 0), ("hm", 0), ("no", 1)] {
+    for (left_out, sent) in [("1 missing", 0), ("hm", 0), ("1 told", 1)] {
         let handed = Handed::answering(Ok(()));
         let model = Scripted::new(vec![
             Turn::says(&["It's sent."]),
@@ -22901,7 +22915,7 @@ async fn a_yes_to_half_a_mail_sends_none_and_the_whole_is_told() {
         let told = told.is_some_and(|talk| {
             talk.contains("Bring the keys.") && talk.contains("what of that you had left out")
         });
-        assert_eq!(told, left_out == "yes", "{left_out}");
+        assert_eq!(told, left_out == "1 missing", "{left_out}");
     }
 }
 
@@ -22917,7 +22931,7 @@ async fn a_yes_is_to_the_question_they_were_asked_last() {
         let mut turns = vec![Turn::says(&["All right."]), Turn::says(&["yes"])];
         if !off_is_last {
             // They were told all of the mail.
-            turns.push(Turn::says(&["no"]));
+            turns.push(Turn::says(&["1 told"]));
         }
         turns.push(Turn::says(&["Good."]));
         let model = Scripted::new(turns);

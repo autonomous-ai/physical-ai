@@ -4653,7 +4653,7 @@ def who_set_up_test():
 
 def forget_everything_test():
     who, after = "p-24d4b96f58da6d4a", "Hey Lamp, what did I tell you just now?"
-    half = {"ok": False, "their_yes": "They have just said yes, but"}
+    half = {"ok": False, "you_left_out": ["every day you wrote down"]}
     def ask_of(at_s, *said, back=None):
         rows = [{"role": "user", "content": text} for text in said]
         if back is not None:

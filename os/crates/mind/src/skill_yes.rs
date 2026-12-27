@@ -77,7 +77,7 @@ pub(crate) fn asked(skill: &str, needs: &SkillNeeds, who: &str, id: &str) -> Ask
             call,
         },
         whether: whether(skill, needs),
-        will: Some(will(skill, needs)),
+        will: Some(vec![will(skill, needs)]),
         whose: Whose::Person(who.to_owned()),
         while_last: false,
         line: id.to_owned(),
@@ -215,7 +215,7 @@ impl Mind {
         {
             *on_no = Some(call.clone());
         }
-        answer.asks_of(yes, will(skill, needs), ask_first(skill, needs))
+        answer.asks_of(yes, vec![will(skill, needs)], ask_first(skill, needs))
     }
 
     /// What `skill`, which waits for a question, needs now. Blocking. None when it needs none any more.
