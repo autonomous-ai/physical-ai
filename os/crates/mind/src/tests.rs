@@ -13449,13 +13449,14 @@ fn a_note_of_the_lamps_own_is_worded_by_a_talk_under_its_id() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
-    let voice = Caller {
+    let cloud = Caller {
         pid: 1,
         uid: 0,
         unit: Some("pai-cloud.service".into()),
     };
-    let allowed = [bus_door::CLOUD];
-    let server = Server::bind_private_for_test(&bus, name, stem, "mind", &allowed, voice).unwrap();
+    // Test hosts need not have the product's pai account. Keep the real unit.
+    let allowed = [pai_bus::Writer::new(bus_door::CLOUD.unit, "root")];
+    let server = Server::bind_private_for_test(&bus, name, stem, "mind", &allowed, cloud).unwrap();
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
         ..Stage::default()
@@ -13473,7 +13474,7 @@ fn a_note_of_the_lamps_own_is_worded_by_a_talk_under_its_id() {
 
     let within = Duration::from_secs(5);
     let asking = std::thread::spawn(move || {
-        let mut asks = Client::new_private(&bus, name, stem, "voice").unwrap();
+        let mut asks = Client::new_private(&bus, name, stem, "cloud").unwrap();
         let empty = json!({"line": "voice-1.2-0", "words": " "});
         assert!(asks.call("voice-1.2-0", &empty, within).is_err());
         let note = json!({"line": "voice-1.2-3", "words": "Tell them the poem is ready."});

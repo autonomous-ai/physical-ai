@@ -215,21 +215,11 @@ pub fn who_call(
         return WhoCall::Answer(call, json!({"error":"not_understood"}));
     };
     let caller = call.caller.clone();
-    // The v2 frames keep their own check, the voice's alone; the eyes give
-    // them `disabled` since the trial was removed.
+    // Only the retired service could send v2 frames. Reject all such requests.
     if let Ok(request) = pai_msgs::required_face::decode_request(&line) {
         use crate::required_face::runtime::unavailable_request;
         use pai_msgs::required_face::Unavailable;
-        let voice =
-            pai_ipc::caller::is_unit_as(Some(&caller), Some(0), crate::who_callers::VOICE_UNIT);
-        let reply = unavailable_request(
-            &request,
-            if voice {
-                Unavailable::Disabled
-            } else {
-                Unavailable::Authority
-            },
-        );
+        let reply = unavailable_request(&request, Unavailable::Authority);
         let answer = pai_msgs::required_face::encode_reply(&reply)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -472,7 +462,8 @@ mod tests {
             || true,
             &mut Refusals::default(),
         ) {
-            WhoCall::Ask(Some(Ask::Who), Some(Asker::Kit), call) => {
+            // The bridge is authorized above. It is deliberately unnamed for known waits.
+            WhoCall::Ask(Some(Ask::Who), None, call) => {
                 let answer =
                     identity_permitted(Some(known), permit.holds(), Duration::from_secs(3));
                 who.reply(call, Ok(answer)).unwrap();
@@ -593,7 +584,7 @@ mod tests {
                 "ask",
             ),
             (
-                caller("pai-cloud.service", 0),
+                caller("pai-skills.service", 0),
                 json!({"known_subscribe":true}),
                 "not_understood",
             ),

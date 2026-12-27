@@ -6,11 +6,6 @@
 //! ([`pai_ipc::caller`]: its credentials and its pid's cgroup), never from
 //! anything the body says.
 //!
-//! - **The voice**, `pai-voice.service` run as root: the names, who is
-//!   here, the questions about a face from a photo and a visitor's yes or no
-//!   to being named.
-//!   The voice also asks who is known at the lamp now (`{"known":true}`,
-//!   #10152), in full.
 //! - **pai-cloud**, `pai-cloud.service` run as `pai`: the app's face
 //!   from a photo (`faces.add_photo`), its remove (`face.remove`) and its
 //!   list with the faces that wait for a yes (`face.list`), and whether a
@@ -49,7 +44,7 @@
 //! `init.scope`) or one that could not be read (a connector gone before it
 //! was read), or a caller the kernel could not name (off Linux, every
 //! caller). The v2 frames (`pai_msgs::required_face`) keep their own
-//! check, the voice's alone.
+//! check. No current unit may ask for those frames.
 //!
 //! What it can't stop (docs/eyes.md, "What the check can't stop"): a
 //! `pai` process that controls an asker (attached to pai-cloud or the
@@ -62,7 +57,8 @@
 use crate::who::Ask;
 use pai_ipc::caller::{self, Caller};
 
-/// The voice's unit, run as root.
+/// An obsolete unit, rejected even as root.
+#[cfg(test)]
 pub const VOICE_UNIT: &str = "pai-voice.service";
 /// pai-cloud's unit, run as `pai`.
 pub const CLOUD_UNIT: &str = "pai-cloud.service";
@@ -120,7 +116,7 @@ pub const ASKERS: &[pai_bus::Writer] = &[
 ];
 
 /// The callers the bus's `eyes/known` takes a call from at all: the parts
-/// that wait for who is known (the voice, pai-skills and pai-world), and
+/// that wait for who is known (pai-skills and pai-world), and
 /// root by hand. Each call is then held to what its caller may ask ([`takes`]).
 pub const KNOWN_ASKERS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new(SKILLS_UNIT, "pai"),
@@ -139,8 +135,6 @@ pub const MOST_UNITS: usize = 16;
 /// A caller that may ask the eyes something on the bus (`eyes/who`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asker {
-    /// [`VOICE_UNIT`] as root.
-    Voice,
     /// [`CLOUD_UNIT`] as `pai`.
     Cloud,
     /// [`SKILLS_UNIT`] as `pai`.
@@ -205,7 +199,7 @@ pub use pai_ipc::caller::{in_login_session, login_session};
 /// on a product lamp, and root by hand any. Every request is named here, so
 /// a new one is nobody's until it is placed.
 pub fn may(asker: Asker, ask: &Ask) -> bool {
-    use Asker::{Act, Cloud, Kit, Memory, Mind, Skills, Voice, World};
+    use Asker::{Act, Cloud, Kit, Memory, Mind, Skills, World};
     let askers: &[Asker] = match ask {
         // The kit's documented remember.
         Ask::Remember(_) => &[Kit],
@@ -223,23 +217,23 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         Ask::PhotoAsked(_) => &[Mind],
         Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Act],
         // A visitor's own yes or no, said at the lamp.
-        Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[Voice],
+        Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[],
         // The app's face.remove, the kit's forget.
         Ask::Forget(_) => &[Cloud, Kit],
-        // The voice's names, the kit's list; pai-memory's, for the name on each person's own topic
+        // The kit's list; pai-memory's, for the name on each person's own topic
         // (contract 0.245).
-        Ask::List => &[Voice, Kit, Memory],
+        Ask::List => &[Kit, Memory],
         // The owner's page alone (face.list).
         Ask::ListWaiting => &[Cloud],
-        // Who is here: the voice's; the kit's who.
-        Ask::Who => &[Voice, Kit],
-        // The one known at the lamp (#10152): the voice's, in full; the
+        // Who is here: the kit's who.
+        Ask::Who => &[Kit],
+        // The one known at the lamp (#10152): the
         // skills' and pai-memory's, the name and id alone
         // ([`known_in_full`]). pai-memory asks once a line, and never waits.
-        Ask::Known => &[Voice, Skills, Memory],
-        Ask::KnownSubscribe => &[Voice, Skills],
+        Ask::Known => &[Skills, Memory],
+        Ask::KnownSubscribe => &[Skills],
         // pai-world's too, with no name in its answer (`known_now::Of::told`).
-        Ask::KnownWait(_) => &[Voice, Skills, World],
+        Ask::KnownWait(_) => &[Skills, World],
         // A yes to being named, checked as a named text (from an older
         // sender) goes to the broker: the cloud's alone (#2562, #10152).
         Ask::TellableCheck(_) => &[Cloud],
@@ -256,14 +250,14 @@ pub fn takes(asker: Option<Asker>, ask: Option<&Ask>) -> bool {
 
 /// Whether `{"known":true}` from `asker` is answered in full (the face,
 /// the hold, the one held unsure and the v2 record with the name): the
-/// voice's and root's by hand. The skills and pai-memory are given the name,
+/// root's by hand. The skills and pai-memory are given the name,
 /// its id and its age alone ([`pai_msgs::known::KnownAnswer::for_skills`]),
 /// as the skills read the old known file.
 pub fn known_in_full(asker: Option<Asker>) -> bool {
-    matches!(asker, Some(Asker::Voice | Asker::ByHand))
+    matches!(asker, Some(Asker::ByHand))
 }
 
-/// Whether `{"list":true}` from `asker` has memory's id beside each name: for the voice, root by
+/// Whether `{"list":true}` from `asker` has memory's id beside each name: for root by
 /// hand, and pai-memory, which knows people by nothing else (contract 0.245).
 pub fn ids_beside_names(asker: Option<Asker>) -> bool {
     known_in_full(asker) || asker == Some(Asker::Memory)
@@ -349,7 +343,7 @@ impl Refusals {
         };
         said.map(|said| {
             format!(
-                "pai-eyes: eyes/who: refused {} from {said}: only the voice, pai-cloud, pai-skills, pai-act, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
+                "pai-eyes: eyes/who: refused {} from {said}: only pai-cloud, pai-skills, pai-act, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
                 kind(ask),
                 self.all
             )
@@ -413,7 +407,7 @@ mod tests {
     /// Every legacy request on the wire, as its caller sends it, with the
     /// askers that may send it.
     fn requests() -> Vec<(&'static str, &'static [Asker])> {
-        use Asker::{Act, Cloud, Kit, Memory, Mind, Skills, Voice, World};
+        use Asker::{Act, Cloud, Kit, Memory, Mind, Skills, World};
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Kit]),
             (
@@ -438,15 +432,15 @@ mod tests {
             (r#"{"photo_asked":"Generated Person"}"#, &[Mind]),
             (r#"{"photo_yes":"Generated Person"}"#, &[Act]),
             (r#"{"photo_no":"Generated Person"}"#, &[Act]),
-            (r#"{"visits_yes":"Generated Person"}"#, &[Voice]),
-            (r#"{"visits_no":"Generated Person"}"#, &[Voice]),
+            (r#"{"visits_yes":"Generated Person"}"#, &[]),
+            (r#"{"visits_no":"Generated Person"}"#, &[]),
             (r#"{"forget":"Generated Person"}"#, &[Cloud, Kit]),
-            (r#"{"list":true}"#, &[Voice, Kit, Memory]),
+            (r#"{"list":true}"#, &[Kit, Memory]),
             (r#"{"list":true,"waiting":true}"#, &[Cloud]),
-            (r#"{"who":true}"#, &[Voice, Kit]),
-            (r#"{"known":true}"#, &[Voice, Skills, Memory]),
-            (r#"{"known_subscribe":true}"#, &[Voice, Skills]),
-            (r#"{"known_wait":null}"#, &[Voice, Skills, World]),
+            (r#"{"who":true}"#, &[Kit]),
+            (r#"{"known":true}"#, &[Skills, Memory]),
+            (r#"{"known_subscribe":true}"#, &[Skills]),
+            (r#"{"known_wait":null}"#, &[Skills, World]),
             (r#"{"tellable_check":["p-be9688998f085098"]}"#, &[Cloud]),
         ]
     }
@@ -643,12 +637,11 @@ mod tests {
         }
     }
 
-    /// The one known is told in full to the voice and root by hand alone;
+    /// The one known is told in full to root by hand alone;
     /// the skills' answer has the name, its id and its age, and nobody else
     /// may ask it at all.
     #[test]
-    fn the_known_answer_is_in_full_only_for_the_voice_and_root_by_hand() {
-        assert!(known_in_full(Some(Asker::Voice)));
+    fn the_known_answer_is_in_full_only_for_root_by_hand() {
         assert!(known_in_full(Some(Asker::ByHand)));
         for asker in [Asker::Skills, Asker::Cloud, Asker::Kit, Asker::World] {
             assert!(!known_in_full(Some(asker)), "{asker:?}");

@@ -1510,13 +1510,11 @@ Earlier releases could send [a word-free record](msgs.md) to an app holding `tur
 
 ## `voice/turn_accounting`: the voice's account of its turn records (#8830)
 
-**No longer on the bus (Brain v3: no program read it).** With `PAI_DOCTOR_TURNS=on` the same snapshot goes to the journal as one line, `pai-voice: turn accounting: {…}`, at the same times. The topic and type are kept for what follows.
-
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `voice/turn_accounting` | latest, no period promised, no lifespan | `pai-voice` (serve mode, with `PAI_DOCTOR_TURNS=on`, off in every unit), every ten minutes on the monotonic clock from the ledger's start, idle or not, and once on an in-order stop | the lamp's recorder (#8830); never an app |
+| `voice/turn_accounting` | retired | none | none |
 
-[`TurnAccounting`](msgs.md): cumulative counts since the epoch (admitted, finalized, finalized with no admission, evicted, finished after eviction, told, refused, failed on the bus, lost at the queue, cases and proofs left out) and two gauges (open turns, records pending), with the last record's sequence, its own sequence and the one it follows (a gap is a lost snapshot), the clock's trust and a jump flag (the wall clock moved over two minutes against the monotonic one, or back, so its deltas belong to no one bucket), and `saturated` (a count stopped at its most; every count is then a lower bound). The publishing thread makes it after the records queued before it, so a record still queued is pending, never told. On an in-order stop the caller waits one second at most for the thread to reach the stop, which is queued behind the records already queued: the thread tells those first (each write as slow as the bus makes it), then the last snapshot with `clean_stop`. If the thread is behind a slow write, or the queue is full, past that second there is no final snapshot, and that is an unknown stop, not proof of a crash. Records not yet told stay `pending`; turns still open stay open. The ten-minute snapshot is due on the thread's own deadline, so a queue that never empties does not put it off. A missing `clean_stop` is an unknown stop, not proof of a crash. Best effort: it never waits on the voice.
+Older builds could journal counters for finished turns. The diagnostic switch and the journal writer are retired.
 
 ## Direct-call receipts (#9145)
 

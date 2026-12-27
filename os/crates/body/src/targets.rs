@@ -362,6 +362,7 @@ mod tests {
             Writer::new(GAZE[0].unit, "root"),
             Writer::new(GAZE[1].unit, "root"),
         ];
+        const TEST_MOOD: &[Writer] = &[Writer::new(BRIDGE.unit, "root")];
         let writers = targets.input.writers().unwrap();
         let listed = if targets.input.topic() == Seen::TOPIC {
             assert_eq!(
@@ -374,7 +375,7 @@ mod tests {
             TEST_GAZE
         } else {
             assert_eq!(writers, &[Writer::new("pai-bridge.service", "pai"),]);
-            MOOD
+            TEST_MOOD
         };
         targets.input = bus
             .subscribe_from_naming(
@@ -398,6 +399,7 @@ mod tests {
     fn commands_need_the_right_unit_and_uid_even_with_a_plausible_source() {
         for (gaze_unit, mood_unit, uid) in [
             ("pai-voice.service", "pai-eyes.service", 0),
+            ("pai-voice.service", "pai-voice.service", 0),
             ("pai-attention.service", "pai-voice.service", 1),
             ("pai-other.service", "pai-other.service", 0),
         ] {

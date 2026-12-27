@@ -55,13 +55,12 @@ const WHAT: &str = "say";
 const HM_MS: u32 = 300;
 /// Who may ask it, as the real voice lists them. A caller let in
 /// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
-const CALLERS: [Writer; 8] = [
+const CALLERS: [Writer; 7] = [
     Writer::new("pai-control.service", "pai"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-body.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
     Writer::new("pai-seen.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-act.service", "pai"),
 ];

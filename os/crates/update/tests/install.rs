@@ -1666,7 +1666,7 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // program (pai-setup-settings); 47 with pai-sound, pai-hear, pai-speak and pai-stop in
     // pai-voice's place; 46 since pai-actions went; 47 with pai-same-voice, which the old voice ran as a child.
     assert_eq!(gated.len(), 47, "{gated:?}");
-    for outside in ["lamp-update.service", "pai-selftest.timer"] {
+    for outside in ["lamp-update.service", "pai-setup.service"] {
         assert!(!gated.contains(&outside), "{outside}");
     }
     let page = include_str!("../../../docs/install.md");

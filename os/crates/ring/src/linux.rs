@@ -43,7 +43,7 @@ impl FrameSink for SpiSink {
 /// locked by it would stay off all session. With no waking face it goes on
 /// at once.
 pub fn open(controller_boot: BootId) -> io::Result<(GuardedRing<SpiSink>, SpiConfiguration)> {
-    crate::waking::let_go("pai-voice ring", crate::waking::Ask::Fade);
+    crate::waking::let_go("pai-light ring", crate::waking::Ask::Fade);
     open_guarded(controller_boot)
 }
 
@@ -78,7 +78,7 @@ fn guarded(
 /// voice closes this before it starts one. Like [`open`], it first asks the
 /// waking face for the ring.
 pub fn open_asleep() -> io::Result<crate::asleep::AsleepRing<SpiSink>> {
-    crate::waking::let_go("pai-voice asleep face", crate::waking::Ask::Fade);
+    crate::waking::let_go("pai-light asleep face", crate::waking::Ask::Fade);
     let (device, _) = open_device(Lock::Locked)?;
     crate::asleep::AsleepRing::new(SpiSink { device })
 }
