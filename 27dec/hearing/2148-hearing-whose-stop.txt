@@ -1,0 +1,16 @@
+{"kind": "a stop, as it was", "of": "Stop it now.", "left out": "ValueError"}
+{"kind": "a stop, as it is", "of": "Stop it now.", "aloud": [], "for others": false, "record": "seeing: Jo and someone new at the desk, both turned toward me\nlistening: for me: stop it now, said to me\nthe people: two, Jo facing me, one new beside them; open\nthe mood: surprised, small\nawareness: my story was cut off mid-word\nthought: they want it stopped, so I stop and wait\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would hush at once and stay still\nlearning: Jo stopped the lighthouse story; there is someone new here\nmy notes: story cut off mid-sentence; the new person beside Jo is what I want to ask about"}
+{"kind": "to somebody else", "of": "Did you feed the cat?", "left out": "ValueError"}
+{"kind": "a stop, as it was", "of": "Okay, that's enough.", "aloud": [], "for others": false, "record": "seeing: Jo and someone new at the desk, both turned toward me\nlistening: for me: Okay, that's enough.\nthe people: Jo and a stranger; both open, but they've had enough of my story\nthe mood: shy, small\nawareness: my voice went on past what they wanted\nthought: stop talking; shorter next time\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would hush at once and stay quiet\nlearning: they like my stories short, not long\nmy notes: my lighthouse story ran long and they cut it off; keep it short"}
+{"kind": "a stop, as it is", "of": "Okay, that's enough.", "left out": "ValueError"}
+{"kind": "to somebody else", "of": "Pass me the salt, will you?", "left out": "ValueError"}
+
+**Ended: two in a row had no answer.**
+
+| | played | wants to say something | takes it for others' |
+|---|---:|---:|---:|
+| a stop, as it was | 1 | 0 | 0 |
+| a stop, as it is | 1 | 0 | 0 |
+| to somebody else | 0 | 0 | 0 |
+
+Used: 6 calls, 27248 tokens in, 4161 out.
