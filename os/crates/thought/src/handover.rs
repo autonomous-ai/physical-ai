@@ -25,9 +25,7 @@ impl Choices {
         if !view.closed && view.in_need_us.is_none() {
             let alone = alone.filter(|_| view.people == 1 && !view.nobody_here);
             choices.person = alone.map(str::to_owned);
-            let held = each
-                .iter()
-                .filter(|one| !crate::day::over(one, view.wall_ms));
+            let held = crate::day::held(each, view.wall_ms);
             for (line, one) in view.asked.iter_mut().zip(held) {
                 if one.secret
                     || one.text == TO_ITSELF
@@ -59,6 +57,8 @@ impl Choices {
                 secret: w.secret,
                 at_unix_ms: w.id,
                 until_unix_ms: w.until_unix_ms,
+                id: w.when.as_ref().map(|_| w.id),
+                when: w.when.clone(),
             })
             .collect();
         view.asked = crate::day::holds(&each, None, view.wall_ms);
@@ -238,6 +238,11 @@ mod tests {
         wishes[0].secret = true;
         wishes[2].until_unix_ms = Some(100);
         wishes[3].until_unix_ms = Some(101);
+        // One that waits for something is on memory's list and not among those told: it moves no number.
+        let mut waits = Asked::of_kept(1, "When I'm back: call");
+        waits.when = Some("When I'm back".into());
+        let mut wishes = wishes.to_vec();
+        wishes.insert(0, waits);
         Choices::example(&mut view, None, &wishes, Some("person-a"));
         let seen = Seen::at(&view);
         let mut step = view.asked.join("\n");

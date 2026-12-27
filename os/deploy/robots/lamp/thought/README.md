@@ -20,6 +20,8 @@
 
 `fits.md` and `fits-step.md` aren't part of the opening: they are the question beside the steps of whether one of the skills fits this moment, SKILLS being their list, and then of which of its kinds, SKILL and STEPS (contract 0.326, [thought.md](../../../../docs/thought.md#does-a-skill-fit-this-moment)).
 
+`once.md` isn't either: it is the question beside the steps of whether something has happened that somebody asked the lamp to wait for ("when I'm back"), WAITS being what (contract 0.433).
+
 `describe.md` and `describe-again.md` aren't part of the opening. They're what a second call beside the steps is asked: to write down fully what a picture shows, for the day. The first goes with a picture alone, the second with the picture last written down and the one of now ([thought.md](../../../../docs/thought.md#what-it-saw-today)).
 
 Join the parts with one blank line, but `character.md` and `steps.md` with none: they are one part. The files don't change during the day, so the model server reads the opening once.

@@ -58,7 +58,7 @@ SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
-SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
+SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
@@ -5316,6 +5316,36 @@ def scene_come_back(messages, report, args, requests):
     report.check(strange == len(beside), "stranger-is-nobody", f"{strange} of {len(beside)} request(s) say the other is not known")
     hello = [m for m in lines_of_its_own(messages) if m.at_us >= back]
     report.check(len(hello) == 1, "one-hello", f"{len(hello)} line(s) said after they came back")
+
+
+# What only the question of what somebody waits for says (`thought/once.md`).
+ONCE_QUESTION = "to do something once, as soon as something else happens"
+
+
+def scene_come_back_told(messages, report, args, requests):
+    """Contract 0.433: "remind me to call the bank when I'm back" is kept, said once when they are back, and off the list then. It is
+    asked about only while it waits."""
+    line = next((m for m in heard_lines(messages) if "when i'm back" in m.payload["text"].lower()), None)
+    went, came = events(messages, "left"), [m for m in events(messages, "known") if line and m.at_us > line.at_us]
+    if not (report.check(line is not None, "heard", "they asked it" if line else "that line never came")
+            and report.check(len(came) == 2 and len(went) >= 2, "came-twice", f"left {len(went)} time(s), known again {len(came)} time(s)")):
+        return
+    own = [m for m in lines_of_its_own(messages) if "call the bank" in m.payload["text"].lower() and m.payload.get("answers") != line.payload.get("line")]
+    report.check(len(own) == 1, "said-once", f"said {len(own)} time(s)")
+    if own:
+        after_s = (own[0].at_us - came[0].at_us) / 1e6
+        report.check(0 <= after_s < 20 and own[0].at_us < came[1].at_us, "said-when-back", f"{after_s:.1f} s after they were known again")
+    lists = [(m.at_us, m.payload["pages"]["asked"]) for m in on(messages, "memory/pages") if "asked" in (m.payload.get("pages") or {})]
+    changed = [at for (_, before), (at, now) in zip(lists, lists[1:]) if now != before and at > line.at_us]
+    kept = [at for at in changed if at < came[0].at_us]
+    gone = [at for at in changed if at > came[0].at_us]
+    report.check(len(kept) == 1, "kept", f"the list changed {len(kept)} time(s) before they were back")
+    report.check(len(gone) == 1, "off-the-list", f"the list changed {len(gone)} time(s) once they were back")
+    asked = [request_us(r) for r in args.thought_requests or [] if any(ONCE_QUESTION in t for t in texts(r))]
+    early = [at for at in asked if at < line.at_us]
+    late = [at for at in asked if gone and at > gone[0] + 2_000_000]
+    report.check(bool(asked) and not early and not late, "asked-only-while-it-waits",
+                 f"{len(asked)} question(s), {len(early)} before they asked it and {len(late)} once it was off the list")
 
 
 def photo_told(messages):

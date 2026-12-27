@@ -428,11 +428,13 @@ pub fn thought_model(dir: &Path, script: Option<&Path>, clock: Option<&Path>) ->
 }
 
 /// The stream's other question, whether a skill fits this moment (`thought/fits.md`), is answered none unless the script
-/// answers it itself: its turns for a step, taken in their order, are never spent on it.
+/// answers it itself: its turns for a step, taken in their order, are never spent on it. So too whether what somebody
+/// waits for has happened (`thought/once.md`): not yet.
 fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
     let (mut turns, steps): (Vec<_>, Vec<_>) =
         (script.turns.into_iter()).partition(|turn| turn.first.is_some());
     turns.push(always(SKILLS_ASKED, "none"));
+    turns.push(always(ONCE_ASKED, "not yet"));
     turns.extend(steps);
     script.turns = turns;
     script
@@ -470,6 +472,9 @@ const WAITS_ASKED: &str =
 
 /// What only that question's opening says.
 const SKILLS_ASKED: &str = "these are your skills, each with what it is for";
+
+/// The same of `thought/once.md`.
+const ONCE_ASKED: &str = "to do something once, as soon as something else happens";
 
 /// The line that says the lamp runs without the stream, when its binary isn't in `bin`.
 pub fn thought_missing(bin: &Path) -> Option<String> {
@@ -1615,10 +1620,11 @@ mod tests {
     fn a_scene_that_picks_no_skill_is_answered_none() {
         let asked = include_str!("../../../deploy/robots/lamp/thought/fits.md");
         assert!(asked.contains(SKILLS_ASKED));
+        assert!(include_str!("../../../deploy/robots/lamp/thought/once.md").contains(ONCE_ASKED));
         let script = r#"{"turns": [{"say": "a step"}, {"first": "these are your skills", "say": "sit-back"}]}"#;
         let script = no_skill_fits(pai_model_standin::Script::parse(script).unwrap());
         let said: Vec<&str> = script.turns.iter().map(|turn| turn.say.as_str()).collect();
-        assert_eq!(said, ["sit-back", "none", "a step"]);
+        assert_eq!(said, ["sit-back", "none", "not yet", "a step"]);
     }
 
     /// Nor is a talk's turn on what the lamp waits for after it.
