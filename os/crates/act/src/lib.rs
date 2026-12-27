@@ -3030,7 +3030,8 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let given = json!(args);
             if settings::is_asked_here(&name, &given) {
-                let (person, face) = (by.person.as_deref(), by.face.as_ref());
+                let person = own_face::whose(&name, by.person.as_deref(), caller.as_ref());
+                let face = by.face.as_ref();
                 if pai_msgs::is_their_face(&name) {
                     return own_face::call(
                         bus,
