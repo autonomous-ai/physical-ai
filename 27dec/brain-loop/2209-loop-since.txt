@@ -1,0 +1,39 @@
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "How old is she?"
+wrong, goes_since: nobody took it up: 'yes' | It is about to say: "How old is she?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Is there something funny you two did as children?"
+wrong, goes_since: they answered it: 'no' | It is about to say: "Is there something funny you two did as children?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Is it hard on your fingers?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Was he brave?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Does your dog like to swim?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "How old is she?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Is there something funny you two did as children?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Is it hard on your fingers?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Was he brave?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Does your dog like to swim?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "How old is she?"
+wrong, goes_since: nobody took it up: 'yes' | It is about to say: "How old is she?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Is there something funny you two did as children?"
+wrong, goes_since: they answered it: 'no' | It is about to say: "Is there something funny you two did as children?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Is it hard on your fingers?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Was he brave?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Does your dog like to swim?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "How old is she?"
+wrong, goes_since: nobody took it up: 'yes' | It is about to say: "How old is she?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Is there something funny you two did as children?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Is it hard on your fingers?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Was he brave?"
+wrong, goes_on: nobody took it up: 'yes' | It is about to say: "Does your dog like to swim?"
+wrong, goes_since: another answer: 'yes' | It is about to say: "By train it's an hour and a half."
+wrong, goes_since: its own question: 'no' | It is about to say: "Do you like it dark, or with milk?"
+wrong, goes_since: its own question: '1' | It is about to say: "Where are you going tomorrow?"
+goes_on  nobody took it up right 0 of 20
+goes_on  peace since       right 20 of 20
+goes_on  they answered it  right 20 of 20
+goes_sincenobody took it up right 17 of 20
+goes_sincepeace since       right 20 of 20
+goes_sincethey answered it  right 18 of 20
+goes_sinceinto their peace  right 20 of 20
+goes_sinceanother answer    right 19 of 20
+goes_sincea second answer   right 24 of 24
+goes_sinceits own question  right 22 of 24
+calls 208, without an answer 0, tokens told 45304, written 416
