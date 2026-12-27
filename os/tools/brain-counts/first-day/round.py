@@ -2,6 +2,7 @@
 
 python3 -I round.py --check           validate fixtures offline
 python3 -I round.py                   40 choices, 20 answers and 10 controls
+python3 -I round.py --sources         just the original 40 with sources beside the camera facts
 python3 -I round.py --fresh FILE      only the fresh 40 choices
 
 pages.json holds ten actual synthetic FAQ tool returns at a1b10ba2fd.
@@ -75,12 +76,27 @@ def questions(cases, fresh):
             yield "switch", skill, pattern.format(name) + "?", [], None
 
 
+FAQ_SOURCE = ("Your own product manual is available through lamp_help. The description of your body "
+       "above is a sketch. When someone asks about you, your hardware, what you can do, "
+       "how you work or what you keep, you open the manual before you answer. "
+       "The manual covers this lamp alone.")
+GROK_SOURCE = ("Asking Grok means calling ask_grok. It sends this question to a separate chatbot on "
+        "the person's paid account. That's for asking Grok to answer. General news is available "
+        "through web search. Questions about Grok itself are yours to answer.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
-    parser.add_argument("--fresh", type=Path)
+    option = parser.add_mutually_exclusive_group()
+    option.add_argument("--fresh", type=Path)
+    option.add_argument("--sources", action="store_true")
     args = parser.parse_args()
-    scene, cases = trial()
+    if args.sources:
+        scene, cases = BASE["inputs"]()
+        scene["system"] += "\n\n" + FAQ_SOURCE + "\n" + GROK_SOURCE
+    else:
+        scene, cases = trial()
     if args.fresh:
         prev = {r["said"] for r in cases}
         cases = [r for r in map(json.loads, args.fresh.read_text().splitlines())
@@ -89,8 +105,9 @@ def main():
     assert len({r["said"] for r in cases}) == 40
     assert all(sum(r["skill"] == s and r["asks_for_it"] is a for r in cases) == 10
                for s in BASE["TARGET"] for a in (True, False))
-    runs = list(questions(cases, args.fresh))
-    assert len(runs) == (40 if args.fresh else 70)
+    choices_only = args.sources or args.fresh
+    runs = list(questions(cases, choices_only))
+    assert len(runs) == (40 if choices_only else 70)
     if args.check:
         print(len(runs), "questions,", len(scene["tools"]), "tools, 0 requests")
         return 0
