@@ -218,13 +218,16 @@ fn a_colour_held_through_three_calls_is_never_displaced_by_an_answer_mark() {
     }
 }
 
-// At the product ceiling, even the dimmest light must show a moving
-// point. Compare steady frames half a turn apart at 40 frames per second.
+// The product uses 30 (pai-light.service). Keep 24 as a dimmer case.
+// Compare the pixels half a turn apart at 40 fps. Visibility from a chair
+// in daylight still needs a look at the lamp.
 #[test]
 fn the_point_is_visible_in_the_pixels_on_low_and_off() {
     use pai_ring_loop::ring_face::{Face, Lit, Mood};
-    for on in [false, true] {
-        let standing = Light::new(on, "green", 1).unwrap();
+    for (ceiling, on, level) in [24, 30].into_iter().flat_map(|ceiling| {
+        [(false, 1), (true, 1), (true, 2)].map(|(on, level)| (ceiling, on, level))
+    }) {
+        let standing = Light::new(on, "green", level).unwrap();
         let said = Said {
             light: Some(standing),
             ..Said::default()
@@ -243,7 +246,7 @@ fn the_point_is_visible_in_the_pixels_on_low_and_off() {
         face.pattern(Some((point.pattern.unwrap(), 0)));
         let mut peaks = Vec::new();
         for tick in 0..=103 {
-            let pixels = face.render(Mood::Resting, 0, tick * 25_000, 24);
+            let pixels = face.render(Mood::Resting, 0, tick * 25_000, ceiling);
             if tick == 80 || tick == 103 {
                 let (at, pixel) = pixels
                     .iter()
