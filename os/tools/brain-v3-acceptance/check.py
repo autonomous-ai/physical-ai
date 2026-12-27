@@ -49,7 +49,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-stories", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
-           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
+           "seam-need-focus", "seam-looks-line", "idle-sitting", "night-rest", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "go-on-after-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -59,6 +59,7 @@ SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
+SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
@@ -2598,6 +2599,41 @@ def scene_first_hey(messages, report, args, requests):
     answered_line(messages, report, args.line, requests)
 
 
+def scene_first_minute(messages, report, args, requests):
+    """A new lamp says hello by itself to whoever set it up: once it hears, within ten seconds of that, once, and it is kept that they heard it."""
+    hears = [m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("ready") is True]
+    if not need(report, hears, "hears", "`world/state` with a lamp that is ready to hear them"):
+        return
+    lines = heard_lines(messages)
+    if not need(report, lines, "their-line", "a heard line"):
+        return
+    came = next((m for m in events(messages, "arrived")), hears[0])
+    since = max(hears[0].at_us, came.at_us)
+    own = [m for m in on(messages, "voice/line") if (m.payload.get("by") == "lamp" or m.payload.get("app") == "mind") and not m.payload.get("answers") and not m.payload.get("cut")]
+    report.check(len(own) == 1, "one-hello", f"{len(own)} lines of its own: {[m.payload.get('text') for m in own]}")
+    if not own:
+        return
+    # Told as its words begin: a remark of its own.
+    after_s = (own[0].at_us - since) / 1e6
+    report.check(0 <= after_s <= 10, "within-ten-seconds", f"its hello began {after_s} s after it heard and somebody was there")
+    kept = [m for m in on(messages, "setup/meeting") if m.payload.get("greeted_ms")]
+    over = next((m for m in on(messages, "voice/state") if m.payload.get("state") == "resting" and m.at_us > own[0].at_us), None)
+    right = bool(kept and over) and over.at_us <= kept[0].at_us < lines[0].at_us
+    report.check(right, "kept", "that they heard it is kept once its words are over" if right else "kept before its words were over" if kept else "it was never kept")
+    cue = "is waiting to know whether they can talk to you"
+    told = [any(cue in t for t in texts(r)) for r in args.thought_requests or []]
+    report.check(any(told) and not told[-1], "told-and-then-no-more", f"told in {sum(told)} of {len(told)} steps, and in the last {'still' if told and told[-1] else 'not'}")
+
+
+def scene_first_minute_there(messages, report, args, requests):
+    """The same with somebody who sits there since before it was ready: not a word until then, and then the hello."""
+    ready = next((m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("ready") is True), None)
+    came = next((m for m in events(messages, "arrived")), None)
+    before = bool(ready and came) and came.at_us < ready.at_us
+    report.check(before, "sat-there-before", f"they came {(ready.at_us - came.at_us) / 1e6} s before it was ready" if ready and came else "nobody came, or it was never ready")
+    scene_first_minute(messages, report, args, requests)
+
+
 def scene_new_lamp(messages, report, args, requests):
     """A new lamp's first talk: the mind is told it is new, the talk's beginning and end are kept on `setup/meeting`, and the
     end needs none of the facts still open. The first line is answered as on any lamp."""
@@ -3217,6 +3253,26 @@ def scene_sleeps_and_rings(messages, report, args, requests):
     for name, back in (("muted", unmuted), ("slide", opened)):
         m = told[name][0]
         report.check(m.n > back[0], f"silent-{name}", f"told {(m.at_us - back[1]) / 1e6:.1f} s after it might speak again" if m.n > back[0] else f"told at n={m.n}, before n={back[0]}")
+
+
+def scene_night_rest(messages, report, args, requests):
+    """Sent to sleep, it doesn't think on by the clock. What they set still sounds, and woken it thinks on."""
+    may = [(m.n, m.at_us, m.payload.get("may")) for m in on(messages, "gate/may_say")]
+    changes = [m for i, m in enumerate(may) if i == 0 or m[2] != may[i - 1][2]]
+    asleep = next((i for i, m in enumerate(changes) if m[2] == "set"), None)
+    if not report.check(asleep is not None and len(changes) > asleep + 1, "sleeps-and-wakes", f"it may say {[m[2] for m in changes]}"):
+        return
+    (slept, from_us, _), (woke, to_us, _) = changes[asleep], changes[asleep + 1]
+    steps = on(messages, "thought/step")
+    causes = [m.payload.get("cause") for m in steps if slept < m.n < woke]
+    minutes = (to_us - from_us) / 60e6
+    # Awake it takes some thirty a minute. One under way as it fell asleep ends, and so does one begun as a word of the gate's
+    # came late: without a fresh one it doesn't take itself for asleep.
+    report.check(causes.count("clock") <= minutes, "rests", f"{len(causes)} steps in {minutes:.1f} minutes asleep, {causes.count('clock')} by the clock")
+    told = [m for m in on(messages, "voice/line") if "wake up" in (m.payload.get("text") or "").lower() and slept < m.n < woke]
+    report.check(len(told) == 1, "rings-asleep", f"the reminder told {len(told)} time(s) while it slept")
+    after = [m for m in steps if m.n > woke]
+    report.check(bool(after), "thinks-awake", f"{len(after)} steps after it woke, the first {(after[0].at_us - to_us) / 1e6 if after else 0:.1f} s on")
 
 
 def scene_story_due(messages, report, args, requests):

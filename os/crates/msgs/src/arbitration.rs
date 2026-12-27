@@ -330,6 +330,17 @@ impl LightRequest {
     /// The source of the light that shows what the lamp feels, as `pai-act` passes it on. It says that it is one, and
     /// never which.
     pub const FEELING: &str = "expression-feeling";
+    /// The lamp's lights by whose they are: the ring keeps one for each name, and the rank decides between names. So
+    /// what one of them asks never takes the place of another's: the lower waits under the higher, and is told.
+    ///
+    /// A light for a while that a person asked for ("blue for ten minutes"): the talk's to hand on.
+    pub const THEIRS: &str = "light-theirs";
+    /// A light for a while that the lamp thought of by itself.
+    pub const OWN: &str = "light";
+    /// A light marked in the lamp's words.
+    pub const SAID: &str = "pai-act-said";
+    /// The three: no program's.
+    pub const NAMES: [&str; 3] = [Self::THEIRS, Self::OWN, Self::SAID];
     pub const TYPE: &str = "pai_msgs/LightRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/request";

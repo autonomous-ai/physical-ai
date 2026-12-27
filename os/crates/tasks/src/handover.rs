@@ -4,6 +4,12 @@ use pai_msgs::{TaskAnswer, TaskHandover, TasksRequest};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
+/// Told to look now and once more in fifty minutes, an agent said that it would, and nothing ever started
+/// it again (27 Dec). True whether or not the talk has set the later part, which the agent can't know.
+const ONCE: &str = " You work on this once, now, and nothing starts you again later: times are the lamp's to \
+keep. If part of it is for a later time, do the part for now, and say that the later part isn't yours and \
+isn't done.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 enum Origin {
     Person,
@@ -102,6 +108,10 @@ impl Occasion {
             }
             None => "",
         });
+        // Work that is due has only its own time in it.
+        if self.origin != Origin::Schedule {
+            text.push_str(ONCE);
+        }
         let _ = write!(text, "\n\n{words}\n\n");
         text.push_str(if facts.then == Some(TaskAnswer::Verbatim) {
             "Give the requested words alone, ready to read aloud."
@@ -141,6 +151,7 @@ mod tests {
             "job 1 under way",
             "one or two sentences",
             "Answer in \"en\"",
+            ONCE,
         ] {
             assert!(text.contains(expected), "{text}");
         }
@@ -177,6 +188,7 @@ mod tests {
                 "{text}"
             );
             assert!(!text.contains("person") && !text.contains("user"));
+            assert_eq!(text.contains(ONCE), !scheduled, "{text}");
         }
     }
 }

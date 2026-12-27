@@ -134,7 +134,7 @@ impl Asking {
     }
 }
 
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
     format!("\"{words}\"")
 }
@@ -173,7 +173,7 @@ fn over(answer: &str, wishes: usize) -> Vec<usize> {
     over
 }
 
-async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
+pub(crate) async fn answered(model: &dyn Model, ask: Ask) -> Option<String> {
     let (mut pieces, mut text) = (model.ask(ask), String::new());
     loop {
         match pieces.recv().await? {

@@ -272,8 +272,8 @@ const SAY_WHEN: &str = "`when` is when it is due (first), as you say it aloud.";
 
 /// What `pai-schedule` answered, with each time something is due in words (`when`) in place of its digits. By `"clock":
 /// "14:35"` the talk said a wrong time for 7 of 12 short timers and none by the words, and only by its day did it see that
-/// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec). One asked for by its length has that (`runs_for`)
-/// and no time beside it.
+/// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec). One asked for by its length has that (`runs_for`,
+/// and `again_in` once it is snoozed) and no time beside it.
 pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
     match answer {
         Value::Array(all) => {
@@ -287,7 +287,10 @@ pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
                 for digits in ["due_unix_ms", "local", "clock"] {
                     fields.remove(digits);
                 }
-                if !fields.contains_key("runs_for") {
+                if !["runs_for", "again_in"]
+                    .iter()
+                    .any(|length| fields.contains_key(*length))
+                {
                     fields.insert("when".into(), json!(due_in_words(zone, now_ms, due_ms)));
                 }
                 if let Some(say) = fields.get_mut("say") {
@@ -658,6 +661,9 @@ mod tests {
             timer["result"],
             json!({"id": 4, "message": "It is saved.", "runs_for": "20 seconds"})
         );
+        let mut snoozed = json!({"id": 4, "due_unix_ms": now_ms + 600_000, "local": "x", "clock": "14:40", "again_in": "10 minutes"});
+        when_in_words(&mut snoozed, &zone, now_ms);
+        assert_eq!(snoozed, json!({"id": 4, "again_in": "10 minutes"}));
         let refused = json!({"ok": false, "code": "bad_time"});
         let mut same = refused.clone();
         when_in_words(&mut same, &zone, now_ms);
