@@ -20,9 +20,15 @@ def made(folder):
     # The box's own columns, laid over the desk from the edge: a third of it, then two thirds.
     wide = 167
     part = lambda seen: [bytes(b[3 * (wide - seen):3 * wide]) + d[3 * seen:] for b, d in zip(box, desk)]
+    # The same box 110 rows nearer: only what differs from the desk is laid over it.
+    down = [bytearray(row) for row in desk]
+    for y in range(110, len(desk)):
+        for at in range(0, 3 * wide, 3):
+            if box[y - 110][at:at + 3] != desk[y - 110][at:at + 3]:
+                down[y][at:at + 3] = box[y - 110][at:at + 3]
     whole = {"at": [0.5, 0.5], "share": 1.0}
     out = {}
-    for name, rows in {"desk": desk, "box": box, "edge": part(60), "half": part(118), "left": moved(desk, 90)}.items():
+    for name, rows in {"desk": desk, "box": box, "edge": part(60), "half": part(118), "left": moved(desk, 90), "down": [bytes(row) for row in down]}.items():
         out[name] = []
         for size in (320, 800):
             shown = rows if size == 800 else [bytes(row) for row in pictures._shrunk(800, len(rows), rows, whole, size)]
