@@ -9,6 +9,7 @@
 `goneafter` and `keptafter` (20:51): that same later step, with the voice's answer among what was said ("Oh, tell me!"); the line "(not said, your voice answered them)" told once and gone from its memory, as d162daa364 does, or kept there.
 `present` (20:56, Quiet 2's 576d4f9f46): "(not said, your voice answers them)"; `presentafter`: a step later with that line kept.
 `twolines` (21:06, tests-9674, 8068102412, 3): while the question is being said a step gets both, "(asked, not said yet)" and "you said: …"; `oneline`: only the second.
+`sounds` (27 Dec, 11:07, Builder 2b's fb8675ef36): as `waits`, and from its first sound on "(you are saying it now)".
 `+news`, `+bang`, `+comes`: something new in that same moment, for any side: is it still met with an act, a light or words of its own? One step a run, the stream's own model and opening of HEAD (own_skill.py's: OWN). RUNS (3), SHOW, OUT, PERSON. Written on 25 Dec at 19:58, before any run. Invented."""
 import base64, collections, json, os, random, re, runpy
 O = runpy.run_path(os.environ["OWN"], run_name="own")
@@ -20,6 +21,7 @@ def step(side, n):
     said, reply, wish, ask = T[n]; before = f"At 15:09 on Thursday:\n  - they said to you: \"{said}\"\n  - you said: \"{reply}\""
     past = ["1 s ago, your act: lean (did, your ask)"]
     if side.startswith("waits"): past.insert(0, f"2 s ago, your talk: {wish} (asked, not said yet)")
+    if side == "sounds": past.insert(0, f"2 s ago, your talk: {wish} (you are saying it now)")
     if side == "later": past = [f"5 s ago, your talk: {wish} (asked, not said yet)"]
     if side == "latertoday": past = []
     if side.startswith("listed"): past.insert(0, f"3 s ago, you asked your voice: \"{wish}\". It isn't said yet.")
