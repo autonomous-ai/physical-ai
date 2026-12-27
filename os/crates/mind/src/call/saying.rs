@@ -54,6 +54,11 @@ impl Saying {
         self.own.between(from_us, until_us)
     }
 
+    /// Whether the last of them stand in a question, also when the rest of it wasn't said yet.
+    pub(super) fn asks_between(&self, from_us: u64, until_us: u64) -> bool {
+        self.own.asks_between(from_us, until_us)
+    }
+
     /// Its words that sounded before `until_us` and that `told`, the room's list, didn't have yet at `now_us`.
     pub(super) fn so_far(
         &self,
@@ -145,7 +150,39 @@ impl Own {
         self.sounded_of(from_us, until_us, |_| true)
     }
 
+    /// The sentence goes on in the pieces that follow: of an answer's first the voice sends its first four words alone. It
+    /// ends as it does there, at a mark with a space or nothing behind it, so that "3.5" ends none.
+    fn asks_between(&self, from_us: u64, until_us: u64) -> bool {
+        let words = self.words_of(from_us, until_us, |_| true);
+        let Some((_, piece, at)) = words.last() else {
+            return false;
+        };
+        let next = (self.pieces.iter()).filter(|next| next.of == piece.of && next.at > piece.at);
+        let mut on = piece.words[*at..]
+            .chars()
+            .chain(next.flat_map(|next| next.words.chars()))
+            .peekable();
+        while let Some(c) = on.next() {
+            if matches!(c, '.' | '!' | '?') && on.peek().is_none_or(|next| next.is_whitespace()) {
+                return c == '?';
+            }
+        }
+        false
+    }
+
     fn sounded_of(&self, from_us: u64, until_us: u64, of: impl Fn(&str) -> bool) -> Option<String> {
+        let words = self.words_of(from_us, until_us, of);
+        let heard: Vec<&str> = words.iter().map(|(word, ..)| *word).collect();
+        (!heard.is_empty()).then(|| heard.join(" "))
+    }
+
+    /// Each word that sounded then, with its piece and where in that it begins.
+    fn words_of(
+        &self,
+        from_us: u64,
+        until_us: u64,
+        of: impl Fn(&str) -> bool,
+    ) -> Vec<(&str, &VoiceSaying, usize)> {
         let sounded: Vec<(&str, u64, u64)> = (self.played.iter())
             .filter(|played| played.start_us < until_us && played.end_us > from_us)
             .filter(|played| of(&played.of))
@@ -158,13 +195,14 @@ impl Own {
                 (played.of.as_str(), at(from_us), at(until_us))
             })
             .collect();
-        let mut heard: Vec<&str> = Vec::new();
+        let mut heard = Vec::new();
         for piece in &self.pieces {
             let letters = piece.words.len() as u64;
-            let mut from = 0;
+            let mut at = 0;
             for word in piece.words.split_inclusive(char::is_whitespace) {
-                let (begins, ends) = (from, from + word.len() as u64);
-                from = ends;
+                let (word_at, begins) = (at, at as u64);
+                at += word.len();
+                let ends = at as u64;
                 // Each letter as long as the next. While its sound still comes nobody knows its end: all of it then.
                 let lies = |letter: u64| {
                     let to = piece.to?;
@@ -176,12 +214,12 @@ impl Own {
                     *of == piece.of && *from < ends && *to > begins
                 };
                 if sounded.iter().any(sounds) {
-                    heard.push(word.trim());
+                    heard.push((word.trim(), piece, word_at));
                 }
             }
         }
-        heard.retain(|word| !word.is_empty());
-        (!heard.is_empty()).then(|| heard.join(" "))
+        heard.retain(|(word, ..)| !word.is_empty());
+        heard
     }
 }
 
@@ -234,6 +272,42 @@ mod tests {
         assert_eq!(over_the_gap.as_deref(), Some("tiny owls"));
         let last = own.between(105 * S + 600_000, 120 * S);
         assert_eq!(last.as_deref(), Some("flew Then came rain"));
+    }
+
+    /// "Do you want tea, or" and somebody says "Tea.": it was asking, though the rest of the question never came.
+    #[test]
+    fn a_question_is_known_before_all_of_it_was_said() {
+        let mut own = Own::default();
+        let words = "I'm up. Want some tea or milk? Fine by me.";
+        own.says(piece(0, words, 0, Some(words.len() as u64 * 24_000)));
+        sounds(&mut own, 0, words.len() as u64, 100 * S);
+        let at = |from: u64, to: u64| own.asks_between((100 + from) * S, (100 + to) * S);
+        assert!(!at(0, 6), "I'm up.");
+        assert!(at(9, 16) && at(0, 28), "in the question");
+        assert!(!at(9, 40), "it went on");
+        assert!(!at(200, 210), "nothing sounded");
+    }
+
+    /// Somebody talks into the first words of an answer, and the voice says those as a piece of their own.
+    #[test]
+    fn a_question_goes_on_in_the_next_piece() {
+        for (pieces, asking) in [
+            (&["Should I make it ", "brighter?"][..], true),
+            (&["Do you want tea ", "or some milk? ", "Fine."], true),
+            (&["It is warm and ", "sunny. ", "Shall we go?"], false),
+            (&["Is it 3.5 or four?"], true),
+            (&["Do you want tea "], false),
+        ] {
+            let mut own = Own::default();
+            let mut from = 0;
+            for words in pieces {
+                let to = from + words.len() as u64;
+                own.says(piece(from as u32, words, from * 24_000, Some(to * 24_000)));
+                from = to;
+            }
+            sounds(&mut own, 0, from, 100 * S);
+            assert_eq!(own.asks_between(100 * S, 105 * S), asking, "{pieces:?}");
+        }
     }
 
     /// An answer is in the room's list only once it is over. Until then its words are told from here, and then no more.

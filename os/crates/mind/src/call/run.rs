@@ -435,6 +435,8 @@ struct Beside<'a> {
     sounds: Sounds,
     /// What the lamp itself was saying meanwhile.
     saying: Option<String>,
+    /// Whether that was a question.
+    asking: bool,
     /// All it has said of late, for what the room's list doesn't have yet.
     own: &'a Saying,
     /// Nobody has answered it, for so long: it is asked about once more.
@@ -461,6 +463,7 @@ impl Asking {
         let heard = Heard {
             sounds: beside.sounds,
             saying: beside.saying,
+            asking: beside.asking,
             so_far: beside
                 .own
                 .so_far(world.happened.as_ref(), now_us, line.start_us),
@@ -505,12 +508,20 @@ impl Asking {
                     let to = if by_sound {
                         for_me::To::Lamp
                     } else {
-                        match for_me::ask_in(question, &*judge, &heard).await {
-                            Err(why) if by_talks && !why.in_reach() => {
-                                eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
-                                for_me::ask(&*model, &heard).await?
+                        let whom = async {
+                            match for_me::ask_in(question, &*judge, &heard).await {
+                                Err(why) if by_talks && !why.in_reach() => {
+                                    eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
+                                    for_me::ask(&*model, &heard).await
+                                }
+                                said => said,
                             }
-                            said => said?,
+                        };
+                        // Beside it, whether it heard its own voice. A stop's question has that in it already.
+                        let own = async { !heard.sounds.stop && for_me::own_words(&*judge, &heard).await };
+                        match for_me::whom_or_own(whom, own).await? {
+                            (_, true) => for_me::To::Own,
+                            (to, false) => to,
                         }
                     };
                     let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
@@ -1296,6 +1307,7 @@ pub fn serve(
                     let beside = Beside {
                         sounds,
                         saying,
+                        asking: own.asks_between(from_us, to_us),
                         own: &own,
                         unanswered: None,
                     };
@@ -1375,6 +1387,7 @@ pub fn serve(
                 let beside = Beside {
                     sounds,
                     saying: own.between(from_us, until_us),
+                    asking: own.asks_between(from_us, until_us),
                     own: &own,
                     unanswered: None,
                 };
@@ -1408,6 +1421,7 @@ pub fn serve(
             let beside = Beside {
                 sounds: call.sounds(&id),
                 saying: own.between(line.start_us, until_us),
+                asking: own.asks_between(line.start_us, until_us),
                 own: &own,
                 unanswered: Some(Duration::from_micros(now_us.saturating_sub(until_us))),
             };
