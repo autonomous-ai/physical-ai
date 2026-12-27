@@ -280,7 +280,7 @@ answer goes to the voice on `call/pause`: the line ends there, or stays open. Un
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
 caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. A sound without a word is no
+again while they stay quiet, and told how often it has waited and how long that has been. That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
 answer to that: at the pause after it the silence still counts from their last word, and it is told how long ago the sound was. From then on it has a third
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
 and whoever looks for a word mostly finds it when they are left alone. That ends the line as
