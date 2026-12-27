@@ -11341,6 +11341,53 @@ fn a_long_result_goes_to_the_voice_in_pieces() {
     assert!(asked.join().unwrap().iter().all(Result::is_ok));
 }
 
+/// A talk whose last piece never came has no end, and an alarm would wait behind it: with no answer to a later piece it
+/// is taken back, though the client that asked is gone.
+#[test]
+fn a_long_result_whose_next_piece_gets_no_answer_is_taken_back() {
+    use pai_bus::{action::Outcome, action::Server, caller::Caller, service::Writer};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut voice = Server::bind_private_for_test(
+        &bus,
+        pai_msgs::SAY_ACTION,
+        pai_msgs::SAY_TYPE,
+        "voice",
+        &[Writer::new("pai-mind.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let actors = acts::BusActors::with_outcomes(bus, Default::default());
+    let asked = std::thread::spawn(move || {
+        let (text, due) = ("A train. ".repeat(300), acts::SaidFor::Due { rings: false });
+        actors.say("d-1-s1", "d-1", &text, &[], due, Duration::from_secs(1))
+    });
+    let (mut taken, mut unanswered) = (None, Vec::new());
+    let back = loop {
+        if let Some(goal) = voice.recv_goal(Duration::from_millis(20)).unwrap() {
+            match taken {
+                None => taken = Some(voice.accept(goal).unwrap()),
+                Some(_) => unanswered.push(goal),
+            }
+        }
+        if let Some(back) = voice.recv_cancel(Duration::from_millis(20)).unwrap() {
+            break back;
+        }
+        assert!(!asked.is_finished(), "nothing was taken back");
+    };
+    assert_eq!(Some(&back.goal_id), taken.as_ref());
+    assert_eq!(unanswered.len(), 1, "no more of it comes");
+    let ended = json!({"outcome": "cancelled"});
+    voice
+        .finish(&back.goal_id, Outcome::Cancelled, &ended)
+        .unwrap();
+    assert_eq!(asked.join().unwrap().ok(), taken);
+}
+
 /// An answer goes to the action layer a piece at a time: the first is the whole talk's ask, with the
 /// line it answers and when it must have begun; what isn't said yet is taken back under its id. Off
 /// Linux only: there the client sends only to a socket `pai-act`'s user owns, which a test's server

@@ -1521,18 +1521,7 @@ impl BusActors {
     /// One `voice/say` ask: its goal's id once the voice took it, else the refusal's code.
     fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
-        if voice.is_none() {
-            // How the words went is told on `act/progress`: no result is read here.
-            let client = pai_bus::action::Client::asking_private(
-                &self.bus,
-                pai_msgs::SAY_ACTION,
-                pai_msgs::SAY_TYPE,
-                crate::bus_door::SOURCE,
-            )
-            .map_err(|error| code(&error))?;
-            *voice = Some(client);
-        }
-        let client = voice.as_mut().ok_or("busy")?;
+        let client = self.asks_voice(&mut voice).map_err(|error| code(&error))?;
         match client.goal(call_id, asked, within) {
             Ok(Ok(goal)) => Ok(goal),
             Ok(Err(why)) => Err(if named(&why) {
@@ -1546,6 +1535,24 @@ impl BusActors {
                 Err(code(&error))
             }
         }
+    }
+
+    /// The client that asks the voice, a new one where there is none.
+    fn asks_voice<'a>(
+        &self,
+        voice: &'a mut Option<pai_bus::action::Client>,
+    ) -> std::io::Result<&'a mut pai_bus::action::Client> {
+        let client = match voice.take() {
+            Some(client) => client,
+            // How the words went is told on `act/progress`: no result is read here.
+            None => pai_bus::action::Client::asking_private(
+                &self.bus,
+                pai_msgs::SAY_ACTION,
+                pai_msgs::SAY_TYPE,
+                crate::bus_door::SOURCE,
+            )?,
+        };
+        Ok(voice.insert(client))
     }
 
     /// What the action layer says of a piece of a talk, or of one taken back.
@@ -1865,10 +1872,13 @@ impl Actors for BusActors {
     }
 
     fn unsay(&self, call_id: &str, goal: &str) {
-        if let Ok(mut voice) = self.voice.lock()
-            && let Some(client) = voice.as_mut()
-            && let Err(error) = client.cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT)
-        {
+        let Ok(mut voice) = self.voice.lock() else {
+            return;
+        };
+        // The client that asked is gone after a call that failed, and the words may be said all the same.
+        let taken_back = (self.asks_voice(&mut voice))
+            .and_then(|client| client.cancel(&format!("{call_id}-stop"), goal, ASK_LIMIT));
+        if let Err(error) = taken_back {
             eprintln!("pai-mind: the voice may still say words taken back: {error}");
         }
     }
