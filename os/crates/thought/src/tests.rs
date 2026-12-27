@@ -3475,6 +3475,40 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
     assert!(told.contains("Before your eyes it has been dark"), "{told}");
 }
 
+/// While somebody speaks, and while the lamp's own glow lies over their light, nothing has changed for a skill.
+/// Their light is a change once they set it.
+#[tokio::test]
+async fn a_line_under_way_and_the_lamps_glow_never_ask_whether_a_skill_fits() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let theirs = |level: u8| json!({"on": true, "colour": "warm", "level": level, "whose": "person", "drawn": true});
+    let glow = json!({"on": true, "colour": "blue", "level": 2, "whose": "mood", "drawn": true});
+    let view = |state: &str, light: serde_json::Value| {
+        let world =
+            json!({"turn": {"state": state, "since_us": 119_000_000}, "self": {"light": light}});
+        let now = pai_mind::now::Now::of(&world);
+        assert!(now.light.is_some() && now.turn.is_some());
+        View {
+            now,
+            world,
+            ..awake()
+        }
+    };
+    let steps = [
+        (view("ended", theirs(3)), 1),
+        (view("speaking", theirs(3)), 1),
+        (view("pausing", glow.clone()), 1),
+        (view("resumed", glow), 1),
+        (view("ended", theirs(3)), 1),
+        (view("ended", theirs(1)), 2),
+    ];
+    for (n, (view, asks)) in steps.into_iter().enumerate() {
+        let at_us = 120_000_000 + n as u64 * 1_000_000;
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+}
+
 /// With nobody there each minute counts while its light burns, so that it can let it go out. Out by a
 /// skill, time alone asks nothing more, until somebody is there.
 #[tokio::test]
