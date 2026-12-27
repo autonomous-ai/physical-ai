@@ -1412,7 +1412,6 @@ impl Days {
                 self.unsent_asked,
                 &self.epoch,
                 false,
-                true,
             )?,
             None => None,
         };
@@ -2866,16 +2865,9 @@ impl Days {
         keep_origins(&tx)?;
         let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
         for id in matching {
-            if let Some((count, took, kept)) = forget_in(
-                &tx,
-                person,
-                id,
-                true,
-                self.unsent_asked,
-                &self.epoch,
-                true,
-                false,
-            )? {
+            if let Some((count, took, kept)) =
+                forget_in(&tx, person, id, true, self.unsent_asked, &self.epoch, true)?
+            {
                 if count > 0 {
                     removed += 1;
                 }
@@ -2925,7 +2917,6 @@ impl Days {
             self.unsent_asked,
             &self.epoch,
             false,
-            true,
         )?
         else {
             return Ok(0);
@@ -4998,8 +4989,9 @@ pub(crate) type Gone = (String, u64, u64);
 /// uncommitted: how many rows went, the exchanges among them (scope and id)
 /// and the rows kept for the account's history (`asked`, under `epoch`).
 /// `None` for a record not there (never, or already gone in `tx`).
-/// `origins_kept`: [`keep_origins`] already ran in `tx` (one of
-/// [`Days::exchanges_forget`]'s turns). `newer_too`: named by itself, it goes in every version.
+/// `by_words`: one of the many that a forget by words takes ([`Days::exchanges_forget`]'s turns, the room's
+/// kept things): [`keep_origins`] already ran in `tx`, and each version is looked through by itself, so it goes
+/// to what it replaced and never to what replaced it. Named by itself it goes in every version.
 fn forget_in(
     tx: &Transaction<'_>,
     person: &Person,
@@ -5007,8 +4999,7 @@ fn forget_in(
     selective: bool,
     asked: bool,
     epoch: &str,
-    origins_kept: bool,
-    newer_too: bool,
+    by_words: bool,
 ) -> Result<Option<Forgotten>> {
     let Some(record) = read_record(tx, person, id)? else {
         return Ok(None);
@@ -5018,9 +5009,9 @@ fn forget_in(
         "INSERT INTO doomed SELECT rid FROM entries WHERE person=? AND id=?",
         params![person.as_str(), id],
     )?;
-    match newer_too {
-        true => versions(tx)?,
-        false => older_versions(tx)?,
+    match by_words {
+        true => older_versions(tx)?,
+        false => versions(tx)?,
     }
     // A kept thing or an observation with no distinctive word ("Stop.")
     // takes no walk (#8031): it, its literal copies and the exchanges it
@@ -5081,7 +5072,7 @@ fn forget_in(
         "INSERT OR IGNORE INTO doomed SELECT rid FROM agent_asks WHERE handoff IN (SELECT rid FROM doomed)",
         [],
     )?;
-    if !origins_kept {
+    if !by_words {
         keep_origins(tx)?;
     }
     talk_from_doomed(tx)?;
