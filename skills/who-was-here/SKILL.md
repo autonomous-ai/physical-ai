@@ -1,6 +1,6 @@
 ---
 name: who-was-here
-description: Call when someone asks whether anyone was at the lamp while they were away - "was anyone here while I was out?", "did someone come by?", "has anyone been at my desk?". The lamp answers from its record of the room over the last twelve hours, times only: when someone was there and for about how long. It cannot identify visitors. Only when asked.
+description: Read the room record when asked about a past visit, even if it can answer only part of the question. Use it for a question about a particular visitor, too. The last twelve hours give times and approximate lengths of visits. They cannot tell you anyone's identity, exactly how many people came or what they did. Only when asked.
 ---
 
 # Who was here
