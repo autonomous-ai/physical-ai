@@ -1688,8 +1688,10 @@ validation and synchronous process spawning can also block in the kernel:
 the subprocess deadline starts after metadata validation, before spawn, and
 is checked once capture can run. It is not an interruptible OS-call deadline.
 Post-exit pipe draining has a 100 ms allowance within capture; cleanup has a
-separate 200 ms budget. Incomplete cleanup poisons that adapter so subsequent
-calls refuse without spawning until the process is replaced. If shutdown reports an
+separate 200 ms budget. Incomplete cleanup fails that call. Later calls check
+the same child and its pipes without waiting. They refuse to spawn until the
+group signal, reaping and both pipe closures are accounted for. They never
+repeat the old call or signal its process group again. If shutdown reports an
 unfinished worker, the supervisor must exit that process and verify its death
 and child cleanup before replacement. Do not restart an owner inside the same
 surviving process. Terminal error reporting waits at most 10 ms for its one
