@@ -116,8 +116,8 @@ that was not there, and it is why it has a switch of its own.
 In `mic2/audio` a person who speaks while the lamp does is taken out with the lamp's voice: of 42 calls over it (26 and 27
 December) the model heard 16. `mic2/over_voice` is the same moment, block for block, with the person kept, and `own` says of each
 block whether what is left in it is the lamp's own voice. Where `own` is no, `pai-name` listens to that block of
-`mic2/over_voice`; where it is yes or not known, as while the lamp is silent, to `mic2/audio` (`src/kept.rs`). So it hears 22 of
-the 42. In 62 minutes of the lamp speaking, nobody calling, it hears a name 59 times instead of 53 (110 times from
+`mic2/over_voice`; where it is yes or not known, to `mic2/audio` (`src/kept.rs`). While the lamp is silent `own` is no and the two
+are the same, sample for sample (114,041 of 114,042 blocks, 27 December). So it hears 22 of the 42. In 62 minutes of the lamp speaking, nobody calling, it hears a name 59 times instead of 53 (110 times from
 `mic2/over_voice` alone), counted before its own words are taken out as below. The minute line counts the blocks:
 `over_voice=` taken from there, `over_voice_missed=` not there when they were to be.
 

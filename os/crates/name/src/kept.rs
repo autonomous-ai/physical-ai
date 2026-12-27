@@ -124,7 +124,7 @@ mod tests {
         }
     }
 
-    /// Only where what is left isn't the lamp's own voice: not where it is, and not where nobody knows, as while it is silent.
+    /// Only where what is left isn't the lamp's own voice: not where it is, and not where nobody knows.
     /// What was lost is heard as before, and so is all that waits while the listener is behind, each block with its own.
     #[test]
     fn a_person_over_its_voice_is_heard_where_they_were_kept() {
