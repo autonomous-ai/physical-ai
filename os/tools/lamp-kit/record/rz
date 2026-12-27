@@ -1,0 +1,3 @@
+#!/bin/zsh
+# rz SCRIPT ARGS : runs a count script so that packed recordings are read like unpacked ones
+exec python3 -I -B -c 'import sys,runpy; exec(open("${KIT:-$HOME/lamp-kit}/x/opz.py").read()); sys.argv=sys.argv[1:]; runpy.run_path(sys.argv[0],run_name="__main__")' "$@"
