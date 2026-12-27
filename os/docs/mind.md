@@ -52,7 +52,9 @@ pages and asks for one snapshot through the existing `memory/page` read.
 If memory cannot answer or its answer still conflicts, the talk proceeds
 without those pages. Matching marks add no service call.
 
-When the lamp calls `recall`, exchanges under the same date carry their
+The `recall` description explains that `words` searches speech. A lookup
+by time needs the date in `from`. The lamp never infers a date from a
+clock reading in the search text. Exchanges under the same date carry their
 local time to the minute if the clock and timestamp are known. A timestamp
 ahead of the lamp's clock has no minute shown. Kept facts have no such
 label. The automatic lookup before a line or remark stays unchanged.

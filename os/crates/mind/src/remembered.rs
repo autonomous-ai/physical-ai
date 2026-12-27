@@ -250,8 +250,9 @@ pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": RECALL,
         "description": "Think back, when what someone asks about isn't in what you were told here: \
-            what they said, what you answered, what you did together, how a day was. Give the words \
-            it would have been said in, the days, or both.",
+            what they said, what you answered, what you did together, how a day was. Words search what \
+            was said. To find what happened at a particular time, give its date in the 'from' field. \
+            Each exchange comes back with its time when known.",
         "parameters": {"type": "object", "properties": {
             "words": {"type": "string"},
             "from": {"type": "string", "description": "the first day, YYYY-MM-DD"},
@@ -575,6 +576,11 @@ mod tests {
             of(json!({"words": " the cake "})).unwrap().words,
             "the cake"
         );
+        // Clock text can itself be what somebody said. Only an explicit
+        // date scopes a search, even for a query that looks like a time.
+        let literal = of(json!({"words": "00:44"})).unwrap();
+        assert_eq!(literal.words, "00:44");
+        assert!(literal.days.is_none());
         let days = |args: Value| of(args).unwrap().days.unwrap();
         let one = ("2026-12-24".to_owned(), "2026-12-24".to_owned());
         assert_eq!(days(json!({"from": "2026-12-24"})), one);
