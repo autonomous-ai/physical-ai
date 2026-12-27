@@ -198,6 +198,14 @@ class Table(unittest.TestCase):
         self.assertIsNone(runner.load_note([15.9], 64))
         self.assertIsNotNone(runner.load_note([16.1], 64))
 
+    def test_a_checker_that_broke_off_is_a_failure(self):
+        said = runner.broke_off(1, "PASS a: x\n", "Traceback\nAttributeError: no warn\n")
+        self.assertEqual(runner.count("PASS a: x\n" + said), (1, 1, 0))
+        self.assertIn("AttributeError: no warn", said)
+        self.assertEqual(runner.broke_off(0, "PASS a: x\n", ""), "")
+        # What it found is failure enough.
+        self.assertEqual(runner.broke_off(1, "FAIL a: x\n", ""), "")
+
     def test_the_count_reads_a_report(self):
         self.assertEqual(runner.count("PASS a: x\nPASS b: y\nFAIL c: z\nWARN d: w\nPASSED\n"), (2, 1, 1))
 

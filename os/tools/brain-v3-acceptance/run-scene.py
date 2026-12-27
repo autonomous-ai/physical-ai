@@ -673,6 +673,15 @@ def count(report):
     return tuple(sum(1 for line in lines if line.startswith(word + " ")) for word in ("PASS", "FAIL", "WARN"))
 
 
+def broke_off(code, found, complaint):
+    """A FAIL line for a checker that ended by itself and not by what it found, else nothing: without it the lines it had
+    written before read as a whole play that passed (27 Dec, six plays, "12 PASS, 0 FAIL")."""
+    if code == 0 or count(found)[1]:
+        return ""
+    last = (complaint.strip().splitlines() or [f"exit {code}"])[-1]
+    return f"\nFAIL the-check-itself broke off: {last}\n"
+
+
 def load_note(loads, cpus):
     """Words for a run on a loaded computer, or None: its timing checks (`aim-each-look`, a lapsed hold) fail for a stall
     of a few hundred milliseconds, and at ten times a scene's second is a tenth of one (8x5090 at load 29: the gate's
@@ -887,7 +896,7 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     if SCENES[scene].get("record"):
         command += ["--record", os.path.join(folder, "memory", "Record")]
     done = subprocess.run(command, capture_output=True, text=True)
-    report = done.stdout + done.stderr
+    report = done.stdout + done.stderr + broke_off(done.returncode, done.stdout, done.stderr)
     if SCENES[scene].get("beside"):
         report = "".join(f"INFO beside: {line}\n" for line in read(folder, "beside.log").splitlines()) + report
     with open(os.path.join(folder, "check.log"), "w") as out:
