@@ -1,4 +1,4 @@
-# `pai-learn`: what it has learned about the people
+# `pai-learn`: updates people’s notes and summaries of completed days and weeks
 
 ## What it owns
 
@@ -19,28 +19,32 @@ It also has each day that is over written down, and each week: `pai-memory` give
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `mind/thread` (not yet) | kept | not yet: `pai-mind` |
+| `gate/senses` | kept | `pai-gate` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
-No topic.
+| Topic | Kind | Read by |
+|---|---|---|
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 
-## Asks
+## Services and actions
+
+No fixed bus service or action provided.
 
 | It asks | Answered by |
 |---|---|
 | `memory/night` | `pai-memory` |
+| `memory/page` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
 
 ## Its code and tests
 
-- **Code:** `os/crates/learn`
+- Start in [`os/crates/learn/src/main.rs`](../../../os/crates/learn/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-learn.service`
 - **Tests:** beside the code and in `os/crates/learn/tests/by_person.rs`, `os/crates/learn/tests/list.rs`, `os/crates/learn/tests/program.rs`, `os/crates/learn/tests/restart.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-learn`
+- From `os/` run `cargo test --locked -p pai-learn`.
 - **Scenes that check a topic it writes:** none
 
 <!-- /facts -->
