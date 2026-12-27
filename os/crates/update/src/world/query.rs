@@ -128,7 +128,30 @@ fn read_for_exit(
     keep_stderr: bool,
     expected: i32,
 ) -> io::Result<Vec<u8>> {
+    read_while(command, until, keep_stderr, expected, &mut || true)
+}
+
+/// The same bounded pipes and whole-group cleanup for a query that
+/// should give way to a live turn before the deadline.
+pub(crate) fn output_while(
+    command: &mut Command,
+    until: Instant,
+    keep_going: &mut dyn FnMut() -> bool,
+) -> io::Result<Vec<u8>> {
+    read_while(command.stderr(Stdio::null()), until, false, 0, keep_going)
+}
+
+fn read_while(
+    command: &mut Command,
+    until: Instant,
+    keep_stderr: bool,
+    expected: i32,
+    keep_going: &mut dyn FnMut() -> bool,
+) -> io::Result<Vec<u8>> {
     time_left(until)?;
+    if !keep_going() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     let mut owned = OwnedChild {
         child: command
             .stdin(Stdio::null())
@@ -150,6 +173,9 @@ fn read_for_exit(
     let mut bytes = Vec::new();
     let mut buffer = [0; 4096];
     loop {
+        if !keep_going() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let eof = loop {
             time_left(until)?;
             match output.read(&mut buffer) {

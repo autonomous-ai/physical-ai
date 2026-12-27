@@ -21,6 +21,15 @@ use std::{
 pub(crate) mod query;
 
 pub trait Systemd {
+    /// Boot the candidate in a separate service manager with no devices.
+    fn private_voice(
+        &mut self,
+        _parts: &BTreeMap<&str, PathBuf>,
+        _sequence: u64,
+        _quiet: &mut dyn FnMut() -> bool,
+    ) -> Result<(), String> {
+        Err("no private voice guest".into())
+    }
     /// Full, untruncated service inventory. Refuse migration if unavailable.
     fn service_inventory(&mut self) -> Result<String, String> {
         Err("service inventory unavailable".into())
@@ -175,6 +184,10 @@ pub trait Ears {
     fn tell_no_more(&mut self) {}
     /// The lamp's health, if it is published and has not expired.
     fn health(&mut self) -> Option<Health>;
+    /// A report made since the switch. A stand-in without a bus proves nothing.
+    fn answering(&mut self, _since: u64, _former: bool) -> bool {
+        false
+    }
 }
 
 pub trait Disk {
@@ -228,6 +241,14 @@ fn stopped_instance(text: &str, unit: &str) -> bool {
 }
 
 impl Systemd for Systemctl {
+    fn private_voice(
+        &mut self,
+        parts: &BTreeMap<&str, PathBuf>,
+        sequence: u64,
+        quiet: &mut dyn FnMut() -> bool,
+    ) -> Result<(), String> {
+        crate::round::question::run(parts, sequence, quiet)
+    }
     fn service_inventory(&mut self) -> Result<String, String> {
         output_within(
             Command::new("systemctl")
@@ -1055,6 +1076,53 @@ impl Ears for BusEars {
         if let Some(telling) = &self.telling {
             telling.back.store(true, Ordering::Release);
         }
+    }
+
+    fn answering(&mut self, since: u64, former: bool) -> bool {
+        use pai_msgs::{HearingHeard, TalkState, WorldState};
+        let Some(bus) = &self.bus else { return false };
+        let now = pai_bus::monotonic_us();
+        let fresh = |topic: &str, age: Duration| {
+            bus.latest(topic).ok().flatten().filter(|m| {
+                !m.expired
+                    && (since..=now).contains(&m.header.at_us)
+                    && now - m.header.at_us <= age.as_micros() as u64
+            })
+        };
+        let Some(gate) = fresh(GateSenses::TOPIC, GateSenses::LASTS)
+            .and_then(|m| m.parse::<GateSenses>().ok())
+            .filter(|g| g.check().is_ok())
+        else {
+            return false;
+        };
+        // A closed slide or mute deliberately prevents hearing. Never
+        // open either to run the watch.
+        if !gate.open {
+            return gate.slide() == SlideState::Closed
+                || fresh(VoiceMute::GATE_TOPIC, crate::quiet::STATE_LASTS)
+                    .and_then(|m| m.parse::<VoiceMute>().ok())
+                    .is_some_and(|m| m.muted);
+        }
+        let speaks = fresh(VoiceState::TOPIC, crate::quiet::STATE_LASTS)
+            .is_some_and(|m| m.parse::<VoiceState>().is_ok());
+        if former || !speaks {
+            return speaks;
+        }
+        let view = fresh(WorldState::TOPIC, crate::quiet::STATE_LASTS)
+            .and_then(|m| m.parse::<serde_json::Value>().ok());
+        let Some(view) = view else { return false };
+        if let Some(ready) = view.pointer("/self/ready") {
+            return ready.as_bool() == Some(true);
+        }
+        // Earlier World has no ready field. Require its sources directly.
+        fresh(TalkState::TOPIC, TalkState::LASTS).is_some_and(|m| m.parse::<TalkState>().is_ok())
+            && fresh(HearingHeard::TOPIC, HearingHeard::LASTS)
+                .and_then(|m| m.parse::<HearingHeard>().ok())
+                .is_some_and(|h| {
+                    h.until_us > since
+                        && h.until_us <= now
+                        && now - h.until_us <= HearingHeard::LASTS.as_micros() as u64
+                })
     }
 
     fn health(&mut self) -> Option<Health> {

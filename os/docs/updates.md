@@ -1146,6 +1146,52 @@ workflow change.
 
 ## On the lamp
 
+### Checking the candidate's voice before a home update
+
+**Bench only until the image and updater have been proved together.**
+The release owner must first put this updater on the lamp and confirm it.
+An older updater cannot enforce this check. This branch leaves feed policy
+and the minimum updater level alone. The image needs systemd-nspawn,
+espeak-ng and pocketsphinx_continuous with its English model. The check
+uses the installed routes, so synthetic speech and the question can reach
+their providers and count toward service usage.
+
+For a switch carrying pai-hear or pai-sound, the installed updater first
+checks the running voice and verifies the candidate programs against the
+manifest. It starts a disposable guest under the existing 120 s restart
+deadline. An absent tool or service, a missing answer, activity on the
+live lamp or less than the installer's 1 GiB memory reserve defers the
+switch. The updater reports the elapsed time separately from the restart.
+
+Inside the guest, pai-selftest runs as the private gate. It feeds a
+synthesized English question naming two digits into the candidate's
+virtual microphone. The guest has a separate bus, private devices and
+no live app, memory, computer, light, motor or volume service. The mind
+listens only on that bus. The guest uses the candidate's normal call,
+talk and speech paths. The final heard line, decision, spoken answer and
+playback receipts must agree. The virtual card must emit the requested
+samples in order and a separate offline recognizer must read the two
+digits from that output. The receipt contains only build, attempt, stage
+and result. A different pronunciation or transcription can defer a
+working build. The probe cannot test the physical card.
+
+At the quiet switch, new required voice units start before the watch.
+Only after fresh health and readiness does the updater keep the build.
+With a closed slide or mute the updater verifies the privacy state and
+leaves it alone. Recovery remembers the former single voice even if a
+service conflict stopped it without changing its file. Failure to verify
+the restored voice keeps the journal for the next recovery attempt.
+
+Before rollout, use a supervised lamp and measure guest startup, the
+exchange, verification and peak memory. Check for zero card, motion,
+ring and live record activity from the probe. Start a real conversation
+during it and confirm that the guest yields. Repeat with the slide shut,
+a service unavailable, a wrong number, interrupted output, a refused
+first start and a power cut before commit. Compare the unit links,
+settings, running services and readiness after recovery.
+
+### Installed services
+
 A change to `/etc/asound.conf` restarts the voice service belonging to the installed target. The same identity is used to skip a restart if the file was left unchanged. Body retry messages name the actual unit on either generation. Before switching, the updater runs the matching skills executable in each build folder (`lamp-skills` or `pai-skills`). A missing candidate executable blocks the switch.
 
 The updater watches both `lamp-` and `pai-` services under the same health part names. It checks the installed target before querying voice or starting newly enabled services. A completed setup can keep serving the phone only when its completion marker, unit and loaded systemd properties match the installed generation. Unknown overrides retain the ordinary restart and health checks. Systemd may report both setup names in either order only when the old name links directly to the new one. The updater also checks drop-ins under both names and prefixes.

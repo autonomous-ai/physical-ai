@@ -27,6 +27,8 @@
 //!
 //! Without `apply` it stops after step 5 and says what it would do, having
 //! written nothing.
+pub(crate) mod question;
+
 use crate::{
     added, apply, companion,
     fetch::{Channel, Fetch},
@@ -512,6 +514,7 @@ pub(crate) fn observed_round(
         aside: Vec::new(),
         stand_in_owed: false,
         stand_in_back: None,
+        former_voice: None,
         envelope: Vec::new(),
         setting_writes: Vec::new(),
         pins_planned: Vec::new(),
@@ -765,6 +768,7 @@ struct Run<'r, 'w> {
     /// Controls is, and stopped and taken away again with a build put back.
     /// Empty in a recovery, which only takes it away.
     stand_in_back: Option<String>,
+    former_voice: Option<bool>,
     /// The envelope read, as it came: staged for `lamp-update-apply`.
     envelope: Vec<u8>,
     /// The settings the build writes here (crate::apply), and the build
@@ -1262,6 +1266,13 @@ impl Run<'_, '_> {
             // Only the product skills change: lamp-skills reloads its
             // folder by itself, so nothing is restarted.
             return self.place_alone(&mut state, build, placing);
+        }
+        if question::needed(&manifest) {
+            if let Err(why) = self.prove_voice(&manifest, &changes) {
+                return Outcome::NotQuiet(why);
+            }
+            // Drain any activity during the private run before judging quiet.
+            self.listen(Duration::ZERO);
         }
         self.switch(
             &mut state,
@@ -4232,6 +4243,7 @@ impl Run<'_, '_> {
             exit_notes: self.exit_notes.clone(),
             aside: self.aside.clone(),
             stand_in_back: self.stand_in_back.is_some(),
+            former_voice: self.former_voice,
             refusing: None,
         };
         let keep = if handover {
@@ -4376,7 +4388,13 @@ impl Run<'_, '_> {
         // Without the old voice a talk goes through several parts, and one more can be added. So the
         // quiet moment is judged once, before the first part restarts, whichever it is, and they all
         // restart in it.
-        let restarts = |back: &Back| back.was_active && !unrestarted.contains(&back.unit);
+        let restarts = |back: &Back| {
+            (back.was_active
+                || (self.former_voice.is_some()
+                    && back.added.is_some()
+                    && question::essential(&back.unit)))
+                && !unrestarted.contains(&back.unit)
+        };
         if voice_at.is_none() && backs.iter().any(restarts) && self.talk_in_parts() {
             self.listen(Duration::ZERO);
             if let Err(why) =
@@ -4385,9 +4403,13 @@ impl Run<'_, '_> {
                 return self.put_back(state, &build, &backs, None, why, String::new());
             }
         }
+        let voice_since = pai_bus::monotonic_us();
         let mut watches = Vec::new();
         for at in 0..backs.len() {
-            if !backs[at].was_active || unrestarted.contains(&backs[at].unit) {
+            let new_voice = self.former_voice.is_some()
+                && question::essential(&backs[at].unit)
+                && backs[at].added.is_some();
+            if (!backs[at].was_active && !new_voice) || unrestarted.contains(&backs[at].unit) {
                 continue;
             }
             let back = &backs[at];
@@ -4473,6 +4495,11 @@ impl Run<'_, '_> {
                 String::new()
             };
             return self.put_back(state, &build, &backs, Some(&unit), why, told);
+        }
+        if self.former_voice.is_some()
+            && let Err(why) = self.check_voice(false, voice_since)
+        {
+            return self.put_back(state, &build, &backs, None, why, String::new());
         }
         record_skills(state, &steps);
         state.installed_retry(build.sequence);
@@ -4677,7 +4704,10 @@ impl Run<'_, '_> {
         };
         let added: Vec<(String, String)> = backs
             .iter()
-            .filter(|back| back.added.is_some())
+            .filter(|back| {
+                back.added.is_some()
+                    && !(self.former_voice.is_some() && question::essential(&back.unit))
+            })
             .filter_map(read)
             .collect();
         let ended: Vec<(String, String)> = backs
@@ -5033,6 +5063,15 @@ impl Run<'_, '_> {
         };
         troubles.extend(skills.err());
         let mut watches = Vec::new();
+        let restored_since = pai_bus::monotonic_us();
+        // The previous voice might have had no changed file. A conflict
+        // still stopped it. Start is idempotent during journal recovery.
+        if files_back && self.former_voice == Some(true) {
+            match self.world.systemd.start_unit(question::FORMER) {
+                Ok(()) => watches.push(Watch::new(question::FORMER, "voice", Before::default())),
+                Err(why) => troubles.push(why),
+            }
+        }
         let mut talk_judged = !self.talk_in_parts();
         if !talk_judged {
             // A part that is broken never waits behind one that is well: it is put back first, by itself.
@@ -5079,6 +5118,22 @@ impl Run<'_, '_> {
                 told = self.told(&unit);
             }
             troubles.push(why);
+        }
+        if let Some(former) = self.former_voice {
+            if let Err(error) = self.check_voice(
+                former,
+                if watches.is_empty() {
+                    0
+                } else {
+                    restored_since
+                },
+            ) {
+                troubles.push(error);
+            }
+            if !troubles.is_empty() {
+                // Keep the switch journal until the fallback answers again.
+                return (Err(troubles.join("; ")), told, false);
+            }
         }
         // The HAT v2 kit's stand-in after the old Controls is back, whether
         // or not it came up well: BT_3 is never left unread (#9865).
@@ -5153,6 +5208,7 @@ impl Run<'_, '_> {
         self.exit_notes = journal.exit_notes.clone();
         self.aside = journal.aside.clone();
         self.stand_in_back = journal.stand_in_back.then(String::new);
+        self.former_voice = journal.former_voice;
         self.applying = journal.settings.then_some(journal.build.sequence);
         let mut backs = Vec::new();
         for switching in &journal.units {

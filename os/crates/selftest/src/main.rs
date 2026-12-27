@@ -2,6 +2,7 @@
 //! under /var/lib/pai/selftest/, publishes it on `robot/selftest`, and
 //! prints one line a part (docs/selftest.md).
 mod compliance;
+mod private_voice;
 
 use pai_bus::Bus;
 use pai_msgs::{Occasion, SelfTest, Verdict};
@@ -95,6 +96,14 @@ fn main() -> ExitCode {
     // Its log lines never block it or end it (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
     let given: Vec<String> = std::env::args().skip(1).collect();
+    if let [flag, sequence, attempt] = given.as_slice()
+        && flag == "--private-question"
+    {
+        return match (sequence.parse(), attempt.parse()) {
+            (Ok(build), Ok(id)) if private_voice::run(build, id).is_ok() => ExitCode::SUCCESS,
+            _ => ExitCode::from(COULD_NOT_RUN),
+        };
+    }
     let arguments = match parse(&given) {
         Ok(Some(arguments)) => arguments,
         Ok(None) => {
