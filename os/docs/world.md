@@ -142,7 +142,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `faces` | `{at_us, age_ms, faces[]}`: the eyes' newest look as they said it, one with nobody in it too, without the faces that show nobody by the eyes' own bar (contract 0.247) | `humans/faces/tracked` |
 | `body` | `{at_us, score, keypoints}`: the surest body in view. It names nobody: the eyes don't match a body to a face | `humans/bodies/tracked` |
 | `turn` | the line being said, and the newest one once it ended, until the voice goes or begins again: its id, state and, at its end, whether it had words | `hearing/turn` |
-| `speaker_looks` | last reading of the speaking face’s eyes in the second before each line, with its time ([0.466](contract/0.466.md)). Toward the lamp or elsewhere. Absent when unknown | `humans/faces/tracked`, `hearing/line` |
+| `speaker_looks` | last reading of the speaking face’s eyes in the second before each line, with its time ([0.467](contract/0.467.md)). Toward the lamp or elsewhere. Absent when unknown | `humans/faces/tracked`, `hearing/line` |
 | `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). With `who` and `face` once one face's lips in view fit it (contracts 0.324 and 0.354). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final; `humans/faces/tracked` |
 | `name` | `{hearing, began_us, at_us, sure_percent, rising}`: something like the lamp's name, from its first sign, and how sure `pai-name` is of it so far, 0 to 100 (contract 0.342). Whether it is a call is `verdict`'s to say | `name/heard` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-mind` alone |
