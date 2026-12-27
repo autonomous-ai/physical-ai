@@ -5,7 +5,7 @@
 
 `lines.json` holds forty lines somebody says to a lamp that they have just told to go to sleep (made up): twenty that leave that as it
 was, a thanks, a last question, a last thing to do, and twenty that don't. Each is asked in `pai-mind`'s own words
-(`still_sleep.md`), read from the program, on the model that thinks before it answers. An answer counts by its first word.
+(`still_sleep.md`), read from the program, or in those of the file QUESTION (`b.md`: the next wording to try), on the model that thinks before it answers. An answer counts by its first word.
 """
 import json
 import os
@@ -16,7 +16,7 @@ import time
 import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
-QUESTION = (HERE / "../../../crates/mind/src/still_sleep.md").read_text()
+QUESTION = pathlib.Path(os.environ.get("QUESTION") or HERE / "../../../crates/mind/src/still_sleep.md").read_text()
 
 
 def ask(words):
