@@ -36,7 +36,7 @@ def good():
     rows = [(n * MIN + 1, "world/state", {"people": [{"person": "p-1"} if n in (8, 15, 16) else {}]}) for n in STEPS]
     s = lambda n, at=0: n * MIN + 1000 + at
     rows += [event(s(1), "arrived"), said(s(1, 500))]
-    many = {2: 3, 7: 2, 9: 1, 10: 1, 13: 6, 14: 10, 15: 1, 16: 1, 17: 1, 18: 6, 19: 5, 20: 2, 25: 2, 26: 6, 28: 6, 30: 4}
+    many = {2: 3, 7: 2, 9: 1, 10: 1, 13: 6, 14: 10, 15: 1, 16: 1, 17: 1, 18: 6, 19: 5, 20: 4, 25: 2, 26: 6, 28: 6, 30: 4}
     for n, answers in many.items():
         rows += [said(s(n, 3000 * i), "h-1") for i in range(answers)]
     rows += [said(s(3, 22_000)), said(s(3, 45_000)), said(s(17, 61_000))]
@@ -51,11 +51,12 @@ def good():
     for n in (8, 15, 16):
         rows += [event(s(n), "left"), event(s(n, 60_000), "arrived"), said(s(n, 61_000))]
     rows += [(s(22), "gate/senses", {"why": "slide"}), (s(22, 9000), "gate/senses", {"why": "slide"}), said(s(22, 20_000), "h-1")]
-    rows += [(s(21, 9000 * i), "call/verdict", {"line": f"h-{i}", "called": {"open": False}}) for i in range(4)]
+    rows += [(s(21, 9000 * i), "call/verdict", {"line": f"h-{i}", "called": {"open": False}, "settled": True}) for i in range(4)]
     rows += [(s(23), "gate/muted", {"muted": True, "reason": "sleep"}), (s(23, 9000), "gate/senses", {"why": "touched"}),
              (s(23, 40_000), "gate/muted", {"muted": False})]
     rows += [act(s(24, 10_000 * i), "falling_asleep") for i in range(4)]
-    rows += [(s(24, 31_000), "gate/muted", {"muted": True, "reason": "sleep"}), (s(24, 40_000), "gate/muted", {"muted": False})]
+    rows += [(s(24, 31_000), "gate/muted", {"muted": True, "reason": "sleep"}), (s(24, 40_000), "gate/muted", {"muted": False}),
+             (s(24, 39_900), "controls/touch", {"source": "primary", "gesture": "tap"})]
     for i in range(6):
         rows += [event(s(31, 9000 * i), "hand_on"), (s(31, 9000 * i + 500), "act/progress", {"kind": "move", "status": "stopped", "why": "interrupted"})]
     log = [{"step": n, "what": "begin", "at": n * MIN} for n in STEPS] + [{"step": 32, "what": "end", "at": 33 * MIN}]
@@ -98,6 +99,18 @@ class AnHour(unittest.TestCase):
             mine = [row for row in rows if not 5 * MIN <= row[0] < 6 * MIN]
             mine += [row for n in range(3) for row in stop(5 * MIN + 1000 + 20_000 * n, late)]
             self.assertEqual(self.told(sorted(mine, key=lambda row: row[0]), log)[5], how, late)
+
+    def test_silence_on_the_phone_needs_lines_that_were_settled_as_theirs(self):
+        rows, log = good()
+        for change, how in (({}, "right"), ({"settled": None}, "WRONG"), ({"kind": "stop"}, "WRONG"), ({"line": "h-0"}, "WRONG")):
+            mine = [(at, topic, {**body, **change} if topic == "call/verdict" else body) for at, topic, body in rows]
+            self.assertEqual(self.told(mine, log)[21], how, change)
+
+    def test_a_waking_without_the_button_is_not_the_buttons(self):
+        rows, log = good()
+        self.assertEqual(self.told(rows, log)[24], "SHOW")
+        mine = [row for row in rows if not (row[1] == "controls/touch" and row[2].get("source") == "primary")]
+        self.assertEqual(self.told(mine, log)[24], "WRONG")
 
     def test_again_counts_the_last_time_alone_and_skip_not_at_all(self):
         at = lambda *all_of: [{"step": step, "what": what, "at": at} for step, what, at in all_of]

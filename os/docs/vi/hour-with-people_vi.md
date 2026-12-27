@@ -28,7 +28,8 @@ Nếu bạn cũng không muốn giữ những ghi chép của chính đèn, hãy
 - **Khi tay đèn chuyển động, một người đứng ở phích cắm, tay đặt lên đó,** cách đèn hai mét, và nói từ đó. Ở bước 31 đó là bạn, còn người bạn cầm miếng bọt biển. **Nếu chỉ có một mình, bỏ qua bước 30 và 31.**
 - **Bàn tay để trên đầu đèn ba giây sẽ làm đèn ngủ,** và khi đó nó không nghe gì cho đến khi được chạm lại. Vì vậy hãy lấy tay ra, trừ bước 24.
 - **Nếu đèn chùng xuống hoặc đổ, cứ để nó.** Không đỡ. Lùi lại.
-- **Nếu có gì trông không ổn khi tay đèn chuyển động, hãy rút phích cắm.**
+- **Nếu có gì trông không ổn từ bước 27 đến 32, rút phích cắm ngay,** từ chỗ bạn đứng, cách ít nhất một mét: tay đèn có thể rơi khi bạn rút. Bản dựng sẽ được đưa lên lại sau; không ai phải chờ vì việc đó. Trước bước 27 hãy thử xem từ chỗ đó có với tới phích cắm không.
+- **Nếu tay đèn vẫn giơ lên sau miếng bọt biển, không ai lại gần.** Rút phích cắm từ chỗ bạn đứng và chờ đến khi tay đèn nằm yên. Chỉ khi đó mới lại gần.
 - **Nếu đèn làm sai, đừng lặp lại và đừng giúp nó.** Cứ đi tiếp. Một câu trả lời sai có giá trị với chúng tôi như một câu đúng.
 - **Hôm nay bạn tên là Sam, người bạn tên là Alex.** Dùng hai tên đó, không dùng tên thật, để không có gì của các bạn ở lại trên đèn. Nếu về sớm, hãy làm bước 25 trước. Chỉ mất một phút.
 
@@ -51,7 +52,7 @@ Nếu bạn cũng không muốn giữ những ghi chép của chính đèn, hãy
 
 Bảng các bước chỉ có trong [trang tiếng Anh](../hour-with-people.md), vì chương trình đọc từ đó, và các câu nói với đèn là tiếng Anh. Mỗi bước ghi: ai, làm gì, nói gì, thế nào là đúng, và cho hàng nào.
 
-Ba bước không có trên màn hình, **nếu có thêm người đến hoặc có đèn khác:** ba người cùng nói chuyện (A, sau bước 19), cài đặt một đèn **mới** bằng điện thoại thật (B), và phích cắm, với một đèn **đã cài sẵn bản dựng** (C). **Không bao giờ rút phích cắm của đèn thử:** bản dựng chỉ nằm trong bộ nhớ của nó, sau đó bản cũ khởi động, và tay đèn cũng vậy. Không bao giờ cài đặt lại đèn thử: trí nhớ của nó sẽ mất.
+Ba bước không có trên màn hình, **nếu có thêm người đến hoặc có đèn khác:** ba người cùng nói chuyện (A, sau bước 19), cài đặt một đèn **mới** bằng điện thoại thật (B), và phích cắm, với một đèn **đã cài sẵn bản dựng** (C). **Đừng rút phích cắm của đèn thử cho việc này:** bản dựng chỉ nằm trong bộ nhớ của nó, sau đó bản cũ khởi động, và tay đèn cũng vậy. Từ bước 27 đến 32 điều này không áp dụng: ở đó nếu có gì không ổn, rút ngay. Không bao giờ cài đặt lại đèn thử: trí nhớ của nó sẽ mất.
 
 - **Bước 23 tùy bản dựng.** Có hợp đồng 0.470, lần chạm đầu chỉ mở tai đèn, như trang này viết. Không có, lần chạm đầu đánh thức đèn, kèm tiếng "hm", và khi đó như vậy là đúng.
 - **Nếu thứ Hai chưa có tay đèn,** giờ này kết thúc ở bước 26 (`--to 26`).

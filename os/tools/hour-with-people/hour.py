@@ -122,7 +122,7 @@ class Hour:
         if step == 0:
             return {"step": 0, "first": self.first or 1}
         now, ran = self.plan[step - 1], time.time() - self.log[-1]["at"] / 1000
-        after = self.plan[step]["at_s"] if step < len(self.plan) else 61 * 60 + 30
+        after = self.plan[step]["at_s"] if step < len(self.plan) else 61 * 60 + 45
         looks = any(0 <= ran - at < NOW_S for at in NOWS.get(step, ()))
         return {"step": step, "of": self.last, "who": now["who"], "do": now["do"], "say": lines(now["say"]), "ran": round(ran),
                 "takes": after - now["at_s"], "now": looks, "read": READ if step in NOWS else None}
@@ -317,10 +317,12 @@ def count(rows, log):
         row(17, (told, answered) == (1, 1), f"told {told} times of 1, {answered} answers of 1")
     answers(18, 5, 6)
     answers(19, 5)
-    answers(20, 2)
+    answers(20, 4)
     if 21 in of:
-        # Silent is right only if it heard them on the phone and took it for theirs.
-        heard = len({b.get("line") for _, b in of[21].on("call/verdict") if (b.get("called") or {}).get("open") is False})
+        # Silent is right only if it heard them on the phone and took it for theirs, for good: a first guess is none, and a
+        # stop or a "wait" was said to the lamp.
+        heard = len({b["line"] for _, b in of[21].on("call/verdict") if b.get("line") and b.get("settled")
+                     and (b.get("called") or {}).get("open") is False and b.get("kind") not in ("stop", "pause")})
         said = len(own(21)) + len(of[21].lines(True))
         row(21, heard >= 3 and said == 0, f"{said} lines of 0, {heard} of theirs heard and left alone, three at least")
     if 22 in of:
@@ -343,7 +345,13 @@ def count(rows, log):
         for _, b in of[24].on("gate/muted"):
             now = b.get("reason") == "sleep"
             slept, was = slept + (now and not was), now
-        row(24, len(breaths) == 4 and slept == 1 and not was, f"{len(breaths)} breaths of 4, slept {slept} times of 1, {'asleep' if was else 'awake'} at the end")
+        asleep = max((at for at, b in of[24].on("gate/muted") if b.get("reason") == "sleep"), default=None)
+        pressed = [at for at, b in of[24].on("controls/touch") if b.get("source") == "primary"]
+        # The button is what woke it: no sleep is said after the press, and one was right before it.
+        by_button = bool(pressed) and asleep is not None and asleep < pressed[-1] + 1000 and not was
+        fits = len(breaths) == 4 and slept == 1 and by_button
+        row(24, None if fits else False, f"{len(breaths)} breaths of 4, slept {slept} times of 1, "
+            f"{'the button woke it' if by_button else 'no button that woke it'}, {'asleep' if was else 'awake'} at the end")
     answers(25, 2)
     answers(26, 6)
     moved(28, 6)

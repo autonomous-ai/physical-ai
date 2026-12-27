@@ -80,7 +80,8 @@ STEPS = {
              ("I want to go to the sea.", "I like the mountains more.", "Hey Lamp, where does Sam want to go?"),
              ("I always had a cat.", "We had a dog at home.", "Hey Lamp, which pet did Sam have?")])
            for one in lines(18 + n * 52, [first, second, asked], 14)], line(172, "Hey Lamp, who am I?")],
-    20: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Yes, please forget all of it."), line(30, "Hey Lamp, who am I?")],
+    20: [line(1, "Hey Lamp, who am I?"), line(14, "Hey Lamp, please forget me, my name and my face."), line(29, "Yes, please forget all of it."),
+         line(46, "Hey Lamp, who am I?"), line(62, "Hey Lamp, who am I?")],
     21: [(0, "another leaves"), (0.5, "look away"), *lines(4, ["Hi, it's me. Do you have a minute?", "Yes, I got the letter this morning.", "No, on Thursday I can't.",
                                                              "Then let's say Friday at ten.", "Good. See you then."], 18)],
     22: [(0, "look back"), (2, "slide closed"), line(5, "Hey Lamp, can you hear me?"), (12, "touch"), (250, "slide open"),
