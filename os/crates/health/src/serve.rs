@@ -33,7 +33,7 @@ use std::{
 /// The name this program subscribes and publishes under.
 pub const NAME: &str = "health";
 /// After how long without a report a part is stale, unless told another.
-pub const DEFAULT_STALE_AFTER: Duration = Duration::from_secs(5);
+pub const DEFAULT_STALE_AFTER: Duration = Diagnostic::FRESH;
 /// No more messages than this are taken in one turn of the loop, so that
 /// a flood of reports cannot keep the rest of the turn from happening.
 const MOST_AT_ONCE: usize = 64;

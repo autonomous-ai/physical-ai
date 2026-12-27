@@ -297,9 +297,8 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
             }
             log("memory bus services unavailable; serving sockets");
         }
-        let told_clock = clock.clone();
         // Brain v3: recall when a person's line opens, kept for the mind.
-        if server.recalling_ahead(root, clock).is_err() {
+        if server.recalling_ahead(root, clock.clone()).is_err() {
             log("recall ahead of the turn could not start; serving without it");
         }
         // The Dec 22 build (piece 13): the plain pages, written from the
@@ -314,7 +313,7 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
             log("the pages could not start; serving without them");
         }
         // Today, the week and the people as the mind has them (#12831), from the pages and the store.
-        match pai_memory::told::ToldOut::on_clock(root, told_clock) {
+        match pai_memory::told::ToldOut::on_clock(root, clock.clone()) {
             Ok(out) => server.telling(out),
             Err(_) => log("what is remembered is not told: the bus could not be opened"),
         }
@@ -324,7 +323,7 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
             Err(_) => log("the day's record could not start; serving without it"),
         }
         // Not said, a reader keeps what it has.
-        if server.telling_pages(root, log).is_err() {
+        if server.telling_pages(root, clock, arguments.keep_days, arguments.memory_days, log).is_err() {
             log("changed pages are not told: memory/pages could not be opened");
         }
     }

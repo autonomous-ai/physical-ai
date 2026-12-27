@@ -134,7 +134,7 @@ pub use people_topics::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
-    Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay,
+    Chapter, LastLine, MemoryKeeps, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay,
     memory_told_topics,
 };
 
@@ -182,6 +182,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     CallPause::TOPIC,
     StopSettled::TOPIC,
     CallOpen::TOPIC,
+    MemoryKeeps::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
     TasksProgress::TOPIC,
@@ -2168,6 +2169,8 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
+    /// How long a part may go without a report before health considers it stale.
+    pub const FRESH: Duration = Duration::from_secs(5);
     pub const TYPE: &str = "pai_msgs/Diagnostic";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "diagnostics";
@@ -4111,6 +4114,7 @@ mod tests {
                 super::CallPause::TOPIC,
                 super::StopSettled::TOPIC,
                 super::CallOpen::TOPIC,
+                super::MemoryKeeps::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
                 super::TasksProgress::TOPIC,

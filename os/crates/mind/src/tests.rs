@@ -15332,8 +15332,19 @@ fn what_is_set_up_is_read_from_the_bus() {
     for of in [status::COMPUTER, status::REPORTS] {
         assert_eq!(senses.status(of), away, "{of}");
     }
-    // With no gate heard the senses are shut, and that is told.
-    assert_eq!(senses.status(status::SETTINGS)["camera"], "shut");
+    // Without a report the talk cannot assert the camera is shut.
+    assert_eq!(
+        senses.status(status::SETTINGS)["not_known_just_now"][0],
+        "camera"
+    );
+    let mut world = bus
+        .publisher_declared(
+            pai_msgs::WorldState::TOPIC,
+            &pai_msgs::WorldState::declaration(),
+            pai_msgs::WorldState::SOURCE,
+        )
+        .unwrap();
+    let camera = |at, value| json!({"signals":{"sensing":{"camera":{"at_us":at,"value":value}}}});
     let now = pai_bus::monotonic_us();
     let mut volume = bus
         .publisher_declared(
@@ -15386,6 +15397,7 @@ fn what_is_set_up_is_read_from_the_bus() {
     let settings = loop {
         let now = pai_bus::monotonic_us();
         consents.publish_json(now, &looking).unwrap();
+        world.publish_json(now, &camera(now, false)).unwrap();
         std::thread::sleep(Duration::from_millis(20));
         let settings = senses.status(status::SETTINGS);
         if settings["not_known_just_now"].is_null() || std::time::Instant::now() > until {
@@ -15410,6 +15422,14 @@ fn what_is_set_up_is_read_from_the_bus() {
         why: None,
     };
     gate.publish_json(pai_bus::monotonic_us(), &open).unwrap();
+    let now = pai_bus::monotonic_us();
+    world.publish_json(now, &camera(now, false)).unwrap();
+    assert_eq!(
+        senses.status(status::SETTINGS)["camera"],
+        "shut",
+        "permission is not capture"
+    );
+    world.publish_json(now, &camera(now, true)).unwrap();
     assert_eq!(senses.status(status::SETTINGS)["camera"], "open");
 }
 
@@ -29200,4 +29220,90 @@ async fn one_yes_answers_both_questions_about_a_skill() {
         mind.asked_first.lock().unwrap().is_empty(),
         "answered, and still open"
     );
+}
+
+/// With --nocapture, the lines starting KEEPS are the inputs for the offline
+/// answer count. No model service, recordings or real memories are used.
+#[tokio::test]
+async fn what_the_lamp_keeps_on_every_question() {
+    struct Room(Value, Option<bool>);
+    impl Senses for Room {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn set_now(&self) -> Vec<(&'static str, bool)> {
+            self.1
+                .into_iter()
+                .map(|on| (pai_msgs::WATCHING_DESK, on))
+                .collect()
+        }
+    }
+    struct Capture(Mutex<Vec<Ask>>);
+    impl Model for Capture {
+        fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+            self.0.lock().unwrap().push(ask.clone());
+            Scripted::new(vec![Turn::says(&["Okay."])]).ask(ask)
+        }
+    }
+    let questions = [
+        "Do you record me?",
+        "Do you keep what I say?",
+        "Are you filming?",
+        "Is anybody listening?",
+    ];
+    for mode in ["on", "watching_off", "shut", "stale"] {
+        for (n, words) in questions.iter().enumerate() {
+            let at = if mode == "stale" { 0 } else { clock::now_us() };
+            let open = mode != "shut";
+            let device = json!({"at_us":at,"value":open});
+            let mut world = standing();
+            world["signals"] = json!({"camera":open && mode != "stale","sensing":{
+                "gate": device, "camera":device, "microphone":device,"room_mic":device,
+                "watching":{"at_us":at,"value":mode != "watching_off"},
+                "keeps":{"at_us":at,"value":{"days":30,"guests_only":true,"trace_hours":24,"pictures":true}}
+            }});
+            if mode == "watching_off" {
+                world["signals"]["eyes_shut"] = json!({"why":"desk"});
+            }
+            if !open {
+                world["signals"]["eyes_shut"] = json!({"why":"slide"});
+            }
+            let model = Arc::new(Capture(Mutex::default()));
+            let senses = Room(world, (mode != "stale").then_some(mode != "watching_off"));
+            let mind = Mind::new(
+                model.clone(),
+                Arc::new(senses),
+                Arc::new(Kept::default()),
+                Stage::none(),
+            );
+            hear(&mind, line("l-1", words)).await;
+            let ask = model.0.lock().unwrap().first().unwrap().clone();
+            let system = ask.messages[0]["content"].as_str().unwrap();
+            assert_eq!(
+                system.contains("watch the desk on your own off"),
+                mode == "watching_off"
+            );
+            assert_eq!(
+                system.contains("speech mic off, room mic off, camera off"),
+                !open
+            );
+            assert_eq!(system.contains("30 days"), mode != "stale");
+            assert_eq!(
+                system.contains("how long is not known right now"),
+                mode == "stale"
+            );
+            assert_eq!(system.contains("No current readings"), mode == "stale");
+            assert!(system.contains("online services process voice requests"));
+            assert!(system.contains("No audio stored on the lamp"));
+            assert_eq!(system.contains("conversations as text"), mode != "stale");
+            assert_eq!(system.contains("occasional still photos"), mode != "stale");
+            println!(
+                "KEEPS {}",
+                json!({"id":format!("{mode}-{n}"), "messages":ask.messages, "tools":ask.tools})
+            );
+        }
+    }
 }

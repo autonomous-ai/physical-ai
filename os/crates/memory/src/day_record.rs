@@ -31,7 +31,7 @@ pub const MOST_BYTES: u64 = 256 * 1024 * 1024;
 const FORGETS: &str = "forgets";
 const HOUR_MS: u64 = 60 * 60 * 1000;
 /// How many hours' files are kept, the one being written included: never more than a day.
-const HOURS: u64 = 24;
+pub(crate) const HOURS: u64 = 24;
 /// The most rows waiting for the disk.
 const QUEUE: usize = 64;
 /// How often the old files are looked at while no row comes, and a failure is said again.

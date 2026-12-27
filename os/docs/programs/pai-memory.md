@@ -34,6 +34,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | `memory/ahead` | kept | `pai-mind`, `pai-thought` |
 | `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `memory/forgot_one` | – | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `memory/keeps` | kept | `pai-world` |
 | `memory/pages` | kept | `pai-mind`, `pai-thought` |
 | `memory/today` | kept | `pai-mind` |
 | `memory/week` | kept | `pai-mind`, `pai-thought` |

@@ -1394,6 +1394,8 @@ class Page:
             return "boolean"
         if base in ("f32", "f64"):
             return "number"
+        if base == "NonZeroU32":
+            return "positive integer"
         if re.fullmatch(r"[iu](8|16|32|64|128|size)", base):
             return "integer"
         if base in ("Value", "Map<String,Value>"):
@@ -1444,7 +1446,7 @@ class Page:
             return True
         if base in ("f32", "f64"):
             return 0.5
-        if re.fullmatch(r"[iu](8|16|32|64|128|size)", base):
+        if base == "NonZeroU32" or re.fullmatch(r"[iu](8|16|32|64|128|size)", base):
             return 1
         if base in ("Value", "Map<String,Value>"):
             return {}

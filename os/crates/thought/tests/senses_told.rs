@@ -456,6 +456,8 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
             Err("the switches as they stand: a press is told as it is made, the slide by the gate")
         }
         Input::Camera => Err("gate/senses, read a second time"),
+        Input::Devices => Err("whether the microphones and camera are open, not what they sense"),
+        Input::Keeps => Err("memory's settings for keeping words and pictures"),
         Input::VoiceState
         | Input::Line
         | Input::Playout

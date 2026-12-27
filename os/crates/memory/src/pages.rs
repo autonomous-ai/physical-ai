@@ -1306,14 +1306,43 @@ pub fn now_unix_ms() -> u64 {
 /// second, until `stop`: a reader asks `memory/page` again when a count moved, never on a clock.
 pub fn tell(
     bus: &Bus,
-    pages: Arc<Pages>,
+    pages: Option<Arc<Pages>>,
     stop: Arc<AtomicBool>,
     log: fn(&str),
+    clock: crate::ahead::Clock,
+    keeps: pai_msgs::MemoryKeeps,
 ) -> io::Result<thread::JoinHandle<()>> {
+    use pai_msgs::MemoryKeeps;
+    // Same worker and cadence as the page counts. A missing page store is
+    // itself worth reporting. A failed new publisher must not stop the old one.
+    let mut policy = clock
+        .bus(bus.root())
+        .and_then(|bus| {
+            bus.publisher_declared(MemoryKeeps::TOPIC, &MemoryKeeps::declaration(), NAME)
+        })
+        .inspect_err(|_| log("memory/keeps could not be opened"))
+        .ok();
+    if let Some(out) = &mut policy
+        && matches!(clock, crate::ahead::Clock::Scene(_))
+    {
+        out.stamp_monotonic_clock();
+    }
     let mut out = bus.publisher_declared(MemoryPages::TOPIC, &MemoryPages::declaration(), NAME)?;
     thread::Builder::new()
         .name("memory-counts".to_owned())
         .spawn(move || {
+            let mut report = || {
+                if let Some(out) = &mut policy {
+                    let _ = out.publish_json(clock.now_us(), &keeps);
+                }
+            };
+            let Some(pages) = pages else {
+                while !stop.load(Ordering::Relaxed) {
+                    report();
+                    thread::sleep(MemoryKeeps::EVERY);
+                }
+                return;
+            };
             let mut said = MemoryPages {
                 run: format!("{:x}", forgets_from()),
                 pages: pages.counts(),
@@ -1323,6 +1352,7 @@ pub fn tell(
             let mut day = pages.local.day(now_unix_ms());
             let mut failed = false;
             while !stop.load(Ordering::Relaxed) {
+                report();
                 match out.publish_json(pai_ipc::monotonic_us(), &said) {
                     Ok(_) => failed = false,
                     Err(_) if !failed => {
