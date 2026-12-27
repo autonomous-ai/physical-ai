@@ -31,14 +31,14 @@ pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": "Read what is set up, and what you run on yourself, when someone asks about it. \"accounts\": which of their \
-            accounts are linked to you, as mail, calendar or notes; they link one in the app. \"computer\": whether \
-            Harness is signed in, the computers and agents work can go to, which are on, and where \
-            new work goes now. \
-            \"usage_reports\": whether you send health and crash reports to Autonomous. \
-            \"settings\": your volume, your language, which voice you speak in, whether your camera is open, and whether \
-            you may notice what people do and read their faces. \
-            \"yourself\": which language model you think with, and which agent (Hermes, OpenClaw) does your longer jobs.",
+        "description": "Read how you are set up, when someone asks about it. \"accounts\": which of their accounts are \
+            linked to you (mail, calendar, notes); they link one in the app. \"computer\": \
+            whether Harness is signed in, the computers and agents work can go to, which are on, \
+            and where new work goes now. \"usage_reports\": whether you send health and crash \
+            reports to Autonomous. \"settings\": your volume, language and voice, whether your \
+            camera is open, and whether you may notice what people do and read their faces. \
+            \"yourself\": the language model you think with, and the agent (Hermes, OpenClaw) \
+            that does your longer jobs.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string",
                 "enum": ([&OF[..], &[YOURSELF]].concat())}},
             "required": ["of"]},

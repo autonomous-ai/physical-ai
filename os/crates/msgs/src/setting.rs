@@ -100,8 +100,8 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["louder", "quieter", "mute", "unmute"],
         in_app: &[],
         level: true,
-        about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" \
-                alone, and turning the light up or down, are your light",
+        about: "how loud you speak: a step for \"speak up\" or \"turn yourself down\". \"Softer\" alone, and \
+                the light up or down, are your light",
     },
     Setting {
         name: REPORTS,
@@ -110,9 +110,8 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["off"],
         in_app: &["on"],
         level: false,
-        about: "whether you send health and crash reports to Autonomous: \"off\" stops them, and what \
-                was waiting is deleted. \"on\", for \"send them again\", is the person's own tap in \
-                the app, and you are told so",
+        about: "your health and crash reports to Autonomous: \"off\" stops them and deletes what was \
+                waiting. \"on\" is the person's own tap in the app, and you are told so",
     },
     Setting {
         name: WATCHING_DESK,
@@ -121,9 +120,9 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["on", "off"],
         in_app: &[],
         level: false,
-        about: "whether you look at the people here: \"off\" for \"stop looking at me\" or \"stop \
-                watching\", and you see no more pictures of the room until someone asks for \"on\". \
-                Your head may still turn to a voice. Turning your head away is a move",
+        about: "whether you look at the people here: after \"off\" (\"stop looking at me\") you see no \
+                pictures of the room until someone asks for \"on\". Your head may still turn \
+                to a voice, and turning it away is a move",
     },
     Setting {
         name: LANGUAGE,
@@ -132,8 +131,7 @@ pub const SETTINGS: [Setting; 8] = [
         words: &CODES,
         in_app: &[],
         level: false,
-        about: "the language you speak from now on, only when asked for that. To say one thing in \
-                another language, just say it",
+        about: "the language you speak from now on. One thing in another language you just say",
     },
     Setting {
         name: SPEECH_SPEED,
@@ -142,7 +140,7 @@ pub const SETTINGS: [Setting; 8] = [
         words: &SPEECH_SPEEDS,
         in_app: &[],
         level: false,
-        about: "how fast you speak. For slower or faster speech set this before answering. Your words alone cannot change the pace",
+        about: "how fast you speak: set it before you answer, as your words alone can't change it",
     },
     Setting {
         name: VOICE,
@@ -151,8 +149,8 @@ pub const SETTINGS: [Setting; 8] = [
         words: &VOICES,
         in_app: &[],
         level: false,
-        about: "which of your voices you speak in from now on, never how loud or how fast. Asked \
-                for another voice and no name, offer two or three of these first",
+        about: "which of your voices you speak in from now on, not how loud or fast. Asked for another with \
+                no name, offer two or three first",
     },
     Setting {
         name: WORK_GOES_TO,
@@ -161,8 +159,8 @@ pub const SETTINGS: [Setting; 8] = [
         words: &[ROBOT],
         in_app: &[],
         level: false,
-        about: "who does the work they hand over from now on, when they name nobody: \"robot\" for \
-                yourself, or a computer of theirs. Read your status first for which there are",
+        about: "who does the work they hand over from now on, when they name nobody: \"robot\" is you, else \
+                a computer of theirs. Read your status first for which there are",
     },
     Setting {
         name: TELL_OTHERS,
@@ -171,9 +169,9 @@ pub const SETTINGS: [Setting; 8] = [
         words: &["yes", "no"],
         in_app: &[],
         level: false,
-        about: "whether you may tell others that the person asking came by: \"no\" for \"don't tell \
-                anyone I was here\". It is theirs alone, never for somebody else, and only about their \
-                having been here: anything else they want kept from others is from_now_on",
+        about: "whether you may tell others that the person asking came by, \"no\" for \"don't tell anyone I \
+                was here\". For them alone, never for somebody else. Anything else they want \
+                kept from others is from_now_on",
     },
 ];
 
