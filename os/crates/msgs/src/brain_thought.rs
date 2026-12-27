@@ -1127,7 +1127,7 @@ impl ActRequest {
     /// The `cause` of the light's lift as the lamp notices someone: who comes, looks at it, or says a line that may
     /// be for it (contract 0.163).
     pub const NOTICED: &str = "notice";
-    /// The `cause` of the light's dip as the lamp starts at a sudden sound.
+    /// The `cause` of the light's dip as the lamp starts at a sudden sound (contract 0.464).
     pub const STARTLED: &str = "startled";
 
     /// Whether this is the light answering a call, or that it thinks of what was said. It goes with the head's turn

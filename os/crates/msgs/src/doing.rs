@@ -61,7 +61,7 @@ pub struct DoingsSeen {
     /// Seconds since the first picture it read in this count: what wasn't seen, wasn't for so long.
     pub looked_s: u32,
     /// Of those, the seconds its eyes were on them: it looks for some seconds in each minute, and not in every one.
-    /// Absent from a writer that doesn't say.
+    /// Absent from a writer that doesn't say (contract 0.465).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watched_s: Option<u32>,
     pub drank: bool,
