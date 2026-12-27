@@ -49,6 +49,7 @@ pub mod paired_by;
 pub mod pairing;
 pub mod parts;
 pub mod peer;
+mod phrases;
 pub mod protocol;
 pub mod push;
 pub mod pushed_moves;
