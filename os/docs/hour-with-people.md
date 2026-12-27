@@ -85,6 +85,8 @@ If you don't want the lamp's own notes kept either, stop here.
 | 31 | 57:30 | both | You stay at the plug and speak. NEVER A HAND: your friend holds the sponge on the stick, loosely, from a metre away, still, five centimetres beside the ring. Let the lamp come to it. If it presses, take it away. Each line twice. | you: "Hey Lamp, shake your head." "Hey Lamp, nod." "Hey Lamp, dance for me." | It stops at the sponge, waits, and goes home. It doesn't sink down on it | A hand in its way |
 | 32 | 61:00 | you | Stay at the plug until it lies folded and is switched off. If the arm stays up, nobody goes near it: pull the plug from where you stand, and wait until it lies still. That was all. Thank you! | nothing | It lies folded | – |
 
+**You are two, and have ten minutes more?** Behind step 19 comes [ten minutes with two](ten-minutes-with-two.md): who of you speaks, whose mouth only moves, who looks where. End the screen there (`--to 19`), do those, and go on with `--from 20` and the same file. In the first hour leave them out: it is long enough.
+
 **Watch by eye.** The whole hour was played on the virtual lamp first. These it can't show, so somebody looks at them, or they are seen on the film. The count says so beside each:
 
 | Step | Watch |

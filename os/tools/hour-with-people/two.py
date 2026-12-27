@@ -28,6 +28,16 @@ def faces(step):
     return {(one.get("face") or {}).get("n") for _, body in step.on("world/state") for one in body.get("people") or []} - {None}
 
 
+def beside(steps, you):
+    """The number of whoever was the first to be seen in one look with you. A number that comes later may be either of you again."""
+    for step in steps:
+        for _, body in step.on("world/state"):
+            seen = {(one.get("face") or {}).get("n") for one in body.get("people") or []} - {None}
+            if seen & you and seen - you:
+                return seen - you if len(seen - you) == 1 else set()
+    return set()
+
+
 def lines_heard(rows):
     """Each line that was over: when it was first told, and its entry as it was told last, as who said it may come later."""
     first, last = {}, {}
@@ -43,9 +53,9 @@ def lines_heard(rows):
 def count(rows, log):
     of = {n: hour.Step(rows, *window) for n, window in hour.windows(log).items()}
     heard, out = lines_heard(rows), []
-    # Alone in the picture in step 1 is you; whoever else is there while the two of you sit side by side is your friend.
+    # Alone in the picture in step 1 is you; whoever is seen beside you first is your friend.
     you = faces(of[1]) if 1 in of else set()
-    friend = set().union(*(faces(of[n]) for n in (2, 3, 4) if n in of)) - you
+    friend = beside([of[n] for n in (2, 3, 4) if n in of], you)
     said_by = {step["n"]: len(hour.lines(step["say"])) for step in hour.steps()}
 
     def whose(entry):
@@ -61,7 +71,8 @@ def count(rows, log):
         if not step.rows:
             out.append((n, "WRONG", "nothing was recorded"))
             continue
-        got = collections.Counter(whose(entry) for at, entry in heard if step.begins <= at < step.ends)
+        mine = [entry for at, entry in heard if step.begins <= at < step.ends]
+        got = collections.Counter(whose(entry) for entry in mine)
         # A face lost and found again may have a new number: that is somebody to look up, unless nobody in view said the line.
         unsure = ("not known",) if right == "nobody" else ("not known", "a new face")
         wrong = sum(many for who, many in got.items() if who not in (right, *unsure))
@@ -74,16 +85,26 @@ def count(rows, log):
             for _, body in step.on("world/state"):
                 for one in body.get("people") or []:
                     if (one.get("face") or {}).get("n") in you:
-                        looks["can't tell" if one.get("facing_unknown") else "to it" if one.get("facing") else "away"] += 1
+                        looks["to it" if one.get("facing") else "away" if one.get("turned") == "away" else "can't tell"] += 1
             told.append("saw you turned " + ", ".join(f"{how} {looks[how]}" for how in ("to it", "away", "can't tell")))
-            answers = len(step.lines(True))
-            told.append(f"{answers} answers of {said_by[n] if ASKED[n] else 0}")
-            fits = fits and bool(looks) and (answers >= said_by[n] if ASKED[n] else not answers)
+            # Two answers to one question are one question answered.
+            to = {body["answers"] for _, body in step.on("voice/line") if body.get("by") not in (None, "person") and body.get("answers")}
+            asked = {entry.get("ref") for entry in mine} - {None}
+            answers = len(to & asked) if ASKED[n] else len(to)
+            told.append(f"{answers} questions answered of {said_by[n] if ASKED[n] else 0}")
+            fits = fits and (answers >= said_by[n] if ASKED[n] else not answers)
+            # How it saw you is a result of its own, and somebody looks at it: a turn of the head is no mistake of the lamp's.
+            most = looks.most_common(1)[0][0] if looks else None
+            seen_right = most in (("to it", "can't tell") if n == 9 else ("away", "can't tell") if n == 10 else ("to it",) if ASKED[n] else ("away",))
+            if not seen_right:
+                told.append("NOT SEEN AS YOU SAT, look at this one")
         else:
+            seen_right = True
             told.append(f"{len(step.lines(True)) + len(step.lines(False))} words of the lamp's in between")
-        out.append((n, ("right" if got[right] == said_by[n] else "SHOW") if fits else "WRONG", ", ".join(told)))
+        out.append((n, ("right" if got[right] == said_by[n] and seen_right else "SHOW") if fits else "WRONG", ", ".join(told)))
     if 11 in of:
-        out.append((11, "SHOW", f"{of[11].people()} people at most, {len(you)} faces were you, {len(friend)} your friend" + ("" if (len(you), len(friend)) == (1, 1) else ": more than one each, read whose by hand")))
+        others = set().union(*(faces(step) for step in of.values())) - you - friend
+        out.append((11, "SHOW", f"{of[11].people()} people at most, {len(you)} faces were you, {len(friend)} your friend, {len(others)} came later" + ("" if (len(you), len(friend), len(others)) == (1, 1, 0) else ": not one each, read whose by hand")))
     return out
 
 

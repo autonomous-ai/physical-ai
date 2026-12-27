@@ -13,26 +13,27 @@ SAID = {step["n"]: len(two.hour.lines(step["say"])) for step in two.hour.steps()
 YOU, FRIEND = 4, 7
 
 
-def ten(whose=None, facing=None, answers=None):
-    """`whose` {step: face number, None (nobody in view) or "?"}, `facing` {step: True, False or None}, `answers` {step: how many}."""
+def ten(whose=None, facing=None, answers=None, seen=None):
+    """`whose` {step: face number, None (nobody in view) or "?"}, `facing` {step: True, False or None}, `answers` {step: which of its lines
+    are answered}, `seen` {step: the number your face has in it}."""
     whose = {**{n: YOU for n in two.SAYS}, 3: FRIEND, 5: None, 6: None, **(whose or {})}
     facing = {8: False, 10: None, **(facing or {})}
-    answers = {7: 2, 9: 2, **(answers or {})}
+    answers = {7: (0, 1), 9: (0, 1), **(answers or {})}
     rows, entries = [], []
     for n in range(1, 12):
         turned = facing.get(n, True)
-        you = {"face": {"n": YOU}, "facing": turned is True, **({"facing_unknown": True} if turned is None else {})}
-        people = [you] + ([{"face": {"n": FRIEND}, "facing": False}] if n not in (1, 5, 6) else [])
+        you = {"face": {"n": (seen or {}).get(n, YOU)}, "facing": turned is True, **({} if turned is None else {"turned": "to" if turned else "away"})}
+        people = [you] + ([{"face": {"n": FRIEND}, "facing": False, "turned": "away"}] if n not in (1, 5, 6) else [])
         for k in range(SAID.get(n, 0)):
             who = whose[n]
-            entry = {"n": len(entries) + 1, "heard": {"words": "SECRET", "unseen": who is None}}
+            entry = {"n": len(entries) + 1, "ref": f"l-{n}-{k}", "heard": {"words": "SECRET", "unseen": who is None}}
             # Who said it is known a little after the line itself.
             at = n * MIN + 5000 * (k + 1)
             rows.append((at, "world/state", {"people": people, "happened": {"entries": entries + [{**entry, "heard": {}}]}}))
             entries = entries + [{**entry, **({"face": {"n": who}} if isinstance(who, int) else {})}]
             rows.append((at + 1000, "world/state", {"people": people, "happened": {"entries": entries}}))
         rows.append((n * MIN + 40_000, "world/state", {"people": people, "happened": {"entries": entries}}))
-        rows += [(n * MIN + 41_000 + k, "voice/line", {"by": "lamp", "answers": "l-1"}) for k in range(answers.get(n, 0))]
+        rows += [(n * MIN + 41_000 + k, "voice/line", {"by": "lamp", "answers": f"l-{n}-{line}"}) for k, line in enumerate(answers.get(n, ()))]
     return sorted(rows, key=lambda row: row[0])
 
 
@@ -67,8 +68,24 @@ class Two(unittest.TestCase):
         self.assertEqual(how(ten(whose={5: 9}))[5], "WRONG")
 
     def test_an_answer_that_was_not_its_own_and_one_that_was_missing(self):
-        told = how(ten(answers={8: 1, 9: 1}))
+        told = how(ten(answers={8: (0,), 9: (0,)}))
         self.assertEqual([m for m, word in told.items() if word == "WRONG"], [8, 9])
+
+    def test_two_answers_to_one_question_leave_the_other_open(self):
+        told = how(ten(answers={7: (0, 0)}))
+        self.assertEqual([m for m, word in told.items() if word == "WRONG"], [7])
+
+    def test_your_face_under_a_new_number_is_not_your_friend(self):
+        rows = ten(whose={4: 9}, seen={4: 9})
+        self.assertEqual(how(rows)[4], "SHOW")
+        last = {n: what for n, _, what in two.count(rows, LOG)}[11]
+        self.assertIn("1 your friend, 1 came later: not one each", last)
+
+    def test_how_it_saw_you_is_told_apart(self):
+        for n, facing in ((7, False), (8, True), (9, False), (10, True)):
+            rows = ten(facing={n: facing})
+            self.assertEqual([m for m, word in how(rows).items() if word != "right"], [n, 11])
+            self.assertIn("NOT SEEN AS YOU SAT", {m: what for m, _, what in two.count(rows, LOG)}[n])
 
     def test_nothing_recorded(self):
         self.assertEqual({word for n, word in how([]).items() if n != 11}, {"WRONG"})

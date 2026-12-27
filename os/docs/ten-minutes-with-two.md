@@ -1,6 +1,6 @@
 # Ten minutes with two at the lamp
 
-Whom the lamp looks at, who said something, who turned to it: all our lists were counted in an empty room, with a loudspeaker. These ten minutes answer it with two people. They go right behind step 19 of [the hour](hour-with-people.md), before your friend says goodbye, or stand by themselves.
+Whom the lamp looks at, who said something, who turned to it: all our lists were counted in an empty room, with a loudspeaker. These ten minutes answer it with two people. They go right behind step 19 of [the hour](hour-with-people.md), before your friend says goodbye (`hour.py steps.json --to 19`, then these, then `hour.py steps.json --from 20`), or stand by themselves.
 
 **What holds for the hour holds here:** say yes first, you are Sam and your friend is Alex, never push or turn the lamp. **The body is off the whole time.** No film is needed, and no picture and no sound is kept. **Never say its name here,** and leave the lines as they stand.
 
@@ -22,8 +22,8 @@ Whom the lamp looks at, who said something, who turned to it: all our lists were
 
 ## After it
 
-`python3 -B -I os/tools/hour-with-people/two.py two.json --count hour.jsonl`, with the hour's own file (`pieces.py`) or any `pai-bus record-all`. It prints one line for each step, numbers only: whose the lines were for the lamp, how often it saw you turned to it, turned away or couldn't tell, and how many answers it gave. WRONG stands where a line was given to somebody who didn't say it, where it answered a question that was your friend's, or where it said nothing to yours.
+`python3 -B -I os/tools/hour-with-people/two.py two.json --count hour.jsonl`, with the hour's own file (`pieces.py`) or any `pai-bus record-all`. It prints one line for each step, numbers only: whose the lines were for the lamp, how often it saw you turned to it, turned away or couldn't tell, and how many answers it gave. WRONG stands where a line was given to somebody who didn't say it, where it answered a question that was your friend's, or where it left one of yours open. SHOW is for somebody to look at: a line it couldn't tell whose, a face that came back under a new number, or NOT SEEN AS YOU SAT, where it saw you turned another way than the step has it.
 
-"Couldn't tell" needs contract 0.509 on the lamp. Before it, a look the eyes can't judge is told as turned away, so "away" in steps 9 and 10 says nothing.
+Which way it saw you turned needs contract 0.486 on the lamp (`people[].turned`). Before it, "away" and "couldn't tell" were one, and stand here as "can't tell".
 
 Nothing here says why. A WRONG is read in the recording, not mended by a number.
