@@ -6313,6 +6313,11 @@ trong bộ nhớ, nhận từ `pai-control` (`tasks/ask_person`, `tasks/asked`) 
 (`tasks/answer_ask`). Trên `tasks/progress`, việc đó chờ người dùng, `note` là câu hỏi và `asks` là số của nó, nên được kể
 như trên. Sau 25 phút không ai trả lời thì là `no_answer`.
 
+**Điều một agent trên máy tính hỏi khi kết thúc lượt** ("Xoá hai tệp này nhé?", hợp đồng [0.485](../contract/0.485.md)):
+lượt kết thúc không cho biết lời cuối có hỏi gì không. `pai-mind` đọc lời đó rồi báo lại (`tasks/work_asks`, giữ cùng lời
+đó). Nếu có hỏi, việc chờ người dùng như trên cho đến khi họ trả lời hoặc dừng việc, và agent được giữ mở để chờ. Nếu
+không, việc đã xong.
+
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 
 Với `serve --close-told` (bật trong unit của sản phẩm), pai-tasks đóng

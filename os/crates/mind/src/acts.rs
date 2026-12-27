@@ -349,6 +349,13 @@ pub const WORK_TOLD: Service = Service {
     stem: "pai_msgs/TasksWorkTold",
     private: true,
 };
+/// `pai-tasks`: whether the last word of work whose agent ended its turn asks them something
+/// (`crate::last_word`).
+pub const WORK_ASKS: Service = Service {
+    name: "tasks/work_asks",
+    stem: "pai_msgs/TasksWorkAsks",
+    private: true,
+};
 /// `pai-tasks`: what an agent asks whoever gave it the work, whole, by the question's own number
 /// (`crate::owed::question`, contract 0.312).
 pub const WORK_WORD: Service = Service {
@@ -1767,7 +1774,7 @@ pub(crate) fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if [GATE_ASK_STOP, GATE_MUTE].contains(&service) {
         GATE
-    } else if [WORK_TOLD, WORK_WORD, WORK_READ, FORGET_SESSIONS].contains(&service) {
+    } else if [WORK_TOLD, WORK_ASKS, WORK_WORD, WORK_READ, FORGET_SESSIONS].contains(&service) {
         pai_msgs::TasksProgress::WRITERS
     } else if service == SKILL_YES {
         pai_msgs::SkillsWaiting::WRITERS
@@ -1928,6 +1935,7 @@ impl BusActors {
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             "gate/mute" => private(bus, "gate/mute", GATE_MUTE.stem, service),
             "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
+            "tasks/work_asks" => private(bus, "tasks/work_asks", WORK_ASKS.stem, service),
             "tasks/get_observation" => {
                 private(bus, "tasks/get_observation", WORK_WORD.stem, service)
             }

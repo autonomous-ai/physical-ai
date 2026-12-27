@@ -96,6 +96,7 @@ impl ActionServer {
                 "ack_speech",
                 "told",
                 "work_told",
+                "work_asks",
                 "ask_person",
                 "asked",
                 "answer_ask",
