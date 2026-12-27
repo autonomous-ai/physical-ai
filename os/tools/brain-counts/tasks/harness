@@ -22,6 +22,10 @@ if op == "new":
     words = " ".join(args)
     token = re.search(r"JOB(\d+)", words)
     if "REFUSED" in words:
+        # A missing folder is a definite refusal before launch.
+        print(json.dumps({"ok": False, "error": "CWD_NOT_FOUND"}))
+        sys.exit(1)
+    if "UNCERTAIN" in words:
         print(json.dumps({"ok": False, "error": {"code": "SPAWN_FAILED", "message": "no"}})); sys.exit(1)
     works = float((re.search(r"WORKS([\d.]+)", words) or [0, "1"])[1])
     answer = "Done with %s." % (token[0] if token else "it")

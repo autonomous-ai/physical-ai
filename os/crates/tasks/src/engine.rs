@@ -580,7 +580,7 @@ struct Task {
     read: Option<Read>,
     observations: Vec<Observed>,
     /// The watch's last look found the agent idle with this answer (the
-    /// observation's digest), seen once. An agent can end a turn while it
+    /// observation's digest, including whether it waits), seen once. An agent can end a turn while it
     /// waits on its own background work and then go on (lamp-75c9,
     /// 2026-10-16, idle → working → idle on one line), so the watch keeps
     /// an idle answer only when the next look finds the same one, as
@@ -5229,8 +5229,18 @@ impl<P: Persistence> Engine<P> {
             // A direct turn's answer comes whole from the run's final event
             // (`crate::direct`): settled at once, no second look.
             let whole = crate::direct::lamp_owns(&observation.agent_id).is_some();
-            if !settled(&observation) || (idle && !whole && seen != Some(&observed_digest)) {
-                let watch_idle = idle.then(|| observed_digest.clone());
+            // The mark was stripped from the words above. Two looks must
+            // agree about who has the next turn as well as about the text.
+            // Preserve the identity of ordinary replies across upgrades.
+            let candidate = idle.then(|| {
+                if waiting {
+                    digest(&(&observed_digest, waiting))
+                } else {
+                    observed_digest.clone()
+                }
+            });
+            if !settled(&observation) || (idle && !whole && seen != candidate.as_ref()) {
+                let watch_idle = candidate;
                 let failure = if idle { "idle_once" } else { "working" };
                 return self.watch_looked(job, watch_idle, background_since, failure, now);
             }
@@ -9758,8 +9768,7 @@ mod tests {
         assert!(engine.state.check().is_ok());
     }
 
-    #[test]
-    fn a_marked_question_is_answerable_after_the_normal_reply_window() {
+    fn marked_launch() -> (Engine<Memory>, Memory, u64, String) {
         let (mut engine, memory) = opened();
         engine.answers_ended(true);
         engine.set_remote_default(Some(RemoteDefault {
@@ -9800,6 +9809,46 @@ mod tests {
             )
             .unwrap();
         let reply = format!("Which folder?\n{mark}");
+        (engine, memory, id, reply)
+    }
+
+    #[test]
+    fn the_watch_confirms_the_waiting_mark_together_with_the_words() {
+        for first_marked in [true, false] {
+            let (mut engine, _, _, marked) = marked_launch();
+            let plain = "Which folder?";
+            let (first, second) = if first_marked {
+                (marked.as_str(), plain)
+            } else {
+                (plain, marked.as_str())
+            };
+            let mut at = 1 + WATCH_EARLY_MS;
+            for (n, words) in [first, second, second].into_iter().enumerate() {
+                assert!(engine.watch(&clock(at)).unwrap());
+                let job = engine.begin_observation(&clock(at)).unwrap().unwrap();
+                engine
+                    .finish_observation(&job, data(words), &clock(at))
+                    .unwrap();
+                let seen = &engine.state.tasks[0].observations;
+                if n < 2 {
+                    assert!(
+                        seen.is_empty(),
+                        "confirmed different answers on look {}",
+                        n + 1
+                    );
+                } else {
+                    assert_eq!(seen.len(), 1);
+                    assert_eq!(seen[0].waiting, !first_marked);
+                }
+                at += WATCH_CONFIRM_MS;
+            }
+        }
+    }
+
+    #[test]
+    fn a_marked_question_is_answerable_after_the_normal_reply_window() {
+        let (mut engine, memory, id, reply) = marked_launch();
+        let mark = reply.lines().last().unwrap();
         let word = observe(&mut engine, id, &reply, 10);
         assert_eq!(observe(&mut engine, id, &reply, 11), word);
         let work = &engine.progress(&clock(12), &BTreeSet::new(), None).tasks[0];
