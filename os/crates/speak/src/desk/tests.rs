@@ -1521,17 +1521,46 @@ fn a_wake_up_call_rings_on_and_then_says_its_words() {
     assert!(rang_for(&room) > 30 * 24_000);
 }
 
-/// A word of theirs and the words come as soon as the telling that sounds is over; a chair moved changes nothing.
+/// A word of theirs and the words come as soon as the telling that sounds is over, also when it is read late; a chair
+/// moved changes nothing, nor does what was said before the first sound of the ring, whenever it is read.
 #[test]
 fn a_wake_up_call_says_its_words_once_somebody_speaks() {
-    for (words, soon) in [(Some(true), true), (Some(false), false), (None, false)] {
+    let (over_it, before) = (Some(300), None);
+    for (begins, read_after, words, soon) in [
+        (over_it, 0, Some(true), true),
+        (over_it, 100, Some(true), true),
+        (over_it, 0, Some(false), false),
+        (over_it, 0, None, false),
+        (before, 0, Some(true), false),
+        (before, 100, Some(true), false),
+    ] {
         let mut room = Room::new();
+        let says = |room: &mut Room, state, words| {
+            let mut turn = of_line("l-1", state, words).unwrap();
+            turn.since_us = room.now;
+            room.desk.talks(Some(turn));
+        };
+        if begins.is_none() {
+            says(&mut room, TurnState::Speaking, None);
+            says(&mut room, TurnState::Ended, None);
+        }
         room.desk.ask(set(Ring::WakeUp), line("t")).unwrap();
+        room.desk.judged(&verdict("l-1", false));
         room.steps(300);
-        room.desk.talks(of_line("l-1", TurnState::Ended, words));
+        if begins.is_some() {
+            says(&mut room, TurnState::Speaking, None);
+            says(&mut room, TurnState::Ended, None);
+            room.desk.judged(&verdict("l-1", false));
+        }
+        room.steps(read_after);
+        says(&mut room, TurnState::Ended, words);
         room.steps(2_500);
+        let case = (begins, read_after, words);
         let rang_s = rang_for(&room) as f64 / 24_000.0;
-        assert_eq!(rang_s < 12.0, soon, "{words:?}: {rang_s}");
-        assert!(room.told.last().unwrap().starts_with("set: Did"));
+        assert_eq!(rang_s < 14.0, soon, "{case:?}: {rang_s}");
+        assert!(
+            room.told.last().unwrap().starts_with("set: Did"),
+            "{case:?}"
+        );
     }
 }

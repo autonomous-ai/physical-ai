@@ -89,6 +89,8 @@ struct Saying {
     words: Talk,
     /// When its first sound was heard.
     begun: Option<u64>,
+    /// The lines that somebody began since then: a word in one of them is said by somebody who could hear it.
+    over_it: Vec<String>,
     /// Who ended it, once somebody has.
     ended_by: Option<(&'static str, Option<String>)>,
     /// A person told the lamp to stop since it was asked, or to wait: how its words end if its asker takes them back now.
@@ -223,6 +225,7 @@ impl Desk {
             talk,
             words,
             begun: None,
+            over_it: Vec::new(),
             ended_by: None,
             quieted: None,
         };
@@ -348,12 +351,18 @@ impl Desk {
             self.owed.take_if(|owed| !owed.settled);
             return;
         };
+        let new = turn.state != TurnState::Ended && self.newest.as_ref() != Some(&turn.line);
+        let begun = |saying: &&mut Saying| saying.begun.is_some_and(|us| us <= turn.since_us);
+        for saying in self.asks.iter_mut().filter(|_| new).filter(begun) {
+            saying.over_it.push(turn.line.clone());
+        }
         match turn.words {
             Some(false) => self.wordless = Some(turn.line.clone()),
             Some(true) => {
                 self.wordless.take_if(|line| *line == turn.line);
-                // Somebody is awake.
-                for saying in &mut self.asks {
+                // Somebody is awake. What was said before the ring, and is only read now, tells nothing of that.
+                let over_it = |saying: &&mut Saying| saying.over_it.contains(&turn.line);
+                for saying in self.asks.iter_mut().filter(over_it) {
                     saying.words.rang();
                 }
             }
@@ -361,7 +370,7 @@ impl Desk {
             None => {}
         }
         if turn.state != TurnState::Ended {
-            if self.newest.as_ref() != Some(&turn.line) {
+            if new {
                 self.newest = Some(turn.line.clone());
                 self.unsettled.push(turn.line.clone());
             }

@@ -51,7 +51,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 `pai-mind` beside `rings`). The ring is the first part of the talk and has no words: what ends words ends it, it has no end
 of its own on `act/progress`, and none of it counts as heard. The words are made into sound meanwhile. A timer, an alarm
 and a reminder ring once, 0.8 s. A wake-up call begins at -42 dBFS and grows to the lamp's own sounds, -20, in half a
-minute. Once somebody says a word (`hearing/turn`'s `words`) its words follow as the telling that sounds is over, and
+minute. Once somebody says a word in a line they began over it (`hearing/turn`) its words follow as the telling that sounds is over, and
 if nobody does they follow at its end. Of what they heard some of already, only the rest is said, with no ring.
 Another sound is another `telling` there.
 
