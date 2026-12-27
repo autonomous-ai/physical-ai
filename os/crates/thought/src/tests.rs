@@ -9049,6 +9049,42 @@ async fn said_to_reaches_the_step_from_the_bus_or_world_without_importing_words(
     }
 }
 
+/// A stop and a "wait" open nothing. In the very moment in which one comes it isn't told like a line for somebody else, nor
+/// where its better words come later (Stage on #13006, 27 Dec).
+#[tokio::test]
+async fn a_stop_in_the_moment_itself_was_said_to_the_lamp() {
+    for (kind, told) in [(Some("stop"), true), (Some("pause"), true), (None, false)] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &awake(), Fresh::default());
+        let mut fresh = heard_words("l-1", "Stop it now.");
+        let mut verdict = json!({"line": "l-1", "at_us": 1_000_001, "settled": true,
+            "waited_ms": 300, "called": {"open": false}});
+        if let Some(kind) = kind {
+            verdict["kind"] = json!(kind);
+        }
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        stream.poll(1_000_001, &awake(), fresh);
+        let now = asks_until(&mut stream, &model, 1).await;
+        assert!(now.contains("Stop it now."), "{now}");
+        let to_it = "said to you, to stop or to wait";
+        assert_eq!(now.contains(to_it), told, "{kind:?}: {now}");
+        let again = crate::stream::Again {
+            line: "l-1".into(),
+            told: r#"{"words":"Stop it right now."}"#.into(),
+            words: Some("Stop it right now.".into()),
+        };
+        let fresh = Fresh {
+            again: vec![again],
+            ..Fresh::default()
+        };
+        stream.poll(1_000_002, &awake(), fresh);
+        let later = asks_until(&mut stream, &model, 2).await;
+        let better = format!("{to_it}: \"Stop it right now.\"");
+        assert_eq!(later.contains(&better), told, "{kind:?}: {later}");
+    }
+}
+
 #[tokio::test]
 async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_world() {
     let full = pai_msgs::WorldHappened::ENTRIES_MOST;

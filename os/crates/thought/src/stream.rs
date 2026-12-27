@@ -2007,6 +2007,10 @@ impl Stream {
     /// The judgment stays with the line, even if its words are read again.
     fn addressed_to(&self, id: &str) -> Option<&'static str> {
         use pai_msgs::SaidTo;
+        // It opens nothing, and by that alone reads like a line for somebody else.
+        if self.asked_to_be_quiet(id) {
+            return Some("said to you, to stop or to wait");
+        }
         let (_, to) = self.said_to.iter().find(|(line, _)| line == id)?;
         Some(match to {
             SaidTo::Person => "said to somebody else",
