@@ -263,15 +263,6 @@ pub enum Ask {
         /// says nothing of it, and a stop ends it.
         said_us: Option<u64>,
     },
-    /// A timer (contract 0.51): its short label, and whole seconds from now.
-    Timer {
-        id: String,
-        cause: Option<String>,
-        label: String,
-        seconds: u64,
-        by: AskedBy,
-        priority: Priority,
-    },
     /// A change of the volume, of the light, or of a timer or reminder, by its name.
     Call {
         /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
@@ -393,7 +384,6 @@ impl Ask {
             | Self::Fits { id, .. }
             | Self::Sound { id, .. }
             | Self::Skill { id, .. }
-            | Self::Timer { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
             | Self::Unlight { id, .. }
@@ -699,7 +689,9 @@ impl Turns {
             request
         };
         let action = &request.action;
-        if matches!(action.kind, ActionKind::Intention | ActionKind::Search) {
+        // A timer is set by the call `set_timer`, as somebody asks for it: a step has none.
+        let nobodys = [ActionKind::Timer, ActionKind::Intention, ActionKind::Search];
+        if nobodys.contains(&action.kind) {
             return Taken::Passed("not_ours");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
@@ -2094,15 +2086,6 @@ impl Turns {
         (cut, waited)
     }
 
-    /// Whether a timer called `label` waits for its line's verdict: the same
-    /// one asked again meanwhile is that one.
-    pub fn timer_waits(&self, label: &str) -> bool {
-        self.waiting_verdict.iter().any(|(request, _)| {
-            request.action.kind == ActionKind::Timer
-                && request.action.what.trim().eq_ignore_ascii_case(label)
-        })
-    }
-
     /// The act `id` is no longer wanted by `from`, who asked it. Only its own
     /// asker takes an act back.
     pub fn withdraw(&mut self, id: &str, from: ActFrom) -> Withdrawn {
@@ -2452,18 +2435,6 @@ impl Turns {
                     .collect(),
                 priority,
                 said_us: line_us,
-            }),
-            ActionKind::Timer if !what.is_empty() => Some(Ask::Timer {
-                id,
-                cause,
-                label: what.to_owned(),
-                seconds: action.args.get("seconds").and_then(Value::as_u64)?,
-                by: AskedBy {
-                    line: heard_line(request),
-                    person: None,
-                    face: None,
-                },
-                priority,
             }),
             ActionKind::Call if !what.is_empty() => Some(Ask::Call {
                 source: whose.or_else(|| request.task.map(ActRequest::agents)),
@@ -3050,7 +3021,6 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // A timer rings, so a hold on sound holds it as one on moves does. It is weighed here alone:
     // `pai-schedule` does what it is asked. One a skill's step sets was weighed with its run.
     let rings = match request.action.kind {
-        ActionKind::Timer => true,
         ActionKind::Call => {
             pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Schedule
         }
@@ -4095,23 +4065,6 @@ mod tests {
         assert!(matches!(taken, Withdrawn::Waited(_)), "{taken:?}");
     }
 
-    /// A timer waiting for its line's verdict is known by its label till it is settled.
-    #[test]
-    fn a_timer_waiting_for_its_verdict_is_known_by_its_label() {
-        let mut turns = Turns::new();
-        let mut timer = req("s1-0", "s1", "thought", "timer", "Tea");
-        timer.action.args.insert("seconds".into(), json!(300));
-        timer.asked_by = Some("line-7".into());
-        assert_eq!(turns.request(&timer, &open(), &unjudged, 0), Taken::Waits);
-        assert!(turns.timer_waits("tea") && !turns.timer_waits("eggs"));
-        let done = turns.poll(&open(), &judged, 1);
-        assert!(
-            matches!(&done[..], [(Some(_), Taken::Given(Ask::Timer { .. }))]),
-            "{done:?}"
-        );
-        assert!(!turns.timer_waits("tea"));
-    }
-
     /// A person's change of a reminder goes on with whose it is; a hold on sound holds the lamp's
     /// own, but not a person's nor a skill's step, whose run was weighed before it.
     #[test]
@@ -4668,22 +4621,14 @@ mod tests {
         assert_eq!(waiting(&turns), ["s2-1"]);
     }
 
-    /// Two timers of one step are both asked, each its label and seconds: a
-    /// timer takes no turn.
+    /// A timer rings for a person, so the talk sets it: one of the thinking's goes nowhere.
     #[test]
-    fn a_steps_two_timers_are_both_asked() {
-        let mut turns = Turns::new();
-        for (id, label, length) in [("s1-0", "tea", 300), ("s1-1", "eggs", 480)] {
-            let mut timer = req(id, "s1", "thought", "timer", label);
-            timer.action.args.insert("seconds".into(), json!(length));
-            assert_eq!(timer.check(), Ok(()));
-            let taken = turns.request(&timer, &open(), &|_| None, 0);
-            assert!(
-                matches!(given(&taken), Ask::Timer { label: said, seconds, .. }
-                    if said == label && *seconds == length),
-                "{taken:?}"
-            );
-        }
+    fn a_timer_of_a_step_is_not_set() {
+        let mut timer = req("s1-0", "s1", "thought", "timer", "tea");
+        timer.action.args.insert("seconds".into(), json!(300));
+        assert_eq!(timer.check(), Ok(()));
+        let taken = Turns::new().request(&timer, &open(), &|_| None, 0);
+        assert_eq!(taken, Taken::Passed("not_ours"));
     }
 
     /// A request with attention's reason to turn to someone, `called`: a
