@@ -13707,6 +13707,16 @@ fn unplug_core_is_installed_but_hidden_and_uncallable_with_switch_off() {
     assert!(bus.latest(Request::TOPIC).unwrap().is_none());
 }
 
+fn live_body(bus: &Bus) {
+    use pai_msgs::BodyNow;
+    let now = pai_ipc::monotonic_us();
+    bus.publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")
+        .unwrap()
+        .publish_json(now, &serde_json::json!({"since_us": now}))
+        .unwrap();
+    assert!(pai_skills::unplug::body_here(bus));
+}
+
 #[test]
 fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt() {
     use pai_body::unplug::{Phase, Request, State};
@@ -13754,6 +13764,7 @@ fn unplug_tool_returns_before_folding_and_says_ready_only_after_render_receipt()
     caller
         .set_read_timeout(Some(Duration::from_secs(2)))
         .unwrap();
+    live_body(&bus);
     let admitted = Instant::now();
     writeln!(
         caller,
@@ -13850,18 +13861,22 @@ const UPDATING: &str = "ask me again once it's done";
 /// The change helper's refusal while an update installs.
 const INSTALLING: &str = "an update is being installed: try again once it is done";
 
-/// A pai-skills with `PAI_UNPLUG=on` and a turn-off socket (the product's
-/// setup change helper, #5763's P1), driven to a confirmed fold: a running
-/// lamp, its storage still written, must never say "You can unplug me now".
-/// The helper answers each line with the next of `answers` (the last again
-/// after them). Told "I'm unplugging you" it folds at once and turns nothing
-/// off; then `they_said` yes or no to that, as `pai-act` brings it, while it
-/// still folds. With `folds` it is down right after that; else it is still on its way when they take it
-/// back, by that no or by a "never mind" after their yes. Runs `for_s` seconds; returns what the helper was asked, every
-/// say asked, and whether the fold was cancelled (the lamp stood up).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FoldScene {
+    Yes,
+    No,
+    CancelDuring,
+    Stuck,
+    Off,
+    Lost,
+}
+
+const FOLDING: &str = "Please leave me plugged in while I fold my arm.";
+
+/// The real skills service on a private bus. The virtual body, expression
+/// and ring supply their own receipts. Only a proven fold receives a yes.
 fn unplug_with_turn_off(
-    they_said: bool,
-    folds: bool,
+    scene: FoldScene,
     answers: &[serde_json::Value],
     for_s: u64,
 ) -> (Vec<String>, Vec<serde_json::Value>, bool) {
@@ -13930,8 +13945,55 @@ fn unplug_with_turn_off(
             .call(id, &body, Duration::from_secs(5))
             .unwrap()
     };
+    let mut ends = pai_ipc::act_ends::ends(&bus, "fold").unwrap();
+    if scene != FoldScene::Off {
+        live_body(&bus);
+    }
     let taken = run("a1", json!({}));
     assert_eq!(taken["accepted"], true, "{taken}");
+    let hear = || {
+        let stream = loop {
+            if let Ok((stream, _)) = say.accept() {
+                break stream;
+            }
+            assert!(Instant::now() < deadline, "no immediate line");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        stream.set_nonblocking(false).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        let ask: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(ask["exact"], true, "{ask}");
+        writeln!(&stream, "{}", json!({"event":"begun"})).unwrap();
+        writeln!(&stream, "{}", json!({"outcome":"spoken"})).unwrap();
+        ask
+    };
+    let mut ended = || {
+        loop {
+            let end = ends
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("no end")
+                .parse::<Value>()
+                .unwrap();
+            if end["ask"] == "a1" {
+                return end;
+            }
+            assert!(Instant::now() < deadline);
+        }
+    };
+    let first = hear();
+    if scene == FoldScene::Off {
+        assert_eq!(first["text"], pai_skills::lines::UNPLUG_FAILED);
+        assert_eq!(ended()["why"], "body_unavailable_warned");
+        assert!(bus.latest(Request::TOPIC).unwrap().is_none());
+        assert!(helper.accept().is_err());
+        return (vec![], vec![first], false);
+    }
+    assert_eq!(first["text"], FOLDING);
     let request = loop {
         if let Some(message) = bus.latest(Request::TOPIC).unwrap() {
             break message.parse::<Request>().unwrap();
@@ -13960,31 +14022,67 @@ fn unplug_with_turn_off(
         why: String::new(),
     };
     let asleep = json!({"request":request.request,"asleep":true});
-    // Folding still, and that run is over: what they said begins one of its own.
     let folding = State {
         request: request.request.clone(),
         phase: Phase::Folding,
         why: String::new(),
     };
-    loop {
-        body.publish_json(pai_ipc::monotonic_us(), &folding)
+    body.publish_json(pai_ipc::monotonic_us(), &folding)
+        .unwrap();
+    if matches!(scene, FoldScene::Stuck | FoldScene::Lost) {
+        if scene == FoldScene::Stuck {
+            body.publish_json(
+                pai_ipc::monotonic_us(),
+                &State {
+                    phase: Phase::Failed,
+                    why: "blocked".into(),
+                    ..folding
+                },
+            )
             .unwrap();
-        let taken = run("a2", json!({"said_yes": they_said}));
-        if taken["accepted"] == true {
-            break;
         }
-        assert_eq!(taken["why"], "under_way", "{taken}");
-        assert!(Instant::now() < deadline, "{taken}");
-        std::thread::sleep(Duration::from_millis(50));
+        let warning = hear();
+        assert_eq!(warning["text"], pai_skills::lines::UNPLUG_FAILED);
+        assert_eq!(ended()["why"], "not_confirmed_warned");
+        assert!(
+            pai_body::unplug::in_force(&bus, Some("skills"))
+                .unwrap()
+                .is_some()
+        );
+        assert!(helper.accept().is_err());
+        return (vec![], vec![first, warning], false);
     }
-    if they_said && !folds {
-        // The run of their yes is under way by then: one that began after this would fold anew.
-        std::thread::sleep(Duration::from_secs(1));
-        body.publish_json(pai_ipc::monotonic_us(), &folding)
-            .unwrap();
-        pai_skills::unplug::cancel(&bus, &request.request, pai_ipc::monotonic_us()).unwrap();
+    let folds = scene != FoldScene::CancelDuring;
+    if folds {
+        let now = pai_ipc::monotonic_us();
+        body.publish_json(now, &state).unwrap();
+        expression.publish_json(now, &asleep).unwrap();
+        // No ring yet. The run cannot have made it to "done".
+        let mut keep = Vec::new();
+        while let Some(m) = ends.recv(Duration::from_millis(60)).unwrap() {
+            keep.push(m.parse::<Value>().unwrap());
+            assert!(Instant::now() < deadline);
+        }
+        assert!(!keep.iter().any(|e| e["ask"] == "a1"), "{keep:?}");
+        ring.publish_json(pai_ipc::monotonic_us(), &asleep).unwrap();
+        let end = loop {
+            let end = ends
+                .recv(Duration::from_secs(2))
+                .unwrap()
+                .expect("no proof")
+                .parse::<Value>()
+                .unwrap();
+            if end["ask"] == "a1" {
+                break end;
+            }
+            assert!(Instant::now() < deadline);
+        };
+        assert_eq!(end["outcome"], "did", "{end}");
     }
-    let (mut asked, mut said) = (Vec::new(), Vec::new());
+    assert!(helper.accept().is_err(), "turn-off before consent");
+    let taken = run("a2", json!({"said_yes": scene == FoldScene::Yes}));
+    assert_eq!(taken["accepted"], true, "{taken}");
+    let (mut asked, mut said) = (Vec::new(), vec![first]);
     let mut answers = answers.iter();
     let mut answer = answers.next().unwrap().clone();
     // Every say asked and every helper line, answered, for `for_s` s of proof.
@@ -14063,12 +14161,11 @@ fn notes(said: &[serde_json::Value]) -> Vec<String> {
 #[test]
 fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
     let (asked, said, stood) = unplug_with_turn_off(
-        true,
-        true,
+        FoldScene::Yes,
         &[serde_json::json!({"done":{"shutting_down":true}})],
         5,
     );
-    assert_eq!(notes(&said), [""; 0]);
+    assert_eq!(notes(&said), [FOLDING]);
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#]);
     assert!(!stood);
 }
@@ -14077,34 +14174,29 @@ fn a_lamp_with_a_turn_off_socket_folds_and_turns_off_only_after_a_yes() {
 #[test]
 fn a_lamp_told_no_stands_up_again_and_stays_on() {
     let (asked, said, stood) = unplug_with_turn_off(
-        false,
-        true,
+        FoldScene::No,
         &[serde_json::json!({"done":{"shutting_down":true}})],
         3,
     );
-    assert_eq!(notes(&said), [""; 0]);
+    assert_eq!(notes(&said), [FOLDING]);
     assert_eq!(asked, [""; 0]);
     assert!(stood);
 }
 
-/// Taken back while the arm is still on its way down, by a no or by a "never mind" after the yes, it stands
-/// up and says nothing, also once the wait for the fold would be over: it said "I could not confirm a safe
-/// folded position" then, standing, half a minute later (Reviewer 6 on #12964, 26 Dec).
 #[test]
-fn a_fold_taken_back_on_its_way_is_never_told_as_one_that_failed() {
-    let wait_s = pai_skills::unplug::WAIT_US / 1_000_000 + 3;
-    let answers = [serde_json::json!({"done":{"shutting_down":true}})];
-    std::thread::scope(|both| {
-        for they_said in [false, true] {
-            let answers = &answers;
-            both.spawn(move || {
-                let (asked, said, stood) = unplug_with_turn_off(they_said, false, answers, wait_s);
-                assert_eq!(notes(&said), [""; 0], "{they_said}");
-                assert_eq!(asked, [""; 0], "{they_said}");
-                assert!(stood, "{they_said}");
-            });
-        }
-    });
+fn unplug_taken_back_during_the_fold_does_not_warn_or_turn_off() {
+    let (asked, said, stood) =
+        unplug_with_turn_off(FoldScene::CancelDuring, &[serde_json::json!({})], 2);
+    assert_eq!(notes(&said), [FOLDING]);
+    assert!(asked.is_empty());
+    assert!(stood);
+}
+
+#[test]
+fn unplug_off_warns_without_latching_failed_or_lost_body_stays_latched() {
+    for scene in [FoldScene::Off, FoldScene::Stuck, FoldScene::Lost] {
+        unplug_with_turn_off(scene, &[], 0);
+    }
 }
 
 /// Refused, the lamp says not to unplug it yet and stands up as after
@@ -14112,16 +14204,15 @@ fn a_fold_taken_back_on_its_way_is_never_told_as_one_that_failed() {
 #[test]
 fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
     let (asked, said, stood) = unplug_with_turn_off(
-        true,
-        true,
+        FoldScene::Yes,
         &[serde_json::json!({"refused":"the change helper is busy"})],
         5,
     );
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#]);
     let notes = notes(&said);
     assert!(notes.iter().all(|note| !note.contains("unplug me now")));
-    assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].contains("please don't unplug me yet"), "{notes:?}");
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[1].contains("please don't unplug me yet"), "{notes:?}");
     // lamp-52e6, build 11913: the kept request held it folded until a reboot.
     assert!(
         stood,
@@ -14138,8 +14229,7 @@ fn a_refused_turn_off_says_not_to_unplug_yet_and_never_says_unplug_me_now() {
 #[test]
 fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
     let (asked, said, stood) = unplug_with_turn_off(
-        true,
-        true,
+        FoldScene::Yes,
         &[
             serde_json::json!({"refused": INSTALLING}),
             serde_json::json!({"done":{"shutting_down":true}}),
@@ -14148,8 +14238,8 @@ fn a_turn_off_held_by_an_update_stands_up_at_once_and_asks_to_be_told_again() {
     );
     let notes = notes(&said);
     assert_eq!(asked, [r#"{"shutdown":"lamp"}"#], "said: {notes:?}");
-    assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(notes[0].contains(UPDATING), "{notes:?}");
+    assert_eq!(notes.len(), 2, "{notes:?}");
+    assert!(notes[1].contains(UPDATING), "{notes:?}");
     assert!(stood, "the fold was left latched: {notes:?}");
 }
 
@@ -15264,6 +15354,48 @@ fn a_when_over_its_bound_is_left_out() {
     let stop = load(&folder).unwrap().stop.unwrap();
     assert_eq!(stop.tool, "wellbeing_nudges");
     assert_eq!(stop.when, None);
+}
+
+#[test]
+fn the_unwell_droop_is_silent_and_never_brightens_the_persons_light() {
+    let name = "not-feeling-well";
+    let mut engine = Engine::new(vec![load(&skills_root().join(name)).unwrap()]);
+    let run = engine.run_now(name, 1).unwrap();
+    let [Call::Gesture(gesture), light @ Call::Light { lasting, .. }] = run.calls.as_slice() else {
+        panic!("expected only a gesture and light: {:?}", run.calls);
+    };
+    assert_eq!(gesture, "sleepy");
+    assert_eq!(lasting.as_deref(), Some("20s"));
+    let over = |on, level| {
+        let own = Light {
+            on,
+            colour: "warm".into(),
+            level,
+        };
+        pai_skills::glow::relative(Some(&own), light)
+    };
+    assert!(over(false, 3).is_err());
+    for level in [1, 2, 3] {
+        let Call::Light {
+            colour,
+            level: asked,
+            pattern,
+            ..
+        } = over(true, level).unwrap()
+        else {
+            panic!("expected a light");
+        };
+        assert_eq!(colour, "white");
+        assert_eq!(asked, Some(level.min(2)));
+        assert_eq!(
+            pattern,
+            (level > 1).then_some(LightPattern {
+                kind: PatternKind::Breathe,
+                period_ms: 10_000,
+                low: 1,
+            })
+        );
+    }
 }
 
 #[test]
