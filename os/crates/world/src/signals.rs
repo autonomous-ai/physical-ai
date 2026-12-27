@@ -261,6 +261,10 @@ impl Signals {
         self.now.told_to_wait.clone_from(&hold.told_to_wait);
     }
 
+    pub(crate) fn gate_open(&self, now: u64) -> bool {
+        self.now.camera && now.saturating_sub(self.camera_at) <= us(GateSenses::LASTS)
+    }
+
     /// The gate's word: whether the lamp's senses, so its camera too, may be open.
     pub fn camera(&mut self, senses: &GateSenses, at_us: u64) {
         use pai_msgs::{EyesShut, EyesShutBy};

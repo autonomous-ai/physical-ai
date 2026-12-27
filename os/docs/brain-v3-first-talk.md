@@ -29,7 +29,7 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 - **`updating`** is true while the first update after setup is owed, by the file setup writes for it today.
 - **`world/state` carries it as `self.meeting`** while one of the four is open or `updating` is true, then no more. `pai-world` copies it, as it does the zone (0.190).
 - **Who speaks first:** the thinking, as for anything unprompted. It steps by its own clock while the lamp is awake, with nobody in view too, and asks for its moves itself. So the rise, the look around for a person and the invitation to sit are its own, from what it is told: it has just been set up, has met nobody and sees no face.
-- **While `updating`** it is told that it is being updated and will start again soon, so it can say so and leave the first talk for after.
+- **The first hello** belongs to the thinking. Both minds learn when setup is saved and the open gate and advancing microphone input show that the lamp can hear a person. The greeting cue goes away when the first talk begins. While `updating`, a fresh active round on `update/status` supplies the actual phase. The owed check alone promises no restart.
 - **What the person answers** goes to the talk, which has every function it needs: `remember_face {name}` for the name and the face, `set_setting` for the language, the voice and being named to others.
 
 ## What both minds are told
@@ -40,9 +40,9 @@ A few words, from the one function that already tells the talk and the thinking 
 
 Once the first talk has begun, it starts `You are new here: this is your first talk with anybody, and everything is a first time.` After that talk, only what is still open is told, as a fact: `You have not yet learned anybody's face or had your head touched.` How long ago it was set up isn't told: a new lamp's clock may not be right yet.
 
-While `updating`, after it:
+When the updater reports a check, the minds also hear this.
 
-> You are being updated, and will start again when it is done.
+> You are checking for an update.
 
 Nothing says what to ask, in which order, or when to stop.
 

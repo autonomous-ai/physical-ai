@@ -105,6 +105,7 @@ pub struct Now {
     pub waiting: Vec<Waiting>,
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
     pub meeting: Option<pai_msgs::SetupMeeting>,
+    pub first_start: Option<pai_msgs::FirstStart>,
     /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
     pub unwell: Vec<pai_msgs::SelfUnwell>,
 }
@@ -219,6 +220,7 @@ impl Now {
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
+            first_start: serde_json::from_value(lamp["first_start"].clone()).ok(),
             unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
         }
     }
@@ -260,6 +262,28 @@ impl Now {
     pub fn words_with_gate(&self, now_us: u64, open: bool) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
         let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
+        if let (Some(met), Some(start)) = (&self.meeting, self.first_start) {
+            use pai_msgs::{FirstHearing, FirstUpdatePhase};
+            if met.began_ms.is_none() {
+                text.push_str(match start.hearing {
+                    FirstHearing::Listening if open => "Setup is complete. You can hear them now. Your first hello lets the person who set you up know they can speak to you.\n",
+                    FirstHearing::Slide => "Setup is saved. The microphone slide is shut.\n",
+                    FirstHearing::Muted => "Setup is saved. The microphone is muted.\n",
+                    _ => "Setup is saved. Hearing is not confirmed yet.\n",
+                });
+            }
+            if met.updating
+                && let Some(phase) = start.update
+            {
+                text.push_str(match phase {
+                    FirstUpdatePhase::Checking => "You are checking for an update.\n",
+                    FirstUpdatePhase::Fetching => "You are downloading an update.\n",
+                    FirstUpdatePhase::Switching => "An update is preparing to switch versions.\n",
+                    FirstUpdatePhase::Watching => "You are checking how the new version runs.\n",
+                    FirstUpdatePhase::Restoring => "You are restoring the previous version.\n",
+                });
+            }
+        }
         if let Some(since) = self.here {
             text.push_str(&format!(
                 "Someone has been here with you for {}",
@@ -520,9 +544,6 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
             _ => format!("{}, or {last}", others.join(", ")),
         };
         text.push_str(&format!("You have not yet {list}.\n"));
-    }
-    if met.updating {
-        text.push_str("You are being updated, and will start again when it is done.\n");
     }
     text
 }

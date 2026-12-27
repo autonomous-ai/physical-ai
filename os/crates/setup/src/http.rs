@@ -148,10 +148,34 @@ fn json(code: StatusCode, body: serde_json::Value) -> Response {
 
 async fn status(State(shared): State<Arc<Shared>>) -> Response {
     let status = shared.status.lock().unwrap().clone();
-    json(
-        StatusCode::OK,
-        success(serde_json::to_value(status).unwrap()),
-    )
+    let mut answer = serde_json::to_value(&status).unwrap();
+    if status.set_up_completed && status.phase == Phase::Connected {
+        // Keep V1's runtime_phase. It controls a redirect to a server this lamp doesn't run.
+        let start = tokio::task::spawn_blocking(|| {
+            let bus = pai_bus::Bus::from_environment().ok()?;
+            let world = bus.latest(pai_msgs::WorldState::TOPIC).ok()??;
+            first_start(&world)
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some(start) = start {
+            answer["first_start"] = serde_json::json!(start);
+        }
+    }
+    json(StatusCode::OK, success(answer))
+}
+
+/// The public setup page gets just these facts. Never copy a world snapshot to the phone.
+fn first_start(message: &pai_bus::Message) -> Option<pai_msgs::FirstStart> {
+    if message.expired || message.header.source != pai_msgs::WorldState::SOURCE {
+        return None;
+    }
+    let world = message.parse::<pai_msgs::WorldView>().ok()?;
+    world.check().ok()?;
+    let lamp = world.lamp?;
+    lamp.meeting?;
+    lamp.first_start
 }
 
 async fn setup(State(shared): State<Arc<Shared>>, body: Bytes) -> Response {
@@ -262,6 +286,51 @@ pub fn router(shared: Arc<Shared>) -> Router {
 #[cfg(test)]
 mod tests {
     use super::PAGE;
+
+    #[test]
+    fn first_start_only_exposes_the_live_startup_facts() {
+        use pai_msgs::WorldState;
+        use serde_json::json;
+        let mut snapshot = json!({"people_in_view":0, "known_in_view":0,"facing_lamp":0,
+            "someone_talking":false,"talking_to":"unknown","voices_recent":0,
+            "conversation_open":false,"window_left_ms":0,"tasks_running":0,
+            "privacy":"open","muted":false,"quiet_hours":false,"room":"quiet",
+            "at_ms":1,"seq":1,"self":{"meeting":{"updating":true},
+                "first_start":{"hearing":"listening","update":"checking"}},
+            "news":"Private words"});
+        let mut message = pai_bus::Message {
+            header: pai_bus::Header {
+                topic: WorldState::TOPIC.into(),
+                kind: pai_bus::Kind::Latest,
+                enc: pai_bus::JSON.into(),
+                type_name: Some(WorldState::TYPE.into()),
+                source: WorldState::SOURCE.into(),
+                boot: "0123456789abcdef".into(),
+                seq: 1,
+                at_us: 1_000,
+                at_unix_ms: 1,
+                expires_ms: None,
+                clock: None,
+            },
+            payload: serde_json::to_vec(&snapshot).unwrap(),
+            gap: 0,
+            publisher_restarted: false,
+            expired: false,
+        };
+        assert_eq!(
+            json!(super::first_start(&message)),
+            snapshot["self"]["first_start"]
+        );
+        message.expired = true;
+        assert!(super::first_start(&message).is_none());
+        message.expired = false;
+        message.header.source = "other".into();
+        assert!(super::first_start(&message).is_none());
+        message.header.source = WorldState::SOURCE.into();
+        snapshot["self"]["meeting"] = serde_json::Value::Null;
+        message.payload = serde_json::to_vec(&snapshot).unwrap();
+        assert!(super::first_start(&message).is_none());
+    }
 
     #[test]
     fn the_phone_explains_where_to_get_a_missing_voice_key() {

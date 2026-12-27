@@ -112,7 +112,9 @@ let startedRun = 0, lanIp = "", host = "", startedAt = 0, lastHeard = 0, timer =
 
 // A retry starts a new join. The old verdict belongs to the previous run.
 const joiningTitle = $("progress-title").textContent, joiningText = $("progress-text").textContent;
+let saved = false;
 function show(form) {
+  if (form) { saved = false; $("again").textContent = "Try again"; }
   $("checking").hidden = true;
   $("change").hidden = true;
   $("form").hidden = !form;
@@ -153,8 +155,32 @@ function seen(status, opening = false) {
   }
   if (status.run < startedRun) return false;
   if (status.phase === "connected" || status.set_up_completed) {
-    done("Your lamp is set up", "It is starting now. In a minute, say “Hey Lamp”.");
-    return true;
+    if (!saved) {
+      saved = true;
+      startedAt = Date.now();
+    }
+    const start = status.first_start || {};
+    if (start.hearing === "listening") {
+      done("Your lamp can hear you", "Say “Hey Lamp” to start talking.");
+      return true;
+    }
+    const step = {
+      checking: "Checking for updates.",
+      fetching: "Downloading an update.",
+      switching: "Preparing to switch versions.",
+      watching: "Checking the new version.",
+      restoring: "Restoring the previous version."
+    }[start.update];
+    const next = start.hearing === "slide" ? "Open the microphone slide to talk to your lamp."
+      : start.hearing === "muted" ? "Unmute the microphone to talk to your lamp."
+      : "Waiting for your lamp to start listening.";
+    const detail = step ? step + " " + next : next;
+    if ($("progress-text").textContent !== detail) done("Setup saved", detail);
+    if (Date.now() - startedAt > GIVE_UP_MS) {
+      checkListening();
+      return true;
+    }
+    return false;
   }
   if (status.phase === "failed") { failed(status.error || "Something went wrong."); return true; }
   return false;
@@ -165,12 +191,19 @@ async function reachable(origin) {
   catch (e) { return false; }
 }
 
+function checkListening() {
+  $("again").textContent = "Check again";
+  $("again").hidden = false;
+  $("progress-error").textContent = "We couldn’t confirm that your lamp can hear you yet.";
+}
+
 async function poll() {
   try {
     if (seen(await api("/api/device/setup/status"))) return;
   } catch (e) {
     const quiet = Date.now() - lastHeard;
     if (Date.now() - startedAt > GIVE_UP_MS) {
+      if (saved) { checkListening(); return; }
       failed("The lamp did not come back. If its light breathes amber, it couldn't join. If not, put this phone back on your home Wi-Fi and open http://" + (host || "the lamp") + ".local/setup");
       return;
     }
@@ -221,7 +254,13 @@ $("go").addEventListener("click", async () => {
 });
 
 $("rescan").addEventListener("click", scan);
-$("again").addEventListener("click", () => show(true));
+$("again").addEventListener("click", () => {
+  if (!saved) { show(true); return; }
+  $("again").hidden = true;
+  $("progress-error").textContent = "";
+  startedAt = lastHeard = Date.now();
+  poll();
+});
 
 // The reports box starts from what the lamp kept (#8642): a person's earlier
 // no shows unticked; with nothing kept it stays ticked, as reports are on by

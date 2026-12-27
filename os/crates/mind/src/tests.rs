@@ -10444,6 +10444,24 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
     assert!(!told.contains("resumed"), "{told}");
 }
 
+#[test]
+fn first_start_only_says_what_is_live() {
+    let mut world = json!({"self":{"meeting":{"updating":true},"first_start":{"hearing":"listening"}},"signals":{"camera":true}});
+    let now = now::Now::of(&world);
+    assert!(now.words(1).contains("You can hear them now"));
+    assert!(
+        !now.words_with_gate(1, false)
+            .contains("You can hear them now")
+    );
+    assert!(!now.words(1).contains("updat"));
+    world["self"]["first_start"]["update"] = json!("checking");
+    let told = now::Now::of(&world).words(1);
+    assert!(told.contains("checking for an update"));
+    assert!(!told.contains("start again"));
+    world["self"]["meeting"]["began_ms"] = json!(1);
+    assert!(!now::Now::of(&world).words(1).contains("first hello"));
+}
+
 /// A new lamp is told what it has not met yet, once, in words and not as numbers beside them, and
 /// never what to do about it (contract 0.212).
 #[test]
@@ -10455,8 +10473,7 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
          don't know yet and would love to: who this is, their name and their face, so that you know \
          them again tomorrow; you can keep a face once they have said their name and that you may; how \
          it feels when somebody touches your head; how your own name, Lamp, sounds when somebody says \
-         it to you; what the person here looks like, close by.\nYou are being updated, and will start \
-         again when it is done."
+         it to you; what the person here looks like, close by."
     );
     assert_eq!(
         told(json!({"began_ms": 5, "seen_ms": 1, "called_ms": 4, "face_ms": 2, "updating": false})),

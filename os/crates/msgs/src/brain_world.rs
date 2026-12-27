@@ -192,6 +192,35 @@ pub struct Waiting {
     pub since_us: u64,
 }
 
+/// Live facts for the phone and the first conversation. None of these are
+/// saved in the record of what the lamp has met.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstStart {
+    pub hearing: FirstHearing,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<FirstUpdatePhase>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstHearing {
+    Starting,
+    Slide,
+    Muted,
+    Listening,
+}
+
+/// The active phases of `update/status`. A check alone promises no installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstUpdatePhase {
+    Checking,
+    Fetching,
+    Switching,
+    Watching,
+    Restoring,
+}
+
 /// The lamp itself (`self` on the wire).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSelf {
@@ -240,6 +269,9 @@ pub struct WorldSelf {
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meeting: Option<crate::SetupMeeting>,
+    /// What is true now during setup's first meeting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_start: Option<FirstStart>,
     /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<crate::TaskSignIn>,
