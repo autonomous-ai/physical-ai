@@ -2424,8 +2424,8 @@ impl ImpulseSide {
     }
 
     /// Whether `ask` waits a moment for the skill's run under way to end: a person's, and that run
-    /// is one the lamp started itself, which gives way as its first line still waited. The ask is
-    /// then a run of its own, with its own choices and note.
+    /// is one the lamp started itself, which gives way as its first line still waited, or one that holds the head down
+    /// ([`Holding`]). The ask is then a run of its own, with its own choices and note.
     fn waits(&self, ask: &RunAsk, runs: &Runs) -> bool {
         let Some(skill) = ask.body["skill"].as_str() else {
             return false;
@@ -2439,7 +2439,7 @@ impl ImpulseSide {
                 pai_ipc::monotonic_us(),
             )
             .is_none()
-            && WaitingLine::gives_way(skill)
+            && (WaitingLine::gives_way(skill) || Holding::gives_way(skill))
     }
 
     /// One `skills/run` ask: `{id, cause, claim, skill, impulse, args: {plain,
@@ -3215,6 +3215,8 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             let answer = if ask.since.elapsed() < GIVES_WAY_WITHIN {
                 side.run(&ask.body, engine, runs, out, runner)
             } else {
+                // Nothing of theirs follows, so what is held stays.
+                Holding::stays(ask.body["skill"].as_str().unwrap_or_default());
                 json!({"accepted": false, "why": "under_way"})
             };
             if answer["accepted"] != true {
@@ -3516,6 +3518,7 @@ impl Runs {
     fn done(&mut self, skill: &str, engine: &Engine, out: &mut Publisher, runner: &Runner) {
         self.busy.remove(skill);
         WaitingLine::done(skill);
+        Holding::done(skill);
         while let Some(run) = self.queued.get_mut(skill).and_then(VecDeque::pop_front) {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
@@ -6324,6 +6327,7 @@ fn perform(
         )
     };
     let mut said = RunSaid::default();
+    let holding = Holding::of(skill, calls);
     let lit_as = if hides { pai_skills::UNNAMED } else { skill };
     let owed = pai_skills::gate::warning(skill);
     let glow = || Glow::new(glows, lit_as, before).caused_by(asked);
@@ -6513,7 +6517,7 @@ fn perform(
                 skill,
                 calls,
                 (sockets, bus),
-                changed.lasting_us,
+                (changed.lasting_us, holding.as_ref()),
                 stops,
                 &mut said,
             );
@@ -6740,12 +6744,12 @@ const SHOW_LOOKS: Duration = Duration::from_millis(200);
 /// speaks, #1685) ends within a fifth of a second of the voice listening to
 /// someone: its pose is let go, and the light then given back.
 ///
-/// Any run's ends as soon on a person's stop.
+/// Any run's ends as soon on a person's stop, and one that holds a pose as they ask for the skill again ([`Holding`]).
 fn wait_out(
     skill: &str,
     calls: &[Call],
     (sockets, bus): (&Sockets, &Bus),
-    lasting_us: u64,
+    (lasting_us, holding): (u64, Option<&Holding>),
     stops: Stops,
     said: &mut RunSaid,
 ) {
@@ -6760,10 +6764,15 @@ fn wait_out(
     });
     let until = clock::now() + Duration::from_micros(lasting_us);
     if !until_spoken {
-        if rest_until(until, stops) {
+        let gave_way = || holding.is_some_and(Holding::gave_way);
+        if rest_until(until, || stops.came() || gave_way()) {
             end_hold(skill, sockets);
-            let stop = Stopped::by_a_stop();
-            said.cut(&stop, format!("{stop}: its while ended"));
+            let why = if stops.came() {
+                Stopped::by_a_stop()
+            } else {
+                Stopped::by_a_person("asked for it again", "superseded")
+            };
+            said.cut(&why, format!("{why}: its while ended"));
         }
         return;
     }
@@ -6793,10 +6802,10 @@ fn trigger_ended(end: &mpsc::Receiver<()>, stops: Stops) -> Option<Stopped> {
     }
 }
 
-/// Sleeps until `until`, or until a person's stop: whether one came.
-fn rest_until(until: Instant, stops: Stops) -> bool {
+/// Sleeps until `until`, or until it `ends` before, as by a person's stop: whether it did.
+fn rest_until(until: Instant, ends: impl Fn() -> bool) -> bool {
     while clock::now() < until {
-        if stops.came() {
+        if ends() {
             return true;
         }
         clock::sleep(SHOW_LOOKS.min(until.saturating_duration_since(clock::now())));
@@ -8610,6 +8619,58 @@ impl WaitingLine {
     }
 }
 
+/// A run that holds the head in a pose for a while, as reading light does for a minute. Whoever asks for the skill again
+/// meanwhile wants the other scene now, or the light on another thing: the run gives way, its pose is let go, and their ask is a
+/// run of its own ([`ImpulseSide::waits`]). Refused as under way, "movie light" came to nothing for a minute after "reading light".
+struct Holding(String);
+
+/// By skill, its run that holds a pose, until that run is done, and whether a person asked for the skill meanwhile.
+static HOLDING: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
+
+impl Holding {
+    /// From the beginning of the run of `calls` until it is [`done`](Self::done). None for one that holds no pose, or holds it until
+    /// somebody speaks.
+    fn of(skill: &str, calls: &[Call]) -> Option<Self> {
+        let holds = |call: &Call| {
+            matches!(
+                call,
+                Call::Mood {
+                    until_spoken: false,
+                    ..
+                }
+            )
+        };
+        calls.iter().any(holds).then(|| {
+            Self::all(|all| all.insert(skill.to_owned(), false));
+            Self(skill.to_owned())
+        })
+    }
+
+    fn all<T>(of: impl FnOnce(&mut HashMap<String, bool>) -> T) -> T {
+        let mut all = HOLDING.lock().unwrap_or_else(|poison| poison.into_inner());
+        of(all.get_or_insert_with(HashMap::new))
+    }
+
+    /// A person asked for `skill`: whether its run holds a pose, and so ends for them.
+    fn gives_way(skill: &str) -> bool {
+        Self::all(|all| all.get_mut(skill).map(|asked| *asked = true).is_some())
+    }
+
+    fn gave_way(&self) -> bool {
+        Self::all(|all| all.get(&self.0) == Some(&true))
+    }
+
+    /// The person's ask for `skill` was refused after all: its run goes on.
+    fn stays(skill: &str) {
+        Self::all(|all| all.get_mut(skill).map(|asked| *asked = false));
+    }
+
+    /// `skill`'s run is done, for the loop as well: an ask that came as it ended waited until here, and isn't refused.
+    fn done(skill: &str) {
+        Self::all(|all| all.remove(skill));
+    }
+}
+
 /// [`hand_over_telling`], and once more without the getting-ready ask when
 /// an earlier pai-tasks refused the line for it (Twelve's HOLD on #8237):
 /// a round restarts the two in no fixed order, so for a while a new
@@ -9393,14 +9454,14 @@ mod tests {
         static COUNT: AtomicU64 = AtomicU64::new(0);
         let stops = Stops::counted(&COUNT, false);
         let began = Instant::now();
-        assert!(!rest_until(began + Duration::from_millis(300), stops));
+        assert!(!rest_until(began + Duration::from_millis(300), || stops.came()));
         assert!(began.elapsed() >= Duration::from_millis(300));
         let (ends, end) = mpsc::channel();
         ends.send(()).unwrap();
         assert_eq!(trigger_ended(&end, stops), None);
         COUNT.fetch_add(1, Ordering::Release);
         let began = Instant::now();
-        assert!(rest_until(began + Duration::from_secs(60), stops));
+        assert!(rest_until(began + Duration::from_secs(60), || stops.came()));
         assert_eq!(
             trigger_ended(&end, stops),
             Some(Stopped::by_a_stop()),
@@ -11978,6 +12039,25 @@ mod tests {
         );
         WaitingLine::done(skill);
         assert!(!WaitingLine::gives_way(skill), "nothing waits any more");
+    }
+
+    #[test]
+    fn a_run_that_held_a_pose_gives_way_until_the_loop_knows_it_is_done() {
+        let skill = "holds-a-pose";
+        assert!(!Holding::gives_way(skill), "no run");
+        let holding = Holding::all(|all| {
+            all.insert(skill.to_owned(), false);
+            Holding(skill.to_owned())
+        });
+        assert!(!holding.gave_way() && Holding::gives_way(skill) && holding.gave_way());
+        // Refused after all, the head stays where it is.
+        Holding::stays(skill);
+        assert!(!holding.gave_way());
+        // The run has ended and the loop hasn't read it yet: their ask still waits.
+        drop(holding);
+        assert!(Holding::gives_way(skill));
+        Holding::done(skill);
+        assert!(!Holding::gives_way(skill));
     }
 
     /// A line said aloud, and with it a move the body never began (a hand held it): the run is done,
