@@ -413,7 +413,12 @@ impl Called {
 
     /// Whether it does something that would be done twice if it were asked again.
     fn is_a_deed(&self) -> bool {
-        !crate::acts::is_harmless_twice(self.name())
+        let args = self.act.split_once(' ').map_or("", |(_, args)| args);
+        !crate::acts::is_harmless_twice(&Call {
+            id: self.id.clone(),
+            name: self.name().to_owned(),
+            args: serde_json::from_str(args).unwrap_or_default(),
+        })
     }
 }
 

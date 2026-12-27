@@ -17831,6 +17831,18 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
     let wiggle = json!({"name": "happy_wiggle"});
     for (name, args, done, went) in [
         ("list_reminders", json!({}), false, Went::Did),
+        (
+            acts::TURN_SKILLS,
+            json!({"skills": ["sit-back"]}),
+            false,
+            Went::Did,
+        ),
+        (
+            acts::TURN_SKILLS,
+            json!({"skills": ["sit-back"], "to": "off"}),
+            true,
+            Went::Did,
+        ),
         ("act", wiggle.clone(), false, Went::Did),
         ("act", wiggle, false, Went::Dropped),
         ("set_timer", timer, true, Went::Did),
@@ -30558,6 +30570,107 @@ async fn the_first_question_and_the_switch_read_agree_about_a_short_pause() {
             "{text}"
         );
         assert!(!text.contains("off_until_tomorrow"), "{text}");
+    }
+}
+
+/// "Which of your skills are off right now?", "Let me think, I'll look at what's on and off in me.", and nothing after it (the
+/// lamp, 27 Dec): the switch was only read, and `pai-act` ends that like an act, so the words before it counted as the answer.
+/// What it read is told, also where it is read only as the lamp looks back at its answer. One turned off is told once.
+#[tokio::test]
+async fn what_it_read_of_its_skills_is_told_after_its_let_me_look() {
+    struct Skilled;
+    fn two_there() -> Value {
+        json!([{"face": {"n": 1, "ids": ["a"]}}, {"face": {"n": 2, "ids": ["b"]}}])
+    }
+    impl Senses for Skilled {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = two_there();
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills": [
+                {"skill": "sit-back", "does": "Asks them to sit back.", "turned": "off"}]}))
+        }
+    }
+    let read = json!({"skills": ["sit-back"]});
+    let turned = json!({"skills": ["sit-back"], "to": "off"});
+    let look = "Let me look. ";
+    let off = "Sitting back is off.";
+    for (case, turns, told) in [
+        (
+            "read beside its words",
+            vec![
+                Turn::says(&[look]).calling(acts::TURN_SKILLS, read.clone()),
+                Turn::says(&[off]),
+            ],
+            true,
+        ),
+        (
+            "read as it looks back",
+            vec![
+                Turn::says(&[look]),
+                Turn::says(&["nothing"])
+                    .calling(acts::TURN_SKILLS, read)
+                    .undone(),
+                Turn::says(&[off]),
+            ],
+            true,
+        ),
+        (
+            "turned off",
+            vec![
+                Turn::says(&["It's off now."]).calling(acts::TURN_SKILLS, turned),
+                Turn::says(&[off]),
+            ],
+            false,
+        ),
+    ] {
+        let changed = case == "turned off";
+        let stage = Stage::default()
+            .answering(
+                ACT_CALL,
+                Ok(json!({"ok": true, "result": {"skills": {"sit-back": "off"}}})),
+            )
+            .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+        let stage = Arc::new(stage);
+        let model = Scripted::new(turns);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Skilled),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let asks = Line {
+            face: Some("a".into()),
+            ..line("l-1", "Which of your skills are off?")
+        };
+        let (_, out) = hear(&mind, asks).await;
+        assert_eq!(out.concat().contains(off), told, "{case}: {out:?}");
+        assert!(!out.concat().contains("nothing"), "{case}: {out:?}");
+        // The world's list has its end like an act's: the next line is told of it only where something was turned.
+        let kept = mind.held.deeds();
+        assert_eq!(kept.len(), 1, "{case}");
+        let now = clock::now_us();
+        let world = json!({
+            "people": two_there(),
+            "happened": {"n": 1, "entries": [
+                {"n": 1, "kind": "outcome", "at_us": now, "since_us": now, "ref": stage.asked()[0].1,
+                 "went": {"who": "actions", "what": acts::TURN_SKILLS, "outcome": "did"}}]}});
+        // Whoever speaks next: the one who asked, and somebody else.
+        let asker = &kept[0].by;
+        assert_eq!(asker.face_n, Some(1), "{case}");
+        for next in [asker.clone(), Sayer::seen(Some("b"), Some(&world))] {
+            let list = mind.deeds(&next, Some(&world));
+            assert_eq!(list.contains(acts::TURN_SKILLS), changed, "{case}: {list}");
+            assert!(
+                next == *asker || !list.contains("sit-back"),
+                "{case}: {list}"
+            );
+        }
     }
 }
 

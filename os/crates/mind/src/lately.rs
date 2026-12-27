@@ -186,7 +186,9 @@ impl Mind {
         let list = world.and_then(|world| world.get("happened"));
         let list = list.and_then(|list| WorldHappened::deserialize(list).ok());
         let since = |at_us: u64| Duration::from_micros(told.now_us.saturating_sub(at_us));
-        let mut kept = self.held.deeds();
+        // Asked how a skill stands: nothing was turned. Its end in the world's list is told to nobody, whoever asked.
+        let (looks, mut kept): (Vec<Deed>, Vec<Deed>) =
+            (self.held.deeds().into_iter()).partition(|deed| crate::acts::only_asks(&deed.call));
         kept.retain(|deed| {
             let of = std::slice::from_ref(&deed.line);
             deed.said_us > told.forgot_us
@@ -215,7 +217,7 @@ impl Mind {
             let known = |deed: &Deed| entry.r#ref.as_ref() == Some(&deed.ask);
             if let Some(act) = &entry.went
                 && entry.at_us > told.forgot_us
-                && !kept.iter().any(known)
+                && !looks.iter().chain(&kept).any(known)
                 && let Some(words) = act_in_words(act, &told)
             {
                 all.push((since(entry.at_us), words));
@@ -223,10 +225,6 @@ impl Mind {
         }
         let work = world.and_then(crate::work::of).unwrap_or_default();
         for deed in &mut kept {
-            // Asked whether a skill is on: nothing was turned, and its end in the world's list says no more.
-            if deed.call.name == pai_msgs::TURN_SKILLS && deed.call.args["to"].is_null() {
-                continue;
-            }
             let mut end = last_end(list.as_ref(), &deed.ask).cloned();
             let theirs = is_now(&deed.by, &told) == Some(true);
             // To somebody who isn't known to have asked, another's wish, or what they had it keep or handed over, is

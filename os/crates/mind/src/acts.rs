@@ -835,6 +835,13 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
     })
 }
 
+/// Whether a call asks how something stands and changes nothing, though its function can also change it: what it brings is
+/// still to be told, as of any other read. `pai-act` ends it like an act, so "Let me look at what's on." was taken for the
+/// whole answer, and what was off nobody heard (the lamp, 27 Dec).
+pub(crate) fn only_asks(call: &Call) -> bool {
+    call.name == TURN_SKILLS && call.args["to"].is_null()
+}
+
 /// In a care turn the model is offered, and may reach, only these: a look, see, what it
 /// remembers, the time, its status, a setting (timers and reminders are settings too), its own
 /// stand, sleep, stop, stopping the agent's own work (the table of a care turn, 26 Dec), and
@@ -1221,10 +1228,11 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
 /// a stop, a sleep, a look at what is there or a read of what is known.
-pub fn is_harmless_twice(name: &str) -> bool {
-    is_a_move(name)
+pub(crate) fn is_harmless_twice(call: &Call) -> bool {
+    is_a_move(&call.name)
+        || only_asks(call)
         || matches!(
-            name,
+            call.name.as_str(),
             STOP | GO_TO_SLEEP
                 | crate::see::NAME
                 | crate::say_again::NAME
