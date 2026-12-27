@@ -167,6 +167,23 @@ def stood_still_test():
     expect("stood still: aims that have stopped for good aren't excused by it", held(250_000, aims=2, count=12), 1, "FAIL aim-each-look: 10 of 12")
     expect("stood still: nor aims that never came", held(250_000, aims=0, count=12), 1, "FAIL aim-each-look: 12 of 12")
 
+    def jumps(look=3, stops=False, hours=2):
+        """Hours pass at once right after `look`, which has no aim. A message by the computer's clock stands five minutes into them."""
+        r = aimed_scene(every=False)
+        before = [row["header"]["at_us"] for row in r.rows[1:] if row["header"]["topic"] == "humans/faces/tracked"][look]
+        for row in r.rows[1:]:
+            if row["header"]["at_us"] > before:
+                row["header"]["at_us"] += int(hours * 3600 * S)
+        if stops:
+            last = max(i for i, row in enumerate(r.rows) if row.get("header", {}).get("topic") == "humans/faces/tracked" and row["header"]["at_us"] < 60 * S)
+            r.rows = [row for i, row in enumerate(r.rows) if i <= last or row["header"]["topic"] != "body/gaze_command"]
+        r.add(300, "expression/body", {"offsets": {}}, clock="9f0c-kernel-boot", source="expression")
+        _, printed = r.run("line")   # its own check of how soon it answers has no meaning over such a gap
+        return int("FAIL aim-each-look" in printed), printed
+    expect("jump: a look said just before hours pass at once isn't judged", jumps(), 0, "INFO aim-each-look: 1 looks said just before the clock jumped on")
+    expect("jump: the one before it is", jumps(look=4), 1, "FAIL aim-each-look: 1 of 8")
+    expect("jump: nor is one excused when no aim comes after it", jumps(stops=True), 1, "FAIL aim-each-look: 4 of 8")
+
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
@@ -4258,6 +4275,7 @@ def signals_test():
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         if hours:   # said, and the clock jumps on before the world has it
             r.add(16.0, "controls/touch", {"name": "head", "contact_id": 4})
+            r.add(300.0, "expression/body", {"offsets": {}}, clock="9f0c-kernel-boot", source="expression")   # the computer's clock stands in between
         if forget:
             r.add(forget, "memory/forgot_one", {"at_us": int(forget * S)}, source="memory")
         r.add(20.0 * speed + 3600 * hours, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
