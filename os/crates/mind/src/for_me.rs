@@ -295,9 +295,11 @@ impl Heard {
             });
             let them = world.people.iter().find(|person| person.track == *track);
             let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
-            // How they stood as they began, if the eyes could tell it until then: `pai-world` says since when they can't, also
-            // of somebody who has left the picture since.
-            let last = last.filter(|entry| entry.unsure_us.is_none_or(|unsure| unsure >= began_us));
+            // The eyes couldn't tell it any more as they began: `pai-world` says since when, also of somebody who has left the
+            // picture since. How they stand now says nothing of then.
+            if last.is_some_and(|entry| entry.unsure_us.is_some_and(|unsure| unsure < began_us)) {
+                return None;
+            }
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
                 Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
                 Some((WorldEventKind::Facing, false)) => Some(Turned::Already),
@@ -1310,6 +1312,17 @@ mod tests {
                 let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
                 assert_eq!(heard.turned, turned, "gone: {gone}");
                 assert!(!told(&heard).contains("turned away"));
+            }
+        }
+        // They look at it as the line ends, too short for a turn of its own: that is no word of how they stood before.
+        for before in ["facing", "facing_away"] {
+            for now in [SeenTurned::To, SeenTurned::Away] {
+                let mut world = world(look(1), serde_json::json!([unsure(turn(before, 92), 96)]));
+                (world.people[0].facing, world.people[0].turned) =
+                    (now == SeenTurned::To, Some(now));
+                let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+                assert_eq!(heard.turned, None, "{before}, then {now:?}");
+                assert!(!told(&heard).contains("The one who spoke"));
             }
         }
         for (kind, turned) in [("facing", Turned::Already), ("facing_away", Turned::Away)] {
