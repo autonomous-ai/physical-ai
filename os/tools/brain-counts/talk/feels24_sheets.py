@@ -29,19 +29,23 @@ ASIDE = {"curious", "confused"}
 
 
 def acts_played(case):
-    """(name, from, to) of each move that the body really made for some time."""
-    begun, played = {}, []
+    """(name, from, to) of each act that the body really made for some time. An act begins as its first ask goes out, so one whose
+    move the body refused (`not_there`: it is off or folded) counts as none, also where its own end isn't in the events."""
+    begun, played, refused = {}, [], set()
     for t, top, v in case["events"]:
-        if top != "act/progress" or v.get("kind") != "move" or v.get("what") == "move.drawn":
+        if top != "act/progress" or v.get("kind") != "move":
             continue
-        if v["status"] == "started":
-            begun[v["id"]] = (v["what"], t)
+        if v.get("what") == "move.drawn":
+            if v["status"] == "stopped" and not v.get("began", True):
+                refused.add(v.get("cause"))
+        elif v["status"] == "started":
+            begun[v["id"]] = (v["what"].removeprefix("act."), t)
         elif v["id"] in begun and v["status"] in ("done", "stopped"):
             what, since = begun.pop(v["id"])
-            if t - since > 0.5:
-                played.append((what.removeprefix("act."), since, t))
+            if t - since > 0.5 and v["id"] not in refused:
+                played.append((what, since, t))
     end = case["events"][-1][0]
-    return played + [(what, since, end) for what, since in begun.values()]
+    return played + [(what, since, end) for one, (what, since) in begun.items() if one not in refused]
 
 
 def frames_of(path, box=None):
