@@ -1,7 +1,10 @@
-# Four Monday moments on the virtual lamp
+# Monday moments on the virtual lamp
 
+- [All eight moments at 43684295e7](first-0200-43684295e7.md)
+- [The first four moments at a1b10ba2fd](first-0200-a1b10ba2fd.md)
 
-[Official overnight build comparison at a1b10ba2fd](first-0200-a1b10ba2fd.md)
+## Earlier local preview
+
 27 December, Mac M2. Each row pairs two fresh lamps at normal speed. No real
 microphone, output audio, person, website, credentials or paid model. The
 measurements cover the software's speech events and setting changes. They
@@ -132,7 +135,38 @@ python3 "$here/timeline.py" today.log candidate.log
 ```
 
 A nonzero exit or a FAILED cell needs investigation before using the count.
-The scripts run four separate lamps concurrently for each of three rounds.
+By default each of three rounds runs two groups of four independent lamps.
+To repeat just the original twelve plays, pass `story soft find um` to
+`run.sh`. To play only the new twelve, pass `both box knock phone`.
+A table cell reports missing observations separately from the lamp's
+behaviour. Check that all requested sections are present.
 All scenes use the full virtual lamp, the bus, mind, volume, presence,
 speech and action services. Talk, the short judgements and thought use
 local model stand-ins. Baseline and candidate share the same inputs.
+
+## The four additional scenes
+
+- **Two wishes.** At startup the lamp is at its dimmest. First ask for
+  level 4. Then ask for a ten-minute timer and less light in a single line.
+  One scripted response requests both operations. Check the new timer's
+  due time against its creation time, the two completion events, the saved
+  brightness and the levels the ring actually draws. The play ends at 36 s,
+  before the timer is due.
+- **Box.** The virtual camera uses two generated test cards. At 10 s a
+  red box appears beside a notebook. The local stream model names the
+  box only if the newest JPEG in its request matches the changed card.
+  A separate caption request compares the two images for the day log.
+  At 22 s the person asks what is new. The scripted answer can name the
+  box only if it is in the conversation's context. Check for unprompted
+  speech separately. This measures the camera and conversation path.
+  Recognising a real object and deciding whether to comment on it need
+  real models.
+- **Knock.** At 8 s send the simulator's knock and a scored `Knock`
+  through the virtual ears. At 10 s ask “What was that?” The talk script
+  distinguishes a named knock in its context, a sudden sound without a
+  name and no evidence. The question gives no clue.
+- **Phone.** Start a story, then send four scored `Telephone bell ringing`
+  windows at 12, 13, 15 and 16 s, each with the lamp's own voice present.
+  Look for a speech cut or pause, a new line or an uninterrupted ending.
+  Both sound scenes start at the classifier output. Neither tests the
+  microphone or classifier.

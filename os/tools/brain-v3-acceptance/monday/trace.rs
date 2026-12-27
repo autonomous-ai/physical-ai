@@ -1,4 +1,5 @@
 //! Observe a fresh synthetic Mac scene. No real audio or network lookup.
+mod extra;
 use pai_bus::{
     Bus,
     service::{Server, Writer},
@@ -86,6 +87,12 @@ fn main() {
         .clocks(move || clock(&a, 1), move || clock(&b, 0))
         .boot_id(Some("pai-sim-scene"));
     let kind = args.next().unwrap();
+    if kind == "box" {
+        extra::camera(root.clone());
+    }
+    if kind == "phone" || kind == "knock" {
+        extra::sound(&bus, root.clone(), kind == "phone");
+    }
     if kind == "um" {
         pause(&bus, root.clone());
     }

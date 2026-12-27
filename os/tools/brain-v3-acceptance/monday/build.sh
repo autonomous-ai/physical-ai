@@ -19,6 +19,8 @@ git rev-parse HEAD HEAD^{tree}
         echo "$1"
     }
     rustc --edition 2024 "$here/trace.rs" -L dependency=. \
+        --extern pai_sim="$(lib libpai_sim-*.rlib)" --extern pai_eyes="$(lib libpai_eyes-*.rlib)" \
+        --extern jpeg_encoder="$(lib libjpeg_encoder-*.rlib)" \
         --extern pai_msgs="$(lib libpai_msgs-*.rlib)" --extern pai_bus="$(lib libpai_bus-*.rlib)" \
         --extern serde_json="$(lib libserde_json-*.rlib)" -o "$out/measure-monday"
 )

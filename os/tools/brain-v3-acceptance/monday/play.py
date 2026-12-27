@@ -50,6 +50,39 @@ def call(value):
 
 
 turns = [
+    {
+        "role": "user",
+        "when": "set your light to four",
+        "calls": [{"name": "light", "arguments": {"to": "4"}}],
+    },
+    {
+        "role": "user",
+        "when": "timer for ten minutes and the light down",
+        "calls": [
+            {"name": "set_timer", "arguments": {"seconds": 600, "text": "timer"}},
+            {"name": "light", "arguments": {"to": "dimmer"}},
+        ],
+    },
+    {
+        "role": "user",
+        "first": "knock",
+        "when": "What was that?",
+        "say": "I heard a knock.",
+    },
+    {
+        "role": "user",
+        "first": "a sudden sound",
+        "when": "What was that?",
+        "say": "I heard a sudden sound.",
+    },
+    {"role": "user", "when": "What was that?", "say": "I'm not sure."},
+    {
+        "role": "user",
+        "first": "red box",
+        "when": "What is new on the desk?",
+        "say": "A red box.",
+    },
+    {"role": "user", "when": "What is new on the desk?", "say": "I'm not sure."},
     {"when": "again, first or nothing", "say": "first"},
     {"when": "cut off in the middle of an answer", "say": "yes"},
     {"when": "Do they now count on", "say": "no"},
@@ -98,7 +131,17 @@ events = ["1 camera open", "2 arrive", "3 sit", "4 known p-00000000000000a1"] + 
         "37 end",
     ],
     "um": ["5 talk 7", "23 end"],
+    "both": [
+        "6 say Hey Lamp, set your light to four.",
+        "16 say Hey Lamp, timer for ten minutes and the light down.",
+        "36 end",
+    ],
+    "box": ["22 say Hey Lamp, what is new on the desk?", "33 end"],
+    "knock": ["8 knock", "10 say Hey Lamp, what was that?", "23 end"],
+    "phone": ["7 say Hey Lamp, tell me a story.", "32 end"],
 }[kind]
+if kind == "box":
+    events = events[1:]  # use the two-frame camera in extra.rs, not the fixed test card
 (root / "test.scene").write_text("\n".join(events) + "\n")
 sp.run([sim, "scene-clock", root], env=env, cwd=root, check=True)
 topics = [
@@ -117,7 +160,25 @@ topics = [
     "act/progress",
     "mind/decision",
     "talk/state",
+    "world/events",
+    "thought/step",
+    "light/reached",
+    "light/state",
+    "light/drawn",
+    "schedule/next",
+    "schedule/due",
+    "ears/classes",
+    "ears/sudden",
 ]
+server = None
+exe_dir = bin
+if kind == "box":
+    from desk import desk_model
+
+    script = base / "os/crates/model-standin/scripts/stream.json"
+    server, exe_dir = desk_model(
+        root, bin, json.loads(script.read_text())["turns"][0]["say"]
+    )
 try:
     lamp = run(
         "lamp.log",
@@ -125,6 +186,8 @@ try:
             sim,
             "run",
             root,
+            "--bin-dir",
+            exe_dir,
             "--kit=" + kit,
             "--listen",
             "127.0.0.1:" + listen,
@@ -166,3 +229,7 @@ finally:
             except sp.TimeoutExpired:
                 proc.kill()
                 proc.wait()
+
+    if server:
+        server.shutdown()
+        server.server_close()
