@@ -3168,6 +3168,7 @@ impl<P: Persistence> Engine<P> {
                     asks: None,
                     then: None,
                     for_person: None,
+                    stop_requested: false,
                     tell: false,
                 });
                 self.save(next)?;
@@ -4419,7 +4420,7 @@ impl<P: Persistence> Engine<P> {
         let again = task.taken_up && following(task, now);
         let end = newest.filter(|seen| settled(seen) && !again);
         let mut waits_for = None;
-        let mut status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
+        let status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
             // The owner has taken it. Only the agent can confirm its start.
             // A launch being checked might already be running remotely.
             (state, _)
@@ -4441,9 +4442,10 @@ impl<P: Persistence> Engine<P> {
             }
             _ => WorkStatus::Started,
         };
-        if status == WorkStatus::Started && stop_asked.contains(&task.id) {
-            (status, waits_for) = (WorkStatus::Stopped, None);
-        }
+        // A direct stop lives on the service, a computer's on the task.
+        // Both end permission to act even if the agent has yet to answer.
+        let stop_requested =
+            status == WorkStatus::Started && (stop_asked.contains(&task.id) || task.stop.is_some());
         let kept = !self.forgotten(forgotten, task);
         // Work a person stopped ends quietly, as they know, unless it stopped after they were
         // answered.
@@ -4487,6 +4489,7 @@ impl<P: Persistence> Engine<P> {
         Some(TaskWork {
             id: task.id,
             status,
+            stop_requested,
             waits_for,
             blocked_by: None,
             ask: asked.ask.clone(),
@@ -4536,8 +4539,8 @@ impl<P: Persistence> Engine<P> {
     /// `tasks/progress`. Of an earlier boot's, only what somebody who asked
     /// for it aloud is still owed: it is under way, or its last word was
     /// never told. Its line's time was of that boot's clock, so it has
-    /// [`TaskWork::BEFORE_THIS_START`]. Work in `stop_asked`, which a person stopped, is
-    /// over though its engine has yet to end it. Of work the owner's "forget
+    /// [`TaskWork::BEFORE_THIS_START`]. Work in `stop_asked` may no longer
+    /// act even while its engine still runs. Of work the owner's "forget
     /// everything" held (`forgotten`), nothing of who asked or what for.
     pub fn progress(
         &self,
@@ -5703,11 +5706,14 @@ mod tests {
             asks: None,
             then: None,
             for_person: None,
+            stop_requested: false,
             tell: false,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
         let stopped = engine.progress(&clock(2), &BTreeSet::from([id]), None);
-        assert_eq!(stopped.tasks[0].status, WorkStatus::Stopped);
+        assert!(stopped.tasks[0].stop_requested);
+        assert_eq!(stopped.tasks[0].status, WorkStatus::Started);
+        assert_eq!(stopped.tasks[0].waits_for, Some(WaitsFor::Turn));
         engine.begin_launch(&clock(3)).unwrap().unwrap();
         let not_sent = LaunchOutcome::NotSent {
             code: "busy".into(),
@@ -6797,9 +6803,12 @@ mod tests {
         assert_eq!(stands(&engine, &none, true), (WorkStatus::Started, turn));
         assert_eq!(stands(&engine, &none, false), (WorkStatus::Started, None));
         let stopped = BTreeSet::from([id]);
-        assert_eq!(stands(&engine, &stopped, true), (WorkStatus::Stopped, None));
+        assert_eq!(stands(&engine, &stopped, true), (WorkStatus::Started, turn));
         observe(&mut engine, id, "All tidy.", 12);
         assert_eq!(stands(&engine, &none, true), (WorkStatus::Done, None));
+        let finished = engine.progress(&clock(13), &stopped, None);
+        assert_eq!(finished.tasks[0].status, WorkStatus::Done);
+        assert!(!finished.tasks[0].stop_requested);
     }
 
     /// With no line named, the start itself is when it was asked for.
@@ -7938,10 +7947,10 @@ mod tests {
                 "unconfirmed"
             };
             assert_eq!(engine.stop_outcome(id), Some(said));
-            let work = engine
-                .progress(&clock(at), &BTreeSet::new(), None)
-                .tasks
-                .remove(0);
+            let mut progress = engine.progress(&clock(at), &BTreeSet::new(), None);
+            progress.check().unwrap();
+            let work = progress.tasks.remove(0);
+            assert!(work.stop_requested);
             assert_eq!(work.status, WorkStatus::Started);
             assert_eq!(work.why.as_deref(), Some(TaskWork::NOT_STOPPED));
             words.push(work.untold.unwrap());
@@ -8014,6 +8023,11 @@ mod tests {
             crate::direct::set_test_lamp(Some(lamp.direct.clone()));
             let reply = stop(&mut engine, id, 20).unwrap();
             assert_eq!(reply["stop"], crate::direct::STOPPING, "{reply}");
+            let stops = BTreeSet::from([id]);
+            let pending = engine.progress(&clock(20), &stops, None);
+            pending.check().unwrap();
+            assert_eq!(pending.tasks[0].status, WorkStatus::Started);
+            assert!(pending.tasks[0].stop_requested);
             let reply = crate::direct::stop_finish(reply, std::time::Duration::from_secs(5));
             assert_eq!(stop_word(&reply), "stopped", "{engine_kind:?}");
             assert!(reply.get("agent").is_none(), "{reply}");
@@ -8029,6 +8043,10 @@ mod tests {
             // Reviewer-lead's P3 1 on #8996): the person's stop ended it,
             // so `stopped`, never `not_running`; before its end is read
             // into the store too.
+            let ended = engine.progress(&clock(32), &stops, None);
+            ended.check().unwrap();
+            assert_eq!(ended.tasks[0].status, WorkStatus::Stopped);
+            assert!(!ended.tasks[0].stop_requested);
             let again = stop(&mut engine, id, 32);
             crate::direct::set_test_lamp(None);
             assert_eq!(stop_word(&again.unwrap()), "stopped");
@@ -8057,27 +8075,36 @@ mod tests {
     /// task not marked stopped (its agent still at work).
     #[test]
     fn a_stop_never_confirmed_is_unconfirmed_and_the_task_runs_on() {
-        let (mut engine, _) = opened();
-        let (lamp, agent) = crate::direct::tests::lamp_running(pai_agent_gateway::Engine::Openclaw);
-        lamp.fake.ignore_aborts();
-        let id = queued(&mut engine, 10);
-        engine.begin_launch(&clock(10)).unwrap().unwrap();
-        engine
-            .finish_launch(
-                id,
-                LaunchOutcome::Joined {
-                    agent_id: agent.clone(),
-                    session: None,
-                },
-                &clock(10),
-            )
-            .unwrap();
-        crate::direct::set_test_lamp(Some(lamp.direct.clone()));
-        let reply = stop(&mut engine, id, 20).unwrap();
-        let reply = crate::direct::stop_finish(reply, std::time::Duration::from_millis(200));
-        crate::direct::set_test_lamp(None);
-        assert_eq!(stop_word(&reply), "unconfirmed");
-        assert_eq!(lamp.direct.observe(&agent).unwrap().state, "working");
+        for kind in [
+            pai_agent_gateway::Engine::Openclaw,
+            pai_agent_gateway::Engine::Hermes,
+        ] {
+            let (mut engine, _) = opened();
+            let (lamp, agent) = crate::direct::tests::lamp_running(kind);
+            lamp.fake.ignore_aborts();
+            let id = queued(&mut engine, 10);
+            engine.begin_launch(&clock(10)).unwrap().unwrap();
+            engine
+                .finish_launch(
+                    id,
+                    LaunchOutcome::Joined {
+                        agent_id: agent.clone(),
+                        session: None,
+                    },
+                    &clock(10),
+                )
+                .unwrap();
+            crate::direct::set_test_lamp(Some(lamp.direct.clone()));
+            let reply = stop(&mut engine, id, 20).unwrap();
+            let reply = crate::direct::stop_finish(reply, std::time::Duration::from_millis(200));
+            crate::direct::set_test_lamp(None);
+            assert_eq!(stop_word(&reply), "unconfirmed");
+            assert_eq!(lamp.direct.observe(&agent).unwrap().state, "working");
+            let live = engine.progress(&clock(21), &BTreeSet::from([id]), None);
+            live.check().unwrap();
+            assert!(live.tasks[0].stop_requested);
+            assert_eq!(live.tasks[0].status, WorkStatus::Started);
+        }
     }
 
     /// While a direct task runs, its looks move the store's revision on, so
@@ -13278,7 +13305,7 @@ mod tests {
         assert_eq!(status(&engine, 170_000, checked, &[]), WorkStatus::Started);
         assert_eq!(
             status(&engine, 170_000, checked, &[checked]),
-            WorkStatus::Stopped
+            WorkStatus::Started
         );
         engine
             .settle_start(checked, StartSettled::Unsure, &clock(180_000))

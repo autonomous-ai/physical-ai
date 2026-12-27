@@ -10749,9 +10749,12 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
 - **Before the hand-over.** Work is told in the pass that starts it, before
   its launch leaves the store's thread, so whoever takes an act of it knows
   the work by then. A publish that failed is tried again at the next pass.
-- **A person's stop** of work under way says `stopped` as it is asked, not
-  once its engine has ended the run: from then on none of its acts holds the
-  robot.
+- **A person's stop** sets `stop_requested: true` while the agent may still be
+  working. The job loses its turns on the robot, its tools and its right to
+  ask a question at once. Until the engine confirms an end, the lamp can
+  say it asked for a stop. If the job finishes first its result still counts.
+  A confirmed stop or cancellation says `stopped`. The direct service keeps
+  the request in memory. A stop on a computer is kept with the job.
 - **Kept.** It is in the store with the task, so a restart of pai-tasks tells
   it again. Work of an earlier start of the lamp is left out, but for what
   whoever asked aloud is still owed (contract 0.261): its `line_us` is 0, as

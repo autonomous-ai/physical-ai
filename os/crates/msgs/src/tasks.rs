@@ -343,6 +343,10 @@ pub struct TaskWork {
     /// Its number, which its acts on the robot carry as `task`.
     pub id: u64,
     pub status: WorkStatus,
+    /// The person asked to stop this live job. Its acts cease immediately.
+    /// Only the agent's end or a confirmed cancellation makes it stopped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_requested: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<WaitsFor>,
     /// While waiting for a turn, the number of the job whose open
@@ -432,10 +436,17 @@ impl TaskWork {
         Some(kept.chain(['…']).collect())
     }
 
+    /// Permission to act ends with the request, even on a slow or failed stop.
+    pub fn may_act(&self) -> bool {
+        self.status == WorkStatus::Started
+            && !self.stop_requested
+            && self.why.as_deref() != Some(Self::NOT_STOPPED)
+    }
+
     /// The question its agent waits with at its work: none of work that ended, whose last word is told
     /// as any and may be answered all the same.
     pub fn waits_with(&self) -> Option<u64> {
-        self.asks.filter(|_| self.status == WorkStatus::Started)
+        self.asks.filter(|_| self.may_act())
     }
 
     /// Whether `note` was cut, and `tasks/read` has more of it.
@@ -519,8 +530,13 @@ impl TasksProgress {
             || (self.tasks.iter())
                 .any(|work| work.ask.as_deref().is_some_and(|id| !crate::is_id(id)))
             || (self.tasks.iter()).any(|work| {
-                let why = work.why.as_deref();
-                why.is_some_and(|why| work.status != WorkStatus::Failed || !crate::is_code(why))
+                let started = work.status == WorkStatus::Started;
+                (work.stop_requested && !started)
+                    || match work.why.as_deref() {
+                        Some(TaskWork::NOT_STOPPED) => !started,
+                        Some(why) => work.status != WorkStatus::Failed || !crate::is_code(why),
+                        None => false,
+                    }
             })
             || self.tasks.iter().any(|work| {
                 work.blocked_by.is_some_and(|id| {
@@ -887,6 +903,33 @@ mod request_tests {
         ask.handover.then = Some(TaskAnswer::Verbatim);
         ask.handover.for_person = Some("a guest".into());
         assert!(ask.check().is_err());
+    }
+
+    #[test]
+    fn asking_to_stop_live_work_does_not_report_an_end() {
+        let mut progress: TasksProgress = serde_json::from_value(json!({
+            "store_id":"0".repeat(32), "tasks":[{"id":7,"line_us":1,"status":"started"}]
+        }))
+        .unwrap();
+        progress.check().unwrap();
+        assert!(progress.tasks[0].may_act());
+        assert!(json!(progress.tasks[0]).get("stop_requested").is_none());
+        progress.tasks[0].stop_requested = true;
+        progress.check().unwrap();
+        let wire = json!(progress);
+        assert_eq!(wire["tasks"][0]["stop_requested"], true);
+        assert_eq!(wire["tasks"][0]["status"], "started");
+        assert!(!progress.tasks[0].may_act());
+        progress.tasks[0].why = Some(TaskWork::NOT_STOPPED.into());
+        progress.check().unwrap();
+        progress.tasks[0].why = Some("unrelated".into());
+        assert!(progress.check().is_err());
+        progress.tasks[0].why = None;
+        progress.tasks[0].status = WorkStatus::Stopped;
+        assert!(progress.check().is_err());
+        progress.tasks[0].stop_requested = false;
+        progress.check().unwrap();
+        assert!(!progress.tasks[0].may_act());
     }
 
     #[test]
