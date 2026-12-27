@@ -136,7 +136,9 @@ async fn hearing(
                         }
                         speech.extend(kept.iter().copied().filter(|byte| *byte != 0));
                     }
-                    Frame::Text(text) if text.contains("Finalize") => {
+                    Frame::Text(text)
+                        if text.contains("Finalize") || timed && text.contains("CloseStream") =>
+                    {
                         if timed && behind.load(Ordering::Relaxed) {
                             continue;
                         }

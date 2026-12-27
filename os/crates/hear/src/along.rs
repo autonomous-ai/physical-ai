@@ -1,123 +1,109 @@
 //! The better reader listens along in a called line, from the moment it is called, beside the reading of the whole line that
-//! begins only at a pause ([`crate::whole`]). Its words are asked for at that pause, too, and whichever has them first is the
+//! begins only at a pause ([`crate::whole`]). At that pause it is told that this is all, and whichever has the words first is the
 //! line's second reading.
 //!
-//! Neither is always the first. The live service works through sound that comes late only 1.2 times as fast as it was spoken, so
-//! in a line that is over 2.5 s after it began it is still behind: 0.9 s to its last words, where the whole line takes 0.5 s. In a
-//! longer one it has caught up: 0.3 s, however long the line is, and its connection is made while they still speak (hear-m2 on
-//! #12831, 24 and 25 Dec). The first line after a silence was answered within 4 s in 14 of 27, all others in 84 of 98 (Builder 4 on
-//! #12992, 27 Dec).
+//! On 72 called lines of the lamp's (hear-m2 on #13006, 27 Dec) the whole line took 1.3 s from the pause in the middle, this one 0.9 s,
+//! and the first of both 0.8. It has worked on the line while it was still said; but it reads sound that comes late only 1.2 times
+//! as fast as it was spoken, so a line under 2.5 s it has no sooner.
+//!
+//! It is closed and not asked (`Finalize`), as it is still behind there: asked, it ended its words wherever it was, in the middle of
+//! one too, and had 17 of 68 lines right; closed 38, the whole reading 41. So it is of use for one pause. If they go on after it,
+//! the next one has the whole reading alone.
 use crate::{
     address::Address,
     line::Read,
-    reading::{Is, Rest},
     stream::{Said, Service, Stream},
     words::Words,
 };
 use std::future::Future;
-use tokio::{
-    sync::{mpsc, oneshot},
-    time::sleep_until,
-};
+use tokio::sync::{mpsc, oneshot};
 
 type Answer = (Read, Option<String>);
 
-enum Comes {
-    Heard(Vec<i16>),
-    /// All that was said in the first `spoke` seconds is asked for.
-    Asked {
-        spoke: f64,
-        by: oneshot::Sender<Answer>,
-    },
+/// Let go of, it ends.
+pub struct Along {
+    hears: mpsc::UnboundedSender<Vec<i16>>,
+    /// Up to where they had spoken, in seconds, once the line pauses.
+    paused: oneshot::Sender<f64>,
+    /// Gone where it hasn't got all the words.
+    read: oneshot::Receiver<Answer>,
 }
-
-/// Let go of, it ends once the last it was asked for is told.
-pub struct Along(mpsc::UnboundedSender<Comes>);
 
 impl Along {
     /// Begins to listen to a line with this `sound` so far. `address` knows where its name is.
     pub fn begins(service: Service, sound: Vec<i16>, address: Address) -> Self {
-        let (says, comes) = mpsc::unbounded_channel();
-        tokio::spawn(async move { listens(&service, sound, &address, comes).await });
-        Self(says)
+        let (hears, heard) = mpsc::unbounded_channel();
+        let (paused, pause) = oneshot::channel();
+        let (says, read) = oneshot::channel();
+        tokio::spawn(async move {
+            if let Some(words) = listens(&service, sound, &address, heard, pause).await {
+                let _ = says.send((Read::Words(words), None));
+            }
+        });
+        Self {
+            hears,
+            paused,
+            read,
+        }
     }
 
     pub fn hears(&self, samples: &[i16]) {
-        // One that is gone answers nothing, and the whole reading does.
-        let _ = self.0.send(Comes::Heard(samples.to_vec()));
+        // One that is gone reads nothing, and the whole reading does.
+        let _ = self.hears.send(samples.to_vec());
     }
 
-    /// The words of the first `spoke` seconds. [`Read::Failed`] when it hasn't got them all: then the whole reading says.
-    pub fn read(&self, spoke: f64) -> impl Future<Output = Answer> + Send + 'static {
-        let (by, answer) = oneshot::channel();
-        let _ = self.0.send(Comes::Asked { spoke, by });
-        async move { answer.await.unwrap_or((Read::Failed, None)) }
+    /// They pause, and had spoken for `spoke` seconds: its words until then. [`Read::Failed`] when it hasn't got them all, or found
+    /// none: that is the whole reading's to say.
+    pub fn read(self, spoke: f64) -> impl Future<Output = Answer> + Send + 'static {
+        let _ = self.paused.send(spoke);
+        async move { self.read.await.unwrap_or((Read::Failed, None)) }
     }
 }
 
-/// None once it is of no more use: whoever waits for an answer learns it as theirs is let go of.
 async fn listens(
     service: &Service,
     mut sound: Vec<i16>,
     address: &Address,
-    mut comes: mpsc::UnboundedReceiver<Comes>,
-) -> Option<()> {
-    let mut asked = None;
-    let mut over = false;
-    let mut opens = Box::pin(Stream::open(service));
-    let mut live = loop {
-        tokio::select! {
-            live = &mut opens => break live.ok()?,
-            next = comes.recv(), if !over => match next {
-                Some(Comes::Heard(samples)) => sound.extend(samples),
-                Some(Comes::Asked { spoke, by }) => asked = Some((spoke, by)),
-                None if asked.is_none() => return None,
-                None => over = true,
-            },
-        }
-    };
+    mut heard: mpsc::UnboundedReceiver<Vec<i16>>,
+    mut pause: oneshot::Receiver<f64>,
+) -> Option<String> {
+    // What they say meanwhile waits in its queue.
+    let mut live = Stream::open(service).await.ok()?;
+    while let Ok(samples) = heard.try_recv() {
+        sound.extend(samples);
+    }
     if !live.start_with(&sound) {
         return None;
     }
     let mut words = Words::default();
-    let mut waits = None;
-    loop {
-        if let Some((spoke, by)) = asked.take() {
-            waits = Some((Rest::ask(&mut live, &words, spoke)?, by));
-        }
-        if let Some((rest, by)) = waits.take_if(|(rest, _)| rest.is != Is::Asked) {
-            if rest.is == Is::Missed {
-                // Some of the sound never reached it, so it won't have all the words any more.
-                return None;
-            }
-            // That there are none is the whole reading's to say.
-            if let Some(said) = words.settled() {
-                let _ = by.send((Read::Words(address.write(said, words.each())), None));
-            }
-        }
-        if over && waits.is_none() {
-            live.close();
-            return None;
-        }
-        let late = waits.as_ref().map(|(rest, _)| rest.by);
+    let mut spoke = None;
+    while !spoke.is_some_and(|spoke| words.covers(spoke)) {
         tokio::select! {
-            next = comes.recv(), if !over => match next {
-                Some(Comes::Heard(samples)) => if !live.hear(&samples) {
+            // All of the sound until the pause goes in before it is told of.
+            biased;
+            samples = heard.recv(), if spoke.is_none() && !heard.is_closed() => {
+                if let Some(samples) = samples && !live.hear(&samples) {
                     return None;
-                },
-                Some(Comes::Asked { spoke, by }) => asked = Some((spoke, by)),
-                None => over = true,
-            },
-            said = live.said() => {
-                let Some(Said::Heard(heard)) = said else { return None };
-                address.timed(&heard.each);
-                let (to, asked_for) = (heard.to, heard.asked_for);
-                words.add(heard);
-                if let Some((rest, _)) = &mut waits {
-                    rest.heard(&mut live, &words, to, asked_for);
                 }
             }
-            () = sleep_until(late.unwrap_or_else(tokio::time::Instant::now)), if late.is_some() => waits = None,
+            at = &mut pause, if spoke.is_none() => {
+                // Let go of without one, nobody waits for it.
+                spoke = Some(at.ok()?);
+                while let Ok(samples) = heard.try_recv() {
+                    if !live.hear(&samples) {
+                        return None;
+                    }
+                }
+                live.ends();
+            }
+            said = live.said() => match said? {
+                Said::Heard(heard) => {
+                    address.timed(&heard.each);
+                    words.add(heard);
+                }
+                Said::Gone(_) => return None,
+            },
         }
     }
+    (words.settled()).map(|said| address.write(said, words.each()))
 }

@@ -11,7 +11,11 @@ use crate::{
 use futures_util::{SinkExt, StreamExt};
 use pai_ipc::near::Near;
 use std::{io, sync::Arc, time::Duration};
-use tokio::{sync::mpsc, task::AbortHandle, time::timeout};
+use tokio::{
+    sync::mpsc,
+    task::AbortHandle,
+    time::{Instant, sleep_until, timeout},
+};
 use tokio_tungstenite::{
     Connector, MaybeTlsStream, WebSocketStream, connect_async_tls_with_config,
     tungstenite::{
@@ -126,6 +130,8 @@ enum Out {
     Sound(Vec<u8>),
     Recording(Vec<i16>),
     Ask,
+    /// This is all of the sound; its words still come.
+    Ends,
     /// A line begins: what is heard from now on is told there.
     Line(mpsc::UnboundedSender<Said>),
     /// The line is read: nothing more comes.
@@ -255,6 +261,11 @@ impl Stream {
         self.asked
     }
 
+    /// This is all: the service reads what it still has to its end, and ends. Of a stream of its own, not of a talk's.
+    pub fn ends(&mut self) {
+        let _ = self.out.try_send(Out::Ends);
+    }
+
     /// All of the line has gone in. Its words end here, before those of the talk's next line begin.
     pub fn over(&mut self) {
         if self.turn.is_some() && !self.asked {
@@ -336,6 +347,8 @@ async fn carry(
     let (mut write, mut read) = socket.split();
     let mut samples = 0;
     let mut recording = Vec::<i16>::new().into_iter();
+    // Until when its last words may come, once it was told that this is all.
+    let mut ends_by = None;
     loop {
         // Stay receptive to results and cancellation while catching up.
         let next = async {
@@ -350,7 +363,10 @@ async fn carry(
             Some(Out::Sound(bytes))
         };
         tokio::select! {
-            out = timeout(KEEP_ALIVE, next) => {
+            () = sleep_until(ends_by.unwrap_or_else(Instant::now)), if ends_by.is_some() => {
+                return "no last words in time".to_owned();
+            }
+            out = timeout(KEEP_ALIVE, next), if ends_by.is_none() => {
                 let message = match out {
                     Ok(Some(Out::Sound(bytes))) => {
                         samples += bytes.len() / 2;
@@ -365,6 +381,10 @@ async fn carry(
                         continue;
                     }
                     Ok(Some(Out::Ask)) => Message::text(r#"{"type":"Finalize"}"#),
+                    Ok(Some(Out::Ends)) => {
+                        ends_by = Some(Instant::now() + CONNECT);
+                        Message::text(r#"{"type":"CloseStream"}"#)
+                    }
                     Err(_) => Message::text(r#"{"type":"KeepAlive"}"#),
                     Ok(Some(Out::Close) | None) => {
                         let _ = write.send(Message::text(r#"{"type":"CloseStream"}"#)).await;

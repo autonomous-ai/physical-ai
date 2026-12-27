@@ -199,11 +199,12 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 - **Called in the middle of a pause** (the first words have to say it, as the name wasn't sure by its sound), the line is
   read again from that moment on, not once it is over. Better words that are there already are told at once.
 - **The better reader has two ways to the words, and the first that has them counts** ([along.rs](../crates/hear/src/along.rs)).
-  From the call on it listens along, from the line's first sound; at the pause it is asked, and the whole line goes out in one
-  request as well. Live it works through sound that comes late only 1.2 times as fast as it was spoken: in a line that is over 2.5 s
-  after it began it is still behind (0.9 s, the whole line takes 0.5 s, and 0.4 s more on a new connection). In a longer one
-  it has caught up and needs 0.3 s (hear-m2, 24 and 25 Dec). Where one fails, the other has the line. It costs a connection more for each
-  such line, and the same sound is read twice.
+  From the call on it listens along, from the line's first sound; at the pause it is told that this is all, and the whole line goes
+  out in one request as well. On 72 called lines of the lamp's the whole line took 1.3 s from the pause in the middle, the
+  other way 0.9 s, the first of both 0.8 (hear-m2, 27 Dec). A line under 2.5 s has nothing of it, as the live service reads
+  sound that comes late only 1.2 times as fast as it was spoken. Asked (`Finalize`) and not closed, it cut words in two: 17
+  of 68 lines right, closed 38, whole 41. So it serves one pause; after that the whole reading is alone. It costs a connection
+  more for each such line, and the same sound is read twice.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
 - **The mind reads both ways:** `mind/hear` from the old voice, and `again` on `hearing/line`, which nobody says there
   before the change-over. It says `had` once the line is settled and how it went is handed to who answers. A mind that

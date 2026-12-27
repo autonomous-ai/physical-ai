@@ -88,16 +88,16 @@ pub type Ahead = JoinSet<(Read, Option<String>)>;
 /// The words up to where they last spoke, asked of the live reading. How much of the quiet after it an answer takes in
 /// says nothing about them.
 #[derive(Clone, Copy)]
-pub(crate) struct Rest {
+struct Rest {
     spoke: f64,
     /// How far its last answer to an ask went.
     answered: Option<f64>,
-    pub(crate) is: Is,
-    pub(crate) by: Instant,
+    is: Is,
+    by: Instant,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Is {
+enum Is {
     Asked,
     Here,
     /// It has not had all of the sound: what words it has are not all there were.
@@ -106,7 +106,7 @@ pub(crate) enum Is {
 
 impl Rest {
     /// Asks for them, unless they are here. None when it takes no more.
-    pub(crate) fn ask(live: &mut Stream, words: &Words, spoke: f64) -> Option<Self> {
+    fn ask(live: &mut Stream, words: &Words, spoke: f64) -> Option<Self> {
         let here = words.covers(spoke);
         (here || live.ask()).then(|| Self {
             spoke,
@@ -118,7 +118,7 @@ impl Rest {
 
     /// Its next result, which `words` has. One that stops short of their speech is asked again: Nova, asked at a pause,
     /// was 0.5 to 1 s behind (hear-m2 on #12964, 26 Dec). When that goes no further, the rest never reached it.
-    pub(crate) fn heard(&mut self, live: &mut Stream, words: &Words, to: f64, asked_for: bool) {
+    fn heard(&mut self, live: &mut Stream, words: &Words, to: f64, asked_for: bool) {
         if words.covers(self.spoke) {
             self.is = Is::Here;
         } else if asked_for && self.is == Is::Asked {
@@ -182,7 +182,7 @@ pub async fn read(
         if called && let Some((since_us, spoke)) = unread.take() {
             let (whole, sound) = (whole.clone(), sound.clone());
             ahead.spawn(async move { whole_read(&whole, &sound).await });
-            if let Some(along) = &along {
+            if let Some(along) = along.take() {
                 ahead.spawn(along.read(spoke));
             }
             ahead_of = Some(since_us);
@@ -491,7 +491,13 @@ mod tests {
             while let Some(Ok(message)) = socket.next().await {
                 match message {
                     Message::Binary(sound) => samples += (sound.len() / 2).min(KEEPS),
-                    Message::Text(text) if text.contains("Finalize") => {
+                    // Told that this is all, it reads to its end and closes: what it has left to say.
+                    Message::Text(text) if text.contains("CloseStream") && then == Then::Hangs => {}
+                    Message::Text(text)
+                        if ["Finalize", "CloseStream"]
+                            .iter()
+                            .any(|one| text.contains(one)) =>
+                    {
                         let Some(words) = answers.next() else {
                             match then {
                                 Then::Closes => return,
@@ -843,7 +849,7 @@ mod tests {
                 "Lamp, what is this?",
             ),
             // It has only heard some of it, however often it is asked: these aren't the words.
-            ("200 OK", (&["Lamp,…", "…", "…"][..], Then::Stays), "Whole."),
+            ("200 OK", (&["Lamp,…"][..], Then::Closes), "Whole."),
         ] {
             for ends_first in [false, true] {
                 let whole = if upload == hangs {
