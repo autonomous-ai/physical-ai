@@ -10,6 +10,24 @@ import urllib.request
 URL = "https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1/chat/completions"
 
 
+def usage(data):
+    u = data.get("usage") or {}
+    incoming, outgoing = u.get("prompt_tokens"), u.get("completion_tokens")
+    cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens")
+    if cached is None:
+        cached = u.get("prompt_cache_hit_tokens")
+    total = Counter(calls=1)
+    if incoming is None or outgoing is None:
+        total["missing_usage"] += 1
+        return total
+    total.update(tokens_in=incoming, tokens_out=outgoing)
+    if cached is None:
+        total["cache_unspecified"] += incoming
+    else:
+        total.update(new=incoming - cached, cached=cached)
+    return total
+
+
 def send(messages):
     body = dict(messages=messages, model="qwen/qwen4-35b-a3b", temperature=0.3,
                 stream=False, reasoning_effort="none")
@@ -17,20 +35,23 @@ def send(messages):
         "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"],
         "Content-Type": "application/json",
     })
+    tokens = usage({})
     try:
         with urllib.request.urlopen(request, timeout=90) as response:
-            text = json.load(response)["choices"][0]["message"]["content"] or ""
+            data = json.load(response)
+            tokens = usage(data)
+            text = data["choices"][0]["message"]["content"] or ""
     except (OSError, KeyError, IndexError, ValueError, TypeError) as error:
-        return "error", type(error).__name__
+        return "error", type(error).__name__, tokens
     for line in text.splitlines():
         label, _, answer = line.strip().partition(":")
         if label.lower() == "listening":
             answer = answer.strip()
             for prefix in ("for me", "not for me"):
                 if answer.lower().startswith(prefix):
-                    return prefix, answer
-            return "other", answer
-    return "missing", ""
+                    return prefix, answer, tokens
+            return "other", answer, tokens
+    return "missing", "", tokens
 
 
 def main():
@@ -56,13 +77,16 @@ def main():
     if not os.environ.get("LAMP_SENSOR_RELAY_KEY"):
         raise SystemExit("No Qwen relay configured")
     counts = {f"{kind} {side}": Counter() for kind in ("others", "lamp") for side in ("before", "after")}
+    tokens = Counter()
     with ThreadPoolExecutor(2) as pool:
-        for (i, side, to, _), (label, answer) in zip(jobs, pool.map(send, (j[-1] for j in jobs))):
+        for (i, side, to, _), (label, answer, used) in zip(jobs, pool.map(send, (j[-1] for j in jobs))):
+            tokens.update(used)
             print(i, side, to, label, "|", answer, flush=True)
             kind = "others" if i <= 20 else "lamp"
             counts[f"{kind} {side}"][label] += 1
     for side, count in counts.items():
         print(side, dict(count))
+    print("usage", dict(tokens))
     if any(c["error"] or c["missing"] or c["other"] for c in counts.values()):
         raise SystemExit("Incomplete result. Check each missing or unclassified answer.")
 
