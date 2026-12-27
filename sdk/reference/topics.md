@@ -8221,7 +8221,7 @@ Fields of `SetupMeeting` (`crates/msgs/src/setup_meeting.rs`):
 | `face_ms` | integer (may be absent) | ms | Somebody's face is remembered, under their name. |
 | `petted_ms` | integer (may be absent) | ms | The head was touched. |
 | `called_ms` | integer (may be absent) | ms | Somebody called it by its name. |
-| `updating` | boolean (may be absent) | — | The first update after setup is still owed: the lamp starts again when it is in. |
+| `updating` | boolean (may be absent) | — | The first update after setup is still owed: the round may end without installing anything. |
 
 Example values (made up from the type, not from a lamp):
 
