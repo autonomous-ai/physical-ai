@@ -15,7 +15,8 @@ Two people are at the desk. Ben asks something, and his lips are read only after
 | `heard.unseen: true` | **a no:** the eyes looked all through it, and nobody in view said it | a voice from behind the lamp |
 | neither | **nobody can tell:** they didn't look all the time, or two faces fit alike | the camera was busy |
 
-- **A name never changes into another.** Only "nobody can tell" is filled in, by a name or by a no. So nobody has to take a wrong name back.
+- **A name stays. The other two may change,** also into each other: `told_late` looks at every line without a name once more, so "nobody in view said it" may become Ben, or "nobody can tell" after all
+  (core-loop-m2). So nobody has to take a wrong name back, but a no isn't the last word.
 - **Who reads the list anew each time has it:** the judge of a call (`mind/src/for_me.rs`, `Heard::of`), what the talk is told of lately (`mind/src/lately.rs`), what it brought up before
   (`mind/src/asked_before.rs`), whose a reminder is (`act/src/lib.rs`, `said_by`).
 
@@ -32,11 +33,12 @@ So for the thinking it isn't a correction that is lost. It never had the speaker
 
 **The id stays, and whoever keeps a line asks the list again.** Nothing new goes over the bus. What is new is a sentence in the contract, and World's one field for all:
 
-1. **The contract:** *an entry of `happened` may be filled in after it was told, under its own number: `heard.face`, `heard.who`, `heard.person`, `heard.unseen`. A number tells which entries are new, and never
-   that an old one is as it was.*
+1. **The contract:** *an entry of `happened` may change after it was told, under its own number, in who said it: a name stays, "nobody in view" and "nobody can tell" may still change. A number tells which entries are
+   new, and never that an old one is as it was.*
 2. **Three answers stay three,** by World's field `heard.seen_by` ([three-answers.md](https://github.com/autonomous-ai/physical-ai/blob/world/three-answers/os/docs/three-answers.md), 2): `face`, `nobody_in_view`, `not_looked`, or absent where
    nobody can tell. Nobody asks for `unseen` or a missing face by themselves any more: `unseen: false` isn't "seen", and a missing face isn't a no.
-3. **The talk:** a kept line of nobody's takes its speaker from the list as soon as it stands there. One that has a speaker stays as it is.
+3. **The talk:** a kept line without a name follows the list, until it has one. **That helps the next line and not this one:** Ben's "yes, go on" is worked on as soon as it is settled, and his lips are read about a second later. A yes that
+   counted for nobody isn't looked at again by this. How often that happens is counted first (core-loop-m2).
 4. **The thinking** keeps the speaker by the line's id, as it does for whom a line was said to (`Stream::said_to`), and says it in the history and in the newest moment, in place of `who`:
 
 | | the thinking is told |
@@ -60,7 +62,7 @@ So for the thinking it isn't a correction that is lost. It never had the speaker
 **One test, through the real world and both minds** (`thought/tests/senses_told.rs` plays that way already). Two people in view, one line, its words told. A second later comes one of three words on it: *it was Ben* · *nobody in view* · *nothing*.
 
 1. The thinking's next moment has three different sentences, and no step began by it.
-2. The talk's kept line is Ben's, and the other two are nobody's. With a job of Ben's waiting for his yes, that line counts as his in the first case alone.
+2. The talk's kept line is Ben's, and the other two are nobody's. "Is it done?", said a moment later, finds Ben's job in the first case alone.
 3. The camera shut meanwhile reads as *nothing*, never as a no.
 
 **A count, before the thinking's half goes in,** on its own model, forty steps: Ana asks for tea and Ben for the time, both answered; then Ana turns to it, and it wishes to say something about what *she* asked.
