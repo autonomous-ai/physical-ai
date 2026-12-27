@@ -5944,6 +5944,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         sent_chars: 0,
         marks_out: None,
         forgot: false,
+        forgotten: None,
         heeded: false,
         chose_quiet: false,
         lookup_started: false,
@@ -28257,6 +28258,36 @@ async fn everything_about_them_is_forgotten_once_they_said_yes() {
     }
 }
 
+/// "Forget me, my name and my face", and their yes: the first forget takes the line that says who asked, and the face stayed
+/// (dev.sh, 27 Dec). Who they are is settled once and goes along. Asked for the face alone, `pai-act` finds it out itself.
+#[tokio::test]
+async fn their_face_goes_with_everything_else_when_they_asked_for_both() {
+    let face = || Turn::says(&[]).calling(acts::FORGET_FACE, json!({}));
+    let of_face = |stage: &Stage| {
+        let asked = stage.asked();
+        let calls = asked.iter().filter(|(_, _, body)| {
+            body["action"]["what"] == acts::FORGET_FACE || body["name"] == acts::FORGET_FACE
+        });
+        calls.map(|(_, _, body)| body.clone()).collect::<Vec<_>>()
+    };
+    for memory in [json!({"ok": true}), json!({"ok": false})] {
+        let mut talk = yes_to_it();
+        talk.1.insert(5, face());
+        let went = memory["ok"] == true;
+        let (stage, _) = everything(memory, Ok(json!({"ok": true})), &talk).await;
+        let asked = of_face(&stage);
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        let whose = &asked[0]["caller"]["asker"]["person"];
+        assert_eq!(*whose, if went { json!(ANA) } else { Value::Null });
+    }
+    let alone: Talk = (
+        vec![("7", "Forget my face")],
+        vec![face(), Turn::says(&["Done."])],
+    );
+    let (stage, _) = everything(json!({"ok": true}), Ok(json!({"ok": true})), &alone).await;
+    assert_eq!(of_face(&stage)[0]["caller"], Value::Null);
+}
+
 /// The answer that forgot everything is a decision the bus takes: one it refuses is lost whole.
 #[tokio::test]
 async fn what_forgot_everything_is_told_as_a_decision() {
@@ -28790,7 +28821,11 @@ async fn everything(
     schedule: Result<Value, String>,
     (lines, turns): &Talk,
 ) -> (Arc<Stage>, Vec<String>) {
-    let stage = Stage::default()
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    };
+    let stage = stage
         .answering(acts::MEMORY_FORGET, Ok(memory))
         .answering(acts::SCHEDULE_CALL, schedule)
         .answering(acts::FORGET_SESSIONS, Ok(json!({"forgotten": true})));

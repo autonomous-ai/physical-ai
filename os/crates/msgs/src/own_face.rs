@@ -93,6 +93,17 @@ mod tests {
         assert!(ask("talk", Some("l-1"), REMEMBER_FACE, named()));
         assert!(ask("talk", Some("l-1"), FORGET_FACE, json!({})));
         assert!(!ask("talk", None, FORGET_FACE, json!({})));
+        // Whose it is may come with it, and with no other of these.
+        for (name, args, takes) in [
+            (FORGET_FACE, json!({}), true),
+            (KEEP_PHOTO_FACE, json!({"keep": true}), false),
+        ] {
+            let asked: crate::ActRequest = serde_json::from_value(json!({"id": "a-1", "at_us": 1, "cause": "l-1",
+                "asked_by": "l-1", "from": "talk", "action": {"kind": "call", "what": name, "args": args},
+                "caller": {"asker": {"person": "p-00000000000000a1"}}}))
+            .unwrap();
+            assert_eq!(asked.check().is_ok(), takes, "{name}");
+        }
         assert!(!ask("thought", Some("l-1"), REMEMBER_FACE, named()));
         assert!(!ask("skill", Some("l-1"), FORGET_FACE, json!({})));
         // A forget names nobody: it is for whoever said it.
