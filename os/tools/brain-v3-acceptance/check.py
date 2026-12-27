@@ -3287,6 +3287,9 @@ def scene_desk_tutor(messages, report, args, requests):
     report.check(len(looks) == 1 and len(hint) == 1 and len(said) <= 2 and looks[0].at_us <= hint[0].at_us, "says-it-once", f"it said {words}")
     told, pictures = tutor_told(requests)
     report.check(pictures == 1, "sees-the-page", f"{pictures} picture(s) in what the talk was given")
+    checks = [r for r in requests or [] if str(r.get("body", r)["messages"][0].get("content", "")).startswith("You see somebody's work on paper")]
+    found = [t for t in told if '"found":"The second line goes wrong first' in t]
+    report.check(len(checks) == 1 and len(found) == 1, "checked-first", f"the page was checked {len(checks)} time(s) before a word of it, and what came out was told {len(found)} time(s)")
     report.check(any("Tutor, don't solve" in t for t in told), "has-the-note", f"told {[t[:80] for t in told]}")
     asked = heard_lines(messages)[0].at_us
     # Where the arm stood when the picture was taken, and where the pose held it before the mark moved it.

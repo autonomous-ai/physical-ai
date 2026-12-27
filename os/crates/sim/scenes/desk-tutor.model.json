@@ -1,7 +1,28 @@
 {
   "model": "lamp-mind",
   "turns": [
-    {"when": "check my work", "first_ms": 400, "calls": [{"name": "check_my_work", "arguments": {"say": "Let me look."}}]},
-    {"role": "tool", "first_ms": 1500, "say": "[tilt] The first line is right. What happened to the three in the second?"}
+    {
+      "first": "You see somebody's work on paper",
+      "again": true,
+      "first_ms": 800,
+      "say": "{\"lines\": [{\"reads\": \"x + 3 = 7\", \"should_be\": \"x + 3 = 7\", \"right\": true}, {\"reads\": \"x = 10\", \"should_be\": \"x = 4\", \"right\": false}], \"tell\": \"The second line goes wrong first: it reads x = 10 but should be x = 4.\"}"
+    },
+    {
+      "when": "check my work",
+      "first_ms": 400,
+      "calls": [
+        {
+          "name": "check_my_work",
+          "arguments": {
+            "say": "Let me look."
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "first_ms": 1500,
+      "say": "[tilt] The first line is right. What happened to the three in the second?"
+    }
   ]
 }
