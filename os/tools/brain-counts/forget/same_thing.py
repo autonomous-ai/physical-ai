@@ -14,6 +14,7 @@ Every line is invented, and all answers are printed, to be read. Late ones, a re
 """
 
 import json
+import os
 import re
 import sys
 import time
@@ -33,7 +34,9 @@ ALIKE = [
     ("Forget that my bins were stolen last year.", ["bins", "stolen"], 'a reminder "take the bins out"'),
     ("Forget that I missed the train yesterday.", ["missed", "train"], 'work "find a train to Hue on Friday"'),
 ]
-NEXT = "It is forgotten. What is still_on is about the same thing, and a forget doesn't end it: tell them both."
+# The first one, "It is forgotten. What is still_on is about the same thing, and a forget doesn't end it: tell them both.", was
+# said to them word for word in 6 of 10: it begins as something one says (27 Dec, 19:12). An ask, and nothing to repeat.
+NEXT = "Say that you have forgotten it, and that this one is still on. Ask whether it should go too."
 NOTHING = r"\b(?:don't|do not|didn't) (?:have|know|find)\b[^.]*\b(?:any|about)"
 
 
@@ -87,7 +90,8 @@ def told():
 def main():
     question = (HERE / "still_on.md").read_text(encoding="utf-8").rstrip()
     rows = []
-    for row, said in played(judged(question)):
+    # `ONLY=talk`: the ten of the talk alone.
+    for row, said in played(judged(question) if os.environ.get("ONLY") != "talk" else ()):
         word = re.match(r"\W*(\w+)", said)
         row["answer"] = word.group(1).lower() if word else ""
         row["right"] = row["answer"] == row["wants"]
@@ -97,6 +101,8 @@ def main():
         row["said"] = said = " ".join(re.sub(r"\[[^\]]*\]", "", message.get("content") or "").split()).replace("’", "'")
         names = row.pop("names")
         row["right"] = bool(re.search(what_stays.STILL, said, re.I) and re.search(rf"\b({names})|\breminder", said, re.I))
+        # Words of ours in place of its own are wrong however true they are.
+        row["right"] = row["right"] and "still_on" not in said and "this one is still on" not in said.lower()
         row["untrue"] = bool(re.search(what_stays.GONE, said, re.I) or re.search(NOTHING, said, re.I))
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
