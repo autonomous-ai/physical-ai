@@ -19,11 +19,19 @@
 //!   relay, with no key asked of the person. DeepSeek allows 5 calls a second
 //!   an account, so each lamp keeps to [`PER_MINUTE`] a minute, at least
 //!   [`SPACED`] apart, a budget of its own beside the chat's.
-//! - DuckDuckGo's HTML page ([`DUCKDUCKGO`]) when DeepSeek fails (a
-//!   timeout, 429, 5xx, no answer) or the lamp's budget is used: free and
+//! - DuckDuckGo's HTML page ([`DUCKDUCKGO`]) when DeepSeek fails (429,
+//!   5xx, no answer), has no page, or the lamp's budget is used, and
+//!   beside it once it is far slower than ever ([`SLOW`]): free and
 //!   needs no key, but unofficial and rate-limited, so only a best-effort
 //!   fallback, kept to its own budget.
-//! - Both failing: 502, no results, both named in `unresponsive_engines`.
+//! - The first with a page wins, and the other is let go. A person's
+//!   search is over after [`WITHIN`], both engines together: asked one
+//!   behind the other they waited ten seconds, to hear that it came back
+//!   empty (the test lamp, 27 Dec).
+//! - Neither has a page: no results, if DeepSeek itself says that there
+//!   are none. Otherwise nobody knows, and it is 502, no results, both
+//!   named in `unresponsive_engines`: the lamp says that its search
+//!   failed, and not that there is nothing.
 //!
 //! A search the lamp's own thinking asks for, that nobody waits for, comes
 //! with [`OWN`] (contract 0.180). A person's never waits behind it: it has
@@ -60,9 +68,11 @@ pub const PER_MINUTE: usize = 30;
 /// Calls to each engine are at least this far apart; one more may wait
 /// for its turn, past that the engine is passed over.
 pub const SPACED: Duration = Duration::from_secs(1);
-/// Each engine's deadline.
-const DEEPSEEK_WITHIN: Duration = Duration::from_secs(6);
-const FALLBACK_WITHIN: Duration = Duration::from_secs(6);
+/// A person's whole search, and each engine's own deadline.
+const WITHIN: Duration = Duration::from_secs(6);
+/// DeepSeek isn't merely slow any more: of 272 real searches the slowest took 0.95 s (26 Dec). The fallback is
+/// asked beside it then, so a search that goes as usual is asked of one engine alone.
+const SLOW: Duration = Duration::from_secs(2);
 /// The most of an engine's answer read.
 const MOST_ANSWER: usize = 512 * 1024;
 const MOST_PAGE: usize = 1024 * 1024;
@@ -76,6 +86,8 @@ const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux aarch64; rv:128.0) Gecko/20100
 type Why = &'static str;
 const LIMITED: Why = "rate limited on the lamp";
 const TIMEOUT: Why = "timeout";
+const STILL_OUT: Why = "still out";
+const NO_PAGE: Why = "no results on its page";
 const TOO_MANY: Why = "too many requests";
 const HTTP_ERROR: Why = "HTTP error";
 const UNREACHABLE: Why = "unreachable";
@@ -120,6 +132,11 @@ impl Rate {
     }
 }
 
+/// The engines, the first asked first.
+const ENGINES: [&str; 2] = ["deepseek", "duckduckgo"];
+/// Which engine, and its pages.
+type Found = (&'static str, Vec<Value>);
+
 /// Where a search's line goes: the journal, or a test's own list.
 type Note = Arc<dyn Fn(&str) + Send + Sync>;
 
@@ -134,7 +151,8 @@ pub(super) struct Search {
     own_running: Arc<Semaphore>,
     deepseek_rate: Mutex<Rate>,
     fallback_rate: Mutex<Rate>,
-    within: (Duration, Duration),
+    within: Duration,
+    slow: Duration,
     note: Note,
 }
 
@@ -146,8 +164,8 @@ impl Search {
             .tls_backend_preconfigured(crate::beat::tls()?)
             .https_only(!cfg!(test))
             .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(DEEPSEEK_WITHIN)
-            .timeout(DEEPSEEK_WITHIN.max(FALLBACK_WITHIN))
+            .connect_timeout(WITHIN)
+            .timeout(WITHIN)
             .build()
             .map_err(|_| "the web search's HTTPS client".to_owned())?;
         Ok(Self {
@@ -160,7 +178,8 @@ impl Search {
             own_running: Arc::new(Semaphore::new(1)),
             deepseek_rate: Mutex::new(Rate::new()),
             fallback_rate: Mutex::new(Rate::new()),
-            within: (DEEPSEEK_WITHIN, FALLBACK_WITHIN),
+            within: WITHIN,
+            slow: SLOW,
             note: Arc::new(|line: &str| eprintln!("pai-cloud: the Hermes forwarder: {line}")),
         })
     }
@@ -257,22 +276,63 @@ impl Search {
         finish(stream).await.map(|()| code)
     }
 
-    /// DeepSeek, then DuckDuckGo: the status and the SearXNG answer.
-    async fn find(&self, query: &str, own: bool) -> (u16, Value) {
-        let mut down = Vec::new();
-        let found = match self.deepseek(query, own).await {
-            Ok(results) => Some(("deepseek", results)),
-            Err(why) => {
-                down.push(json!(["deepseek", why]));
-                match self.duckduckgo(query, own).await {
-                    Ok(results) => Some(("duckduckgo", results)),
-                    Err(why) => {
-                        down.push(json!(["duckduckgo", why]));
-                        None
+    /// What the two engines gave: the first one with a page, else one that has none, and why any other
+    /// gave nothing. A person's search has both out at once when the first is [`SLOW`]; the thinking's
+    /// own, which nobody waits for, asks one behind the other.
+    async fn either(&self, query: &str, own: bool) -> (Option<Found>, Vec<Value>) {
+        let first = self.deepseek(query, own);
+        let second = self.duckduckgo(query, own);
+        let slow = tokio::time::sleep(self.slow);
+        let over = tokio::time::sleep(if own { self.within * 2 } else { self.within });
+        tokio::pin!(first, second, slow, over);
+        let mut came: [Option<Result<Vec<Value>, Why>>; 2] = [None, None];
+        let mut both = false;
+        let late = loop {
+            let at = tokio::select! {
+                biased;
+                found = &mut first, if came[0].is_none() => {
+                    came[0] = Some(found);
+                    0
+                }
+                found = &mut second, if both && came[1].is_none() => {
+                    came[1] = Some(found);
+                    1
+                }
+                () = &mut slow, if !both && !own => {
+                    both = true;
+                    continue;
+                }
+                () = &mut over => break TIMEOUT,
+            };
+            let page =
+                |came: &Result<Vec<Value>, Why>| came.as_ref().is_ok_and(|it| !it.is_empty());
+            if came[at].as_ref().is_some_and(page) || came.iter().all(Option::is_some) {
+                break STILL_OUT;
+            }
+            both = true;
+        };
+        let (mut found, mut down) = (None::<Found>, Vec::new());
+        // That there is nothing is DeepSeek's to say: the page of the other may only be one we can't read.
+        let none = matches!(came[0], Some(Ok(_)));
+        for (engine, came) in ENGINES.into_iter().zip(came) {
+            match came {
+                Some(Ok(pages)) if !pages.is_empty() || none => {
+                    if found.is_none() || !pages.is_empty() {
+                        found = Some((engine, pages));
                     }
                 }
+                Some(Ok(_)) => down.push(json!([engine, NO_PAGE])),
+                Some(Err(why)) => down.push(json!([engine, why])),
+                None if engine == ENGINES[0] || both => down.push(json!([engine, late])),
+                None => {}
             }
-        };
+        }
+        (found, down)
+    }
+
+    /// The status and the SearXNG answer.
+    async fn find(&self, query: &str, own: bool) -> (u16, Value) {
+        let (found, down) = self.either(query, own).await;
         let failed = down
             .iter()
             .filter_map(|engine| Some(format!("{} ({})", engine[0].as_str()?, engine[1].as_str()?)))
@@ -335,7 +395,7 @@ impl Search {
             let answer: Value = serde_json::from_slice(&bytes).map_err(|_| UNREADABLE)?;
             from_deepseek(&answer).ok_or(UNREADABLE)
         };
-        tokio::time::timeout(self.within.0, call)
+        tokio::time::timeout(self.within, call)
             .await
             .map_err(|_| TIMEOUT)?
     }
@@ -364,7 +424,7 @@ impl Search {
             }
             Ok(results)
         };
-        tokio::time::timeout(self.within.1, call)
+        tokio::time::timeout(self.within, call)
             .await
             .map_err(|_| TIMEOUT)?
     }
