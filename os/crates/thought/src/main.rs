@@ -1667,7 +1667,7 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
                     Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by going offline"),
                     Out::Dropped(id, n) => eprintln!(
-                        "pai-thought: step {id}: {n} action(s) left out: no such move, or a timer without seconds"
+                        "pai-thought: step {id}: {n} action(s) left out: no such move or light, or a time that is none"
                     ),
                     Out::TheTalkers(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} action(s) left to the talker: they answer what was \
