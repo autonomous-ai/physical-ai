@@ -121,7 +121,7 @@ def prepare(tmp, branch, sha, run, lamp):
                         arm.BRIEFS, "os/crates/tasks/script-helper", "sdk/python/src/pai", "skills"],
                        check=True, stdout=out)
     subprocess.run(["tar", "-xf", tmp / "source.tar", "-C", src], check=True)
-    script, binaries, required = arm.plan(art, src, take=("pai-body",))
+    script, binaries, required = arm.plan(art, src, take=("pai-body",), home=True)
     if not {"pai-body", "pai-act"}.issubset(binaries):
         raise arm.Refused("the trial requires both pai-act and pai-body from this build")
     (art / "switch.sh").write_text(script)
@@ -176,7 +176,7 @@ def main(argv):
     else:
         print(f"Return {lamp} to its installed software.")
         print("Keep what changed during the trial. The private backup stays on the lamp.")
-    print("The arm stays on and can move. Keep its space clear. Mute stays as set.")
+    print("The arm stays on and moves by itself. Stay a metre beyond its reach. Mute stays as set.")
     if input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
         print("No change.")
         return

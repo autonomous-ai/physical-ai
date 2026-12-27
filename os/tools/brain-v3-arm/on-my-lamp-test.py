@@ -111,7 +111,7 @@ class Home(unittest.TestCase):
                 patch.object(host.arm, "plan", return_value=("script", ["pai-act"], [])) as plan, \
                 patch.object(host, "remote") as remote, self.assertRaisesRegex(host.arm.Refused, "both pai-act and pai-body"):
             host.prepare(self.root, host.TESTED, "tip", 1, "lamp-7071")
-        plan.assert_called_once_with(self.root / "build", self.root / "source", take=("pai-body",))
+        plan.assert_called_once_with(self.root / "build", self.root / "source", take=("pai-body",), home=True)
         remote.assert_not_called()
 
     def test_bad_source_tree_never_connects(self):
@@ -301,6 +301,51 @@ class Home(unittest.TestCase):
         self.assertEqual(out.getvalue().count("arm service is running"), 4)
         self.assertFalse(lamp.STATE.exists())
 
+    def test_motor_stops_in_updater_pause(self):
+        slot = lamp.TRIAL / "home"
+        slot.mkdir(parents=True)
+        lamp.STATE.parent.mkdir()
+        (slot / "build.json").write_text("{}")
+        binary = lamp.PARTS / "body/current/pai-body"
+        binary.parent.mkdir(parents=True)
+        binary.touch()
+        pid = lamp.PROC / "123"
+        pid.mkdir(parents=True)
+        (pid / "exe").symlink_to(binary)
+        for state in ("inactive", "failed"):
+            motor = "active"
+            running = ["lamp-update-back.timer", "lamp-update.service"]
+            resumed = []
+
+            def status(unit, key):
+                if unit == lamp.BODY:
+                    return {"LoadState": "loaded", "ActiveState": motor, "MainPID": "123"}[key]
+                if (lamp.CONTROL / unit).is_symlink():
+                    return "masked" if key == "LoadState" else "inactive"
+                return "active" if unit in running else "inactive"
+
+            def control(argv, **kwargs):
+                nonlocal motor
+                if argv == ["systemctl", "stop", *lamp.UPDATES]:
+                    motor = state
+                if argv == ["systemctl", "daemon-reload"] and motor != "active":
+                    # pai-setup-done.path can start the target again on reload.
+                    if not (lamp.CONTROL / lamp.BODY).is_symlink():
+                        motor = "active"
+                if argv[1] == "start":
+                    resumed.extend(argv[2:])
+
+            with self.subTest(state=state), patch.object(lamp, "prop", side_effect=status), \
+                    patch.object(subprocess, "run", side_effect=control), patch.object(lamp, "switch") as switch:
+                with self.assertRaisesRegex(SystemExit, "arm service"):
+                    lamp.apply("on")
+                switch.assert_not_called()
+                self.assertEqual(motor, state)
+                self.assertEqual(resumed, running)
+                self.assertFalse(lamp.STATE.exists())
+                self.assertEqual(list(lamp.CONTROL.iterdir()), [lamp.CONTROL / lamp.BODY])
+                (lamp.CONTROL / lamp.BODY).unlink()
+
     def test_active_old_body_does_not_prove_the_new_build(self):
         folder = lamp.PROC / "123"
         folder.mkdir(parents=True)
@@ -329,12 +374,33 @@ class Home(unittest.TestCase):
         lamp.STATE.write_text(json.dumps(dict(made=[], resume=[])))
         lamp.MARK.mkdir(parents=True)
         (lamp.MARK / "found").touch()
-        with patch.object(lamp, "switch") as switch, patch.object(lamp, "prop", return_value="masked"), \
+        def restored(_action):
+            lamp.MARK.rename(self.root / "restored")
+
+        with patch.object(lamp, "switch", side_effect=restored) as switch, patch.object(lamp, "prop", return_value="masked"), \
                 patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)), \
                 contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(SystemExit, "arm service"):
             lamp.apply("back")
         switch.assert_called_once_with("back")
         self.assertFalse(lamp.STATE.exists())
+
+    def test_back_error_resumes_updates_only_after_the_trial_units_are_gone(self):
+        lamp.STATE.parent.mkdir()
+        lamp.STATE.write_text(json.dumps(dict(made=[], resume=[])))
+        lamp.MARK.mkdir(parents=True)
+        found = lamp.MARK / "found"
+        found.touch()
+
+        def failed(_action):
+            if returned:
+                found.unlink()
+            raise SystemExit("return failed")
+
+        for returned in (False, True):
+            with self.subTest(returned=returned), patch.object(lamp, "switch", side_effect=failed), \
+                    patch.object(lamp, "resume_updates") as resume, self.assertRaisesRegex(SystemExit, "return failed"):
+                lamp.apply("back")
+            self.assertEqual(resume.called, returned)
 
     def test_after_boot_back_does_not_reapply_trial_state(self):
         with patch.object(lamp, "installed") as installed, patch.object(lamp, "switch") as switch:

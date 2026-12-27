@@ -11,10 +11,12 @@ os/tools/brain-v3-arm/on-my-lamp.sh back lamp-7071
 Use a checkout with `origin` pointing at autonomous-ai/physical-ai, Python 3.9 or newer, Git, tar
 and GitHub CLI signed in with access to Actions. Set up [SSH by key](../../docs/joining.md#setting-up-a-lamp)
 to `orangepi` first. The lamp needs passwordless sudo, Python 3 and free space for the build and backup.
-Use only your own lamp. **The arm stays on and can move. Keep its space clear.** During a switch
+Use only your own lamp. **The arm moves by itself. Don't put a hand on its head or in its way while it moves.**
+Stay at least a metre beyond its full reach, even when it is still. During a switch
 the arm can fold and stand again. The trial runs `pai-body` and `pai-act` from the same build
 with the lamp's own calibration. If the arm service is stopped, masked or failed, `on` stops
-before switching.
+before switching. A trial only restarts a running motor. If the motor stops before any units
+change, the updater resumes. If it stops after the switch begins, use `back` and check the lamp.
 
 - `on` shows the lamp and build and asks before connecting. Press Enter to cancel. It takes the exact
   `first/brain-v3-lamp` tip the team has tried on a lamp. If that build is unavailable it stops.

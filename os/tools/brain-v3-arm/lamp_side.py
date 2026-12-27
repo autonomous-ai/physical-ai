@@ -203,7 +203,9 @@ def switch(action):
     if result.returncode:
         if action == "back":
             raise SystemExit("Could not confirm a complete return. Check the messages above before restarting.")
-        raise SystemExit("The switch did not fully succeed. Use back or restart the lamp, then check.")
+        if not (MARK / "found").exists():
+            raise SystemExit("The switch stopped before changing trial units. Check the lamp before continuing.")
+        raise SystemExit("The switch did not fully succeed. Use back, then check.")
     for line in result.stdout.splitlines():
         if line.startswith("mute: "):
             print(line.replace("as B found it", "unchanged").replace("B found it", "at the start:"))
@@ -231,6 +233,16 @@ def updates_off():
                 f"{unit} is not held off. Use back before another trial.")
 
 
+def reload_for_updates():
+    # Reload can start pai.target, including a motor that stopped during the
+    # updater pause. Keep it down across the reload and any cleanup reload.
+    mask = CONTROL / BODY
+    if prop(BODY, "ActiveState") != "active" and not os.path.lexists(mask):
+        CONTROL.mkdir(exist_ok=True)
+        mask.symlink_to("/dev/null")
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+
+
 def pause_updates(info):
     CONTROL.mkdir(exist_ok=True)
     made, resume = [], []
@@ -256,7 +268,7 @@ def pause_updates(info):
         subprocess.run(["systemctl", "stop", "lamp-update-back.timer"], check=True)
     for name in made:
         (CONTROL / name).symlink_to("/dev/null")
-    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    reload_for_updates()
     subprocess.run(["systemctl", "stop", *UPDATES], check=True)
     updates_off()
 
@@ -266,7 +278,7 @@ def resume_updates(info):
         path = CONTROL / name
         if path.is_symlink() and os.readlink(path) == "/dev/null":
             path.unlink()
-    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    reload_for_updates()
     if info["resume"]:
         subprocess.run(["systemctl", "start", *info["resume"]], check=True)
     STATE.unlink()
@@ -279,6 +291,7 @@ def apply(action):
         try:
             body_on()
             pause_updates(info)
+            body_on()
             switch("on")
             updates_off()
             body_on(trial=True)
@@ -290,9 +303,14 @@ def apply(action):
         print("Brain v3 is on. The arm service is running. Use check once the lamp has settled.")
     else:
         info = json.loads(STATE.read_bytes())
-        if (MARK / "found").exists():
-            switch("back")
-        resume_updates(info)
+        try:
+            if (MARK / "found").exists():
+                switch("back")
+        finally:
+            # Once the trial units are gone, a stopped motor must not leave
+            # the updater paused even if the installed build reports a fault.
+            if not (MARK / "found").exists():
+                resume_updates(info)
         installed()
 
 

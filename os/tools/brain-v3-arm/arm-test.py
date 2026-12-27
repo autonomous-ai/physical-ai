@@ -108,7 +108,9 @@ class Fixture:
     def drop(self, name):
         os.remove(os.path.join(self.root, arm.PRODUCT, name))
 
-    def make(self, take=(), leave=None):
+    def make(self, take=(), leave=None, home=False):
+        if home:
+            return arm.plan(self.artifact, self.root, take, leave, home=True)[0]
         return arm.make(self.artifact, self.root, take, leave)
 
     def carried(self, name):
@@ -352,6 +354,10 @@ def named(pattern):
         return [short(pattern)]
     return [n for n in sorted(os.listdir(up)) if fnmatch.fnmatch(n, short(pattern))]
 names = [n for r in rest for n in named(r)] if verb != "show" else [short(rest[-1])]
+if verb in ("reset-failed", "restart", "start") and "pai-body" in names and os.path.exists(os.path.join(lamp, "home")):
+    open(os.path.join(lamp, "forced-body"), "w").close()
+if verb == "try-restart" and "pai-body" in names and os.path.exists(os.path.join(lamp, "drop-before-try")):
+    stop("pai-body")
 if verb == "cat":
     unit = text(names[0])
     sys.exit(1) if unit is None else print(unit)
@@ -404,7 +410,7 @@ elif verb == "show":
 """
 STUBS = {
     "systemctl": SYSTEMCTL,
-    "systemd-tmpfiles": '#!/bin/sh\ncat "$2" >> "$LAMP/tmpfiles"\n',
+    "systemd-tmpfiles": '#!/bin/sh\ncat "$2" >> "$LAMP/tmpfiles"\nif [ -f "$LAMP/drop-at-place" ]; then systemctl stop pai-body; fi\n',
     "findmnt": "#!/bin/sh\necho rw,relatime\n",
     # The mind's journal as the lamp keeps it: what is left of it, in $LAMP/journal.
     "journalctl": '#!/bin/sh\ncat "$LAMP/journal" 2>/dev/null || true\n',
@@ -540,6 +546,54 @@ class OnTheLamp(unittest.TestCase):
         self.good("back", take=("pai-body",))
         self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
         self.assertFalse(os.path.lexists(self.at("run/pai-body.service")))
+
+    def test_home_refuses_a_stopped_or_failed_body_before_changing_units(self):
+        self.a_has("pai-body", start=False)
+        self.put("home", "")
+        before = self.running()
+        for state in ("inactive", "failed"):
+            if state == "failed":
+                self.put("failed-pai-body", "")
+            with self.subTest(state=state):
+                result = self.run_script("on", take=("pai-body",), home=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("pai-body.service", result.stderr)
+                self.assertEqual(self.running(), before)
+                self.assertFalse(os.path.exists(self.at("mark")))
+                self.assertFalse(os.path.exists(self.at("forced-body")))
+                self.assertEqual(os.listdir(self.at("run")), [])
+
+    def test_home_only_restarts_a_running_motor_in_either_direction(self):
+        self.a_has("pai-body")
+        self.put("home", "")
+        self.good("on", take=("pai-body",), home=True)
+        self.assertEqual(self.running()["pai-body"], "B pai-body")
+        self.good("back", take=("pai-body",), home=True)
+        self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
+        self.assertFalse(os.path.exists(self.at("forced-body")))
+
+    def test_home_motor_stopping_during_place_is_not_revived_by_reload(self):
+        self.a_has("pai-body")
+        self.put("home", "")
+        self.put("a-reload-starts-the-target", "")
+        self.put("drop-at-place", "")
+        result = self.run_script("on", take=("pai-body",), home=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("stopped during the switch", result.stderr)
+        self.assertNotIn("pai-body", self.running())
+        self.good("back", take=("pai-body",), home=True)
+        self.assertNotIn("pai-body", self.running())
+        self.assertFalse(os.path.exists(self.at("forced-body")))
+
+    def test_home_motor_stopping_at_the_restart_is_not_started(self):
+        self.a_has("pai-body")
+        self.put("home", "")
+        self.put("drop-before-try", "")
+        result = self.run_script("on", take=("pai-body",), home=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pai-body.service is down", result.stderr)
+        self.assertNotIn("pai-body", self.running())
+        self.assertFalse(os.path.exists(self.at("forced-body")))
 
     def test_back_leaves_no_body_mask_when_only_the_trial_had_a_body(self):
         self.good("on", take=("pai-body",))
