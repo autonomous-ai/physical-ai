@@ -21,7 +21,11 @@ import { Lamp } from '../src/index.js';
 
 const examples = new URL('../examples/', import.meta.url);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const colour = async (lamp) => (await lamp.get('light')).light?.colour;
+// What the ring draws now, "green 3": the person's own light stands beside it, and at rest that is warm too.
+const drawn = async (lamp) => {
+  const shows = (await lamp.get('light')).light?.shows;
+  return shows?.on ? `${shows.colour} ${shows.level}` : undefined;
+};
 // Nobody in view, said by the lamp: `pai-sim people 0`, then its own `person.left` (5 s of nobody; not a fixed time,
 // as under load the debounce is longer).
 async function emptyRoom(sim, lamp) {
@@ -38,8 +42,8 @@ const counts = async (lamp) => Object.fromEntries(Object.entries((await lamp.bod
 // name, arguments, what to do once it runs (`nudge`), and what the lamp must show (`shows(lamp, before, output)`:
 // through the SDK, or in what the example printed when what it does is hard to see on the lamp).
 export const RUNS = [
-  { name: 'ci-light.js', args: ['pass'], shows: async (lamp) => (await colour(lamp)) === 'green' },
-  { name: 'pomodoro.js', args: [], shows: async (lamp) => (await colour(lamp)) === 'warm' },
+  { name: 'ci-light.js', args: ['pass'], shows: async (lamp) => (await drawn(lamp)) === 'green 3' },
+  { name: 'pomodoro.js', args: [], shows: async (lamp) => (await drawn(lamp)) === 'warm 2' },
   { name: 'ring-walk.js', args: ['50'], shows: async () => true },
   // Its move takes about 3 s under a body lease it gives back at its end: wait for its own words, or the runner
   // kills it mid-move and the lease stays (a client's lease ends when its LAST connection closes, and this runner's
@@ -69,19 +73,19 @@ export const RUNS = [
   {
     name: 'phrase.js', args: [], needs: 'sim',
     nudge: async (sim) => { await sim('hear', 'good night lamp'); },
-    shows: async (lamp) => (await colour(lamp)) === 'warm',
+    shows: async (lamp) => (await drawn(lamp)) === 'warm 2',
   },
   {
     name: 'air.js', args: [], needs: 'sim',
     // The lamp tells the air by change: clean it first, so the stuffy reading is a change on every run.
     nudge: async (sim) => { await sim('air', 'pm2_5=5', 'co2_ppm=500'); await sleep(1_500); await sim('air', 'pm2_5=41', 'co2_ppm=1350'); },
-    shows: async (lamp) => (await colour(lamp)) === 'orange',
+    shows: async (lamp) => (await drawn(lamp)) === 'orange 2',
   },
   {
     name: 'touch.js', args: [], needs: 'sim',
     // `pai-sim touch tap` is the head's tap; the example says what it answered, and a tap lights the ring warm.
     nudge: async (sim) => { await sim('touch', 'tap'); },
-    shows: async (lamp, before, out) => /tap/.test(out) && (await colour(lamp)) === 'warm',
+    shows: async (lamp, before, out) => /tap/.test(out) && (await drawn(lamp)) === 'warm 3',
   },
   {
     name: 'follow-hand.js', args: [], needs: 'sim',
