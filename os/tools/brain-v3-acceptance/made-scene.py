@@ -1073,12 +1073,17 @@ TO_SOMEBODY_ELSE = "said to somebody else"
 
 def skills(draw):
     """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve skills, so three numbers
-    play each at least once. Somebody else comes in for one of them, and he is up from his chair for another."""
+    play each at least once. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
+    asked the lamp something first: what a call leaves behind must not take a skill's movement (37 of 50 were lost to it)."""
     names = list(FITS)
     picked = [names[(FITS_EACH * (draw.number - 1) + k) % len(names)] for k in range(FITS_EACH)]
     draw.shuffle(picked)
     company, up = draw.sample(range(1, FITS_EACH), 2)
     events, turns, thoughts, cases, now = [(4, "arrive"), (7, "sit"), (9, "look away")], [], [], [], 16.0
+    talked = draw.number % 2 == 0
+    if talked:
+        events.append((12, "say Hey Lamp, what day is it?"))
+        now = 32.0
     for k, skill in enumerate(picked):
         note, kind, parts = note_of(skill)
         if k == company:
@@ -1098,7 +1103,8 @@ def skills(draw):
         # Only where it is worded: what the talk asks itself about it first has the note in it too, and would spend the line.
         turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "parts": parts,
-                      "with": "somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk"})
+                      "with": ("somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk")
+                      + (", after a talk with the lamp" if talked else "")})
         now += draw.choice((26, 29, 32))
     # One last thing he says, for which there is no skill: by then the question tells when each was done.
     events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 14, "end")]
