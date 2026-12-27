@@ -7222,7 +7222,7 @@ def scene_forget_everything(messages, report, args, requests):
     whose = [m for m in gone if m.at_us > lines["yes"].at_us and m.payload.get("person") == person]
     if not report.check(len(whose) == 1, "gone-with-the-yes", f"`memory/forgot` for them came {len(whose)} time(s) after it"):
         return
-    half = [r for r in requests or [] if any(m.get("role") == "tool" and '"their_yes"' in str(m.get("content")) for m in r.get("body", r)["messages"])]
+    half = [r for r in requests or [] if any(m.get("role") == "tool" and '"you_left_out"' in str(m.get("content")) for m in r.get("body", r)["messages"])]
     report.check(bool(half), "asks-for-the-rest", f"the talk was told {len(half)} time(s) that their yes was to half of it")
     backs = {}
     for r in requests or []:
