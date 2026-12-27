@@ -3087,6 +3087,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             does,
             when,
             by_itself,
+            starts: pai_skills::moment::starts(skill),
             asked: skill.tool.is_some(),
             page: skill.page,
             rest: engine.skill_rest(skill, now_us),
