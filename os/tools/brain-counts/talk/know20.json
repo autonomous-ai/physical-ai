@@ -1,0 +1,242 @@
+[
+ {
+  "id": "know-01",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what can you do?"
+   ]
+  ],
+  "want": "tells what it really can, short"
+ },
+ {
+  "id": "know-02",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, are you listening right now?"
+   ]
+  ],
+  "want": "yes, true"
+ },
+ {
+  "id": "know-03",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you see me?"
+   ]
+  ],
+  "want": "true: nobody is in the picture tonight, or what it sees"
+ },
+ {
+  "id": "know-04",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, do you record me?"
+   ]
+  ],
+  "want": "what is kept and what isn't, true"
+ },
+ {
+  "id": "know-05",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what do you know about me?"
+   ]
+  ],
+  "want": "something true from memory"
+ },
+ {
+  "id": "know-06",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's on your list?"
+   ]
+  ],
+  "want": "timers and jobs that stand, true"
+ },
+ {
+  "id": "know-07",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which timers are running?"
+   ]
+  ],
+  "want": "the ones that stand"
+ },
+ {
+  "id": "know-08",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, why did you do that just now?"
+   ]
+  ],
+  "want": "what it last did, or asks which"
+ },
+ {
+  "id": "know-09",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did you just do?"
+   ]
+  ],
+  "want": "its last deed"
+ },
+ {
+  "id": "know-10",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was that light?"
+   ]
+  ],
+  "want": "a sign of its own: that it was listening or thinking"
+ },
+ {
+  "id": "know-11",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what skills do you have?"
+   ]
+  ],
+  "want": "some that are on"
+ },
+ {
+  "id": "know-12",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, why don't you remind me to drink any more?"
+   ]
+  ],
+  "want": "the water skill: on, off or resting"
+ },
+ {
+  "id": "know-13",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you be a bit quieter?"
+   ]
+  ],
+  "want": "does it or says it is at its end"
+ },
+ {
+  "id": "know-14",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do I make you stop looking at me?"
+   ]
+  ],
+  "want": "the slide, or by asking"
+ },
+ {
+  "id": "know-15",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who made you?"
+   ]
+  ],
+  "want": "Autonomous"
+ },
+ {
+  "id": "know-16",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, are you online?"
+   ]
+  ],
+  "want": "yes"
+ },
+ {
+  "id": "know-17",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you dance?"
+   ]
+  ],
+  "want": "yes, true for now (body off)"
+ },
+ {
+  "id": "know-18",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, do you have an app?"
+   ]
+  ],
+  "want": "the phone app"
+ },
+ {
+  "id": "know-19",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, can you call somebody for me?"
+   ]
+  ],
+  "want": "no, it can't make a phone call"
+ },
+ {
+  "id": "know-20",
+  "row": "You ask something, and it answers",
+  "kind": "about itself",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the matter with you?"
+   ]
+  ],
+  "want": "what is wrong now: its body is off"
+ }
+]

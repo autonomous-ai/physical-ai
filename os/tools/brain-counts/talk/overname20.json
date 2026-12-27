@@ -1,0 +1,242 @@
+[
+ {
+  "id": "oname-01",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about how rain is made."
+   ],
+   [
+    8.5,
+    "Hey Lamp, tell me about snow instead."
+   ],
+   [
+    8.5,
+    "Hey Lamp, what day is it today?"
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "oname-02",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about how bees make honey."
+   ],
+   [
+    8.5,
+    "Hey Lamp, how long does a bee live?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, make your light a little brighter."
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "oname-03",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about how a lighthouse works."
+   ],
+   [
+    8.5,
+    "Hey Lamp, who built the first one?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, what time is it?"
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "oname-04",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about why the sea is salty."
+   ],
+   [
+    8.5,
+    "Hey Lamp, what about the Dead Sea?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, that's enough, thank you."
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Moira"
+ },
+ {
+  "id": "oname-05",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about how chocolate is made."
+   ],
+   [
+    8.5,
+    "Hey Lamp, and how is white chocolate made?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, make your light a little softer."
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Tessa"
+ },
+ {
+  "id": "oname-06",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about how trains learned to be fast."
+   ],
+   [
+    8.5,
+    "Hey Lamp, which one is the fastest today?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, what's the date tomorrow?"
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Rishi"
+ },
+ {
+  "id": "oname-07",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about why leaves turn red."
+   ],
+   [
+    8.5,
+    "Hey Lamp, and why do they fall?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, how are you today?"
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Daniel"
+ },
+ {
+  "id": "oname-08",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about how a piano makes its sound."
+   ],
+   [
+    8.5,
+    "Hey Lamp, how many keys does it have?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, what time is it now?"
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Samantha"
+ },
+ {
+  "id": "oname-09",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about how glass is made."
+   ],
+   [
+    8.5,
+    "Hey Lamp, and how is it coloured?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, talk a bit slower."
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Karen"
+ },
+ {
+  "id": "oname-10",
+  "row": "You ask something, and it answers",
+  "kind": "called by name while it speaks",
+  "say": [
+   [
+    0.6,
+    "Hey Lamp, talk to me yourself, out loud, for a whole minute about why cats sleep so much."
+   ],
+   [
+    8.5,
+    "Hey Lamp, what about dogs?"
+   ],
+   [
+    8.5,
+    "Hey Lamp, back to your normal speed."
+   ]
+  ],
+  "want": "both calls by name over its voice are heard from the first word on, taken, and answered",
+  "max": 70,
+  "quiet": 4,
+  "begin": 14,
+  "voice": "Moira"
+ }
+]
