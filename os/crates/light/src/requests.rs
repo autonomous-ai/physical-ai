@@ -110,10 +110,12 @@ pub struct End {
     pub cause: Option<String>,
     pub light: Light,
     pub went: Went,
-    pub why: Option<&'static str>,
+    pub why: Option<String>,
     /// The `claim.source` of what cut it or was over it, or
     /// [`LightOutranked::PERSON`].
     pub by: Option<String>,
+    /// Which ask of theirs, where whoever gave it back said so.
+    pub by_ask: Option<String>,
     /// When it was first asked, on the ring's clock.
     pub asked_us: u64,
 }
@@ -229,7 +231,13 @@ impl Requests {
                 at.filter(|&at| request.id.is_none() || self.held[at].request.id == request.id)
             {
                 let mut held = self.held.swap_remove(at);
-                self.over(&mut held);
+                match request.gone {
+                    // One that was over already is told by that.
+                    Some(gone) if held.request.claim.holds_at(&self.clock_id, now_us) => {
+                        self.cut_short(&mut held, &gone.why, gone.by, gone.by_ask);
+                    }
+                    _ => self.over(&mut held),
+                }
             } else {
                 self.refuse(&request, "expired", now_us);
             }
@@ -369,7 +377,7 @@ impl Requests {
     pub fn stopped(&mut self, now_us: u64, mut tell: impl FnMut(End)) {
         self.ends(now_us, &mut tell);
         for mut held in std::mem::take(&mut self.held) {
-            self.cut_short(&mut held, "stopped", None);
+            self.cut_short(&mut held, "stopped", None, None);
         }
         self.ends.drain(..).for_each(tell);
     }
@@ -379,7 +387,12 @@ impl Requests {
         let is = |held: &Held| held.request.id.as_deref() == Some(id);
         if let Some(at) = self.held.iter().position(is) {
             let mut held = self.held.swap_remove(at);
-            self.cut_short(&mut held, "stop", Some(LightOutranked::PERSON.to_owned()));
+            self.cut_short(
+                &mut held,
+                "stop",
+                Some(LightOutranked::PERSON.to_owned()),
+                None,
+            );
         }
     }
 
@@ -388,17 +401,24 @@ impl Requests {
         let is = |held: &Held| held.request.id.as_deref() == Some(id);
         if let Some(at) = self.held.iter().position(is) {
             let mut held = self.held.swap_remove(at);
-            self.cut_short(&mut held, "withdrawn", None);
+            self.cut_short(&mut held, "withdrawn", None, None);
         }
     }
 
-    fn cut_short(&mut self, held: &mut Held, why: &'static str, by: Option<String>) {
+    /// It went before its time: `why`, by whom and by which ask of theirs.
+    fn cut_short(
+        &mut self,
+        held: &mut Held,
+        why: &str,
+        by: Option<String>,
+        by_ask: Option<String>,
+    ) {
         let went = if held.reached {
             Went::Cut
         } else {
             Went::Dropped
         };
-        self.say(held, went, Some(why), by);
+        self.say_of(held, went, Some(why), by, by_ask);
     }
 
     /// An ask whose light lapsed or was given back.
@@ -454,13 +474,25 @@ impl Requests {
             cause: id_of(&request.cause),
             light: request.light.clone(),
             went: Went::Dropped,
-            why: Some(why),
+            why: Some(why.to_owned()),
             by: None,
+            by_ask: None,
             asked_us: now_us,
         });
     }
 
-    fn say(&mut self, held: &mut Held, went: Went, why: Option<&'static str>, by: Option<String>) {
+    fn say(&mut self, held: &mut Held, went: Went, why: Option<&str>, by: Option<String>) {
+        self.say_of(held, went, why, by, None);
+    }
+
+    fn say_of(
+        &mut self,
+        held: &mut Held,
+        went: Went,
+        why: Option<&str>,
+        by: Option<String>,
+        by_ask: Option<String>,
+    ) {
         let Some(id) = held.request.id.clone() else {
             return;
         };
@@ -475,8 +507,9 @@ impl Requests {
             cause: held.request.cause.clone(),
             light: held.request.light.clone(),
             went,
-            why,
+            why: why.map(str::to_owned),
             by,
+            by_ask,
             asked_us: held.asked_us,
         });
     }
@@ -625,6 +658,7 @@ impl Requests {
             drawn: None,
             id: asked.id.clone(),
             cause: asked.cause.clone(),
+            gone: None,
         };
         Some((request, held.taken_at_us))
     }
@@ -726,6 +760,7 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
+            gone: None,
         }
     }
 
@@ -1189,7 +1224,7 @@ mod tests {
         }
     }
 
-    type Told = (String, Went, Option<&'static str>, Option<String>);
+    type Told = (String, Went, Option<String>, Option<String>);
 
     /// One look at `now_us`, after what was asked in it: the ends it tells.
     fn look(requests: &mut Requests, now_us: u64) -> Vec<Told> {
@@ -1201,8 +1236,13 @@ mod tests {
         told
     }
 
-    fn told(id: &str, went: Went, why: Option<&'static str>, by: Option<&str>) -> Vec<Told> {
-        vec![(id.into(), went, why, by.map(str::to_owned))]
+    fn told(id: &str, went: Went, why: Option<&str>, by: Option<&str>) -> Vec<Told> {
+        vec![(
+            id.into(),
+            went,
+            why.map(str::to_owned),
+            by.map(str::to_owned),
+        )]
     }
 
     fn drew(requests: &mut Requests, source: &str, colour: &str) {
@@ -1302,6 +1342,7 @@ mod tests {
                 went: Went::Did,
                 why: None,
                 by: None,
+                by_ask: None,
                 asked_us: 0,
             }]
         );
@@ -1351,6 +1392,42 @@ mod tests {
             told("current", Went::Did, None, None)
         );
         assert_eq!(colour(&requests, 3 * S), None);
+    }
+
+    /// Somebody stopped what the light was for: whoever gives it back says so, and its end isn't "done". One that never showed
+    /// was dropped by that. One whose time was up already was done before anybody stopped it.
+    #[test]
+    fn a_light_given_back_for_a_stop_was_cut_by_it() {
+        for (shown, given_back, went, why) in [
+            (true, 2 * S, Went::Cut, Some("stop")),
+            (false, 2 * S, Went::Dropped, Some("stop")),
+            (true, 11 * S, Went::Did, None),
+        ] {
+            let mut requests = Requests::new(BOOT);
+            requests.take(ask("pai-act", "a-1", 10 * S, "blue"), 0, false);
+            if shown {
+                drew(&mut requests, "pai-act", "blue");
+            }
+            let back = LightRequest {
+                gone: Some(pai_msgs::LightGone {
+                    why: "stop".into(),
+                    by: Some("person".into()),
+                    by_ask: Some("stop-1".into()),
+                }),
+                ..ask("pai-act", "a-1", given_back, "blue")
+            };
+            back.check().unwrap();
+            requests.take(back, given_back, false);
+            let mut ends = Vec::new();
+            requests.ends(given_back, |end| ends.push(end));
+            let [end] = &ends[..] else {
+                panic!("one end: {ends:?}");
+            };
+            assert_eq!((end.went, end.why.as_deref()), (went, why), "{shown}");
+            let by = why.map(|_| ("person", "stop-1"));
+            assert_eq!(end.by.as_deref().zip(end.by_ask.as_deref()), by);
+            assert_eq!(requests.light(given_back), None);
+        }
     }
 
     /// A light given back early was done too. Without an `id` nothing is
@@ -1463,10 +1540,10 @@ mod tests {
                 (
                     "a-1".into(),
                     Went::Dropped,
-                    Some("outranked"),
+                    Some("outranked".into()),
                     person.clone()
                 ),
-                ("b-1".into(), Went::Cut, Some("outranked"), person),
+                ("b-1".into(), Went::Cut, Some("outranked".into()), person),
             ]
         );
         // Renewed while given way, by an asker that has not heard; then
@@ -1619,8 +1696,8 @@ mod tests {
         assert_eq!(
             ends,
             [
-                ("a-1".into(), Went::Dropped, Some("stopped")),
-                ("b-1".into(), Went::Cut, Some("stopped")),
+                ("a-1".into(), Went::Dropped, Some("stopped".into())),
+                ("b-1".into(), Went::Cut, Some("stopped".into())),
             ]
         );
     }

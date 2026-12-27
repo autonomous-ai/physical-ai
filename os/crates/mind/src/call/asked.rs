@@ -104,6 +104,22 @@ pub struct Opening {
     pub mention: bool,
 }
 
+/// The call with which `text` opens, where the lamp's name itself is written there: "Hey Lamp". Not "Hey Lam", which opens a
+/// line as well as its name does ([`Opening::names`]) and may be somebody's.
+pub(super) fn called_as(text: &str) -> Option<&'static str> {
+    let words = plain(text);
+    let mut words = words
+        .iter()
+        .map(String::as_str)
+        .skip_while(|word| SOUNDS.contains(word));
+    match (words.next()?, words.next()?) {
+        ("hey", "lamp") => Some("Hey Lamp"),
+        ("hi", "lamp") => Some("Hi Lamp"),
+        ("hello", "lamp") => Some("Hello Lamp"),
+        _ => None,
+    }
+}
+
 pub fn opening(text: &str) -> Opening {
     opening_at(text, false)
 }

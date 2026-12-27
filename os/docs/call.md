@@ -54,7 +54,7 @@ at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
 the call, a stop or a pause, and the name when it is heard in a line something
 else called first. The name in an open line's first words is one too (contract 0.350): `pai-hear`
 reads the line better meanwhile, and the lamp looks up while they still speak. If the whole words open with
-another name, and its sound was not heard, the line is judged like any that nothing called. **One `settled: true`** follows for every line (contract
+another name, and its sound was not heard, the line is judged like any that nothing called. Where its name was heard under the bar, the judge is then told, beside how sure that was, that the same sound was written "Hey Lamp" before. It calls nothing by itself, and without such a sound it isn't told: with next to nothing to read, a reader writes what it was told to expect. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes
@@ -281,7 +281,7 @@ answer goes to the voice on `call/pause`: the line ends there, or stays open. Un
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
 caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. A sound without a word is no
+again while they stay quiet, and told how often it has waited and how long that has been. That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
 answer to that: at the pause after it the silence still counts from their last word, and it is told how long ago the sound was. From then on it has a third
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
 and whoever looks for a word mostly finds it when they are left alone. That ends the line as

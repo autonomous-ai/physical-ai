@@ -186,7 +186,11 @@ struct Pause {
     /// When the model was asked, each time it said that they were in the middle of it, at the pauses before this one too
     /// while the words are the same: a sound without a word is no answer to what they were waited for. Counted anew at each,
     /// the model read "0.46 s" up to 55 times, and nobody closed the line for 41 s (the PM on #12992, 27 Dec).
+    /// Only what was said of the words as they are read now: with others for the same sound, a garbled line that was put
+    /// right was told as judged already, and stayed open for 7 s (core-loop-m2 on #13006, 27 Dec).
     waited_us: Vec<u64>,
+    /// The line as it stood when the model was asked last.
+    asked_of: Option<HearingLine>,
     /// It said so of this pause.
     middle: bool,
     /// Somebody has spoken since, in the same line.
@@ -331,6 +335,8 @@ struct Line {
     over: Option<(HearingLine, u64)>,
     /// How its words open.
     opening: asked::Opening,
+    /// The lamp's name, as one reading of it opened, though a later one writes something else there.
+    read_as: Option<&'static str>,
     /// Who opened it, when its words are read (contract 0.114): typed on the
     /// lamp itself, by a hand or by a paired computer, it is for the lamp.
     opened: Option<OpenedBy>,
@@ -504,6 +510,7 @@ impl Call {
             others: Answered::NotLookedFor,
             over: None,
             opening: asked::Opening::default(),
+            read_as: None,
             opened: None,
             asked: asked.map(|heard| heard.kind),
             unsure: asked.is_some_and(|heard| heard.unsure),
@@ -604,6 +611,7 @@ impl Call {
             }
             let first = !pause.middle && !pause.asked;
             pause.asked = true;
+            pause.asked_of = Some(pause.heard.clone());
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
@@ -661,6 +669,7 @@ impl Call {
                 // With another word than at the pause before, the silence is this one's alone.
                 if !pause.says_the_same(heard) {
                     pause.since_us = until_us;
+                    pause.waited_us.clear();
                     pause.done = false;
                 }
                 pause.better_comes = false;
@@ -705,6 +714,7 @@ impl Call {
             readings,
             since_us,
             waited_us,
+            asked_of: None,
             middle: false,
             over: false,
             asked: false,
@@ -730,6 +740,7 @@ impl Call {
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
         if let Some(line) = line.filter(|line| !line.heard) {
             line.opening = opening;
+            line.read_as = line.read_as.or(asked::called_as(words));
         }
     }
 
@@ -810,7 +821,10 @@ impl Call {
             said => said,
         };
         if finished == Finished::No {
-            pause.waited_us.push(asked_us);
+            let of_these = |asked: &HearingLine| no_word_since(asked, &pause.heard);
+            if pause.asked_of.as_ref().is_none_or(of_these) {
+                pause.waited_us.push(asked_us);
+            }
             pause.middle = true;
             if !pause.over {
                 to_ask_at(&mut self.pauses, &line.id);
@@ -1467,6 +1481,7 @@ impl Call {
             return;
         };
         line.over = Some((heard.clone(), until_us));
+        line.read_as = line.read_as.or(asked::called_as(words));
         // Removing the pause also keeps an answer still in flight from settling
         // the final line. A stop already acted on closed its own sound. Compare
         // with that sound present, and keep it as evidence on a retry.
@@ -1873,6 +1888,15 @@ impl Call {
             }),
             over_words: known.is_some_and(|line| line.over_words),
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
+            // Only beside a sound like the name: where next to nothing can be read, a reader writes what it was told to expect,
+            // in 21 of 578 lines of an office where nobody called, and in 19 of them the name's ear had heard nothing (Echo on
+            // #13006, 27 Dec). And only of what the reader wrote: from the bar on `pai-hear` writes the name itself, for
+            // that sound, and one sign would be told as two.
+            read_as: known.and_then(|line| {
+                let (_, score) = self.best_hearing(line)?;
+                line.read_as
+                    .filter(|_| !line.opening.names && score < LEAST_SCORE)
+            }),
         }
     }
 

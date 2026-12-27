@@ -402,6 +402,8 @@ pub struct View {
     pub awake: bool,
     /// Its eyes and ears are shut, by the slide or the mute.
     pub closed: bool,
+    /// Somebody sent it to sleep, and it sleeps ([`Stream::rests`]).
+    pub sent_to_sleep: bool,
     /// The wall clock, which `pai-skills` says by when a skill was last done.
     pub wall_ms: Option<u64>,
     pub people: u8,
@@ -525,6 +527,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     };
     View {
         closed: false,
+        sent_to_sleep: false,
         wall_ms: None,
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
@@ -1116,8 +1119,8 @@ pub enum Out {
     Failed(u64, String),
     /// Falling asleep or a forget let the step go; its half answer is dropped.
     Cut(u64),
-    /// The step left out this many actions, a move the body doesn't have or a timer without its
-    /// seconds; the step itself goes on, and the next moment says so to the model.
+    /// The step left out this many actions, a move the body doesn't have or a light with no such name;
+    /// the step itself goes on, and the next moment says so to the model.
     Dropped(u64, usize),
     /// The day so far was swapped in for this many older exchanges.
     Summarised(usize),
@@ -3149,6 +3152,10 @@ impl Stream {
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
                 (work.last_us, work.for_s) = (now_us, 0);
             }
+            // It goes up with every look.
+            if let Some(seen) = &mut desk.last_seen {
+                seen.watched_s = None;
+            }
             desk
         });
         let eyes = view.now.eyes.map(|eyes| match eyes.since_us {
@@ -4415,11 +4422,21 @@ impl Stream {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             if changed || self.pending {
                 self.begin(Cause::Change, view, now_us);
-            } else if due && !self.awaits_a_start(view) {
+            } else if due && !self.awaits_a_start(view) && !self.rests(view, now_us) {
                 self.begin(Cause::Clock, view, now_us);
             }
         }
         out
+    }
+
+    /// Whether no step begins by the clock alone: somebody sent the lamp to sleep, and nothing in the room is
+    /// new to a lamp whose eyes and ears are shut. Whatever happens still begins one, and is told until a step
+    /// took it. So does a wake-up call that nobody has answered: there the silence is the news.
+    fn rests(&self, view: &View, now_us: u64) -> bool {
+        view.sent_to_sleep
+            && self.events.is_empty()
+            && self.lines.is_empty()
+            && self.unanswered(view, now_us).is_none()
     }
 
     /// Lets go of what a moment took (`took`: its events, lines and frames), once it was
@@ -4706,8 +4723,8 @@ fn answered(
     let started_by_a_line =
         about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
-        // A timer beside a line is that line's as much as work is, whether or not it says so.
-        if matches!(action.kind, record::Kind::Task | record::Kind::Timer) {
+        // Work beside a line is that line's, whether or not it says so.
+        if action.kind == record::Kind::Task {
             action.answers = started_by_a_line.clone();
             continue;
         }
@@ -4768,12 +4785,16 @@ fn its_own(
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
+        // A timer rings for a person, so it is never the lamp's own idea: the talk sets it, as they ask for it. A minute
+        // after "remind me in one minute to stretch" one set here rang once more (27 Dec, #13006).
+        if action.kind == record::Kind::Timer {
+            theirs.extend(written);
+            return false;
+        }
         let Some(line) = action.answers.take() else {
-            // Said to the lamp, and in no line this step was told: it is one of before, and the talk has done that.
-            // A minute after "remind me in one minute to stretch" it was set once more (27 Dec, #13006).
-            // So is work: handed over again, a person had their job done twice.
-            let of_before =
-                for_me && matches!(action.kind, record::Kind::Task | record::Kind::Timer);
+            // Work said to the lamp, and in no line this step was told: it is of one before, and the talk has done
+            // that. Handed over again, a person had their job done twice.
+            let of_before = for_me && action.kind == record::Kind::Task;
             theirs.extend(written.filter(|_| of_before));
             return !of_before;
         };

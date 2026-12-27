@@ -291,6 +291,10 @@ impl Signals {
         self.now.told_to_wait.clone_from(&hold.told_to_wait);
     }
 
+    pub(crate) fn gate_open(&self, now: u64) -> bool {
+        self.now.camera && now.saturating_sub(self.camera_at) <= us(GateSenses::LASTS)
+    }
+
     /// The gate's word: whether the lamp's senses, so its camera too, may be open.
     pub fn camera(&mut self, senses: &GateSenses, at_us: u64) {
         use pai_msgs::{EyesShut, EyesShutBy};
@@ -407,6 +411,7 @@ impl Signals {
         let when = |seen: bool, ago_s, was| seen.then(|| seen_at(ago_s, was, at_us));
         let now = LastSeen {
             since_us: seen_at(seen.looked_s, was.map(|was| was.since_us), at_us),
+            watched_s: seen.watched_s,
             drank_us: when(
                 seen.drank,
                 doing.drank_s_ago,
@@ -513,6 +518,11 @@ impl Signals {
             was.filter(|was| was.0 == *line)
                 .unwrap_or((line.clone(), at_us))
         });
+    }
+
+    /// Whether the talk says anything at `now_us`, as it does each second from its start.
+    pub(crate) fn talk_is_there(&self, now_us: u64) -> bool {
+        self.talk_at > 0 && now_us.saturating_sub(self.talk_at) <= us(TalkState::LASTS)
     }
 
     /// The line being answered at `now_us`: the talk's while it is at it, else the voice's.

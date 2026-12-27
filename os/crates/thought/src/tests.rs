@@ -2689,36 +2689,6 @@ fn a_routine_on_the_page_is_due_within_five_minutes_on_its_days() {
     assert_eq!(at(10, 58, 6), ["- 11:00 daily: stretches"]);
 }
 
-#[test]
-fn a_timer_takes_a_label_and_its_seconds_and_one_without_them_is_left_out() {
-    let record = record::parse(
-        "thought: x\nactions:\n- timer: tea {\"seconds\": 600}\n- talk: say it's set",
-    )
-    .unwrap();
-    let [timer, talk] = &record.actions[..] else {
-        panic!("{:?}", record.actions);
-    };
-    assert_eq!((timer.kind, timer.what.as_str()), (Kind::Timer, "tea"));
-    assert_eq!(timer.args.get("seconds"), Some(&json!(600)));
-    assert_eq!(talk.kind, Kind::Talk);
-    // No seconds, or seconds the contract refuses: only the timer goes, and the talk stands.
-    for loose in [
-        "tea for ten minutes",
-        "tea {\"seconds\": 0}",
-        "tea {\"minutes\": 10}",
-    ] {
-        let record = record::parse(&format!(
-            "thought: x\nactions:\n- timer: {loose}\n- talk: say it's set"
-        ))
-        .unwrap();
-        assert_eq!(
-            (record.actions.len(), record.dropped.len()),
-            (1, 1),
-            "{loose}"
-        );
-    }
-}
-
 /// Of a talk cut short the stream is told what was heard of it and what was not, whether the voice
 /// tells its end before its line or after. What a story that made room for the tea said after all is
 /// not told as unheard.
@@ -3451,6 +3421,8 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
         let work = json!({"what": work, "last_us": (at_s - 1) * 1_000_000, "for_s": at_s - 60});
         let desk = json!({"state": "at_desk", "since_us": 1, "sitting_since_us": 60_000_000,
             "seen_more": {"work": work},
+            // Its eyes go on them for some seconds each minute: that number alone is no change either.
+            "last_seen": {"since_us": 60_000_000, "watched_s": at_s / 5},
             "posture": {"window_s": 60, "bad_share": bad, "region": "neck"}});
         let world = json!({"signals": {"desk": desk}, "seen": {"light": light}});
         let now = pai_mind::now::Now::of(&world);
@@ -3477,6 +3449,10 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
     }
     let told = model.asked().pop().unwrap();
     assert!(told.contains("70% was bad for them"), "{told}");
+    assert!(
+        told.contains("in which your eyes were on them for 36 s in all"),
+        "{told}"
+    );
     assert!(told.contains("Before your eyes it has been dark"), "{told}");
 }
 
@@ -4680,7 +4656,7 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
 #[tokio::test]
 async fn an_act_left_out_is_told_to_the_model_once() {
     let model = Scripted::new(vec![
-        Turn::says(&["thought: x\nactions:\n- look: the moon\n- timer: tea"]),
+        Turn::says(&["thought: x\nactions:\n- look: the moon\n- light: on"]),
         Turn::says(&[RECORD]),
         Turn::says(&[RECORD]),
     ]);
@@ -4696,7 +4672,7 @@ async fn an_act_left_out_is_told_to_the_model_once() {
     let words = model.asked()[1].words.clone();
     assert!(
         words.contains("your act: look the moon (dropped, unknown move, your ask)")
-            && words.contains("your act: timer tea (dropped, no seconds, your ask)"),
+            && words.contains("your act: light on (dropped, no seconds, your ask)"),
         "{words}"
     );
     until_said(&mut stream, 4, &awake()).await;
@@ -6678,7 +6654,7 @@ fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
         (crate::stream::DEFAULT_OPENING.lines()).find_map(|line| line.strip_prefix(start.as_str()))
     };
     assert!(told("act").is_some() && told("move").is_none());
-    for name in ["look", "light", "web_search", "timer"] {
+    for name in ["look", "light", "web_search"] {
         assert!(told(name).is_some(), "{name}");
         let tool = RobotTool::named(name).unwrap();
         assert!(tool.inputs(ToolCaller::Thinking).is_some(), "{name}");
@@ -6686,6 +6662,8 @@ fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
     // Ordinary steps start work by task. Talk handles direct requests,
     // and the moment picker has its own list.
     assert!(told("task").is_some() && told("skill").is_none());
+    // A timer is the talk's to set.
+    assert!(told("timer").is_none());
     assert!(told("body").is_none() && told("search").is_none() && told("start_task").is_none());
     let words = |tool: &str, input: &str| -> Vec<String> {
         let inputs = RobotTool::named(tool).unwrap().inputs(ToolCaller::Thinking);
@@ -6914,34 +6892,59 @@ fn a_skill_started_as_work_is_an_act_of_its_own() {
     assert_eq!(packed.actions[0].kind, Kind::Task);
 }
 
-/// A timer somebody asks for is the talk's to set, whether the step marks it "(asked)" or not, and also in a later step that
-/// still has their words in mind: set again there, it rang a minute after the first. One of its own idea is set.
+/// A timer rings for a person, so it is the talk's to set, whatever the step says of it: set here as well, it rang a minute
+/// after the first. The rest of the step goes on, and none of it is told as an act that failed.
 #[tokio::test]
-async fn a_timer_somebody_asked_for_is_the_talks_also_a_step_later() {
-    let step = |listening: &str, mark: &str| {
-        let text = format!(
-            "listening: {listening}\nactions:\n- timer: stretch {{\"seconds\": 60}}{mark}\n- note: today: they stretch\n"
-        );
-        vec![Turn::says(&[text.leak()])]
-    };
+async fn no_step_sets_a_timer() {
     let theirs = "for me: remind me in one minute to stretch";
-    for (what, turn, new_line, left) in [
-        ("marked", step(theirs, " (asked)"), true, 1),
-        ("not marked", step(theirs, ""), true, 1),
-        ("a step later", step(theirs, ""), false, 1),
-        ("its own idea", step("nothing", ""), false, 0),
+    for (what, listening, timer, new_line) in [
+        ("marked", theirs, "stretch {\"seconds\": 60} (asked)", true),
+        ("not marked", theirs, "stretch {\"seconds\": 60}", true),
+        ("a step later", theirs, "stretch {\"seconds\": 60}", false),
+        (
+            "as its own idea",
+            "nothing",
+            "stretch {\"seconds\": 60}",
+            false,
+        ),
+        (
+            "said to somebody else",
+            "not for me: they talk of stretching",
+            "stretch {\"seconds\": 60}",
+            true,
+        ),
+        (
+            "without its seconds",
+            "nothing",
+            "stretch in a minute",
+            false,
+        ),
     ] {
-        let mut stream = Stream::new(Scripted::new(turn), "opening".into());
+        let text = format!(
+            "listening: {listening}\nactions:\n- timer: {timer}\n- note: today: they stretch\n"
+        );
+        let model = Scripted::new(vec![Turn::says(&[text.leak()]), Turn::says(&[RECORD])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
         let line = match new_line {
             true => called("remind me in one minute to stretch"),
             false => Fresh::default(),
         };
         stream.poll(1_000_000, &awake(), line);
         let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+        assert!(
+            !outs.iter().any(|out| matches!(out, Out::Dropped(..))),
+            "{what}"
+        );
         let (step, left_out) = step_of(&outs);
-        assert_eq!(left_out, left, "{what}");
-        let timers = step.actions.iter().filter(|one| one.kind == Kind::Timer);
-        assert_eq!(timers.count(), 1 - left, "{what}");
+        assert_eq!(left_out, 1, "{what}");
+        let kinds: Vec<Kind> = step.actions.iter().map(|one| one.kind).collect();
+        assert_eq!(kinds, [Kind::Note], "{what}");
+        until_said(&mut stream, 9_000_000, &awake()).await;
+        let next = json!(model.asked()[1].messages[1..]).to_string();
+        assert!(
+            next.contains("they stretch") && !next.contains("timer"),
+            "{what}: {next}"
+        );
     }
 }
 
@@ -8598,6 +8601,7 @@ async fn eyes_shut_by_the_gate_never_offers_the_talk_a_picture() {
         assert!(!asks[0].words.contains("takes that one picture"));
     }
 }
+mod night;
 mod told;
 mod wake;
 

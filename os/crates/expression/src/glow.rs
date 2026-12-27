@@ -72,10 +72,20 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
     // Down to their own level, or one under what it glows at where that is no higher.
     let pattern = (own && level > 1).then(|| LightPattern {
         kind: PatternKind::Breathe,
-        period_ms: Dials::along(felt.energy, BREATH_MS) as u32,
+        period_ms: breath_ms(felt),
         low: person.level.min(level - 1),
     });
     (light != *person || pattern.is_some()).then_some((light, pattern))
+}
+
+/// One breath of a feeling, by its energy.
+fn breath_ms(felt: Dials) -> u32 {
+    Dials::along(felt.energy, BREATH_MS) as u32
+}
+
+/// The same, in us: as long as a feeling takes to go, once what it was felt with is over (`held.rs`).
+pub fn breath_us(felt: Dials) -> u64 {
+    u64::from(breath_ms(felt)) * 1_000
 }
 
 /// The ring eases into it over the time the head takes to come in, from the least a fade may be.

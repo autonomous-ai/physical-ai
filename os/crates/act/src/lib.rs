@@ -41,6 +41,7 @@ mod record;
 mod settings;
 mod talks;
 pub mod tasks;
+mod tellings;
 pub mod turns;
 mod voice;
 
@@ -440,6 +441,8 @@ pub struct Act {
     lit: Vec<Lit>,
     /// The talks being worded or said, whose end is told here.
     talks: talks::Talks,
+    /// Which ask told a thing last, for the journal alone.
+    tellings: tellings::Tellings,
     /// The asks that ended last. An end can come twice, told again or found on a list as well as heard:
     /// the first one counts.
     over: std::collections::VecDeque<String>,
@@ -611,6 +614,7 @@ impl Act {
             stopped: None,
             lit: Vec::new(),
             talks: talks::Talks::default(),
+            tellings: tellings::Tellings::default(),
             over: Default::default(),
             unread: Vec::new(),
             lists: bus.clone(),
@@ -1547,6 +1551,9 @@ impl Act {
             .ended(&outcome.ask, outcome.outcome, outcome.heard);
         self.unread.retain(|(asked, _)| asked.ask != outcome.ask);
         self.talks.ended(outcome);
+        for note in self.tellings.ended(outcome) {
+            (self.note)(note);
+        }
         // Of a talk given up before its first word the voice begins no phrase, so it tells no end of
         // one: this is its end.
         if outcome.who == pai_msgs::Actor::Voice
@@ -1601,17 +1608,46 @@ impl Act {
         }
     }
 
+    /// Where `request` goes no further by what a person did, how its end says that, and with which ask of theirs: a stop
+    /// it was asked before, or the quiet they want. `held` is told of the gate's own holds and of the world's too, and for
+    /// words in need it says no more than that. In a fault nobody asked for quiet.
+    fn a_person_did<'a>(
+        &self,
+        request: &ActRequest,
+        why: &'a str,
+    ) -> Option<(&'a str, Option<Option<String>>)> {
+        let wants_quiet = || {
+            let may = self.may_say_at.as_ref().map(|(_, may)| may);
+            may.is_some_and(|may| may.ends_before_us.is_some())
+        };
+        match why {
+            "held" | "stopped" if self.turns.stopped_before(request) => {
+                Some(("stopped", Some(self.stopped.clone())))
+            }
+            "shut" if wants_quiet() => Some((why, Some(None))),
+            _ => None,
+        }
+    }
+
     /// What became of a request, on `act/turns`; one passed over ends there, so the mind that
     /// asked is told on `act/progress` too. One already asked (`seen`) ends as its part says.
     fn tell(&mut self, request: &ActRequest, turn: &str, why: Option<&str>, now_us: u64) {
         if turn == "passed" && why != Some("seen") {
             self.pieces.over(&request.id);
         }
+        if turn == "given" {
+            self.tellings.given(request);
+        }
         if turn == "passed"
             && let Some(why) = why.filter(|why| *why != "seen")
             && let Some(ended) = Ended::of(request)
         {
-            self.end(ended, Went::Dropped, why, now_us);
+            let (why, person) = self.a_person_did(request, why).unwrap_or((why, None));
+            let mut end = ended.outcome(Went::Dropped, why, now_us);
+            if let Some(by_ask) = person {
+                (end.by, end.by_ask) = (Some("person".to_owned()), by_ask);
+            }
+            self.tell_end(&end, now_us);
         }
         if ["waits", "follows"].contains(&turn)
             && let Some(ended) = Ended::of(request)
@@ -6041,6 +6077,96 @@ mod tests {
                 ("9-6", "talk", "held"),
             ]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// What goes no further by a person's stop, or by the quiet they want, ends by them, of whatever kind it is. Only
+    /// what was asked before the stop does: an idea of its own that a hold keeps later is the hold's. In a fault, and in
+    /// a hold, nobody is named.
+    #[test]
+    fn an_ask_a_person_stopped_or_muted_ends_by_them() {
+        use pai_msgs::MaySay;
+        let root = std::path::PathBuf::from(format!("/tmp/pact-ap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut heard = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+        let request = |id: &str, kind: &str, at_us: u64| -> ActRequest {
+            let what = if kind == "body" { "look_up" } else { "warm" };
+            serde_json::from_value(
+                json!({"id": id, "at_us": at_us, "cause": id, "from": "thought",
+                "action": {"kind": kind, "what": what}}),
+            )
+            .unwrap()
+        };
+        let mut end = |act: &mut Act, request: &ActRequest, why| {
+            act.taken(request, turns::Taken::Passed(why), 200);
+            let end = heard.recv(Duration::ZERO).unwrap().expect("its end");
+            let end: pai_msgs::RobotOutcome = end.parse().unwrap();
+            end.check().unwrap();
+            (end.why.unwrap(), end.by, end.by_ask)
+        };
+        let quiet = |may, asked: bool| {
+            let ends_before_us = asked.then_some(90);
+            Some((
+                200,
+                GateMaySay {
+                    may,
+                    ends_before_us,
+                },
+            ))
+        };
+        let nobodys = |why: &str| (why.to_owned(), None, None);
+        let theirs = |why: &str, ask: Option<&str>| {
+            (
+                why.to_owned(),
+                Some("person".to_owned()),
+                ask.map(str::to_owned),
+            )
+        };
+        assert_eq!(
+            end(&mut act, &request("a", "body", 10), "held"),
+            nobodys("held")
+        );
+        act.stop(
+            &pai_msgs::GateStop {
+                id: "l-9".to_owned(),
+                by: pai_msgs::StopBy::Said,
+                at_us: 100,
+                said_us: Some(80),
+            },
+            100,
+        );
+        for (n, kind) in ["body", "talk", "light", "skill"].into_iter().enumerate() {
+            let asked = request(&format!("b{n}"), kind, 50);
+            assert_eq!(
+                end(&mut act, &asked, "held"),
+                theirs("stopped", Some("l-9")),
+                "{kind}"
+            );
+        }
+        assert_eq!(
+            end(&mut act, &request("c", "body", 150), "held"),
+            nobodys("held")
+        );
+        for (n, (may, asked)) in [
+            (MaySay::Nothing, true),
+            (MaySay::Set, true),
+            (MaySay::Nothing, false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            act.may_say_at = quiet(may, asked);
+            let told = end(&mut act, &request(&format!("d{n}"), "talk", 150), "shut");
+            let is = if asked {
+                theirs("shut", None)
+            } else {
+                nobodys("shut")
+            };
+            assert_eq!(told, is, "{may:?} {asked}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

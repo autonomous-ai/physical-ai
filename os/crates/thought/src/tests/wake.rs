@@ -248,3 +248,21 @@ async fn a_turn_while_the_wake_decision_is_out_takes_it_back() {
     };
     assert!(act_requests(step, RANG + 1).is_empty());
 }
+
+/// Sent to sleep it rests, but not beside a wake-up call that nobody has answered.
+#[tokio::test]
+async fn a_call_nobody_answered_keeps_it_thinking_while_it_sleeps() {
+    let quiet = "thought: give them a moment\nactions: none";
+    for (reply, thinks_on) in [(None, true), (Some("I'm awake, thanks."), false)] {
+        let model = Scripted::new((0..6).map(|_| Turn::says(&[quiet])).collect());
+        let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+        let (mut view, fresh) = situation(CASES[0].0, reply);
+        view.sent_to_sleep = true;
+        stream.poll(RANG, &view, fresh);
+        for n in 1..40 {
+            stream.poll(RANG + n * 1_000_000, &view, Fresh::default());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(model.asked().len() > 3, thinks_on, "{reply:?}");
+    }
+}

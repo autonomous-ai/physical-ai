@@ -192,6 +192,35 @@ pub struct Waiting {
     pub since_us: u64,
 }
 
+/// Live facts for the phone and the first conversation. None of these are
+/// saved in the record of what the lamp has met.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstStart {
+    pub hearing: FirstHearing,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<FirstUpdatePhase>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstHearing {
+    Starting,
+    Slide,
+    Muted,
+    Listening,
+}
+
+/// The active phases of `update/status`. A check alone promises no installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstUpdatePhase {
+    Checking,
+    Fetching,
+    Switching,
+    Watching,
+    Restoring,
+}
+
 /// The lamp itself (`self` on the wire).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSelf {
@@ -240,6 +269,15 @@ pub struct WorldSelf {
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meeting: Option<crate::SetupMeeting>,
+    /// It hears, it knows its name, it understands and it speaks, each by a sign of its own (contract 0.442): sound that
+    /// goes on behind an open gate, `pai-name` in `robot/health`, `talk/state` and `voice/state`. False until all are there, and while
+    /// one is missing: the slide shut, a mute, a part that is gone. Not whether it reaches the internet
+    /// (`robot/online`). Absent from an older `pai-world`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready: Option<bool>,
+    /// What is true now during setup's first meeting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_start: Option<FirstStart>,
     /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<crate::TaskSignIn>,
@@ -300,12 +338,15 @@ pub enum LightOwner {
 
 impl LightOwner {
     /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
-    /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`): a sign over a light, for as
+    /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`) or starts
+    /// at a sound (`ActRequest::STARTLED`): a sign over a light, for as
     /// long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
         source == crate::LightRequest::CALLED
-            || source.strip_prefix("expression-") == Some(crate::ActRequest::NOTICED)
+            || source.strip_prefix("expression-").is_some_and(|cause| {
+                [crate::ActRequest::NOTICED, crate::ActRequest::STARTLED].contains(&cause)
+            })
     }
 
     /// Whose a request is, by its claim's `source`. The one place that reads
@@ -1122,6 +1163,8 @@ impl GateSenses {
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
+    /// `why` while the lamp sleeps because somebody sent it to sleep.
+    pub const PUT_TO_SLEEP: &str = "put_to_sleep";
     /// The one unit a sense takes it from: `pai-gate.service`, run as `pai`
     /// (`deploy/product/pai-gate.service`). Any other part, root in another
     /// unit and a login shell are refused, so nothing but the gate can open

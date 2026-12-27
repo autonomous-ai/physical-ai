@@ -87,8 +87,12 @@ TASK_WRITE = os.path.join(SCENE_FILES, "task-write.model.json")
 TASK_PLAN = os.path.join(SCENE_FILES, "task-plan.model.json")
 TASK_LONG = os.path.join(SCENE_FILES, "task-long.model.json")
 TASK_LONG_ANSWER = os.path.join(SCENE_FILES, "task-long.answer.txt")
+TASK_LONG_TALK = os.path.join(SCENE_FILES, "task-long-talk.model.json")
+TASK_LONG_CUT = os.path.join(SCENE_FILES, "task-long-cut.model.json")
+TASK_LONG_COMPANY = os.path.join(SCENE_FILES, "task-long-company.model.json")
 TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
+NIGHT_REST_THOUGHT = os.path.join(SCENE_FILES, "night-rest.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
 THOUGHT_NONSTOP = os.path.join(SCENE_FILES, "thought-nonstop.thought.json")
@@ -112,6 +116,7 @@ THOUGHT_WAITED = ("--brain", "--thought-script", os.path.join(SCENE_FILES, "thou
                   "--mind-script", os.path.join(SCENE_FILES, "thought-waited.model.json"))
 THOUGHT_REPLY_OVER = os.path.join(SCENE_FILES, "thought-reply-over.model.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
+FIRST_MINUTE = os.path.join(SCENE_FILES, "first-minute.thought.json")
 FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
 THOUGHT_NOTE = os.path.join(SCENE_FILES, "thought-note.thought.json")
@@ -260,6 +265,15 @@ SCENES = {
     "task-long": dict(file="task-long.scene", at="10:00", speed=1,
                       run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
                            "--mind-script", TASK_LONG)),
+    "task-long-talk": dict(file="task-long-talk.scene", at="10:00", speed=1,
+                           run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
+                                "--mind-script", TASK_LONG_TALK)),
+    "task-long-cut": dict(file="task-long-cut.scene", at="10:00", speed=1,
+                          run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
+                               "--mind-script", TASK_LONG_CUT)),
+    "task-long-company": dict(file="task-long-company.scene", at="10:00", speed=1,
+                              run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-answer", TASK_LONG_ANSWER,
+                                   "--mind-script", TASK_LONG_COMPANY)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),
@@ -459,6 +473,7 @@ SCENES = {
     "due-no-model": dict(file="due-no-model.scene", at="10:00", speed=1, run=LOOP + ("--settings", "--mind-script", DUE_NO_MODEL, "--asked-script", os.path.join(SCENE_FILES, "due-no-model.asked.json"))),
     "settings": dict(file="settings.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SETTINGS)),
     "first-look": dict(file="first-look.scene", at="10:00", speed=1, run=("--brain",)),
+    "first-minute": dict(file="first-minute.scene", at="10:00", speed=1, run=LOOP + ("--new", "--thought-script", FIRST_MINUTE, "--mind-script", os.path.join(SCENE_FILES, "first-minute.model.json"))),
     "first-hey": dict(file="first-hey.scene", at="10:00", speed=1, run=("--brain",)),
     "first-stop": dict(file="first-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", FIRST_STOP)),
     "first-unnamed": dict(file="first-unnamed.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_UNNAMED)),
@@ -477,6 +492,8 @@ SCENES = {
                               run=(*LOOP, "--mind-script", ASLEEP_CALLED_OFF)),
     "sleeps-and-rings": dict(file="sleeps-and-rings.scene", at="10:00", speed=1,
                              run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS)),
+    "night-rest": dict(file="night-rest.scene", at="23:00", speed=1,
+                       run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS, "--thought-script", NIGHT_REST_THOUGHT)),
     "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
     "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),
