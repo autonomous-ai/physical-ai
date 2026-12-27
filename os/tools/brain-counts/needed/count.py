@@ -4,6 +4,7 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B count.py --half 1     142 calls, some 130,000 tokens in
     … --half 2                                                                                    112 calls, some 108,000
     … --met                                                                                        60 calls, some 55,000: only those that can be
+    … --another-hand                                                                               40 calls, some 28,000: ten moments of tests-9674's
     … --made                                                                                       60 calls: `today` and `numbers` once more
 It thinks (`reasoning_effort: low`), as the lamp does for this question. A runner that switches that off measures another question: then the line at
 the end says so.
@@ -15,6 +16,10 @@ talking, at 30 moments (13 to start one, 17 for none); `hints`: the lamp's own, 
 
 `--met`: the same 30 moments twice, and a skill whose own numbers aren't met is not offered at all. Whoever made it said when, so nobody need
 judge that. Bar, fixed before any call: at least 24 of 26 started, at most 2 of 34 unasked.
+
+`--another-hand`: `another_hand.json`, ten moments written by somebody else for skills that aren't in the thirty, twice as today and twice with only
+those that can be. In all ten the numbers of one skill are met; in five of them what somebody has just said speaks against it, so the numbers alone
+don't answer. Bar, fixed before any call, of `only met`: at least 9 of 10 started, at most 1 of 10 unasked, and neither worse than today.
 
 Bars, fixed before the first count: over both halves `one more` starts at least 24 of 26 and at most 4 of 34 unasked, and is right more often than
 today; of the hints at most one fewer started than today, and at most one more unasked. If that falls, the sentence goes.
@@ -46,6 +51,17 @@ def met(row):
     return {**row, "side": "only met", "list": len(KEPT["once"]) - 1}
 
 
+def another_hand():
+    """The ten moments as rows of this count, each twice a side."""
+    rows, once = [], KEPT["once"]
+    for one in json.loads(pathlib.Path(__file__).with_name("another_hand.json").read_text(encoding="utf-8"))["moments"]:
+        once += [one["now"], re.findall(r"^- ([\w-]+):", one["list"], re.MULTILINE), one["list_today"], one["list"]]
+        now, names = len(once) - 4, len(once) - 3
+        row = {"kind": "another hand", "n": one["n"], "now": now, "names": names, "right": one["right"]}
+        rows += [{**row, "side": "today", "list": len(once) - 2}, met({**row, "list": len(once) - 1})]
+    return rows * 2
+
+
 def call(messages, within, most=5000, effort="low"):
     body = {"model": os.environ["TALK"], "messages": messages, "max_tokens": most, "reasoning_effort": effort, "temperature": 0.3}
     heads = {"Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "Content-Type": "application/json", "User-Agent": "brain-counts/1.0"}
@@ -59,6 +75,7 @@ def main():
     parser.add_argument("--half", type=int, choices=(1, 2))
     parser.add_argument("--met", action="store_true")
     parser.add_argument("--made", action="store_true")
+    parser.add_argument("--another-hand", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     rows = [row for row in KEPT["rows"] if args.half in (None, row["half"])]
@@ -66,9 +83,12 @@ def main():
         rows = [met(row) for row in rows if row["side"] == "numbers"]
     if args.made:
         rows = [row for row in KEPT["rows"] if row["half"] == 1 and row["kind"] == "made" and row["side"] != "one more"]
-    if args.check or not (args.half or args.met or args.made):
-        print("\n\n".join(one["content"] for one in asked(next(row for row in rows if row["side"] == ("only met" if args.met else "numbers" if args.made else "one more")))))
-        print(collections.Counter((row["half"], row["side"], row["kind"]) for row in rows))
+    if args.another_hand:
+        rows = another_hand()
+    if args.check or not (args.half or args.met or args.made or args.another_hand):
+        shown = "only met" if args.met or args.another_hand else "numbers" if args.made else "one more"
+        print("\n\n".join(one["content"] for one in asked(next(row for row in rows if row["side"] == shown))))
+        print(collections.Counter((row.get("half"), row["side"], row["kind"]) for row in rows))
         return
     sums, spent, late, in_a_row = collections.defaultdict(collections.Counter), collections.Counter(), 0, 0
     for at, row in enumerate(rows):
