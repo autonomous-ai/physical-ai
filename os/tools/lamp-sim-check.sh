@@ -53,13 +53,13 @@ async def main():
         assert body["known"], body
         await lamp.light("green", 3, 1500)
         await lamp.gesture("nod")
-        # The ring says what it drew a moment later.
-        for _ in range(30):
-            light = (await lamp.get("light"))["light"]
-            if light["on"] and light["colour"] == "green":
+        # The person's own light stays what it is; what the ring draws for this computer stands beside it, a moment later.
+        for _ in range(12):
+            shows = (await lamp.get("light"))["light"].get("shows") or {}
+            if shows.get("on") and shows["colour"] == "green":
                 break
             await asyncio.sleep(0.1)
-        assert light["on"] and light["colour"] == "green", light
+        assert shows.get("on") and shows["colour"] == "green", shows
 asyncio.run(main())
 PY
 echo "python round trip: ok"

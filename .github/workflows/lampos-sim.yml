@@ -142,9 +142,10 @@ jobs:
           key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: lampos-sim-registry-
       # sim-paths: the parts know each other by pai-sim's table. Without it each refuses the others' topics, as on a lamp a stranger's.
+      # Every part a lamp starts with no key: without pai-world's word nothing goes on that nobody asked for, a computer's nod included.
       - name: build the virtual lamp and its real parts (release)
         working-directory: os
-        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate -p pai-light -p pai-act --features pai-bus/sim-paths,pai-sim/sim-paths
+        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate -p pai-light -p pai-act -p pai-world -p pai-posture -p pai-attention -p pai-mind --features pai-bus/sim-paths,pai-sim/sim-paths
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
