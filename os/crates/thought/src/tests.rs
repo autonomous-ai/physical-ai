@@ -3446,6 +3446,8 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
         let work = json!({"what": work, "last_us": (at_s - 1) * 1_000_000, "for_s": at_s - 60});
         let desk = json!({"state": "at_desk", "since_us": 1, "sitting_since_us": 60_000_000,
             "seen_more": {"work": work},
+            // Its eyes go on them for some seconds each minute: that number alone is no change either.
+            "last_seen": {"since_us": 60_000_000, "watched_s": at_s / 5},
             "posture": {"window_s": 60, "bad_share": bad, "region": "neck"}});
         let world = json!({"signals": {"desk": desk}, "seen": {"light": light}});
         let now = pai_mind::now::Now::of(&world);
@@ -3472,6 +3474,10 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
     }
     let told = model.asked().pop().unwrap();
     assert!(told.contains("70% was bad for them"), "{told}");
+    assert!(
+        told.contains("in which your eyes were on them for 36 s in all"),
+        "{told}"
+    );
     assert!(told.contains("Before your eyes it has been dark"), "{told}");
 }
 
