@@ -248,6 +248,16 @@ impl Mind {
         })
     }
 
+    /// [`Self::place_told`] as it will be once `line` is answered: words in need owe the line from then on
+    /// ([`Self::care_turn`]). Nothing is owed by asking.
+    pub(crate) fn place_ahead(&self, line: &Line) -> VoiceCare {
+        let mut place = self.place_told();
+        if line.care && self.senses.care().is_none() {
+            place.follows = self.place.will_owe(&line.words, Instant::now());
+        }
+        place
+    }
+
     /// The line with a place to turn that an answer ends with now: none while the voice says it, or
     /// when none is owed.
     pub(crate) fn place_owed(&self) -> Option<String> {

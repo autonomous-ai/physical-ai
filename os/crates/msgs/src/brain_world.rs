@@ -59,8 +59,16 @@ pub struct WorldPerson {
     pub familiar: Option<FamiliarLevel>,
     /// Within reach of the lamp.
     pub near: bool,
-    /// Turned to the lamp.
+    /// Seen turned to the lamp. False too while the eyes can't tell: [`Self::turned`] has the three answers.
     pub facing: bool,
+    /// Which way they were seen turned. Absent while the eyes can't tell: a face too small, cut by the picture's side, or
+    /// turned so that its marks can't be read (`docs/three-answers.md`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turned: Option<SeenTurned>,
+    /// Since when the eyes can tell that again, after they couldn't (contract 0.509). Absent while they can't, and if they always
+    /// could.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again_us: Option<u64>,
     /// Talking now.
     pub speaking: bool,
     /// How long they have been there, in seconds.
@@ -78,6 +86,34 @@ pub struct WorldPerson {
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visit: Option<WorldVisit>,
+}
+
+impl WorldPerson {
+    /// Which way they were seen turned. An older `pai-world` says `facing` alone: its yes was seen, its no may not have been.
+    pub fn seen_turned(&self) -> Option<SeenTurned> {
+        self.turned.or(self.facing.then_some(SeenTurned::To))
+    }
+}
+
+/// Which way somebody was seen turned.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SeenTurned {
+    /// To the lamp.
+    To,
+    Away,
+}
+
+/// Whether the eyes saw who said a line. Not known, or not known yet, is no answer of these.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeakerSeen {
+    /// The one with the line's `face`.
+    Face,
+    /// They looked all through it, and nobody in view said it.
+    NobodyInView,
+    /// They were shut, or didn't look all through it.
+    NotLooked,
 }
 
 /// One stay of one person at the lamp: a hello is for that, and for no other.
@@ -110,6 +146,11 @@ pub struct WorldFace {
     pub n: u64,
     /// The passing ids it has had since the eyes began, newest last.
     pub ids: Vec<String>,
+    /// The numbers it had when it was here before, by the eyes' print of it alone, the oldest first (contract 0.483): who asked
+    /// something, went and is back. Never by place or time. A print can be wrongly alike, so nothing that is written down of a
+    /// person goes by this: that goes by `n`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub was: Vec<u64>,
 }
 
 /// An act under way, as `pai-world` holds it.
@@ -284,6 +325,10 @@ pub struct WorldSelf {
     /// says nothing fresh.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub light: Option<WorldLight>,
+    /// The sign the ring shows over that light now, by the word of the program that draws it (`light/sign`, contract 0.487).
+    /// Absent: none, or nobody says. It stays on the lamp, and no skill is given it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign: Option<crate::LightSign>,
     /// The timers and reminders still to come (contract 0.189): absent while `pai-schedule` says
     /// nothing fresh, and with no items when none is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -542,6 +587,10 @@ pub struct WorldAir {
     /// `pai-world` began to hear of the air, or heard of it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
+    /// Since when it has been stuffy at all (contract 0.490), while it is stuffy or very stuffy: `since_us` begins anew as it gets worse or
+    /// better. Absent when nobody heard that begin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stuffy_since_us: Option<u64>,
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.
@@ -803,6 +852,8 @@ impl WorldView {
     pub const PHOTO: &str = "people.photo";
     /// This stay of theirs, by its name (contract 0.481), as [`Self::PHOTO`] stays on the lamp.
     pub const VISIT: &str = "people.visit";
+    /// Since when the eyes can tell again which way they are turned ([`WorldPerson::again_us`]): for the lamp's own judgment.
+    pub const AGAIN: &str = "people.again_us";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const SIGNALS: &str = "signals";
@@ -814,6 +865,8 @@ impl WorldView {
     pub const SIGN_IN: &str = "self.sign_in";
     /// What is the matter with which of its parts, in words.
     pub const UNWELL: &str = "self.unwell";
+    /// The sign the ring shows ([`WorldSelf::sign`]).
+    pub const SIGN: &str = "self.sign";
     /// That the lamp's account is signed out (contract 0.343).
     pub const SIGNED_OUT: &str = "self.signed_out_since_us";
 
@@ -836,6 +889,7 @@ impl WorldView {
             Self::TASKS,
             Self::SIGN_IN,
             Self::UNWELL,
+            Self::SIGN,
             Self::SIGNED_OUT,
         ];
         (topic == Self::TOPIC)
@@ -1018,6 +1072,8 @@ pub enum WorldEventKind {
     Judged,
     /// The lamp said something.
     Said,
+    /// A sign of the ring's that is over (contract 0.487), in `happened` alone, with what it was.
+    Sign,
 }
 
 impl WorldEventKind {
@@ -1063,6 +1119,7 @@ impl WorldEventKind {
             | Self::Heard
             | Self::Judged
             | Self::Said
+            | Self::Sign
             | Self::Health => return None,
         })
     }
@@ -1077,7 +1134,7 @@ impl WorldEventKind {
 
     /// Told in `happened` alone, with its words or its judgment.
     pub fn is_of_the_list_alone(self) -> bool {
-        matches!(self, Self::Heard | Self::Judged | Self::Said)
+        matches!(self, Self::Heard | Self::Judged | Self::Said | Self::Sign)
     }
 
     /// How a line was spoken, which `happened` leaves out: its `heard`

@@ -178,7 +178,7 @@ impl Mind {
             Yes::SaidNo => false,
             Yes::Already(told) => return Some(told),
             Yes::Cut => return Some(acts::not_taken(rules::why::CUT)),
-            not_yet @ (Yes::AskFirst | Yes::TooSoon) => {
+            not_yet @ (Yes::AskFirst | Yes::TooSoon | Yes::HeldBack) => {
                 if let Some(question) = &mut answer.asks_first {
                     question.skill_files = needs.sha256.clone();
                 }

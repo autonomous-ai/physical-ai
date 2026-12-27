@@ -735,8 +735,8 @@ pub struct TalkLook {
     /// line are two looks. Absent of a line in a care turn, whose words are kept nowhere.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub what: Vec<String>,
-    /// What came is there, and is kept for whoever asked: they are out of view, and somebody else is there who isn't to
-    /// hear it (contract 0.475). Nothing goes on for that line until they are back.
+    /// What came is there, and is kept for whoever asked: they have gone, and nobody is there, or somebody else who isn't
+    /// to hear it (contract 0.475). Nothing goes on for that line until they are back.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kept: bool,
     /// The ask of `pai-act` to tell what came, once there is one: by it a mind that starts again finds
@@ -916,7 +916,8 @@ pub struct ActRequest {
     /// With a stop: when the person asked it ([`crate::GateStop::said_us`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_us: Option<u64>,
-    /// Whose timers and reminders a change of one is for. None is the room's. It names a person, so
+    /// Whose timers and reminders a change of one is for. None is the room's. Of a [`crate::FORGET_FACE`], whose face, when
+    /// the line they asked it in is forgotten already. It names a person, so
     /// it comes on [`crate::ActAskReply::SERVICE`] alone, as `piece` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller: Option<crate::ScheduleCaller>,
@@ -1073,8 +1074,8 @@ impl ActRequest {
     /// mind says it of what a person set to sound at its time, an alarm, a timer or a reminder;
     /// `pai-skills` of a warning, that the air reads like smoke. No model and no skill says it itself.
     pub const RINGS: &str = "rings";
-    /// On an ask of the voice: words of the lamp's own that are a warning and no remark. They aren't over when somebody
-    /// talks into them (contract 0.476).
+    /// A talk's arg, and on an ask of the voice: a warning, as somebody may be hurt. It is said at once, into any talk and
+    /// into the lamp's own words, and isn't over when somebody talks into it (contract 0.476). No model says it.
     pub const WARNS: &str = "warns";
     /// A talk's arg: the names of what it is asked for to tell: a timer's delivery, a job's word, a look-up
     /// (`due-…`, `work-…`, `found-…`). Whoever owes the thing says it, no model. `pai-act` alone reads it, to see
@@ -1089,6 +1090,8 @@ impl ActRequest {
     /// `true` on an act of the library asked for its moves alone (contract 0.347): its light and its
     /// sounds are left out. A program's gesture is one, as the program lights the ring itself.
     pub const MOVES_ALONE: &str = "moves_alone";
+    /// A skill's linked account read. Only the speaker receives the words.
+    pub const PRIVATE_READ: &str = "private_read";
     /// `true` on a skill's light that is owed ([`Self::owed`]).
     pub const OWED: &str = "owed";
     /// How high a `stand` is to be, 1 to 100 percent of the lamp's own ([`Self::share`]).
@@ -1303,6 +1306,14 @@ impl ActRequest {
         }
     }
 
+    /// Whether it is a warning ([`Self::WARNS`]): it waits for no turn. A skill's or a part's alone.
+    pub fn warns(&self) -> bool {
+        matches!(self.from, ActFrom::Skill | ActFrom::Part)
+            && self.action.kind == ActionKind::Talk
+            && (self.action.args.get(Self::WARNS))
+                .is_some_and(|warns| *warns == serde_json::json!(true))
+    }
+
     /// Whether it is a line that can't stand in a row behind the others: the air reads like smoke, or the lamp is about
     /// to go off.
     pub fn goes_first(&self) -> bool {
@@ -1386,6 +1397,14 @@ impl ActRequest {
             {
                 return invalid("a part's own words are said in a voice of the lamp's".into());
             }
+        }
+        if let Some(private) = self.action.args.get(Self::PRIVATE_READ)
+            && (*private != true
+                || self.from != ActFrom::Skill
+                || self.action.kind != ActionKind::Talk
+                || self.piece.is_none())
+        {
+            return invalid("args.private_read is true on a skill's exact line".into());
         }
         if let Some(here) = self.action.args.get(Self::ONLY_IF_HERE)
             && (self.from != ActFrom::Part || self.action.kind != ActionKind::Talk || *here != true)
@@ -1523,10 +1542,13 @@ impl ActRequest {
             piece.check()?;
         }
         if let Some(caller) = &self.caller {
-            if self.action.kind != ActionKind::Call
-                || crate::Actor::of_call(&self.action.what) != crate::Actor::Schedule
-            {
-                return invalid("only a change of a timer or reminder has a caller".into());
+            let of_theirs = crate::Actor::of_call(&self.action.what) == crate::Actor::Schedule
+                || self.action.what == crate::FORGET_FACE;
+            if self.action.kind != ActionKind::Call || !of_theirs {
+                return invalid(
+                    "only a change of a timer or reminder, or a face forgotten, has a caller"
+                        .into(),
+                );
             }
             caller.check()?;
         }

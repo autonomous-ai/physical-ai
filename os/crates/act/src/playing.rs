@@ -2318,7 +2318,7 @@ mod tests {
                 continue;
             }
             // Whole, or as much of it as there was time for where this computer is slow.
-            let breath = pai_speak::own_sound::samples(OwnSound::Breath);
+            let breath = pai_speak::own_sound::samples(OwnSound::Breath, "a-1");
             let first_us = first_us.expect("no breath before the sleep");
             let time_us = (came + HEAD_SLEEP_US).saturating_sub(first_us + 40_000);
             let had = breath.len().min(time_us as usize * 24 / 1_000);

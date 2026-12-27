@@ -1570,7 +1570,7 @@ async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
         to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
         finished: finished.clone(),
     });
-    let mut lamp = Lamp::new("pause-silent", Some(model));
+    let mut lamp = Lamp::new("pause-at-last", Some(model));
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let (until_us, first) = paused(&mut lamp, &mut pauses).await;
     let mut said = vec![first];
@@ -2188,4 +2188,103 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
             .collect()
     };
     assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));
+}
+
+/// Somebody calls it by name while an alarm is due, and the message with their words is lost on the way. The judge and the
+/// voice's own desk together: nothing is said as long as those words may still come, and then the call is settled as one
+/// nobody could read. So the alarm is heard, with no other line in between (the laptop team and Reviewer 6 on #13006, 27 Dec).
+#[tokio::test]
+async fn a_call_whose_words_are_lost_silences_nobody() {
+    use pai_msgs::{ActFor, HearingTurn, NameHeard, SpeakerPlayed};
+    use pai_speak::desk::{Ask, Desk};
+    let mut lamp = Lamp::new("lost", None);
+    lamp.room();
+    let on = |topic: &str, declared: pai_bus::Declaration| {
+        (lamp.bus.publisher_declared(topic, &declared, "hear")).unwrap()
+    };
+    let mut turns = on(HearingTurn::TOPIC, HearingTurn::declaration());
+    let mut names = on(NameHeard::TOPIC, NameHeard::declaration());
+    let mut heard = on(HearingHeard::TOPIC, HearingHeard::declaration());
+    let mut desk = Desk::default();
+    let begun = monotonic_us();
+    let mut turn = |desk: &mut Desk, state: &str| {
+        let now = monotonic_us();
+        let turn = json!({"line": "l-1", "state": state, "since_us": if state == "ended" { now } else { begun }});
+        turns.publish_json(now, &turn).unwrap();
+        desk.talks(Some(serde_json::from_value(turn).unwrap()));
+    };
+    let mut told = |open: bool| {
+        let now = monotonic_us();
+        let line = open.then(|| json!({"id": "l-1", "start_us": begun}));
+        let mut said = json!({"until_us": now});
+        if let Some(line) = line {
+            said["line"] = line;
+        }
+        heard.publish_json(now, &said).unwrap();
+    };
+    turn(&mut desk, "speaking");
+    let name = json!({"hearing": begun, "score": 0.95, "ago_ms": 0, "rising": true});
+    names.publish_json(monotonic_us(), &name).unwrap();
+    turn(&mut desk, "ended");
+    // The alarm, as its owner asks for it in plain words, and all its sound.
+    let ask = Ask {
+        id: "alarm".into(),
+        private_read: false,
+        cause: None,
+        source: None,
+        whose: ActFor::Person,
+        asked_us: begun,
+        by_us: begun + 600_000_000,
+        waits: true,
+        own: false,
+        answers_nobody: true,
+        line: None,
+        voice: None,
+        gives_way: false,
+        rings: true,
+        ring: None,
+        warns: false,
+        between: false,
+        speech: true,
+    };
+    let words = json!({"talk": "t-1", "n": 1, "text": "Time for your train.", "ended": "whole"});
+    (desk.ask(ask, serde_json::from_value(words).unwrap())).unwrap();
+    let talk = desk.words("alarm").unwrap();
+    while let Some((nth, _)) = talk.to_ask() {
+        talk.sound(nth, &[9; 4_800]);
+        talk.sounded(nth);
+    }
+    // How much of it was heard, once the desk had these verdicts.
+    let mut listen = |lamp: &mut Lamp, for_ms: u64| {
+        let (mut settled, until) = (None, Instant::now() + Duration::from_millis(for_ms));
+        let mut heard = 0;
+        while Instant::now() < until {
+            while let Some(message) = lamp.verdicts.recv(Duration::ZERO).unwrap() {
+                let verdict: CallVerdict = message.parse().unwrap();
+                desk.judged(&verdict);
+                settled = settled.or(verdict.settled.then_some(verdict.called.open));
+            }
+            while let Some(block) = desk.sounding().and_then(|talk| talk.way.due()) {
+                let from = block.header.from;
+                heard = from + block.samples.len() as u64 / 2;
+                let ended = block.header.last.then_some("whole");
+                desk.sounding().unwrap().way.taken(block);
+                let played: SpeakerPlayed =
+                    serde_json::from_value(json!({"of": "alarm", "from": from,
+                    "to": heard, "start_us": 1, "end_us": 2, "level": 0.1, "ended": ended}))
+                    .unwrap();
+                desk.played(&played);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        (settled, heard)
+    };
+    // `pai-hear` still has that line to tell: whoever called is waited for.
+    told(true);
+    assert_eq!(listen(&mut lamp, 400), (None, 0));
+    // It has told it, and it never came here.
+    told(false);
+    let (settled, heard) = listen(&mut lamp, 1_500);
+    assert_eq!(settled, Some(true), "they did call");
+    assert_eq!(heard, 4_800, "the alarm");
 }

@@ -1,4 +1,4 @@
-# `pai-posture`: where its own body is
+# `pai-posture`: reports the lamp’s own posture
 
 ## What it owns
 
@@ -33,13 +33,20 @@ It turns the raw angles of the joints into one fact, `body/posture`: where the l
 | Topic | Kind | Read by |
 |---|---|---|
 | `body/posture` | kept | `pai-act`, `pai-mind`, `pai-stop`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
+
+## Services and actions
+
+No fixed bus service or action provided.
+
+No fixed bus service or action called.
 
 ## Its code and tests
 
-- **Code:** `os/crates/posture`
+- Start in [`os/crates/posture/src/main.rs`](../../../os/crates/posture/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-posture.service`
 - **Tests:** beside the code and in `os/crates/posture/tests/program.rs`, `os/crates/posture/tests/replay.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-posture`
+- From `os/` run `cargo test --locked -p pai-posture --lib`.
 - **Scenes that check a topic it writes:** `posture`, `seam-stand-fold`, `slide-sleeps`
 
 <!-- /facts -->
