@@ -38,3 +38,7 @@ For these three I had read each skill's `description`, not its page.
 
 Open since Rebrand's counts were in (27 Dec 2026, 21:23): `key-moments-unwell.jsonl`, whole, and `key-asks-3-unplug.jsonl`, the twenty lines of
 `prepare-unplug` out of the key of `asks-3.jsonl`; the rest of that one stays shut until mail and calendar are counted.
+`key-asks-4.jsonl`: open since Rooms 16's 80 calls were in (27 Dec 2026, 21:35).
+
+`asks-5.jsonl`: a third round for `prepare-unplug`, and ten and ten on what the lamp does by itself (`what-it-does-by-itself`: a question about it,
+or not), mixed; for the first I had read the skill's `description`. The answers apart: SHA-256 `b16c5c73d9913271469b781aede62204a257b5783118505a5c5de376110153de`.
