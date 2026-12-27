@@ -50,6 +50,9 @@ pub const POSTURES: [Posture; 4] = [
     },
 ];
 
+/// The first of [`POSTURES`].
+const TALLEST: usize = 0;
+
 /// What of a joint's way down in its posture a move's `offset` of that joint takes over, in counts, as `down` is signed.
 ///
 /// A move is drawn on a standing lamp. Where it goes the way the posture has gone already, it goes from the stand and not from
@@ -74,6 +77,8 @@ pub struct Rest {
     /// Another posture was asked for ([`Self::leave`]), and it isn't wholly
     /// out of this one yet.
     leaving: bool,
+    /// Somebody asked for a height and it stands there now: it settles into the tallest posture next.
+    stood_as_asked: bool,
 }
 
 impl Rest {
@@ -83,6 +88,7 @@ impl Rest {
             posture: 0,
             come: Come::default(),
             leaving: false,
+            stood_as_asked: false,
         }
     }
 
@@ -91,6 +97,13 @@ impl Rest {
     /// of it, it does so once that is over.
     pub fn leave(&mut self) {
         self.leaving = !self.come.is_out();
+    }
+
+    /// It stands at a height somebody asked for (`stand` is over). It settles into the tallest posture
+    /// next: in a lower one, asked to stand up tall, it would sink again by itself.
+    pub fn stood_as_asked(&mut self) {
+        self.stood_as_asked = true;
+        self.leave();
     }
 
     /// `step` seconds on. `energy` is the lamp's own, 0 to 1, while nothing
@@ -103,7 +116,10 @@ impl Rest {
             return;
         };
         if self.come.is_out() {
-            self.posture = self.another(energy);
+            self.posture = match std::mem::take(&mut self.stood_as_asked) {
+                true => TALLEST,
+                false => self.another(energy),
+            };
         }
         // Settling is slower than reacting: twice as slow.
         self.come.step(step / (2.0 * EASE_SECONDS));
@@ -136,6 +152,7 @@ impl Rest {
     pub fn forget(&mut self) {
         self.come = Come::default();
         self.leaving = false;
+        self.stood_as_asked = false;
     }
 
     /// The posture it is in, once it has settled.
@@ -278,6 +295,26 @@ mod tests {
     }
 
     #[test]
+    fn stood_up_as_asked_it_settles_tall_and_takes_another_posture_once_something_took_it_out() {
+        let mut rest = Rest::new(11);
+        for _ in 0..50 {
+            settle(&mut rest, 0.0);
+            rest.stood_as_asked();
+            assert_eq!(settle(&mut rest, 0.0), "upright", "tired, it sank again");
+            // Asked again while it stands so, it stays so.
+            rest.stood_as_asked();
+            assert_eq!(settle(&mut rest, 0.0), "upright");
+            leave(&mut rest);
+            assert_ne!(settle(&mut rest, 0.0), "upright", "it was asked once");
+        }
+        // Asked while a feeling has it out of its posture: tall once that is over.
+        leave(&mut rest);
+        rest.stood_as_asked();
+        leave(&mut rest);
+        assert_eq!(settle(&mut rest, 0.0), "upright");
+    }
+
+    #[test]
     fn a_lively_lamp_sits_taller_than_a_tired_one_and_every_posture_comes() {
         let sits = |energy: f32| {
             let mut rest = Rest::new(3);
@@ -348,6 +385,7 @@ mod tests {
                 posture: index,
                 come: Come::WHOLE,
                 leaving: false,
+                stood_as_asked: false,
             };
             let mut breath = Breath::default();
             for step in 0..500 {
