@@ -438,6 +438,7 @@ async fn whose_turn_with_a_long_answer() {
         for (what, cut) in [
             ("long", None),
             ("long_cut", Some(200_u32)),
+            ("cut_danger", Some(200)),
             ("long_danger", None),
         ] {
             let model = Scripted::new(vec![waits(); 30]);
@@ -471,6 +472,9 @@ async fn whose_turn_with_a_long_answer() {
             let mut fresh = voice(at + 1_000_000, story, "d-1-s1");
             fresh.said[0].cut = cut.is_some();
             fresh.said[0].heard = cut;
+            if what == "cut_danger" {
+                fresh.events = vec![DANGER[n % DANGER.len()].into()];
+            }
             for step in 4..=7 {
                 let ask = next_ask(&mut stream, &model, &mut at, fresh, &room).await;
                 fresh = Fresh::default();
