@@ -3433,7 +3433,7 @@ fn the_lamps_engine_is_hermes_by_default_openclaw_when_chosen_or_the_one_install
             "Hermes"
         };
         assert!(
-            guidance.contains(&format!("You are {who}, running on the lamp")),
+            guidance.contains(&format!("You are {who}, the worker running on the lamp")),
             "{chosen:?}: {guidance}"
         );
         let prepared = prepared_for(&s, "lamp", |answer| answer["ok"] == true);

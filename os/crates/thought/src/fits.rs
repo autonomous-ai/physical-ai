@@ -71,8 +71,11 @@ pub(crate) struct Request {
 fn state(work: &pai_msgs::TaskWork) -> &'static str {
     use pai_msgs::WorkStatus::*;
     match work.status {
-        Started if work.waits_for == Some(pai_msgs::WaitsFor::Turn) => "waiting to start",
-        Started => "running",
+        Started => match work.waits_for {
+            Some(pai_msgs::WaitsFor::Turn) => "waiting to start",
+            Some(pai_msgs::WaitsFor::Person) => "waiting for an answer",
+            None => "running",
+        },
         Done => "completed",
         Failed if work.why.is_some() => "could not start",
         Failed => "failed",
@@ -115,7 +118,7 @@ impl Request {
         };
         use pai_msgs::WorkStatus::*;
         match work.status {
-            Started if work.waits_for != Some(pai_msgs::WaitsFor::Turn) => {
+            Started if work.waits_for.is_none() => {
                 self.running_us.get_or_insert(now_us);
             }
             Done | Failed | Stopped => {
@@ -253,7 +256,10 @@ pub(crate) struct Fitting {
     moment: String,
     page: String,
     /// The skill picked and why, while its step is being asked.
-    of: Option<(Skill, Option<String>)>,
+    of: Option<Box<Pick>>,
+    /// A page job is worded in a new conversation without the day or the picker's reply.
+    job: Option<Box<Pick>>,
+    public: String,
     call: Call,
 }
 
@@ -264,12 +270,13 @@ pub(crate) enum Fits {
     /// It asks which step of the skill it picked.
     Asks(Ask),
     /// It ended: what it picked, or none; what the model wrote, or why it failed.
-    Ended(Option<Pick>, Result<String, String>),
+    Ended(Option<Box<Pick>>, Result<String, String>),
 }
 
 /// A skill picked for the moment.
 pub(crate) struct Pick {
     pub skill: Skill,
+    pub job: serde_json::Value,
     pub step: Option<String>,
     /// Why now, in the model's own words, for the line it says ([`pai_msgs::MindTalk::WHY`]).
     pub why: Option<String>,
@@ -281,6 +288,7 @@ impl Fitting {
         opening: &str,
         page: &str,
         moment: String,
+        public: String,
         n: u64,
     ) -> (Self, Ask) {
         let ask = asked(opening, &moment);
@@ -289,48 +297,81 @@ impl Fitting {
             moment,
             page: page.to_owned(),
             of: None,
+            job: None,
+            public,
             call: Call::as_long_as_it_takes(model, ask.clone()),
         };
         (asking, ask)
     }
 
-    /// Its answer once it has come. A skill with several steps is asked about once more.
+    fn chosen(&mut self, model: &Arc<dyn Model>, mut pick: Box<Pick>, text: String) -> Fits {
+        if !pick.skill.page {
+            return Fits::Ended(Some(pick), Ok(text));
+        }
+        // Nothing from the private conversation may become instructions to the
+        // worker. Even a multi-step choice carries only an installed step name.
+        pick.why = None;
+        let step = pick.step.as_deref().unwrap_or_default();
+        let job = format!(
+            "You picked one of your skills, {}. {} {}",
+            pick.skill.name, pick.skill.does, step
+        );
+        let ask = asked(&job, &self.public);
+        self.call = Call::as_long_as_it_takes(model, ask.clone());
+        self.job = Some(pick);
+        Fits::Asks(ask)
+    }
+
     pub fn taken(&mut self, model: &Arc<dyn Model>, skills: &[Skill]) -> Fits {
-        let text = match self.call.taken() {
+        let result = match self.call.taken() {
             None => return Fits::Waits,
-            Some(Err(why)) => return Fits::Ended(None, Err(why)),
-            Some(Ok(text)) => text,
+            Some(result) => result,
         };
-        if let Some((skill, why)) = self.of.take() {
-            let step = named(&text, skill.steps.iter().map(String::as_str)).map(str::to_owned);
-            // With no step named there is nothing to run.
-            let step = step.map(Some);
-            return Fits::Ended(step.map(|step| Pick { skill, step, why }), Ok(text));
+        if let Some(mut pick) = self.job.take() {
+            if let Ok(text) = &result {
+                pick.job = serde_json::from_str(text.trim()).unwrap_or_default();
+                pick.why = pick.job["because"]
+                    .as_str()
+                    .and_then(crate::handover::brief)
+                    .map(str::to_owned);
+            }
+            return Fits::Ended(Some(pick), result);
+        }
+        let text = match result {
+            Err(why) => return Fits::Ended(None, Err(why)),
+            Ok(text) => text,
+        };
+        if let Some(mut pick) = self.of.take() {
+            let names = pick.skill.steps.iter().map(String::as_str);
+            let Some(step) = named(&text, names) else {
+                return Fits::Ended(None, Ok(text));
+            };
+            pick.step = Some(step.to_owned());
+            return self.chosen(model, pick, text);
         }
         let name = named(&text, skills.iter().map(|skill| skill.name.as_str()));
-        let picked = skills
+        let Some(skill) = skills
             .iter()
-            .find(|skill| Some(skill.name.as_str()) == name);
-        match picked {
-            Some(skill) if skill.steps.len() > 1 => {
-                let told = (STEP.trim())
-                    .replace("STEPS", &skill.steps.join(", "))
-                    .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
-                let ask = asked(&with_page(&told, &self.page), &self.moment);
-                self.call = Call::as_long_as_it_takes(model, ask.clone());
-                self.of = Some((skill.clone(), why_of(&text)));
-                Fits::Asks(ask)
-            }
-            Some(skill) => Fits::Ended(
-                Some(Pick {
-                    skill: skill.clone(),
-                    step: skill.steps.first().cloned(),
-                    why: why_of(&text),
-                }),
-                Ok(text),
-            ),
-            None => Fits::Ended(None, Ok(text)),
+            .find(|skill| Some(skill.name.as_str()) == name)
+        else {
+            return Fits::Ended(None, Ok(text));
+        };
+        let choice = Box::new(Pick {
+            skill: skill.clone(),
+            step: skill.steps.first().cloned(),
+            why: why_of(&text),
+            job: serde_json::Value::Null,
+        });
+        if skill.steps.len() > 1 {
+            let told = (STEP.trim())
+                .replace("STEPS", &skill.steps.join(", "))
+                .replace("SKILL", &format!("{}: {}", skill.name, skill.when));
+            let ask = asked(&with_page(&told, &self.page), &self.moment);
+            self.call = Call::as_long_as_it_takes(model, ask.clone());
+            self.of = Some(choice);
+            return Fits::Asks(ask);
         }
+        self.chosen(model, choice, text)
     }
 }
 

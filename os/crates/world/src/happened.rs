@@ -23,6 +23,7 @@ struct Line {
     care: bool,
     /// `pai-call`'s settled word, and whether an entry has told it.
     called: Option<Called>,
+    said_to: Option<pai_msgs::SaidTo>,
 }
 
 /// The list, and what came since it was last told.
@@ -57,6 +58,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         r#ref: reference,
         face: None,
         heard: None,
+        said_to: None,
         judged: None,
         said: None,
         went: None,
@@ -188,6 +190,7 @@ impl List {
         }
         known.heard_us = Some(at_us);
         known.care = line.care;
+        let said_to = known.said_to;
         let heard = HappenedLine {
             words: line.words.clone(),
             who: line.who,
@@ -204,6 +207,7 @@ impl List {
         self.new.push(Happened {
             face: face_n.map(|n| HappenedFace { n, away_s: None }),
             heard: Some(heard),
+            said_to,
             ..entry(
                 WorldEventKind::Heard,
                 at_us,
@@ -252,20 +256,24 @@ impl List {
         }
         let known = self.line(&verdict.line);
         let told = known.called.replace(verdict.called).is_some();
+        known.said_to = verdict.said_to;
         if told || known.heard_us.is_none() {
             return;
         }
         let its = self
             .new
             .iter_mut()
-            .filter(|new| new.r#ref.as_deref() == Some(&verdict.line))
-            .find_map(|new| new.heard.as_mut());
+            .find(|new| new.r#ref.as_deref() == Some(&verdict.line) && new.heard.is_some());
         if let Some(heard) = its {
-            heard.called = Some(verdict.called);
+            if let Some(line) = &mut heard.heard {
+                line.called = Some(verdict.called);
+            }
+            heard.said_to = verdict.said_to;
             return;
         }
         self.new.push(Happened {
             judged: Some(verdict.called),
+            said_to: verdict.said_to,
             ..entry(
                 WorldEventKind::Judged,
                 verdict.at_us,

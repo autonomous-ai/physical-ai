@@ -388,10 +388,10 @@ fn event_told(event: &WorldEvent) -> String {
         None => kind,
     }
 }
-/// Keeps which line a decision answers, and its asks, when no record may have its words: the line the
-/// lamp says then names one of them.
+/// Only a sign-in needs the code placeholder in the thinking. For other private replies
+/// the thinking hears the words and the talk's withholding mark protects its record.
 fn secret_told(decision: MindDecision, secrets: &mut std::collections::VecDeque<String>) {
-    if decision.withheld.is_some() {
+    if decision.withheld == Some(pai_msgs::memory_record::Withheld::SignIn) {
         secrets.extend(std::iter::once(decision.cause_id).chain(decision.says));
         while secrets.len() > MOST_AT_ONCE {
             secrets.pop_front();
@@ -439,6 +439,8 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
 /// other nothing is said: a talk of its own that was said ends under the voice's id.
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
+    let over = pai_mind::looked::is_over(outcome);
+    fresh.ended.push((outcome.ask.clone(), over));
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
@@ -675,6 +677,43 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .flatten()
         .filter(|message| !message.expired)
         .and_then(|message| message.json().ok())
+}
+
+type ReadingPages = (
+    pai_thought::day::PagesMark,
+    tokio::task::JoinHandle<pai_thought::day::Day>,
+);
+
+/// The periodic mark can be the only evidence of a forget. It applies even
+/// without a picture journal. Drop the handle before collecting any result,
+/// since an already running blocking read may finish despite an abort.
+fn room_after_mark(
+    last: &mut Option<String>,
+    mark: &str,
+    ready: &mut bool,
+    asking: &mut Option<ReadingPages>,
+) -> bool {
+    if last.as_deref() == Some(mark) {
+        return false;
+    }
+    let changed = last.replace(mark.to_owned()).is_some();
+    if changed {
+        *ready = false;
+        if let Some((_, old)) = asking.take() {
+            old.abort();
+        }
+    }
+    changed
+}
+
+/// A missed page remains outstanding even with an unchanged count.
+fn needs_pages(
+    had: &pai_thought::day::Follow<pai_thought::day::PagesMark>,
+    pages: &MemoryPages,
+    ready: bool,
+    expired: bool,
+) -> bool {
+    !ready || expired || had.moved(&pai_thought::day::pages_mark(pages))
 }
 
 /// Whether everybody here may hear every reminder's words, as `pai-mind` has it.
@@ -919,8 +958,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut told_now = pai_thought::day::Told::new(&first_day);
     let mut people = pai_thought::people::People::new(&bus, &asks);
     let mut learned = pai_thought::people::Learned::new(&asks);
-    type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
-    let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
+    let mut ready_for_jobs = false;
+    let mut asking: Option<ReadingPages> = None;
+    let mut last_forget = None;
     // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
     // `pai-memory` alone): the pages are asked again, which now finds none of what was forgotten, and
     // the conversation starts afresh.
@@ -1152,6 +1192,8 @@ fn run(args: Args) -> Result<(), String> {
                     secret_told(decision, &mut secrets);
                 }
             }
+            let never_sent = not_sent.iter().map(|did| (did.ask.clone(), false));
+            fresh.ended.extend(never_sent);
             fresh.did.append(&mut not_sent);
             if let Some(Out::Cut(id)) =
                 pai_thought::stops::take(&mut stops, &mut stream, &mut fresh)
@@ -1252,11 +1294,13 @@ fn run(args: Args) -> Result<(), String> {
                 .map(|pages| &pages.forgot)
                 .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
             let memory_pages = heard.as_ref();
-            if let Some(pages) = memory_pages {
+            let changed = memory_pages.is_some_and(|pages| {
                 people.after_forget_mark(&pages.forgot);
-            }
-            if all_forgotten || one_forgotten || missed.is_some() {
+                room_after_mark(&mut last_forget, &pages.forgot, &mut ready_for_jobs, &mut asking)
+            });
+            if all_forgotten || one_forgotten || changed || missed.is_some() {
                 people.forget();
+                ready_for_jobs = false;
                 learned.forget();
                 glimpses.forget();
                 describer.let_go();
@@ -1275,20 +1319,22 @@ fn run(args: Args) -> Result<(), String> {
             // The newest count heard: one that isn't had is asked for now, and so is a list of which
             // something was asked for a time that is over by now.
             let asked_ends = newest_day.one_ended(pai_mind::clock::wall_ms());
-            if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
+            if let Some(pages) = memory_pages
                 && asking.is_none()
-                && (pages_had.moved(&mark) || asked_ends)
+                && needs_pages(&pages_had, pages, ready_for_jobs, asked_ends)
             {
+                ready_for_jobs = false;
                 let on = asks.clone();
                 let ask = tokio::task::spawn_blocking(move || {
                     pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
                 });
-                asking = Some((mark, ask));
+                asking = Some((pai_thought::day::pages_mark(pages), ask));
             }
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
                 if let Ok(day) = finished.await {
                     if day.answered {
+                        ready_for_jobs = true;
                         pages_had.has(mark);
                         newest_day.clone_from(&day);
                         routines.clone_from(&day.routines);
@@ -1424,7 +1470,7 @@ fn run(args: Args) -> Result<(), String> {
                 let id: String = id;
                 moments.came(&id, came);
             }
-            let wall = pai_mind::clock::wall_ms();
+            let wall = view.wall_ms;
             let asked = newest_day.asked_beside(&view.world);
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             let once = newest_day.once();
@@ -1455,6 +1501,18 @@ fn run(args: Args) -> Result<(), String> {
             let in_view = pai_thought::people::in_view(&view.world);
             learned.follow(&view.world, memory_pages);
             people.follow(&in_view, memory_pages.is_some()).await;
+            if skills_told.pages.as_ref().is_some_and(|pages| !pages.is_empty()) {
+                let language = bus.latest(pai_msgs::SetupLanguage::TOPIC).ok().flatten()
+                    .filter(|m| !m.expired)
+                    .and_then(|m| m.parse::<pai_msgs::SetupLanguage>().ok())
+                    .filter(|m| m.check().is_ok()).and_then(|m| m.language);
+                let alone = match in_view.as_slice() {
+                    [id] => Some(id.as_str()),
+                    _ => None,
+                };
+                let current = if ready_for_jobs { asked.as_slice() } else { &[] };
+                pai_thought::handover::Choices::install(&mut view, language, current, alone);
+            }
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
@@ -1484,13 +1542,13 @@ fn run(args: Args) -> Result<(), String> {
                     _ => {}
                 }
                 match said {
-                    Out::Step(step, took) => {
+                    Out::Step(step, finished) => {
                         eprintln!(
                             "pai-thought: step {}: {}, {} actions, {} ms",
                             step.id,
                             cause_name(step.cause),
                             step.actions.len(),
-                            took.as_millis()
+                            finished.took.as_millis()
                         );
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
@@ -1501,7 +1559,7 @@ fn run(args: Args) -> Result<(), String> {
                         for act in stream::act_requests(&step, now) {
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
-                        for start in stream::skill_requests(&step, now) {
+                        for start in finished.jobs {
                             not_sent.extend(ask_start(&mut starts, now, &start, &skills_told));
                         }
                         for ask in pai_thought::lookup::asked(&step) {
@@ -1525,7 +1583,8 @@ fn run(args: Args) -> Result<(), String> {
                         }
                         alive_us = Some(now);
                     }
-                    Out::Say(act) | Out::Once(act) => {
+                    Out::Once(act) => not_sent.extend(ask_act(&mut acts, now, &act)),
+                    Out::Say(act) => {
                         if let Err(error) = act.check().map_err(|why| why.to_string()).and_then(|()| {
                             acts.publish_json(now, &*act).map_err(|e| e.to_string())
                         }) {
@@ -1613,6 +1672,63 @@ fn run(args: Args) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn a_late_room_read_cannot_restore_a_forgotten_wish() {
+        let mut last = None;
+        let mut ready_for_jobs = false;
+        let mut asking = None;
+        assert!(!room_after_mark(
+            &mut last,
+            "22",
+            &mut ready_for_jobs,
+            &mut asking
+        ));
+        ready_for_jobs = true;
+        let read = tokio::spawn(async { pai_thought::day::Day::default() });
+        tokio::task::yield_now().await;
+        assert!(read.is_finished());
+        asking = Some((("same".into(), 1, 1, 1), read));
+        assert!(!room_after_mark(
+            &mut last,
+            "22",
+            &mut ready_for_jobs,
+            &mut asking
+        ));
+        assert!(ready_for_jobs && asking.is_some());
+        // No forget event, journal or count change. The old result is ready
+        // to collect in this very iteration.
+        assert!(room_after_mark(
+            &mut last,
+            "23",
+            &mut ready_for_jobs,
+            &mut asking
+        ));
+        assert!(!ready_for_jobs && asking.is_none());
+        assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    #[test]
+    fn missing_wishes_are_asked_again_on_the_same_count() {
+        let pages = MemoryPages {
+            run: "1".into(),
+            pages: Default::default(),
+            forgot: "2".into(),
+            at_us: 7,
+        };
+        let mut had = pai_thought::day::Follow::new();
+        let mut ready = false;
+        let mut reads = 0;
+        for response in [false, true, false] {
+            if needs_pages(&had, &pages, ready, false) {
+                reads += 1;
+                had.has(pai_thought::day::pages_mark(&pages));
+                ready = response;
+            }
+        }
+        assert_eq!(reads, 2);
+        assert!(ready);
+    }
+
     /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
     /// end; the topic says the same again each time it is read.
     #[test]
@@ -1628,26 +1744,29 @@ mod tests {
         assert!(told("answered", "done").unwrap().contains("connected"));
     }
 
-    /// The lamp's line is known for one no record may have by the line it answers, or by its own ask,
-    /// as the decision told them; any other answer's isn't.
+    /// A sign-in can be matched by its question or its own ask. A private talk about
+    /// something else must never tell the thinking that it gave someone a code.
     #[test]
-    fn a_line_with_a_sign_ins_code_is_known_by_its_decision() {
+    fn only_a_sign_in_gets_the_code_placeholder() {
         let decision = |id: &str, withheld: Option<&str>| -> MindDecision {
             let told = serde_json::json!({"id": id, "cause": "line", "cause_id": format!("{id}-line"),
                 "said": true, "says": [format!("{id}-say")], "withheld": withheld});
             serde_json::from_value(told).unwrap()
         };
-        let mut secrets = std::collections::VecDeque::new();
-        secret_told(decision("d-1", None), &mut secrets);
-        secret_told(decision("d-2", Some("sign_in")), &mut secrets);
         let line = |by: &str, of: &str| -> SaidLine {
             let mut said = serde_json::json!({"text": "1 2 3 4", "by": "lamp", "source": "reply"});
             said[by] = serde_json::json!(of);
             serde_json::from_value(said).unwrap()
         };
-        assert!(is_secret(&line("answers", "d-2-line"), &secrets));
-        assert!(is_secret(&line("ask", "d-2-say"), &secrets));
-        assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
+        for why in ["sign_in", "care", "forgot", "between_us"] {
+            let mut secrets = std::collections::VecDeque::new();
+            secret_told(decision("d-1", None), &mut secrets);
+            secret_told(decision("d-2", Some(why)), &mut secrets);
+            let code = why == "sign_in";
+            assert_eq!(is_secret(&line("answers", "d-2-line"), &secrets), code);
+            assert_eq!(is_secret(&line("ask", "d-2-say"), &secrets), code);
+            assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
+        }
     }
 
     /// That a line is read a second time, and how sure the ears are of a person in it, is between programs: the model is
@@ -2088,6 +2207,17 @@ mod tests {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
+            // Whatever it is told as, nobody heard it: what was asked for once waits on.
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), false));
+        }
+        // Nor is one cut before a word of it was heard. Words are told by themselves, so it is no act.
+        for (heard, over) in [(0, false), (12, true)] {
+            let mut talk = ended("run-5-3", "voice", "talk", "cut", Some("user_interrupted"));
+            talk.heard = Some(heard);
+            let acts = fresh.did.len();
+            outcome_told(&talk, "run", 9, &mut fresh);
+            assert_eq!(fresh.did.len(), acts);
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
         // None is among those that start a step.
         assert!(fresh.events.is_empty() && fresh.own.is_empty());

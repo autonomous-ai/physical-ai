@@ -15,7 +15,7 @@
 //!   those, stands only that somebody asked it to keep something to itself ([`Asked::for_others`]).
 //! - **Once, when something happens:** with `when`, the occasion in their words ("When I'm back"), `text` is that and
 //!   what is to be said or asked then ("When I'm back: call the bank"). It is no wish for how the lamp is: the thinking
-//!   sees whether it has happened, the voice says it, and once it was heard `pai-mind` takes it back (contract 0.428).
+//!   sees whether it has happened, the voice says it, and once it was heard `pai-mind` takes it back (contract 0.433).
 //! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
 //!   it, it is no longer told to anybody: nothing ends as it passes, and nobody has to judge it.
 //! - **With nobody there** each of them holds, whoever asked it: the thinking has them all then

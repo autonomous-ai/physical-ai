@@ -1,5 +1,5 @@
 //! Whether something has happened that somebody asked the lamp to wait for: "remind me to call the bank when I'm
-//! back" (contract 0.428). A short question of its own to the stream's model, beside the steps, asked only while
+//! back" (contract 0.433). A short question of its own to the stream's model, beside the steps, asked only while
 //! something waits and only once the facts have changed ([`crate::stream::Stream`]). A step that was to judge it beside
 //! all else told it too early in 8 to 17 of 80 moments ("they are here, so now"); asked alone, in 1 of 100, and at the
 //! right one in 46 of 50 (Qwen, 27 Dec). What is due is said as a skill's own line is.

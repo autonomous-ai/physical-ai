@@ -38,6 +38,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `mind/decision` | event | `pai-mind` |
 | `robot/online` | – | – |
 | `setup/character` | – | `pai-setup` |
+| `setup/language` | – | `pai-setup` |
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |

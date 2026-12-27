@@ -86,7 +86,7 @@ with whose it is, by name where the lamp has one (`day::Day::told_alone`). That 
 them all, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
 another, whoever comes in meanwhile.
 
-**"Remind me to call the bank when I'm back"** (contract 0.428) is no wish that holds now, so neither the opening nor a
+**"Remind me to call the bank when I'm back"** (contract 0.433) is no wish that holds now, so neither the opening nor a
 moment has it. It waits (`once.rs`, `deploy/robots/lamp/thought/once.md`). Whether what they named has happened is a
 short question of its own beside the steps, to the steps' own model: only while something waits, and only once who is
 there, what they do, what was said or how long they have sat has changed. It is told each wait in their words, who asked
@@ -176,8 +176,10 @@ day, past 24,000 characters with the history's records (`LONG_CHARS`; 300 for ea
 with all its fields, isn't told twice.
 
 - **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
-  `pai-mind`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
-  `they said`, with no guess, until then. Sleep lets people's lines go: nothing said before it is told once
+  `pai-mind`'s word, whenever it comes. A settled `said_to` ([0.425](contract/0.425.md)) gives the listener,
+  for example `said on the phone`. With an older settled no, the step reads `heard in the room`.
+  Until then it reads `they said`. The field can come from the verdict or the world's entry for
+  that line. No words are copied from the entry. Sleep lets people's lines go: nothing said before it is told once
   the lamp wakes.
 - **That a person stopped it,** by a word or by hand (the stop on `act/request`), among what has happened, with how long
   ago. The step under way as it came is let go, as it began without knowing it (`stops.rs`). The gate holds the lamp's
@@ -809,6 +811,7 @@ rows of such a step have no words (`withheld`: `care`).
 Which skill runs by itself, and when, is one question (contract 0.326), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
 
 - **What it is given:** each skill's own sentence on what it does and for whom (`skills/brief`'s `when`), how long ago it last ran and which parts finished (`did_ms` and `did_parts`, kept by `pai-skills`), when the lamp last asked an agent to start work for a skill with a page, which run or request was most recent and when, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, whether their head is down and since when, for how long music has played, that somebody has just left the desk and after how long, that somebody is in need, whether the one in view is alone, which accounts are linked by name (`linked.rs`: `services/linked`, once a minute while somebody is there), how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that says no `when` (the smoke warning starts itself, others only when a person asks, and the lamp's own small acts are the step's own), nor one that still waits for its owner's yes to the camera (`camera_waits`).
+- **When a job waits**, the picker sees whether it is queued for its turn or waiting for a person's answer. Only work seen running gives a first running time. That time stays when the job later asks a question.
 - **No clock stands in a sentence:** a skill's `when` says what it does and for whom that is good, never after how many minutes or between which hours. With such numbers in them the model checked them as thresholds, and argued with itself where two met, until its time was over.
 - **Of several that fit** any is right. How soon one hint may follow another isn't written as an hour: the question says that one soon after another is nagging, and when each was last done.
 - **How they took it is told with it** (`taken.rs`): each skill it did by itself since they sat down, and the first thing they did after it and before the next one, as far as it was seen or heard ("sip-of-water 35 min ago: they drank 2 min later", or "nothing seen or heard of it yet"). Told only when each was last done, the model came to somebody who took no notice with 16 of them in four and a half hours; with this fact, with 8 and with 11 in two rounds. No count and no pause is behind it. One that wasn't done isn't told, nor whatever was before a forget, and no words of theirs are kept.

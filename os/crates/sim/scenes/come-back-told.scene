@@ -1,4 +1,4 @@
-# "Remind me to call the bank when I'm back" (contract 0.428). Somebody the eyes know asks it, goes, and is back half an hour
+# "Remind me to call the bank when I'm back" (contract 0.433). Somebody the eyes know asks it, goes, and is back half an hour
 # later: the lamp says it then, by itself, and once. They go and come again, and it says nothing of it. Whether they are back is
 # the model's to say: its script answers what it was told. Run it with
 # `pai-sim run DIR --kit --full --brain --mind-script come-back-told.model.json --thought-script come-back-told.thought.json`.

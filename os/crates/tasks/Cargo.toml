@@ -6,6 +6,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pai-local-time = { path = "../local-time" }
 pai-env = { path = "../pai-env" }
 pai-robot-file = { path = "../robot-file" }
 pai-schedule = { path = "../schedule" }

@@ -163,7 +163,7 @@ pub fn holds(each: &[One], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -
 pub const GO_BY_IT: &str = "See whether what you are about to say or do, and what you noted, is \
 something they asked for since, or goes by this.";
 
-fn over(one: &One, now_unix_ms: Option<u64>) -> bool {
+pub(crate) fn over(one: &One, now_unix_ms: Option<u64>) -> bool {
     matches!((one.until_unix_ms, now_unix_ms), (Some(until), Some(now)) if until <= now)
 }
 
