@@ -14,7 +14,7 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 |---|---|---|
 | `seen` | a face has been well in view from where they sit | `pai-eyes` |
 | `face` | somebody's face is remembered, under their name | `pai-eyes`, after `remember_face` (0.202) |
-| `petted` | the head was touched | `controls/touch` |
+| `petted` | somebody patted its head: a tap, or a hand that goes to and fro. Not the button, nor a hand that stays or turns it | `touch` in `world/state` |
 | `called` | the lamp heard its name from them | `name/heard` |
 
 **What it doesn't know and what is going on now are two things.** The four may stay open for weeks and hold nothing up. Only the first talk itself does, and it is over when it is over, whatever is still open.
@@ -36,9 +36,9 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 
 A few words, from the one function that already tells the talk and the thinking how things are now (`pai_mind::now::Now`), with only what is still open:
 
-> You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: who this is, their name and their face, so that you know them again tomorrow; you can keep a face once they have said their name and that you may; how it feels when somebody touches your head; how your own name, Lamp, sounds when somebody says it to you; what the person here looks like, close by.
+> You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: who this is, their name and their face, so that you know them again tomorrow; you can keep a face once they have said their name and that you may; how it feels when somebody pats your head; how your own name, Lamp, sounds when somebody says it to you; what the person here looks like, close by.
 
-Once the first talk has begun, it starts `You are new here: this is your first talk with anybody, and everything is a first time.` After that talk, only what is still open is told, as a fact: `You have not yet learned anybody's face or had your head touched.` How long ago it was set up isn't told: a new lamp's clock may not be right yet.
+Once the first talk has begun, it starts `You are new here: this is your first talk with anybody, and everything is a first time.` After that talk, only what is still open is told, as a fact: `You have not yet learned anybody's face or been patted on the head.` How long ago it was set up isn't told: a new lamp's clock may not be right yet.
 
 Nothing says what to ask, in which order, or when to stop.
 

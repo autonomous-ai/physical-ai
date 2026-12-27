@@ -728,14 +728,22 @@ impl RobotOutcome {
     pub const HEAD_STOP: &str = "head_stop";
     /// By "stop", said over them.
     pub const SPOKEN_STOP: &str = "spoken_stop";
+    /// By "stop", said over them, in `pai-speak`'s word: the three above were `pai-voice`'s.
+    pub const STOPPED: &str = "stopped";
+    /// By a touch on the head, in `pai-speak`'s word.
+    pub const TOUCHED: &str = "touched";
 
     /// Whether a person stopped it, told so by the voice.
     pub fn stopped_by_a_person(&self) -> bool {
         let why = self.why.as_deref();
-        self.outcome == Went::Cut
-            && [Self::HAND_STOP, Self::HEAD_STOP, Self::SPOKEN_STOP]
-                .into_iter()
-                .any(|stop| why == Some(stop))
+        let stops = [
+            Self::HAND_STOP,
+            Self::HEAD_STOP,
+            Self::SPOKEN_STOP,
+            Self::STOPPED,
+            Self::TOUCHED,
+        ];
+        self.outcome == Went::Cut && stops.into_iter().any(|stop| why == Some(stop))
     }
 }
 

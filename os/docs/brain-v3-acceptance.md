@@ -143,6 +143,10 @@ On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain
 
 **Two at once: `task-two`.** His notes, then a packing list while those are still under way, each begun on its own asking (`two-begun`). Asked in between "what are you working on?", the talk is told both, under way, each with its number (`told-both`). "Stop the packing list" ends that one, `cut` (`the-one-named-ends`), and the notes go on to their own `did` (`the-other-goes-on`). Each run ends once (`each-ends-once`).
 
+**One at a time: `task-waits`, `task-waits-stopped`, `task-waits-next`.** The agent does one job at a time (`--tasks-in-turn`), as OpenClaw, Codex and Claude Code do on the lamp. The two are never both under way (`one-at-a-time`), and the second says on `tasks/progress` that it waits its turn (`the-second-waits`). In `task-waits` both are asked for in one line, and asked "what are you working on?" the talk is told which of them hasn't begun (`told-which-waits`); the second begins once the first is over (`its-turn-comes`). In `task-waits-stopped` the one that waits is stopped, and never begins (`never-began`). In `task-waits-next` the one under way is stopped, and the other begins. Each ends once (`each-ends-once`), and he hears of each that came to its own end, once (`each-told-once`).
+
+**Side by side: `task-both`.** The agent does both at once, as Hermes does (`side-by-side`), and both end at the same moment. He still hears of each, once.
+
 **It goes wrong: `task-fails`.** The agent can't do it (`--tasks-fail`). The run ends `failed`, once, before he asks (`run-failed`), `world/state` says none running (`news-settled`), and asked "how did it go?" the talk is told that it failed, never that it is done (`told-that-it-failed`).
 
 **A long result: `task-long`.** The agent's answer is a list of twelve trains (`--tasks-answer`), and `tasks/progress` has the beginning alone (`topic-has-its-beginning`). The model that tells it was given all of it (`told-knowing-all`), and "read me the whole list" gives the talk its end too (`read-whole`), by `tasks/read`. It is told once (`work-told-once`).

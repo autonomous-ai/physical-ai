@@ -2567,6 +2567,7 @@ impl ImpulseSide {
             return refuse(why);
         }
         let mut calls = run.calls.clone();
+        bind_task_caller(body, by_function, &mut calls);
         leave_out_the_say(body, &mut calls);
         let mut note = None;
         if by_function && act == ActFor::Person {
@@ -2708,6 +2709,28 @@ fn leave_out_the_note(calls: &mut Vec<Call>) -> Option<String> {
     });
     calls.retain(|call| !words(call));
     note
+}
+
+/// Bind this call before its steps go to the runner. The trusted envelope
+/// identifies the spoken line. The script, its arguments and the skill name cannot.
+fn bind_task_caller(body: &serde_json::Value, by_function: bool, calls: &mut [Call]) {
+    if !by_function
+        || body["args"]["at_its_time"] == true
+        || asked_for(body, ActFor::Own) != ActFor::Person
+    {
+        return;
+    }
+    let Some(cause) = body["cause"].as_str().filter(|line| pai_msgs::is_id(line)) else {
+        return;
+    };
+    let Some(at) = body["said_us"].as_u64().filter(|at| *at > 0) else {
+        return;
+    };
+    for call in calls {
+        if let Call::Task(step) = call {
+            step.caller = Some((cause.to_owned(), at));
+        }
+    }
 }
 
 /// Whose a `skills/run` ask is, as the gate weighs it: a person's when its
@@ -9787,6 +9810,7 @@ mod tests {
         let minute = local.minute_of_day(unix_ms());
         let window = (minute, (minute + 2) % (24 * 60));
         let step = |quiet| pai_skills::task::TaskStep {
+            caller: None,
             task: "Sum up this morning's mail".into(),
             words: "Sum up this morning's mail".into(),
             run: "scripts/main.py".into(),
@@ -9958,6 +9982,7 @@ mod tests {
     #[test]
     fn a_skill_tools_run_the_voice_asked_answers_its_failure_in_the_conversation() {
         let task = Call::Task(Box::new(pai_skills::task::TaskStep {
+            caller: None,
             task: "Find the bitcoin price".into(),
             words: "Find the bitcoin price".into(),
             run: "scripts/main.py".into(),
@@ -10042,6 +10067,7 @@ mod tests {
     fn a_runs_answer_is_the_owners_only_when_the_owner_asked_it_now() {
         use pai_skills::service_read::Asker;
         let task = Call::Task(Box::new(pai_skills::task::TaskStep {
+            caller: None,
             task: "Check my mail".into(),
             words: "Check my mail".into(),
             run: "scripts/main.py".into(),
@@ -12296,6 +12322,57 @@ mod tests {
         }
     }
 
+    #[test]
+    fn only_a_persons_function_call_carries_the_line_to_the_script_or_task() {
+        let step = pai_skills::task::TaskStep {
+            caller: None,
+            task: "Prepare a change.".into(),
+            words: "Prepare a change.".into(),
+            run: "scripts/main.py".into(),
+            quiet: None,
+            direct: true,
+            tell_once: false,
+        };
+        let body = json!({"claim":{"priority":"person"},"cause":"line-7","said_us":50,
+            "args":{"cause":"another-line"}});
+        for direct in [false, true] {
+            for (by_function, change, want) in [
+                (true, json!({}), json!("line-7")),
+                (false, json!({}), json!(null)),
+                (true, json!({"args":{"at_its_time":true}}), json!(null)),
+                (true, json!({"claim":{"priority":"own"}}), json!(null)),
+                (true, json!({"said_us":null}), json!(null)),
+                (true, json!({"cause":null}), json!(null)),
+            ] {
+                let mut ask = body.clone();
+                ask.as_object_mut()
+                    .unwrap()
+                    .extend(change.as_object().unwrap().clone());
+                let mut calls = [Call::Task(Box::new(pai_skills::task::TaskStep {
+                    direct,
+                    ..step.clone()
+                }))];
+                bind_task_caller(&ask, by_function, &mut calls);
+                let Call::Task(step) = &calls[0] else {
+                    unreachable!()
+                };
+                let line = pai_skills::task::HandOver {
+                    skill: "post",
+                    step,
+                    folder: Path::new("/skills/post"),
+                    sha256: "unused",
+                    grants: &[],
+                }
+                .line();
+                let value: serde_json::Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(value["cause"], want, "{line}");
+                assert_eq!(value.get("cause").is_some(), !want.is_null());
+                assert_eq!(value["line_us"].as_u64(), (!want.is_null()).then_some(50));
+                assert!(value.get("asked_aloud").is_none());
+            }
+        }
+    }
+
     /// nothing and says "not made:", never "goes on on its own"; a run with
     /// another call is made as it is, its task held to the hand-over.
     #[test]
@@ -12318,6 +12395,7 @@ mod tests {
         };
         let task = || {
             Call::Task(Box::new(pai_skills::task::TaskStep {
+                caller: None,
                 task: "Start a study block.".into(),
                 words: "Start a study block.".into(),
                 run: "scripts/study.sh".into(),

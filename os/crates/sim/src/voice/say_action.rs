@@ -824,7 +824,7 @@ struct Now {
     waits: Option<(String, Instant)>,
     /// The newest line settled as said to the lamp.
     settled: Option<String>,
-    /// A line was settled as a stop or a wait since that was last looked at: when it was said.
+    /// Somebody said a stop or a wait since that was last looked at: when. As the gate, by the first verdict that says so.
     quieted_us: Option<u64>,
     told: Option<VoiceNow>,
 }
@@ -871,9 +871,7 @@ impl Now {
                 newest.clone_from(&self.settled);
             }
             if matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause)) {
-                if verdict.settled {
-                    self.quieted_us = Some(verdict.ended_us.unwrap_or(u64::MAX));
-                }
+                self.quieted_us = Some(verdict.ended_us.unwrap_or(verdict.at_us));
                 self.waits = None;
             } else if verdict.settled
                 && verdict.called.open

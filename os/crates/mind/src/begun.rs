@@ -862,9 +862,10 @@ impl Mind {
         if self.tasks.is_some() {
             open.extend(self.agents_ask(line, person.as_deref(), world.as_ref()));
         }
+        let links = self.readbacks.lock().expect("readbacks");
         open.sort_by_key(|asked| {
             let theirs = asked.whose.words(line, person.as_deref(), world.as_ref());
-            let last_us = asked.last_us(&own, now_us);
+            let last_us = asked.last_us(&own, now_us, &links);
             (theirs.is_none(), std::cmp::Reverse(last_us))
         });
         open
@@ -990,7 +991,7 @@ impl Mind {
         let mut work_read = None;
         let shown = world.and_then(work::of);
         let now_us = clock::now_us();
-        let preparing = self.preparing();
+        let preparing = self.queued_beside(shown.as_deref().unwrap_or_default());
         let pending = self
             .tasks
             .as_ref()
@@ -1046,13 +1047,7 @@ impl Mind {
             }
         }
         for request in preparing.into_iter().filter(|request| {
-            request.at_us > read.forgot_us
-                && !pending.iter().any(|one| one.id == request.id)
-                && !work_read.as_ref().is_some_and(|w| {
-                    w.tasks
-                        .iter()
-                        .any(|job| job.ask.as_ref() == Some(&request.id))
-                })
+            request.at_us > read.forgot_us && !pending.iter().any(|one| one.id == request.id)
         }) {
             system.push_str("\n\n");
             system.push_str(&tasks::queued(&request, to, now_us));
