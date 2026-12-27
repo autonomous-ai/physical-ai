@@ -15,6 +15,8 @@ fn heard(line: &str, who: Option<PersonSlot>) -> HearingLine {
         },
         who,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: 1,
         until_us: None,

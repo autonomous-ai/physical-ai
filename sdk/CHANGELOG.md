@@ -26,7 +26,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc16.dev0 · not released
+## 0.1.113rc17.dev0 · not released
 
 - What a program still has queued as it ends goes out first: a light given back, or a last `pai.publish`,
   was lost without `pai.close()` or `pai.flush()`.
@@ -47,6 +47,12 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
   - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
   - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
+
+## 0.1.113rc16 · not released
+
+- `pai env ls` shows FILAMENT and The Low Ceiling. Shadow Story is no longer in this repository.
+- FILAMENT's official run is one night, a new one each time. The floor is worth 35 of its 100 points, music included.
+- The browser page is called the robot viewer, and its room tabs say Environments.
 
 ## 0.1.113rc15 · release candidate 15
 

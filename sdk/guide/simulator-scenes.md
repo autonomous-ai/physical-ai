@@ -32,7 +32,7 @@ The examples below are for a virtual robot only.
 | `kitchen-counter` | `onion-check` | Ask whether the onion is done, twice. |
 | `kitchen-counter` | `calorie-coach` | Sit down with dinner, then dessert, and hear what's left of today's goal. |
 
-[Rooms at work and in the kitchen](tutorials/work-and-kitchen-rooms.md) walks through these in Mirror.
+[Rooms at work and in the kitchen](tutorials/work-and-kitchen-rooms.md) walks through these in the viewer.
 
 ## Try one input
 

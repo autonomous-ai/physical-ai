@@ -138,6 +138,14 @@ fn comparable(mut state: Value) -> Value {
         if let Some(Value::Object(signals)) = fields.get_mut("signals") {
             // By a change that has held a moment, as `news`.
             signals.remove("stirred_us");
+            for gone in signals
+                .get_mut("gone")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                gone.as_object_mut().map(|gone| gone.remove("person"));
+            }
             if (signals.get("mind")).is_some_and(|mind| mind["why"] == pai_msgs::MindState::GONE) {
                 signals.remove("mind");
             }

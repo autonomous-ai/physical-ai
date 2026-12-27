@@ -9,10 +9,10 @@ use pai_msgs::{
     BodyNow, CallOpen, CallVerdict, ConsentState, ControlGesture, ControlsState, ExpressionState,
     EyesLight, Faces, FacesAged, GateSenses, GateStop, Hand, HeadPet, Health, HearingLine,
     HumanDoing, HumanDoingMore, HumanDoingNow, HumanFamiliar, HumanGesture, HumanPosture, Light,
-    LightShow, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity, RoomPresence,
-    SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses, SpeakerPlayed,
-    StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus, TasksProgress, TouchEvent,
-    TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
+    LightShow, LightSign, MemoryForgot, MemoryForgotOne, MindState, NameHeard, RoomActivity,
+    RoomPresence, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting, SetupZone, SoundClasses,
+    SpeakerPlayed, StoodUp, StopHeard, SuddenSound, TalkState, TaskSignIn, TaskStatus,
+    TasksProgress, TouchEvent, TouchState, VoiceMute, VoiceNow, VoicePlayout, VoiceState,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -152,12 +152,14 @@ pub enum Input {
     LightShow,
     /// Brain v3: `light/drawn`, what the ring drew.
     LightDrawn,
+    /// The sign the ring shows over it (contract 0.487).
+    LightSign,
     /// Brain v3: `light/state`, the person's own light as the ring keeps it.
     LightState,
 }
 
 impl Input {
-    pub const ALL: [Input; 66] = [
+    pub const ALL: [Input; 67] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -224,6 +226,7 @@ impl Input {
         Input::EyesLight,
         Input::LightShow,
         Input::LightDrawn,
+        Input::LightSign,
         Input::LightState,
     ];
 
@@ -300,6 +303,7 @@ impl Input {
             Input::EyesLight => (EyesLight::TOPIC, EyesLight::TYPE),
             Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
             Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
+            Input::LightSign => (LightSign::TOPIC, LightSign::TYPE),
             Input::LightState => (Light::TOPICS[1], Light::TYPE),
             Input::Faces => (Faces::TOPIC, Faces::TYPE),
             Input::Bodies => (Bodies::TOPIC, Bodies::TYPE),
@@ -591,6 +595,11 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             }
         }),
         Input::LightDrawn => message.parse::<Light>().map(|v| world.light_drawn(v, at)),
+        Input::LightSign => message.parse::<LightSign>().map(|v| {
+            if v.check().is_ok() {
+                world.light_sign(v, at);
+            }
+        }),
         Input::LightState => message.parse::<Light>().map(|v| world.light_kept(v, at)),
         Input::Focus => message.parse::<FocusSeen>().map(|v| world.focus(&v, at)),
         Input::DoingNow => message

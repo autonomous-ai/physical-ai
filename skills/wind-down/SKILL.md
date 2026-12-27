@@ -1,6 +1,6 @@
 ---
 name: wind-down
-description: Late in the evening, when someone is still at the desk, the lamp gives one slow sleepy droop and dims a shade as it speaks, a hint that the day is ending, with one short, gentle line.
+description: Late in the evening, when someone is still at the desk, the lamp gives one slow sleepy droop and dims a shade as it speaks, with one short, gentle line that it is time to wind down for bed.
 when: Dims its light and hints in one gentle line that the day is ending, for somebody still at the desk late in the evening.
 ---
 

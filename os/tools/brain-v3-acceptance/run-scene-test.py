@@ -10,6 +10,7 @@ import io
 import json
 import os
 import re
+import runpy
 import socket
 import stat
 import subprocess
@@ -134,6 +135,22 @@ class Table(unittest.TestCase):
                 with self.subTest(name):
                     json.loads(slurp(os.path.join(runner.SCENE_FILES, name)), object_pairs_hook=once)
 
+    def test_every_scripted_talk_answers_whatever_it_is_asked(self):
+        """A question no turn fits is refused (500), and the lamp then rightly goes past that model for the next ones too (contract 0.422): the small
+        questions' script answered a person with "person" (27 Dec 2026)."""
+        narrows = {"when", "first", "role", "holds", "ends", "each", "status", "whole"}
+        def answers(turns):
+            return any(turn.get("again") and not narrows & set(turn) for turn in turns)
+        for name in sorted(os.listdir(runner.SCENE_FILES)):
+            if name.endswith(".model.json"):
+                with self.subTest(name):
+                    self.assertTrue(answers(json.loads(slurp(os.path.join(runner.SCENE_FILES, name)))["turns"]))
+        made = runpy.run_path(runner.MADE)
+        for kind in made["KINDS"]:
+            with self.subTest(kind), tempfile.TemporaryDirectory() as folder:
+                made["make"](kind, "1", folder)
+                self.assertTrue(answers(json.loads(slurp(os.path.join(folder, "made.model.json")))["turns"]))
+
     def test_every_scripted_stream_answers_inside_the_lamps_wait(self):
         # pai-mind's FIRST_WITHIN: a first word later than 8 s is `stalled`, no step. thought-cancel waits it out on purpose.
         for name, spec in runner.SCENES.items():
@@ -152,7 +169,7 @@ class Table(unittest.TestCase):
     def test_only_the_sleep_scenes_are_made_at_night(self):
         # The sleep scenes (PM 08:09, one rule, no clock) play the same rule at 14:00 and at 23:00 on purpose.
         hours = {"made-room-night": "02:10", "sleep-night": "23:00", "sleep-afternoon": "14:00", "sleep-wakes": "14:00",
-                 "sleep-muted": "14:00", "alone-awake": "14:00"}
+                 "sleep-muted": "14:00", "alone-awake": "14:00", "night-rest": "23:00"}
         for name, spec in runner.SCENES.items():
             self.assertEqual(spec["at"], hours.get(name, "10:00"), name)
 

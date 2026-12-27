@@ -73,11 +73,12 @@ impl Asker {
         })
     }
 
-    /// Asks whose voice it is. `told` gets the line, which of its sound that was, and the voice's number, if it can be told.
+    /// Asks whose voice it is. `told` gets the line, which of its sound that was and since when, and the voice's number, if it
+    /// can be told.
     pub fn of_whose(
         bus: &Bus,
         within: Duration,
-        told: impl Fn(String, Of, Option<u64>) + Send + 'static,
+        told: impl Fn(String, Of, u64, Option<u64>) + Send + 'static,
     ) -> io::Result<Self> {
         let service = Service {
             name: WhoseVoice::SERVICE,
@@ -85,7 +86,7 @@ impl Asker {
             server: WhoseVoice::SERVER,
         };
         Self::new(bus, service, within, move |asked, whose: WhoseVoice| {
-            told(asked.line, asked.of, whose.voice);
+            told(asked.line, asked.of, asked.since_us, whose.voice);
         })
     }
 

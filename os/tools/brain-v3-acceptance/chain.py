@@ -905,7 +905,9 @@ def work(bus, case):
     steps.append((WRONG, "never") if not decided else by_whom(decided[:1], "mind/decision"))
     ends = [m for d in decided for i in d.body.get("says") or [] for m in bus.ends[i]]
     whole = [m for m in ends if m.body.get("status") == "done"]
-    if len(whole) > 1 and len(decided) > 1:
+    # A telling that somebody cut goes on where it was: its first pieces were said, and those after are others. Told twice is said to its end twice.
+    said = {d.body.get("id"): [m.body.get("status") for i in d.body.get("says") or [] for m in bus.ends[i]] for d in decided}
+    if len([1 for statuses in said.values() if statuses and set(statuses) == {"done"}]) > 1:
         steps[-1] = (WRONG, "told twice")
     steps.append(by_whom(whole[:1], "end speech") if whole else (WRONG, "cut" if ends else "no end told"))
     # The mind gives its receipt at the tasks' next word after the speech, and the one after that says that it was told. A recording that

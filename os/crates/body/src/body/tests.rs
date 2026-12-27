@@ -5247,14 +5247,14 @@ fn breathing_run(
     (report, seen)
 }
 
-/// The same, its height asked over time, asked for a `shift` once, at `shift` seconds; and whether it
-/// sat in a posture of its own at each step.
+/// The same, its height asked over time, asked once for a move (a `shift`, a `stand`) at its second; and
+/// whether it sat in a posture of its own at each step.
 fn shifting_run(
     told: impl Fn(Duration) -> Breathing + 'static,
     seconds: u64,
     found_up: bool,
     share: impl Fn(Duration) -> Option<f32> + 'static,
-    shift: Option<u64>,
+    asks: Option<(&'static Clip, u64)>,
 ) -> (BodyReport, At<u16>, At<bool>) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     lamp.arm_moves = true;
@@ -5282,7 +5282,7 @@ fn shifting_run(
     let told = Rc::new(told);
     let (mood_at, asked_at) = (clock.time.clone(), clock.time.clone());
     let (mood_told, seen_at) = (told.clone(), clock.time.clone());
-    let mut shift = shift.map(Duration::from_secs);
+    let mut asks = asks.map(|(clip, at)| (clip, Duration::from_secs(at)));
     let mut sits = Vec::new();
     let mut seen = Vec::new();
     let report = run_alive(
@@ -5297,9 +5297,9 @@ fn shifting_run(
         move || Some((mood_told(mood_at.get()).0, 60)),
         move || {
             let (_, breath, held) = told(asked_at.get());
-            let shifts = shift.take_if(|at| *at <= asked_at.get()).is_some();
+            let asks = asks.take_if(|(_, at)| *at <= asked_at.get());
             Asked {
-                gesture: shifts.then_some(&crate::clips::SHIFT),
+                gesture: asks.map(|(clip, _)| clip),
                 still: false,
                 paused: false,
                 seen: None,
@@ -5524,7 +5524,8 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
         })
     };
     let quiet = move |_| (Mood::Resting, calm(), false);
-    let (report, seen, sits) = shifting_run(quiet, 110, true, |_| None, Some(40));
+    let (report, seen, sits) =
+        shifting_run(quiet, 110, true, |_| None, Some((&crate::clips::SHIFT, 40)));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.stalls, [0; 5], "{report:?}");
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 55, 75));
@@ -5551,7 +5552,8 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
         };
         (mood, calm(), false)
     };
-    let (report, seen, _) = shifting_run(talk, 110, true, |_| None, Some(45));
+    let (report, seen, _) =
+        shifting_run(talk, 110, true, |_| None, Some((&crate::clips::SHIFT, 45)));
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let (lowest, highest) = arm_between(&seen, 44, 59);
     assert!(
@@ -5561,12 +5563,44 @@ fn a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps() {
     let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 80, 100));
     assert!(!same(before, after), "it forgot the shift: {before:?}");
 
-    let (_, seen, sits) = shifting_run(quiet, 60, false, |_| None, Some(30));
+    let (_, seen, sits) =
+        shifting_run(quiet, 60, false, |_| None, Some((&crate::clips::SHIFT, 30)));
     let (lowest, highest) = arm_between(&seen, 20, 59);
     assert_eq!(lowest, highest, "folded, it stood up for a shift");
     assert!(
         sits.iter().all(|(_, sits)| !*sits),
         "folded, it said it sits so"
+    );
+}
+
+/// Asked to stand up tall by somebody, a lamp that sat low stands tall and stays so, breathing. It rose
+/// and sank again by itself (ten plays on the virtual lamp, #13006): 100%, then 56 to 88.
+#[test]
+fn asked_to_stand_up_tall_it_stays_tall() {
+    let quiet = |_| {
+        let calm = breathes(None).map(|asked| crate::breath::Asked {
+            rest: Some(0.0),
+            ..asked
+        });
+        (Mood::Resting, calm, false)
+    };
+    // From its seat at its full height, and from the height it was asked to sit at.
+    let up = |_: Duration| Some(1.0);
+    let from_low = |at: Duration| Some(if at.as_secs() < 40 { 0.6 } else { 1.0 });
+    let stand = Some((&crate::clips::STAND, 40));
+    let (report, seen, _) = shifting_run(quiet, 110, true, up, stand);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let (before, after) = (arm_between(&seen, 18, 38), arm_between(&seen, 55, 105));
+    assert!(
+        after.0 >= before.0 + 60 && after.1 >= before.1 + 60,
+        "it sank again: {before:?}, then {after:?}"
+    );
+    let (report, seen, _) = shifting_run(quiet, 110, true, from_low, stand);
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let risen = arm_between(&seen, 55, 105);
+    assert!(
+        risen.0.abs_diff(after.0) <= 3 && risen.1.abs_diff(after.1) <= 3,
+        "from low it stands elsewhere: {risen:?}, not {after:?}"
     );
 }
 

@@ -370,6 +370,8 @@ pub struct Days {
     /// to delete the same turns. Never on disk; taken by the request's
     /// answer ([`Self::take_forgot`]).
     forgot: Vec<Forgot>,
+    /// The oldest of them, by its number in [`Self::said_after`] ([`Self::take_forgot_from`]).
+    forgot_from: Option<u64>,
     /// What each recent forget's answer had no room for, under the token
     /// its answer gave, paged by `forgot_exchanges` with that token
     /// ([`Self::forgot_page`]): a forget between never replaces another's
@@ -487,6 +489,7 @@ impl Days {
             set_aside,
             said_pending: std::collections::VecDeque::new(),
             forgot: Vec::new(),
+            forgot_from: None,
             forgot_rests: std::collections::VecDeque::new(),
             forgot_rest_base: None,
             forgot_rests_made: 0,
@@ -3041,12 +3044,14 @@ impl Days {
         Ok(count)
     }
 
-    /// `gone` (scope and id) taken for the answer, each with its turn id
-    /// under this store's epoch now.
-    fn told(&mut self, gone: Vec<(String, u64)>) {
+    /// `gone` taken for the answer, each with its turn id under this
+    /// store's epoch now.
+    fn told(&mut self, gone: Vec<Gone>) {
+        let oldest = gone.iter().map(|(_, _, rid)| *rid).min();
+        self.forgot_from = self.forgot_from.into_iter().chain(oldest).min();
         let epoch = &self.epoch;
         self.forgot
-            .extend(gone.into_iter().map(|(scope, id)| Forgot {
+            .extend(gone.into_iter().map(|(scope, id, _)| Forgot {
                 turn: pai_msgs::history_turn_id(epoch, &scope, id),
                 scope,
                 id,
@@ -3062,6 +3067,12 @@ impl Days {
     /// id, and none kept after (#7771).
     pub fn take_forgot(&mut self) -> Vec<Forgot> {
         std::mem::take(&mut self.forgot)
+    }
+
+    /// The oldest exchange that the forgets since the last call removed, by
+    /// its number in [`Self::said_after`]; none kept after.
+    pub fn take_forgot_from(&mut self) -> Option<u64> {
+        self.forgot_from.take()
     }
 
     /// The range of the rows this request's forgets kept for the account's
@@ -4959,7 +4970,11 @@ pub const ROOM_FORGET_FREELY: usize = 20;
 /// What one forget in a transaction took ([`forget_in`]): how many rows
 /// went, the exchanges among them (scope and id), and the range of the rows
 /// kept for the account's history.
-type Forgotten = (u64, Vec<(String, u64)>, Option<(u64, u64)>);
+type Forgotten = (u64, Vec<Gone>, Option<(u64, u64)>);
+
+/// An exchange that goes: its scope, its id there, and its number among
+/// everybody's (`rid`).
+pub(crate) type Gone = (String, u64, u64);
 
 /// One forget of `person`'s record `id` in `tx` ([`Days::forget_here`]),
 /// uncommitted: how many rows went, the exchanges among them (scope and id)
@@ -5489,11 +5504,7 @@ fn role_session(tx: &Transaction<'_>, person: &Person, session: &str, expected: 
 /// Every entry of `person`, or of every person for `None`, erased in the
 /// caller's transaction, with their session notes, jobs and skipped count.
 /// `gone` takes the exchanges it removes, by scope and id (#7771).
-fn empty(
-    tx: &Transaction<'_>,
-    person: Option<&Person>,
-    gone: &mut Vec<(String, u64)>,
-) -> Result<u64> {
+fn empty(tx: &Transaction<'_>, person: Option<&Person>, gone: &mut Vec<Gone>) -> Result<u64> {
     tx.execute("DELETE FROM doomed", [])?;
     tx.execute(
         "INSERT INTO doomed SELECT rid FROM entries WHERE ?1 IS NULL OR person=?1",
@@ -5825,10 +5836,10 @@ fn mint_history_epoch(tx: &Transaction<'_>) -> Result<String> {
 
 /// The exchanges among what is doomed, each by its scope and id, read
 /// before [`erase`] (#7771).
-fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<(String, u64)>> {
+fn doomed_exchanges(tx: &Transaction<'_>) -> Result<Vec<Gone>> {
     Ok(tx
-        .prepare("SELECT e.person,e.id FROM entries e JOIN doomed d ON d.rid=e.rid WHERE e.kind='exchange' ORDER BY e.person,e.id")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .prepare("SELECT e.person,e.id,e.rid FROM entries e JOIN doomed d ON d.rid=e.rid WHERE e.kind='exchange' ORDER BY e.person,e.id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?)
 }
 
