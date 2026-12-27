@@ -55,13 +55,18 @@ pub fn tool() -> Value {
             "type": "string",
             "description": "The time zone of the place asked about, as its IANA name: \
     Europe/London, America/New_York, Asia/Tokyo."
+        }, "at": {
+            "type": "string",
+            "description": "A time there, to hear when that is here: YYYY-MM-DDTHH:MM as the clock in that \
+    place shows it. Left out, you hear what time it is there now."
         }}, "required": ["place"]}
     }})
 }
 
 /// What a call of [`THERE`] is told by the lamp's own zone and clock ([`zone_now`]): the time in its
 /// place and how far that is from here, or why there is none. Never the lamp's own time as another
-/// place's.
+/// place's. A time of that place (`at`) is told as it is there and here: a match at 2:00 in Jakarta, whose clock is
+/// the lamp's own, was told as "Monday evening your time" (the test lamp, 27 Dec).
 pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
     let place = args["place"].as_str().map(str::trim).unwrap_or_default();
     let Some((home, now_ms)) = here else {
@@ -69,9 +74,22 @@ pub fn there(args: &Value, here: Option<&(LocalTime, u64)>) -> Value {
     };
     match LocalTime::zone(place) {
         Ok(zone @ LocalTime::Zone(_)) => {
-            let far = zone.offset_minutes_at(*now_ms) - home.offset_minutes_at(*now_ms);
+            let far = |at| from_here(zone.offset_minutes_at(at) - home.offset_minutes_at(at));
+            if let Some(at) = args["at"]
+                .as_str()
+                .map(str::trim)
+                .filter(|at| !at.is_empty())
+            {
+                return match unix_ms_of(&zone, at) {
+                    Some(at) => {
+                        json!({"ok": true, "place": place, "there": format!("{}.", said(&zone, at)),
+                        "here": format!("{}.", said(home, at)), "from_here": far(at)})
+                    }
+                    None => json!({"ok": false, "why": "no_such_time"}),
+                };
+            }
             json!({"ok": true, "place": place, "now": format!("It is {}.", said(&zone, *now_ms)),
-                "from_here": from_here(far)})
+                "from_here": far(*now_ms)})
         }
         _ => json!({"ok": false, "why": "no_such_time_zone"}),
     }
@@ -695,6 +713,22 @@ mod tests {
         assert_eq!(far("Asia/Kolkata"), "1 hour and 30 minutes behind here");
         assert_eq!(far("Asia/Yangon"), "30 minutes behind here");
         assert_eq!(far("Asia/Bangkok"), "the same time as here");
+        // A time of a place, as it is here: by that day's own offset, and over midnight.
+        let at = |place: &str, at: &str| there(&json!({"place": place, "at": at}), here);
+        let jakarta = at("Asia/Jakarta", "2026-12-28T02:00");
+        assert_eq!(jakarta["here"], jakarta["there"]);
+        assert_eq!(jakarta["from_here"], "the same time as here");
+        let london = at("Europe/London", "2026-12-28T20:00")["here"].to_string();
+        assert!(
+            london.contains("3:00 at night, Tuesday 29 December 2026"),
+            "{london}"
+        );
+        let summer = at("Europe/London", "2026-07-01T20:00")["here"].to_string();
+        assert!(
+            summer.contains("2:00 at night, Thursday 2 July 2026"),
+            "{summer}"
+        );
+        assert_eq!(at("Asia/Jakarta", "two o'clock")["why"], "no_such_time");
         // Never the lamp's own as another's, nor one of a clock that isn't set.
         for none in [
             json!({}),

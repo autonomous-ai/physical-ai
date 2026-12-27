@@ -1483,6 +1483,7 @@ impl Mind {
                 let mut tools = Vec::new();
                 if let Some(asked) = &again {
                     tools.push(self.search_tool(false).await);
+                    tools.extend(asked.by_clock.then(crate::time::tool));
                     tools.extend((asked.unseen.is_some()).then(crate::looked::later_tool));
                 }
                 directions.offered(&tools);
