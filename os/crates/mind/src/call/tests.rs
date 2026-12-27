@@ -2420,6 +2420,16 @@ fn two_readers_of_a_line_agree_on_its_silence_each_with_itself() {
     call.finished("l-1", 110 * S, QUIET, Finished::No, 111 * S);
     let second = Duration::from_micros(8 * S) + QUIET;
     assert_eq!(asked(&mut call), (102 * S, vec![QUIET, second]));
+    // Nor does a "done" said of the better words, until they are there again.
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    read(&mut call, better, 102 * S, None);
+    read(&mut call, better, 102 * S, Some(ReadAgain::Better));
+    let of = call.pauses_to_ask().remove(0).line;
+    call.done_with(&of, 102 * S);
+    call.finished("l-1", 102 * S, QUIET, Finished::Yes, 103 * S);
+    read(&mut call, better, 110 * S, None);
+    assert!(!call.pauses_to_ask()[0].finished);
     // They have a word more: it is this one's alone.
     let mut call = second_pause();
     read(&mut call, longer, 110 * S, Some(ReadAgain::Better));

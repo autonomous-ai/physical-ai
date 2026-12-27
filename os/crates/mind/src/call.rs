@@ -565,7 +565,7 @@ impl Call {
                 waited: pause.waited(),
                 first: !pause.middle,
                 to_whom,
-                finished: pause.done,
+                finished: pause.done && !pause.better_comes,
             });
         }
         ask
