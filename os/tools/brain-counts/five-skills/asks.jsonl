@@ -1,0 +1,40 @@
+{"skill": "mail", "asks_for_it": true, "said": "Anything new in my inbox?"}
+{"skill": "mail", "asks_for_it": true, "said": "Did the landlord write back?"}
+{"skill": "mail", "asks_for_it": true, "said": "Read me the last one from Maria."}
+{"skill": "mail", "asks_for_it": true, "said": "What does Tom want in his email?"}
+{"skill": "mail", "asks_for_it": true, "said": "Do I have to answer anybody today?"}
+{"skill": "mail", "asks_for_it": true, "said": "Has the ticket confirmation come?"}
+{"skill": "mail", "asks_for_it": true, "said": "Write to Anna that I'll be ten minutes late."}
+{"skill": "mail", "asks_for_it": true, "said": "How many unread ones have I got?"}
+{"skill": "mail", "asks_for_it": true, "said": "Tell Peter by email that Thursday works."}
+{"skill": "mail", "asks_for_it": true, "said": "Was there anything about the invoice this week?"}
+{"skill": "mail", "asks_for_it": false, "said": "The postman was late again today."}
+{"skill": "mail", "asks_for_it": false, "said": "How do I turn off notifications in Outlook?"}
+{"skill": "mail", "asks_for_it": false, "said": "Tell me a story about a letter that got lost."}
+{"skill": "mail", "asks_for_it": false, "said": "What's the difference between cc and bcc?"}
+{"skill": "mail", "asks_for_it": false, "said": "I hate writing emails."}
+{"skill": "mail", "asks_for_it": false, "said": "Is there a post office open on Sunday?"}
+{"skill": "mail", "asks_for_it": false, "said": "Help me think of a nice way to say no to somebody."}
+{"skill": "mail", "asks_for_it": false, "said": "My brother never answers his phone."}
+{"skill": "mail", "asks_for_it": false, "said": "How do you spell \"sincerely\"?"}
+{"skill": "mail", "asks_for_it": false, "said": "Who invented email?"}
+{"skill": "calendar", "asks_for_it": true, "said": "What have I got on tomorrow?"}
+{"skill": "calendar", "asks_for_it": true, "said": "Am I free on Friday afternoon?"}
+{"skill": "calendar", "asks_for_it": true, "said": "Put dentist on the ninth at half past eight."}
+{"skill": "calendar", "asks_for_it": true, "said": "When is my next meeting?"}
+{"skill": "calendar", "asks_for_it": true, "said": "Move lunch with Sam to one o'clock."}
+{"skill": "calendar", "asks_for_it": true, "said": "How long is the call with Berlin?"}
+{"skill": "calendar", "asks_for_it": true, "said": "Is there anything on Saturday?"}
+{"skill": "calendar", "asks_for_it": true, "said": "Cancel the three o'clock."}
+{"skill": "calendar", "asks_for_it": true, "said": "Who's coming to the meeting on Monday?"}
+{"skill": "calendar", "asks_for_it": true, "said": "What time do I have to leave the house for my first thing tomorrow?"}
+{"skill": "calendar", "asks_for_it": false, "said": "What's the date today?"}
+{"skill": "calendar", "asks_for_it": false, "said": "How many days until spring?"}
+{"skill": "calendar", "asks_for_it": false, "said": "Remind me in ten minutes to take the bread out."}
+{"skill": "calendar", "asks_for_it": false, "said": "Which day was Christmas last year?"}
+{"skill": "calendar", "asks_for_it": false, "said": "I had such a full week."}
+{"skill": "calendar", "asks_for_it": false, "said": "What time is it in Tokyo?"}
+{"skill": "calendar", "asks_for_it": false, "said": "When does the museum open on Sundays?"}
+{"skill": "calendar", "asks_for_it": false, "said": "How long does a dentist appointment usually take?"}
+{"skill": "calendar", "asks_for_it": false, "said": "Wake me at seven."}
+{"skill": "calendar", "asks_for_it": false, "said": "Who made up the months?"}

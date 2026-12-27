@@ -1,0 +1,7 @@
+{
+  "mail": "Check Gmail for correspondence, including who wrote back, what arrived, what a message says and what still needs a reply. Write, answer, draft or send email. The skill checks the connection. Only its result tells you what arrived or whether you have access.",
+  "calendar": "Check Google Calendar for plans and free time, including appointments, times, duration and guests. Add, move or cancel an event. The skill checks the connection. Only its result tells you what is booked or whether you have access.",
+  "morning-mail": "After you settle in for the morning, read the senders and subjects of your five newest Gmail messages once. Skip security mail and message bodies. Needs a linked account. In private-room mode any one person alone can hear it.",
+  "morning-agenda": "At the start of your morning at the desk, read today's Google Calendar once, up to ten events with times and titles. Needs a linked account. In private-room mode any one person alone can hear it.",
+  "tomorrows-plan": "As you finish at your desk in the evening, read tomorrow's Google Calendar once, up to ten events with times and titles. Needs a linked account. In private-room mode any one person alone can hear it."
+}
