@@ -7,6 +7,7 @@ Every line, event, face and skill here is invented and played by the virtual lam
 - `days.json`: the four days as `pai-sim scene` scripts, with their air readings.
 - `wanted.json`: the 49 starts main made on these days (each skill replayed alone with `pai-skills test`, no lamp
   behind it), and for each whether somebody wanted it.
+- `one-question.txt`: one skill question whole, in which one leaving has two ages.
 - `replay.py`: one command that plays the days and counts (see its first lines).
 
 ```
