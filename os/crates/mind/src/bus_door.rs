@@ -1083,9 +1083,20 @@ pub fn recalled_lines(
         let Some(line) = recalled_line(entry, why) else {
             continue;
         };
-        let day = now
-            .zip(entry["at_unix_ms"].as_u64())
-            .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        let stamp = now.zip(entry["at_unix_ms"].as_u64());
+        let day = stamp.map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        // Several exchanges can share a day. Only the explicit lookup needs
+        // the time beside each one. A kept fact's write time isn't an event.
+        let line = if why == Recalling::ThinkingBack
+            && entry["kind"] == "exchange"
+            && let Some(((zone, now_ms), at)) = stamp
+            && at <= now_ms
+        {
+            let minute = zone.minute_of_day(at);
+            format!("{:02}:{:02} {line}", minute / 60, minute % 60)
+        } else {
+            line
+        };
         if day != under {
             says_so(lines.last_mut(), left_out);
             (left_out, told_of_it) = (0, 0);
