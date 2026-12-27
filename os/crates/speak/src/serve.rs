@@ -637,7 +637,13 @@ impl Serve {
             if let Some(talk) = self.desk.words(ask) {
                 while let Some((nth, words)) = talk.to_ask() {
                     if let Some(making) = &mut open.making {
-                        making.make(nth, words);
+                        if crate::service::has_words(&words) {
+                            making.make(nth, words);
+                        } else {
+                            // Keep the character offsets for later marks. This part
+                            // is complete without asking a voice for sound.
+                            talk.sounded(nth);
+                        }
                     }
                 }
             }
