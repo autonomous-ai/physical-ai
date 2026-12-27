@@ -644,19 +644,20 @@ fn worded(at_us: u64, words: &str) -> Fresh {
     }
 }
 
-/// What somebody asked says that it has been answered. Its answer is told apart, by when it was said: without that word the
-/// request stood open, and the next step wished to tell them again what they had just heard (5 talks of 6, 27 Dec).
+/// What somebody asked says that it has been answered, once the answer is over. The answer is told apart, by when it was said: without
+/// that word the request stood open, and the next step wished to tell them again what they had just heard (5 talks of 6, 27 Dec).
+/// Not before: told so while a story was still being told, it kept a pan on fire to itself until the end (Mirror PM's count, 27 Dec).
 #[tokio::test]
-async fn a_line_that_was_answered_is_told_as_answered() {
+async fn a_line_is_told_as_answered_once_its_answer_is_over() {
     use crate::stream::Became;
     let asks = "tell me again how chocolate is made";
-    for (became, told) in [
-        (
-            Some(Became::Answered),
-            "they said to you, and your voice answered them",
-        ),
-        (Some(Became::Nothing), "they said to you"),
-        (None, "they said to you"),
+    let open = format!("they said to you: \"{asks}\"");
+    let over = format!("they said to you, and your voice answered them: \"{asks}\"");
+    for (became, is_over, told) in [
+        (Some(Became::Answered), true, &over),
+        (Some(Became::Answered), false, &open),
+        (Some(Became::Nothing), false, &open),
+        (None, false, &open),
     ] {
         let turns = (0..4).map(|_| Turn::says(&["actions: none\n"])).collect();
         let model = Scripted::new(turns);
@@ -665,11 +666,13 @@ async fn a_line_that_was_answered_is_told_as_answered() {
         line.heard[0].to_lamp = Some(true);
         stream.poll(1_000_000, &awake(), line);
         until_said(&mut stream, 1_000_001, &awake()).await;
+        let id = "line-1000000".to_owned();
         let answered = Fresh {
             answered: became
-                .map(|became| ("line-1000000".into(), became))
+                .map(|became| (id.clone(), became))
                 .into_iter()
                 .collect(),
+            answer_over: is_over.then_some(id).into_iter().collect(),
             ..Fresh::default()
         };
         stream.poll(4_000_000, &awake(), answered);
@@ -677,12 +680,11 @@ async fn a_line_that_was_answered_is_told_as_answered() {
             until_said(&mut stream, at_us, &awake()).await;
         }
         let asked = model.asked();
-        let last = json!(asked.last().unwrap().messages);
-        let line = format!("{told}: \"{asks}\"");
+        let last = json!(asked.last().unwrap().messages).to_string();
+        let line = json!(told).to_string();
         assert!(
-            last.to_string()
-                .contains(&json!(line).to_string().trim_matches('"').to_owned()),
-            "{became:?}: {last}"
+            last.contains(line.trim_matches('"')),
+            "{became:?} {is_over}: {last}"
         );
     }
 }
