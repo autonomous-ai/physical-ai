@@ -315,7 +315,14 @@ closed the eyes, the camera stopped), nor one more than that before the newest, 
 stream saw before:** beside them, the moment gives the `seeing` answer of the last whole step
 that was shown one (`What you saw before, 3 s ago: "…"`, by when that picture was taken; a step
 shown none says the same on `thought/step`, as `last_saw`, contract 0.123), so what is new in front of it is
-what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
+what differs. **The one it described last goes before them, small** (`Stream::described`): `Two
+pictures from your camera are attached: the one of 29 min ago, then the newest (0 s ago).` and `What you saw in the first: "…"`.
+While it says the same again, that one stays, so whatever has come since is new in front of it; once it says something else, that
+picture takes its place. By its words alone it wrote its last ones again: a red box stood on the desk for 39 minutes, and none of
+351 steps named it; with the two pictures 12 of 12 did (27 December, #13006). Also before the ten of a moment in which something moves (`11 pictures from
+your camera are attached: the one of 29 min ago, then the last 10, …`): of a hand that puts a thing down they tell the hand. It goes
+once somebody in it has left and somebody else is there, or nobody is, and with shut eyes, a forget or a refused picture; it
+is in memory alone, one at most. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
 camera went unremarked). It isn't said over an answer, a move that failed, a look-up under way or what one brought (`Happening::is_told`): they stand below it, under `What has happened since`. **A long quiet with someone there** is told too: `Nothing has been said
@@ -738,6 +745,12 @@ step's own `listening` answer (`stream::listened`) serves the step alone:
 #12464 c7991606740). It takes no step only with no fresh `world/state`, or offline. A person
 can still put it to sleep, which is the gate's and the voice's.
 
+**A timer or a reminder that sounded to its end** stands in its list with the fact that they have been told (`Said::due`,
+from `voice/line`'s `own: reminder`), and nobody owes it an answer. As a line like any other it left the thinking with half of it:
+"oven timer rang" went on in its notes, and 39 s later it told them once more, in the middle of a story (#13006, 27 Dec).
+Not said of one that rang in an empty room, nor of a wake-up call as long as nobody has answered it, also when a step has chosen to
+call again (`Stream::nobody_had`).
+
 **Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
 because somebody told it to sleep (`gate/senses`, `why: "put_to_sleep"`), nothing in the room is new to it, and each step
 asked the model the same thing: 33 times a minute on the virtual lamp. A step still begins with whatever happens, and what
@@ -812,7 +825,10 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 **No step sets a timer** (`its_own`): it rings for a person, so it is the talk's to set as they ask for it, and `record.md` offers none. One the model writes all the same is
 left out, whatever the step says of it, and out of its history too. A minute after "remind me in one minute to stretch" a step wrote the words down again and set it once more, and
 it rang twice (27 December). **A job somebody asked for** is the talk's as well: beside a line said to the lamp, and in a step that says `for me` with no new line, as their words are
-of before. One of its own idea goes out.
+of before. One of its own idea goes out. **What the talk looks up for a line** (`signals.looking`) isn't looked up here too: 16 of 20
+questions were searched twice (27 December). One that went out before the talk began its own is let go as it comes back. A question said in two
+pieces is one: a look for one of the lines that `mind/decision` answers together (`also`) is a look for all of them. Beside something they only told it the talk looks nothing up, and the
+thinking wonders by itself: a comet is coming, so what is it made of?
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,

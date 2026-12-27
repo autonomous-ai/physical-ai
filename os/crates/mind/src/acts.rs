@@ -1441,7 +1441,7 @@ pub(crate) fn act_with_reader(
             drawn: None,
             piece: None,
             said_us: None,
-            caller: None,
+            caller: reader.clone().filter(|_| what == FORGET_FACE),
             task: None,
         }))
     };
@@ -1693,7 +1693,7 @@ pub(crate) fn act_with_reader(
             let act = Act::new(who, name, set);
             if name == pai_schedule::tools::LIST {
                 let mut body = json!({"op": "call", "name": name, "args": args});
-                if let Some(reader) = reader {
+                if let Some(reader) = &reader {
                     body["caller"] = json!(reader);
                 }
                 return (Some(act), told(actors.ask(SCHEDULE_CALL, ask, &body)));

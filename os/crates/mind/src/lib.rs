@@ -2362,6 +2362,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            forgotten: None,
             heeded: false,
             chose_quiet: false,
             lookup_started: false,
@@ -3832,6 +3833,19 @@ impl Mind {
                 setter: None,
                 everyone: self.senses.private_room(),
             });
+            // Their face beside everything else: the line that says who asked went with that.
+            let reader = reader.or_else(|| {
+                let person = (answer.forgotten.as_ref()).filter(|_| name == acts::FORGET_FACE)?;
+                (answer.several)
+                    .all_by(person)
+                    .then(|| pai_msgs::ScheduleCaller {
+                        asker: pai_msgs::ScheduleAsker {
+                            person: Some(person.clone()),
+                            owner: false,
+                        },
+                        ..pai_msgs::ScheduleCaller::default()
+                    })
+            });
             let done = tokio::task::spawn_blocking(move || {
                 acts::act_with_reader(actors.as_ref(), &settings, &call, &ask, &cause, reader)
             })
@@ -4088,13 +4102,15 @@ impl Mind {
                 return answer.asks_of(&yes, forget_me::will(owner, monitored), ask);
             }
         }
-        let actors = self.actors.clone();
+        let (actors, whose) = (self.actors.clone(), Some(person.clone()));
         let told =
             tokio::task::spawn_blocking(move || forget_me::forget(actors.as_ref(), &person, &ask))
                 .await
                 .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}));
         // The yes and what is said to it are kept no more than what went.
-        answer.forgot |= told.get("gone").is_some();
+        let went = told.get("gone").is_some();
+        answer.forgot |= went;
+        answer.forgotten = whose.filter(|_| went);
         // As anything else asked of memory, it is no actor's act (contract's `mind/decision`).
         told
     }
@@ -5458,6 +5474,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// Memory's id of whoever this answer has forgotten everything about, for their face, if they asked for that too.
+    forgotten: Option<String>,
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
