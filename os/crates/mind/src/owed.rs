@@ -3343,6 +3343,8 @@ mod tests {
             RobotOutcome::HAND_STOP,
             RobotOutcome::HEAD_STOP,
             RobotOutcome::SPOKEN_STOP,
+            RobotOutcome::STOPPED,
+            RobotOutcome::TOUCHED,
         ] {
             let (room, mind, _) = lamp(Vec::new());
             mind.due(&one(1));
@@ -6143,6 +6145,31 @@ mod tests {
             assert_eq!(heard, [note, from("The desk"), from("Ask for")]);
             mind.work(&now);
             assert_eq!(room.told.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// "Stop" or a hand on the head in the middle of a reading ends it: no phrase of it is asked for again.
+    #[tokio::test]
+    async fn a_reading_that_was_stopped_does_not_go_on() {
+        let note = "It opens at nine. The desk is on the left, past the stairs. Ask for Mia.";
+        for stop in [RobotOutcome::STOPPED, RobotOutcome::TOUCHED] {
+            let (room, mind, _) = lamp(vec![Turn::says(&[note])]);
+            ana_there(&room);
+            let mut now = works(Some(3));
+            now.tasks[0].then = Some(pai_msgs::TaskAnswer::Verbatim);
+            now.tasks[0].note = Some(note.into());
+            mind.work(&now);
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &ask).await.said);
+            *room.heard.lock().unwrap() = Some(25);
+            *room.end.lock().unwrap() = Some((Went::Cut, Some(stop)));
+            mind.work(&now);
+            mind.work(&now);
+            assert_eq!(room.asked.lock().unwrap().len(), 1, "{stop}");
+            assert!(
+                !room.told.lock().unwrap().is_empty(),
+                "the tasks hear that they had it"
+            );
         }
     }
 

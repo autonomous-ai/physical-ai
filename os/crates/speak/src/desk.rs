@@ -6,8 +6,8 @@
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
-    LineSource, MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
-    TurnState, Voice, VoiceNow, VoiceSaying, Went,
+    LineSource, MindCause, MindDecision, Output, RobotOutcome, SaidLine, SpeakerPlayed, StopBy,
+    TalkPiece, TurnState, Voice, VoiceNow, VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
