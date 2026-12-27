@@ -26,3 +26,12 @@ after the first were read. Ten and ten each, and five that take it back, ask abo
 Expected: SHA-256 `808294237832fddcdf6de2eadee501aa1073cb1e7bada33dc7e7eaa197f20db0`.
 
 `asks-3.jsonl`: a second round for `prepare-unplug`, `mail` and `calendar`, ten and ten each, mixed, the answers apart: SHA-256 `cce7b2451df3b9133505890142c94abc181a1e8eecec8f6a6e39f1b346577d50`.
+
+`key.jsonl`: what `moments.jsonl` expects, open since both counts were in (27 Dec 2026, 21:00). **Its six lines of `not-feeling-well`
+are wrong and count for nothing:** that skill is about the lamp's own parts, and I had taken it for the person's health from its name. So are
+its fourteen in `moments-more.jsonl`. In their place, `moments-unwell.jsonl`: ten and ten, numbers 261 to 280, with how the lamp itself is.
+Expected: SHA-256 `f0712e1a0ae48a18e0657f686394df428adddbd2770f201bb83572268fad179e`.
+
+`asks-4.jsonl`: a second round for `guard-mode` and `who-was-here`, ten and ten each, mixed: `d62d65e4086cb2852494675546ce5fbc5c014c6844f4716374514307e5f7c9ec`.
+`asks-moves-3.jsonl`: twenty for the lamp's body, ten that ask it to be something and ten for a height, mixed: `58ef02a1b4b6703c0d6134e5e821dc6217b23b2a093a289024c6fce2a8052b5a`.
+For these three I had read each skill's `description`, not its page.
