@@ -919,7 +919,7 @@ async fn an_entry_is_kept_for_what_happens_and_not_for_a_step() {
             "At 09:32 on Tuesday, 4 moments alike: nothing new.",
             "At 09:32 on Tuesday:\n  - you said: \"How was your trip?\"\n  - your act: talk ask \
              about the trip (dropped, on a call, your ask, 2 times in a row)",
-            "At 09:32 on Tuesday, 3 moments alike:\n  - they said: \"I need to focus\"",
+            "At 09:32 on Tuesday:\n  - they said: \"I need to focus\"\n  - then nothing new for 2 moments",
         ]
     );
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -976,7 +976,7 @@ async fn a_question_asked_again_and_again_is_one_entry_and_told_once() {
             .map(|(words, _)| words)
             .collect()
     };
-    let first = "At 09:32 on Tuesday, 6 moments alike:\n  - they said: \"I need to focus\"\n  \
+    let first = "At 09:32 on Tuesday:\n  - they said: \"I need to focus\"\n  \
         - you said: \"What was that recipe?\" (4 times in a row)\n  - your act: talk ask about the \
         recipe (did, your ask, 2 times in a row; dropped, busy, your ask, 2 times in a row)";
     assert_eq!(words(&stream), [first]);
@@ -4595,9 +4595,9 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     let words = told(12_000_000, &awake(), verdict("l-2", None, true)).await;
     assert!(
         words.contains(
-            "At 09:32 on Tuesday, 2 moments alike:\n  - they said to you: \"a long 'day'\"\n  \
+            "At 09:32 on Tuesday:\n  - they said to you: \"a long 'day'\"\n  \
              - you said: \"Is it nearly done?\"\n\
-             At 09:32 on Tuesday, 3 moments alike:\n  - heard in the room: \"pass the salt\"\n"
+             At 09:32 on Tuesday:\n  - heard in the room: \"pass the salt\"\n"
         ),
         "{words}"
     );
@@ -8863,4 +8863,74 @@ async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
     let begun = picked(&mut stream, 121_000_000, &view(over), Fresh::default()).await;
     assert_eq!(begun[0].step.as_deref(), Some("back"));
     assert_eq!(model.asked().len(), 2);
+}
+
+/// One knock and a quiet minute is one knock: the next isn't the sixty-fifth of its kind (27 Dec).
+#[tokio::test]
+async fn a_sound_with_a_quiet_minute_behind_it_is_told_as_one_sound() {
+    let rests = "seeing: a desk\nthought: he works\nactions: none\n";
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[rests])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let knock = Fresh {
+        events: vec!["sudden_sound".into()],
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), knock.clone());
+    for at in 2..=5 {
+        until_said(&mut stream, at * 1_000_000, &awake()).await;
+    }
+    stream.poll(5_500_000, &awake(), knock);
+    until_said(&mut stream, 6_000_000, &awake()).await;
+    until_said(&mut stream, 7_000_000, &awake()).await;
+    let history = stream.history();
+    assert_eq!(
+        history[0].0,
+        "At 09:32 on Tuesday:\n  - sudden_sound\n  - then nothing new for 4 moments"
+    );
+    assert!(
+        history.iter().all(|(words, _)| !words.contains("alike")),
+        "{history:?}"
+    );
+}
+
+/// An act that goes on for half an hour is told with its end, and not as one minute of it.
+#[tokio::test]
+async fn an_act_done_for_half_an_hour_is_told_until_its_last() {
+    let model = Scripted::new(
+        (0..8)
+            .map(|_| Turn::says(&["seeing: a desk\nactions:\n- act: sway\n"]))
+            .collect(),
+    );
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let at = |minute: u64| View {
+        time: format!("10:{minute:02} on Tuesday"),
+        ..awake()
+    };
+    stream.poll(1_000_000, &at(0), Fresh::default());
+    for step in 1..=6 {
+        let now_us = step * 300_000_000;
+        until_said(&mut stream, now_us, &at(step * 5)).await;
+        let swayed = Fresh {
+            did: vec![crate::stream::Did {
+                at_us: now_us + 10,
+                ask: format!("{step}-0"),
+                what: "act".into(),
+                went: "did, your ask".into(),
+            }],
+            ..Fresh::default()
+        };
+        stream.poll(now_us + 10, &at(step * 5), swayed);
+    }
+    until_said(&mut stream, 2_100_000_000, &at(35)).await;
+    let history = stream.history();
+    let words = &history.last().unwrap().0;
+    assert!(words.starts_with("At 10:"), "{words}");
+    assert!(
+        words.lines().next().unwrap().contains(", until 10:"),
+        "{words}"
+    );
+    assert!(
+        words.contains("your act: act sway (did, your ask"),
+        "{words}"
+    );
 }
