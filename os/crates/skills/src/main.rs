@@ -1795,6 +1795,7 @@ fn serve(
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
             if engine.reread_off() {
+                stop_disabled_watches(&engine, &mut out, &runner);
                 eprintln!("pai-skills: the skills turned off read again: the app changed them");
             }
             // The owner's seen_more yeses (#6543), written by the same helper.
@@ -2584,6 +2585,28 @@ impl ImpulseSide {
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
         }
+        if let Some(loaded) = engine
+            .skills()
+            .iter()
+            .find(|item| item.name == skill && item.watch.is_some())
+        {
+            let Some(tool) = loaded.tool.as_deref() else {
+                return refuse("not_runnable");
+            };
+            if !by_function || act != ActFor::Person || engine.stopped(skill, now_us) {
+                return refuse("not_runnable");
+            }
+            let answer = match turn_watch(tool, &args, out, runner) {
+                Ok(answer) => answer,
+                Err(why) => {
+                    eprintln!("pai-skills: {skill} not turned: {why}");
+                    return refuse("not_runnable");
+                }
+            };
+            self.running.insert(skill.to_owned(), Asked::of(body, id));
+            self.run_ended(skill, &RunWent::default());
+            return json!({"accepted": true, "next": answer["next"]});
+        }
         // Past every refusal: a function's run marked as one (its `[again]` counts from here),
         // any other as asked by voice.
         if by_function {
@@ -3212,7 +3235,9 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
         }
         while let Ok(ask) = side.turns.try_recv() {
             ask.settle(pai_msgs::SkillsTurnRequest::SERVICE, |body| {
-                turn_answer(engine, body, clock::now_us())
+                let answer = turn_answer(engine, body, clock::now_us());
+                stop_disabled_watches(engine, out, runner);
+                answer
             });
         }
     });
@@ -3885,6 +3910,15 @@ fn privacy_to_skills(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, 
     dispatch(made, runs, out, runner);
 }
 
+fn stop_disabled_watches(engine: &Engine, out: &mut Publisher, runner: &Runner) {
+    let now = clock::now_us();
+    let mut watching = runner.watching.borrow_mut();
+    let outs = watching
+        .watches
+        .stop_disabled(|skill| engine.stopped(skill, now));
+    watched(outs, &mut watching, out, runner);
+}
+
 /// A watch's tool called: committed first, so a caller that gave up turns
 /// nothing; then turned on or off, the model told what to say, and what the
 /// watch does done.
@@ -3897,6 +3931,18 @@ fn watch_call(
         eprintln!("pai-skills: {name} with {args} not run: the caller gave up");
         return;
     }
+    let answer = turn_watch(&name, &args, out, runner).unwrap_or_else(|why| json!({"error": why}));
+    let _ = reply.send(answer);
+}
+
+/// The same watch, mark, privacy and spoken request on both doors.
+/// A watch has no ordinary steps to run.
+fn turn_watch(
+    name: &str,
+    args: &serde_json::Value,
+    out: &mut Publisher,
+    runner: &Runner,
+) -> Result<serde_json::Value, String> {
     let mut watching = runner.watching.borrow_mut();
     let outs = privacy_now(&mut watching, runner);
     watched(outs, &mut watching, out, runner);
@@ -3910,10 +3956,9 @@ fn watch_call(
     let marks = can_mark(runner);
     match watching
         .watches
-        .tool(&name, &args, clock::now_us(), asker.as_deref(), marks)
+        .tool(name, args, clock::now_us(), asker.as_deref(), marks)
     {
         Some(Ok((skill, answer, outs))) => {
-            let _ = reply.send(answer);
             publish(
                 out,
                 SkillEvent {
@@ -3925,14 +3970,10 @@ fn watch_call(
             );
             let outs = outs.into_iter().map(|did| (skill.clone(), did)).collect();
             watched(outs, &mut watching, out, runner);
+            Ok(answer)
         }
-        Some(Err(why)) => {
-            eprintln!("pai-skills: {name} with {args} not run: {why}");
-            let _ = reply.send(json!({ "error": why }));
-        }
-        None => {
-            let _ = reply.send(json!({ "error": "No skill of mine does that just now." }));
-        }
+        Some(Err(why)) => Err(why),
+        None => Err("No skill of mine does that just now.".into()),
     }
 }
 
@@ -4495,8 +4536,19 @@ fn tool_call(
         );
     }
     // A watch's tool turns its watch, with no steps (guard mode, #1685).
-    let watched_tool = runner.watching.borrow().watches.owner(&name).is_some();
-    if watched_tool {
+    let watched_tool = runner
+        .watching
+        .borrow()
+        .watches
+        .owner(&name)
+        .map(str::to_owned);
+    if let Some(skill) = watched_tool {
+        if engine.stopped(&skill, clock::now_us()) {
+            if admission.commit() {
+                let _ = reply.send(json!({"error":pai_skills::TOOL_TURNED_OFF}));
+            }
+            return;
+        }
         return watch_call(
             (name, args, None, reply, admission, voice, named),
             out,

@@ -10848,7 +10848,17 @@ impl KnownEyes {
 /// (#10152); an older unit's `--known-file` is taken and ignored.
 #[test]
 fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
+    guard_visit(false);
+}
+
+#[test]
+fn guard_mode_starts_through_skills_run_only_after_the_spoken_request() {
+    guard_visit(true);
+}
+
+fn guard_visit(through_act: bool) {
     use pai_msgs::{LightReached, MessageOut, RoomPresence};
+    use serde_json::json;
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("gm")
@@ -10889,6 +10899,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env("PAI_SKILLS_ANY_ASKER", "on")
+            .env("LAMPOS_CONTAINER", "1")
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
@@ -10959,6 +10970,21 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
             }
         }
     };
+    let run = |id: &str| {
+        use pai_msgs::SkillsRunRequest as Ask;
+        let body = json!({"id": id, "cause": "l-1", "skill": "guard-mode", "args": {"turn":"on"},
+            "claim":{"source":"talk","priority":"person","cause":"l-1",
+                "clock_id":pai_bus::kernel_boot_id().unwrap_or("host"),
+                "until_us":pai_ipc::monotonic_us()+5_000_000}});
+        pai_bus::service::Client::new_private(&bus, Ask::SERVICE, Ask::STEM, "act")
+            .unwrap()
+            .call(id, &body, Duration::from_secs(5))
+            .unwrap()
+    };
+    if through_act {
+        let before = run("guard-before");
+        assert_eq!(before["accepted"], false, "{before}");
+    }
     // Asked by a text: nothing heard at the lamp, refused, no mark.
     let refused = call("on");
     assert_eq!(refused["ok"], false, "{refused}");
@@ -10976,10 +11002,17 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         )
         .unwrap();
     assert_eq!(asked.delivered, 1, "the words reached pai-skills");
-    let on = call("on");
-    assert_eq!(on["ok"], true, "{on}");
+    let on = if through_act {
+        let answer = run("guard-after");
+        assert_eq!(answer["accepted"], true, "{answer}");
+        answer
+    } else {
+        let answer = call("on");
+        assert_eq!(answer["ok"], true, "{answer}");
+        answer["result"].clone()
+    };
     assert!(
-        on["result"]["next"]
+        on["next"]
             .as_str()
             .unwrap()
             .contains("keep an eye on things"),
