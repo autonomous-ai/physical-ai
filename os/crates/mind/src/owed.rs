@@ -38,7 +38,7 @@
 //!   kept. Heard to there and no further, they aren't begun again: the model's words tell the rest, when the
 //!   internet is back, knowing what they heard.
 use crate::acts::{Actors, SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
-use crate::held::{SaidTo, goes_on_from, split};
+use crate::held::{RestIs, SaidTo, goes_on_from, split};
 use crate::model::{A_WORD, Ask};
 use crate::skill_yes;
 use crate::timers::To;
@@ -181,6 +181,8 @@ pub(crate) struct Owed {
     asks: bool,
     /// Heard: only whoever keeps it is still to be told.
     said: bool,
+    /// The ask whose telling was cut, where its rest is kept like any answer's ([`crate::rest`]): it isn't begun again.
+    rest: Option<String>,
 }
 
 /// Words the model was asked for, and what they were to tell. They are good for as long as that stays the same.
@@ -870,6 +872,7 @@ impl Owed {
             offered: false,
             companions: Vec::new(),
             said: false,
+            rest: None,
             theirs: false,
         }
     }
@@ -1073,6 +1076,23 @@ impl Owed {
         item
     }
 
+    /// Whether it is to be read to them as it is.
+    fn is_read(&self) -> bool {
+        self.uncut()["delivery"].is_string()
+    }
+
+    /// Of one that is read to them, its telling as the ask that ended so, where words of it were heard and it was cut
+    /// before the last one: the words, and how much of them was heard. It was written whole, and told nothing else.
+    fn read_until(&self, end: &RobotOutcome) -> Option<(String, u32)> {
+        let heard = end.heard.filter(|heard| *heard > 0)?;
+        let cut = end.outcome == Went::Cut && !end.stopped_by_a_person();
+        let written = self.sent_plain
+            || (self.draft.as_ref())
+                .is_some_and(|draft| matches!(draft.words, Drafted::Written(_)));
+        let whole = written && self.sent_whole && self.companions.is_empty();
+        (cut && whole && self.is_read()).then(|| (self.sent.clone(), heard))
+    }
+
     /// What the model is told of one that was cut, when nobody told what was heard of it.
     fn begun_note(&self) -> String {
         if self.cut > 0 && self.heard.is_empty() {
@@ -1092,6 +1112,7 @@ impl Owed {
         if self.sent_us <= forgot_us {
             self.sent.clear();
             self.reads_from = 0;
+            self.rest = None;
         }
     }
 }
@@ -1669,7 +1690,10 @@ impl Mind {
         let speaker = self.sayer_of(line);
         let mut owed = self.owed.lock().ok()?;
         let mut notes = Vec::new();
-        for one in owed.iter_mut().filter(|one| !one.said) {
+        for one in owed
+            .iter_mut()
+            .filter(|one| !one.said && one.rest.is_none())
+        {
             if one.asks
                 && let Of::Work { person, cause, .. } = &one.of
             {
@@ -1990,7 +2014,8 @@ impl Mind {
                         && !self.since_need(work.line_us, work.cause.as_deref())))
         };
         let Some((begins, work, word)) = untold.iter().find(|(begins, work, _)| {
-            (told_to(work, &world, private).is_some() || self.had_whole(begins))
+            !self.rest_is_kept(begins, &world)
+                && (told_to(work, &world, private).is_some() || self.had_whole(begins))
                 && !waits_for(begins, work)
         }) else {
             return;
@@ -2296,6 +2321,45 @@ impl Mind {
         (self.owed.lock()).is_ok_and(|owed| owed.iter().any(|one| one.begins == begins && one.said))
     }
 
+    /// Whether the rest of it is kept for the next line. Once that was heard, or they wanted no more, they have had it;
+    /// where nobody asked for it, it is owed again.
+    fn rest_is_kept(&self, begins: &str, world: &Value) -> bool {
+        let Ok(mut owed) = self.owed.lock() else {
+            return false;
+        };
+        self.settle_offers(&mut owed, world);
+        let Some(one) = owed.iter_mut().find(|one| one.begins == begins) else {
+            return false;
+        };
+        let Some(ask) = one.rest.take() else {
+            return false;
+        };
+        let judged = self.senses.judged();
+        match (self.held).rest_is(&ask, judged.as_ref(), self.senses.stopped_us()) {
+            RestIs::Kept => one.rest = Some(ask),
+            RestIs::Over => one.said = true,
+            RestIs::Unwanted => {}
+        }
+        one.rest.is_some()
+    }
+
+    /// The work whose words `rest` is of, if an agent wrote them.
+    pub(crate) fn work_of_rest(&self, rest: &crate::rest::Rest) -> Option<u64> {
+        let (job, owed) = (rest.job.as_ref()?, self.owed.lock().ok()?);
+        let one = owed.iter().find(|one| one.rest.as_ref() == Some(job))?;
+        match one.of {
+            Of::Work { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+
+    /// How what was being told went by now, before the next line is told of it: of one that was cut the rest is kept.
+    pub(crate) fn settle_told(&self, world: Option<&Value>) {
+        if let Ok(mut owed) = self.owed.lock() {
+            self.settle_offers(&mut owed, world.unwrap_or(&Value::Null));
+        }
+    }
+
     /// Take each end once, even if the service that announced it went away.
     /// A shared turn leaves the same heard words on each item for its own
     /// had_it check. Each keeper still receives its own receipt.
@@ -2313,8 +2377,16 @@ impl Mind {
                 continue;
             };
             let before = one.heard.len();
+            let read = one.read_until(&end);
             let companions = std::mem::take(&mut one.companions);
             let complete = one.ended(&end);
+            if let Some((words, heard)) = read.filter(|_| !one.said) {
+                let item = one.uncut();
+                let about = item["asked"].as_str().unwrap_or_default();
+                let whose = (about, one.of.person());
+                let kept = (self.held).keep(&end.ask, whose, (&words, one.sent_us), heard);
+                one.rest = kept.then(|| end.ask.clone());
+            }
             // A stop can settle the reminder. Only a complete wake-up call
             // gives the thinking a chance to ask for another one.
             if complete
@@ -4699,6 +4771,80 @@ mod tests {
         assert_eq!(room.asked.lock().unwrap().len(), before);
     }
 
+    /// A story their agent wrote, cut by a request, was begun anew after each one, and always from its beginning (the
+    /// test lamp, 27 Dec). Its rest is kept like any answer's, and it counts as told once they heard that.
+    #[tokio::test]
+    async fn a_reading_that_was_cut_has_a_rest_like_any_answer() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["Once upon a time. A fox ran home."])]);
+        ana_there(&room);
+        let mut now = works(Some(3));
+        now.tasks[0].then = Some(pai_msgs::TaskAnswer::Verbatim);
+        mind.work(&now);
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &ask).await.said);
+        *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
+        *room.heard.lock().unwrap() = Some(14);
+        let speaks = crate::held::Speaks {
+            by: crate::Sayer {
+                person: now.tasks[0].person.clone(),
+                ..crate::Sayer::default()
+            },
+            world: None,
+            private_room: false,
+        };
+        // As the next line is taken, before the work is said again.
+        mind.settle_told(None);
+        let told = mind.held.for_the_next(None, 0, &speaks);
+        assert!(told.is_some_and(|told| told.told(None).contains("trains to Hanoi")));
+        let rests = mind.held.rests();
+        assert_eq!(rests.len(), 1);
+        assert_eq!(rests[0].heard, "Once upon a time.");
+        assert_eq!(rests[0].unheard, "A fox ran home.");
+        // Its words stand in the list of its work too: the talk that the rest follows is told that without them.
+        assert_eq!(mind.work_of_rest(&rests[0]), Some(now.tasks[0].id));
+        // It isn't begun again meanwhile.
+        for _ in 0..2 {
+            mind.work(&now);
+        }
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        assert!(room.told.lock().unwrap().is_empty(), "its end is to come");
+        // Cut once more, its rest is still the job's.
+        let go_on = |line: &str, decision: &str| {
+            mind.held.telling(line, decision, "Louder. A fox ran home.");
+            mind.held.whole(decision);
+        };
+        go_on("l-2", "d-2");
+        let cut = crate::CutHeard {
+            line: "l-2".into(),
+            heard: 8,
+            unheard: false,
+        };
+        mind.held.cut(Some("d-2"), Some(&cut));
+        mind.held.for_the_next(None, 0, &speaks);
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty(), "cut again");
+        go_on("l-3", "d-3");
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty(), "written, not said");
+        // The next line comes before the voice has told how that ended, and then it was cut.
+        mind.held.for_the_next(None, 0, &speaks);
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty(), "nobody told yet");
+        assert!(mind.held.rests().is_empty(), "nor is it said again");
+        mind.held.said("l-3", false);
+        mind.held.for_the_next(None, 0, &speaks);
+        assert_eq!(mind.held.rests().len(), 1, "it was cut");
+        // Once more, and heard to its end.
+        go_on("l-4", "d-4");
+        mind.held.for_the_next(None, 0, &speaks);
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty(), "nobody told yet");
+        mind.held.said("l-4", true);
+        mind.work(&now);
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        assert_eq!(room.told.lock().unwrap().len(), 1, "heard to its end");
+    }
+
     /// The topic has the beginning of a long result: the model that tells it is given all of it,
     /// and where that isn't to be had, that its end is missing.
     #[tokio::test]
@@ -6099,8 +6245,9 @@ mod tests {
         }
     }
 
-    /// A result they asked for word for word is cut in the middle: it goes on with the phrase it was cut in, twice if need be,
-    /// and isn't begun anew. Whoever memory forgot meanwhile gets it from the start.
+    /// The voice breaks off in the middle of a result they asked for word for word: it goes on with the phrase it was cut in,
+    /// twice if need be, and isn't begun anew. Whoever memory forgot meanwhile gets it from the start. Cut by somebody's
+    /// words, its rest is first kept like any answer's ([`a_reading_that_was_cut_has_a_rest_like_any_answer`]).
     #[tokio::test]
     async fn a_reading_that_was_cut_goes_on_where_it_was() {
         let note = "It opens at nine. The desk is on the left, past the stairs. Ask for Mia. Bring the red folder.";
@@ -6129,7 +6276,7 @@ mod tests {
                 }
                 *room.heard.lock().unwrap() = characters;
                 *room.end.lock().unwrap() = Some(match characters {
-                    Some(_) => (Went::Cut, Some("user_interrupted")),
+                    Some(_) => (Went::Failed, None),
                     None => (Went::Did, None),
                 });
                 if forgets {

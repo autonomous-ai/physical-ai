@@ -540,7 +540,12 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
     let words = quoted(&line.text);
     if !line.theirs {
         let pictured = mind.is_some_and(|mind| mind.held.from_a_picture(&line.of));
-        let unheard = quoted(&line.unheard);
+        let waits = mind.is_some_and(|mind| mind.held.waits(&line.of, line.ago, told.world));
+        let unheard = if waits && !told.private_room {
+            String::new()
+        } else {
+            quoted(&line.unheard)
+        };
         let said = crate::held::you_said_from(pictured, &words, &unheard, line.cut);
         return match is_question(line) {
             true => said.replacen("you said: ", "you asked: ", 1),
