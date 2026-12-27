@@ -295,9 +295,14 @@ impl Heard {
             });
             let them = world.people.iter().find(|person| person.track == *track);
             let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
-            // The eyes couldn't tell it any more as they began: `pai-world` says since when, also of somebody who has left the
-            // picture since. How they stand now says nothing of then.
-            if last.is_some_and(|entry| entry.unsure_us.is_some_and(|unsure| unsure < began_us)) {
+            // Could the eyes tell it as they began, and ever since the turn or that beginning? `pai-world` says since when they
+            // can't, and since when they can again, also of somebody who has left the picture. How they stand now says nothing
+            // of a moment nobody saw.
+            let (unsure, again) = match (last, them) {
+                (Some(turn), _) => (turn.unsure_us, turn.again_us),
+                (None, them) => (None, them.and_then(|person| person.again_us)),
+            };
+            if unsure.is_some_and(|us| us < began_us) || again.is_some_and(|us| us >= began_us) {
                 return None;
             }
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
@@ -1283,6 +1288,14 @@ mod tests {
                 assert_eq!(heard.turned, None, "{before}, then {now:?}");
                 assert!(!told(&heard).contains("The one who spoke"));
             }
+        }
+        // Seen again: before they began, and only after.
+        for (again, turned) in [(98, Some(Turned::Already)), (101, None)] {
+            let mut turn = turn("facing", 50);
+            turn["again_us"] = (again * S).into();
+            let world = world(look(1), serde_json::json!([turn]));
+            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+            assert_eq!(heard.turned, turned, "again at {again} s");
         }
         for (kind, turned) in [("facing", Turned::Already), ("facing_away", Turned::Away)] {
             let mut world = world(look(0), serde_json::json!([turn(kind, 50)]));

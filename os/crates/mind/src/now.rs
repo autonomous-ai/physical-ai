@@ -20,6 +20,7 @@ pub fn facing_for_model(picture: &mut serde_json::Map<String, Value>) {
         .flatten()
         .filter_map(Value::as_object_mut)
     {
+        person.remove("again_us");
         // Turned to it was seen, also where an older world says it without `turned`.
         if person.remove("turned").is_none() && person.get("facing") == Some(&Value::Bool(false)) {
             person.remove("facing");

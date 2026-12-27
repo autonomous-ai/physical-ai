@@ -2463,8 +2463,10 @@ impl World {
                 self.grown.tell(kind, now_us, about, since);
             }
         }
-        for person in &view.people {
-            (self.grown.happened).seen_turned(&person.track, person.turned, now_us);
+        for person in &mut view.people {
+            let again = self.grown.changes.again_us(&person.track);
+            person.again_us = again.filter(|_| person.turned.is_some());
+            self.grown.happened.seen_turned(person, now_us);
         }
         // Last: a change seen in this look is news in it, and has happened.
         self.grown.ready_since = ready_us;
@@ -2532,6 +2534,8 @@ impl World {
                         true => pai_msgs::SeenTurned::To,
                         false => pai_msgs::SeenTurned::Away,
                     }),
+                    // Known from what came before: `Changes`.
+                    again_us: None,
                     speaking: match face.speaking {
                         Some(SpeakingState::Yes) => true,
                         Some(SpeakingState::No) => false,

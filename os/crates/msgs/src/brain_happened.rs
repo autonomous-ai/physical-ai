@@ -58,6 +58,10 @@ pub struct Happened {
     /// It stays with somebody who left the picture unseen. Gone once they can tell again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsure_us: Option<u64>,
+    /// Of the same two: since when the eyes can tell it again, after they couldn't (contract 0.509). As late as `since_us` if
+    /// it was the first thing they saw then: nobody saw them turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again_us: Option<u64>,
     /// What it is about: a line for `heard` and `judged`, an ask for `said` and `outcome`, else as
     /// on `world/events`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -362,10 +366,12 @@ impl Happened {
         if self.since_us > self.at_us {
             return invalid("since_us is after at_us".into());
         }
-        if let Some(unsure_us) = self.unsure_us
-            && (!matches!(self.kind, K::Facing | K::FacingAway) || unsure_us < self.since_us)
-        {
-            return invalid("unsure_us is of a turn, and comes after it".into());
+        for (name, given) in [("unsure_us", self.unsure_us), ("again_us", self.again_us)] {
+            if let Some(us) = given
+                && (!matches!(self.kind, K::Facing | K::FacingAway) || us < self.since_us)
+            {
+                return invalid(format!("{name} is of a turn, and comes after it"));
+            }
         }
         if self.kind.is_speech_edge() {
             return invalid(format!("{:?} is how a line was spoken", self.kind));
