@@ -78,6 +78,58 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
     }
 }
 
+/// How stuffy it is, and for how long where somebody heard it turn: for the talk and for the skill question, in the same
+/// words. None with no reading of it. Stuffy air that gets worse has been stuffy all the while.
+pub fn stuffiness(air: &pai_msgs::WorldAir, now_us: u64) -> Option<String> {
+    use pai_msgs::AirFeel;
+    let long = |since: Option<u64>| since.map(|since| for_how_long(now_us.saturating_sub(since)));
+    let (feel, since) = match air.feel {
+        AirFeel::Fresh => ("not stuffy", air.since_us),
+        AirFeel::Fine => ("fine", air.since_us),
+        AirFeel::Stuffy => ("stuffy", air.stuffy_since_us),
+        AirFeel::VeryStuffy => ("very stuffy", air.since_us),
+        AirFeel::Unknown => return None,
+    };
+    let mut text = format!("Stuffiness from CO₂: {feel}");
+    if let Some(long) = long(since) {
+        text.push_str(&format!(" for {long}"));
+    }
+    if feel == "very stuffy"
+        && air.stuffy_since_us != air.since_us
+        && let Some(long) = long(air.stuffy_since_us)
+    {
+        text.push_str(&format!(", and stuffy for {long}"));
+    }
+    Some(text)
+}
+
+/// [`stuffiness`] as the talk is told it: "has it been stuffy for long?" is asked there. That nobody heard it begin is said,
+/// or its silence would be read as "just now". With no reading `air_unavailable` says why.
+pub(crate) fn air(world: &Value, now_us: u64) -> Option<String> {
+    use pai_msgs::AirFeel;
+    let air: pai_msgs::WorldAir = serde_json::from_value(world["air"].clone()).ok()?;
+    let told = stuffiness(&air, now_us)?;
+    let stuffy = matches!(air.feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
+    let began = if stuffy {
+        air.stuffy_since_us
+    } else {
+        air.since_us
+    };
+    Some(match (began, stuffy) {
+        (Some(_), _) => format!("{told}."),
+        (None, true) => {
+            format!(
+                "{told}. It was stuffy already when you began to read the air, so for how long in all isn't known."
+            )
+        }
+        (None, false) => {
+            format!(
+                "{told}. It was so already when you began to read the air, so for how long isn't known."
+            )
+        }
+    })
+}
+
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
 /// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
 /// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each

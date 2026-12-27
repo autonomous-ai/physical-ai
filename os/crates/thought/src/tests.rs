@@ -3921,7 +3921,9 @@ async fn who_has_just_left_the_desk_and_how_the_air_is_are_told_to_the_skill_que
             "Someone has just stood up and left the desk, after sitting there for 2 h 1 min.\n",
         ),
         (
-            air(json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 60_000_000})),
+            air(
+                json!({"feel": "stuffy", "co2_ppm": 1_300, "since_us": 60_000_000, "stuffy_since_us": 60_000_000}),
+            ),
             "Stuffiness from CO₂: stuffy for 6 min.\n",
         ),
         (
@@ -9177,7 +9179,7 @@ async fn the_skill_question_has_the_filtered_room_and_actual_elapsed_time() {
         "someone_talking": true, "conversation_open": true, "focus": "notebook",
         "people": [{"track":"t1", "photo":"hidden-picture", "person":"hidden-id"}],
         "signals":{"desk":{"state":"leaning_in","since_us":100_000_000,"sitting_since_us":100_000_000}},
-        "air":{"feel":"stuffy","since_us":100_000_000}
+        "air":{"feel":"stuffy","since_us":100_000_000,"stuffy_since_us":100_000_000}
     });
     let view = |world: &serde_json::Value| View {
         now: pai_mind::now::Now::of(world),
