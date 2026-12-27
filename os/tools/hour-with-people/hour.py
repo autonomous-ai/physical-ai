@@ -122,7 +122,7 @@ class Hour:
         if step == 0:
             return {"step": 0, "first": self.first or 1}
         now, ran = self.plan[step - 1], time.time() - self.log[-1]["at"] / 1000
-        after = self.plan[step]["at_s"] if step < len(self.plan) else 61 * 60
+        after = self.plan[step]["at_s"] if step < len(self.plan) else 61 * 60 + 30
         looks = any(0 <= ran - at < NOW_S for at in NOWS.get(step, ()))
         return {"step": step, "of": self.last, "who": now["who"], "do": now["do"], "say": lines(now["say"]), "ran": round(ran),
                 "takes": after - now["at_s"], "now": looks, "read": READ if step in NOWS else None}
@@ -262,11 +262,6 @@ def count(rows, log):
             fits = many >= least and (most is None or many <= most)
             row(n, None if fits else False, f"{many} answers to {least}, {len(own(n))} lines of its own, {of[n].people()} people at most")
 
-    def silent(n):
-        if n in of:
-            said = len(own(n)) + len(of[n].lines(True))
-            row(n, said == 0, f"{said} lines of 0")
-
     def stopped(n, least, within):
         """Its words end so soon after each stop."""
         if n in of:
@@ -320,10 +315,14 @@ def count(rows, log):
     if 17 in of:
         told, answered = len(own(17)), len(of[17].lines(True))
         row(17, (told, answered) == (1, 1), f"told {told} times of 1, {answered} answers of 1")
-    answers(18, 6, 6)
-    answers(19, 3)
+    answers(18, 5, 6)
+    answers(19, 5)
     answers(20, 2)
-    silent(21)
+    if 21 in of:
+        # Silent is right only if it heard them on the phone and took it for theirs.
+        heard = len({b.get("line") for _, b in of[21].on("call/verdict") if (b.get("called") or {}).get("open") is False})
+        said = len(own(21)) + len(of[21].lines(True))
+        row(21, heard >= 3 and said == 0, f"{said} lines of 0, {heard} of theirs heard and left alone, three at least")
     if 22 in of:
         shut = [at for at, b in of[22].on("gate/senses") if b.get("why") == "slide"]
         early = [at for at in of[22].lines(True) + own(22) if shut and shut[0] <= at <= shut[-1]]
@@ -334,8 +333,10 @@ def count(rows, log):
         asleep = [at for at, b in of[23].on("gate/muted") if b.get("reason") == "sleep"]
         ears = [at for at, b in of[23].on("gate/senses") if b.get("why") == "touched"]
         acts = [at for at, b in of[23].on("act/request") if (b.get("action") or {}).get("kind") == "act" and asleep and at > asleep[0]]
-        row(23, None if asleep and ears else False, f"{'slept' if asleep else 'never slept'}, ears opened by a touch: "
-            f"{'yes' if ears else 'no'}, {len(acts)} acts after that, {len(of[23].lines(True))} answers")
+        woke = [at for at, b in of[23].on("gate/muted") if asleep and at > asleep[0] and not b.get("muted")]
+        row(23, None if asleep and woke else False, f"{'slept' if asleep else 'never slept'}, a touch "
+            f"{'opened its ears' if ears else 'woke it' if woke else 'did nothing'}, {len(acts)} acts after that, "
+            f"{len(of[23].lines(True))} answers")
     if 24 in of:
         breaths = [at for at, b in of[24].on("act/request") if (b.get("action") or {}).get("what") == "falling_asleep"]
         slept, was = 0, False

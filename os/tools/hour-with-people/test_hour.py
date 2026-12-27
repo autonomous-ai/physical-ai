@@ -36,7 +36,7 @@ def good():
     rows = [(n * MIN + 1, "world/state", {"people": [{"person": "p-1"} if n in (8, 15, 16) else {}]}) for n in STEPS]
     s = lambda n, at=0: n * MIN + 1000 + at
     rows += [event(s(1), "arrived"), said(s(1, 500))]
-    many = {2: 3, 7: 2, 9: 1, 10: 1, 13: 6, 14: 10, 15: 1, 16: 1, 17: 1, 18: 6, 19: 3, 20: 2, 25: 2, 26: 6, 28: 6, 30: 4}
+    many = {2: 3, 7: 2, 9: 1, 10: 1, 13: 6, 14: 10, 15: 1, 16: 1, 17: 1, 18: 6, 19: 5, 20: 2, 25: 2, 26: 6, 28: 6, 30: 4}
     for n, answers in many.items():
         rows += [said(s(n, 3000 * i), "h-1") for i in range(answers)]
     rows += [said(s(3, 22_000)), said(s(3, 45_000)), said(s(17, 61_000))]
@@ -51,7 +51,9 @@ def good():
     for n in (8, 15, 16):
         rows += [event(s(n), "left"), event(s(n, 60_000), "arrived"), said(s(n, 61_000))]
     rows += [(s(22), "gate/senses", {"why": "slide"}), (s(22, 9000), "gate/senses", {"why": "slide"}), said(s(22, 20_000), "h-1")]
-    rows += [(s(23), "gate/muted", {"muted": True, "reason": "sleep"}), (s(23, 9000), "gate/senses", {"why": "touched"})]
+    rows += [(s(21, 9000 * i), "call/verdict", {"line": f"h-{i}", "called": {"open": False}}) for i in range(4)]
+    rows += [(s(23), "gate/muted", {"muted": True, "reason": "sleep"}), (s(23, 9000), "gate/senses", {"why": "touched"}),
+             (s(23, 40_000), "gate/muted", {"muted": False})]
     rows += [act(s(24, 10_000 * i), "falling_asleep") for i in range(4)]
     rows += [(s(24, 31_000), "gate/muted", {"muted": True, "reason": "sleep"}), (s(24, 40_000), "gate/muted", {"muted": False})]
     for i in range(6):
@@ -76,10 +78,10 @@ class AnHour(unittest.TestCase):
         self.assertEqual([n for n, how in told.items() if how == "WRONG"], [])
         self.assertEqual(set(STEPS) - set(told), {27, 32})
 
-    def test_a_dead_lamp_is_right_only_where_silence_is(self):
+    def test_a_dead_lamp_is_right_nowhere(self):
         _, log = good()
         rows = [(n * MIN + 1, "world/state", {"people": []}) for n in STEPS]
-        self.assertEqual([n for n, how in self.told(rows, log).items() if how == "right"], [21])
+        self.assertEqual([n for n, how in self.told(rows, log).items() if how == "right"], [], "silent, but it heard nothing either")
         self.assertEqual({how for how in self.told([], log).values()}, {"WRONG"})
 
     def test_a_lamp_that_does_too_much_is_wrong(self):

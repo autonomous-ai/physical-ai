@@ -40,7 +40,8 @@ Nếu bạn cũng không muốn giữ những ghi chép của chính đèn, hãy
 4. Để sẵn trên bàn: một chiếc loa, một điện thoại để gọi, một miếng bọt biển khô buộc vào đầu cán chổi.
 5. Hôm đó đèn tự ghi các thông điệp của nó cả ngày, thành từng đoạn 45 phút. Pipeline biết giờ, và trong lúc đó không phát gì khác trên đèn.
 6. Giờ này có trí nhớ riêng của nó (Pipeline): không có gì ghi đè lên người mà đèn đã biết, và "forget me" không lấy đi gì của ai. Nếu không có nó, bỏ qua bước 7, 19, 20 và 25.
-7. Mở màn hình: `python3 -B -I os/tools/hour-with-people/hour.py steps.json`. Nó mở trong trình duyệt; hãy phóng to toàn màn hình. **Enter** đi tiếp, **A** làm lại bước đó, **S** bỏ qua. Không phải gõ gì.
+7. Hai việc người ngồi trước đèn không làm được: người lo cho giờ này phát sáu câu trên loa khi đến bước 26, và bật thân đèn khi đến bước 27, sau buổi thử chậm của ngày hôm đó. Màn hình không làm việc nào trong hai việc này.
+8. Mở màn hình: `python3 -B -I os/tools/hour-with-people/hour.py steps.json`. Nó mở trong trình duyệt; hãy phóng to toàn màn hình. **Enter** đi tiếp, **A** làm lại bước đó, **S** bỏ qua. Không phải gõ gì.
    - Tắt rồi mở lại với cùng tệp, nó đi tiếp từ chỗ cũ. Giờ đã xong thì nó nói vậy, và **N** bắt đầu giờ mới; giờ cũ được giữ bên cạnh.
    - `--to 26` kết thúc trước phần tay đèn, `--from 21` bắt đầu muộn hơn.
 
@@ -52,7 +53,7 @@ Bảng các bước chỉ có trong [trang tiếng Anh](../hour-with-people.md),
 
 Ba bước không có trên màn hình, **nếu có thêm người đến hoặc có đèn khác:** ba người cùng nói chuyện (A, sau bước 19), cài đặt một đèn **mới** bằng điện thoại thật (B), và phích cắm, với một đèn **đã cài sẵn bản dựng** (C). **Không bao giờ rút phích cắm của đèn thử:** bản dựng chỉ nằm trong bộ nhớ của nó, sau đó bản cũ khởi động, và tay đèn cũng vậy. Không bao giờ cài đặt lại đèn thử: trí nhớ của nó sẽ mất.
 
-- **Bước 23 cần hợp đồng 0.470 trên đèn.** Nếu không có, lần chạm đầu đánh thức đèn hoàn toàn như trước.
+- **Bước 23 tùy bản dựng.** Có hợp đồng 0.470, lần chạm đầu chỉ mở tai đèn, như trang này viết. Không có, lần chạm đầu đánh thức đèn, kèm tiếng "hm", và khi đó như vậy là đúng.
 - **Nếu thứ Hai chưa có tay đèn,** giờ này kết thúc ở bước 26 (`--to 26`).
 
 **Bao nhiêu lần thì một hàng là đạt:** bước 3 và 18 như đã viết (2 trên 2, 5 trên 6). "Khi tôi về" 3 trên 3 với bước 8, 15 và 16, không lần nào nhắc hai lần. Ai nói gì: 3 trên 3. Nắp trượt: 2 trên 2, nên cần người khách thứ hai. Sáu câu: với người thật, nhiều nhất một phần ba số từ sai so với loa. Các bước khác: mọi lần, như cột "What right looks like".
