@@ -804,6 +804,46 @@ mod tests {
         }
     }
 
+    /// A line that called the lamp is read whole at the pause: words there, none in one piece.
+    #[tokio::test]
+    async fn try_a_called_line_with_words_in_its_whole_reading() {
+        for called in [false, true] {
+            let whole = whole("200 OK", r#"{"results":{"channels":[{"alternatives":[{"transcript":"Hey Lamp, can you"}]}]}}"#).await;
+            let live = Live {
+                at_pauses: Some(live(&["Oh", "no."], Then::Stays).await),
+                in_one: Some(tells(&[(1.0, ""), (2.2, "")]).await),
+            };
+            let (says, sounds) = mpsc::unbounded_channel();
+            let (tells, mut told) = mpsc::unbounded_channel();
+            let reads = read(live, &whole, sounds, |one| drop(tells.send(one)));
+            let speaks = async {
+                let mut all = Vec::new();
+                for (since_us, spoke) in [(7, 1.0), (8, 2.2)] {
+                    says.send(Sound::Speaks).unwrap();
+                    says.send(Sound::Heard(vec![9; 16_000])).unwrap();
+                    if called && since_us == 7 {
+                        says.send(Sound::Called).unwrap();
+                    }
+                    says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+                    says.send(Sound::Pause { since_us, spoke }).unwrap();
+                    while !matches!(all.last(), Some(Told::Paused(..))) {
+                        all.push(told.recv().await.unwrap());
+                    }
+                    all.push(Told::Word);
+                }
+                while let Ok(Some(one)) =
+                    tokio::time::timeout(Duration::from_millis(500), told.recv()).await
+                {
+                    all.push(one);
+                }
+                drop(says);
+                all
+            };
+            let (all, _) = tokio::join!(speaks, reads);
+            println!("TRY called {called}: {all:?}");
+        }
+    }
+
     /// The one asked at the pauses broke off: the other has had all of the sound, and nobody reads the line whole.
     #[tokio::test]
     async fn the_other_reader_has_the_line_when_one_breaks_off() {
