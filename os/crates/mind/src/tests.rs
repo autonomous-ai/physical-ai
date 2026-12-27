@@ -12242,9 +12242,36 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
 
 #[test]
 fn first_start_only_says_what_is_live() {
-    let mut world = json!({"self":{"meeting":{"updating":true},"first_start":{"hearing":"listening"}},"signals":{"camera":true}});
+    let mut world = json!({"self":{"meeting":{"updating":true},"first_start":{"hearing":"listening"},"ready":true},"signals":{"camera":true}});
+    // To an empty room there is nobody who waits.
+    let told = now::Now::of(&world).words(1);
+    assert!(told.contains("you hear by now") && !told.contains("is waiting to know"));
+    world["here"] = json!({"someone": true, "since_us": 1});
     let now = now::Now::of(&world);
-    assert!(now.words(1).contains("you hear by now"));
+    assert!(
+        now.words(1)
+            .contains("is waiting to know whether they can talk to you")
+    );
+    // Said to them since they came: they know. Cut short, or said before they came, they don't.
+    for (at_us, cut, waits) in [(2, false, false), (2, true, true), (0, false, true)] {
+        let mut said = world.clone();
+        said["happened"] =
+            json!({"n": 1, "entries": [{"at_us": at_us, "said": {"text": "Hi!", "cut": cut}}]});
+        let told = now::Now::of(&said).words(3);
+        assert_eq!(
+            told.contains("is waiting to know"),
+            waits,
+            "{at_us} {cut}: {told}"
+        );
+    }
+    // It hears, and its mind or its voice isn't there yet.
+    let mut starts = world.clone();
+    starts["self"]["ready"] = json!(false);
+    assert!(
+        now::Now::of(&starts)
+            .words(1)
+            .contains("you are still starting")
+    );
     assert!(!now.words_with_gate(1, false).contains("you hear by now"));
     // In words alone, never as a name beside them.
     let told = prompt(&library::todays(), Some(&world), None, &[]);

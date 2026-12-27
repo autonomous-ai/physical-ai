@@ -108,6 +108,10 @@ pub struct Now {
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
     pub meeting: Option<pai_msgs::SetupMeeting>,
     pub first_start: Option<pai_msgs::FirstStart>,
+    /// It hears, understands and speaks (`self.ready`).
+    pub ready: bool,
+    /// It has said something since they came that wasn't cut short, or is saying it.
+    pub said_to_them: bool,
     /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
     pub unwell: Vec<pai_msgs::SelfUnwell>,
 }
@@ -224,6 +228,15 @@ impl Now {
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
             first_start: serde_json::from_value(lamp["first_start"].clone()).ok(),
+            ready: lamp["ready"] == true,
+            said_to_them: here.is_some_and(|here| {
+                let happened = world["happened"]["entries"]
+                    .as_array()
+                    .into_iter()
+                    .flatten();
+                let mut said = happened.filter(|one| one["at_us"].as_u64() >= Some(here));
+                said.any(|one| one["said"].is_object() && one["said"]["cut"] != true)
+            }),
             unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
         }
     }
@@ -270,7 +283,10 @@ impl Now {
             // Whoever has heard it, or talked with it, knows.
             if met.began_ms.is_none() && met.greeted_ms.is_none() {
                 text.push_str(match start.hearing {
-                    FirstHearing::Listening if open => "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you.\n",
+                    // Said to them already, or being said: there is nothing left to tell.
+                    FirstHearing::Listening if open && self.ready && self.said_to_them => "",
+                    FirstHearing::Listening if open && self.ready && self.here.is_some() => "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you.\n",
+                    FirstHearing::Listening if open && self.ready => "You have been set up, and you hear by now.\n",
                     FirstHearing::Slide => "You have been set up, but your microphone slide is shut, so you hear nobody.\n",
                     FirstHearing::Muted => "You have been set up, but your microphone is muted, so you hear nobody.\n",
                     _ => "You have been set up, and you are still starting: your hearing isn't there yet.\n",
