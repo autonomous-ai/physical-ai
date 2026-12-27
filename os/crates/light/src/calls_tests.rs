@@ -387,6 +387,19 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     assert_eq!(told["ok"], true);
     let lit = rig.calls.for_a_while().unwrap();
     assert_eq!((lit.seconds, lit.until), (None, Some(jobs::Until::Someone)));
+
+    // A steady light with neither a deadline nor a person's spoken request.
+    let answer = rig.send(
+        "ask-4",
+        json!({"op": "call", "name": jobs::LIGHT, "args": {"to": "1", "until": "nobody"},
+            "id": "ask-4", "claim": {"source": "skill:evening", "priority": "conversation"}}),
+    );
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told["ok"], true, "{told}");
+    let lit = rig.calls.for_a_while().unwrap();
+    assert_eq!(lit.source, "skill:evening");
+    assert_eq!(lit.said_us, None);
+    assert_eq!((lit.seconds, lit.until), (None, Some(jobs::Until::Nobody)));
     assert_eq!(rig.calls.for_a_while(), None);
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
