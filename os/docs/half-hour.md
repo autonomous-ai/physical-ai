@@ -4,7 +4,7 @@ Ten things can only be shown by people in front of a real lamp. This page takes 
 
 **Three people.** **You** sit at the lamp. **Your friend** is somebody the lamp has never seen. **The operator** sits at the computer, starts and ends everything, and is the only one who touches a plug.
 
-**Say yes first.** Sound and pictures of the two of you are recorded, only on the lamp and on the operator's computer. If one of you doesn't want that, stop here.
+**Say yes first.** The lamp records what is said, without pictures, and a second camera films the two of you. Both stay on the lamp and on the operator's computer. If one of you doesn't want that, stop here.
 
 ## The rules that keep you and the lamp whole
 
@@ -17,7 +17,7 @@ Ten things can only be shown by people in front of a real lamp. This page takes 
 
 1. The lamp stands on a desk by daylight, a metre free around it, folded. Its slide is open. A second camera sees the whole lamp and the chair.
 2. The body is off. It goes on only at step 14, by the page of the slow arm trial (`arm-trial.md`, a draft of its own), by day, and with somebody at the plug the whole time. If that can't be, stop after step 13: those nineteen minutes count by themselves.
-3. Start the recording. **Command: open, asked of Pipeline.**
+3. Nothing to start: the lamp records by itself all that day, in pieces, without pictures. Whoever looks after the recording (Pipeline) only has to know the hour.
 4. Tie a dry sponge to the end of a broomstick, for step 17.
 5. Beside the recording, start the steps: `python3 -B -I os/tools/half-hour/half-hour.py steps.json`. It shows one step at a time. **Press Enter as the step begins.** That is all anybody has to write down.
 
@@ -64,7 +64,7 @@ Write the three distances into the name of each recording, as `far-4.0`. That is
 
 ## After it (the operator, 2 minutes)
 
-1. End the recording, copy it to the computer.
+1. Ask Pipeline for the pieces of that half hour. Put them behind each other into one file, `cat piece1 piece2 > recording.jsonl`.
 2. `python3 -B -I os/tools/half-hour/half-hour.py steps.json --count recording.jsonl` prints one line for each row. It prints numbers only, never a word that was said.
 3. Put those lines on the issue where the lamp is talked about. The recording stays where it is.
 
