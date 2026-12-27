@@ -563,6 +563,9 @@ pub struct Fresh {
     /// Of each talk that was cut short, its ask and how many of its characters were heard, spaces left
     /// out (`act/progress`).
     pub cut: Vec<(String, u32)>,
+    /// The asks whose words began to sound (`act/progress`): of a talk of its own, `pai-act` tells it under
+    /// the talk's own ask.
+    pub began: Vec<String>,
     /// The lamp's acts and what came of each (`act/progress`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
@@ -1483,6 +1486,8 @@ struct Saying {
     ask: String,
     what: String,
     at_us: u64,
+    /// Its first sound went ([`Fresh::began`]).
+    began: bool,
 }
 
 /// An act as the stream keeps it.
@@ -1502,7 +1507,10 @@ impl Act {
     }
 
     fn line(&self, at_us: u64) -> Line {
-        let what = self.asked.as_deref().unwrap_or(&self.did.what);
+        // An act of the library's by its file's name, as it is asked for and as what the lamp does now is told.
+        let named = &self.did.what;
+        let named = named.strip_prefix("act.").unwrap_or(named);
+        let what = self.asked.as_deref().unwrap_or(named);
         Line {
             at_us,
             what: format!("your act: {}", quoted(what)),
@@ -2321,9 +2329,16 @@ impl Stream {
     /// the ask is out: with nothing told of it, it asked the same question in three steps in a row, and
     /// two were heard (Pipeline's record, #12831 c8066171459).
     /// Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2, c8066931281). Of this moment
-    /// alone: what became of it is told when it is known.
+    /// alone: what became of it is told when it is known. From its first sound on they are hearing it: told
+    /// as not said yet until its last word, it asked for the same offer again meanwhile (the test lamp, 27 Dec).
     fn not_said_yet(&self) -> impl Iterator<Item = (u64, String)> {
-        let told = |say: &Saying| format!("your talk: {} (asked, not said yet)", quoted(&say.what));
+        let told = |say: &Saying| {
+            let stands = match say.began {
+                true => "you are saying it now",
+                false => "asked, not said yet",
+            };
+            format!("your talk: {} ({stands})", quoted(&say.what))
+        };
         self.saying.iter().map(move |say| (say.at_us, told(say)))
     }
 
@@ -2351,6 +2366,7 @@ impl Stream {
                 ask: say.id.clone(),
                 what: say.action.what.clone(),
                 at_us: now_us,
+                began: false,
             });
             return Some(Out::Say(Box::new(say)));
         }
@@ -3427,6 +3443,9 @@ impl Stream {
             }
             None => self.saying.clear(),
         }
+        for say in &mut self.saying {
+            say.began |= fresh.began.contains(&say.ask);
+        }
         // An end answers the ask even when the work began and ended between two looks.
         self.starting
             .retain(|start| !fresh.did.iter().any(|did| did.ask == start.ask));
@@ -3825,6 +3844,7 @@ impl Stream {
                                         ask: ask.clone(),
                                         what: action.what.clone(),
                                         at_us: now_us,
+                                        began: false,
                                     });
                                 }
                                 self.asked.push_back((ask, words));
