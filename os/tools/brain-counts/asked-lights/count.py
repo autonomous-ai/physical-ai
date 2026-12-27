@@ -41,12 +41,19 @@ STEPS = {"brighter", "dimmer", "warmer", "cooler", "on", "off"}
 def request():
     """The recorded request with this checkout's words of the two skills' functions."""
     body = json.loads((HERE / "request.json").read_text())
+    tools = {tool["function"]["name"]: tool["function"] for tool in body["tools"]}
     for skill, name in FUNCTIONS.items():
-        words = re.search(r"(?m)^description: (.*)$", (SKILLS / skill / "SKILL.md").read_text())[1]
+        does = re.search(r"(?m)^description: (.*)$", (SKILLS / skill / "SKILL.md").read_text())[1]
+        old, tools[name]["description"] = tools[name]["description"], does
+        listed = tools["turn_skills"]["description"].replace(f"- {skill}: {old}", f"- {skill}: {does}")
+        assert f"- {skill}: {does}" in listed
+        tools["turn_skills"]["description"] = listed
         choice = tomllib.loads((SKILLS / skill / "skill.toml").read_text())["choice"]
-        tool = next(tool["function"] for tool in body["tools"] if tool["function"]["name"] == name)
-        tool["description"] = words
-        tool["parameters"]["properties"][choice["name"]] |= {"enum": choice["one_of"], "description": choice["about"]}
+        tools[name]["parameters"]["properties"][choice["name"]] |= {"enum": choice["one_of"], "description": choice["about"]}
+        # One that looks has what they hear meanwhile, as `see` (`see::says_so`).
+        if re.search(r"(?m)^look = true", (SKILLS / skill / "skill.toml").read_text()):
+            tools[name]["parameters"]["properties"]["say"] = tools["see"]["parameters"]["properties"]["say"]
+            tools[name]["parameters"]["required"] = ["say"]
     return body
 
 

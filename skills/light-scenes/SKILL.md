@@ -1,6 +1,6 @@
 ---
 name: light-scenes
-description: When asked for a light by its use ("reading light", "movie light", "energise me"); it stays.
+description: When asked for a light by its use, or for a mood ("reading light", "movie light", "energise me"): the nearest of these. It stays, where a light you only mark in your words is soon gone.
 ---
 
 # Light scenes

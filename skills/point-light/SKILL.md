@@ -1,6 +1,6 @@
 ---
 name: point-light
-description: When asked to point or shine your light on a thing they name on the desk ("point the light at my book", "light my book"): puts your light on it.
+description: When asked to point or shine your light on something in front of you ("point the light at my book", "light my book"): your head bends over the desk, your light is on it, and you get the picture of it with that, so you need no look before.
 ---
 
 # Point the light
