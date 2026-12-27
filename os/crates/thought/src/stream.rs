@@ -3745,21 +3745,22 @@ impl Stream {
             } else {
                 "In all that time you haven't seen anyone stir.".to_owned()
             };
-            let response = match view.world["signals"]["rang_reply"].as_str() {
-                Some(id) => {
-                    let (words, _) = heard_as(&view.world, id);
-                    format!(
-                        "Somebody answered you, but you couldn't tell who. They said {}",
-                        json!(words)
-                    )
-                }
-                None => "You have no confirmed answer from them.".to_owned(),
-            };
-            moment.push_str(&format!(
-                "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
-                {movement} {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
-                ago(now_us - at)
-            ));
+            if let Some(id) = view.world["signals"]["rang_reply"].as_str() {
+                let (words, _) = heard_as(&view.world, id);
+                moment.push_str(&format!(
+                    "\nA voice in the room said {}. You couldn't tell who spoke. Your voice handles that conversation.\n\
+                    The alarm is for the person who asked you to wake them{when}. You called once, {}. \
+                    {movement} The speaker and the person who set the alarm may be different people. \
+                    Is the person who set the alarm awake? You still have one wake-up call for that person:\n- talk: wake_again\n",
+                    json!(words), ago(now_us - at)
+                ));
+            } else {
+                moment.push_str(&format!(
+                    "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
+                    {movement} You have no confirmed answer from them. If they still need waking, you can call again with this action:\n- talk: wake_again\n",
+                    ago(now_us - at)
+                ));
+            }
         }
         let ask = self
             .conversation
