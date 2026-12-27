@@ -774,6 +774,20 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         .filter(heard)
         .and_then(|said| said.parse::<pai_msgs::TasksProgress>().ok())
         .filter(|works| works.check().is_ok());
+    // Status changes with the watch. The observation itself carries its date.
+    if view
+        .works
+        .as_ref()
+        .is_some_and(|jobs| !jobs.tasks.is_empty())
+    {
+        view.looks = bus
+            .latest(pai_msgs::TaskStatus::TOPIC)
+            .ok()
+            .flatten()
+            .filter(|said| !said.expired)
+            .and_then(|said| said.parse::<pai_msgs::TaskStatus>().ok())
+            .filter(|status| status.check().is_ok());
+    }
     view
 }
 

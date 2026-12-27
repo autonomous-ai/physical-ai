@@ -191,12 +191,12 @@ pub struct Owed {
 }
 
 /// Where what its voice will tell them comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OwedFrom {
     /// Its voice looks it up on the web (`signals.looking`, contract 0.315).
     Web,
-    /// Its agent works on it (`tasks/progress`).
-    Agent,
+    /// The agent has the job, with its last observed activity when known.
+    Agent(String),
     /// It is asked for and waits its turn: nobody has begun with it (contract 0.217).
     Turn,
     /// Its agent has said something while the work stands so, and they weren't told it yet: they may be out
@@ -266,10 +266,19 @@ impl Owed {
             WaitsFor::{Person, Turn},
             WorkStatus::Started,
         };
+        let looks = view
+            .looks
+            .as_ref()
+            .filter(|status| {
+                view.works
+                    .as_ref()
+                    .is_some_and(|jobs| jobs.store_id == status.store_id)
+            })
+            .zip(view.wall_ms);
         let works = (view.works.iter()).flat_map(|works| &works.tasks);
         works
             .filter(|work| work.skill.is_none())
-            .filter_map(|work| {
+            .filter_map(move |work| {
                 if work.status != Started && work.untold.is_none() {
                     return None;
                 }
@@ -283,7 +292,9 @@ impl Owed {
                             (Some(_), Some(Person)) => OwedFrom::Question,
                             (Some(_), None) => OwedFrom::AgentSaid(work.status),
                             (None, Some(Person)) => OwedFrom::TheirAnswer,
-                            (None, None) => OwedFrom::Agent,
+                            (None, None) => {
+                                OwedFrom::Agent(pai_mind::work::observation(work, looks))
+                            }
                         },
                     ),
                     what: Vec::new(),
@@ -314,9 +325,9 @@ impl Owed {
                 format!("it has been looking {what} up for {long}, and tells them itself what it finds")
             }
             OwedFrom::Stop(fact) => fact.to_owned(),
-            OwedFrom::Agent => format!(
-                "your agent is still at it (requested {}), and your voice tells them itself what comes of it",
-                requested()
+            OwedFrom::Agent(ref look) => format!(
+                "you are waiting for the result (requested {}){}. Your voice tells them itself what comes of it",
+                requested(), look
             ),
             OwedFrom::Turn => format!(
                 "it was asked for {} and hasn't begun, as it waits its turn, and your voice tells them itself what comes of it",
@@ -424,6 +435,8 @@ pub struct View {
     /// The work there is, from `tasks/progress`; none while nobody says. Of it only a skill's name
     /// is told, and its own words of what it asked for itself: a person's stay on the lamp.
     pub works: Option<pai_msgs::TasksProgress>,
+    /// The last watch of the agents, including the date of each observation.
+    pub looks: Option<pai_msgs::TaskStatus>,
     /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
     /// while it isn't heard.
     pub voice: Option<(u64, Vec<String>)>,
@@ -540,6 +553,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         now: Now::of(state),
         knows_us: 0,
         works: None,
+        looks: None,
         voice: None,
         talk: Talk::of(state),
         in_need_us: state["signals"]["in_need_us"].as_u64(),
@@ -5034,6 +5048,52 @@ mod skill_progress {
             let agent = Owed::of_the_agent(&v).next().unwrap().told(5_000_000);
             assert!(agent.contains(&format!("requested {when}")), "{agent}");
         }
+    }
+
+    #[test]
+    fn a_job_gets_its_own_dated_look_and_a_result_replaces_it() {
+        let mut v = view(json!({"skill":null}));
+        let mut status: pai_msgs::TaskStatus = serde_json::from_value(json!({
+            "store_id":"0a1b2c3d".repeat(4), "run":1, "tasks":[{
+                "task":1,"engine":"codex","state":"offline","read_unix_ms":600_000,
+                "last_active_unix_ms":300_000,"changes":0,"changed":false,"new_share":0.0,
+                "signs":[],"signs_seen":[]
+            }]
+        }))
+        .unwrap();
+        status.check().unwrap();
+        let page = |v: &View| Owed::of_the_agent(v).next().unwrap().told(5_000_000);
+        v.looks = Some(status.clone());
+        assert!(!page(&v).contains("last looked"));
+        v.wall_ms = Some(1_800_000);
+        let seen = page(&v);
+        assert!(
+            seen.contains("last looked at 20 min ago: out of reach"),
+            "{seen}"
+        );
+        assert!(seen.contains("last did something 25 min ago"));
+        assert!(!seen.contains("private list") && !seen.contains("still at it"));
+        let mut unreachable = view(json!({"skill":null,"out_of_reach":true}));
+        assert!(page(&unreachable).contains("computer gives no answer now"));
+        status.tasks[0].state = pai_msgs::AgentState::Working;
+        unreachable.wall_ms = v.wall_ms;
+        unreachable.looks = Some(status.clone());
+        let seen = page(&unreachable);
+        assert!(seen.contains("computer gives no answer now"));
+        assert!(seen.contains("last looked at 20 min ago: at work"));
+        status.tasks[0].task = 2;
+        v.looks = Some(status.clone());
+        assert!(!page(&v).contains("last looked"));
+        status.tasks[0].task = 1;
+        status.store_id = "a".repeat(32);
+        v.looks = Some(status.clone());
+        assert!(!page(&v).contains("last looked"));
+        let mut done = view(json!({"skill":null,"status":"done","untold":1,"note":"finished"}));
+        status.store_id = "0a1b2c3d".repeat(4);
+        done.looks = Some(status);
+        done.wall_ms = v.wall_ms;
+        assert!(page(&done).contains("done with it"));
+        assert!(!page(&done).contains("last looked"));
     }
 
     #[test]

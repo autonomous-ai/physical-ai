@@ -798,7 +798,14 @@ blue?". It has said so far: "Blue light scatters"`. What to do about it is the m
 look". `Your voice is answering "will it rain in London tomorrow?": it has been looking "rain London 27 December" up for 3 s, and tells
 them itself what it finds.` It names each look (0.417): two questions in one line are two, and not told what they were for, it took the
 second for forgotten and looked too. The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
-stands: `your agent is still at it, for 4 min now`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
+stands. For a running job, the time of the request and the last observation of its agent
+come separately. The talk and the thinking use the same dated state and last activity
+from `tasks/status`, matched by store and job. If the latest attempt got no
+answer, both hear that separately ([0.473](contract/0.473.md)). Activity can
+mean the agent wrote something. It tells us nothing about what it found.
+The agent's own progress text stays private. The thinking can judge
+whether the person waiting would welcome a word. The talk still owns the result.
+Other states include `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
 `asks them something back`, or, while it waits its turn, `it was asked for 4 min ago and hasn't begun, as it waits its turn`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and
 reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time for "stretch" and says it by itself, in 42 s.` Only
