@@ -18233,6 +18233,76 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             6,
             true,
         ),
+        (
+            "no last answers",
+            time,
+            words(&["name: 1", "no", "yes", "no", "", ""]),
+            false,
+            6,
+            false,
+        ),
+        (
+            "no answer about a change",
+            time,
+            words(&["name: 1", "no", "yes", "no", "name: 1", ""]),
+            false,
+            6,
+            false,
+        ),
+        (
+            "no answer about the subject",
+            time,
+            words(&["name: 1", "no", "yes", "no", "", "no"]),
+            false,
+            6,
+            false,
+        ),
+        (
+            "a new subject alone is enough",
+            time,
+            words(&["name: 1", "no", "yes", "no", "a dance: no.", ""]),
+            false,
+            6,
+            true,
+        ),
+        (
+            "a change alone is enough",
+            time,
+            words(&["name: 1", "no", "yes", "no", "", "yes"]),
+            false,
+            6,
+            true,
+        ),
+        (
+            "the change check hangs",
+            time,
+            words(&["name: 1", "no", "yes", "no", "name: 1"])
+                .into_iter()
+                .chain(failed(End::Hang))
+                .collect(),
+            false,
+            6,
+            false,
+        ),
+        (
+            "a new subject when the change check hangs",
+            time,
+            words(&["name: 1", "no", "yes", "no", "a dance: no"])
+                .into_iter()
+                .chain(failed(End::Hang))
+                .collect(),
+            false,
+            6,
+            true,
+        ),
+        (
+            "identical with nothing in between",
+            None,
+            words(&["name: 1", "yes", "no"]),
+            false,
+            3,
+            false,
+        ),
         ("it failed", time, failed(End::Failed), false, 1, true),
         ("it hangs", time, failed(End::Hang), false, 1, true),
         (
@@ -18244,7 +18314,12 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             true,
         ),
     ] {
-        let mut turns = vec![Turn::says(&["[nod] So, who am I talking to?"])];
+        let line = if what == "identical with nothing in between" {
+            "[nod] What's your name?"
+        } else {
+            "[nod] So, who am I talking to?"
+        };
+        let mut turns = vec![Turn::says(&[line])];
         turns.extend(answers_to);
         let (mind, model, senses, stage) = remembering(turns, Stage::default());
         let own = |s: u64, text: &str, theirs: bool| Own {

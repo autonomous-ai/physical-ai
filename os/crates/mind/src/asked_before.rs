@@ -216,6 +216,7 @@ pub(crate) struct Before {
 pub(crate) struct Open {
     line: Own,
     its: String,
+    last_unanswered: bool,
 }
 
 /// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
@@ -358,9 +359,10 @@ impl Mind {
         let world = before.world.as_ref();
         let since = self.lately_since(&before.own, &before.now, world, line.ago);
         let next = before.right_after(line, &since);
+        let silent = next.is_empty() && !before.said_since(line.ago);
         let taken = async {
             // Its own words are no answer to it.
-            if next.is_empty() && !before.said_since(line.ago) {
+            if silent {
                 return Some("no".to_owned());
             }
             let said = format!("The lamp said, {}: {}", ago(line.ago), quoted(&line.text));
@@ -384,28 +386,47 @@ impl Mind {
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
         );
-        let line = line.clone();
-        open.then_some(Open { line, its })
+        open.then(|| Open {
+            line: line.clone(),
+            its,
+            last_unanswered: silent && n == before.its.len(),
+        })
     }
 
-    /// Whether its own `words`, worded by now, bring up nothing but what was left `open`: they are about one of
-    /// its lines, and tell of no change since. Known by `until`, else they are said.
-    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, until: Instant) -> bool {
-        let Open { line, its } = open;
+    /// Only for a remark already judged to be about something left open, with nobody
+    /// in danger. Say it if its actual words bring up a new thing or a change. No
+    /// answer to the last checks leaves it open for the thinking to choose again.
+    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, by: Instant) -> bool {
+        let Open {
+            line,
+            its,
+            last_unanswered,
+        } = open;
+        if *last_unanswered && words == line.text {
+            return true;
+        }
         let changed = format!(
             "The lamp said, {}: {}\nIt is about to say: {}",
             ago(line.ago),
             quoted(&line.text),
             quoted(words)
         );
-        let (same, changed) = tokio::join!(
-            self.small_answer(SAME, same_of(its, words), until),
-            self.small_word(CHANGED, changed, until)
-        );
-        let same = same.as_deref().and_then(which).is_some();
-        let again = same && changed.as_deref() == Some("no");
+        let new_subject = async {
+            let same = self.small_answer(SAME, same_of(its, words), by).await;
+            let answer = same.as_deref().and_then(|s| s.rsplit_once(':'));
+            answer.and_then(|(_, word)| first(word)).as_deref() == Some("no")
+        };
+        let news = async { self.small_word(CHANGED, changed, by).await.as_deref() == Some("yes") };
+        // Either answer can establish news even if its companion never comes.
+        tokio::pin!(new_subject, news);
+        let fresh = tokio::select! {
+            biased;
+            new = &mut new_subject => new || news.await,
+            change = &mut news => change || new_subject.await,
+        };
+        let again = !fresh;
         eprintln!(
-            "pai-mind: it has brought this up before, {}: its words are about that too: {same}, they tell of a change: {changed:?}: it is {}",
+            "pai-mind: it has brought this up before, {}: its words are {}",
             ago(line.ago),
             if again { "left unsaid" } else { "said" }
         );
