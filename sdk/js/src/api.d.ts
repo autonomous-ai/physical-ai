@@ -402,7 +402,7 @@ export declare const topics: {
   readonly voice_activity: Topic<"voice/activity", unknown>;
   /** No longer sent: read world/events and take the events of kind arrived. */
   readonly voice_arrival: Topic<"voice/arrival", unknown>;
-  /** No longer sent: nothing replaces it; privacy in world/state says whether the robot may see. */
+  /** No longer sent: read open in gate/senses, which says whether the robot may see and hear. */
   readonly voice_camera_permit: Topic<"voice/camera_permit", unknown>;
   /** No longer sent: what a line led to is not told any more, and nothing replaces it. */
   readonly voice_decision: Topic<"voice/decision", unknown>;

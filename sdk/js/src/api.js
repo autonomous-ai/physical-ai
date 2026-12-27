@@ -407,7 +407,7 @@ export const topics = Object.freeze({
   voice_activity: new Topic("voice/activity"),
   /** No longer sent: read world/events and take the events of kind arrived. */
   voice_arrival: new Topic("voice/arrival"),
-  /** No longer sent: nothing replaces it; privacy in world/state says whether the robot may see. */
+  /** No longer sent: read open in gate/senses, which says whether the robot may see and hear. */
   voice_camera_permit: new Topic("voice/camera_permit"),
   /** No longer sent: what a line led to is not told any more, and nothing replaces it. */
   voice_decision: new Topic("voice/decision"),
