@@ -877,19 +877,27 @@ fn serve_bound<C: Clock>(
                 state.ready = ready;
                 if !ready {
                     state.oldest = None;
+                    state.told.clear();
                     state.skill = None;
                     state.yours.clear();
                     state.missed_skill = false;
                 }
                 // The value's own stamp stays the schedule's clock; the
                 // message is stamped on the scene's when it runs on one.
-                let at_us = topics_clock
-                    .as_ref()
-                    .map_or(state.stamp.at_us, |clock| clock.now().0);
+                let scene = topics_clock.as_ref().map(|clock| clock.now());
+                let at_us = scene.map_or(state.stamp.at_us, |(at, _)| at);
+                let wall = scene.map(|(_, ms)| ms);
+                // Both minds read ages on the scene clock. Leave the owner's
+                // deadline and durable receipt on its own clock.
+                if let Some(ms) = wall.and_then(|ms| i64::try_from(ms).ok()) {
+                    for deed in &mut state.told {
+                        let age = report.sample.unix_ms.saturating_sub(deed.said_unix_ms);
+                        deed.said_unix_ms = ms.saturating_sub(age);
+                    }
+                }
                 publish(&mut due, at_us, &state, &mut publish_errors);
                 // Said only while it is known: an old list would be told as today's.
                 if ready {
-                    let wall = topics_clock.as_ref().map(|clock| clock.now().1);
                     let ahead = on_the_topics_clock(report.next, wall, report.sample.unix_ms);
                     publish(&mut next, at_us, &ahead, &mut publish_errors);
                 }

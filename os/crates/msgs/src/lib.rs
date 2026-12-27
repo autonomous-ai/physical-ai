@@ -207,6 +207,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "skill.words"),
+    (ScheduleDue::TOPIC, "yours.words"),
+    (ScheduleDue::TOPIC, "told"),
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
@@ -519,10 +523,9 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
 
-/// What `pai-mind` has said for a timer that is due, before the timer's own text, when no model
-/// words it (contract 0.177).
+/// The plain line for an unnamed timer (contract 0.177).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
-/// [`RING_TIMER_DONE`] for a reminder.
+/// The beginning for a reminder or a named timer.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
 
 /// The failed turn's line (`turn_lost`, #4883), also what `pai-mind` asks the voice to say when no
@@ -4098,6 +4101,10 @@ mod tests {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
+                ("schedule/due", "oldest.words"),
+                ("schedule/due", "skill.words"),
+                ("schedule/due", "yours.words"),
+                ("schedule/due", "told"),
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),

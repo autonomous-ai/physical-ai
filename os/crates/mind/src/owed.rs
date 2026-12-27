@@ -1,5 +1,5 @@
-//! A reminder or timer that is due, said by the talker. `schedule/due` says one is, without the
-//! person's words; the mind reads those from `pai-schedule` and asks `pai-act` for a turn to talk,
+//! A reminder or timer that is due, said by the talker. The mind checks the delivery
+//! in `schedule/due` with `pai-schedule` and asks `pai-act` for a turn to talk,
 //! as for any remark. `pai-act` then has the mind word it (`mind/moment`), knowing the room.
 //!
 //! - It is what a person asked for, so its ask says so (`asked_by`), and no hold of the lamp's own
@@ -356,17 +356,17 @@ fn plain(item: &Value) -> String {
             .trim_end()
             .to_owned();
     }
-    let begins = if item["kind"] == "timer" {
-        pai_msgs::RING_TIMER_DONE
-    } else {
-        pai_msgs::RING_REMINDER_DUE
-    };
     if item["you_do_it"] == true {
+        let begins = if item["kind"] == "timer" {
+            pai_msgs::RING_TIMER_DONE
+        } else {
+            pai_msgs::RING_REMINDER_DUE
+        };
         return format!("{begins} I couldn't finish this for you. {text}")
             .trim_end()
             .to_owned();
     }
-    format!("{begins} {text}").trim_end().to_owned()
+    pai_msgs::ring_line(item["kind"].as_str().unwrap_or_default(), text)
 }
 
 /// The `kind` of an [`Owed::item`] that is ended work.
@@ -2062,6 +2062,7 @@ mod tests {
         private: AtomicBool,
         unfinished: AtomicBool,
         named_reminders: AtomicBool,
+        relative: AtomicBool,
         wake: AtomicBool,
         recent: Mutex<Vec<crate::Own>>,
         /// The voice's service can't be reached.
@@ -2187,6 +2188,10 @@ mod tests {
                     "due_unix_ms": 1_000, "local": local, "late": late_ms != Some(0), "late_by_ms": late_ms})
             };
             let (mut ana, mut cat) = (item(4, "call Ana"), item(5, "feed the cat"));
+            if self.0.relative.load(Ordering::SeqCst) {
+                ana["kind"] = json!("timer");
+                ana["text"] = json!("stretch");
+            }
             if self.0.wake.load(Ordering::SeqCst) {
                 ana["wake"] = json!(true);
                 ana["text"] = json!("Wake me at seven");
@@ -2317,6 +2322,18 @@ mod tests {
         item["you_do_it"] = json!(false);
         assert!(told_of(&item).get("stands").is_none());
         assert_eq!(plain(&item), "You have a reminder. check the train");
+    }
+
+    #[test]
+    fn a_timer_with_only_its_kind_as_a_label_says_it_once() {
+        for text in ["timer", " Timer ", ""] {
+            let words = plain(&json!({"kind":"timer","text":text}));
+            assert_eq!(words, "Your timer is done.");
+        }
+        let named = plain(&json!({"kind":"timer","text":"egg timer"}));
+        assert_eq!(named, "You have a reminder. egg timer");
+        let different = plain(&json!({"kind":"reminder","text":"timer"}));
+        assert_eq!(different, "You have a reminder. timer");
     }
 
     fn one(delivery: u64) -> ScheduleDue {
@@ -2693,21 +2710,24 @@ mod tests {
     /// The model has nothing: the next ask is said in plain words, without it.
     #[tokio::test]
     async fn with_no_model_it_is_said_in_plain_words() {
-        let (room, mind, model) = lamp(vec![Turn::says(&[]).ending(End::Failed)]);
-        mind.due(&one(1));
-        let first = room.asked.lock().unwrap()[0].clone();
-        let unsaid = worded(&mind, &first).await;
-        assert_eq!(unsaid.quiet.as_deref(), Some(crate::moment::quiet::MODEL));
-        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::MODEL)));
-        mind.due(&one(1));
-        let next = room.asked.lock().unwrap().last().unwrap().clone();
-        assert_ne!(next.id, first.id);
-        assert!(worded(&mind, &next).await.said);
-        assert_eq!(
-            room.said.lock().unwrap()[..],
-            ["You have a reminder. call Ana"]
-        );
-        assert_eq!(model.asked().len(), 1);
+        for (relative, expected) in [
+            (false, "You have a reminder. call Ana"),
+            (true, "You have a reminder. stretch"),
+        ] {
+            let (room, mind, model) = lamp(vec![Turn::says(&[]).ending(End::Failed)]);
+            room.relative.store(relative, Ordering::SeqCst);
+            mind.due(&one(1));
+            let first = room.asked.lock().unwrap()[0].clone();
+            let unsaid = worded(&mind, &first).await;
+            assert_eq!(unsaid.quiet.as_deref(), Some(crate::moment::quiet::MODEL));
+            *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::MODEL)));
+            mind.due(&one(1));
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(next.id, first.id);
+            assert!(worded(&mind, &next).await.said);
+            assert_eq!(room.said.lock().unwrap()[..], [expected]);
+            assert_eq!(model.asked().len(), 1);
+        }
     }
 
     /// The model kept quiet about it: it is owed, so the next ask is said in plain words, and the

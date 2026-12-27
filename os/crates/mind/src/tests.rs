@@ -1236,6 +1236,9 @@ async fn the_timers_still_to_come_are_told_in_the_lines_own_call() {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
             let due = crate::clock::wall_ms().unwrap() + 250_000;
+            world["signals"]["told"] = json!([{"id":11,"delivery":1,
+                "words":{"kind":"timer","text":"eggs","person":"p-0123456789abcdef"},
+                "said_unix_ms":due - 255_000}]);
             world["self"]["timers"] = json!({"items": [
                 {"id": 12, "kind": "timer", "text": "tea", "set_unix_ms": 0, "due_unix_ms": due,
                  "due_local": "2026-12-25T10:04"},
@@ -1278,6 +1281,8 @@ async fn the_timers_still_to_come_are_told_in_the_lines_own_call() {
             counted && !private
         );
         assert_eq!(told.contains("a surprise"), counted && private, "{told}");
+        assert_eq!(told.matches("you already announced").count(), 1, "{told}");
+        assert_eq!(told.contains("eggs"), private, "{told}");
         assert!(!told.contains(crate::time::REMINDERS_FIRST));
         for never in ["p-0123456789abcdef", "due_unix_ms"] {
             assert!(!told.contains(never), "{never}: {told}");

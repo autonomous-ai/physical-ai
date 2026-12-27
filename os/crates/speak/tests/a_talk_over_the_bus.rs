@@ -878,7 +878,7 @@ fn the_lamps_own_lines_are_heard_with_no_voice_to_make_them() {
     assert_eq!(lamp.outcome().outcome, Went::Did);
 }
 
-/// With no internet a timer is told by its beginning, whose sound is kept; the person's own word for it can't be made.
+/// Without the speech service only the cached beginning of the relative reminder plays.
 #[test]
 fn a_timer_is_told_with_no_voice_to_make_its_words() {
     let kept = tempfile::tempdir().unwrap();
@@ -886,13 +886,22 @@ fn a_timer_is_told_with_no_voice_to_make_its_words() {
     let mut lamp = Lamp::keeping(vec![service_of(status.clone())], Some(kept.path().into()));
     all_kept(kept.path());
     status.store(503, Ordering::Relaxed);
-    let line = json!({"skill": "mind", "text": "Your timer is done. pasta", "exact": true,
+    let words = pai_msgs::ring_line("timer", "stretch");
+    assert_eq!(words, "You have a reminder. stretch");
+    let line = json!({"skill": "mind", "text": words, "exact": true,
         "expires_in_ms": 9_000});
     lamp.goal("c-timer", line).unwrap();
     lamp.soon(|heard| !heard.is_empty());
     let end = lamp.outcome();
     // Heard to there and no further, and so it is told: the mind knows that the rest wasn't said.
-    assert_eq!((end.outcome, end.heard), (pai_msgs::Went::Failed, Some(16)));
+    let heard = pai_msgs::RING_REMINDER_DUE
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .count() as u32;
+    assert_eq!(
+        (end.outcome, end.heard),
+        (pai_msgs::Went::Failed, Some(heard))
+    );
 }
 
 /// A voice that died tells no end of what it had. The next one says that it is there before anything
