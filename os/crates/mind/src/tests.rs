@@ -15921,9 +15921,14 @@ struct Room {
     online: Arc<Mutex<Option<bool>>>,
     /// The time and the day, by a clock that is set.
     time: Option<String>,
+    /// The line the voice heard last, over with its words.
+    newest: Mutex<Option<pai_msgs::HearingTurn>>,
 }
 
 impl Senses for Room {
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        self.newest.lock().unwrap().clone().zip(Some(false))
+    }
     fn open(&self) -> bool {
         !self.shut.load(Ordering::SeqCst)
     }
@@ -17858,6 +17863,223 @@ async fn a_line_overtaken_by_a_newer_one_has_one_decision() {
     };
     assert_eq!((of("h-1.2-3"), of("h-1.2-4")), (1, 1), "{told:?}");
     assert!(told.iter().all(|one| one.quiet.is_none()), "{told:?}");
+}
+
+/// "Set a tea timer." "Okay." – with the answer still in the making. A line that changes nothing lets it go on and
+/// has no answer of its own, one that asks for something else has it after, and one that changes it gets one answer to
+/// both. So does one nobody could tell of (hear-m2's count on #12992, 27 Dec).
+#[tokio::test]
+async fn a_newer_line_ends_the_answer_under_way_only_if_it_changes_something() {
+    // Nothing of the first is there yet as the newer line comes: an answer to both is asked for at once, for nothing where
+    // the first goes on.
+    for (more, does, asked, says) in [
+        ("okay", "nothing", 2, vec!["The tea timer is set. "]),
+        (
+            "and how late is it?",
+            "more",
+            3,
+            vec!["The tea timer is set. ", "Three o'clock. "],
+        ),
+        ("make it five", "changes", 2, vec!["Three o'clock. "]),
+        ("okay", "", 2, vec!["Three o'clock. "]),
+    ] {
+        let turns = vec![
+            Turn::says(&["The tea timer ", "is set."]).every(Duration::from_millis(400)),
+            Turn::says(&["Three o'clock."]).every(Duration::from_millis(300)),
+            Turn::says(&["Three o'clock."]),
+        ];
+        let (mind, model, _, stage, kept) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let small = Turn::says(&[does]).every(Duration::from_millis(100));
+        let small = Scripted::new(vec![small]);
+        mind.asks_what_more_does(small.clone());
+        let newer = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            mind.hear_aloud(said_ago("h-1.2-4", more, 0)).await
+        };
+        let (_, newer) = tokio::join!(
+            mind.hear_aloud(said_ago("h-1.2-3", "set a tea timer", 3)),
+            newer
+        );
+        mind.published(None).await;
+        let question = small.asked().pop().unwrap().words;
+        assert!(
+            question.contains("They asked: \"set a tea timer\""),
+            "{question}"
+        );
+        assert!(question.contains(more), "{question}");
+        let model = model.asked();
+        assert_eq!(model.len(), asked, "{more} {does}");
+        let said: Vec<_> = (stage.said.lock().unwrap().iter())
+            .map(|(_, text)| text.clone())
+            .collect();
+        assert_eq!(said, says, "{more} {does}");
+        let of = |line: &str| {
+            let told = kept.all();
+            let ends = told.into_iter().filter(|one| one.cause_id == line);
+            ends.filter_map(|one| one.quiet).collect::<Vec<_>>()
+        };
+        if does == "nothing" {
+            assert!(newer.is_none());
+            assert_eq!(of("h-1.2-4"), [quiet::WENT_ON]);
+        } else {
+            assert!(newer.is_some());
+            assert!(of("h-1.2-4").is_empty());
+            // Answered after the first, it stands alone; else it takes the first along.
+            let last = &model.last().unwrap().words;
+            assert_eq!(last.contains("set a tea timer"), does != "more", "{last}");
+        }
+        assert!(of("h-1.2-3").is_empty(), "{does}");
+    }
+}
+
+/// The model gives nothing to the first line, nor to the question what the newer one does to it. The answer to both is there:
+/// nobody waits until the question gives up (Reviewers 4 and 5 on #12992, 27 Dec).
+#[tokio::test]
+async fn a_silent_question_keeps_no_newer_line_waiting() {
+    let turns = vec![
+        Turn::says(&[]).ending(End::Hang),
+        Turn::says(&["Set for five."]),
+    ];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let small = Scripted::new(vec![Turn::says(&[]).ending(End::Hang)]);
+    mind.asks_what_more_does(small.clone());
+    let newer = async {
+        asked_times(&model, 1).await;
+        mind.hear_aloud(said_ago("h-1.2-4", "make it five", 0))
+            .await
+    };
+    let first = mind.hear_aloud(said_ago("h-1.2-3", "set a tea timer", 3));
+    let both = async { tokio::join!(first, newer) };
+    let (_, newer) = tokio::time::timeout(Duration::from_secs(4), both)
+        .await
+        .expect("the newer line waits for no silent model");
+    assert!(newer.is_some());
+    assert_eq!((small.asked().len(), model.asked().len()), (1, 2));
+    assert!(model.asked()[1].words.contains("set a tea timer"));
+    let said = stage.said.lock().unwrap();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].1.contains("Set for five."), "{said:?}");
+}
+
+/// The question is over as soon as waiting for its word costs somebody something: the answer before was heard to its end, or
+/// an act of it can't wait any longer. The newer line ends that one then, and its act isn't done over it.
+#[tokio::test]
+async fn a_question_beside_an_answer_ends_with_it_and_with_the_patience_of_its_acts() {
+    for acts in [false, true] {
+        let (mind, _, _, _, _) = in_a_room(Room::default(), Some(Went::Did), Vec::new());
+        mind.asks_what_more_does(Scripted::new(vec![Turn::says(&[]).ending(End::Hang)]));
+        let turn = mind.newest.load(Ordering::SeqCst);
+        let newer = said_ago("h-1.2-4", "make it five", 0);
+        assert!(
+            mind.beside_the_answer(&newer).is_none(),
+            "nothing is under way"
+        );
+        mind.is_under_way(turn, &said_ago("h-1.2-3", "set a tea timer", 3));
+        assert!(!mind.its_acts_wait_no_more(turn), "no line is asked about");
+        let beside = mind.beside_the_answer(&newer).unwrap();
+        let does = mind.what_it_does("h-1.2-4", &beside);
+        let ends = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            if acts {
+                assert!(mind.its_acts_wait_no_more(turn));
+            } else {
+                mind.no_longer_under_way(turn);
+            }
+        };
+        let both = async { tokio::join!(does, ends).0 };
+        let does = tokio::time::timeout(Duration::from_secs(2), both).await;
+        assert_eq!(does.unwrap(), more_said::Does::Changes, "{acts}");
+        drop(beside);
+        assert!(!mind.its_acts_wait_no_more(turn), "{acts}");
+    }
+}
+
+/// Words said into the answer cut it, whatever they are: with the rest unheard, "okay" gets its answer as ever.
+#[tokio::test]
+async fn an_answer_that_was_cut_is_over_whatever_the_newer_line_does() {
+    let turns = vec![
+        Turn::says(&["One two three. ", "Four five six."]).every(Duration::from_millis(200)),
+        Turn::says(&["Four five six."]).every(Duration::from_millis(300)),
+        Turn::says(&["Four five six."]),
+    ];
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Cut),
+        heard: Some(4),
+        ..Stage::default()
+    });
+    let model = Scripted::new(turns);
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Room::default()),
+        kept,
+        stage.clone(),
+    );
+    let small = Turn::says(&["nothing"]).every(Duration::from_millis(50));
+    mind.asks_what_more_does(Scripted::new(vec![small]));
+    let newer = async {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        mind.hear_aloud(said_ago("h-1.2-4", "okay", 0)).await
+    };
+    let (_, newer) = tokio::join!(
+        mind.hear_aloud(said_ago("h-1.2-3", "count to six", 3)),
+        newer
+    );
+    assert!(newer.is_some());
+    assert_eq!(model.asked().len(), 3);
+}
+
+/// The voice lets go of an answer it hasn't begun as a newer line is known to be for the lamp. Once that one is known to
+/// change nothing, the same words are said, and the model isn't asked anew.
+#[tokio::test]
+async fn an_answer_let_go_for_a_line_that_changes_nothing_is_said_after_all() {
+    let words = "The tea timer is set.";
+    let (mind, model, room, stage, _) =
+        in_a_room(Room::default(), None, vec![Turn::says(&[words])]);
+    let small = Turn::says(&["nothing"]).every(Duration::from_millis(300));
+    mind.asks_what_more_does(Scripted::new(vec![small]));
+    let asked_as = async |n: usize| loop {
+        let ask = stage.said.lock().unwrap().get(n).map(|said| said.0.clone());
+        match ask {
+            Some(ask) => break ask,
+            None => tokio::time::sleep(Duration::from_millis(5)).await,
+        }
+    };
+    let ends = |ask: String, why: Option<&str>| {
+        let end = json!({"ask": ask, "who": "voice", "what": "say", "at_us": 1, "took_ms": 1,
+            "outcome": if why.is_some() { "dropped" } else { "did" }, "why": why});
+        stage.outcomes.keep(serde_json::from_value(end).unwrap());
+    };
+    let voice = async {
+        let first = asked_as(0).await;
+        *room.newest.lock().unwrap() = Some(pai_msgs::HearingTurn {
+            line: "h-1.2-4".to_owned(),
+            state: pai_msgs::TurnState::Ended,
+            since_us: clock::now_us(),
+            request: None,
+            words: Some(true),
+        });
+        ends(first, Some("user_interrupted"));
+        let newer = mind.hear_aloud(said_ago("h-1.2-4", "okay", 0));
+        let again = async { ends(asked_as(1).await, None) };
+        tokio::join!(newer, again).0
+    };
+    let (heard, newer) = tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::join!(
+            mind.hear_aloud(said_ago("h-1.2-3", "set a tea timer", 3)),
+            voice
+        )
+    })
+    .await
+    .expect("it ends");
+    assert!(heard.is_some() && newer.is_none());
+    let asks = stage.said.lock().unwrap().clone();
+    assert_eq!(asks.len(), 2, "{asks:?}");
+    assert!(
+        asks.iter().all(|(_, text)| text.trim_end() == words),
+        "{asks:?}"
+    );
+    assert_eq!(model.asked().len(), 1);
 }
 
 /// A stop and a "wait" are answered by nothing, and said so, once each: whoever follows a line by its id
