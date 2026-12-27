@@ -89,6 +89,8 @@ TASK_LONG = os.path.join(SCENE_FILES, "task-long.model.json")
 TASK_LONG_ANSWER = os.path.join(SCENE_FILES, "task-long.answer.txt")
 TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
+SAME_BAG = os.path.join(SCENE_FILES, "same-bag.model.json")
+SAME_BAG_THOUGHT = os.path.join(SCENE_FILES, "same-bag.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
 THOUGHT_NONSTOP = os.path.join(SCENE_FILES, "thought-nonstop.thought.json")
@@ -477,6 +479,8 @@ SCENES = {
                               run=(*LOOP, "--mind-script", ASLEEP_CALLED_OFF)),
     "sleeps-and-rings": dict(file="sleeps-and-rings.scene", at="10:00", speed=1,
                              run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS)),
+    "same-bag": dict(file="same-bag.scene", at="13:00", speed=1,
+                     run=("--brain", "--mind-script", SAME_BAG, "--thought-script", SAME_BAG_THOUGHT)),
     "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
     "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),

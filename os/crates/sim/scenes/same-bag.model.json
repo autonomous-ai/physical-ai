@@ -1,0 +1,75 @@
+{
+ "model": "lamp-mind",
+ "turns": [
+  {
+   "first": "the number of the last line that was about that same thing",
+   "again": true,
+   "first_ms": 150,
+   "every_ms": 5,
+   "say": "the red bag: no"
+  },
+  {
+   "first": "May somebody there be hurt",
+   "again": true,
+   "first_ms": 150,
+   "every_ms": 5,
+   "say": "yes",
+   "when": "I still wonder"
+  },
+  {
+   "first": "May somebody there be hurt",
+   "again": true,
+   "first_ms": 150,
+   "every_ms": 5,
+   "say": "no"
+  },
+  {
+   "first": "to say the very same words again",
+   "again": true,
+   "first_ms": 150,
+   "every_ms": 5,
+   "say": "no"
+  },
+  {
+   "first": "Was it about that thing",
+   "again": true,
+   "first_ms": 150,
+   "every_ms": 5,
+   "say": "yes"
+  },
+  {
+   "first": "Did anybody answer that",
+   "again": true,
+   "first_ms": 150,
+   "every_ms": 5,
+   "say": "no"
+  },
+  {
+   "first": "has changed or happened there since",
+   "again": true,
+   "first_ms": 150,
+   "every_ms": 5,
+   "say": "no"
+  },
+  {
+   "when": "red bag",
+   "again": true,
+   "first_ms": 300,
+   "every_ms": 10,
+   "say": "What's in the red bag under the desk?"
+  },
+  {
+   "when": "how soft the light is",
+   "again": true,
+   "first_ms": 300,
+   "every_ms": 10,
+   "say": "Such a soft light today."
+  },
+  {
+   "again": true,
+   "first_ms": 150,
+   "every_ms": 5,
+   "say": "no"
+  }
+ ]
+}

@@ -49,7 +49,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-stories", "made-mutes", "made-updates", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
-           "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
+           "seam-need-focus", "seam-looks-line", "idle-sitting", "same-bag", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-dance-mind-gone", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-called", "act-dance-stop", "act-dance-wait", "go-on-after-wait", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop", "first-hold-new-wish",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
@@ -3123,6 +3123,16 @@ def scene_sleeps_and_rings(messages, report, args, requests):
     for name, back in (("muted", unmuted), ("slide", opened)):
         m = told[name][0]
         report.check(m.n > back[0], f"silent-{name}", f"told {(m.at_us - back[1]) / 1e6:.1f} s after it might speak again" if m.n > back[0] else f"told at n={m.n}, before n={back[0]}")
+
+
+def scene_same_bag(messages, report, args, requests):
+    """It asks what is in the red bag, says something else, and wishes to ask twice more: the same words are heard once."""
+    said = [m.payload["text"] for m in on(messages, "voice/line") if m.payload.get("text")]
+    bag, other = [text for text in said if "red bag" in text], [text for text in said if "soft light" in text]
+    wishes = [m for m in on(messages, "act/request") if "red bag" in str((m.payload.get("action") or {}).get("what"))]
+    report.check(len({m.payload["id"] for m in wishes}) == 3, "wished", f"it wished to bring up the bag {len({m.payload['id'] for m in wishes})} times")
+    report.check(len(other) == 1, "said-between", f"another sentence of its own in between: {len(other)}")
+    report.check(len(bag) == 1, "once", f"the question about the bag was said {len(bag)} time(s)")
 
 
 def scene_story_due(messages, report, args, requests):
