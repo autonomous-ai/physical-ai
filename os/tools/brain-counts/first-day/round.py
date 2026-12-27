@@ -4,6 +4,7 @@ python3 -I round.py --check           validate fixtures offline
 python3 -I round.py                   40 choices, 20 answers and 10 controls
 python3 -I round.py --sources         just the original 40 with sources beside the camera facts
 python3 -I round.py --verify          20 answers and 10 switches, revised notes, no actions
+python3 -I round.py --catalog         40 choices with the two descriptions from b185511f55
 python3 -I round.py --fresh FILE      only the fresh 40 choices
 
 pages.json holds ten actual synthetic FAQ tool returns at a1b10ba2fd.
@@ -35,14 +36,14 @@ SWITCH = ["is {} on", "pause {} for today", "turn {} off", "turn {} back on",
           "what does your {} skill do"]
 
 
-def trial():
+def trial(catalog=False):
     scene, original = BASE["inputs"]()
-    variant = json.loads((HERE / "trial.json").read_text())
+    variant = json.loads((HERE / ("catalog.json" if catalog else "trial.json")).read_text())
     for tool in scene["tools"]:
         fn = tool["function"]
         if fn["name"] in BASE["TARGET"].values():
             fn["description"] = variant[fn["name"]]
-        if fn["name"] == "lamp_help":
+        if not catalog and fn["name"] == "lamp_help":
             fn["parameters"]["properties"]["topic"]["description"] = variant["topic"]
         if fn["name"] == "turn_skills":
             lines = fn["description"].splitlines()
@@ -119,12 +120,13 @@ def main():
     option.add_argument("--fresh", type=Path)
     option.add_argument("--sources", action="store_true")
     option.add_argument("--verify", action="store_true")
+    option.add_argument("--catalog", action="store_true")
     args = parser.parse_args()
     if args.sources or args.verify:
         scene, cases = BASE["inputs"]()
         scene["system"] += "\n\n" + FAQ_SOURCE + "\n" + GROK_SOURCE
     else:
-        scene, cases = trial()
+        scene, cases = trial(args.catalog)
     if args.fresh:
         prev = {r["said"] for r in cases}
         cases = [r for r in map(json.loads, args.fresh.read_text().splitlines())
@@ -133,7 +135,7 @@ def main():
     assert len({r["said"] for r in cases}) == 40
     assert all(sum(r["skill"] == s and r["asks_for_it"] is a for r in cases) == 10
                for s in BASE["TARGET"] for a in (True, False))
-    choices_only = args.sources or args.fresh
+    choices_only = args.sources or args.catalog or args.fresh
     if args.verify:
         runs = list(verify())
         assert len(runs) == 30
