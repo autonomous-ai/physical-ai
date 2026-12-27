@@ -103,6 +103,7 @@ impl Pending {
     fn work(&self, id: u64) -> TaskWork {
         let who = &self.caller;
         TaskWork {
+            stop_requested: false,
             id,
             status: WorkStatus::Started,
             cause: Some(who.cause.clone()),
