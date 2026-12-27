@@ -388,9 +388,16 @@ another is there and they aren't, it waits. An answer goes to the agent word for
 [0.320](contract/0.320.md)). Once they have heard a question, each line of theirs is looked at for the answer, beside the talk's own
 (`their_answer`), by a question of its own to the model (`they_said.md`): is it a yes, a no, a change, an answer or something else? It is given the last they
 heard the lamp say, so a yes to something it asked since, or to a question's first words, is none. With two open, a line can answer the one they were asked
-last; the one before stays open, and the talk is told to ask it again once the other is settled. For what can't be undone, and for an agent's question, a yes is
+last; the one before stays open, and the talk is told to ask it again once the other is settled. For an agent's question, and for a skill that wanted to start by itself, a yes is
 followed by one more question of its own (`heard_all.md`): is anything in what will be done (`Asked::will`) that they weren't told since they were first asked?
 Then nothing is done, and they are asked again with the rest.
+
+**What a yes in the talk is to** (`Asked::parts`, `Telling`): the lamp knows what it will do, so nobody judges afterwards whether it told them.
+Before "forget everything", the deletion of a skill, and a skill they ask to start, the talk is given each thing that will be done as a part of its own, and writes the
+part's mark (`[part 3]`) right before its own words for it, in whatever language they speak. The marks are never heard. The voice knows how far it
+was heard: a part counts once the words its mark stands before were heard to their end. Said yes with a part missing, nothing is done, and the talk is
+given what is left to tell. A mark with no words of its own tells nothing. (A model that judged the words let 9 of 47 yeses through that came before all was told,
+27 Dec.)
 
 **What the talk waits for** (`asked_first.rs`, `Waits`, contract 0.388) stands beside that list: in a game it is somebody's turn, or the lamp has to know something for what they asked. After each answer to a person that was said whole, the model is asked by itself whether what it waited for is over (`waits_over.md`), told how it began (by the last words alone "Is it a bird?", "Yes!" was the game won), and what it waits for now (`waits_new.md`, or `waits_still.md` while the game goes on, which says too what they know so far: "their next guess" alone, after "Yes, it is!", read to the thinking as the end). Nobody waits for these two questions. It is told on `talk/state` as `waits_for`, and through the world to the thinking, which spoke into 17 of 70 moments of games, 13 of them while it was their turn. While somebody else is known to be there without the one it waits for, it isn't told: it isn't their turn. The same while nobody is here: who went for a glass of water goes on with the game. It ends when the model says so, with a forget, and with words that may mean harm. A question that failed says nothing of it, and it stands.
 

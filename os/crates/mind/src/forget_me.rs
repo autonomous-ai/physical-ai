@@ -43,52 +43,57 @@ pub const MORE: &str = " To tell them again what goes and what stays (their face
 /// What the model is told when they haven't said yes: what would go of theirs, and to ask. `owner`:
 /// whether they set the lamp up, as memory's page of them has it; none when memory didn't say. `monitored`:
 /// whether the lamp still has any of what its old monitor kept.
-pub fn ask_first(owner: Option<bool>, monitored: bool) -> Value {
-    json!({"ok": false, "why": crate::tasks::ASK_FIRST, "would_go": would_go(owner, monitored), "stays": STAYS,
+pub fn ask_first() -> Value {
+    json!({"ok": false, "why": crate::tasks::ASK_FIRST, "stays": STAYS,
         "next": "Nothing is forgotten yet. If they asked something about it, answer that first. Then ask \
-                 them as a friend would, in few and plain words. Their yes is good only for what you \
-                 name, so name each part of would_go, and which of it goes for everybody who lives \
-                 here too. Say what stays, that it can't be undone, and ask whether you should. Then \
-                 wait."})
+                 them as a friend would, in few and plain words. Say what goes, what stays, that it can't \
+                 be undone, and ask whether you should. Then wait."})
 }
 
-/// All that goes with their yes, which they have to have been told ([`Asked::will`]).
-pub fn will(owner: Option<bool>, monitored: bool) -> String {
-    format!(
-        "Forgotten for good: {}.",
-        would_go(owner, monitored).join("; ")
-    )
-}
-
-/// The parts of it, each in the same words before their yes and once it is gone ([`forget`]): what only
-/// the second list named would go without their knowing (Reviewer 1 on #12964, 8087582072).
-fn would_go(owner: Option<bool>, monitored: bool) -> Vec<String> {
-    let mut would_go: Vec<String> = [THEIRS, REMINDERS, EVERYBODYS].map(str::to_owned).into();
+/// All that goes with their yes, one thing each ([`Asked::parts`]): a part of several was told by half
+/// ("everything I wrote down", and nothing of the pictures). They are in the same words before their yes and
+/// once they are gone ([`forget`]): what only the second list named would go without their knowing
+/// (Reviewer 1 on #12964, 8087582072). `owner`: whether they set the lamp up, as memory's page of them has it;
+/// none when memory didn't say. `monitored`: whether the lamp still has any of what its old monitor kept.
+pub fn parts(owner: Option<bool>, monitored: bool) -> Vec<String> {
+    let mut parts: Vec<String> = [THEIRS, REMINDERS, EVERYBODYS]
+        .concat()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     if monitored {
-        would_go.push(MONITORED.to_owned());
+        parts.push(MONITORED.to_owned());
     }
     match owner {
-        Some(true) => would_go.extend([WORK, TOWN, LOGS].map(str::to_owned)),
+        Some(true) => parts.extend(OWNERS.map(str::to_owned)),
         Some(false) => {}
-        None => would_go.push(format!("if they set you up: {TOWN}, {LOGS}, and {WORK}")),
+        None => parts.extend(OWNERS.map(|part| format!("if they set you up: {part}"))),
     }
-    would_go
+    parts
 }
 
 /// What goes besides for who set the lamp up.
 pub fn owners() -> String {
-    [TOWN, LOGS, WORK].join(", ")
+    OWNERS.join(", ")
 }
 
-const THEIRS: &str = "what they told you and asked of you, and your talks";
-const REMINDERS: &str = "their reminders and timers";
+const THEIRS: &[&str] = &[
+    "your talks with them",
+    "what they told you and asked of you",
+];
+const REMINDERS: &[&str] = &["their reminders", "their timers"];
 /// What goes with one person's, as memory can't tell whose it is.
-const EVERYBODYS: &str = "every day you wrote down, every picture you kept and what you learned of the home, \
-                          for everybody who lives here";
+const EVERYBODYS: &[&str] = &[
+    "every day you wrote down",
+    "every picture you kept",
+    "what you learned of the home",
+    "these days, pictures and the home for everybody who lives here too, not only for them",
+];
 /// These go besides when it is the one who set the lamp up.
-const WORK: &str = "what your agent and they worked on";
 const TOWN: &str = "the town they set in the app";
 const LOGS: &str = "the logs you kept of your last days";
+const WORK: &str = "what your agent and they worked on";
+const OWNERS: [&str; 3] = [TOWN, LOGS, WORK];
 
 /// What doesn't go.
 const STAYS: &str = "Their face and their name";
@@ -111,9 +116,11 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
         Ok(_) => return nothing_went("refused"),
         Err(code) => return nothing_went(&code),
     };
-    let mut gone = vec![THEIRS, EVERYBODYS];
+    let mut gone = [THEIRS, EVERYBODYS].concat();
     let mut not_gone = Vec::new();
-    let mut part = |what, went: bool| if went { &mut gone } else { &mut not_gone }.push(what);
+    let mut part = |what: &[&'static str], went: bool| {
+        if went { &mut gone } else { &mut not_gone }.extend_from_slice(what);
+    };
     let body = json!({"op": pai_schedule::tools::FORGET_OP, "person": person});
     let reminders = actors.ask(SCHEDULE_CALL, &format!("{ask}-r"), &body);
     part(
@@ -129,17 +136,20 @@ pub fn forget(actors: &dyn Actors, person: &str, ask: &str) -> Value {
         );
     }
     if !matches!(monitored, Ok(false)) {
-        part(MONITORED, monitored.is_ok());
+        part(&[MONITORED], monitored.is_ok());
     }
     if kept["owner"] == true {
         let sessions = actors.ask(FORGET_SESSIONS, &format!("{ask}-s"), &json!({}));
         part(
-            WORK,
+            &[WORK],
             // Whether there was any.
             sessions.is_ok_and(|answer| answer["forgotten"].is_boolean()),
         );
-        part(TOWN, actors.set_up(&json!({"owner_place": null})).is_ok());
-        part(LOGS, actors.set_up(&json!({"kept_logs": null})).is_ok());
+        part(
+            &[TOWN],
+            actors.set_up(&json!({"owner_place": null})).is_ok(),
+        );
+        part(&[LOGS], actors.set_up(&json!({"kept_logs": null})).is_ok());
     }
     let mut told = json!({"ok": not_gone.is_empty(), "gone": gone,
         "you_still_know": "their face and their name: forget_face takes the face too, if they ask"});

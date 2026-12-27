@@ -50,6 +50,8 @@ pub enum Marked {
     Quiet,
     /// The rest of the words a "wait" cut is said here, as it was written.
     GoOn,
+    /// Its next words tell of this part of what it asks them ([`crate::asked_first::Telling`]).
+    Part(usize),
 }
 
 /// One gesture per word for the feeling that begins there, unless the model supplied
@@ -171,6 +173,10 @@ impl Marked {
             .or_else(|| light().map(Self::Light))
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
             .or_else(|| (name == GO_ON).then_some(Self::GoOn))
+            .or_else(|| {
+                let n = name.to_ascii_lowercase().strip_prefix("part ")?.parse();
+                n.ok().map(Self::Part)
+            })
     }
 
     /// The gesture for a feeling at a word. Keep the held part separate, even
@@ -201,7 +207,7 @@ impl Marked {
         match self {
             Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
             Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
-            Self::Feel(_) | Self::Quiet | Self::GoOn => None,
+            Self::Feel(_) | Self::Quiet | Self::GoOn | Self::Part(_) => None,
         }
     }
 
@@ -213,7 +219,7 @@ impl Marked {
             Self::Light(name) => (ActionKind::Light, *name),
             // The complete line supplies the strength once its moves are known.
             Self::Feel(name) => (ActionKind::Feel, name.as_str()),
-            Self::Quiet | Self::GoOn => return None,
+            Self::Quiet | Self::GoOn | Self::Part(_) => return None,
         };
         Some(ActRequest {
             id,
@@ -531,6 +537,7 @@ fn written(bits: Vec<Bit>) -> String {
         Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
         Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
         Bit::Mark(Marked::GoOn) => format!("<{GO_ON}> "),
+        Bit::Mark(Marked::Part(n)) => format!("<part {n}> "),
         Bit::Call(_) => String::new(),
     };
     bits.into_iter().map(write).collect()

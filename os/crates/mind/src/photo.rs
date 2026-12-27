@@ -50,6 +50,8 @@ pub(crate) fn asked(face: u64, id: &str) -> Asked {
         },
         whether: WHETHER.to_owned(),
         will: None,
+        parts: Vec::new(),
+        told_of: Vec::new(),
         whose: Whose::Face(face),
         while_last: false,
         line: id.to_owned(),

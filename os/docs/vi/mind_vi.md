@@ -270,9 +270,15 @@ Cho đến khi được nghe trọn, lần gọi trả lời một câu của ng
 tôi xong chưa?" có câu trả lời.
 
 **Điều đang chờ họ trả lời** (`asked_first.rs`, hợp đồng [0.320](../contract/0.320.md)) là một danh sách duy nhất: điều agent hỏi, và điều đèn hỏi trước khi làm.
-Mỗi câu của họ được mô hình xét riêng (`they_said.md`): đồng ý, từ chối, muốn khác đi, trả lời, hay chuyện khác. Với việc không thể hoàn lại và với câu hỏi của
-agent, sau lời đồng ý còn một câu hỏi riêng nữa (`heard_all.md`): trong việc sắp làm (`Asked::will`) có điều gì họ chưa được cho biết kể từ lần hỏi đầu tiên
+Mỗi câu của họ được mô hình xét riêng (`they_said.md`): đồng ý, từ chối, muốn khác đi, trả lời, hay chuyện khác. Với câu hỏi của agent, và
+với một kỹ năng tự muốn chạy, sau lời đồng ý còn một câu hỏi riêng nữa (`heard_all.md`): trong việc sắp làm (`Asked::will`) có điều gì họ chưa được cho biết kể từ lần hỏi đầu tiên
 không? Nếu có thì không làm gì, và họ được hỏi lại kèm phần còn thiếu.
+
+**Lời đồng ý trong cuộc nói chuyện là đồng ý với điều gì** (`Asked::parts`, `Telling`): đèn biết mình sắp làm gì, nên không ai phải xét lại xem nó đã nói đủ chưa.
+Trước khi quên mọi thứ, xóa một kỹ năng, hay chạy một kỹ năng họ nhờ, bộ óc nói được đưa từng việc sẽ làm thành một phần riêng, và viết dấu của phần
+ấy (`[part 3]`) ngay trước lời của chính nó về phần ấy, bằng ngôn ngữ họ đang nói. Dấu không bao giờ được nghe thấy. Giọng nói biết người ta đã nghe đến đâu:
+một phần chỉ được tính khi những lời đứng sau dấu của nó đã được nghe hết. Nếu họ đồng ý khi còn thiếu một phần thì không làm gì, và bộ óc được đưa phần còn
+phải nói. Dấu không có lời riêng thì chưa nói gì cả. (Một mô hình xét lời nói đã cho qua 9 trên 47 lần đồng ý trước khi nói đủ, ngày 27 tháng 12.)
 
 **Việc chính đèn làm vào một giờ hẹn** (`yours.rs`; hợp đồng [0.382](../contract/0.382.md)): "bảy giờ thì tra xem tám giờ có gì".
 Các hàm đặt hẹn giờ hay lời nhắc có `yours`, dùng khi chính đèn là người làm việc đó. Lời gọi ấy do chính bộ óc gửi tới

@@ -41,7 +41,6 @@ fn does(needs: &SkillNeeds) -> String {
 /// What the talk is told to ask them.
 fn ask_first(skill: &str, needs: &SkillNeeds) -> Value {
     let mut ask = asked_first::ask_first(&whether(skill, needs));
-    ask["it_would"] = needs.may.clone().into();
     match needs.stands {
         SkillStands::Changed => {
             ask["changed"] =
@@ -63,6 +62,17 @@ fn will(skill: &str, needs: &SkillNeeds) -> String {
     )
 }
 
+/// The same by its parts, for the talk to tell in its answer.
+fn parts(skill: &str, needs: &SkillNeeds) -> Vec<String> {
+    let whenever = format!("the skill \"{skill}\" may run whenever it is asked for");
+    let mut parts = vec![whenever, "it may run by itself".to_owned()];
+    match needs.may.is_empty() {
+        true => parts.push(format!("it {}", does(needs))),
+        false => parts.extend(needs.may.iter().map(|may| format!("it {may}"))),
+    }
+    parts
+}
+
 /// The question about a skill that wanted to start by itself, put to its owner `who` by the decision `id`.
 pub(crate) fn asked(skill: &str, needs: &SkillNeeds, who: &str, id: &str) -> Asked {
     let now_us = crate::clock::now_us();
@@ -78,6 +88,8 @@ pub(crate) fn asked(skill: &str, needs: &SkillNeeds, who: &str, id: &str) -> Ask
         },
         whether: whether(skill, needs),
         will: Some(will(skill, needs)),
+        parts: Vec::new(),
+        told_of: Vec::new(),
         whose: Whose::Person(who.to_owned()),
         while_last: false,
         line: id.to_owned(),
@@ -215,7 +227,7 @@ impl Mind {
         {
             *on_no = Some(call.clone());
         }
-        answer.asks_of(yes, will(skill, needs), ask_first(skill, needs))
+        answer.asks_of(yes, parts(skill, needs), ask_first(skill, needs))
     }
 
     /// What `skill`, which waits for a question, needs now. Blocking. None when it needs none any more.

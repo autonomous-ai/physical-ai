@@ -811,15 +811,16 @@ impl Mind {
             let (missing, told) =
                 read_back.unwrap_or_else(|| (Vec::new(), asked.told(&own, now_us)));
             let partial = asked.partial || asked.interrupted(&own);
+            let left_out = asked.not_told();
             Some((
                 judge,
                 missing,
                 asked.will.map(|will| (will, told)),
                 last,
-                partial,
+                (partial, left_out),
             ))
         });
-        let (judge, missing, will, last, partial) = judge.await.ok().flatten()?;
+        let (judge, missing, will, last, (partial, left_out)) = judge.await.ok().flatten()?;
         let pieces = self.model.ask(judge);
         let asks = last.map(|last| self.model.ask(last));
         Some(Judging {
@@ -827,6 +828,7 @@ impl Mind {
             pieces,
             missing,
             will,
+            left_out,
             asks,
         })
     }

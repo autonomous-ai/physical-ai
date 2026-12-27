@@ -14,10 +14,11 @@
 //!   which so waits for nothing but this one word.
 //! - **Words that may mean harm** are no answer to anything, and wait for nothing: they aren't judged, and
 //!   what the lamp asked before them is over (Reviewer 1 on #12964, 26 Dec).
-//! - **A yes to half of it is none.** What can't be undone, and what an agent asks, is compared with what
-//!   they were told of it, by a question of its own once they said yes ([`all_told`]): with anything left out
-//!   nothing is done, and they are asked again (0 of 20 such yeses were caught before it, core-loop-m2 on
-//!   #12964, 26 Dec).
+//! - **A yes to half of it is none.** What a call of the lamp's own will do is known by its parts, and the talk marks
+//!   its words for each ([`Telling`]): a yes counts once the words of every part were heard. With one missing
+//!   nothing is done, and they are asked again with it. What an agent asks is one free text. It is compared with
+//!   what they were told of it, by a question of its own once they said yes ([`all_told`]): with anything left out
+//!   nothing is done, and they are asked again (0 of 20 such yeses were caught before it, core-loop-m2 on #12964, 26 Dec).
 //! - **With their yes** to its own question the mind makes the call that asked; the agent's question takes
 //!   any answer, word for word. The talk goes on from what came of it.
 //!   It is never asked for the yes itself: with an answer to give and a function to choose besides, it said
@@ -57,6 +58,11 @@ pub struct Asked {
     /// What will be done with their yes, whole: they have to have been told all of it. None where a yes to
     /// the question is enough.
     pub will: Option<String>,
+    /// The same of a question the talk asks in its own answer: one thing each. They have to have heard the words
+    /// that told them of every one, which the talk marks as it writes them ([`Telling`]).
+    pub parts: Vec<String>,
+    /// The parts whose words were heard, each time they were asked it.
+    pub told_of: Vec<String>,
     /// Whose answer it waits for.
     pub whose: Whose,
     /// It is over once the lamp has said anything else: for what can't be undone, so that a yes a while
@@ -132,6 +138,8 @@ impl Asked {
             of: For::Work { id, word },
             whether: String::new(),
             will: None,
+            parts: Vec::new(),
+            told_of: Vec::new(),
             whose,
             while_last: false,
             line: String::new(),
@@ -235,6 +243,15 @@ impl Asked {
         told.trim().to_owned()
     }
 
+    /// Its parts they haven't been told.
+    pub fn not_told(&self) -> Vec<String> {
+        let parts = self.parts.iter();
+        parts
+            .filter(|part| !self.told_of.contains(part))
+            .cloned()
+            .collect()
+    }
+
     fn since<'a>(
         &self,
         own: &'a [crate::Own],
@@ -247,6 +264,68 @@ impl Asked {
 
     pub fn ago(&self, now_us: u64) -> Duration {
         Duration::from_micros(now_us.saturating_sub(self.at_us))
+    }
+}
+
+/// What an answer tells of the parts of its question. What will be done is known, and the talk tells it in its own
+/// words, in any language. So it writes the part's mark before its words for it, and nobody has to judge afterwards
+/// whether those words were enough: a model that did let 9 of 47 yeses through that came before all was told, and
+/// asked 12 a third time (Builder 4 on #12992, 27 Dec).
+#[derive(Debug, Default)]
+pub struct Telling {
+    parts: Vec<String>,
+    told: Vec<(String, String)>,
+    /// Its words are still to the last of them.
+    open: bool,
+}
+
+impl Telling {
+    pub fn of(parts: Vec<String>) -> Self {
+        Self {
+            parts,
+            ..Self::default()
+        }
+    }
+
+    /// Its next words are of part `n`, up to the next mark or the end of their sentence. A mark with none of its
+    /// own told nothing: "[part 1] [part 2] Everything?" is of the second alone.
+    pub fn mark(&mut self, n: usize) {
+        let part = n.checked_sub(1).and_then(|n| self.parts.get(n));
+        self.open = part.is_some();
+        self.told
+            .extend(part.map(|part| (part.clone(), String::new())));
+    }
+
+    /// Words of the answer, as they are said.
+    pub fn words(&mut self, text: &str) {
+        if !self.open {
+            return;
+        }
+        for c in text.chars() {
+            let Some((_, words)) = self.told.last_mut() else {
+                return;
+            };
+            words.push(c);
+            let ends = matches!(c, '.' | '!' | '?' | '\u{2026}' | '\n');
+            if ends && words.contains(char::is_alphanumeric) {
+                self.open = false;
+                return;
+            }
+        }
+    }
+
+    /// The parts it told them of, `heard` being what was heard of the answer.
+    pub fn heard(self, heard: &str) -> impl Iterator<Item = String> {
+        let plain = |text: &str| {
+            let words = text.split(|c: char| !c.is_alphanumeric());
+            let words = words.filter(|word| !word.is_empty());
+            words.fold(" ".to_owned(), |all, word| all + &word.to_lowercase() + " ")
+        };
+        let heard = plain(heard);
+        let told = self.told.into_iter().filter(move |(_, words)| {
+            words.contains(char::is_alphanumeric) && heard.contains(&plain(words))
+        });
+        told.map(|(part, _)| part)
     }
 }
 
@@ -360,6 +439,8 @@ pub struct Judging {
     pub missing: Vec<String>,
     /// What will be done with a yes, and what they were told of it.
     pub will: Option<(String, String)>,
+    /// The parts of it they haven't heard of ([`Asked::not_told`]).
+    pub left_out: Vec<String>,
     /// Of the last word of work that ended: whether it asks them anything ([`to_ask`]).
     pub asks: Option<mpsc::Receiver<Piece>>,
 }
@@ -530,12 +611,44 @@ pub fn ask_first(whether: &str) -> Value {
                          them shortly {whether}. Then wait.")})
 }
 
-/// The same (`ask`), after a yes to less than all of it.
-pub fn ask_again(mut ask: Value) -> Value {
-    ask["their_yes"] =
-        "They have just said yes, but you hadn't told them all of this yet. Nothing is done \
-                        with that yes. Tell them what you had left out, and ask them again."
-            .into();
+/// How the talk tells what its yes is to.
+const WITH_MARKS: &str = "Tell them each part in your own few and plain words, and write its mark, as [part 1], right \
+                          before your words for it. The marks are never heard. Their yes counts only once they \
+                          heard every part.";
+
+/// `ask`, with all of what will be done, by its parts.
+pub fn with_parts(mut ask: Value, parts: &[String]) -> Value {
+    ask["parts"] = (1..)
+        .zip(parts)
+        .map(|(n, part)| format!("[part {n}] {part}"))
+        .collect();
+    let next = ask["next"].as_str().unwrap_or_default();
+    ask["next"] = format!("{next} {WITH_MARKS}").into();
+    ask
+}
+
+/// The same after a yes that came before they had heard all of it: `left_out` is what is still to tell.
+pub fn ask_again(ask: Value, parts: &[String], left_out: &[String]) -> Value {
+    let mut ask = with_parts(ask, parts);
+    let all = (1..).zip(parts);
+    let left = all.filter(|(_, part)| left_out.contains(part));
+    let left: Vec<String> = left.map(|(n, part)| format!("[part {n}] {part}")).collect();
+    let (what, tell) = match left.is_empty() {
+        // Cut before the question itself was out.
+        true => (
+            "they hadn't heard you out",
+            "Ask them again, shortly".to_owned(),
+        ),
+        false => (
+            "they hadn't heard yet what stands in you_left_out",
+            format!("Say so, tell them that and only that, and ask them again. {WITH_MARKS}"),
+        ),
+    };
+    ask["you_left_out"] = left.into();
+    ask["next"] = format!(
+        "They have just said yes, but {what}. Nothing is done with that yes. {tell} Then wait."
+    )
+    .into();
     ask
 }
 
@@ -990,6 +1103,8 @@ mod tests {
             },
             whether: "whether to turn yourself off".into(),
             will: None,
+            parts: Vec::new(),
+            told_of: Vec::new(),
             whose: Whose::Anybody,
             while_last: false,
             line: "l-1".into(),
@@ -1098,6 +1213,43 @@ mod tests {
         let reply = |id: &str| Whose::Person(id.into()).words(&mine, Some(ana), Some(&known));
         assert_eq!(reply(ana).as_deref(), Some("No."));
         assert_eq!(reply(ben).as_deref(), Some("Yes, remember her."));
+    }
+
+    /// A part is told by the words its mark stands before, in any language, once they were heard. A mark with no words
+    /// of its own, one of a part there isn't, and words that weren't marked tell of none.
+    #[test]
+    fn a_part_is_told_by_the_heard_words_of_its_mark() {
+        let parts = ["their reminders", "their timers", "every picture you kept"];
+        let parts: Vec<String> = parts.map(str::to_owned).into();
+        let left = |marked: &[(usize, &str)], heard: &str| {
+            let mut telling = Telling::of(parts.clone());
+            telling.words("All of it: ");
+            for (n, words) in marked {
+                telling.mark(*n);
+                words.chars().for_each(|c| telling.words(&c.to_string()));
+            }
+            let asked = Asked {
+                parts: parts.clone(),
+                told_of: telling.heard(heard).collect(),
+                ..Asked::of_work(7, 5, Whose::Anybody)
+            };
+            let at = |part: &String| parts.iter().position(|one| one == part).unwrap() + 1;
+            asked.not_told().iter().map(at).collect::<Vec<_>>()
+        };
+        let all = [
+            (1, "your reminders, "),
+            (2, "your timers and "),
+            (3, "every picture. Shall I?"),
+        ];
+        let said = "All of it: your reminders, your timers and every picture. Shall I?";
+        assert_eq!(left(&all, said), [0_usize; 0]);
+        assert_eq!(left(&all, "All of it: your reminders, your ti"), [2, 3]);
+        assert_eq!(left(&all, "Hm?"), [1, 2, 3]);
+        let viet = [(1, "lời nhắc, "), (2, "hẹn giờ, "), (3, "mọi bức ảnh?")];
+        assert_eq!(left(&viet, "Lời nhắc, hẹn giờ, mọi bức ảnh?"), [0_usize; 0]);
+        let at_once = [(1, " "), (2, " "), (3, "everything?"), (9, "The rest.")];
+        assert_eq!(left(&at_once, "All of it: everything? The rest."), [1, 2]);
+        assert_eq!(left(&[], said), [1, 2, 3]);
     }
 
     #[test]

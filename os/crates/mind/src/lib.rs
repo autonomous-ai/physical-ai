@@ -2239,6 +2239,8 @@ impl Mind {
             came_of_yes: Vec::new(),
             work_stopped: Vec::new(),
             asks_first: None,
+            tells: asked_first::Telling::default(),
+            left_out: Vec::new(),
             was_asked: None,
             their_yes: None,
             person: None,
@@ -2350,7 +2352,9 @@ impl Mind {
             let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
             let before = open.iter().position(same);
             if let Some(at) = before {
-                asked.first_us = open.remove(at).first_us;
+                let before = open.remove(at);
+                asked.first_us = before.first_us;
+                asked.told_of = before.told_of;
             }
             let receipt = if to_be_said {
                 played
@@ -2359,6 +2363,8 @@ impl Mind {
             };
             if let Some(heard) = receipt.and_then(|said| said.heard(&answer.text)) {
                 asked.partial = heard != answer.text.trim();
+                let tells = std::mem::take(&mut answer.tells);
+                asked.told_of.extend(tells.heard(heard));
                 asked.question = heard.to_owned();
                 open.push(asked);
             }
@@ -3005,11 +3011,13 @@ impl Mind {
                     }
                 }
                 marks::Bit::Text(text) => {
+                    answer.tells.words(&text);
                     if !self.send(answer, text).await {
                         return false;
                     }
                 }
                 marks::Bit::Mark(marks::Marked::Quiet) => answer.chose_quiet = true,
+                marks::Bit::Mark(marks::Marked::Part(n)) => answer.tells.mark(n),
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
                 marks::Bit::Call(call) => answer.written.push(call),
             }
@@ -3843,11 +3851,11 @@ impl Mind {
                 let may_be = page.as_ref().is_some_and(|page| page.may_have_set_up);
                 let owner = page.map(|page| page.owner);
                 let monitored = self.actors.has_monitored();
-                let mut ask = forget_me::ask_first(owner, monitored);
+                let mut ask = forget_me::ask_first();
                 if may_be {
                     ask["if_they_set_you_up"] = set_up::more_would_go(&forget_me::owners()).into();
                 }
-                return answer.asks_of(&yes, forget_me::will(owner, monitored), ask);
+                return answer.asks_of(&yes, forget_me::parts(owner, monitored), ask);
             }
         }
         let actors = self.actors.clone();
@@ -3921,6 +3929,8 @@ impl Mind {
             },
             whether: whether.to_owned(),
             will: None,
+            parts: Vec::new(),
+            told_of: Vec::new(),
             whose,
             while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL].contains(&function),
             line: answer.cause_id.clone(),
@@ -3964,7 +3974,10 @@ impl Mind {
         }
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
-        if reply == Reply::Yes && (judging.partial || !judging.missing.is_empty()) {
+        let too_soon =
+            judging.partial || !judging.missing.is_empty() || !judging.left_out.is_empty();
+        answer.left_out = judging.left_out;
+        if reply == Reply::Yes && too_soon {
             reply = Reply::TooSoon;
         } else if reply == Reply::Yes && !will.is_empty() {
             let ask = asked_first::all_told(&will, &told);
@@ -4218,8 +4231,8 @@ impl Mind {
                     Yes::Already(told) => Some(told),
                     Yes::Cut => Some(acts::not_taken(rules::why::CUT)),
                     Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => {
-                        let will = format!("The skill \"{work}\" is deleted for good.");
-                        Some(answer.asks_of(&yes, will, asked_first::ask_first(&whether)))
+                        let parts = vec![format!("the skill \"{work}\" is deleted for good")];
+                        Some(answer.asks_of(&yes, parts, asked_first::ask_first(&whether)))
                     }
                 };
                 if let Some(told) = not_yet {
@@ -4940,6 +4953,10 @@ struct Answer {
     which: Option<tasks::AskedWhich>,
     /// What somebody is asked for their yes to in this answer.
     asks_first: Option<Asked>,
+    /// What its words tell of the parts of that question.
+    tells: asked_first::Telling,
+    /// The parts they hadn't heard of when they said yes.
+    left_out: Vec<String>,
     /// What they were asked before this line that it can answer.
     was_asked: Option<Asked>,
     /// What they answered in this answer, what that was to it, and whether it has been done.
@@ -5200,16 +5217,26 @@ impl Answer {
         (asked.call() == Some(call)).then_some(&asked.whose)
     }
 
-    /// What the talk is told to ask them, `ask`, once it is known what `will` be done with their yes, all of
-    /// which they have to have been told. `yes`: what they have said to it by now.
-    fn asks_of(&mut self, yes: &Yes, will: String, ask: Value) -> Value {
+    /// What the talk is told to ask them, `ask`, once it is known which `parts` a yes is to, every one of
+    /// which they have to have heard. `yes`: what they have said to it by now.
+    fn asks_of(&mut self, yes: &Yes, parts: Vec<String>, ask: Value) -> Value {
+        let ask = match yes {
+            Yes::TooSoon => {
+                // It may be known only now that more would go.
+                let before = self.their_yes.as_ref().map(|(asked, ..)| &asked.parts);
+                let knew = |part: &String| before.is_some_and(|before| before.contains(part));
+                let still = (parts.iter())
+                    .filter(|part| self.left_out.contains(part) || !knew(part))
+                    .cloned();
+                asked_first::ask_again(ask, &parts, &still.collect::<Vec<_>>())
+            }
+            _ => asked_first::with_parts(ask, &parts),
+        };
+        self.tells = asked_first::Telling::of(parts.clone());
         if let Some(asked) = &mut self.asks_first {
-            asked.will = Some(will);
+            asked.parts = parts;
         }
-        match yes {
-            Yes::TooSoon => asked_first::ask_again(ask),
-            _ => ask,
-        }
+        ask
     }
 
     /// Its decision as its first words go: what it has done so far.
