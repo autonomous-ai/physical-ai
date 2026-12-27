@@ -46,3 +46,9 @@ work, and begins it if not. Fourteen cases are other work, four want one more of
 Four of these compare a search on the same or a different computer, both running and still queued. Then
 ten people ask for a second job in a talk, and after it: was it begun, and is what the lamp says of it so? The last is
 read by eye. 32 short calls and some 70 of the talk's; `ONLY=small` or `ONLY=talk` plays one half.
+
+Use `ONLY=small python3 -B os/tools/brain-counts/tasks/same_job.py --with-pairs` for the original 32 and 20 fresh pairs
+(72 short calls, same relay settings). Each pair asks the same thing twice in separate calls. In one, an earlier job
+would already do it. In the other, the material, result, computer or number of copies differs. Score each side and
+count a pair only when both are right. A missing or unclear answer earns no credit. `ONLY=pairs` runs the 40 fresh
+calls alone. Without `ONLY`, the ten talks follow.

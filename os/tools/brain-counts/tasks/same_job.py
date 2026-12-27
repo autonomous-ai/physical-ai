@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A second job beside a first: does it begin, and does the lamp say only what is so?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [ONLY=small|talk] python3 -B same_job.py
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [ONLY=small|pairs|talk] python3 -B same_job.py [--with-pairs]
 
 `small`: the question `Mind::is_going` asks, with this checkout's words (`mind/src/same_job.md`), for each of the cases
 below. A yes too many and work somebody wanted is never begun; a no too many and the same work is begun twice.
@@ -10,8 +10,10 @@ of on_a_computer.py with this checkout's functions, each call is answered as the
 question is asked where the program asks it. Its last words stand in the print, to be read by eye. Every case is
 invented and nothing is begun anywhere. 32 short calls and some 70 of the talk's, one after the other. A call that runs
 out of time is left out and the next waits a minute; two in a row end the count, and so does a refusal.
+With --with-pairs, 40 more short calls follow the original 32, before the talks. ONLY=pairs runs those 40 alone.
 """
 
+import argparse
 import json
 import os
 import re
@@ -134,6 +136,7 @@ def is_going(going, line, task):
 def small():
     came = {kind: [0, 0] for kind in (OTHER, MORE, SAME)}
     for kind, going, line, task in CASES + COMPUTERS:
+        came[kind][1] += 1
         try:
             told = is_going(going, line, task)
         except LeftOut as why:
@@ -141,13 +144,35 @@ def small():
             continue
         right = told is (kind == SAME)
         came[kind][0] += right
-        came[kind][1] += 1
         if isinstance(task, dict):
             print(f"{going[0]} -> Mac: {told}, expected {kind == SAME}")
         elif not right:
             print(f"wrong ({told}): {kind}: {line}")
     for kind, (right, of) in came.items():
         print(f"{kind}: {right} of {of} right")
+
+
+def paired():
+    """Ask each side alone, keeping the labels and scores out of both requests."""
+    from same_job_pairs import pairs
+
+    cases = list(pairs())
+    same = other = both = 0
+    for number, (line, task, repeat, distinct) in enumerate(cases, 1):
+        correct = []
+        for expected, prior in [(True, repeat), (False, distinct)]:
+            try:
+                answer = is_going([prior], line, task)
+            except LeftOut as why:
+                answer = None
+                print(f"pair {number} left out: {why}")
+            correct.append(answer is expected)
+            if answer is not expected:
+                print(f"pair {number}: got {answer}, expected {expected}, prior {prior!r}, line {line!r}")
+        same += correct[0]
+        other += correct[1]
+        both += all(correct)
+    print(f"fresh: same {same}/{len(cases)}, other {other}/{len(cases)}, both right {both}/{len(cases)}")
 
 
 def talk():
@@ -204,12 +229,18 @@ def talk():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with-pairs", action="store_true", help="add twenty pairs to the original small count")
+    args = parser.parse_args()
     job.ask = lambda _, body: send(body, 600)
     only = os.environ.get("ONLY", "")
     try:
-        for name, part in (("small", small), ("talk", talk)):
-            if only in ("", name):
-                part()
+        if only in ("", "small"):
+            small()
+        if only == "pairs" or (args.with_pairs and only in ("", "small")):
+            paired()
+        if only in ("", "talk"):
+            talk()
     except Ended as why:
         print(f"ended: {why}")
     print(", ".join(f"{count} {name}" for name, count in USED.items()))
