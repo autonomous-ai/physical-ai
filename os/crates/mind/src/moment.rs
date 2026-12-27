@@ -641,6 +641,14 @@ impl Mind {
     }
 }
 
+/// What is asked of its own words while they are being worded ([`crate::asked_before`]).
+struct Checked {
+    answer: oneshot::Receiver<Result<Option<Open>, Warning>>,
+    /// They wait for it: there is something they may repeat, or a talk they may break into. Else only what is known as the
+    /// words are there counts.
+    waits: bool,
+}
+
 /// What one moment or talk has to word and say, and by when.
 struct Wording<'a> {
     world: Option<&'a Value>,
@@ -659,7 +667,7 @@ struct Wording<'a> {
     to: SaidFor<'a>,
     /// What they have left open and it wishes to bring up once more, judged while this is worded
     /// ([`crate::asked_before`]).
-    left_open: Option<oneshot::Receiver<Result<Option<Open>, Warning>>>,
+    left_open: Option<Checked>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -1151,10 +1159,14 @@ impl Mind {
             };
             // Its first remark is asked too whether somebody may be hurt: only so does the voice know a warning. Beside
             // somebody in need its words are asked that by themselves.
-            let asked_there = self.somebody_in_need() && !self.others_talked(world.as_ref());
+            let others = self.others_talked(world.as_ref());
+            let asked_there = self.somebody_in_need() && !others;
             if before.is_none() && (!known || asked_there) {
-                return (own, since, lately, false, None);
+                let did = known && self.did_it(&talk, since.as_ref(), until).await;
+                return (own, since, lately, did, None);
             }
+            // With nothing it may repeat and no talk to break into, its words don't wait for that answer.
+            let waits = before.is_some() || others;
             // The wish and its history are already known. Start checking them beside
             // "did it?", then carry the very same check on beside the wording.
             let wish = talk.what.clone();
@@ -1179,7 +1191,7 @@ impl Mind {
                     () = &mut judged => (did.await, None),
                 }
             };
-            (own, since, lately, did, pending)
+            (own, since, lately, did, Some((pending, waits)))
         };
         // The pages it tells of are the thinking's to give; without them its own words are told.
         let found = async {
@@ -1348,7 +1360,10 @@ impl Mind {
             } else {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
             },
-            left_open: Some(left_open),
+            left_open: Some(Checked {
+                answer: left_open,
+                waits: pending.as_ref().is_some_and(|(_, waits)| *waits),
+            }),
             telling,
             again,
             ahead,
@@ -1372,7 +1387,7 @@ impl Mind {
             reply(taken);
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
-        let Some(judged) = pending else {
+        let Some(judged) = pending.and_then(|(judged, _)| judged) else {
             return said.await;
         };
         tokio::pin!(said);
@@ -1627,10 +1642,15 @@ impl Mind {
         let own_words = marks::split(&first, &library).0;
         // Its own words bring up nothing twice that somebody left open ([`crate::asked_before`]).
         let left_open = async {
-            let Some(check) = left_open else {
+            let Some(mut check) = left_open else {
                 return Ok(None);
             };
-            let Some(open) = check.await.unwrap_or(Ok(None))? else {
+            let known = if check.waits {
+                check.answer.await.ok()
+            } else {
+                check.answer.try_recv().ok()
+            };
+            let Some(open) = known.unwrap_or(Ok(None))? else {
                 return Ok(None);
             };
             // The last check may use all the wording time, but leave the

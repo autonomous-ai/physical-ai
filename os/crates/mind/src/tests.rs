@@ -23931,6 +23931,34 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
     }
 }
 
+/// The very first words of a visit, and nobody talks: a warning is told as one. Its hello doesn't wait for a model that hangs.
+#[tokio::test]
+async fn the_first_words_of_a_visit_can_be_a_warning() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    for (hurt, warns) in [
+        (Turn::says(&["yes"]), true),
+        (Turn::says(&["no"]), false),
+        (hangs(), false),
+    ] {
+        let first = Turn::says(&["Careful, ", "the cup!"]).every(Duration::from_millis(50));
+        let turns = vec![first, hurt];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "the cup"})).unwrap();
+        let from = std::time::Instant::now();
+        let by = from + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(
+            decision.said && from.elapsed() < Duration::from_secs(1),
+            "{warns}"
+        );
+        assert_eq!(*stage.said_warns.lock().unwrap(), [warns]);
+        let hurt = include_str!("may_be_hurt.md").trim_end();
+        assert!(model.asked().iter().any(|ask| ask.system == hurt));
+    }
+}
+
 /// The warning belongs to the wish. It clears both a possible repeat
 /// and a conversation, even if neither question ever comes back.
 #[tokio::test]
