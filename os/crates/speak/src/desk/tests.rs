@@ -1303,3 +1303,51 @@ fn a_line_that_waits_lets_the_person_talk_and_the_answer_go_first() {
     assert_eq!(told[..2], ["answer: begun", "answer: Did - - 8"]);
     assert_eq!(told[2..], ["line: begun", "line: Did - - 8"]);
 }
+
+/// The mind hears a stop as soon as the voice does, and its taking back may be here before the gate's stop: the words end as
+/// that person's all the same. Of a line that asks for no quiet, or a verdict that isn't settled yet, it is the asker's.
+#[test]
+fn words_taken_back_for_a_stop_end_by_the_person() {
+    for (kind, settled, end) in [
+        (Some(CallKind::Stop), true, "a: Cut stopped person 0"),
+        (
+            Some(CallKind::Pause),
+            true,
+            "a: Cut user_interrupted person 0",
+        ),
+        (Some(CallKind::Pause), false, "a: Cut cancelled mind 0"),
+        (None, true, "a: Cut cancelled mind 0"),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(ask("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.judged(&CallVerdict {
+            kind,
+            settled,
+            ended_us: Some(2 * S),
+            ..verdict("l-9", false)
+        });
+        assert!(room.desk.cancel("a"));
+        // The gate's own comes behind it, and ends nothing twice.
+        room.desk.stop(&GateStop {
+            id: "l-9".to_owned(),
+            by: StopBy::Said,
+            at_us: 3 * S,
+            said_us: None,
+        });
+        assert_eq!(room.steps(20), ["a: begun", end], "{kind:?} {settled}");
+        // Asked after they said it, and before that was judged, one taken back is its asker's.
+        let later = Ask {
+            asked_us: 4 * S,
+            ..waits("b")
+        };
+        room.desk.ask(later, line("t-b")).unwrap();
+        room.desk.judged(&CallVerdict {
+            kind,
+            ended_us: Some(2 * S),
+            ..verdict("l-9", false)
+        });
+        assert!(room.desk.cancel("b"));
+        assert_eq!(room.steps(20)[2..], ["b: Dropped cancelled mind 0"]);
+    }
+}
