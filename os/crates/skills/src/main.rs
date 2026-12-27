@@ -15128,11 +15128,12 @@ mod tests {
         let asked = ["pose", "mail", "look-for-things", "faq", "prepare-unplug"];
         // One made on the lamp that its own words start, with neither a trigger nor a time (Reviewer 4's case), and the
         // same one with a moment beside them.
-        let made = |name: &str, when: Option<&str>| pai_skills::Skill {
-            name: name.into(),
-            when: when.map(str::to_owned),
-            asks: vec!["send my test note".into()],
-            ..load("light-out")
+        let made = |name: &str, when: Option<&str>| {
+            let mut skill = load("light-out");
+            skill.name = name.into();
+            skill.when = when.map(str::to_owned);
+            skill.asks = vec!["send my test note".into()];
+            skill
         };
         let skills = (own.iter().chain(&asked).map(|name| load(name)))
             .chain([
