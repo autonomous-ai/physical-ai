@@ -273,7 +273,9 @@ fn run(args: Args) -> Result<(), String> {
     let answered_within = (talks.is_some()).then_some(pai_mind::call::ANSWERED_WITHIN);
     match thinks_first(&args) {
         Ok(model) => mind.thinks_first_with(model),
-        Err(why) => eprintln!("pai-mind: nobody to ask what a line lets the lamp off: {why}"),
+        Err(why) => eprintln!(
+            "pai-mind: nobody to ask what a line lets the lamp off or whether an answer is counted on: {why}"
+        ),
     }
     let asking = match stream {
         Ok(model) => Some(Asking {

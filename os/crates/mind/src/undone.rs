@@ -9,8 +9,18 @@
 //! An answer that called something is shown that too, and one look follows another until it calls nothing: "Make your
 //! light warm, and turn your voice down too" was half done, and the other half, promised in the same breath, never came.
 //! Told what it had called, the look did that half in 20 of 20, and nothing twice (27 Dec).
+//!
+//! Before the first look somebody is asked whether the answer is counted on ([`counts_on`]), by the model that thinks
+//! first. Without that the look itself carried out 11 of 40 offers nobody had answered, and did something lasting after 12
+//! of 100 lines that asked for nothing; with it 0 of 40 and 5, and it still let 40 of 40 promises through and 12 of 12
+//! "Let me look". Of 20 let-offs that the look does it loses 4 (Qwen, Bench M2 (b), 27 Dec). It takes 0.7 s, 1.6 s nine
+//! times in ten, and nobody waits for it: the words are out.
 
+use crate::model::Ask;
 use serde_json::{Value, json};
+
+/// Whether they count on what the answer said, filled with their words and its own.
+const COUNTS_ON: &str = include_str!("counts_on.md");
 
 /// What the lamp has done with a line so far, where it called nothing and where it did: facts alone.
 const NOTHING: &str =
@@ -50,8 +60,33 @@ pub(crate) fn shown(own: Option<&str>, called: bool) -> Vec<Value> {
     .collect()
 }
 
+/// The question whether they who said `they` count on it, having heard `lamp`, that the lamp did or does something.
+pub(crate) fn counts_on(they: &str, lamp: &str) -> Ask {
+    let quoted = |words: &str| {
+        let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
+        format!("\"{words}\"")
+    };
+    // Each place is filled once: words that look like one stay words.
+    let (before, after) = COUNTS_ON.split_once("{lamp}").unwrap_or((COUNTS_ON, ""));
+    let text = before.replacen("{they}", &quoted(they), 1) + &quoted(lamp) + after.trim_end();
+    Ask {
+        messages: vec![json!({"role": "user", "content": text})],
+        ..Ask::default()
+    }
+}
+
+/// Whether an ask is that question.
+pub fn is_counts_on(ask: &Ask) -> bool {
+    let end = COUNTS_ON.rsplit("{lamp}").next().unwrap_or_default();
+    let last = ask
+        .messages
+        .last()
+        .and_then(|last| last["content"].as_str());
+    last.is_some_and(|last| last.ends_with(end.trim_end()))
+}
+
 /// Whether an ask is a look back.
-pub fn is_shown(ask: &crate::model::Ask) -> bool {
+pub fn is_shown(ask: &Ask) -> bool {
     let last = ask
         .messages
         .last()
@@ -131,6 +166,16 @@ mod tests {
             assert!(!is_done(name, &brought) && is_done("light", &brought));
         }
         assert!(!may_follow("stop") && !may_follow("act"));
+    }
+
+    #[test]
+    fn it_is_asked_with_their_words_and_its_own_as_they_were_said() {
+        let ask = counts_on("Say \"{lamp}\"\nto me.", " Shall I? ");
+        let text = ask.messages[0]["content"].as_str().unwrap();
+        assert!(text.contains("They said: \"Say '{lamp}' to me.\"\n"));
+        assert!(text.contains("The lamp answered: \"Shall I?\"\n"));
+        assert!(text.ends_with("yes or no.") && !text.contains("{they}"));
+        assert!(is_counts_on(&ask) && !is_shown(&ask));
     }
 
     #[test]
