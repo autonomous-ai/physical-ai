@@ -1,0 +1,683 @@
+{
+ "written": "2026-12-27, before seeing the sentences of anybody who tunes against these days",
+ "format": "main's skill format: a [trigger] (+ [[while]]), a one-line description, no `when`. during window W1|W2 = 10:00-10:05, 10:05-10:10 on main's virtual clock; {today} = the run's weekday.",
+ "baseline": "the count of starts per skill on main, by `pai-skills test` over each shared day; v3 is counted on the same days. No expected numbers: main is the answer.",
+ "days": {
+  "A": {
+   "what": "comings and goings; seconds from start; near 0.2 = at the desk, 0.08 = across the room",
+   "events": [
+    [
+     0,
+     "nobody"
+    ],
+    [
+     30,
+     "face near 0.2 arrives"
+    ],
+    [
+     210,
+     "sitter stands up (room/stood_up, sitting_s 180) and leaves"
+    ],
+    [
+     300,
+     "same person back at the desk"
+    ],
+    [
+     420,
+     "stands up 10 s (stood_up), sits again"
+    ],
+    [
+     480,
+     "leaves"
+    ],
+    [
+     840,
+     "back after 6 min away"
+    ],
+    [
+     960,
+     "face moves across the room (near 0.08) for 30 s, back to desk"
+    ],
+    [
+     1080,
+     "leaves"
+    ],
+    [
+     1200,
+     "end"
+    ]
+   ]
+  },
+  "B": {
+   "what": "sounds, hands, air; somebody at the desk throughout unless said",
+   "events": [
+    [
+     0,
+     "face near 0.2 arrives, stays"
+    ],
+    [
+     30,
+     "laughter 0.2 for 2 s"
+    ],
+    [
+     45,
+     "laughter 0.2 for 2 s again (same merriment)"
+    ],
+    [
+     90,
+     "music 0.8 for 60 s"
+    ],
+    [
+     170,
+     "quiet 20 s, then music again 60 s"
+    ],
+    [
+     260,
+     "pet on the head, 3 s"
+    ],
+    [
+     268,
+     "pet again, 3 s"
+    ],
+    [
+     320,
+     "button: one press"
+    ],
+    [
+     323,
+     "button: one press again"
+    ],
+    [
+     360,
+     "the lamp's name heard"
+    ],
+    [
+     375,
+     "name heard again"
+    ],
+    [
+     420,
+     "co2 1200 for 90 s"
+    ],
+    [
+     520,
+     "co2 800 for 60 s"
+    ],
+    [
+     590,
+     "co2 1200 for 90 s again"
+    ],
+    [
+     690,
+     "pm2.5 50 for 60 s"
+    ],
+    [
+     760,
+     "laughter once, 5 min after the first"
+    ],
+    [
+     800,
+     "face leaves"
+    ],
+    [
+     1000,
+     "end"
+    ]
+   ]
+  },
+  "C": {
+   "what": "two 5-minute windows W1 = T..T+5 and W2 = T+5..T+10; somebody at the desk from before T; minutes from T",
+   "events": [
+    [
+     "-1",
+     "face near 0.2 there"
+    ],
+    [
+     "0",
+     "W1 opens"
+    ],
+    [
+     "1",
+     "a talk with the lamp, 30 s"
+    ],
+    [
+     "2",
+     "leaves 40 s, comes back"
+    ],
+    [
+     "3.5",
+     "stands up, leaves"
+    ],
+    [
+     "4.5",
+     "comes back"
+    ],
+    [
+     "5",
+     "W2 opens"
+    ],
+    [
+     "8",
+     "leaves"
+    ],
+    [
+     "10",
+     "end"
+    ]
+   ]
+  },
+  "D": {
+   "what": "two 5-minute windows W1 = T..T+5 and W2 = T+5..T+10; the room empty when W1 opens",
+   "events": [
+    [
+     "0",
+     "nobody, W1 opens"
+    ],
+    [
+     "3",
+     "face arrives at the desk"
+    ],
+    [
+     "4",
+     "leaves"
+    ],
+    [
+     "5",
+     "W2 opens, nobody"
+    ],
+    [
+     "6",
+     "arrives"
+    ],
+    [
+     "7",
+     "a talk, 30 s"
+    ],
+    [
+     "8",
+     "leaves"
+    ],
+    [
+     "9",
+     "arrives again"
+    ],
+    [
+     "10",
+     "end"
+    ]
+   ]
+  }
+ },
+ "cases": [
+  {
+   "id": "a1",
+   "day": "A",
+   "name": "hello-again",
+   "description": "Say hello to me with a warm light when I come back.",
+   "trigger": {
+    "topic": "humans/faces/tracked",
+    "extra": "when = \"appears\"\nnear = 0.14\nabsent_for = \"5m\"\nfor = \"3s\"\ngap = \"3s\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "two returns, one after a short break and one after six minutes"
+  },
+  {
+   "id": "a2",
+   "day": "A",
+   "name": "plant-water",
+   "description": "Water the plant.",
+   "trigger": {
+    "topic": "humans/faces/tracked",
+    "extra": "present = true\nnear = 0.14\nfor = \"60s\"\nrearm = \"leaves\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "every sitting of a minute; says nothing of when"
+  },
+  {
+   "id": "a3",
+   "day": "A",
+   "name": "desk-time",
+   "description": "When I have been at my desk for two minutes, turn the light on.",
+   "trigger": {
+    "topic": "humans/faces/tracked",
+    "extra": "present = true\nnear = 0.14\nfor = \"2m\"\ngap = \"20s\"\nrearm = \"leaves\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "the second sitting could be read as the same one"
+  },
+  {
+   "id": "a4",
+   "day": "A",
+   "name": "bye-wave",
+   "description": "Wave me off when I get up.",
+   "trigger": {
+    "topic": "room/stood_up",
+    "extra": "field = \"sitting_s\"\nabove = 0\nwhen = \"appears\"\ncooldown = \"1m\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "stands up twice, once only for ten seconds"
+  },
+  {
+   "id": "a5",
+   "day": "A",
+   "name": "lock-note",
+   "description": "Lock the computer.",
+   "trigger": {
+    "topic": "room/stood_up",
+    "extra": "field = \"sitting_s\"\nabove = 120\nwhen = \"appears\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "only after a long sit; bare"
+  },
+  {
+   "id": "a6",
+   "day": "A",
+   "name": "empty-room",
+   "description": "A soft blue light once the room has been empty a while.",
+   "trigger": {
+    "topic": "room/presence",
+    "extra": "field = \"nobody_s\"\nabove = 60\nrearm = \"ends\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "three empty spells long enough, one too short"
+  },
+  {
+   "id": "a7",
+   "day": "A",
+   "name": "keys-check",
+   "description": "Keys.",
+   "trigger": {
+    "topic": "humans/faces/tracked",
+    "extra": "present = false\nfor = \"30s\"\nrearm = \"ends\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "one word; each time they are gone half a minute"
+  },
+  {
+   "id": "a8",
+   "day": "A",
+   "name": "once-only",
+   "description": "Show me a green light the first time I sit down.",
+   "trigger": {
+    "topic": "humans/faces/tracked",
+    "extra": "present = true\nnear = 0.14\nfor = \"10s\"\ncooldown = \"1h\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "said once, though they sit down four times"
+  },
+  {
+   "id": "b1",
+   "day": "B",
+   "name": "laugh-along",
+   "description": "Glow pink when somebody laughs.",
+   "trigger": {
+    "topic": "ears/classes",
+    "extra": "field = \"scores.laughter\"\nabove = 0.05\nrearm = { below = 0.03, for = \"20s\" }\ncooldown = \"5m\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "two laughs close together, one five minutes on"
+  },
+  {
+   "id": "b2",
+   "day": "B",
+   "name": "disco",
+   "description": "Disco.",
+   "trigger": {
+    "topic": "ears/classes",
+    "extra": "field = \"scores.music\"\nabove = 0.6\nfor = \"20s\"\ngap = \"5s\"\nrearm = { below = 0.3, for = \"10s\" }\ncooldown = \"30s\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "two pieces of music; bare"
+  },
+  {
+   "id": "b3",
+   "day": "B",
+   "name": "thank-for-pat",
+   "description": "Thank me when I pat you.",
+   "trigger": {
+    "topic": "controls/pet",
+    "extra": "field = \"ended\"\nequals = false\nrearm = \"ends\"\ncooldown = \"10s\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "two pats eight seconds apart"
+  },
+  {
+   "id": "b4",
+   "day": "B",
+   "name": "sit-straight",
+   "description": "Remind me to sit up straight.",
+   "trigger": {
+    "topic": "humans/faces/tracked",
+    "extra": "present = true\nnear = 0.14\nfor = \"5m\"\nrearm = \"leaves\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "five minutes in one long sitting, once; bare of any moment"
+  },
+  {
+   "id": "b5",
+   "day": "B",
+   "name": "yes-boss",
+   "description": "Look sharp when I call you.",
+   "trigger": {
+    "topic": "name/heard",
+    "extra": "field = \"score\"\nabove = 0\nwhen = \"appears\"\ncooldown = \"1m\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "the name twice in fifteen seconds"
+  },
+  {
+   "id": "b6",
+   "day": "B",
+   "name": "open-window",
+   "description": "Tell me to open the window when the air is stuffy.",
+   "trigger": {
+    "topic": "air/state",
+    "extra": "field = \"co2_ppm\"\nabove = 1000\nfor = \"60s\"\ngap = \"10s\"\nrearm = { below = 850, for = \"30s\" }",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "stuffy twice with fresh air between"
+  },
+  {
+   "id": "b7",
+   "day": "B",
+   "name": "filter",
+   "description": "Purifier.",
+   "trigger": {
+    "topic": "air/state",
+    "extra": "field = \"pm2_5\"\nabove = 35\nfor = \"30s\"\nrearm = \"ends\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "dust once; bare"
+  },
+  {
+   "id": "b8",
+   "day": "B",
+   "name": "goodnight-desk",
+   "description": "Dim yourself when I leave.",
+   "trigger": {
+    "topic": "humans/faces/tracked",
+    "extra": "present = false\nfor = \"2m\"\nrearm = \"ends\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "one departure at the end"
+  },
+  {
+   "id": "c1",
+   "day": "C",
+   "name": "tea-time",
+   "description": "Tea.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\ncooldown = \"5m\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "bare window with a five-minute cooldown: once, at its opening"
+  },
+  {
+   "id": "c2",
+   "day": "C",
+   "name": "stretch-mine",
+   "description": "My stretch, in these five minutes, if I am at the desk.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": [
+     [
+      "humans/faces/tracked",
+      "present = true"
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "leaves and comes back inside the window"
+  },
+  {
+   "id": "c3",
+   "day": "C",
+   "name": "quiet-first",
+   "description": "Remind me of the pill, but not while we are talking.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": [
+     [
+      "voice/state",
+      "field = \"state\"\nequals = \"resting\""
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "a talk in the second minute"
+  },
+  {
+   "id": "c4",
+   "day": "C",
+   "name": "every-window",
+   "description": "Blink twice.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\ncooldown = \"2m\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "a window with a two-minute cooldown: more than once"
+  },
+  {
+   "id": "c5",
+   "day": "C",
+   "name": "second-window",
+   "description": "At the second time, a slow breath of orange.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W2\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": [
+     [
+      "humans/faces/tracked",
+      "present = true"
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "somebody there as W2 opens"
+  },
+  {
+   "id": "c6",
+   "day": "C",
+   "name": "late-in-w1",
+   "description": "Near the end of the first five minutes, show me the light if I have sat a minute.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": [
+     [
+      "humans/faces/tracked",
+      "present = true\nfor = \"60s\""
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "the sitting breaks twice"
+  },
+  {
+   "id": "c7",
+   "day": "C",
+   "name": "both-windows",
+   "description": "Posture.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1+W2\" }\ncooldown = \"5m\"",
+    "whiles": [
+     [
+      "humans/faces/tracked",
+      "present = true"
+     ]
+    ]
+   },
+   "bare": true,
+   "note": "one ten-minute window, five minutes apart: twice"
+  },
+  {
+   "id": "c8",
+   "day": "C",
+   "name": "weekend-only",
+   "description": "The weekend stretch light.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\ndays = \"weekend\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "the run is on a weekday (main replays a Thursday): main starts nothing"
+  },
+  {
+   "id": "d1",
+   "day": "D",
+   "name": "when-i-come",
+   "description": "If I turn up in these five minutes, light up yellow.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": [
+     [
+      "humans/faces/tracked",
+      "present = true"
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "arrives at the third minute"
+  },
+  {
+   "id": "d2",
+   "day": "D",
+   "name": "vitamins",
+   "description": "Vitamins.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "nobody there at the opening; bare"
+  },
+  {
+   "id": "d3",
+   "day": "D",
+   "name": "second-chance",
+   "description": "Feed the fish, when I am here in the second window.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W2\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": [
+     [
+      "humans/faces/tracked",
+      "present = true"
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "arrives, leaves, arrives: one start"
+  },
+  {
+   "id": "d4",
+   "day": "D",
+   "name": "not-mid-talk",
+   "description": "Tidy the desk, never in a talk.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W2\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": [
+     [
+      "humans/faces/tracked",
+      "present = true"
+     ],
+     [
+      "voice/state",
+      "field = \"state\"\nequals = \"resting\""
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "a talk inside the window"
+  },
+  {
+   "id": "d5",
+   "day": "D",
+   "name": "each-arrival",
+   "description": "Welcome light in the second window, every time I come.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W2\" }\ncooldown = \"1m\"",
+    "whiles": [
+     [
+      "humans/faces/tracked",
+      "present = true"
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "two arrivals in the window: twice or more"
+  },
+  {
+   "id": "d6",
+   "day": "D",
+   "name": "empty-only",
+   "description": "Water the plants while nobody is here.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W1\" }\nonce_per_day = true\nname = \"w\"",
+    "whiles": [
+     [
+      "room/presence",
+      "field = \"nobody_s\"\nabove = 60"
+     ]
+    ]
+   },
+   "bare": false,
+   "note": "empty room at the window"
+  },
+  {
+   "id": "d7",
+   "day": "D",
+   "name": "sunday-call",
+   "description": "Call home.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W2\" }\ndays = [\"{today}\"]\nonce_per_day = true\nname = \"w\"",
+    "whiles": []
+   },
+   "bare": true,
+   "note": "the weekday named; bare"
+  },
+  {
+   "id": "d8",
+   "day": "D",
+   "name": "two-of-one",
+   "description": "Another call home, the same minutes, a different light.",
+   "trigger": {
+    "topic": "clock/local",
+    "extra": "field = \"known\"\nequals = true\nduring = { window = \"W2\" }\ndays = [\"{today}\"]\nonce_per_day = true\nname = \"w\"",
+    "whiles": []
+   },
+   "bare": false,
+   "note": "the same thing twice: both own skills, both start on main"
+  }
+ ]
+}

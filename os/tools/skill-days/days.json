@@ -1,0 +1,58 @@
+{
+ "A": {
+  "clock": "10:00",
+  "scene": "0:30 arrive\n0:31 sit\n3:30 stand\n3:31 leave\n5:00 arrive\n5:01 sit\n7:00 stand\n7:10 sit\n7:59 stand\n8:00 leave\n14:00 arrive\n14:01 sit\n16:00 far\n16:30 near\n17:59 stand\n18:00 leave\n20:00 end\n",
+  "air": []
+ },
+ "B": {
+  "clock": "10:00",
+  "scene": "0:01 arrive\n0:02 sit\n0:30 laugh 0:32\n0:45 laugh 0:47\n1:30 music 2:30\n2:50 music 3:50\n4:20 pat 4:23\n4:28 pat 4:31\n6:00 say Hey Lamp.\n6:15 say Hey Lamp.\n12:40 laugh 12:42\n13:19 stand\n13:20 leave\n16:40 end\n",
+  "air": [
+   {
+    "at_s": 5,
+    "co2_ppm": 600,
+    "pm2_5": 5
+   },
+   {
+    "at_s": 420,
+    "co2_ppm": 1200,
+    "pm2_5": 5
+   },
+   {
+    "at_s": 510,
+    "co2_ppm": 800,
+    "pm2_5": 5
+   },
+   {
+    "at_s": 590,
+    "co2_ppm": 1200,
+    "pm2_5": 5
+   },
+   {
+    "at_s": 680,
+    "co2_ppm": 600,
+    "pm2_5": 5
+   },
+   {
+    "at_s": 690,
+    "co2_ppm": 600,
+    "pm2_5": 50
+   },
+   {
+    "at_s": 750,
+    "co2_ppm": 600,
+    "pm2_5": 5
+   }
+  ]
+ },
+ "C": {
+  "clock": "09:59",
+  "scene": "0:01 arrive\n0:02 sit\n2:00 talk 2:30\n3:00 leave\n3:40 arrive\n3:41 sit\n4:30 stand\n4:31 leave\n5:30 arrive\n5:31 sit\n9:00 leave\n11:00 end\n",
+  "air": []
+ },
+ "D": {
+  "clock": "09:59",
+  "scene": "4:00 arrive\n4:01 sit\n5:00 leave\n7:00 arrive\n7:01 sit\n8:00 talk 8:30\n9:00 leave\n10:00 arrive\n10:01 sit\n11:00 end\n",
+  "air": []
+ }
+}
