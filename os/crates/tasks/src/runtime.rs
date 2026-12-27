@@ -2605,8 +2605,14 @@ fn people_here(bus: &Bus) -> Option<BTreeSet<String>> {
         return None;
     }
     let view = message.parse::<WorldView>().ok()?;
+    // An unseen speaker or hand can still be beside the faces in view.
+    // With no faces, only a positive sighting of an empty room counts.
     if view.people.len() < usize::from(view.state.people_in_view)
-        || (view.people.is_empty() && view.here.is_none_or(|here| here.someone))
+        || view
+            .here
+            .as_ref()
+            .is_some_and(|here| here.heard_us.is_some() || here.felt_us.is_some())
+        || (view.people.is_empty() && view.here.is_none_or(|here| !here.seen_empty))
     {
         return None;
     }
@@ -7442,8 +7448,8 @@ mod tests {
                 WorldState::SOURCE,
             )
             .unwrap();
-        let mut say = |person: Option<&str>, at_us| {
-            let world = json!({
+        let mut say = |person: Option<&str>, at_us, here: serde_json::Value, visible: bool| {
+            let mut world = json!({
                 "people_in_view": 1, "known_in_view": u8::from(person.is_some()), "facing_lamp": 0,
                 "someone_talking": false, "talking_to": "unknown", "voices_recent": 0,
                 "conversation_open": false, "window_left_ms": 0, "tasks_running": 0,
@@ -7451,15 +7457,38 @@ mod tests {
                 "at_ms": at_us / 1000, "seq": 1,
                 "people":[{"track":"a","person":person,"known":person.is_some(),"near":false,"facing":false,"speaking":false,"here_s":1}]
             });
+            world["here"] = here;
+            if !visible {
+                world["people_in_view"] = json!(0);
+                world["people"] = json!([]);
+            }
             worlds.publish_json(at_us, &world).unwrap();
         };
         let now = pai_bus::monotonic_us();
         let one = "p-0123456789abcdef";
-        say(Some(one), now.saturating_sub(10_000_000));
+        say(Some(one), now.saturating_sub(10_000_000), json!(null), true);
         assert!(people_here(&bus).is_none());
-        say(None, now);
+        say(None, now, json!(null), true);
         assert!(people_here(&bus).is_none());
-        say(Some(one), now);
+        for sign in ["heard_us", "felt_us"] {
+            say(
+                Some(one),
+                now,
+                json!({"someone":true,"since_us":1,(sign):now}),
+                true,
+            );
+            assert!(people_here(&bus).is_none(), "{sign}");
+        }
+        say(None, now, json!({"someone":false,"since_us":1}), false);
+        assert!(people_here(&bus).is_none());
+        say(
+            None,
+            now,
+            json!({"someone":false,"since_us":1,"seen_empty":true}),
+            false,
+        );
+        assert!(people_here(&bus).unwrap().is_empty());
+        say(Some(one), now, json!({"someone":true,"since_us":1}), true);
         assert_eq!(
             people_here(&bus).unwrap(),
             std::collections::BTreeSet::from([one.to_owned()])
