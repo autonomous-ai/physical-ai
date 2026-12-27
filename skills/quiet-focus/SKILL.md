@@ -1,7 +1,7 @@
 ---
 name: quiet-focus
 description: When someone has worked head down at the desk for a good while, the lamp waits until they look up, then turns to them and says once, warmly and in a few words, that they've been focused a while and it's nicely done.
-when: A warm word that they have been focused a while and it's nicely done, for somebody who has just said or shown that a long piece of work is finished.
+when: A warm word that they've been focused a while and it's nicely done, for somebody whose head has just come up from a long stretch of work.
 ---
 
 # Quiet focus

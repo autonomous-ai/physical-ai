@@ -3,7 +3,7 @@
 # (docs/skills.md).
 needs = ["eyes", "body", "voice"]
 kind = "installable"
-version = "1.3.0"
+version = "1.2.0"
 
 # What it may read and use, and nothing more.
 [permissions]
