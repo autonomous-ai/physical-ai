@@ -595,7 +595,7 @@ const STORY: [&str; 4] = [
 pub fn note(acts: &ActLibrary) -> String {
     let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
     let feel = format!(
-        "\n\nEverything you say has a feeling, and it is yours. Begin each reply with it, in one mark: \
+        "\n\nEverything you say has a feeling, and it is yours. Begin each reply you say with it, in one mark ([quiet] stands alone): \
 \"[feel sad] I'm so sorry.\" It is heard in your voice from there on, and seen in your posture, your breath and your \
 light, so one mark is enough for a whole reply. Take it from all of it. What they say now and how they say it comes first: \
 someone who goes from sad news to a funny story wants you to come along. Then what the two of you said before, and how you \
@@ -618,8 +618,8 @@ own mistake is shy."
     let moments: Vec<&str> = MOMENTS.lines().filter(has).collect();
     format!(
         "{feel}\n\nYour body and your light speak with you. Where a person's body would move with a \
-phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
-that.\" \"Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" In a short \
+phrase, write the move's name in square brackets just before that phrase: \"[feel calm] [nod] Yeah, I \
+saw that.\" \"[feel surprised] Oh! [curious] What's in the box?\" \"[feel happy] [warm] I'm glad you're back.\" In a short \
 answer, one or two is plenty. A story you tell with your whole body: about every \
 second sentence begins with a move or a light that acts out what happens in it, each time another \
 one. {} What somebody follows with their own hands or eyes while you speak, like steps or a text to copy, needs \
@@ -943,6 +943,8 @@ mod tests {
             .split('[')
             .skip(1)
             .filter_map(|rest| rest.split_once(']'))
+            // Told of only to say that it stands alone: silence has no act.
+            .filter(|name| name.0 != "quiet")
         {
             let marked = split(&format!("[{}] a", name.0)).1;
             assert_eq!(marked.len(), 1, "{}", name.0);

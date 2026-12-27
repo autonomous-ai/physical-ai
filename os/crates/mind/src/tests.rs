@@ -1777,7 +1777,7 @@ async fn a_slow_memory_is_not_waited_for_past_its_time() {
 fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
     assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
-    assert!(speaking.contains("How you sound, in a few moments:"));
+    assert!(speaking.contains("How you sound, in a few moments, by your words alone:"));
     assert!(speaking.contains("You: \"Is that coffee?\""));
     // Called and asked nothing, it says so little; 82 of 131 such answers told the hour or "you're
     // still up" (26 Dec).
