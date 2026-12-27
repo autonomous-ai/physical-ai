@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Play a spoken computer job on the virtual lamp with real pai-tasks. See README.md."""
+import argparse
+import base64
+import json
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+RUN = runpy.run_path(str(HERE.parents[1] / "brain-v3-acceptance" / "run-scene.py"))
+MAC = "0123456789abcdef0123456789abcdef"
+ASK = "Hey Lamp, ask my Mac to "
+FIND = "find my green notes"
+FOUND = "The green notes are in the June folder."
+CASES = {
+    "named": (FIND, FOUND),
+    "second": ("open the library page", "The library page is open."),
+    "unpaired": (FIND, ""),
+    "asleep": (FIND, ""),
+    "refused": (FIND, ""),
+    "stop": ("count my photographs", "There are twelve photos."),
+    "delayed": ("save a draft without sending it", "Draft saved. Nothing sent."),
+}
+CONTROLS = {"omit": (FIND, FOUND), "empty": (FIND, FOUND)}
+STOP = "Hey Lamp, stop that job."
+STOPPED = "I stopped the job."
+ACK = "Your Mac took the job."
+WAIT = "I asked. No word yet."
+OFFLINE = "Your Mac seems offline. Nothing started."
+ABSENT = "I don't have a Mac connected."
+UNKNOWN = "I can't confirm the job started."
+
+
+def model(kind, task, result):
+    args = {"task": task}
+    if kind != "omit":
+        args["on"] = "Mac"
+    turns = [
+        {"role": "user", "when": STOP, "calls": [{"name": "stop_agent_task", "arguments": {}}]},
+        {"role": "user", "when": ASK + task, "calls": [{"name": "start_agent_task", "arguments": args}]},
+        {"role": "tool", "when": "computer_offline", "say": OFFLINE},
+        {"role": "tool", "when": "no_such_computer", "say": ABSENT},
+        {"role": "tool", "when": '"stop":"stopped"', "say": STOPPED},
+        {"role": "tool", "when": '"state":"started"', "say": ACK},
+        {"role": "tool", "when": '"begun":null', "say": WAIT},
+        {"role": "tool", "when": '"state":"unsure"', "say": WAIT},
+        {"role": "user", "when": "nobody can tell whether it began", "say": UNKNOWN},
+    ]
+    if result:
+        turns.append({"role": "user", "when": result, "say": "Okay." if kind == "empty" else result})
+    return {"model": "lamp-mind", "turns": [*turns, {"again": True, "say": "No match."}]}
+
+
+def play(bins, kind, directory):
+    task, result = (CASES | CONTROLS)[kind]
+    spec = dict(kind=kind, result=result, work_s=45 if kind == "stop" else 3)
+    (directory / "case.json").write_text(json.dumps(spec))
+    (directory / "model.json").write_text(json.dumps(model(kind, task, result)))
+    computer = directory / "computer"
+    shutil.copyfile(HERE / "computer.py", computer)
+    computer.chmod(0o700)
+    port, local = RUN["free_ports"](2)
+    # No inherited account, relay key, model or audio settings.
+    env = dict(HOME=str(directory), PAI_SIM_SPEAKER="silent", PORT=str(local),
+               PATH=os.pathsep.join([str(bins), str(Path(sys.executable).parent), "/usr/bin", "/bin"]))
+    bus = directory / "bus"
+    sim = bins / "pai-sim"
+    pids = RUN["Pids"](directory)
+
+    def start(name, *args):
+        log = name + ".log"
+        proc = RUN["start"](pids, name, list(map(str, args)), log, env, directory)
+        RUN["wait_alive"](proc, .5, name, directory, log)
+        return proc
+
+    def command(*args):
+        subprocess.run([sim, *args], check=True, timeout=10, env=env, capture_output=True)
+
+    try:
+        start("lamp", sim, "run", directory, "--brain", "--mind-script", directory / "model.json",
+              "--listen", f"127.0.0.1:{port}")
+        time.sleep(2)
+        tasks = start("tasks", bins / "pai-tasks", "serve", "--enable", "--watch", "--progress",
+                      "--close-told", "--set-up-later", "--targets-from-machines", "codex",
+                      "--engines-from-machines", "--boot-id", "play", "--dir", directory / "store",
+                      "--socket", directory / "ask", "--voice-socket", directory / "voice-socket",
+                      "--bus-root", bus, "--targets", directory / "targets.json", "--harness", computer)
+        command("units", "started", bus, str(tasks.pid), "pai-tasks")
+        start("rec", bins / "pai-bus", "--root", bus, "record-all", "--max-mb", "100", directory / "rec.jsonl")
+        time.sleep(2)
+        command("people", "1", directory)
+        time.sleep(6)
+        command("hear", ASK + task + ".", directory)
+        if kind == "stop":
+            time.sleep(7)
+            command("hear", STOP, directory)
+        time.sleep(18 if kind == "delayed" else 14)
+        for name, proc in pids.running.items():
+            if proc.poll() is not None:
+                raise RuntimeError(f"{name} exited {proc.returncode}")
+    finally:
+        pids.stop_all()
+
+
+def lines(path):
+    with path.open() as stream:
+        for line in stream:
+            yield json.loads(line)
+
+
+def evidence(directory):
+    topics = {"voice/heard", "voice/line", "voice/saying", "call/verdict", "tasks/request",
+              "tasks/progress", "act/progress", "tasks/work_told/done"}
+    for row in lines(directory / "rec.jsonl"):
+        header = row.get("header", {})
+        topic = header.get("topic")
+        if topic in topics:
+            yield header["at_unix_ms"], topic, json.loads(base64.b64decode(row["payload_b64"]))
+
+
+def check(kind, directory):
+    task, result = (CASES | CONTROLS)[kind]
+    events = list(evidence(directory))
+    actions = list(lines(directory / "trace.jsonl"))
+    model_calls = [row["body"] for row in lines(directory / "brain" / "model.asked.jsonl")]
+    messages = [call["messages"][-1] for call in model_calls]
+    errors = []
+
+    def require(condition, reason):
+        if not condition:
+            errors.append(reason)
+
+    def topic(name):
+        return [(at, message) for at, key, message in events if key == name]
+
+    def dispatched(event):
+        return [row for row in actions if row["event"] == event]
+
+    heard = topic("voice/heard")
+    said = [x["text"] for _, x in topic("voice/line") if x["by"] == "lamp"]
+    first = topic("voice/saying")
+    verdicts = {v["line"] for _, v in topic("call/verdict") if v.get("settled") and v.get("called", {}).get("open")}
+    requests = topic("tasks/request")
+    require([x["text"] for _, x in heard] == [ASK + task + "."] + ([STOP] if kind == "stop" else []), "input")
+    require(len(requests) == 1, "one request")
+    request = requests[0][1] if requests else {}
+    require(request.get("cause") in verdicts, "open verdict for request")
+    require(request.get("words") == task, "task content")
+    require(request.get("on") == "Mac", "requested computer missing")
+    offered = next((tool["function"]["parameters"]["properties"]["on"].get("enum", [])
+                    for call in model_calls for tool in call.get("tools", [])
+                    if tool["function"]["name"] == "start_agent_task"), [])
+    require(("Mac" in offered) == (kind != "unpaired"), "Mac discovery")
+    require(("Desk" in offered) == (kind in ("second", "omit")), "other computer discovery")
+    status = [x for _, y in topic("tasks/progress") for x in y["tasks"]]
+    require(all(x.get("ask") == request.get("id") and x.get("on") == "Mac" for x in status), "progress ownership")
+    ends = [x for _, x in topic("act/progress") if x["kind"] == "work" and x["what"] == "run"]
+    require(len(ends) == 1 and ends[0]["id"] == request.get("id"), "one end of this request")
+    tools = [json.loads(x["content"]) for x in messages if x["role"] == "tool"]
+    new = dispatched("new")
+    accepted = dispatched("accepted")
+    closed = dispatched("close")
+    blocked = kind in ("unpaired", "asleep")
+    active = not blocked and kind != "refused"
+    require(len(new) == int(not blocked), "launch count")
+    target = None
+    if new:
+        args = new[0]["args"]
+        target = args[args.index("--machine") + 1] if "--machine" in args else None
+        require(task in " ".join(new[0]["args"]), "task lost on handover")
+    for row in new + closed:
+        args = row["args"]
+        require("--machine" in args and args[args.index("--machine") + 1] == MAC, "wrong machine")
+    require(len(accepted) == int(active), "acceptance count")
+    require(len(closed) == int(active), "close count")
+    require(bool(first), "no speech")
+    ms = first[0][0] - heard[0][0] if first and heard else None
+    require(first and heard and first[0][0] >= heard[0][0], "speech predates job")
+    last = status[-1] if status else {}
+    states = list(dict.fromkeys(x["status"] for x in status))
+    if blocked:
+        why, words = ("computer_offline", OFFLINE) if kind == "asleep" else ("no_such_computer", ABSENT)
+        require(tools and tools[0].get("why") == why and said == [words], "missing refusal")
+        require(ends and ends[0].get("why") == why and not status, "no launch")
+    elif kind == "refused":
+        require("unsure" in states and said == [WAIT, UNKNOWN], "uncertain handover misreported")
+        require(ends and ends[0].get("why") == "new_failed", "missing failed handover")
+    else:
+        if kind == "delayed":
+            require(tools and tools[0].get("state") == "taken" and tools[0].get("begun") is None,
+                    "pending job reported as accepted")
+        else:
+            require(tools and tools[0].get("state") == "started" and tools[0].get("on") == "Mac",
+                    "model missing accepted destination")
+        require(first and (said and said[0] == WAIT if kind == "delayed" else
+                           accepted and accepted[0]["ms"] <= first[0][0] and said and said[0] == ACK),
+                "wrong or premature acknowledgement")
+        if kind == "stop":
+            require(ends and ends[0]["status"] == "stopped" and last.get("status") == "stopped", "job still active")
+            require(len(heard) == 2 and closed and closed[0]["ms"] >= heard[1][0], "stop missing")
+            require(tools and tools[-1].get("stop") == "stopped" and said == [ACK, STOPPED], "stop reply")
+        else:
+            require(ends and ends[0].get("status") == "done", "missing successful end")
+            require(last.get("status") == "done" and last.get("note") == result, "wrong result")
+            require(any(x.get("untold") is not None for x in status) and "untold" not in last, "receipt transition")
+            require(any(x["role"] == "user" and result in x["content"] for x in messages), "answer absent from prompt")
+            require(said == [WAIT if kind == "delayed" else ACK, result], "answer not told exactly once")
+            receipts = topic("tasks/work_told/done")
+            require(len(receipts) == 1 and receipts[0][1]["status"] == "ok", "one receipt")
+            answers = [at for at, line in topic("voice/line") if line.get("text") == result]
+            require(receipts and answers and receipts[0][0] >= answers[-1], "receipt without completed answer")
+    return dict(kind=kind, offered=offered, on=request.get("on"), launches=len(new), target=target, states=states,
+                first_ms=ms, said=said, errors=errors)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bin", type=Path)
+    parser.add_argument("kinds", nargs="*")
+    args = parser.parse_args()
+    failed = 0
+    for kind in args.kinds:
+        if kind not in CASES and kind not in CONTROLS:
+            parser.error(f"unknown case {kind}")
+    for kind in args.kinds or CASES:
+        directory = Path(tempfile.mkdtemp(prefix="j", dir=Path.home()))
+        print(kind, directory, flush=True)
+        try:
+            play(args.bin.resolve(), kind, directory)
+            report = check(kind, directory)
+            print(json.dumps(report), flush=True)
+            failed += bool(report["errors"])
+        except Exception as error:
+            failed += 1
+            print(kind, "FAIL", repr(error), flush=True)
+    return int(failed > 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
