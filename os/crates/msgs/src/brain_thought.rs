@@ -1215,6 +1215,7 @@ impl ActRequest {
         source == Self::APP
             || source == "pai-act"
             || source == "pai-light"
+            || crate::LightRequest::NAMES.contains(&source)
             || source.starts_with("agent:")
             || source == "expression"
             || source.starts_with("expression-")

@@ -339,6 +339,8 @@ impl LightRequest {
     pub const OWN: &str = "light";
     /// A light marked in the lamp's words.
     pub const SAID: &str = "pai-act-said";
+    /// The three: no program's.
+    pub const NAMES: [&str; 3] = [Self::THEIRS, Self::OWN, Self::SAID];
     pub const TYPE: &str = "pai_msgs/LightRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/request";
