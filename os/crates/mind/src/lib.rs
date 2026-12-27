@@ -4453,11 +4453,26 @@ impl Mind {
                 );
             }
             let task = task.or(sent.map(|one| one.id));
-            let told = match sent {
+            let local = match sent {
                 Some(_) => None,
                 None => self.stop_preparing(line, &ask, call, task, tasks.as_ref(), &works),
             };
-            if let Some(told) = told {
+            let published = local
+                .as_ref()
+                .and_then(|told| {
+                    if task.is_some() || line.is_note() {
+                        return None;
+                    }
+                    match told["why"].as_str()? {
+                        "already_handing_over" => told["queued"].as_str(),
+                        "no_such_work" => call.args["queued"].as_str(),
+                        _ => None,
+                    }
+                })
+                .map(str::to_owned);
+            if published.is_none()
+                && let Some(told) = local
+            {
                 if told["why"] == "which" {
                     answer.which = Some(tasks::AskedWhich {
                         going: told["going"].clone(),
@@ -4472,11 +4487,17 @@ impl Mind {
                     told,
                 );
             }
-            let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
+            let stopped = tokio::task::spawn_blocking(move || match published {
+                Some(id) => tasks
+                    .stop_published(&ask, &id)
+                    .map(|(number, result)| (Some(number), result)),
+                None => tasks.stop(&ask, task).map(|result| (task, result)),
+            })
+            .await;
             let (setting, told) = match stopped {
-                Ok(Ok(result)) => {
+                Ok(Ok((stopped_task, result))) => {
                     if result["stop"] == "stopped" {
-                        answer.work_stopped.push(task);
+                        answer.work_stopped.push(stopped_task);
                     }
                     let mut told = serde_json::json!({"ok": true});
                     for key in ["stop", "asked_by", "work"] {
