@@ -2,7 +2,7 @@
   "model": "lamp-mind",
   "turns": [
     {
-      "first": "asked to tell a person something when it is due",
+      "first": "who heard only those words know",
       "holds": [
         "that was the last of the trains"
       ],
@@ -10,7 +10,7 @@
       "say": "yes"
     },
     {
-      "first": "asked to tell a person something when it is due",
+      "first": "who heard only those words know",
       "again": true,
       "say": "no"
     },
