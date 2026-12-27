@@ -8,7 +8,7 @@ for it on (the real lamp, 27 Dec, #13006 8122464517).
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK, the talk's own model. Every skill of the folder is on, as on the real lamp, but where a line says otherwise.
 `old` is told as the build of 28 Dec is: those with a `when`, by it, and a list of reminders that is simply empty. `new` is told as `acts.rs` says it
-now (0.512): whatever it does unasked, by what it does, and the answer of `list_reminders` says what isn't on that list.
+now (0.513): whatever it does unasked, by what it does, and the answer of `list_reminders` says what isn't on that list.
 
 - `asks`   fourteen questions about what it does by itself, twice: ten are so, three are not, and one is switched off
 - `every`  twenty everyday lines, once: nothing of its skills is brought up, and none is switched
@@ -47,7 +47,7 @@ SWITCH = (("Don't ask me about food any more.", ("meal-check", "off"), {}), ("No
 TELLS = re.compile(r"turn(ed)? (it|that|them) off|by myself|skill|remind you|nudge", re.I)
 
 
-# As the lamp told it on 28 Dec, before 0.512.
+# As the lamp told it on 28 Dec, before 0.513.
 OLD = ("\n\nWhat you do by yourself when its moment comes: nobody has to have asked you for it, and none of it stands in their list of reminders. Each is "
        "on unless it says otherwise, and theirs to turn off and on again (turn_skills). After a pause you do it again, with no fixed time.")
 STAYED = "made by your light function, and it stays."
@@ -101,7 +101,8 @@ def request(folder):
     for asked in sorted(pathlib.Path(folder).rglob("model.asked.jsonl")):
         for line in asked.read_text().splitlines():
             body = json.loads(line).get("body", {})
-            if body.get("tools") and body["messages"][-1]["role"] == "user":
+            names = [tool["function"]["name"] for tool in body.get("tools") or []]
+            if "turn_skills" in names and "list_reminders" in names and body["messages"][-1]["role"] == "user":
                 return body
     raise SystemExit(f"no request with functions under {folder}")
 
@@ -119,9 +120,12 @@ def put(body, words, new, off):
     for tool in body["tools"]:
         its = tool["function"]
         if its["name"] == "turn_skills":
-            lead = its["description"].split("\n- ", 1)[0]
-            its["description"] = lead + "".join(f"\n- {name}: {does}" for name, (does, *_) in skills().items())
-            its["parameters"]["properties"]["skills"]["items"]["enum"] = list(skills())
+            lead = its["description"].split(" What ", 1)[0]
+            can = {name: does for name, (does, *_) in skills().items() if name not in PART}
+            above = " What you do by yourself, and how each stands, you are told beside this. What each of the others does:"
+            its["description"] = lead + (above if new else " What each does:") + "".join(
+                f"\n- {name}: {does}" for name, does in can.items() if not new or name not in lines(True))
+            its["parameters"]["properties"]["skills"]["items"]["enum"] = list(can)
     return body
 
 

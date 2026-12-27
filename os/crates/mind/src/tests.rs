@@ -8595,17 +8595,26 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
     let turnable = Skilled.skills_listed().turnable;
     let names: Vec<&str> = turnable.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["sip-of-water", "sit-back"]);
-    assert_eq!(acts::turn_skills(&[]), None);
+    assert_eq!(acts::turn_skills(&[], &[]), None);
     // A name alone may say nothing: what each does is told beside it, whether it is on or off.
-    let tool = acts::turn_skills(&turnable).unwrap();
+    let tool = acts::turn_skills(&turnable, &[]).unwrap();
     let told = tool["function"]["description"].as_str().unwrap();
     assert!(
         told.ends_with(
-            "What each does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
+            "What each of the others does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
         ),
         "{told}"
     );
     assert!(!told.contains("startle"));
+    // One that the opening tells of is named here, and its words stand there alone.
+    let own = [turnable[0].clone()];
+    let tool = acts::turn_skills(&turnable, &own).unwrap();
+    let told = tool["function"]["description"].as_str().unwrap();
+    assert!(
+        told.ends_with("does:\n- sit-back: Asks them to sit back.") && !told.contains("a sip"),
+        "{told}"
+    );
+    assert!(tool.to_string().contains("sip-of-water"));
     let asked = [
         json!({"skills": ["sip-of-water"], "to": "off"}),
         json!({"skills": ["sip-of-water"]}),

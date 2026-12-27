@@ -882,7 +882,7 @@ pub struct SkillListed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
     /// What it does unasked, in the words a person would use for it, whoever starts it: the thinking, the
-    /// skill itself, its set time or another program (contract 0.512). One line of at most
+    /// skill itself, its set time or another program (contract 0.513). One line of at most
     /// [`SkillListed::WHEN_MOST`] bytes. Absent for one that waits to be asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_itself: Option<String>,

@@ -853,21 +853,29 @@ impl Listed {
 }
 
 /// [`TURN_SKILLS`], over the skills there are; none with none. What each does is told, as a name alone may say
-/// nothing. How each stands is told by the answer, so the function reads the same whatever is off. Asked only whether
+/// nothing: once, here or in the opening's list of what the lamp does by itself ([`skill_note`]). How each stands is told by the answer, so the function reads the same whatever is off. Asked only whether
 /// one was on, a model that had to say off or on turned it on.
-pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
+pub fn turn_skills(skills: &[(String, String)], by_itself: &[(String, String)]) -> Option<Value> {
     (!skills.is_empty()).then(|| {
         let names: Vec<&str> = skills.iter().map(|(name, _)| name.as_str()).collect();
-        let each: String = (skills.iter())
+        let told = |name: &str| by_itself.iter().any(|(its, _)| its == name);
+        let mut what = String::new();
+        if skills.iter().any(|(name, _)| told(name)) {
+            what.push_str(" What you do by yourself, and how each stands, you are told beside this.");
+        }
+        let each: String = (skills.iter().filter(|(name, _)| !told(name)))
             .map(|(name, does)| format!("\n- {name}: {does}"))
             .collect();
+        if !each.is_empty() {
+            what.push_str(&format!(" What each of the others does:{each}"));
+        }
         function(
             TURN_SKILLS,
             &format!(
                 "Turn a skill below off or on when asked to stop or start what you do on your own, \
                  choosing by what it does for them even if another name sounds similar. A promise \
                  alone changes nothing. To check whether it's on, leave `to` out. For a reminder they \
-                 set, use their list of reminders instead. What each does:{each}"
+                 set, use their list of reminders instead.{what}"
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
