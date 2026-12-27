@@ -64,11 +64,7 @@ No fixed bus service or action called.
 
 ## Rules to go
 
-The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 13 fixed rules here and marked 2 to go. One is gone: after a stop everything the lamp would start itself was held until someone spoke to it; now the stream is told of the stop, and decides (0.283).
-
-| Rule | What replaces it |
-|---|---|
-| After 5 failures in 10 min it stays down, and the lamp hears and sees nothing (the unit's `StartLimitBurst`) | It restarts fast and doesn't give up |
+The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026 read 13 fixed rules here and marked 2 to go. Both are gone. After a stop everything the lamp would start itself was held until someone spoke to it; now the stream is told of the stop, and decides (0.283). After 5 failures in 10 min it stayed down; now its unit starts it again for as long as it takes.
 
 ## Run it alone
 
@@ -83,7 +79,7 @@ pai-bus --root BUS tap gate/senses     # shut, why `unknown`: no controls run he
 pai-bus --root BUS pub controls/state latest '{"stamp":{"clock_id":"hand","at_us":1,"sequence":1},"session_id":"hand","enabled":true,"ready":false,"fault":"missing","buttons":[],"head_active":false,"base_ready":false,"base_tier":"none","event_sequence":0,"rejected_inputs":0,"no_privacy_slide":true}' --type pai_msgs/ControlsState
 ```
 
-The second command says "this lamp has no slide", as `pai-controls` would. The senses should open, why `no_slide`. `pai-bus --root BUS latest gate/hold` shows what is held: nothing, until a stop.
+The second command says "this lamp has no slide", as `pai-controls` would. The senses should open, why `no_slide`. On Linux the gate takes this topic from `pai-controls` alone, so there they stay shut. `pai-bus --root BUS latest gate/hold` shows what is held: nothing, until a stop.
 
 The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-scene.py first-hold-stop`: a sound that may be a stop holds the body, then the word makes it a stop. It needs no key: the models are scripted.
 
