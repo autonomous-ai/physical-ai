@@ -570,6 +570,18 @@ fn of_line(line: &str, state: TurnState, words: Option<bool>) -> Option<HearingT
     })
 }
 
+fn so_far(line: &str, to_others: Option<bool>) -> CallPause {
+    CallPause {
+        line: line.to_owned(),
+        until_us: S,
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others,
+        others_follow: false,
+        at_us: S,
+    }
+}
+
 fn verdict(line: &str, open: bool) -> CallVerdict {
     CallVerdict {
         line: line.to_owned(),
@@ -932,15 +944,6 @@ fn beside_that_voice_it_counts_whose_the_words_are_and_not_what_they_are() {
 /// that those words aren't for it, and goes on then. For words of the same line that are, it stops again.
 #[test]
 fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
-    let so_far = |line: &str, others| CallPause {
-        line: line.to_owned(),
-        until_us: S,
-        finished: Finished::NotKnown,
-        theirs: None,
-        to_others: others,
-        others_follow: false,
-        at_us: S,
-    };
     let mut room = Room::new();
     // Long enough that some of it is still to be said at the end.
     let long = "The first train leaves at seven, and the next one an hour later.";
@@ -1808,5 +1811,37 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
             room.told.last().unwrap().starts_with("set: Did"),
             "{case:?}"
         );
+    }
+}
+
+/// Two people talk with each other, and pause for a moment. The lamp's own remark, asked as the mind asks it, doesn't begin
+/// into that, and is over if they go on; a warning begins, and so does what somebody set.
+#[test]
+fn a_remark_never_begins_into_a_talk_between_others() {
+    for (own, warns, rings, begins) in [
+        (true, false, false, false),
+        (true, true, false, true),
+        (false, false, true, true),
+    ] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.so_far(&so_far("l-1", Some(true)));
+        room.desk
+            .talks(of_line("l-1", TurnState::Pausing, Some(true)));
+        let ask = Ask {
+            own,
+            warns,
+            rings,
+            whose: if rings { ActFor::Person } else { ActFor::Owed },
+            ..waits("r")
+        };
+        room.desk.ask(ask, line("t-r")).unwrap();
+        let told = room.steps(400);
+        let first = if begins {
+            "r: begun"
+        } else {
+            "r: Dropped expired - 0"
+        };
+        assert_eq!(told[0], first, "{own} {warns} {rings}");
     }
 }
