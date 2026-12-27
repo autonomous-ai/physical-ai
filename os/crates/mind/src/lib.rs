@@ -755,7 +755,7 @@ struct LineKept {
 /// How long the lamp's own lines are told to the talker, how many, and how many characters of
 /// each. The stream tells itself as many as there is room for (`pai-thought`'s `SAID_ROOM`,
 /// contract 0.116): the talker's two limits here go next.
-pub const OWN_KEEPS: Duration = Duration::from_secs(600);
+pub use pai_msgs::OWN_KEEPS;
 pub const OWN_MOST: usize = 12;
 pub const OWN_CHARS: usize = 300;
 
@@ -4377,6 +4377,14 @@ impl Mind {
                 return (
                     None,
                     serde_json::json!({"ok": false, "why": "skill_unavailable"}),
+                );
+            }
+            // Only scheduled work has Schedule's text limit. Immediate skills
+            // keep the full task. A refusal must never start it now.
+            if let Some(reason) = pai_schedule::engine::text_error(&task) {
+                return (
+                    Some(Act::new("schedule", "set_skill", Some("bad_text".into()))),
+                    serde_json::json!({"ok": false, "why": "bad_text", "error": reason}),
                 );
             }
             let actors = self.actors.clone();
