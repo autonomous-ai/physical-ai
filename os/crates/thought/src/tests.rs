@@ -5366,6 +5366,65 @@ async fn the_lamp_is_told_it_spoke_last() {
     assert_eq!(told(40_000_000, Fresh::default()).await, None);
 }
 
+/// It asked something, and the radio went on: words were heard, and nobody has answered. A line `pai-call` hasn't
+/// judged may be the answer, and one said to the lamp is.
+#[tokio::test]
+async fn what_the_radio_says_is_nobodys_answer() {
+    use crate::stream::Said;
+    let line = |id: &str, at_us: u64| Fresh {
+        heard: vec![crate::stream::Heard {
+            at_us,
+            line: id.into(),
+            text: "and now the weather".into(),
+            read: "and now the weather".into(),
+            to_lamp: None,
+        }],
+        worded: true,
+        lines: vec!["and now the weather".into()],
+        line_ids: vec![id.into()],
+        ..Fresh::default()
+    };
+    let judged = |id: &str, open: bool| Fresh {
+        called: vec![(
+            id.into(),
+            serde_json::from_value(json!({"open": open})).unwrap(),
+        )],
+        ..Fresh::default()
+    };
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words
+            .lines()
+            .find(|line| line.contains("nobody has answered"));
+        line.map(str::to_owned)
+    };
+    let said = Fresh {
+        said: vec![Said {
+            at_us: 1_000_000,
+            text: "Is it nearly done?".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: true,
+        }],
+        ..Fresh::default()
+    };
+    assert!(told(4_000_000, said).await.is_some());
+    assert_eq!(told(10_000_000, line("l-1", 9_000_000)).await, None);
+    assert_eq!(
+        told(20_000_000, judged("l-1", false)).await.as_deref(),
+        Some(
+            "You spoke 19 s ago, and nobody has answered yet: what you heard since wasn't said to you."
+        )
+    );
+    assert_eq!(told(30_000_000, line("l-2", 29_000_000)).await, None);
+    assert_eq!(told(40_000_000, judged("l-2", true)).await, None);
+}
+
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What
 /// you saw before" (Reviewer 1's HOLD on #12745).
 #[tokio::test]
