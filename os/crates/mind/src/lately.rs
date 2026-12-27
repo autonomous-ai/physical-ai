@@ -672,10 +672,10 @@ fn in_words(
         if !(told.private_room || lately_to_it || is_now(&by, told) == Some(true)) {
             return None;
         }
-        // As the thinking is told it (contract 0.425): a television's sentence is nobody's in the room.
+        // As the thinking is told it (contract 0.425): a television's sentence is nobody's in the room. What the judge has
+        // as said on the phone isn't told so: of 21 such lines 11 were two people's in the room (#13006, 27 Dec).
         let (who, to) = match to_whom(entry, list).filter(|_| to_it == Some(false)) {
             Some(SaidTo::Radio) => ("a radio or a television said", ""),
-            Some(SaidTo::Phone) => (they_said(&by, told), ", on the phone, not to you"),
             _ if to_it == Some(false) => (they_said(&by, told), ", not to you"),
             _ => (they_said(&by, told), ""),
         };
@@ -1563,7 +1563,7 @@ mod tests {
 
     /// Whether the judge's word stands beside the line or came later. Any other of its words is told as before.
     #[test]
-    fn a_radio_and_a_call_are_told_as_what_they_are() {
+    fn a_radio_is_told_as_what_it_is() {
         let told_of = |to: Value, later: bool| {
             let mut line = heard(900, "l-1", "And now the news.", json!({"face": "a"}));
             let mut judged = json!({"kind": "judged", "at_us": 901 * S, "ref": "l-1", "judged": {"open": false}});
@@ -1582,10 +1582,7 @@ mod tests {
                     "radio",
                     "a radio or a television said: \"And now the news.\"",
                 ),
-                (
-                    "phone",
-                    "they said, on the phone, not to you: \"And now the news.\"",
-                ),
+                ("phone", "they said, not to you: \"And now the news.\""),
                 ("person", "they said, not to you: \"And now the news.\""),
                 ("not_known", "they said, not to you: \"And now the news.\""),
             ] {

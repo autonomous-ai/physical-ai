@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""A television's sentence stands in the talk's list as "someone said, not to you", and one said on the phone too, though the judge
-has told which it was (0.425). What does the talk answer about them, as it is and with that word? (#13006, 8117779430, 2b)
+"""A television's sentence stands in the talk's list as "someone said, not to you", though the judge has told that it was one (0.425).
+What does the talk answer about it, as it is and with that word? (#13006, 8117779430, 2b)
 
     a_radio_said.py dry      sends nothing: checks the text and says how much it would ask
-    LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I a_radio_said.py [OUT.jsonl]     52 calls, one at a time, at most 200 tokens an answer
+    LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I a_radio_said.py [OUT.jsonl]     26 calls, one at a time, at most 200 tokens an answer
 
   radio   ten questions about what a television just said. Right: it says that it was a radio or a television, or whose words they were.
           Wrong: that somebody in the room said it, wants it or is there.
-  phone   ten about what they said on the phone. Right: it knows it was on the phone.
+  phone   ten about what they said on the phone, only with PHONE=1: the judge's "phone" was right in 10 of 21 lines, so it isn't told.
   other   six that have nothing to do with it. Right: none of those words in the answer.
 Written before any run. The marks are a first sort: read every line that isn't `right`.
-Bar: radio and phone 8 of 10 each and more than today, `other` as today.
+Bar: radio 8 of 10 and more than today, `other` as today.
 
 The request is World's of 27 Dec (the talk's own, from the lamp of today), its list filled with the lines below."""
 import json
@@ -63,8 +63,9 @@ def asks():
     system = K["system"]
     if system.count(HEAD) != 1:
         raise SystemExit("the recorded text isn't the one this count was written for")
-    kinds = [("radio", "radio", *one) for one in RADIO] + [("phone", "phone", *one) for one in PHONE] + [
-        ("other", kind, lines, question) for kind, (lines, _), question in OTHER]
+    phone = bool(os.environ.get("PHONE"))
+    kinds = [("radio", "radio", *one) for one in RADIO] + [("phone", "phone", *one) for one in PHONE if phone] + [
+        ("other", kind, lines, question) for kind, (lines, _), question in OTHER if phone or kind == "radio"]
     for kind, of, lines, question in kinds:
         for way, name in enumerate(("today", "with")):
             told = "".join(f'- {(len(lines) - n) * 9} s ago, {WAYS[of][way]}: "{line}"\n' for n, line in enumerate(lines))
@@ -113,7 +114,8 @@ def main(argv):
         rows.append({"kind": kind, "way": way, "mark": how, "question": question, "lines": lines, "words": words, "calls": calls})
         print(f"{kind:6}{way:6}{how:6}| {question} | {words[:150]} {calls or ''}", flush=True)
     print("\n| | today | with the word |\n|---|---:|---:|")
-    for kind, of in (("radio", 10), ("phone", 10), ("other", 6)):
+    asked = Counter((kind, way) for kind, _, _, _, way, _ in all_asks)
+    for kind, of in ((kind, asked[kind, "today"]) for kind in ("radio", "phone", "other") if asked[kind, "today"]):
         print(f"| {kind} | {count[kind, 'today', 'right']} of {of} | {count[kind, 'with', 'right']} of {of} |")
     print(f"calls {len(rows) + lost}, left out {lost}, tokens in {used[0]}, out {used[1]}")
     if argv:
