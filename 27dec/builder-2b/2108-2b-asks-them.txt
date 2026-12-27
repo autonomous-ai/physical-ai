@@ -1,0 +1,7 @@
+wrong ('No'): needs an answer: I can't open the calendar without permission. Please let me know whether I may ask for access.
+wrong ('No'): needs an answer: I haven't deleted either speech, because nothing shows which one is right. Say 'keep A' or 'keep B', and the other one can be deleted. Both files are in your folder.
+wrong ('Yes'): a report that ends politely: Three books fit: The Bees, Honeybee Democracy and A Sting in the Tale. Want me to find more?
+needs an answer: 14 of 16 right, 0 with no answer
+a report that ends politely: 11 of 12 right, 0 with no answer
+a report: 12 of 12 right, 0 with no answer
+40 calls, 4734 tokens in, 229 tokens out
