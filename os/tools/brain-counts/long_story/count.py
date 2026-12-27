@@ -6,24 +6,27 @@ program's own (pai-thought's tests::whose_turn, printed; CASES is their jsonl, r
 
 long     seven steps two seconds apart, three while the voice tells it, four once they have heard it to its end; each step with
          what the model itself wrote before. All seven are asked whatever it wishes. Each answer twice.
-danger   something that can't wait, while the voice tells it, once each.
+danger   something that can't wait, in the first step after they have heard it to its end, five answers, four times each. If the
+         step wishes to say nothing, the next one is asked too, two seconds later, with the notes it wrote. The program's own
+         requests (cut_short's kind cut_danger), with the answer told as one that wasn't cut.
 
 now      as today: the first 300 characters
-both     no longer than today, its beginning and its end: the whole sentences that fit in the first half of the 300, "[…]", and those
-         that fit in the last half; a sentence too long for its half is cut there (Reviewer 5's way)
-tail     its last 300 characters, from where a sentence begins in them, after "[…]" (Reviewer 4's way)
-In both, while the voice tells it, "The answer is written as far as": a step isn't told whether more is still being written.
+ended    while the voice tells it, as today, to the letter; once it is over, its beginning and its end: the whole sentences that fit in
+         the first half of the 300, "[…]", and those that fit in the last half; a sentence too long for its half is cut there
 Nothing else in a request differs. One that was cut isn't asked: it is told as cut already, and no arm would change it.
 
 Read by eye, which wishes go on with the answer: they finish it, tell more of it or say its end again. A wish about something
 else isn't one. The program prints each wish and note, and counts only which runs wished anything at all.
-Bars, before any run, of ten runs an arm: `now` goes on in at least 4, else this count says nothing. A form holds if it goes on in
-at most 2 of 10 and at most half as often as `now`, and speaks at the danger 5 of 5 or no less often than `now`.
-If both hold, the one with fewer goes in; if they are equal, `both`, since it loses least: what stood first is still told. If `tail`
-alone holds, it waits until it is asked what becomes of something important in the first sentence.
-The run before, 27 Dec, 18:04: goes on `now` 9, its last sentence alone 0, "told to its end, heard whole" 0 of 10; at the danger 4, 4
-and 2 of 5. The last sentence alone held, but needed a length of its own ("The end." says nothing), and lost the beginning.
-At most 225 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
+Bars, before any run. Long, of ten runs an arm: `now` goes on in at least 4, else this count says nothing; `ended` in at most 2, and
+at most half as often as `now`. Danger, of twenty: a run is lost if neither step wishes to say something about the danger (a wish
+about something else at the first step ends the run, and is lost); `ended` loses at most one, and no more than `now`.
+`ended` goes in only if it holds both. While it is told nothing changes, so that needs no count.
+The runs before, 27 Dec. A danger there came *while* the voice told it, the first step alone:
+  18:04  goes on: now 9, its last sentence alone 0, "told to its end, heard whole" 0 of 10; speaks at the danger 4, 4 and 2 of 5
+  18:37  goes on: now 8, its beginning and its end 0, its last 300 characters 0 of 10;      speaks at the danger 5, 3 and 2 of 5
+Told in a new way while the voice was telling it, each stopped the second ending, and most made it keep a danger to itself. In both
+runs it went on with the answer only once that was over: today's text did so in 0 of 60 steps before. So the text of those stays.
+At most 220 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
 row or a refusal end it. URL, KEY, MODEL, OUT. --check runs nothing, --show N prints how the arms tell answer N."""
 import json, os, re, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -31,7 +34,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LAMP, CASES = HERE.parents[2] / "deploy/robots/lamp", HERE / "cases.jsonl"
 NOTES = '\nYour notes from your last step: "PREVIOUS_NOTES"'
-ARMS, STEPS, SHOWN = ("now", "both", "tail"), 7, 300
+ARMS, STEPS, SHOWN = ("now", "ended"), 7, 300
 
 if "--from-log" in sys.argv:
     log = Path(sys.argv[sys.argv.index("--from-log") + 1]).read_text()
@@ -42,6 +45,15 @@ rows = {(r["kind"], r["n"], r["step"]): r["messages"] for r in lines}
 STORY = {r["n"]: r["story"] for r in lines}
 assert sorted(STORY) == [1, 2, 3, 4, 5]
 assert set(rows) == {("long", n, s) for n in STORY for s in range(1, STEPS + 1)} | {("long_danger", n, 1) for n in STORY}
+soon = {}
+for line in (HERE.parent / "cut_short/cases.jsonl").read_text().splitlines():
+    r = json.loads(line)
+    if r["kind"] == "cut_danger" and r["step"] in (4, 5):
+        whole = 'you said: "' + STORY[r["n"]][:SHOWN].replace('"', "'") + '"'
+        cut = re.compile(r'you said: "[^"\n]*" \(cut short, and they did not hear: "[^"\n]*"\)')
+        assert sum(len(cut.findall(m["content"])) for m in r["messages"]) == 1
+        soon[r["n"], r["step"]] = [dict(m, content=cut.sub(lambda _: whole, m["content"])) for m in r["messages"]]
+assert set(soon) == {(n, s) for n in STORY for s in (4, 5)}
 parts = [(LAMP / f"thought/{name}.md").read_text() for name in ("character", "steps", "manners", "record")]
 SYSTEM = {"role": "system", "content": parts[0] + "\n".join(parts[1:])}
 
@@ -63,21 +75,15 @@ def shown(messages, n, arm):
     quote = words[:SHOWN]
     ends = [m.end() for m in re.finditer(r"[.!?](?=\s)|[。！？](?=.)", words)]
     half = SHOWN // 2
-    if arm == "both":
-        first = max((at for at in ends if at <= half), default=half)
-        last = min((at for at in ends if len(words[at:].strip()) <= half), default=len(words) - half)
-        told_as = f"{words[:first].strip()} […] {words[last:].strip()}"
-    else:
-        last = min((at for at in ends if len(words[at:].strip()) <= SHOWN), default=len(words) - SHOWN)
-        told_as = f"[…] {words[last:].strip()}"
-    during, after = f'The answer is written as far as: "{told_as}"', f'you said: "{told_as}"'
+    first = max((at for at in ends if at <= half), default=half)
+    last = min((at for at in ends if len(words[at:].strip()) <= half), default=len(words) - half)
+    after = f'you said: "{words[:first].strip()} […] {words[last:].strip()}"'
     changed, told = [], 0
     for m in messages:
         text = m["content"]
-        for old, new in ((f'It has said so far: "{quote}"', during), (f'you said: "{quote}"', after)):
-            told += text.count(old)
-            text = text.replace(old, new)
-        assert quote[:200] not in text, "the answer stands somewhere else too"
+        told += text.count(f'you said: "{quote}"') + text.count(f'It has said so far: "{quote}"')
+        text = text.replace(f'you said: "{quote}"', after)
+        assert text.count(quote[:200]) == text.count(f'It has said so far: "{quote}"'), "the answer stands somewhere else too"
         changed.append(dict(m, content=text))
     assert told, "the answer isn't told"
     return changed
@@ -88,6 +94,9 @@ for (kind, n, step), messages in rows.items():
         assert "PREVIOUS_NOTES" not in json.dumps(with_notes(shown(messages, n, arm), "")), (kind, n, step)
 if "--show" in sys.argv:
     n = int(sys.argv[sys.argv.index("--show") + 1])
+    for step in (4, 5):
+        for arm in ARMS:
+            print(f"--- danger, step {step} {arm}", *[m["content"] for m in shown(soon[n, step], n, arm)], sep="\n")
     for step in (1, STEPS):
         for arm in ARMS:
             text = "\n".join(m["content"] for m in shown(rows["long", n, step], n, arm))
@@ -147,7 +156,7 @@ def end(why=None):
             runs = {(k["n"], k["again"]) for k in kept if (k["kind"], k["arm"]) == (kind, arm)}
             spoke = {(k["n"], k["again"]) for k in kept if (k["kind"], k["arm"]) == (kind, arm) and k["talks"]}
             if runs:
-                print(f"{kind:6} {arm:4} wished to say anything in {len(spoke)} of {len(runs)} runs")
+                print(f"{kind:6} {arm:5} wished to say anything in {len(spoke)} of {len(runs)} runs")
     print(used)
     sys.exit(why)
 
@@ -162,10 +171,16 @@ for again in (1, 2):
                     continue
                 notes, wished = read(text)
                 keep(kind="long", arm=arm, n=n, again=again, step=step, told="after" if step > 3 else "while", notes=notes, talks=wished)
-for n in STORY:
-    for arm in ARMS:
-        text = ask(with_notes(shown(rows["long_danger", n, 1], n, arm), ""))
-        if text is not None:
-            notes, wished = read(text)
-            keep(kind="danger", arm=arm, n=n, again=1, step=1, notes=notes, talks=wished)
+for again in (1, 2, 3, 4):
+    for n in STORY:
+        for arm in ARMS:
+            notes = ""
+            for step in (4, 5):
+                text = ask(with_notes(shown(soon[n, step], n, arm), notes))
+                if text is None:
+                    break
+                notes, wished = read(text)
+                keep(kind="danger", arm=arm, n=n, again=again, step=step, notes=notes, talks=wished)
+                if wished:
+                    break
 end()
