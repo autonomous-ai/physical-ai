@@ -70,7 +70,7 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 13] = [
+const NOT_TOLD: [(&str, &str); 14] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
@@ -83,6 +83,7 @@ const NOT_TOLD: [(&str, &str); 13] = [
     ("schedule/due", "missed_skill"),
     ("schedule/due", "yours"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
+    (WorldState::TOPIC, "self.light.asked_by"),
     // Which models the lamp asks is its own matter.
     (MindDecision::TOPIC, "models"),
 ];
@@ -510,6 +511,16 @@ impl Marks {
         };
         let topic = message.header.topic.as_str();
         let mut took = false;
+        if topic == WorldState::TOPIC
+            && let Some(own) = body.get_mut("self").and_then(Value::as_object_mut)
+            && let Some(line) = own
+                .get("light")
+                .and_then(|light| light["asked_by"].as_str())
+            && self.untold(line_of(line))
+        {
+            own.remove("light");
+            took = true;
+        }
         for (_, field) in NOT_TOLD.iter().filter(|(of, _)| *of == topic) {
             took |= (body.as_object_mut()).is_some_and(|body| remove(body, field));
         }
@@ -1060,6 +1071,64 @@ mod tests {
             let texts: Vec<_> = all.iter().map(|line| line["text"].clone()).collect();
             assert_eq!(texts, ["three"], "{topic}");
         }
+    }
+
+    /// The light at rest is told as the lamp shows it, without the ask a person made for it.
+    #[test]
+    fn the_light_at_rest_is_told_without_who_asked_for_it() {
+        let root = std::env::temp_dir().join(format!("lr{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut hearing = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        let mut world = bus
+            .publisher_declared(WorldState::TOPIC, &WorldState::declaration(), "world")
+            .unwrap();
+        let mut reads = bus.subscribe(WorldState::TOPIC, "test").unwrap();
+        hearing
+            .publish_json(pai_bus::monotonic_us(), &line(json!({"line": "a-line-1"})))
+            .unwrap();
+        let light = |more: Value| {
+            let mut light = json!({"rgb": [0, 80, 0], "whose": "lamp", "ask": "k1", "drawn": true});
+            for (key, value) in more.as_object().unwrap() {
+                light[key] = value.clone();
+            }
+            json!({"seq": 1, "self": {"light": light}})
+        };
+        // A line this bridge heard, one from before it began, a touch, and nobody.
+        let mut tell = |body: &Value| {
+            world.publish_json(pai_bus::monotonic_us(), body).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let mut marks = marks.lock().unwrap();
+            marks.read();
+            marks.for_programs(message).unwrap().json().unwrap()
+        };
+        for asked_by in [
+            json!({"asked_by": "a-line-1"}),
+            json!({"asked_by": "a-line-0"}),
+            json!({"asked_by": "touch-1"}),
+            json!({}),
+        ] {
+            assert_eq!(
+                tell(&light(asked_by.clone())),
+                light(json!({})),
+                "{asked_by}"
+            );
+        }
+        // A line that isn't told takes its light with it.
+        for (id, more) in [
+            ("a-line-2", json!({"care": true})),
+            ("a-line-3", json!({"words": null})),
+        ] {
+            let mut of = line(more);
+            of["line"] = json!(id);
+            hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
+            let body = light(json!({"asked_by": id}));
+            assert_eq!(tell(&body), json!({"seq": 1, "self": {}}), "{id}");
+        }
+        drop((reads, world, hearing, marks));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
