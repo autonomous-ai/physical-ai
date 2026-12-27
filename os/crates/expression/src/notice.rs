@@ -152,17 +152,24 @@ impl Said {
 
 /// The line being said that calls the lamp, whoever says it and wherever they stand: the camera
 /// needn't see them. By its verdict it is called by its name, a hand or its words, or its words so far
-/// sound as if they were for the lamp ([`pai_msgs::CallVerdict::seems_for_it`], until it is settled); or a
-/// conversation is open and the last line judged wasn't for somebody else.
+/// sound as if they were for the lamp ([`pai_msgs::CallVerdict::seems_for_it`], until it is settled); or it
+/// is of a talk with the lamp and the last line judged wasn't for somebody else.
+///
+/// Two people can begin in the same moment. The turn is the newest line's, and the verdict says which of them called:
+/// that one it is until it is settled, whoever else speaks.
 pub fn call(view: &WorldView) -> Option<&str> {
     let signals = view.signals.as_ref()?;
-    let turn = (signals.turn.as_ref()).filter(|turn| turn.may_ask())?;
-    let called = signals.verdict.as_ref().is_some_and(|verdict| {
+    let turn = (signals.turn.as_ref()).filter(|turn| turn.may_ask());
+    let said = turn.map(|turn| turn.line.as_str());
+    let called = signals.verdict.as_ref().filter(|verdict| {
         // One that only came in the window after its words was called by nothing.
         let by_itself = verdict.called.why != Some(CalledWhy::Window);
-        verdict.line == turn.line && (verdict.seems_for_it || verdict.called.open && by_itself)
+        let another = (signals.turn.as_ref()).is_some_and(|turn| turn.line != verdict.line);
+        let being_said = said == Some(verdict.line.as_str()) || another && !verdict.settled;
+        being_said && (verdict.seems_for_it || verdict.called.open && by_itself)
     });
-    (called || view.state.conversation_open && !last_to_others(view)).then_some(turn.line.as_str())
+    let of_a_talk = view.turn.is_some_and(|turn| turn.of_a_talk) && !last_to_others(view);
+    (called.map(|verdict| verdict.line.as_str())).or(said.filter(|_| of_a_talk))
 }
 
 /// Whether the last line judged was for somebody else.
@@ -991,6 +998,9 @@ mod tests {
                     "ref": "l1", "heard": {"words": "Did you feed the cat?", "faced": false, "called": judged}}]},
                 "signals": {"turn": {"line": "now", "state": state, "since_us": 1}},
             });
+            if state != "ended" {
+                view["turn"] = json!({"state": state, "since_us": 1, "of_a_talk": open});
+            }
             if let Some(why) = why {
                 view["signals"]["verdict"] = json!({"line": "now", "waited_ms": 0, "at_us": 1,
                     "called": {"open": true, "why": why}});
@@ -1013,6 +1023,18 @@ mod tests {
             assert!(!calls(true, true, Some("window"), state), "to each other");
         }
         assert!(!calls(true, false, Some("name"), "ended"));
+        // Two began in the same moment. The turn is the newer line's; the call is the one the verdict names, until that
+        // is settled, and never the other for the talk that this call has opened.
+        for (settled, of) in [(false, Some("hers")), (true, None)] {
+            let mut view = serde_json::to_value(company(1, "one", "arrived")).unwrap();
+            view["conversation_open"] = json!(true);
+            view["turn"] = json!({"state": "speaking", "since_us": 1});
+            view["signals"] = json!({"turn": {"line": "his", "state": "speaking", "since_us": 1},
+                "verdict": {"line": "hers", "waited_ms": 0, "at_us": 1, "settled": settled,
+                    "called": {"open": true, "why": "name"}}});
+            let view: WorldView = serde_json::from_value(view).unwrap();
+            assert_eq!(Said::of(&view).call.as_deref(), of);
+        }
         // One that only seems for the lamp so far has the light as well, also among people who talk to each other,
         // and until it is settled: that it was for somebody else ends it.
         for (seems, state, lit) in [

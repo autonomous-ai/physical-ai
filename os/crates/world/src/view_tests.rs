@@ -2593,10 +2593,19 @@ fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_ope
     says(&mut run, "l-1", T0 + 22 * S, T0 + 25 * S);
     assert!(!open(&mut run, T0 + 25 * S));
     assert!(!of_a_talk(&mut run, T0 + 25 * S));
-    run.world.name_heard(T0 + 25 * S);
+    run.world.name_heard("l-1", T0 + 25 * S);
     says(&mut run, "l-1", T0 + 25 * S, T0 + 45 * S);
     assert!(open(&mut run, T0 + 45 * S));
     assert!(of_a_talk(&mut run, T0 + 45 * S));
+
+    // Two begin in the same moment, and one of them calls it: what the other one says is of no talk (tests-9674 on
+    // #12992, 27 Dec: the ring stayed lit until they were done).
+    let mut run = talked();
+    at_the_line(&mut run, "hers", "speaking", T0 + 22 * S, T0 + 22 * S);
+    says(&mut run, "his", T0 + 22 * S, T0 + 23 * S);
+    run.world.name_heard("hers", T0 + 23 * S);
+    says(&mut run, "his", T0 + 23 * S, T0 + 30 * S);
+    assert!(!of_a_talk(&mut run, T0 + 30 * S));
 }
 
 /// A room where people talk among themselves, a line every 3 s: each line
