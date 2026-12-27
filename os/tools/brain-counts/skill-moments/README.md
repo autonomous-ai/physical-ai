@@ -24,3 +24,15 @@ after the first were read. Ten and ten each, and five that take it back, ask abo
 
 `moments-meal.jsonl`: the meal check, ten and ten (numbers 241 to 260), long mornings among them; `room` tells when they last ate and drank.
 Expected: SHA-256 `808294237832fddcdf6de2eadee501aa1073cb1e7bada33dc7e7eaa197f20db0`.
+
+## Seven more that start by themselves
+
+`moments-seven.jsonl` has 140 moments (numbers 301 to 440, mixed) for quiet focus, meal check, rest your eyes, stuffy air, wind-down, morning
+agenda and tomorrow's plan: ten each where a good friend in the room would do it now, ten that only look so. Written from the seven names
+alone, by somebody who hasn't read the skills' texts, nor `moments-meal.jsonl`.
+
+- **Only what the lamp is told on its topics is in them:** the clock; who is in view and since when; computer, phone, a book or writing, and
+  when it last saw them drink, eat, yawn or stretch; what was said, for whom and how long ago; CO₂ and dust; its own light; today's page. No
+  room temperature: the one it has is inside its warm base. That a calendar is linked it learns only by asking.
+- **What is expected** is told after the count: `key-seven.jsonl` (number, skill, whether it is right, which others are right too, and why in
+  a few words) has the SHA-256 `b61e25bee0a02e97f624c05e2979a8c7cdf8ae97d0af922172369f45b7b2d880`.
