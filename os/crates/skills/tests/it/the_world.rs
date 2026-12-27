@@ -103,6 +103,8 @@ impl Sense {
                         kind: WorldEventKind::Heard,
                         at_us,
                         since_us: line.start_us,
+                        unsure_us: None,
+                        again_us: None,
                         r#ref: Some(line.line),
                         face: None,
                         person: None,
@@ -118,6 +120,8 @@ impl Sense {
                         judged: None,
                         said: None,
                         went: None,
+                        sign: None,
+                        unlike: Vec::new(),
                     });
                 }
                 RoomPresence::TOPIC => {

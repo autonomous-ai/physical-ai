@@ -54,6 +54,11 @@ impl Saying {
         self.own.between(from_us, until_us)
     }
 
+    /// Whether the last of them stand in a question, also when the rest of it wasn't said yet.
+    pub(super) fn asks_between(&self, from_us: u64, until_us: u64) -> bool {
+        self.own.asks_between(from_us, until_us)
+    }
+
     /// Its words that sounded before `until_us` and that `told`, the room's list, didn't have yet at `now_us`.
     pub(super) fn so_far(
         &self,
@@ -82,7 +87,11 @@ struct Played {
 
 impl Own {
     /// A piece is told as its sound begins to come, and once more with its end.
-    fn says(&mut self, piece: VoiceSaying) {
+    fn says(&mut self, mut piece: VoiceSaying) {
+        // Only the on-device echo detectors need these words. Drop them before keeping any history.
+        if piece.private_read {
+            piece.words.clear();
+        }
         let known =
             (self.pieces.iter_mut()).find(|known| known.of == piece.of && known.at == piece.at);
         if let Some(known) = known {
@@ -145,7 +154,45 @@ impl Own {
         self.sounded_of(from_us, until_us, |_| true)
     }
 
+    /// The sentence goes on in the pieces that follow: of an answer's first the voice sends its first four words alone. It
+    /// ends as it does there, at a mark with a space or nothing behind it, so that "3.5" ends none. A private read ends it
+    /// too: its words aren't kept, and what comes after it isn't being asked yet.
+    fn asks_between(&self, from_us: u64, until_us: u64) -> bool {
+        let words = self.words_of(from_us, until_us, |_| true);
+        let Some((_, piece, at)) = words.last() else {
+            return false;
+        };
+        if piece.private_read {
+            return false;
+        }
+        let next = (self.pieces.iter())
+            .filter(|next| next.of == piece.of && next.at > piece.at)
+            .take_while(|next| !next.private_read);
+        let mut on = piece.words[*at..]
+            .chars()
+            .chain(next.flat_map(|next| next.words.chars()))
+            .peekable();
+        while let Some(c) = on.next() {
+            if matches!(c, '.' | '!' | '?') && on.peek().is_none_or(|next| next.is_whitespace()) {
+                return c == '?';
+            }
+        }
+        false
+    }
+
     fn sounded_of(&self, from_us: u64, until_us: u64, of: impl Fn(&str) -> bool) -> Option<String> {
+        let words = self.words_of(from_us, until_us, of);
+        let heard: Vec<&str> = words.iter().map(|(word, ..)| *word).collect();
+        (!heard.is_empty()).then(|| heard.join(" "))
+    }
+
+    /// Each word that sounded then, with its piece and where in that it begins.
+    fn words_of(
+        &self,
+        from_us: u64,
+        until_us: u64,
+        of: impl Fn(&str) -> bool,
+    ) -> Vec<(&str, &VoiceSaying, usize)> {
         let sounded: Vec<(&str, u64, u64)> = (self.played.iter())
             .filter(|played| played.start_us < until_us && played.end_us > from_us)
             .filter(|played| of(&played.of))
@@ -158,13 +205,24 @@ impl Own {
                 (played.of.as_str(), at(from_us), at(until_us))
             })
             .collect();
-        let mut heard: Vec<&str> = Vec::new();
+        let mut heard: Vec<(&str, &VoiceSaying, usize)> = Vec::new();
         for piece in &self.pieces {
+            if piece.private_read {
+                const READING: &str = "[reading from a private account]";
+                if sounded.iter().any(|(of, from, to)| {
+                    *of == piece.of && *to > piece.from && piece.to.is_none_or(|end| *from < end)
+                }) && heard.last().is_none_or(|(word, ..)| *word != READING)
+                {
+                    heard.push((READING, piece, 0));
+                }
+                continue;
+            }
             let letters = piece.words.len() as u64;
-            let mut from = 0;
+            let mut at = 0;
             for word in piece.words.split_inclusive(char::is_whitespace) {
-                let (begins, ends) = (from, from + word.len() as u64);
-                from = ends;
+                let (word_at, begins) = (at, at as u64);
+                at += word.len();
+                let ends = at as u64;
                 // Each letter as long as the next. While its sound still comes nobody knows its end: all of it then.
                 let lies = |letter: u64| {
                     let to = piece.to?;
@@ -176,12 +234,12 @@ impl Own {
                     *of == piece.of && *from < ends && *to > begins
                 };
                 if sounded.iter().any(sounds) {
-                    heard.push(word.trim());
+                    heard.push((word.trim(), piece, word_at));
                 }
             }
         }
-        heard.retain(|word| !word.is_empty());
-        (!heard.is_empty()).then(|| heard.join(" "))
+        heard.retain(|(word, ..)| !word.is_empty());
+        heard
     }
 }
 
@@ -193,6 +251,7 @@ mod tests {
 
     fn piece(at: u32, words: &str, from: u64, to: Option<u64>) -> VoiceSaying {
         VoiceSaying {
+            private_read: false,
             of: "say-1".into(),
             at,
             words: words.into(),
@@ -216,6 +275,57 @@ mod tests {
     }
 
     #[test]
+    fn the_call_judge_gets_the_fact_of_a_private_read_and_none_of_its_words() {
+        let mut own = Own::default();
+        for to in [None, Some(48_000)] {
+            let mut line = piece(0, "Tea with Sam.", 0, to);
+            line.private_read = true;
+            own.says(line);
+            assert!(own.pieces.iter().all(|p| p.words.is_empty()));
+        }
+        sounds(&mut own, 0, 2, 100 * S);
+        assert_eq!(own.between(99 * S, 100 * S), None);
+        assert_eq!(
+            own.between(100 * S, 101 * S).as_deref(),
+            Some("[reading from a private account]")
+        );
+        assert_eq!(
+            own.so_far(None, 104 * S, 103 * S).as_deref(),
+            Some("[reading from a private account]")
+        );
+        assert_eq!(own.between(102 * S, 103 * S), None);
+    }
+
+    /// "Your mail:", the mail, "Shall I answer it?": the lamp asks nothing before its question, and is told of the mail
+    /// that it was read, once.
+    #[test]
+    fn a_private_read_before_a_question_asks_nothing() {
+        let mut own = Own::default();
+        let read = |at| VoiceSaying {
+            private_read: true,
+            ..piece(
+                at,
+                "Tea with Sam?",
+                u64::from(at) * 24_000,
+                Some(u64::from(at + 2) * 24_000),
+            )
+        };
+        own.says(piece(0, "Your mail: ", 0, Some(2 * 24_000)));
+        own.says(read(2));
+        own.says(read(4));
+        own.says(piece(6, "Shall I answer it?", 6 * 24_000, Some(8 * 24_000)));
+        sounds(&mut own, 0, 8, 100 * S);
+        let at = |from: u64, to: u64| {
+            let (from, to) = ((100 + from) * S, (100 + to) * S);
+            (own.between(from, to), own.asks_between(from, to))
+        };
+        assert_eq!(at(0, 2), (Some("Your mail:".into()), false));
+        let marker = "[reading from a private account]";
+        assert_eq!(at(2, 6), (Some(marker.into()), false));
+        assert_eq!(at(6, 8), (Some("Shall I answer it?".into()), true));
+    }
+
+    #[test]
     fn its_words_are_told_by_when_they_sounded() {
         let mut own = Own::default();
         // Eight words of four letters and a space, one every half second.
@@ -234,6 +344,42 @@ mod tests {
         assert_eq!(over_the_gap.as_deref(), Some("tiny owls"));
         let last = own.between(105 * S + 600_000, 120 * S);
         assert_eq!(last.as_deref(), Some("flew Then came rain"));
+    }
+
+    /// "Do you want tea, or" and somebody says "Tea.": it was asking, though the rest of the question never came.
+    #[test]
+    fn a_question_is_known_before_all_of_it_was_said() {
+        let mut own = Own::default();
+        let words = "I'm up. Want some tea or milk? Fine by me.";
+        own.says(piece(0, words, 0, Some(words.len() as u64 * 24_000)));
+        sounds(&mut own, 0, words.len() as u64, 100 * S);
+        let at = |from: u64, to: u64| own.asks_between((100 + from) * S, (100 + to) * S);
+        assert!(!at(0, 6), "I'm up.");
+        assert!(at(9, 16) && at(0, 28), "in the question");
+        assert!(!at(9, 40), "it went on");
+        assert!(!at(200, 210), "nothing sounded");
+    }
+
+    /// Somebody talks into the first words of an answer, and the voice says those as a piece of their own.
+    #[test]
+    fn a_question_goes_on_in_the_next_piece() {
+        for (pieces, asking) in [
+            (&["Should I make it ", "brighter?"][..], true),
+            (&["Do you want tea ", "or some milk? ", "Fine."], true),
+            (&["It is warm and ", "sunny. ", "Shall we go?"], false),
+            (&["Is it 3.5 or four?"], true),
+            (&["Do you want tea "], false),
+        ] {
+            let mut own = Own::default();
+            let mut from = 0;
+            for words in pieces {
+                let to = from + words.len() as u64;
+                own.says(piece(from as u32, words, from * 24_000, Some(to * 24_000)));
+                from = to;
+            }
+            sounds(&mut own, 0, from, 100 * S);
+            assert_eq!(own.asks_between(100 * S, 105 * S), asking, "{pieces:?}");
+        }
     }
 
     /// An answer is in the room's list only once it is over. Until then its words are told from here, and then no more.

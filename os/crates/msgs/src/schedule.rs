@@ -77,6 +77,19 @@ pub fn ring_label<'a>(kind: &str, text: &'a str) -> Option<&'a str> {
     (!label.is_empty() && !label.eq_ignore_ascii_case(kind)).then_some(label)
 }
 
+/// What is said of a due `kind` ("timer", or else a reminder) with no model to word it: how it begins, which the
+/// voice has kept as sound, and what it was for.
+pub fn ring_words(kind: &str, text: &str) -> String {
+    let begins = match kind {
+        "timer" => crate::RING_TIMER_DONE,
+        _ => crate::RING_REMINDER_DUE,
+    };
+    match ring_label(kind, text) {
+        Some(label) => format!("{begins} {label}"),
+        None => begins.to_owned(),
+    }
+}
+
 /// The words of a spoken occurrence. Only on the lamp, with the audience of schedule/next.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScheduleWords {
@@ -110,6 +123,9 @@ pub struct ScheduleTold {
     pub delivery: u64,
     pub words: ScheduleWords,
     pub said_unix_ms: i64,
+    /// The sound alone finished the timer. No words were spoken.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ring_only: bool,
 }
 
 impl ScheduleTold {
@@ -119,7 +135,8 @@ impl ScheduleTold {
         }
         for (i, one) in list.iter().enumerate() {
             one.words.check()?;
-            if one.id == 0
+            if (one.ring_only && one.words.kind != ScheduledKind::Timer)
+                || one.id == 0
                 || one.delivery == 0
                 || !(0..=SCHEDULE_MAX_UNIX_MS).contains(&one.said_unix_ms)
                 || list[..i]
@@ -151,6 +168,9 @@ pub struct ScheduleNotice {
     /// On the lamp only, for the oldest spoken notice. Absent on older publishers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<ScheduleWords>,
+    /// On the lamp only: it sounded during a call, and its words wait for the talk (contract 0.511).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rang: bool,
 }
 
 impl ScheduleNotice {
@@ -217,6 +237,17 @@ impl ScheduleDue {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
             .every(Duration::from_secs(1))
             .lasting(Duration::from_secs(3))
+    }
+
+    /// How the id of every ask begins that tells the oldest one, whichever program asks: so each finds the
+    /// other's, and its end.
+    pub fn asks_begin(&self) -> Option<String> {
+        let notice = self
+            .oldest
+            .as_ref()
+            .filter(|_| self.enabled && self.ready)?;
+        let store = self.store_id.get(..8)?;
+        Some(format!("due-{store}-{}-{}-", notice.id, notice.delivery))
     }
 
     /// Structural validation only. The receiver must independently validate

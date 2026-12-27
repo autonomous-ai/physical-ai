@@ -32,7 +32,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `gate/may_say` | What it may say (0.367). `nothing`: a mute or a closed slide. `set`: put to sleep, only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning. What was asked before `ends_before_us` ends (`shut`), whoever's words they are. For as long as it stands, all that is kept silent is so by `person`; without it, in a fault, by `pai-gate`; words the mind takes back for a "stop" or a "wait" are that person's too, when that is here before the gate's stop; in a fault there is none, and what sounds goes to its end. It stands until the gate says otherwise, also for what is asked after it: a recording or a sound of its own never begins either |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
-| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on, and begins the sentence that was broken off once more ([0.476](contract/0.476.md)) |
+| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on, and begins the sentence that was broken off once more ([0.476](contract/0.476.md)) A call that isn't settled holds what it was saying, in each part of a parted line. If the bus says that a verdict was lost before this one (`gap`), or that another mind sends it than before, it waits for none of those before: that may have been the last word on it |
 | `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
 | `relay/near`, from `pai-cloud` alone | Where the relay has a nearer server for the voice (contract 0.309, below) |
@@ -55,16 +55,22 @@ minute. Once somebody says a word in a line they began over it (`hearing/turn`) 
 if nobody does they follow at its end. Of what they heard some of already, only the rest is said, with no ring.
 Another sound is another `telling` there.
 
+**A ring alone:** `ring: timer` with `rings` and no words at all, from `pai-mind` alone, where words would go to somebody
+else, as on the phone. It takes its turn and ends like a timer with words. Heard whole it is `did` with `heard: 0`, and
+nothing was said, so there is no `voice/line`. A wake-up call never rings alone.
+
 **A timer during a story** ([0.401](contract/0.401.md)). When a scheduled call has sound ready,
 `pai-speak` lets the current sentence finish. The call's first block names the answer in
 `speaker/play.before`. The player keeps the answer's sample position while the call sounds,
 then continues the answer. Each ask reports its own words and ends once.
 It is the same over the news of a job and a skill's line: what somebody set to sound at its time comes after the sentence,
-and the rest follows. A remark of the lamp's own ends with that sentence (`outranked`): nobody waits for the rest of it. A
+and the rest follows. A remark of the lamp's own ends with that sentence (`outranked`): nobody waits for the rest of it.
+Words that have that place keep it: people who talk into a story make its sentence long, and the time by which they were to begin
+(`start_before_us`) counts from the break, not from the ask. On the lamp a timer was given up four times over so, 38 s long (27 Dec, #13006). A
 timer lets in no other, and news only what was set, never other news.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
-end names which. **What only silences them:** a noise, or a word to somebody else. After a noise it goes on from the sample where it stopped. After somebody's words (`hearing/turn`'s `words: true`) it begins the sentence that was broken off once more, as nobody has its first half in their ear any more ([0.476](contract/0.476.md)); between two sentences nothing is said twice. A remark of the lamp's own that words came into is over; a warning (`warns: true`) goes on. It knows a noise at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
+end names which. **What only silences them:** a noise, or a word to somebody else. After a noise it goes on from the sample where it stopped. After somebody's words (`hearing/turn`'s `words: true`) it begins the sentence that was broken off once more, as nobody has its first half in their ear any more ([0.476](contract/0.476.md)); between two sentences nothing is said twice. A remark of the lamp's own that words came into is over; a warning (`warns: true`) goes on. While somebody has called in a line and it isn't settled whom it was for, it stays silent, also when that line was parted and a newer one has begun. It knows a noise at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
 that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold

@@ -38,12 +38,14 @@ fn situation(words: &str, reply: Option<&str>) -> (View, Fresh) {
 fn spoken(words: &str, reply: Option<&str>, wake: bool, eyes_shut: bool) -> (View, Fresh) {
     let mut fresh = reply.map_or_else(Fresh::default, |answer| worded(RANG + 1_000_000, answer));
     fresh.said.push(Said {
+        answers: None,
         at_us: RANG,
         text: words.into(),
         cut: false,
         heard: None,
         ask: Some("wake-1".into()),
         own: true,
+        due: false,
     });
     let mut world = json!({"people_in_view":0, "signals":{}});
     if !wake {

@@ -15,14 +15,17 @@
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
 use pai_msgs::{
-    GateSenses, HearingTurn, Light, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout,
-    VoiceState,
+    GateSenses, HearingTurn, Light, Online, SignMoves, SignWhat, SpeakerPlayed, Voice, VoiceNow,
+    VoicePlayout, VoiceState,
 };
 use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
 use pai_ring_loop::ring_face::Lit;
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
 use pai_ring_loop::ring_worker::RingLink;
-use pai_ring_loop::{ring_asleep, ring_light};
+use pai_ring_loop::{
+    ring_asleep, ring_light,
+    ring_sign::{Sign, Signs},
+};
 use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MAX_INPUT_LEASE_US,
     MAX_OUTPUT_LEASE_US, MonoTime, OutputKind, Permission, Snapshot, TurnOwner,
@@ -52,6 +55,9 @@ pub struct Told {
     line: Subscriber,
     online: Subscriber,
     light: Subscriber,
+    /// Tells what each face shows over the light: one through all of them. None where the bus takes it not, and the ring is
+    /// drawn all the same.
+    signs: Option<Signs>,
     speaks_until_us: u64,
     /// Until when it holds that its answer stands still, as somebody speaks; 0 while it sounds.
     silent_until_us: u64,
@@ -98,6 +104,9 @@ impl Told {
             line: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             online: bus.subscribe_typed(Online::TOPIC, NAME, Online::TYPE)?,
             light: bus.subscribe_typed(Light::TOPICS[1], NAME, Light::TYPE)?,
+            signs: Signs::on_bus(bus)
+                .inspect_err(|error| eprintln!("pai-light: the ring's signs are not told: {error}"))
+                .ok(),
             speaks_until_us: 0,
             silent_until_us: 0,
             open: None,
@@ -204,6 +213,28 @@ impl Told {
             let kept = Path::new(ring_light::KEEP_PATH);
             let off = ring_asleep::persons_light_off(Some(bus), kept);
             (off, ring_asleep::persons_light(bus))
+        })
+    }
+
+    /// The sign of a lamp that `hears` no more, with the person's light as it `was` and the asleep `face` drawn or not. None
+    /// where nothing says why it doesn't hear.
+    fn dim_sign(&self, hears: Hears, (off, lit): Theirs, face: bool) -> Option<Sign> {
+        let why = self
+            .may_hear
+            .as_ref()
+            .and_then(|(senses, _)| senses.why.as_deref());
+        let what = match (hears, why) {
+            (Hears::Asleep, _) => SignWhat::Asleep,
+            (Hears::No, Some("muted")) => SignWhat::Muted,
+            _ => return None,
+        };
+        Some(if !face {
+            Sign::of(what, None, SignMoves::Dark)
+        } else if what == SignWhat::Asleep && !off && lit.is_some() {
+            // Their light stays on.
+            Sign::of(what, None, SignMoves::Still)
+        } else {
+            Sign::of(what, Some("warm"), SignMoves::Breathes)
         })
     }
 
@@ -410,6 +441,16 @@ pub use on_the_lamp::start;
 #[cfg(test)]
 mod tests;
 
+/// The slide's sign, in the look its owner chose.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn slide_sign(look: PrivacyLook) -> Sign {
+    let (colour, moves) = match look {
+        PrivacyLook::Red | PrivacyLook::Dim => (Some("red"), SignMoves::Breathes),
+        PrivacyLook::Off => (None, SignMoves::Dark),
+    };
+    Sign::of(SignWhat::Slide, colour, moves)
+}
+
 /// The slide is closed: it can neither hear nor see, and the ring says so.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 struct Shut {
@@ -477,6 +518,7 @@ fn dim(
     told.look();
     let mut was = told.theirs(bus);
     let face = face(was);
+    let sign = told.dim_sign(hears, was, face.is_some());
     while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == hears {
         let now = told.theirs(bus);
         if now != was {
@@ -488,6 +530,9 @@ fn dim(
         }
         if let Some(light) = &mut light {
             light.tick(monotonic_us());
+        }
+        if let Some(signs) = &told.signs {
+            signs.drew(monotonic_us(), sign.clone());
         }
         std::thread::sleep(LOOK);
         told.look();
@@ -569,6 +614,7 @@ mod on_the_lamp {
         let said = |flags: Vec<String>| !flags.is_empty();
         let eye = ring_sight::arguments_from_environment();
         let keeps = said(ring_light::keep_arguments_from_environment());
+        let signs = told.signs.clone();
         ring_worker::run_continuous(
             Awake::new(told, boot, ceiling, Arc::clone(stop)),
             boot,
@@ -581,6 +627,7 @@ mod on_the_lamp {
                 light_requests: said(ring_light::arguments_from_environment()),
                 light_keep: keeps.then(|| Path::new(ring_light::KEEP_PATH)),
                 output_caps: said(ring_caps::arguments_from_environment()),
+                signs: signs.as_ref(),
             },
         )
     }
@@ -609,6 +656,9 @@ mod on_the_lamp {
                 _ => pai_ring::PrivacyLook::Red,
             };
             shut.show(&mut ring, look)?;
+            if let Some(signs) = &told.signs {
+                signs.drew(monotonic_us(), Some(slide_sign(look)));
+            }
             if let Some(light) = &mut light {
                 light.tick(monotonic_us());
             }

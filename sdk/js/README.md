@@ -38,7 +38,7 @@ export ROBOT=lamp-1a2b.local
 `physical-ai-sdk` for Python. Run `pai robot new lamp my-lamp` and check the connection with
 `pai robot doctor my-lamp`. Use `pai robot use my-lamp` to select it for future connections.
 Unset `ROBOT` to use that selection. Run `pai env open dj-club --robot my-lamp` to see the robot in 3D.
-Mirror shows the words from `pai say` and offers **Read aloud** in supported browsers.
+The viewer shows the words from `pai say` and offers **Read aloud** in supported browsers.
 
 ## Use a named robot from Node
 

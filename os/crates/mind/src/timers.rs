@@ -24,7 +24,7 @@ pub enum To<'a> {
 }
 
 impl To<'_> {
-    fn hears(self, setter: Option<&str>) -> bool {
+    pub(crate) fn hears(self, setter: Option<&str>) -> bool {
         match self {
             To::Room => true,
             To::One(person) => setter.is_none() || setter == person,
@@ -71,6 +71,18 @@ pub fn announced(
     now_us: u64,
     forgot_us: u64,
 ) -> Vec<(Duration, String)> {
+    deliveries(world, to, wall_ms, now_us, forgot_us, false)
+}
+
+/// Only a direct answer may name a timer that rang without words.
+pub(crate) fn deliveries(
+    world: &Value,
+    to: To<'_>,
+    wall_ms: u64,
+    now_us: u64,
+    forgot_us: u64,
+    answering: bool,
+) -> Vec<(Duration, String)> {
     // World and the listener can hear about the same forget in either order.
     let forgot_us = forgot_us.max(world["happened"]["forgot_us"].as_u64().unwrap_or_default());
     let since_forget = Duration::from_micros(now_us.saturating_sub(forgot_us));
@@ -82,11 +94,18 @@ pub fn announced(
     }
     list.iter()
         .filter_map(|one| {
+            if one.ring_only && !answering {
+                return None;
+            }
             let since = Duration::from_millis(wall_ms.checked_sub(one.said_unix_ms as u64)?);
             (since < crate::OWN_KEEPS && (forgot_us == 0 || since < since_forget)).then(|| {
                 (
                     since,
-                    format!("you already announced the {}", named(&one.words, to)),
+                    if one.ring_only {
+                        format!("the {} rang without words", named(&one.words, to))
+                    } else {
+                        format!("you already announced the {}", named(&one.words, to))
+                    },
                 )
             })
         })
@@ -208,13 +227,25 @@ pub(crate) fn told_here(
     told
 }
 
-fn one(item: &ScheduledItem, now_ms: u64) -> String {
-    let left_ms = item.due_unix_ms.saturating_sub_unsigned(now_ms).max(0) as u64;
-    let what = match item.kind {
+/// Each of those still to come that `to` hears the words of, by them: what a forget leaves.
+pub(crate) fn by_words(ahead: &ScheduleNext, to: To<'_>) -> Vec<String> {
+    let theirs = (ahead.items.iter())
+        .filter(|item| to.hears(item.person.as_deref()) && !item.text.trim().is_empty());
+    theirs
+        .map(|item| format!("{} {}", kind(item), json!(item.text)))
+        .collect()
+}
+
+fn kind(item: &ScheduledItem) -> &'static str {
+    match item.kind {
         ScheduledKind::Timer => "a timer",
         ScheduledKind::Reminder => "a reminder",
         ScheduledKind::Skill => "a scheduled skill",
-    };
+    }
+}
+
+fn one(item: &ScheduledItem, now_ms: u64) -> String {
+    let left_ms = item.due_unix_ms.saturating_sub_unsigned(now_ms).max(0) as u64;
     let (day, time) = item.due_local.split_once('T').unwrap_or_default();
     let again = if !item.again {
         String::new()
@@ -229,7 +260,7 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
     let what = if item.yours {
         "something you do yourself then"
     } else {
-        what
+        kind(item)
     };
     // The due time orders the list. When each was set is a separate fact.
     let set = u64::try_from(item.set_unix_ms)
@@ -287,6 +318,17 @@ mod tests {
             {"id": 13, "kind": "reminder", "text": "say \"done\"", "set_unix_ms": 0,
              "due_unix_ms": 18_000_000, "due_local": "2026-12-25T15:00", "again": true},
         ], "more": 0}}})
+    }
+
+    #[test]
+    fn a_timer_that_only_rang_can_be_named_in_an_answer_alone() {
+        let w = json!({"signals":{"told":[{"id":1,"delivery":1,"said_unix_ms":1000,
+            "words":{"kind":"timer","text":"rice","person":ANA},"ring_only":true}]}});
+        assert!(announced(&w, To::Room, 2000, 0, 0).is_empty());
+        let heard = |to| deliveries(&w, to, 2000, 0, 0, true)[0].1.clone();
+        assert!(heard(To::Room).contains("rang without words"));
+        assert!(heard(To::One(Some(ANA))).contains("rice"));
+        assert!(!heard(To::One(None)).contains("rice"));
     }
 
     #[test]

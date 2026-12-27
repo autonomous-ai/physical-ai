@@ -27,18 +27,37 @@ pub const SLOW_US: u64 = 5_000_000;
 enum Fact {
     Face,
     Known,
+    /// As `people[].facing` has it: what `world/events` tells, for the programs that read it.
     Facing,
+    /// As it was seen (`people[].turned`): what the lamp itself goes by.
+    Turned,
     Near,
     Talking,
     Conversation,
     Room,
+    /// As it was read, not known too: what `world/events` tells.
     Air,
+    /// As it is known to feel: what the lamp itself goes by.
+    AirKnown,
     Tasks,
     Muted,
     Slide,
     QuietHours,
     Health,
 }
+
+/// Who is told of a change. A turn and the air have two answers. The programs that read `world/events` have always been
+/// told "can't tell" as a change: of a turn as "away", of the air as a value of its own. The lamp itself goes by what
+/// was seen and what is known.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Told {
+    Everywhere,
+    EventsAlone,
+    LampAlone,
+}
+
+/// A change: what, of which face, since when, and who is told.
+pub(crate) type Changed = (WorldEventKind, Option<String>, u64, Told);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Value {
@@ -59,21 +78,49 @@ pub(crate) struct Changes {
     told: BTreeMap<Key, Value>,
     /// The new value, and since when it has held.
     waiting: BTreeMap<Key, (Value, u64)>,
+    /// Of whom the eyes once couldn't tell which way they are turned: since when they can again, if they can.
+    lost: BTreeMap<String, Option<u64>>,
 }
 
 impl Changes {
+    /// Since when the eyes can tell again which way `track` is turned, after they couldn't.
+    pub(crate) fn again_us(&self, track: &str) -> Option<u64> {
+        self.lost.get(track).copied().flatten()
+    }
+
+    /// Which way the eyes can tell in this look, and which not. Whoever is told as here is remembered, as their turns are.
+    fn look(&mut self, view: &WorldView, now_us: u64) {
+        for person in &view.people {
+            // Under a number of their own before, they are the same person.
+            let known = |id: &&String| self.lost.contains_key(*id);
+            let was = [&person.track]
+                .into_iter()
+                .chain(person.ids.iter().rev())
+                .find(known);
+            let was = was.map(|id| self.lost[id]);
+            let now = match person.turned {
+                None => Some(None),
+                Some(_) => was.map(|again| again.or(Some(now_us))),
+            };
+            if let Some(now) = now {
+                self.lost.insert(person.track.clone(), now);
+            }
+        }
+        let (told, people) = (&self.told, &view.people);
+        self.lost.retain(|track, _| {
+            people.iter().any(|person| person.track == *track)
+                || told.contains_key(&(Fact::Face, Some(track.clone())))
+        });
+    }
+
     /// What is new in `view`, as of `now_us`. The first view is what there
     /// is, not a change; a fact not known is not a change either way.
     /// `person_in` is whether a person has a part in the talk now: they
     /// called, or a line of theirs is open. The lamp's own words open the
     /// window too, and that alone is its doing, no conversation yet. With each
     /// change comes when its new value was first read.
-    pub(crate) fn take(
-        &mut self,
-        view: &WorldView,
-        person_in: bool,
-        now_us: u64,
-    ) -> Vec<(WorldEventKind, Option<String>, u64)> {
+    pub(crate) fn take(&mut self, view: &WorldView, person_in: bool, now_us: u64) -> Vec<Changed> {
+        self.look(view, now_us);
         let mut now = facts(view);
         let conversation = (Fact::Conversation, None);
         let going = self.told.get(&conversation) == Some(&Value::Is(true));
@@ -135,7 +182,12 @@ impl Changes {
             }
             self.waiting.remove(&key);
             if let Some(kind) = kind(key.0, &was, &value) {
-                events.push((kind, key.1.clone(), since));
+                let told = match key.0 {
+                    Fact::Facing | Fact::Air => Told::EventsAlone,
+                    Fact::Turned | Fact::AirKnown => Told::LampAlone,
+                    _ => Told::Everywhere,
+                };
+                events.push((kind, key.1.clone(), since, told));
             }
             if key.0 == Fact::Face && value == Value::Is(false) {
                 self.told.retain(|(_, track), _| *track != key.1);
@@ -184,6 +236,11 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
         let known = person.known || person.person.is_some();
         facts.insert((Fact::Known, track.clone()), Value::Is(known));
         facts.insert((Fact::Facing, track.clone()), Value::Is(person.facing));
+        // Which way the eyes can't tell is no turn, and what was told of them stands till they can.
+        if let Some(turned) = person.turned {
+            let to = turned == pai_msgs::SeenTurned::To;
+            facts.insert((Fact::Turned, track.clone()), Value::Is(to));
+        }
         facts.insert((Fact::Near, track), Value::Is(person.near));
     }
     if state.room != Room::Unknown {
@@ -195,6 +252,10 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
     }
     if let Some(air) = &view.air {
         facts.insert((Fact::Air, None), Value::Air(air.feel));
+        // Not knowing is no way the air feels: nothing turns to it, nor from it.
+        if air.feel != pai_msgs::AirFeel::Unknown {
+            facts.insert((Fact::AirKnown, None), Value::Air(air.feel));
+        }
     }
     if let Some(health) = view.lamp.as_ref().and_then(|lamp| lamp.health.clone()) {
         facts.insert((Fact::Health, None), Value::Code(health));
@@ -206,8 +267,8 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
 fn holds(fact: Fact, value: &Value) -> u64 {
     match fact {
         Fact::Face if *value == Value::Is(false) => GONE_US,
-        Fact::Face | Fact::Known | Fact::Facing | Fact::Near => HELD_US,
-        Fact::Air | Fact::Health => SLOW_US,
+        Fact::Face | Fact::Known | Fact::Facing | Fact::Turned | Fact::Near => HELD_US,
+        Fact::Air | Fact::AirKnown | Fact::Health => SLOW_US,
         _ => 0,
     }
 }
@@ -221,7 +282,7 @@ fn kind(fact: Fact, was: &Value, now: &Value) -> Option<WorldEventKind> {
         Fact::Face => either(Kind::FaceCame, Kind::FaceGone),
         // Who it is being lost is the eyes' doubt, not news of the person.
         Fact::Known => yes.then_some(Kind::Known),
-        Fact::Facing => either(Kind::Facing, Kind::FacingAway),
+        Fact::Facing | Fact::Turned => either(Kind::Facing, Kind::FacingAway),
         Fact::Near => either(Kind::Near, Kind::MovedBack),
         Fact::Talking => either(Kind::Talking, Kind::TalkingOver),
         Fact::Conversation => either(Kind::Conversation, Kind::ConversationOver),
@@ -236,7 +297,7 @@ fn kind(fact: Fact, was: &Value, now: &Value) -> Option<WorldEventKind> {
             (Value::Many(was), Value::Many(now)) if now > was => Some(Kind::TaskBegan),
             _ => Some(Kind::TaskEnded),
         },
-        Fact::Air => Some(Kind::Air),
+        Fact::Air | Fact::AirKnown => Some(Kind::Air),
         Fact::Health => Some(Kind::Health),
     }
 }

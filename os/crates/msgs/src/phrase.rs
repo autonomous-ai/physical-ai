@@ -147,6 +147,9 @@ impl VoiceSentence {
 /// holds (contract 0.476).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VoiceSaying {
+    /// A private read. Local echo rejection needs these words, but they must not enter a model request.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private_read: bool,
     /// The ask, as `speaker/played` names it.
     pub of: String,
     /// How many characters of the ask's words come before it.
