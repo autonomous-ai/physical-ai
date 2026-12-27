@@ -507,7 +507,7 @@ mod tests {
         };
         let still = at(0, 0, 0.0).pose;
         let most = (1..200)
-            .map(|step| step as f32 * 0.002)
+            .map(|step| f64::from(step) * 0.002)
             .take_while(|yaw| same_place(still, at(0, 0, *yaw).pose))
             .last()
             .unwrap();
