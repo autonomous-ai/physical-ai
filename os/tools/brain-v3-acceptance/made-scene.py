@@ -1252,6 +1252,8 @@ def own_skills(draw):
     events.append((now, "end"))
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
+    # What he said to himself is over as he says it: the lamp goes into no talk.
+    turns.insert(0, {"first": GOES_ON, "again": True, "first_ms": 200, "say": "no"})
     return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
