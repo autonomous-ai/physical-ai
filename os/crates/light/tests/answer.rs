@@ -41,7 +41,6 @@ fn sign(ask: ActRequest) -> LightRequest {
         pixels: None,
         drawn: None,
         fade_ms: None,
-        gone: None,
     }
 }
 
@@ -150,7 +149,6 @@ fn colour(source: &str, priority: Priority, name: &str, level: u8, until_us: u64
         fade_ms: None,
         pixels: None,
         drawn: None,
-        gone: None,
     }
 }
 
