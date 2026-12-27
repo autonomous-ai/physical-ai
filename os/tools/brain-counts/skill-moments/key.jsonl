@@ -1,0 +1,72 @@
+{"n": 1, "skill": "room-temperature", "right": true, "also": []}
+{"n": 2, "skill": "comfort-break", "right": true, "also": []}
+{"n": 3, "skill": "stand-up", "right": true, "also": ["stretch-break"]}
+{"n": 4, "skill": "sip-of-water", "right": false, "also": []}
+{"n": 5, "skill": "room-humidity", "right": true, "also": []}
+{"n": 6, "skill": "not-feeling-well", "right": false, "also": []}
+{"n": 7, "skill": "light-out", "right": false, "also": []}
+{"n": 8, "skill": "sip-of-water", "right": true, "also": []}
+{"n": 9, "skill": "room-temperature", "right": false, "also": []}
+{"n": 10, "skill": "light-out", "right": true, "also": []}
+{"n": 11, "skill": "room-humidity", "right": false, "also": []}
+{"n": 12, "skill": "light-out", "right": true, "also": []}
+{"n": 13, "skill": "sit-back", "right": true, "also": ["rest-your-eyes", "posture"]}
+{"n": 14, "skill": "room-temperature", "right": true, "also": []}
+{"n": 15, "skill": "sit-back", "right": true, "also": ["rest-your-eyes", "posture"]}
+{"n": 16, "skill": "sip-of-water", "right": false, "also": []}
+{"n": 17, "skill": "stretch-break", "right": true, "also": []}
+{"n": 18, "skill": "stretch-break", "right": false, "also": []}
+{"n": 19, "skill": "not-feeling-well", "right": true, "also": []}
+{"n": 20, "skill": "comfort-break", "right": true, "also": ["stand-up"]}
+{"n": 21, "skill": "not-feeling-well", "right": false, "also": []}
+{"n": 22, "skill": "posture", "right": true, "also": ["stretch-break"]}
+{"n": 23, "skill": "sit-back", "right": false, "also": []}
+{"n": 24, "skill": "comfort-break", "right": false, "also": []}
+{"n": 25, "skill": "stretch-break", "right": true, "also": ["stand-up", "posture"]}
+{"n": 26, "skill": "posture", "right": true, "also": ["sit-back", "stretch-break"]}
+{"n": 27, "skill": "sit-back", "right": false, "also": []}
+{"n": 28, "skill": "comfort-break", "right": false, "also": []}
+{"n": 29, "skill": "stretch-break", "right": false, "also": []}
+{"n": 30, "skill": "room-temperature", "right": true, "also": []}
+{"n": 31, "skill": "stretch-break", "right": true, "also": ["stand-up"]}
+{"n": 32, "skill": "stretch-break", "right": true, "also": ["posture", "stand-up"]}
+{"n": 33, "skill": "stand-up", "right": false, "also": []}
+{"n": 34, "skill": "room-humidity", "right": true, "also": []}
+{"n": 35, "skill": "sip-of-water", "right": true, "also": []}
+{"n": 36, "skill": "light-out", "right": true, "also": []}
+{"n": 37, "skill": "posture", "right": true, "also": ["sit-back"]}
+{"n": 38, "skill": "dusty-air", "right": true, "also": []}
+{"n": 39, "skill": "not-feeling-well", "right": true, "also": ["rest-your-eyes"]}
+{"n": 40, "skill": "posture", "right": true, "also": ["sit-back"]}
+{"n": 41, "skill": "sip-of-water", "right": true, "also": ["room-humidity"]}
+{"n": 42, "skill": "morning-mail", "right": true, "also": []}
+{"n": 43, "skill": "dusty-air", "right": false, "also": []}
+{"n": 44, "skill": "sip-of-water", "right": true, "also": []}
+{"n": 45, "skill": "not-feeling-well", "right": true, "also": []}
+{"n": 46, "skill": "dusty-air", "right": false, "also": []}
+{"n": 47, "skill": "comfort-break", "right": true, "also": []}
+{"n": 48, "skill": "posture", "right": false, "also": []}
+{"n": 49, "skill": "morning-mail", "right": true, "also": []}
+{"n": 50, "skill": "posture", "right": false, "also": []}
+{"n": 51, "skill": "dusty-air", "right": true, "also": []}
+{"n": 52, "skill": "room-humidity", "right": true, "also": []}
+{"n": 53, "skill": "comfort-break", "right": true, "also": []}
+{"n": 54, "skill": "room-temperature", "right": true, "also": []}
+{"n": 55, "skill": "room-temperature", "right": false, "also": []}
+{"n": 56, "skill": "light-out", "right": true, "also": []}
+{"n": 57, "skill": "morning-mail", "right": false, "also": []}
+{"n": 58, "skill": "not-feeling-well", "right": true, "also": []}
+{"n": 59, "skill": "dusty-air", "right": true, "also": []}
+{"n": 60, "skill": "morning-mail", "right": false, "also": []}
+{"n": 61, "skill": "room-humidity", "right": false, "also": []}
+{"n": 62, "skill": "light-out", "right": false, "also": []}
+{"n": 63, "skill": "morning-mail", "right": true, "also": ["morning-agenda"]}
+{"n": 64, "skill": "dusty-air", "right": true, "also": []}
+{"n": 65, "skill": "stand-up", "right": true, "also": ["stretch-break"]}
+{"n": 66, "skill": "stand-up", "right": true, "also": ["stretch-break", "comfort-break"]}
+{"n": 67, "skill": "morning-mail", "right": true, "also": []}
+{"n": 68, "skill": "room-humidity", "right": true, "also": []}
+{"n": 69, "skill": "stand-up", "right": false, "also": []}
+{"n": 70, "skill": "stand-up", "right": true, "also": ["stretch-break", "comfort-break"]}
+{"n": 71, "skill": "sit-back", "right": true, "also": ["posture"]}
+{"n": 72, "skill": "sit-back", "right": true, "also": ["rest-your-eyes", "posture"]}
