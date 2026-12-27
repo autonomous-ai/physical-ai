@@ -21,7 +21,7 @@ use crate::{
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 /// What the talker reads before its first ask of the model.
@@ -260,6 +260,27 @@ fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver
     pieces
 }
 
+/// What `rest` brings, and `there` once any of it is an answer.
+fn telling(mut rest: mpsc::Receiver<Piece>, there: watch::Sender<bool>) -> mpsc::Receiver<Piece> {
+    let (out, pieces) = mpsc::channel(rest.max_capacity());
+    tokio::spawn(async move {
+        loop {
+            let next = tokio::select! {
+                piece = rest.recv() => piece,
+                () = out.closed() => return,
+            };
+            let Some(piece) = next else { return };
+            if matches!(piece, Piece::Text(_) | Piece::Calls(_)) {
+                there.send_replace(true);
+            }
+            if out.send(piece).await.is_err() {
+                return;
+            }
+        }
+    });
+    pieces
+}
+
 /// A first ask already with the model.
 struct Begun {
     line: Line,
@@ -283,6 +304,8 @@ struct Begun {
 pub(crate) struct Beginning {
     line: Line,
     task: JoinHandle<Begun>,
+    /// Whether the model has given anything of it ([`Mind::begun_comes`]).
+    there: watch::Receiver<bool>,
 }
 
 impl Beginning {
@@ -318,8 +341,14 @@ impl Mind {
             self.drop_begun(&line.line, "awaiting_address");
             return;
         }
+        self.begin_now(line, runtime);
+    }
+
+    /// [`Self::begin`], for a line that is known to be for the lamp, whomever it called.
+    pub(crate) fn begin_now(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
         let (mind, of) = (Arc::clone(self), line.clone());
-        let task = runtime.spawn(async move { mind.begun(of).await });
+        let (tells, there) = watch::channel(false);
+        let task = runtime.spawn(async move { mind.begun(of, tells).await });
         if let Ok(mut begun) = self.begun.lock() {
             // More was said since it was begun at a pause: that one answers half a line.
             begun.retain(|begun| {
@@ -329,7 +358,7 @@ impl Mind {
                 }
                 other
             });
-            begun.push_back(Beginning { line, task });
+            begun.push_back(Beginning { line, task, there });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
                 begun.pop_front();
@@ -337,7 +366,7 @@ impl Mind {
         }
     }
 
-    async fn begun(&self, line: Line) -> Begun {
+    async fn begun(&self, line: Line, there: watch::Sender<bool>) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
         let calls = self.held.calls();
         // The answer before may stand still under these very words. Its end tells how much of it was heard, and comes
@@ -355,7 +384,10 @@ impl Mind {
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let by = By::default();
-        let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
+        let pieces = telling(
+            (self.model).ask_telling(first.ask.clone(), by.taken()),
+            there,
+        );
         let judging = match left.questions.first() {
             Some(asked) => {
                 let person = first.person.as_deref();
@@ -409,6 +441,20 @@ impl Mind {
         let mut begun = self.begun.lock().ok()?;
         let at = begun.iter().position(|begun| begun.line.line == line)?;
         begun.remove(at)
+    }
+
+    /// Returns once the model gives something of the talk begun for `line`. Never where none is, or it gives nothing.
+    pub(crate) async fn begun_comes(&self, line: &str) {
+        let there = self.begun.lock().ok().and_then(|begun| {
+            let of = begun.iter().find(|begun| begun.line.line == line);
+            of.map(|begun| begun.there.clone())
+        });
+        if let Some(mut there) = there
+            && there.wait_for(|there| *there).await.is_ok()
+        {
+            return;
+        }
+        std::future::pending().await
     }
 
     /// Whether a talk begun for `line` still waits for its verdict.
@@ -1194,6 +1240,7 @@ mod begun_again {
             let begun = Beginning {
                 line: line("where are my keys?"),
                 task: tokio::spawn(std::future::pending()),
+                there: watch::channel(false).1,
             };
             assert_eq!(begun.gives_way_to(&line(now)), why, "{now}");
         }

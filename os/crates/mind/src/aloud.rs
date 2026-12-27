@@ -627,21 +627,32 @@ impl Mind {
         // A program's note is nobody's word: it waits for the end of what is being said.
         let newer = || !note && start_us > self.newest_start_us();
         let beside = newer().then(|| self.beside_the_answer(&line)).flatten();
+        // With nothing of that one here yet, the answer to both is asked for beside the question: whichever comes first.
+        if beside.as_ref().is_some_and(|beside| beside.silent)
+            && !self.has_a_talk_begun(&id)
+            && let Some(mind) = self.me.upgrade()
+        {
+            mind.begin_now(line.clone(), &tokio::runtime::Handle::current());
+        }
         self.wait_for_an_answer([Waiting {
             line,
             at_us: clock::now_us(),
             decided: false,
         }]);
-        let does = match beside {
-            Some(ask) => self.what_it_does(&id, ask).await,
+        let does = match &beside {
+            Some(beside) => self.what_it_does(&id, beside).await,
             None => Does::Changes,
         };
         if does != Does::Changes {
             self.lets_it_go_on(&id);
+            // Begun as if that one had ended.
+            self.drop_begun(&id, "went_on");
         } else if newer() {
             self.newest.fetch_add(1, Ordering::SeqCst);
             self.turned.notify_waiters();
         }
+        // Only now: what waits for the word finds the answer ended, or left to go on.
+        drop(beside);
         loop {
             let turn = self.aloud_turn.lock().await;
             self.let_go_of_the_waiting(&[]).await;
@@ -967,6 +978,7 @@ impl Mind {
         let mut line = together(&lines)?;
         // What became of the answer before it: heard in part, or not at all.
         line.cut = self.last_cut.lock().ok().and_then(|mut cut| cut.take());
+        self.cut_short.store(false, Ordering::SeqCst);
         self.held.told_unheard(line.cut.as_ref());
         line.care |= self.open_in_care(&line);
         let ids: Vec<String> = lines.iter().map(|one| one.line.clone()).collect();
@@ -1044,13 +1056,14 @@ impl Mind {
                     way.take_if(|way| way.line == answers);
                 }
                 self.keep_said(&answers, said_us, said);
+                // What is left of it is a look back, which any newer line ends.
+                self.no_longer_under_way(turn);
                 let _ = over_tx.send(said);
                 let whole = matches!(said, Said::Whole | Said::Nothing);
                 let whole = whole && newest() && !ended();
                 self.sleep_after(&answers, whole, newest).await;
             }
         );
-        self.no_longer_under_way(turn);
         if care {
             self.still_here(&answers, start_us);
         }
@@ -1189,6 +1202,7 @@ impl Mind {
             Said::Unheard => Some((0, true)),
             Said::Cut(heard) => heard.map(|heard| (heard, false)),
         };
+        self.cut_short.store(said != Said::Whole, Ordering::SeqCst);
         if let Ok(mut last) = self.last_cut.lock() {
             *last = cut.map(|(heard, unheard)| CutHeard {
                 line: line.to_owned(),

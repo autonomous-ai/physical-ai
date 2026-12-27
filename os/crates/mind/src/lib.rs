@@ -1205,6 +1205,8 @@ pub struct Mind {
     hard: std::sync::Mutex<Vec<care::Hard>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
+    /// The last answer wasn't heard to its end, and the next one wasn't told so yet ([`Mind::was_cut`]).
+    cut_short: AtomicBool,
     /// The sleep the newest answer was asked for, until that answer is over.
     to_sleep: std::sync::Mutex<Option<aloud::ToSleep>>,
     /// A newer line came: what the older one's answer waits for ends.
@@ -1272,7 +1274,7 @@ pub struct Mind {
     /// The model asked what a newer line does to the answer under way ([`more_said`]), that answer, and the newest
     /// lines that let it go on.
     more_said: std::sync::OnceLock<Arc<dyn Model>>,
-    under_way: std::sync::Mutex<Option<more_said::UnderWay>>,
+    under_way: tokio::sync::watch::Sender<Option<more_said::UnderWay>>,
     let_go_on: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
@@ -1814,6 +1816,7 @@ impl Mind {
             answering: AtomicU64::new(0),
             last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
+            cut_short: AtomicBool::new(false),
             hard: std::sync::Mutex::default(),
             to_sleep: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
@@ -1838,7 +1841,7 @@ impl Mind {
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
             more_said: std::sync::OnceLock::new(),
-            under_way: std::sync::Mutex::default(),
+            under_way: tokio::sync::watch::Sender::new(None),
             let_go_on: std::sync::Mutex::default(),
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
@@ -2854,6 +2857,7 @@ impl Mind {
                 match piece {
                     Some(Piece::Text(_) | Piece::Calls(_)) => {
                         round.came.get_or_insert(now);
+                        self.it_comes(turn);
                     }
                     Some(Piece::Done) => round.done = Some(now),
                     Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => {}
@@ -3276,9 +3280,11 @@ impl Mind {
         let began = std::time::Instant::now();
         let mut said = false;
         let pending = || self.newer_line_to_come(&line.line, line.start_us);
+        // Past that a newer line whose words are known, and not yet what they do to this answer, ends it: nothing of it is
+        // done over "make it five" ([`more_said`]).
         while self.newest.load(Ordering::SeqCst) == turn
             && !answer.out.is_closed()
-            && began.elapsed() < NEWER_LINE_WAIT_MOST
+            && (began.elapsed() < NEWER_LINE_WAIT_MOST || self.its_acts_wait_no_more(turn))
             && pending()
         {
             if !std::mem::replace(&mut said, true) {

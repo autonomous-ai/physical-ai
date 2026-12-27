@@ -7,6 +7,11 @@
 //!   the request asked first, a change of mind was followed in 14 of 24, in place of all.
 //! - **Only a change ends it.** With no answer to the question, or one that isn't clear, the newer line ends it too, and
 //!   one answer is to both.
+//! - **The question lasts as long as waiting for its word costs nobody anything.** It is over, and the newer line ends the
+//!   answer as one that changes it, once that answer was heard to its end, once an act of it can wait no longer (it is
+//!   not done over somebody's "make it five"), and once the answer to both is there before a word of the first: a model
+//!   that gives nothing to one question may give nothing to this one either. So the answer to both is asked for beside the
+//!   question where nothing of the first is there yet (Reviewers 1, 4 and 5 on #12992, 27 Dec).
 //! - **What wants an answer of its own** has it right after the one before. That is also what the question says where it
 //!   isn't sure, so that nobody waits in vain.
 //! - **What wants none** is settled only once the answer before it was said to its end. Was that one cut, both are
@@ -22,6 +27,7 @@ use crate::model::{Ask, Model};
 use crate::{LINES_KEPT, Line, Mind};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use tokio::sync::watch;
 
 const QUESTION: &str = include_str!("more_said.md");
 
@@ -51,6 +57,32 @@ pub(crate) struct UnderWay {
     turn: u64,
     /// The words it answers.
     asked: String,
+    /// The model has given something of it.
+    came: bool,
+    /// How many newer lines are asked about beside it.
+    beside: usize,
+    /// An act of it can't wait any longer for what they do to it.
+    waits_no_more: bool,
+}
+
+/// A newer line is asked about beside the answer `turn`, until this is dropped.
+pub(crate) struct Beside<'a> {
+    under_way: &'a watch::Sender<Option<UnderWay>>,
+    turn: u64,
+    ask: Ask,
+    /// The model had given nothing of that answer yet.
+    pub(crate) silent: bool,
+}
+
+impl Drop for Beside<'_> {
+    fn drop(&mut self) {
+        let turn = self.turn;
+        self.under_way.send_if_modified(|now| {
+            let one = now.as_mut().filter(|one| one.turn == turn);
+            one.map(|one| one.beside = one.beside.saturating_sub(1))
+                .is_some()
+        });
+    }
 }
 
 fn ask(asked: &str, more: &str) -> Ask {
@@ -68,52 +100,115 @@ impl Mind {
         let _ = self.more_said.set(model);
     }
 
-    /// The answer `turn` to `line` is under way.
+    /// The answer `turn` to `line` is under way, until its words were heard.
     pub(crate) fn is_under_way(&self, turn: u64, line: &Line) {
-        if let Ok(mut under_way) = self.under_way.lock() {
-            *under_way = (!line.is_note() && !line.care).then(|| UnderWay {
-                turn,
-                asked: line.all_words(),
-            });
-        }
+        let now = (!line.is_note() && !line.care).then(|| UnderWay {
+            turn,
+            asked: line.all_words(),
+            came: false,
+            beside: 0,
+            waits_no_more: false,
+        });
+        self.under_way.send_replace(now);
     }
 
     pub(crate) fn no_longer_under_way(&self, turn: u64) {
-        if let Ok(mut under_way) = self.under_way.lock() {
-            under_way.take_if(|one| one.turn == turn);
-        }
+        self.under_way
+            .send_if_modified(|now| now.take_if(|one| one.turn == turn).is_some());
+    }
+
+    /// The model gives something of the answer `turn`.
+    pub(crate) fn it_comes(&self, turn: u64) {
+        self.under_way.send_if_modified(|now| {
+            let one = now.as_mut().filter(|one| one.turn == turn && !one.came);
+            one.map(|one| one.came = true).is_some()
+        });
+    }
+
+    /// An act of the answer `turn` can't wait any longer. Whether a newer line that may change it is still asked about:
+    /// that line ends the answer now.
+    pub(crate) fn its_acts_wait_no_more(&self, turn: u64) -> bool {
+        let mut asked = false;
+        self.under_way.send_if_modified(|now| {
+            let one = now
+                .as_mut()
+                .filter(|one| one.turn == turn && one.beside > 0);
+            asked = one.is_some();
+            one.is_some_and(|one| !std::mem::replace(&mut one.waits_no_more, true))
+        });
+        asked
     }
 
     /// The question what `line` does to the answer under way; none where nothing is, or it isn't asked.
-    pub(crate) fn beside_the_answer(&self, line: &Line) -> Option<Ask> {
+    pub(crate) fn beside_the_answer(&self, line: &Line) -> Option<Beside<'_>> {
         self.more_said.get()?;
         let waits =
             self.waits_for.waits() || self.asked_first.lock().is_ok_and(|asked| !asked.is_empty());
         if line.care || waits || !line.worded() {
             return None;
         }
-        let under_way = self.under_way.lock().ok()?;
-        let on = |one: &&UnderWay| one.turn == self.newest.load(Ordering::SeqCst);
-        Some(ask(&under_way.as_ref().filter(on)?.asked, &line.words))
+        let newest = self.newest.load(Ordering::SeqCst);
+        let mut asked = None;
+        self.under_way.send_if_modified(|now| {
+            let one = now.as_mut().filter(|one| one.turn == newest);
+            asked = one.map(|one| {
+                one.beside += 1;
+                (ask(&one.asked, &line.words), !one.came)
+            });
+            asked.is_some()
+        });
+        asked.map(|(ask, silent)| Beside {
+            under_way: &self.under_way,
+            turn: newest,
+            ask,
+            silent,
+        })
     }
 
     /// The answer to that question, asked for the line `id`.
-    pub(crate) async fn what_it_does(&self, id: &str, ask: Ask) -> Does {
+    pub(crate) async fn what_it_does(&self, id: &str, beside: &Beside<'_>) -> Does {
         let Some(model) = self.more_said.get() else {
             return Does::Changes;
         };
-        let does = match one_word(model.as_ref(), ask).await {
+        let said = tokio::select! {
+            biased;
+            word = one_word(model.as_ref(), beside.ask.clone()) => word.map_err(|why| why.0),
+            why = self.waiting_costs(id, beside.turn) => Err(why.to_owned()),
+        };
+        let does = match said {
             Ok(word) => Does::of(&word),
             Err(why) => {
                 eprintln!(
-                    "pai-mind: line {id}: what it does to the answer before it isn't known: {}",
-                    why.0
+                    "pai-mind: line {id}: what it does to the answer before it isn't known: {why}"
                 );
                 Does::Changes
             }
         };
         eprintln!("pai-mind: line {id}: beside the answer under way: {does:?}");
         does
+    }
+
+    /// Returns once waiting for the word on `id` would cost somebody something, and what.
+    async fn waiting_costs(&self, id: &str, turn: u64) -> &'static str {
+        let mut under_way = self.under_way.subscribe();
+        loop {
+            let came = {
+                let now = under_way.borrow_and_update();
+                match now.as_ref().filter(|one| one.turn == turn) {
+                    None => return "that one is over",
+                    Some(one) if one.waits_no_more => return "an act of that one waits no longer",
+                    Some(one) => one.came,
+                }
+            };
+            tokio::select! {
+                changed = under_way.changed() => if changed.is_err() {
+                    return "that one is over";
+                },
+                () = self.begun_comes(id), if !came => {
+                    return "the answer to both is there first";
+                }
+            }
+        }
     }
 
     /// `line` leaves the answer before it as it was: nothing of that one waits for it.
@@ -130,9 +225,10 @@ impl Mind {
         (self.let_go_on.lock()).is_ok_and(|lines| lines.iter().any(|one| one == line))
     }
 
-    /// Whether the answer before was cut, or not heard at all, and nobody was told so yet.
+    /// Whether the answer before was cut, or not heard at all, and nobody was told so yet: also where the voice can't say
+    /// how far it was heard.
     pub(crate) fn was_cut(&self) -> bool {
-        self.last_cut.lock().is_ok_and(|cut| cut.is_some())
+        self.cut_short.load(Ordering::SeqCst)
     }
 }
 
