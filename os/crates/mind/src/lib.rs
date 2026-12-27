@@ -1231,6 +1231,8 @@ pub struct Mind {
     person_line_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
+    /// The lines that came to nothing and were answered after all, each with the say that did it.
+    made_good: std::sync::Mutex<std::collections::VecDeque<(String, String)>>,
     /// Whom the lines nothing called were said to, by the judge, newest last ([`guest`]).
     said_to: std::sync::Mutex<std::collections::VecDeque<(String, for_me::To)>>,
     /// The line whose words so far are for others ([`Mind::words_are_for_others`]).
@@ -1801,6 +1803,7 @@ impl Mind {
             lines: std::sync::Mutex::default(),
             named: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
+            made_good: std::sync::Mutex::default(),
             said_to: std::sync::Mutex::default(),
             for_others: std::sync::Mutex::default(),
             talk: std::sync::Mutex::default(),

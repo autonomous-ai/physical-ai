@@ -36,9 +36,9 @@ const WITHIN: Duration = Duration::from_secs(90);
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
 /// together with it, in its place.
 pub(crate) struct Open {
-    turn: u64,
-    face: Option<String>,
-    said: Vec<(String, String)>,
+    pub turn: u64,
+    pub face: Option<String>,
+    pub said: Vec<(String, String)>,
 }
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
@@ -49,15 +49,24 @@ fn quoted(words: &str) -> String {
     format!("\"{words}\"")
 }
 
-/// The question of `words`, with what stands.
-fn ask(wishes: &[Wish], words: &str) -> Ask {
+/// The question of `words`, with what stands. `call`: the lamp was called by it with other words before it, which may
+/// have been for somebody else, as the talk is told too.
+fn ask(wishes: &[Wish], words: &str, call: Option<&str>) -> Ask {
     let each = wishes.iter().enumerate();
     let each = each.map(|(at, wish)| format!("{}. {}", at + 1, quoted(&wish.text)));
     let each = each.collect::<Vec<_>>().join("\n");
     // Each place is filled once: words that look like one stay words.
     let fill = |text: &str, place: &str, with: &str| text.replacen(place, with, 1);
+    let before_call = call.map_or_else(String::new, |call| {
+        format!(
+            "\nThe person called the robot by {} only after other words. Those may have been for \
+             somebody else in the room, and what is said to somebody else changes nothing of what \
+             was asked of the robot.",
+            quoted(call)
+        )
+    });
     let (before, after) = QUESTION.split_once("{words}").unwrap_or((QUESTION, ""));
-    let text = fill(before, "{wishes}", &each) + &quoted(words) + after.trim_end();
+    let text = fill(before, "{wishes}", &each) + &quoted(words) + &before_call + after.trim_end();
     Ask {
         messages: vec![json!({"role": "user", "content": text})],
         tools: Vec::new(),
@@ -128,7 +137,8 @@ impl Mind {
             });
             words
         };
-        let (ask, most) = (ask(wishes, &words), wishes.len());
+        let call = line.call_within();
+        let (ask, most) = (ask(wishes, &words, call.as_deref()), wishes.len());
         Some(tokio::spawn(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             let answer = answer.await.ok().flatten().unwrap_or_default();
@@ -169,15 +179,18 @@ impl Mind {
                     continue;
                 };
                 let id = format!("{line}-over{}", at + 1);
-                let shown = Call {
+                let mut shown = Call {
                     id: id.clone(),
                     name: NOT_ANY_MORE.to_owned(),
                     args: json!({"number": at + 1}),
                 };
+                // What stays between the two of them stays so in the list of what it did.
+                if wish.secret {
+                    shown.args[acts::BETWEEN_US] = true.into();
+                }
                 let mut call = shown.clone();
                 call.args[acts::TAKES] = json!(wish.back);
                 call.args[acts::WAS] = json!(wish.text);
-                call.args[acts::BETWEEN_US] = json!(wish.secret);
                 let (actors, cause) = (Arc::clone(&mind.actors), line.clone());
                 let result = tokio::task::spawn_blocking(move || {
                     acts::act(actors.as_ref(), &[], &call, &id, &cause).1
