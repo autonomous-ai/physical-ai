@@ -312,7 +312,7 @@ pub(crate) struct Grown {
     face_at: Option<(u64, WorldPlace)>,
     /// When a hand on the lamp or its name last showed someone there.
     shown_at: Option<u64>,
-    /// The newest changes `news` tells, each kind once.
+    /// The newest changes `news` tells, each kind once, with when it happened.
     news: VecDeque<(WorldEventKind, u64)>,
 }
 
@@ -385,7 +385,10 @@ impl Grown {
         }
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
-            self.news.push_back((kind, at_us));
+            // Its age is since it happened: a face that went is told some seconds later, and that they have
+            // left a minute later, and read as just now it was one leaving with two ages.
+            self.news.push_back((kind, since_us.min(at_us)));
+            self.news.make_contiguous().sort_by_key(|(_, at)| *at);
             if self.news.len() > NEWS_KEPT {
                 self.news.pop_front();
             }
