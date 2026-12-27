@@ -273,6 +273,8 @@ struct HeardOf {
     written_us: u64,
     words: String,
     cut: bool,
+    /// They were its own telling, and no answer to a line that knew of it.
+    telling: bool,
     /// All they were written for, `pai-schedule`'s items.
     with: Vec<Value>,
 }
@@ -924,6 +926,7 @@ impl Owed {
             written_us: self.sent_us,
             words: heard.to_owned(),
             cut,
+            telling: true,
             with: self.sent_with.clone(),
         }));
         // Why the voice wouldn't take them is never the words: they stay as good as they were.
@@ -1023,6 +1026,13 @@ impl Owed {
         self.uncut()["delivery"].is_string()
     }
 
+    /// How much of what was heard its next words go by. One that is read out goes on from its own telling: the answer to
+    /// a question in the middle of it is no part of that, and leaves the words already written as they are.
+    fn goes_by(&self) -> usize {
+        let read = self.is_read();
+        (self.heard.iter().filter(|of| of.telling || !read)).count()
+    }
+
     /// Of one that is read to them, its telling as the ask that ended so, where words of it were heard and it was cut
     /// before the last one: the words, and how much of them was heard. It was written whole, and told nothing else.
     fn read_until(&self, end: &RobotOutcome) -> Option<(String, u32)> {
@@ -1037,13 +1047,14 @@ impl Owed {
     /// What the model is told of one that was cut: of one that is read to them, how far they have heard it, and of
     /// another, when nobody told what was heard of it.
     fn begun_note(&self) -> String {
-        if self.is_read() && !self.heard.is_empty() {
-            let heard: Vec<_> = self.heard.iter().map(|of| of.words.trim()).collect();
+        let telling = self.heard.iter().filter(|of| of.telling);
+        let heard: Vec<_> = telling.map(|of| of.words.trim()).collect();
+        if self.is_read() && !heard.is_empty() {
             format!(
                 "\nThey have heard this much of it, and then it was cut short: \"{}\" Go on from there.",
                 heard.join(" ").replace('"', "'")
             )
-        } else if self.cut > 0 && self.heard.is_empty() {
+        } else if self.cut > 0 && self.goes_by() == 0 {
             begun(self.cut)
         } else {
             String::new()
@@ -1286,7 +1297,7 @@ impl Mind {
             .map(|one| {
                 let mut what: Vec<Value> = one.all().iter().map(tells).collect();
                 // What was heard of it is told to the model as well.
-                what.push(json!([one.heard.len(), one.cut]));
+                what.push(json!([one.goes_by(), one.cut]));
                 (one.begins.clone(), what)
             })
             .collect();
@@ -1469,6 +1480,7 @@ impl Mind {
                     written_us,
                     words,
                     cut,
+                    telling: false,
                     with: owed.all(),
                 });
             }
@@ -1590,6 +1602,7 @@ impl Mind {
                         written_us,
                         words,
                         cut,
+                        telling: false,
                         with,
                     }));
             }
@@ -5786,6 +5799,51 @@ mod tests {
         let said = room.said.lock().unwrap().last().unwrap().clone();
         assert!(said.contains("The night train is the cheapest."), "{said}");
         assert_eq!(model.asked().len(), 1);
+    }
+
+    /// They ask the time while a result is read to them. The rest was written as they spoke and nobody heard it: once the
+    /// answer has told the time and nothing of the result, those words are said, and the model isn't asked for them anew.
+    /// Words of the lamp's own for a result go by all that was heard, so they are.
+    #[tokio::test]
+    async fn an_answer_in_the_middle_of_a_reading_leaves_its_next_words_as_they_are() {
+        const NOTE: &str = "The first train leaves at seven. The second train leaves at nine.";
+        for read in [true, false] {
+            let mut turns = vec![Turn::says(&[NOTE]), Turn::says(&["The second at nine."])];
+            // Whether they have had it: asked of what they heard, then with the answer too.
+            turns.insert(1, Turn::says(&["no"]));
+            turns.push(Turn::says(&["no"]));
+            turns.push(Turn::says(&["Written anew."]));
+            let (room, mind, model) = lamp(turns);
+            ana_there(&room);
+            let mut now = works(Some(3));
+            now.tasks[0].then = read.then_some(pai_msgs::TaskAnswer::Verbatim);
+            now.tasks[0].note = Some(NOTE.into());
+            mind.work(&now);
+            let mut ask = room.asked.lock().unwrap()[0].clone();
+            // The voice's service falls away in the middle: of a reading that is cut the lamp itself keeps the rest.
+            for (end, heard) in [(Went::Failed, 32), (Went::Dropped, 0)] {
+                assert!(worded(&mind, &ask).await.said);
+                *room.heard.lock().unwrap() = Some(heard);
+                *room.end.lock().unwrap() = Some((end, Some("superseded")));
+                if end == Went::Dropped {
+                    let note = mind.owed_note("l-1", To::One(Some(ANA)));
+                    assert!(note.is_some(), "the answer knows of it");
+                }
+                mind.work(&now);
+                *room.end.lock().unwrap() = None;
+                mind.work(&now);
+                let next = room.asked.lock().unwrap().last().unwrap().clone();
+                assert_ne!(next.id, ask.id, "{read}");
+                ask = next;
+            }
+            mind.owed_answered("l-1", Some((1, "It's three o'clock.".into(), false)));
+            assert!(worded(&mind, &ask).await.said);
+            let said = room.said.lock().unwrap().last().unwrap().clone();
+            let anew = model.asked().len() == 5;
+            assert_eq!((said == "Written anew.", anew), (!read, !read), "{said}");
+            let told = model.asked()[2].messages.last().unwrap().to_string();
+            assert_eq!(told.contains("Go on from there"), read, "{told}");
+        }
     }
 
     /// The voice comes to the end of "…" with nothing heard. That told nobody anything: it stays owed, and the plain words
