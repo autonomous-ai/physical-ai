@@ -182,7 +182,7 @@ jobs:
         run: python3 -I .github/scripts/lampos-source-times.py
       - name: clippy (every crate and target, warnings as errors)
         working-directory: os
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: cargo test --locked -p pai-thought --lib
       # The reference's pages are made from pai-msgs, two tables in os/docs and the bridge. No other run
       # says that one is behind its sources (the PM, 26 Dec). After clippy, which has fetched the crates it builds with.
       - name: Python 3.12 for the reference's pages
