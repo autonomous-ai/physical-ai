@@ -815,7 +815,8 @@ two request and reply pairs, two events and one kept status.
 Use a private service when either side carries a person's words, identity
 or memories. Only the server can listen for requests. It sends the reply
 directly to the caller. Observers can record a content-free `<name>/done`
-receipt with the caller's unit, outcome, sizes and duration.
+receipt with the caller's unit, outcome, sizes and duration. It is said only
+while somebody listens there.
 
 The `voice/say` and `tasks/run` actions send the words through a private
 goal service. Keep the words out of feedback, status, cancellation and
@@ -1293,7 +1294,7 @@ observed on the lamp in this review.
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | pai-tasks for a scheduled skill, the mind to have a due reminder said ([0.177](contract/0.177.md)) and to do what is its own (`yours`, [0.382](contract/0.382.md)), the voice, to render its clip; the world view and the stream |
+| `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | pai-tasks for a scheduled skill, the mind to have a due reminder said ([0.177](contract/0.177.md)) and to do what is its own (`yours`, [0.382](contract/0.382.md)), the voice, to render its clip; the world view and the stream; pai-act, to have a due reminder said while no mind is there ([act.md](act.md#with-no-mind)) |
 | `schedule/next` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The world view, for `self.timers` ([0.189](contract/0.189.md)): upcoming timers, reminders and skills. Skills carry their name alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 
 The additive [`ScheduleDue` message](msgs.md#optional-schedule-contract)

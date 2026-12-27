@@ -233,6 +233,12 @@ joints and an unheld turn. How a glance under way ends is `pai-act`'s and the
 body's, as for every move of the lamp's own: a higher rank takes its place, and
 it ends as someone begins to talk with the lamp.
 
+**The ring starts with it** (`src/notice.rs`, `at_a_sound`): whether the lamp starts at a sound is judged once,
+in the engine, and both parts go by that. The ring goes two levels down for 0.3 s and comes back by itself; from the
+lowest level, which has none under it, it jumps up by one. It does so too where the head can't: with the body off,
+held or folded. It asks as `from: expression`, `cause: startled`, at the lowest rank, so any other light goes before
+it, and it shows nothing over a light somebody put out or while the gate holds the lamp's own light.
+
 The skill's move is the one lamp-4ace's and the product's catalogues had
 until #2822, frame for frame: the head up 0.07 rad in 250 ms, a slight tilt
 (0.03 rad) while it holds, back at rest by 1.6 s, then nothing for 30 s,
@@ -249,7 +255,7 @@ A remark on `voice/remarked` no longer triggers motion. The normal sudden sound 
 
 What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
 [brain-v3.md](brain-v3.md), the amygdala's row). The mind names the feeling, and
-Expression holds it itself, for 90 s after it was last named (`held.rs`, [mood.md](mood.md)): it is shown in the
+Expression holds it itself, while the lamp's words go on and for one breath after (`held.rs`, [mood.md](mood.md)): it is shown in the
 same step it is taken in, and says it as `expression/state`'s `mood`.
 
 | Felt | Head, in radians (minus is up) | Comes in over |

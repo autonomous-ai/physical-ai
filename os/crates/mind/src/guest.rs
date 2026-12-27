@@ -58,6 +58,15 @@ impl Talk {
     }
 }
 
+/// Whether the lamp's own words go into a talk of others.
+#[derive(Default)]
+pub(crate) struct Guest {
+    /// Why they are left unsaid.
+    pub(crate) quiet: Option<&'static str>,
+    /// They can't wait, by the model's clear word: a warning, and no remark.
+    pub(crate) cant_wait: bool,
+}
+
 /// A question already being answered while the lamp finds its words.
 pub(crate) struct Checking(Talk, Answer);
 
@@ -153,10 +162,26 @@ impl Mind {
         until: Instant,
         checking: Option<Checking>,
     ) -> Option<&'static str> {
+        self.guest(words, until, checking).await.quiet
+    }
+
+    /// The same, with why its words may be said.
+    pub(crate) async fn guest(
+        &self,
+        words: &str,
+        until: Instant,
+        checking: Option<Checking>,
+    ) -> Guest {
         let Some(world) = self.world().await else {
-            return checking.map(|_| quiet::MODEL);
+            let quiet = checking.map(|_| quiet::MODEL);
+            return Guest {
+                quiet,
+                cant_wait: false,
+            };
         };
-        let talk = self.their_talk(&world)?;
+        let Some(talk) = self.their_talk(&world) else {
+            return Guest::default();
+        };
         let began = Instant::now();
         let told = talk.question(clock::now_us());
         // Somebody may have spoken, or the judge settled whom a line was for.
@@ -185,7 +210,10 @@ impl Mind {
             if why.is_none() { "said" } else { "left unsaid" },
             began.elapsed().as_millis()
         );
-        why
+        Guest {
+            quiet: why,
+            cant_wait: cant_wait.as_deref() == Some("yes"),
+        }
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and

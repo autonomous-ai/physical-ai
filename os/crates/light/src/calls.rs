@@ -14,7 +14,8 @@ use pai_bus::{
 };
 use pai_ipc::settled::Outcome;
 use pai_msgs::{
-    Actor, Change, Effect, Light, LightPattern, Priority, RobotOutcome, Went, is_code, is_id,
+    Actor, Change, Effect, Light, LightPattern, LightRequest, Priority, RobotOutcome, Went,
+    is_code, is_id,
 };
 use std::{
     io,
@@ -293,12 +294,19 @@ impl Calls {
         let said = jobs::for_a_while_line(&light, asked.seconds, asked.until);
         let mut line = Outcome::Done(said).line_for("light");
         self.with_light(&mut line);
+        let said_us = request.body["said_us"].as_u64();
         // The lamp's own mind asks as `pai-act` itself, which has short lights of its own under
-        // that name: they and this one don't end each other.
+        // that name: they and this one don't end each other. Nor do one that a person asked for and an
+        // idea of the lamp's own: theirs stays on top.
+        let mind = if said_us.is_some() {
+            LightRequest::THEIRS
+        } else {
+            LightRequest::OWN
+        };
         let source = request.body["claim"]["source"]
             .as_str()
             .filter(|source| *source != ACT)
-            .unwrap_or(SOURCE)
+            .unwrap_or(mind)
             .to_owned();
         self.lit = Some(Lit {
             id,
@@ -310,7 +318,7 @@ impl Calls {
             until: asked.until,
             priority: serde_json::from_value(request.body["claim"]["priority"].clone())
                 .unwrap_or(Priority::Idle),
-            said_us: request.body["said_us"].as_u64(),
+            said_us,
         });
         self.reply(request, line);
     }

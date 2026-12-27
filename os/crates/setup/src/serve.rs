@@ -1412,8 +1412,8 @@ pub fn run(
             status.set_up_completed = true;
             // V1's page shows "Preparing your robot's voice…" while this is
             // `preparing`, and reloads into its own settings at `ready`, which
-            // need V1's server. So it stays `preparing`: the lamp's greeting,
-            // as in V1, is how the person learns it is done.
+            // need V1's server. Leave it at `preparing`. The setup page gets
+            // current hearing separately from world/state on each status read.
             status.runtime_phase = "preparing".into();
         }
         Some(error) => {

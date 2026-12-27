@@ -132,9 +132,16 @@ pub struct WorldSignals {
     /// World leaves it out after a person stirs or speaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
+    /// When the eyes or a hand last showed somebody stir (contract 0.479): a touch, a hand raised, somebody coming or
+    /// going, nearer or further, turning to the lamp or away. Never by ear: a radio says words too. Absent until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stirred_us: Option<u64>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
+    /// The answers the talk keeps the rest of ([`crate::TalkState::keeps`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keeps: Vec<String>,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice
@@ -326,6 +333,9 @@ pub struct LastSeen {
     /// Since when they have looked for it: within a sitting too they begin again, as when somebody
     /// stands up for a moment.
     pub since_us: u64,
+    /// Of the time since then, the seconds their eyes were on it. Absent where it isn't said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watched_s: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drank_us: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -375,6 +385,7 @@ impl WorldSignals {
         }
         self.looking.iter().try_for_each(crate::TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), crate::TalkWait::check)?;
+        (self.keeps.iter()).try_for_each(|of| check_id("signals.keeps", of))?;
         Ok(())
     }
 }

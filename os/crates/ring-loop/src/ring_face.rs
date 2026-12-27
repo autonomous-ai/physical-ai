@@ -996,10 +996,13 @@ impl Face {
                 })
             });
             let scale = accent_t.map_or([1.0; 3], |t| accent_scale(self.accent, t, angle));
-            for (((channel, target), scale), glow) in
-                shown.iter_mut().zip(wanted).zip(scale).zip(glow)
-            {
-                *channel += ((target + glow) * brighten * open * scale - *channel) * ease;
+            let mut target = wanted;
+            for ((target, scale), glow) in target.iter_mut().zip(scale).zip(glow) {
+                *target = (*target + glow) * brighten * open * scale;
+            }
+            let comes = room(*shown, target);
+            for (channel, target) in shown.iter_mut().zip(target) {
+                *channel += (target * comes - *channel) * ease;
             }
             // A share of the ceiling rarely lands on a whole step. Each pixel
             // rounds at its own fixed point, so a level between two steps is
@@ -1109,6 +1112,28 @@ fn accent_scale(code: u8, t: f32, angle: f32) -> [f32; 3] {
 /// How much of the way to go in one step for a given pace.
 fn follow(step_us: f32, pace_us: f32) -> f32 {
     1.0 - (-step_us / pace_us).exp()
+}
+
+/// How much an old light keeps the new one back, for as much as the two of them mixed are paler than either. Two that are
+/// nearly the same, as when a feeling turns the voice's light slowly, hardly keep each other back.
+const OLD_IN_THE_WAY: f32 = 6.0;
+
+/// How much of the light `to` there is room for in a pixel that still shows `from`, from 0 to 1. Two colours that make each
+/// other pale take turns: halfway from blue to amber both are lit, which is white, and the ring seemed to blink. So the
+/// old one goes first, and the new one comes as that is gone. Where their mix is no paler than one of them, as with white or
+/// one light in two brightnesses, all of it comes at once.
+fn room(from: [f32; 3], to: [f32; 3]) -> f32 {
+    let most = |light: [f32; 3]| light.into_iter().fold(0.0, f32::max);
+    let (old, new) = (most(from), most(to));
+    if old <= f32::EPSILON || new <= f32::EPSILON {
+        return 1.0;
+    }
+    // How much of a light is colour: none of white, all of red.
+    let colour =
+        |light: [f32; 3]| 1.0 - light.into_iter().fold(f32::INFINITY, f32::min) / most(light);
+    let mixed = std::array::from_fn(|channel| from[channel] / old + to[channel] / new);
+    let paler = (colour(from).min(colour(to)) - colour(mixed)).max(0.0);
+    (1.0 - OLD_IN_THE_WAY * paler * old / new).max(0.0)
 }
 
 /// The pixel's place in a bit-reversed order of the ring, so that pixels
@@ -3268,6 +3293,63 @@ mod tests {
             assert!(seen.iter().min() < seen.iter().max(), "{name} is still");
         }
         assert!((Lit::of(true, "warm", 4).unwrap().breathes_under(4) - 1.0).abs() < 1e-6);
+    }
+
+    /// From one colour to another the ring is never pale and bright in between: it goes down in the old one and up in the new
+    /// one, which is there within a third of a second. Where nothing gets pale nothing waits.
+    #[test]
+    fn one_colour_goes_before_another_comes() {
+        let most = |light: [f32; 3]| light.into_iter().fold(0.0, f32::max);
+        let share = |light: [f32; 3]| {
+            1.0 - light.into_iter().fold(f32::INFINITY, f32::min) / most(light).max(f32::EPSILON)
+        };
+        let lit = |colour: &str| Lit::of(true, colour, 4).unwrap();
+        for (from, to) in [
+            ("blue", "warm"),
+            ("warm", "blue"),
+            ("cyan", "red"),
+            ("red", "cyan"),
+            ("purple", "green"),
+            ("green", "purple"),
+            ("green", "pink"),
+        ] {
+            let mut face = Face::new();
+            // The first pixel's shares, a frame each 20 ms.
+            let mut shows = |light: &str, frames: std::ops::Range<u64>| -> Vec<[f32; 3]> {
+                face.light(lit(light));
+                let frame = |n| {
+                    face.render(Mood::Resting, 0, n * 20_000, 30);
+                    face.shown[0]
+                };
+                frames.map(frame).collect()
+            };
+            shows(from, 0..100);
+            let film = shows(to, 100..150);
+            let full = most(film[49]);
+            let least = share(lit(from).tint).min(share(lit(to).tint));
+            let pale = film.iter().filter(|shown| share(**shown) < 0.7 * least);
+            let bright = pale.map(|shown| most(*shown) / full).fold(0.0, f32::max);
+            assert!(bright < 0.4, "{from} {to}: pale at {bright}");
+            assert!(
+                film[17..].iter().all(|shown| most(*shown) > 0.85 * full),
+                "{from} {to}"
+            );
+        }
+        for (from, to) in [
+            ("white", "warm"),
+            ("warm", "white"),
+            ("blue", "white"),
+            ("white", "green"),
+        ] {
+            let room = room(lit(from).tint, lit(to).tint);
+            assert!(room > 0.999, "{from} {to}: {room}");
+        }
+        let dim = lit("green").tint.map(|channel| channel * 0.1);
+        assert!(
+            room(lit("green").tint, dim) > 0.999,
+            "one light in two brightnesses"
+        );
+        assert!(room([0.0; 3], dim) > 0.999, "from the dark");
     }
 
     /// Whatever a feeling is made of, it beats at most twice a second, also in its quickest breath.

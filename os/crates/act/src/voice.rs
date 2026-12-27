@@ -118,6 +118,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             priority,
             holds_us,
             whose,
+            rings,
         } => {
             let mut body = match whose {
                 None => json!(*piece),
@@ -127,7 +128,6 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     by,
                     file,
                     voice,
-                    rings,
                 }) => {
                     let left_us = begins_by_us.map_or(holds_us, |by_us| {
                         by_us.saturating_sub(pai_ipc::monotonic_us())
@@ -144,12 +144,12 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     if let Some(voice) = voice {
                         line["voice"] = json!(voice);
                     }
-                    if rings {
-                        line[pai_msgs::ActRequest::RINGS] = json!(true);
-                    }
                     line
                 }
             };
+            if rings {
+                body[pai_msgs::ActRequest::RINGS] = json!(true);
+            }
             if between {
                 body["between"] = json!(true);
             }
@@ -255,6 +255,7 @@ mod tests {
             priority: pai_msgs::Priority::Person,
             holds_us: 1_000_000,
             whose: None,
+            rings: false,
         }
     }
 
