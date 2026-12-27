@@ -11,7 +11,7 @@ use crate::acts::{Actors, WORK_READ, not_taken};
 use crate::model::Call;
 use crate::timers::To;
 use crate::{Mind, clock};
-use pai_msgs::{TaskWords, TaskWork, WaitsFor, WorkStatus};
+use pai_msgs::{AgentState, TaskWords, TaskWork, WaitsFor, WorkStatus};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::borrow::Cow;
@@ -266,6 +266,40 @@ pub fn of(world: &Value) -> Option<Vec<TaskWork>> {
     Deserialize::deserialize(&world["self"]["tasks"]).ok()
 }
 
+/// What `pai-tasks` found as it last looked at the agents at work (`tasks/status`), told now. It tells of a look only once
+/// the computer answered: with one that sleeps or is away the last look gets older, and that is how they hear of it.
+pub(crate) struct Looks {
+    pub status: pai_msgs::TaskStatus,
+    /// The time now, by the wall clock a look is dated by.
+    pub wall_ms: u64,
+}
+
+impl Looks {
+    /// The last look at `work`, for work told as going on: nothing where none was had, or its end or its wait is known.
+    fn at(&self, work: &TaskWork) -> Option<String> {
+        if work.status != WorkStatus::Started || work.waits_for.is_some() || work.stop_requested {
+            return None;
+        }
+        let look = self.status.tasks.iter().find(|one| one.task == work.id)?;
+        let ago = |ms| crate::ago(Duration::from_millis(self.wall_ms.saturating_sub(ms)));
+        let found = match look.state {
+            AgentState::Working | AgentState::Starting | AgentState::Installing => "at work",
+            AgentState::NeedsInput => "waiting for somebody's answer at that computer",
+            AgentState::Idle => "at rest",
+            AgentState::Offline => "out of reach",
+            AgentState::Stopped | AgentState::Failed | AgentState::Missing => "not running",
+            AgentState::Unknown => "there, and nobody could tell how it stood",
+        };
+        let active = (look.last_active_unix_ms).map_or_else(String::new, |ms| {
+            format!(", and last did something {}", ago(ms))
+        });
+        let seen = ago(look.read_unix_ms);
+        Some(format!(
+            " (its agent was last looked at {seen}: {found}{active})"
+        ))
+    }
+}
+
 /// The answer to a question of an agent's that the line before the talk was, as the talk is told it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Answered {
@@ -276,7 +310,7 @@ pub struct Answered {
 
 /// How the work stands, in words, at `now_us` by the bus's clock, one of it just `answered`.
 pub fn told(work: &[TaskWork], to: To<'_>, now_us: u64, answered: Option<&Answered>) -> String {
-    told_with_read(work, to, now_us, answered, true, None)
+    told_with_read(work, to, now_us, answered, true, None, None)
 }
 
 /// Tell the person about a longer result only as far as the offered tools can reach.
@@ -287,6 +321,7 @@ pub(crate) fn told_with_read(
     answered: Option<&Answered>,
     can_read: bool,
     sole_speaker: Option<&str>,
+    looks: Option<&Looks>,
 ) -> String {
     if work.is_empty() {
         return "No work has been handed over since you started.".to_owned();
@@ -307,6 +342,7 @@ pub(crate) fn told_with_read(
             now_us,
             answered,
             can_read,
+            looks,
         ));
     }
     told
@@ -327,7 +363,7 @@ pub(crate) fn where_done(work: &TaskWork) -> String {
 
 /// How one work stands, with its words if they are for whoever is told (`to`).
 pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
-    line(work, is_theirs(work, to, None), now_us, None, false)
+    line(work, is_theirs(work, to, None), now_us, None, false, None)
 }
 
 /// Whether what `whose` asked for is another's than `who`'s, for all that is known of the two.
@@ -382,6 +418,7 @@ fn line(
     now_us: u64,
     answered: Option<&Answered>,
     can_read: bool,
+    looks: Option<&Looks>,
 ) -> String {
     let since = match work.line_us {
         TaskWork::BEFORE_THIS_START => "before you last started".to_owned(),
@@ -409,12 +446,13 @@ fn line(
         (true, false) => " (only the beginning is available here)".to_owned(),
         (false, _) => String::new(),
     };
+    let look = looks.and_then(|looks| looks.at(work)).unwrap_or_default();
     let place = match theirs {
         true => where_done(work),
         false => String::new(),
     };
     format!(
-        "- {whose} (number {}), asked for {since}{place}: {stands}{note}{more}",
+        "- {whose} (number {}), asked for {since}{place}: {stands}{look}{note}{more}",
         work.id
     )
 }
@@ -602,8 +640,59 @@ mod tests {
         ] {
             assert_eq!(to_read(&work, to, None), theirs);
             assert_eq!(told(&work, to, 12 * MIN_US, None).contains(READ), theirs);
-            assert!(!told_with_read(&work, to, 12 * MIN_US, None, false, None).contains(READ));
+            assert!(
+                !told_with_read(&work, to, 12 * MIN_US, None, false, None, None).contains(READ)
+            );
         }
+    }
+
+    /// "How is it going?" of work on a computer: how its agent was found, and when, so that one asleep since is told as not
+    /// heard of. Work that waits, is over, or whose stop was asked for has its own words.
+    #[test]
+    fn work_going_on_is_told_with_the_last_look_at_its_agent() {
+        let row = |state: &str| {
+            json!({"task": 13, "engine": "codex", "state": state, "read_unix_ms": 1_000 * 60_000,
+                "last_active_unix_ms": 995 * 60_000, "changes": 0, "changed": false, "new_share": 0.0,
+                "signs": [], "signs_seen": []})
+        };
+        let status = |state: &str| {
+            serde_json::from_value(
+                json!({"store_id": "a".repeat(32), "run": 1, "tasks": [row(state)]}),
+            )
+            .unwrap()
+        };
+        let wall_ms = 1_020 * 60_000;
+        let mut one = work().remove(1);
+        for (state, found) in [
+            ("working", "at work"),
+            (
+                "needs_input",
+                "waiting for somebody's answer at that computer",
+            ),
+            ("offline", "out of reach"),
+            ("missing", "not running"),
+        ] {
+            let looks = Looks {
+                status: status(state),
+                wall_ms,
+            };
+            let told = line(&one, true, 12 * MIN_US, None, false, Some(&looks));
+            let ago = |min: u64| crate::ago(Duration::from_secs(min * 60));
+            let want = format!(
+                "under way (its agent was last looked at {}: {found}, and last did something {})",
+                ago(20),
+                ago(25)
+            );
+            assert!(told.contains(&want), "{told}");
+        }
+        let looks = Looks {
+            status: status("working"),
+            wall_ms,
+        };
+        one.stop_requested = true;
+        assert!(looks.at(&one).is_none());
+        let others: Vec<_> = work().into_iter().filter(|one| one.id != 13).collect();
+        assert!(others.iter().all(|one| looks.at(one).is_none()));
     }
 
     /// Whose work it is may be unknown, and so may who speaks: neither makes them the same person.
