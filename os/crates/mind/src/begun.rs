@@ -14,7 +14,7 @@ use crate::model::{A_TALK, A_WORD, Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SIGHT_UNTOLD, all_said, app_tools, aware_note,
     care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
     sign_in, status, tasks, timed, timers, who_note, work,
 };
@@ -909,9 +909,10 @@ impl Mind {
         if self.tasks.is_some() {
             open.extend(self.agents_ask(line, person.as_deref(), world.as_ref()));
         }
+        let links = self.readbacks.lock().expect("readbacks");
         open.sort_by_key(|asked| {
             let theirs = asked.whose.words(line, person.as_deref(), world.as_ref());
-            let last_us = asked.last_us(&own, now_us);
+            let last_us = asked.last_us(&own, now_us, &links);
             (theirs.is_none(), std::cmp::Reverse(last_us))
         });
         open
@@ -1037,7 +1038,7 @@ impl Mind {
         let mut work_read = None;
         let shown = world.and_then(work::of);
         let now_us = clock::now_us();
-        let preparing = self.preparing();
+        let preparing = self.queued_beside(shown.as_deref().unwrap_or_default());
         let pending = self
             .tasks
             .as_ref()
@@ -1092,15 +1093,9 @@ impl Mind {
                 system.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
             }
         }
-        if let Some(request) = preparing
-            && request.at_us > read.forgot_us
-            && !pending.iter().any(|one| one.id == request.id)
-            && !work_read.as_ref().is_some_and(|w| {
-                w.tasks
-                    .iter()
-                    .any(|job| job.ask.as_ref() == Some(&request.id))
-            })
-        {
+        for request in preparing.into_iter().filter(|request| {
+            request.at_us > read.forgot_us && !pending.iter().any(|one| one.id == request.id)
+        }) {
             system.push_str("\n\n");
             system.push_str(&tasks::queued(&request, to, now_us));
         }
@@ -1154,7 +1149,7 @@ impl Mind {
         };
         let last = spoke.then(|| self.last_words(&own, &now, world));
         (self.held).may_say_again(&line.line, last.flatten(), now_us);
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SIGHT_UNTOLD)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));

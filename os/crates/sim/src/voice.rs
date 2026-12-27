@@ -136,6 +136,11 @@ impl State {
         });
     }
 
+    /// Whether what `cancelled` cuts sounds now.
+    fn says(&self, cancelled: &Arc<AtomicBool>) -> bool {
+        (self.saying.iter()).any(|one| Arc::ptr_eq(&one.cancel, cancelled))
+    }
+
     /// It sounds no more; whether a person stopped it.
     fn over(&mut self, cancelled: &Arc<AtomicBool>) -> bool {
         let at = (self.saying.iter()).position(|one| Arc::ptr_eq(&one.cancel, cancelled));

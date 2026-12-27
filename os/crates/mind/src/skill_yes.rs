@@ -82,6 +82,7 @@ pub(crate) fn asked(skill: &str, needs: &SkillNeeds, who: &str, id: &str) -> Ask
         while_last: false,
         line: id.to_owned(),
         at_us: now_us,
+        skill_files: needs.sha256.clone(),
         first_us: now_us,
         said: true,
         // The voice says what was heard of it.
@@ -178,12 +179,18 @@ impl Mind {
             Yes::Already(told) => return Some(told),
             Yes::Cut => return Some(acts::not_taken(rules::why::CUT)),
             not_yet @ (Yes::AskFirst | Yes::TooSoon) => {
-                self.skill_files(&skill, needs.sha256.clone());
+                if let Some(question) = &mut answer.asks_first {
+                    question.skill_files = needs.sha256.clone();
+                }
                 return Some(self.ask_of_skill(&skill, &needs, &not_yet, answer));
             }
         };
         // The files as they were asked: with others by now it is another skill, and they are asked again.
-        let sha256 = self.skill_files(&skill, None).unwrap_or_default();
+        let sha256 = answer
+            .their_yes
+            .as_ref()
+            .and_then(|(question, _, _)| question.skill_files.clone())
+            .unwrap_or_default();
         let said = SkillYesAsk::Said {
             skill: skill.clone(),
             sha256,
@@ -228,14 +235,5 @@ impl Mind {
         let needs: SkillNeeds = serde_json::from_value(needs).ok()?;
         (needs.stands != SkillStands::Free && needs.sha256.as_ref() == Some(&waits.sha256))
             .then_some(needs)
-    }
-
-    /// Keeps which files `skill` had as they were asked of it, or gives them back.
-    pub(crate) fn skill_files(&self, skill: &str, asked: Option<String>) -> Option<String> {
-        let mut files = self.skill_files.lock().ok()?;
-        match asked {
-            Some(sha256) => files.insert(skill.to_owned(), sha256),
-            None => files.remove(skill),
-        }
     }
 }

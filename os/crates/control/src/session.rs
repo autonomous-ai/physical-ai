@@ -758,6 +758,13 @@ impl Door {
         self
     }
 
+    /// A run's write uses the very questions the agent's account changes use.
+    pub fn skill_questions(&mut self, tools: crate::tools::Tools) {
+        if let Some(services) = &mut self.services {
+            services.questions = Some(tools);
+        }
+    }
+
     /// A skill run's `service.read` and `service.write` sent on to
     /// pai-services' tools socket at `socket` .
     pub fn with_skill_services(mut self, socket: PathBuf) -> Self {

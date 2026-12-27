@@ -51,7 +51,7 @@
 //! that the lamp thinks (`voice/state`), the point goes round in the standing colour, until
 //! the voice says something else. Its answer may have no turn of the voice's open yet, so nothing
 //! else could show it. The voice draws the speaking face itself. Called again as it thinks, the
-//! ring lifts for that first. Just after its answer the voice says so of every line; for one that
+//! ring lifts for that first, and so it does at a touch, which is seen to have opened its ear once it has thought. Just after its answer the voice says so of every line; for one that
 //! follows a line to somebody else the point waits until it is judged ([`Said::to_others`]).
 //!
 //! What it never does but for a call: show over a light the person put out, or while the gate holds
@@ -309,7 +309,9 @@ pub struct Notice {
     signed: Option<Option<u64>>,
     /// The line that calls it, answered.
     called: Option<String>,
-    /// The touch that opened its ear, answered.
+    /// The newest touch that opened its ear.
+    felt: Option<u64>,
+    /// The one that it was seen to listen for.
     opened: Option<u64>,
     /// The newest line judged to be for the lamp: what it thinks of.
     line: Option<String>,
@@ -428,14 +430,26 @@ impl Notice {
             .filter(|sign| newest.is_some_and(|last| last != Some(*sign)));
         let line = said.call.as_deref();
         let its = line.or(said.line.as_deref());
-        let calls = line.filter(|line| self.called.as_deref() != Some(*line));
-        self.called = line.map(str::to_owned);
-        let touched = said.open.is_some() && self.opened != said.open;
-        self.opened = said.open;
-        // What it thinks of is a line that is over.
+        // What it thinks of is a line that is over. A new one, and an ear that a touch has opened, are shown once it has
+        // thought: they count as answered only then.
         let thinks = self.thinking.is_some();
-        let (line, calls) = (line.filter(|_| !thinks), calls.filter(|_| !thinks));
-        let (open, touched) = (said.open.is_some() && !thinks, touched && !thinks);
+        let line = line.filter(|_| !thinks);
+        let calls = line.filter(|line| self.called.as_deref() != Some(*line));
+        let opens = !thinks && said.open.is_some() && self.opened != said.open;
+        // A line said meanwhile, and not the one it thinks of, is what the ear was opened for.
+        let had_its_line = its.is_some_and(|its| {
+            self.called.as_deref() != Some(its) && self.line.as_deref() != Some(its)
+        });
+        if !thinks || had_its_line {
+            self.opened = said.open;
+        }
+        if !thinks {
+            self.called = line.map(str::to_owned);
+        }
+        // The hand itself is felt at once, as its name is heard at once.
+        let felt = std::mem::replace(&mut self.felt, said.open);
+        let touched = opens || said.open.is_some() && felt != said.open;
+        let open = said.open.is_some() && !thinks;
         self.named = (self.named.take()).filter(|ask| may && now_us < ask.at_us + LOOK_US);
         if !may {
             return None;
@@ -746,6 +760,132 @@ mod tests {
             &person,
         );
         assert_ne!(again[0].2.id, asks[0].2.id);
+    }
+
+    /// One tick of the planner's: that it thinks first, then the light for a call. What was asked, each with when.
+    fn ticks(
+        notice: &mut Notice,
+        (from, to): (u64, u64),
+        thinks: bool,
+        said: &Said,
+        person: &Light,
+    ) -> Vec<(u64, &'static str, String)> {
+        let mut lit = Vec::new();
+        for now in (from..to).step_by(20_000) {
+            let point = notice.thinks(now, "boot", thinks, Some(said), all(true));
+            lit.extend(point.map(|(_, ask)| (now, "point", ask.id)));
+            let lifts = named(notice, (now, now + 1), said, person);
+            lit.extend(lifts.into_iter().map(|(at, _, ask)| (at, "lift", ask.id)));
+        }
+        lit
+    }
+
+    /// A hand on its head as it thinks is felt at once, as its name is, and then it thinks on. When it has thought, the
+    /// ear is still open for whoever touched it, and that is seen too, to its end.
+    #[test]
+    fn a_touch_while_it_thinks_is_seen_at_once_and_after_it() {
+        let person = Light::new(true, "warm", 2).unwrap();
+        let mut notice = Notice::default();
+        ticks(&mut notice, (0, S), true, &Said::default(), &person);
+        let touched = Said {
+            open: Some(S),
+            ..Said::default()
+        };
+        let as_it_thinks = ticks(&mut notice, (S, 4 * S), true, &touched, &person);
+        let lift = (as_it_thinks.iter()).position(|(_, what, _)| *what == "lift");
+        let lift = lift.expect("it is felt");
+        assert_eq!(as_it_thinks[lift].0, S, "at once");
+        assert!(
+            as_it_thinks[lift + 1..]
+                .iter()
+                .all(|(at, what, _)| *what == "point" && *at >= 2 * S),
+            "then it thinks on: {as_it_thinks:?}"
+        );
+        let after = ticks(&mut notice, (4 * S, 9 * S), false, &touched, &person);
+        assert_eq!((after[0].0, after[0].1), (4 * S, "lift"), "it listens");
+        assert!(
+            after
+                .iter()
+                .all(|(_, what, id)| *what == "lift" && *id == after[0].2)
+        );
+        assert!(after.last().unwrap().0 + LOOK_US > 9 * S, "to the end");
+        assert!(
+            ticks(
+                &mut notice,
+                (9 * S, 12 * S),
+                false,
+                &Said::default(),
+                &person
+            )
+            .is_empty()
+        );
+    }
+
+    /// The touch was seen and had its line. The ear stays open for the rest of its time, and the light doesn't come back
+    /// for it over the answer.
+    #[test]
+    fn a_touch_that_had_its_line_is_not_shown_again_after_it() {
+        let person = Light::new(true, "warm", 2).unwrap();
+        let mut notice = Notice::default();
+        ticks(&mut notice, (0, S), false, &Said::default(), &person);
+        let mut said = Said {
+            open: Some(S),
+            ..Said::default()
+        };
+        assert!(!ticks(&mut notice, (S, 2 * S), false, &said, &person).is_empty());
+        said.call = Some("l-1".into());
+        assert!(!ticks(&mut notice, (2 * S, 3 * S), false, &said, &person).is_empty());
+        said.call = None;
+        said.for_it = Some("l-1".into());
+        let thinks = ticks(&mut notice, (3 * S, 5 * S), true, &said, &person);
+        assert!(thinks.iter().all(|(_, what, _)| *what == "point"));
+        assert!(ticks(&mut notice, (5 * S, 9 * S), false, &said, &person).is_empty());
+    }
+
+    /// The touch and the whole of its line come while it thinks. When it has thought of both it answers, and the ear, open
+    /// for the rest of its time, lights nothing over that.
+    #[test]
+    fn a_touch_that_had_its_line_while_it_thought_is_not_shown_after_it() {
+        let person = Light::new(true, "warm", 2).unwrap();
+        let mut notice = Notice::default();
+        ticks(&mut notice, (0, S), true, &Said::default(), &person);
+        let mut said = Said {
+            open: Some(S),
+            ..Said::default()
+        };
+        ticks(&mut notice, (S, 2 * S), true, &said, &person);
+        said.line = Some("l-2".into());
+        said.call = said.line.clone();
+        ticks(&mut notice, (2 * S, 4 * S), true, &said, &person);
+        (said.line, said.call) = (None, None);
+        said.for_it = Some("l-2".into());
+        ticks(&mut notice, (4 * S, 5 * S), true, &said, &person);
+        assert!(ticks(&mut notice, (5 * S, 9 * S), false, &said, &person).is_empty());
+    }
+
+    /// Somebody goes on as it still thinks of what they said before: that the lamp hears this line is seen as soon as it
+    /// thinks no more, while they are still saying it.
+    #[test]
+    fn a_line_begun_as_it_thinks_lifts_the_light_once_it_has_thought() {
+        let person = Light::new(true, "warm", 2).unwrap();
+        let mut notice = Notice::default();
+        let mut said = line_said("l-1");
+        said.call = said.line.clone();
+        assert!(!ticks(&mut notice, (0, S), false, &said, &person).is_empty());
+        said.for_it = said.line.clone();
+        ticks(&mut notice, (S, 2 * S), true, &said, &person);
+        said.line = Some("l-2".into());
+        said.call = said.line.clone();
+        let both = ticks(&mut notice, (2 * S, 2 * S + 40 * MS), true, &said, &person);
+        assert!(both.iter().all(|(_, what, _)| *what == "point"));
+        let hears = ticks(&mut notice, (2 * S + 40 * MS, 4 * S), false, &said, &person);
+        assert_eq!((hears[0].0, hears[0].1), (2 * S + 40 * MS, "lift"));
+        // The line it thought of may be named for a while yet, and lifts nothing.
+        let mut notice = Notice::default();
+        said.call = Some("l-1".into());
+        ticks(&mut notice, (0, S), false, &said, &person);
+        ticks(&mut notice, (S, 2 * S), true, &said, &person);
+        assert!(ticks(&mut notice, (2 * S, 4 * S), false, &said, &person).is_empty());
     }
 
     /// A person looks up at a word like their name too, and not at every word.

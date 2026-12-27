@@ -38,7 +38,7 @@
 //!   kept. Heard to there and no further, they aren't begun again: the model's words tell the rest, when the
 //!   internet is back, knowing what they heard.
 use crate::acts::{Actors, SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
-use crate::held::{SaidTo, split};
+use crate::held::{SaidTo, goes_on_from, split};
 use crate::model::{A_WORD, Ask};
 use crate::skill_yes;
 use crate::timers::To;
@@ -146,6 +146,8 @@ pub(crate) struct Owed {
     check_result: bool,
     /// How often it was begun and cut.
     cut: u32,
+    /// Where a result that is read out goes on, in bytes of its words: with the phrase it was cut in.
+    reads_from: usize,
     /// The words given to the voice last are the plain ones.
     sent_plain: bool,
     /// How the plain ones begin was heard, and the voice couldn't make the rest: they aren't begun again, and the
@@ -246,6 +248,8 @@ enum Of {
     /// `pai-control`: whether a skill that wanted to start by itself may, of its owner.
     Skill {
         waits: pai_msgs::SkillWaits,
+        /// Last confirmed by both the view and the owner's page.
+        here: bool,
         needs: pai_msgs::SkillNeeds,
         /// Memory's id of them.
         who: String,
@@ -372,13 +376,13 @@ fn begins(due: &ScheduleDue) -> Option<String> {
 }
 
 /// A restart finds the same question by its prefix. The name alone can fill
-/// an entire id. Keep 128 bits of the name and file digest together, leaving
+/// an entire id. Bind its prefix to the name, file digest and owner, leaving
 /// room for both the time and the acknowledgement. Consent uses the full pair.
-fn skill_begins(waits: &pai_msgs::SkillWaits) -> String {
+fn skill_begins(waits: &pai_msgs::SkillWaits, owner: &str) -> String {
     use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
     use sha2::{Digest, Sha256};
 
-    let digest = Sha256::digest(format!("{}\0{}", waits.skill, waits.sha256));
+    let digest = Sha256::digest(format!("{}\0{}\0{owner}", waits.skill, waits.sha256));
     format!("skill-{}-", URL_SAFE_NO_PAD.encode(&digest[..16]))
 }
 
@@ -414,6 +418,16 @@ pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
     }
 }
 
+/// How work stands, in plain words and with none of its own.
+fn stands(item: &Value) -> String {
+    let subject = if item["origin"].is_string() {
+        "The skill"
+    } else {
+        "What you asked for"
+    };
+    format!("{subject} {}.", item["stands"].as_str().unwrap_or_default())
+}
+
 /// `item` in plain words, for a lamp whose model has none.
 fn plain(item: &Value) -> String {
     let text = item["text"].as_str().unwrap_or_default().trim();
@@ -430,7 +444,6 @@ fn plain(item: &Value) -> String {
         );
     }
     if item["kind"] == WORK {
-        let stands = item["stands"].as_str().unwrap_or_default();
         let missing = if item[GOES_ON] == true {
             " I don't have the end of the answer."
         } else {
@@ -439,12 +452,7 @@ fn plain(item: &Value) -> String {
         if item["delivery"].is_string() {
             return text.to_owned();
         }
-        let subject = if item["origin"].is_string() {
-            "The skill"
-        } else {
-            "What you asked for"
-        };
-        return format!("{subject} {stands}.{missing} {text}")
+        return format!("{}{missing} {text}", stands(item))
             .trim_end()
             .to_owned();
     }
@@ -595,12 +603,19 @@ fn requester_here(owner: Option<&str>, cause: Option<&str>, world: &Value, priva
     })
 }
 
+/// The bus replays a response to the same call ID. Two questions can
+/// arrive on the same clock tick, even with the same word on different jobs.
+pub(crate) fn work_call(what: &str, id: u64, word: u64, now_us: u64) -> String {
+    format!("work-{what}-{id:x}-{word:x}-{now_us:x}")
+}
+
 /// The word `word` of work `id` as `pai-tasks` keeps it.
 fn said_last(actors: &dyn Actors, id: u64, word: u64) -> Option<Value> {
-    let call = format!("work-word-{}", clock::now_us());
+    let call = work_call("word", id, word, clock::now_us());
     let asked = json!({"id": id, "observation_id": word});
     match actors.ask(WORK_WORD, &call, &asked) {
-        Ok(mut said) => Some(said["data"].take()),
+        Ok(mut said) if said["id"] == id => Some(said["data"].take()),
+        Ok(_) => None,
         Err(why) => {
             eprintln!("pai-mind: work {id}: its whole word isn't read: {why}");
             None
@@ -717,9 +732,12 @@ impl Of {
             // The question is for that very face: whoever stands there instead isn't in the photo.
             Self::Photo { face } => crate::photo::to_ask(world) == Some(*face),
             // A private room can't stand in for the owner who was there when we asked for the turn.
-            Self::Skill { who, .. } => world["people"]
-                .as_array()
-                .is_some_and(|people| people.iter().any(|one| one["person"] == who.as_str())),
+            Self::Skill { who, here, .. } => {
+                *here
+                    && world["people"].as_array().is_some_and(|people| {
+                        people.iter().any(|one| one["person"] == who.as_str())
+                    })
+            }
             _ => audience(self.person(), world, private).is_some(),
         }
     }
@@ -834,6 +852,7 @@ impl Owed {
             also_at: None,
             plain: false,
             cut: 0,
+            reads_from: 0,
             sent_plain: false,
             check_result: false,
             plain_begun: false,
@@ -927,6 +946,16 @@ impl Owed {
         let cut = end.outcome == Went::Cut && !unheard || halfway || half;
         if cut {
             self.cut += 1;
+            // Only while they were its own words: a model asked for a reading may have said it otherwise.
+            let bare = |words: &str| words.replace(char::is_whitespace, "");
+            let left = self.to_read();
+            let left = left.filter(|left| bare(left).starts_with(&bare(&self.sent)));
+            if let Some(from) = left
+                .zip(end.heard)
+                .and_then(|(left, heard)| goes_on_from(left, heard))
+            {
+                self.reads_from += from;
+            }
         }
         let heard = match end.outcome {
             Went::Did if !silent => Some(self.sent.as_str()),
@@ -955,6 +984,17 @@ impl Owed {
             self.anew();
         }
         complete
+    }
+
+    /// What is still to be read out of a result they asked for word for word. None of any other.
+    fn to_read(&self) -> Option<&str> {
+        self.item["delivery"].as_str()?;
+        let text = match &self.whole {
+            Some(whole) if whole.cut => return None,
+            Some(whole) => whole.note.as_deref()?,
+            None => self.item["text"].as_str()?,
+        };
+        text.get(self.reads_from..)
     }
 
     /// Asked under a new id from now on.
@@ -1051,6 +1091,7 @@ impl Owed {
         self.draft.take_if(|draft| draft.began_us <= forgot_us);
         if self.sent_us <= forgot_us {
             self.sent.clear();
+            self.reads_from = 0;
         }
     }
 }
@@ -1387,9 +1428,21 @@ impl Mind {
             // A failed hearing check never turns a requested summary into a reading.
             // A reading still goes through the plain path, without another paraphrase. So does whatever
             // the model had no words for.
-            owed.sent_plain = owed.plain || owed.check_result && owed.item["summary"] != true;
+            // Read out as far as they heard it, a result goes on there: asked for the reading again, the model began anew.
+            let rest = (owed.reads_from > 0).then(|| owed.to_read().map(str::to_owned));
+            let rest = rest.flatten();
+            owed.sent_plain =
+                owed.plain || rest.is_some() || owed.check_result && owed.item["summary"] != true;
             if owed.sent_plain {
-                return Some(Wording::Again(plain(&owed.uncut())));
+                // The short of a long one is the model's to find. Without it they hear that it is there, and not all of it.
+                let in_short = owed.whole.is_some() && owed.item["summary"] == true;
+                return Some(Wording::Again(match rest {
+                    Some(rest) => rest,
+                    None if in_short => {
+                        format!("{} I can read you the answer.", stands(&owed.item))
+                    }
+                    None => plain(&owed.uncut()),
+                }));
             }
             owed.draft = Some(draft);
             let (item, begun) = (&owed.item, owed.begun_note());
@@ -1659,7 +1712,9 @@ impl Mind {
                     Of::Waiting { person } | Of::Work { person, .. } | Of::Refused { person, .. },
                     To::One(asks),
                 ) => person.is_some() && person.as_deref() == asks,
-                (Of::Skill { who, .. }, To::One(asks)) => Some(who.as_str()) == asks,
+                (Of::Skill { who, .. }, To::One(asks)) => {
+                    Some(who.as_str()) == asks && one.there(&room, true)
+                }
             };
             if theirs {
                 notes.extend(one.note(&room));
@@ -1708,14 +1763,16 @@ impl Mind {
             owed.sent_us = owed.begun_us;
             let asked = match &owed.of {
                 Of::Photo { face } => Some(crate::photo::asked(*face, id)),
-                Of::Skill { waits, needs, who } => {
-                    self.skill_files(&waits.skill, Some(waits.sha256.clone()));
-                    Some(skill_yes::asked(&waits.skill, needs, who, id))
-                }
+                Of::Skill {
+                    waits, needs, who, ..
+                } => Some(skill_yes::asked(&waits.skill, needs, who, id)),
                 _ => None,
             };
             if let (Some(asked), Ok(mut open)) = (asked, self.asked_first.lock()) {
-                open.retain(|one| one.whose != asked.whose);
+                // This is only a proposal. Asked::stands checks the voice's
+                // line before it can be answered. Do not displace an earlier
+                // question while these words might still be refused.
+                open.retain(|one| one.line != asked.line || !one.same_request(&asked));
                 open.push(asked);
             }
         }
@@ -1940,7 +1997,7 @@ impl Mind {
         };
         if let Some(ask) = self.press(begins, &world, &at_act) {
             let told = json!({"store_id": now.store_id, "id": work.id, "word": word});
-            let call = format!("work-told-{}", clock::now_us());
+            let call = work_call("told", work.id, *word, clock::now_us());
             if let Err(why) = self.actors.ask(WORK_TOLD, &call, &told) {
                 eprintln!("pai-mind: {ask}: said, and pai-tasks isn't told yet: {why}");
             }
@@ -1968,7 +2025,10 @@ impl Mind {
     /// Somebody in view whose face came from a photo, and who hasn't been asked whether it may be kept: asks
     /// for the turn to ask them, or tells the eyes that they were. Blocking, and called twice a second.
     pub(crate) fn photo(&self) {
-        let world = self.senses.world().unwrap_or_default();
+        // No view says nothing about the face or what they already heard.
+        let Some(world) = self.senses.world().filter(|w| w["people"].is_array()) else {
+            return;
+        };
         let face = crate::photo::to_ask(&world);
         self.owe(
             |of| matches!(of, Of::Photo { face: of } if Some(*of) != face),
@@ -2084,23 +2144,63 @@ impl Mind {
     /// are there, or tells `pai-control` that they have heard it. Blocking, and called twice a second.
     pub(crate) fn skill_waits(&self, now: &pai_msgs::SkillsWaiting) {
         let world = self.senses.world().unwrap_or_default();
-        // Asked while they are there, of the first alone; the others wait their turn. With none that waits
-        // nobody's page is looked up: the talk needs the pages for its answer.
-        let next = now.skills.first().and_then(|first| {
-            let people = world["people"].as_array()?;
-            let mut known = people.iter().filter_map(|one| one["person"].as_str());
-            let owner = known.find(|id| {
-                let page = self.senses.remembered(Some(id)).person;
-                page.is_some_and(|page| page.owner)
-            })?;
-            Some((first, owner))
-        });
+        // A new order in the list is not a withdrawal. Keep the
+        // exact skill and file digest until control takes them off.
         self.owe(
-            |of| matches!(of, Of::Skill { waits, .. } if next.is_none_or(|(now, _)| now != waits)),
+            |of| matches!(of, Of::Skill { waits, .. } if !now.skills.contains(waits)),
             None,
         );
-        let Some((waits, who)) = next else { return };
-        let begins = skill_begins(waits);
+        let Some(first) = now.skills.first() else {
+            return;
+        };
+        let owner = world["people"].as_array().and_then(|people| {
+            people
+                .iter()
+                .filter_map(|one| one["person"].as_str())
+                .find(|id| {
+                    self.senses
+                        .remembered(Some(id))
+                        .person
+                        .is_some_and(|page| page.owner)
+                })
+        });
+        // A missing view or owner page says nothing. A different confirmed
+        // owner needs their own question and cannot inherit an earlier answer.
+        if let Some(owner) = owner {
+            self.owe(
+                |of| matches!(of, Of::Skill { who, .. } if who != owner),
+                None,
+            );
+            if let Ok(mut open) = self.asked_first.lock() {
+                open.retain(|one| {
+                    !matches!(one.call(), Some(call) if call.name == skill_yes::LET_SKILL)
+                        || matches!(&one.whose, crate::asked_first::Whose::Person(id) if id == owner)
+                });
+            }
+        }
+        let retained = {
+            let Ok(mut owed) = self.owed.lock() else {
+                return;
+            };
+            owed.iter_mut().find_map(|one| {
+                if let Of::Skill {
+                    waits, who, here, ..
+                } = &mut one.of
+                {
+                    *here = owner == Some(who.as_str());
+                    Some((waits.clone(), *here))
+                } else {
+                    None
+                }
+            })
+        };
+        let Some(who) = owner else { return };
+        let waits = match &retained {
+            Some((_, false)) => return,
+            Some((same, true)) => same,
+            None => first,
+        };
+        let begins = skill_begins(waits, who);
         let another = |open: &crate::asked_first::Asked| !matches!(open.call(), Some(call) if call.name == skill_yes::LET_SKILL);
         let not_now = (self.asked_first.lock()).is_ok_and(|open| open.iter().any(another))
             || crate::moment::on_a_call(&*self.senses)
@@ -2117,6 +2217,7 @@ impl Mind {
             let item = skill_yes::item(&waits.skill, &needs);
             let of = Of::Skill {
                 waits: waits.clone(),
+                here: true,
                 needs,
                 who: who.to_owned(),
             };
@@ -2376,7 +2477,9 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
         mind.photo();
         mind.refused_since();
         while let Ok(Some(message)) = waiting.recv(Duration::ZERO) {
-            skills = message.parse().unwrap_or_default();
+            if let Ok(current) = message.parse() {
+                skills = current;
+            }
         }
         mind.skill_waits(&skills);
         match dues.recv(READ_EVERY) {
@@ -2492,6 +2595,9 @@ mod tests {
         recent: Mutex<Vec<crate::Own>>,
         /// The voice's service can't be reached.
         away: AtomicBool,
+        no_owner_page: AtomicBool,
+        new_owner: Mutex<Option<&'static str>>,
+        no_world: AtomicBool,
         /// The lamp's language, English when empty.
         language: Mutex<&'static str>,
         forgot_us: AtomicU64,
@@ -2537,7 +2643,7 @@ mod tests {
             self.0.recent.lock().unwrap().clone()
         }
         fn world(&self) -> Option<Value> {
-            Some(self.0.world.lock().unwrap().clone())
+            (!self.0.no_world.load(Ordering::SeqCst)).then(|| self.0.world.lock().unwrap().clone())
         }
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             Vec::new()
@@ -2556,11 +2662,13 @@ mod tests {
         }
         fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
             let page = |id| pai_msgs::MemoryOfPerson {
-                owner: id == ANA,
+                owner: id == self.0.new_owner.lock().unwrap().unwrap_or(ANA),
                 ..Default::default()
             };
             crate::remembered::Remembered {
-                person: person.map(page),
+                person: person
+                    .filter(|_| !self.0.no_owner_page.load(Ordering::SeqCst))
+                    .map(page),
                 ..Default::default()
             }
         }
@@ -3235,6 +3343,8 @@ mod tests {
             RobotOutcome::HAND_STOP,
             RobotOutcome::HEAD_STOP,
             RobotOutcome::SPOKEN_STOP,
+            RobotOutcome::STOPPED,
+            RobotOutcome::TOUCHED,
         ] {
             let (room, mind, _) = lamp(Vec::new());
             mind.due(&one(1));
@@ -3312,6 +3422,16 @@ mod tests {
         *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
         mind.photo();
         let next = newest().unwrap();
+        let heard = mind.owed.lock().unwrap()[0].heard.len();
+        assert!(heard > 0);
+        room.no_world.store(true, Ordering::SeqCst);
+        mind.photo();
+        assert_eq!(mind.owed.lock().unwrap()[0].heard.len(), heard);
+        assert!(mind.owed_note("gap", To::Room).is_none());
+        assert_eq!(told_the_eyes(), 0);
+        room.no_world.store(false, Ordering::SeqCst);
+        mind.photo();
+        assert_eq!(newest().unwrap().id, next.id);
         assert!(next.id != first.id && told_the_eyes() == 0);
         assert!(worded(&mind, &next).await.said);
         *room.end.lock().unwrap() = Some((Went::Did, None));
@@ -3377,6 +3497,83 @@ mod tests {
                 assert_eq!(told.contains("call Ana"), !photo, "{told}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_skill_keeps_its_question_through_a_gap_and_a_reordered_list() {
+        let (room, mind, _) = lamp(vec![]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let here = json!({"people":[{"track":"f4","person":ANA}]});
+        let first = json!({"skill":"photo-booth","sha256":"ab".repeat(32)});
+        let other = json!({"skill":"tide","sha256":"cd".repeat(32)});
+        let waiting = serde_json::from_value(json!({"skills":[first]})).unwrap();
+        let both = serde_json::from_value(json!({"skills":[other,first]})).unwrap();
+        *room.world.lock().unwrap() = here.clone();
+        mind.skill_waits(&waiting);
+        let original = room.asked.lock().unwrap()[0].id.clone();
+        for away in [
+            Value::Null,
+            json!({"people":[{"person":"p-00000000000000b2"}]}),
+        ] {
+            *room.world.lock().unwrap() = away;
+            mind.skill_waits(&both);
+            assert_eq!(mind.owed.lock().unwrap()[0].request.id, original);
+            assert!(mind.owed_note("away", To::Room).is_none());
+        }
+        *room.world.lock().unwrap() = here;
+        room.no_owner_page.store(true, Ordering::SeqCst);
+        mind.skill_waits(&both);
+        assert!(mind.owed_note("unknown", To::One(Some(ANA))).is_none());
+        room.no_owner_page.store(false, Ordering::SeqCst);
+        mind.skill_waits(&both);
+        assert_eq!(mind.owed.lock().unwrap()[0].request.id, original);
+        // The digest changed beyond the prefix used in the request ID.
+        let changed = serde_json::from_value(
+            json!({"skills":[{"skill":"photo-booth","sha256":format!("{}cd","ab".repeat(31))}]}),
+        )
+        .unwrap();
+        mind.skill_waits(&changed);
+        assert!(mind.owed.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_new_confirmed_owner_gets_a_fresh_question_even_for_the_same_skill() {
+        const OTHER: &str = "p-00000000000000b2";
+        let (room, mind, _) = lamp(vec![Turn::says(&["May it run?"])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let waiting: pai_msgs::SkillsWaiting = serde_json::from_value(
+            json!({"skills":[{"skill":"photo-booth","sha256":"ab".repeat(32)}]}),
+        )
+        .unwrap();
+        let here = |person| {
+            *room.world.lock().unwrap() = json!({"people":[{"track":"f4","person":person}]})
+        };
+        here(ANA);
+        mind.skill_waits(&waiting);
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        assert_eq!(mind.asked_first.lock().unwrap().len(), 1);
+        here(OTHER);
+        mind.skill_waits(&waiting);
+        assert_eq!(mind.owed.lock().unwrap()[0].request.id, first.id);
+        assert_eq!(mind.asked_first.lock().unwrap().len(), 1);
+        *room.new_owner.lock().unwrap() = Some(OTHER);
+        mind.skill_waits(&waiting);
+        assert!(mind.asked_first.lock().unwrap().is_empty());
+        let owed = mind.owed.lock().unwrap();
+        assert_eq!(owed.len(), 1);
+        assert!(matches!(&owed[0].of,Of::Skill{who,here:true,..} if who==OTHER));
+        assert!(
+            owed[0]
+                .request
+                .id
+                .starts_with(&skill_begins(&waiting.skills[0], OTHER))
+        );
+        assert!(!first.id.starts_with(&owed[0].begins));
+        assert_eq!(
+            room.asked.lock().unwrap().last().unwrap().id,
+            owed[0].request.id
+        );
     }
 
     #[tokio::test]
@@ -3446,8 +3643,16 @@ mod tests {
         assert!(newest().is_none(), "nothing waits");
         mind.skill_waits(&waiting);
         let first = newest().unwrap();
-        assert!(first.id.starts_with(&skill_begins(&waiting.skills[0])));
+        assert!(first.id.starts_with(&skill_begins(&waiting.skills[0], ANA)));
         assert!(!first.action.what.contains("photo"));
+        // A different question for this owner was already heard. Preparing
+        // the new one gives no evidence that the first was answered.
+        let needs = serde_json::from_value(json!({"stands":"waiting","sha256":"cd".repeat(32),
+            "may":["uses the light"]}))
+        .unwrap();
+        let mut old = skill_yes::asked("desk-lights", &needs, ANA, "earlier");
+        old.question = "May desk-lights use the light?".into();
+        mind.asked_first.lock().unwrap().push(old.clone());
         assert!(worded(&mind, &first).await.said);
         let asked = model.asked()[0].words.clone();
         for words in [
@@ -3457,7 +3662,13 @@ mod tests {
         ] {
             assert!(asked.contains(words), "{asked}");
         }
-        let open = mind.asked_first.lock().unwrap()[0].clone();
+        let open = {
+            let open = mind.asked_first.lock().unwrap();
+            assert_eq!(open.len(), 2);
+            assert_eq!(open[0], old);
+            assert!(!open[1].stands(&[], crate::clock::now_us()));
+            open[1].clone()
+        };
         assert_eq!(open.whose, crate::asked_first::Whose::Person(ANA.into()));
         assert!(open.will.unwrap().contains("uses the camera"));
         assert_eq!(told("heard"), 0);
@@ -3477,15 +3688,15 @@ mod tests {
             skill: "a".repeat(64),
             sha256: "b".repeat(64),
         };
-        let prefix = skill_begins(&waits);
+        let prefix = skill_begins(&waits, ANA);
         let request = asked(&prefix, SKILL_WHAT, u64::MAX);
         request.check().unwrap();
         assert!(pai_msgs::is_id(&format!("{prefix}heard-{}", u64::MAX)));
         waits.skill.replace_range(63.., "c");
-        assert_ne!(skill_begins(&waits), prefix);
+        assert_ne!(skill_begins(&waits, ANA), prefix);
         waits.skill.replace_range(63.., "a");
         waits.sha256.replace_range(63.., "c");
-        assert_ne!(skill_begins(&waits), prefix);
+        assert_ne!(skill_begins(&waits, ANA), prefix);
     }
 
     #[tokio::test]
@@ -3522,7 +3733,9 @@ mod tests {
                     json!({"op":"heard","skill":skill,"sha256":files}),
                 ]
             );
-            assert_eq!(mind.skill_files(&skill, None), Some(files));
+            let open = mind.asked_first.lock().unwrap();
+            assert_eq!(open.len(), 1);
+            assert_eq!(open[0].skill_files.as_ref(), Some(&files));
         }
     }
 
@@ -5824,6 +6037,163 @@ mod tests {
         let said = room.said.lock().unwrap().last().unwrap().clone();
         assert!(said.contains("The night train is the cheapest."), "{said}");
         assert_eq!(model.asked().len(), 1);
+    }
+
+    /// They asked for the short of it, and the model has no words for it: they hear that it is done and that they can have all
+    /// of it, never the whole report. What is short itself they hear, and a reading they asked for whole.
+    #[tokio::test]
+    async fn who_asked_for_the_short_of_it_never_gets_the_whole_report() {
+        use pai_msgs::TaskAnswer::{Summary, Verbatim};
+        let all = format!("{}And the last: bus 86.", "A train. ".repeat(60));
+        let short = "The night train is the cheapest.";
+        for (then, note, is_long) in [
+            (Summary, all.as_str(), true),
+            (Summary, short, false),
+            (Verbatim, all.as_str(), true),
+        ] {
+            // It fails, or writes nothing that sounds.
+            for (turn, end) in [
+                (Turn::says(&[]).ending(End::Failed), (Went::Dropped, None)),
+                (Turn::says(&["…"]), (Went::Did, Some(0))),
+            ] {
+                let (room, mind, _) = lamp(vec![turn]);
+                ana_there(&room);
+                let mut now = works(Some(3));
+                now.tasks[0].then = Some(then);
+                now.tasks[0].note = Some(if is_long {
+                    note.chars().take(299).chain(['…']).collect()
+                } else {
+                    note.to_owned()
+                });
+                now.check().unwrap();
+                *room.whole.lock().unwrap() =
+                    is_long.then(|| json!({"id": 12, "goal": "trains to Hanoi", "note": note}));
+                mind.work(&now);
+                let first = room.asked.lock().unwrap()[0].clone();
+                let said = worded(&mind, &first).await;
+                *room.heard.lock().unwrap() = end.1;
+                let why = said.quiet.as_deref().map(|_| crate::moment::quiet::MODEL);
+                *room.end.lock().unwrap() = Some((end.0, why));
+                mind.work(&now);
+                let next = room.asked.lock().unwrap().last().unwrap().clone();
+                assert_ne!(next.id, first.id);
+                assert!(worded(&mind, &next).await.said);
+                let words = room.said.lock().unwrap().last().unwrap().clone();
+                match (then, is_long) {
+                    (Verbatim, _) => assert_eq!(words, note),
+                    (_, false) => assert_eq!(words, format!("What you asked for is done. {short}")),
+                    (_, true) => {
+                        assert!(words.starts_with("What you asked for is done."), "{words}");
+                        assert!(
+                            !words.contains("train") && words.contains("read you"),
+                            "{words}"
+                        );
+                    }
+                }
+                // So much they have heard, and nothing more is owed.
+                *room.heard.lock().unwrap() = None;
+                *room.end.lock().unwrap() = Some((Went::Did, None));
+                mind.work(&now);
+                assert_eq!(room.told.lock().unwrap().len(), 1, "{words}");
+            }
+        }
+    }
+
+    /// A result they asked for word for word is cut in the middle: it goes on with the phrase it was cut in, twice if need be,
+    /// and isn't begun anew. Whoever memory forgot meanwhile gets it from the start.
+    #[tokio::test]
+    async fn a_reading_that_was_cut_goes_on_where_it_was() {
+        let note = "It opens at nine. The desk is on the left, past the stairs. Ask for Mia. Bring the red folder.";
+        for forgets in [false, true] {
+            // Whether they have had it is asked of what was heard. After a forget nothing is known of that.
+            let next = if forgets { note } else { "no" };
+            let (room, mind, _) = lamp(vec![
+                Turn::says(&[note]),
+                Turn::says(&[next]),
+                Turn::says(&["no"]),
+            ]);
+            ana_there(&room);
+            let mut now = works(Some(3));
+            now.tasks[0].then = Some(pai_msgs::TaskAnswer::Verbatim);
+            now.tasks[0].note = Some(note.into());
+            // Up to "The desk is on", then up to "past the stairs. Ask".
+            let mut heard = Vec::new();
+            for (n, characters) in [(0, Some(25)), (1, Some(36)), (2, None)] {
+                mind.work(&now);
+                *room.end.lock().unwrap() = None;
+                let ask = room.asked.lock().unwrap().last().unwrap().clone();
+                assert!(worded(&mind, &ask).await.said, "{n}");
+                heard.push(room.said.lock().unwrap().last().unwrap().clone());
+                if forgets && n == 1 {
+                    break;
+                }
+                *room.heard.lock().unwrap() = characters;
+                *room.end.lock().unwrap() = Some(match characters {
+                    Some(_) => (Went::Cut, Some("user_interrupted")),
+                    None => (Went::Did, None),
+                });
+                if forgets {
+                    mind.work(&now);
+                    room.forgot_us.store(clock::now_us(), Ordering::SeqCst);
+                }
+            }
+            if forgets {
+                assert_eq!(heard, [note, note]);
+                continue;
+            }
+            let from = |words: &str| &note[note.find(words).unwrap()..];
+            assert_eq!(heard, [note, from("The desk"), from("Ask for")]);
+            mind.work(&now);
+            assert_eq!(room.told.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// "Stop" or a hand on the head in the middle of a reading ends it: no phrase of it is asked for again.
+    #[tokio::test]
+    async fn a_reading_that_was_stopped_does_not_go_on() {
+        let note = "It opens at nine. The desk is on the left, past the stairs. Ask for Mia.";
+        for stop in [RobotOutcome::STOPPED, RobotOutcome::TOUCHED] {
+            let (room, mind, _) = lamp(vec![Turn::says(&[note])]);
+            ana_there(&room);
+            let mut now = works(Some(3));
+            now.tasks[0].then = Some(pai_msgs::TaskAnswer::Verbatim);
+            now.tasks[0].note = Some(note.into());
+            mind.work(&now);
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &ask).await.said);
+            *room.heard.lock().unwrap() = Some(25);
+            *room.end.lock().unwrap() = Some((Went::Cut, Some(stop)));
+            mind.work(&now);
+            mind.work(&now);
+            assert_eq!(room.asked.lock().unwrap().len(), 1, "{stop}");
+            assert!(
+                !room.told.lock().unwrap().is_empty(),
+                "the tasks hear that they had it"
+            );
+        }
+    }
+
+    /// The voice took the first of a long result and refused what followed, and the mind counts all of it as given. Its end
+    /// says how much was heard, and only that counts: the question is asked of those words alone.
+    #[tokio::test]
+    async fn words_the_voice_never_took_are_not_among_those_they_heard() {
+        let words = "The night train leaves at nine. The day train at six, from the other station.";
+        let (room, mind, model) = lamp(vec![Turn::says(&[words]), Turn::says(&["yes"])]);
+        ana_there(&room);
+        let now = works(Some(3));
+        mind.work(&now);
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        // "The night train leaves at nine.", spaces left out.
+        *room.heard.lock().unwrap() = Some(26);
+        *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty());
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        worded(&mind, &next).await;
+        let asked = model.asked()[1].messages.last().unwrap().to_string();
+        assert!(asked.contains("leaves at nine."), "{asked}");
+        assert!(!asked.contains("other station"), "{asked}");
     }
 
     /// The voice comes to the end of "…" with nothing heard. That told nobody anything: it stays owed, and the plain words

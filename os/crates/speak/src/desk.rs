@@ -6,8 +6,8 @@
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
-    LineSource, MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
-    TurnState, Voice, VoiceNow, VoiceSaying, Went,
+    LineSource, MindCause, MindDecision, Output, RobotOutcome, SaidLine, SpeakerPlayed, StopBy,
+    TalkPiece, TurnState, Voice, VoiceNow, VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
@@ -89,6 +89,8 @@ struct Saying {
     begun: Option<u64>,
     /// Who ended it, once somebody has.
     ended_by: Option<(&'static str, Option<String>)>,
+    /// A person told the lamp to stop since it was asked, or to wait: how its words end if its asker takes them back now.
+    quieted: Option<&'static str>,
 }
 
 /// A line said to the lamp whose answer nobody has heard yet.
@@ -137,6 +139,16 @@ pub fn of_a_talk(line: &SaidLine) -> bool {
 const GATE: &str = "pai-gate";
 /// A person, as an outcome names them.
 const PERSON: &str = "person";
+
+/// Why words end that a person stopped so.
+fn why_stopped(by: StopBy) -> &'static str {
+    match by {
+        StopBy::Said => RobotOutcome::STOPPED,
+        StopBy::Touch => RobotOutcome::TOUCHED,
+        // They may want the rest: `pai-mind` keeps it.
+        StopBy::Wait => "user_interrupted",
+    }
+}
 
 impl Desk {
     /// The first of an ask's words. Refused, nothing is told of it: its asker has the answer.
@@ -206,6 +218,7 @@ impl Desk {
             words,
             begun: None,
             ended_by: None,
+            quieted: None,
         };
         // Its sound may be there at once: what may not be said is over before anything looks for sound.
         if let Some(may) = &self.may_say {
@@ -230,20 +243,17 @@ impl Desk {
     pub fn cancel(&mut self, id: &str) -> bool {
         let saying = self.asks.iter_mut().find(|one| one.ask.id == id);
         saying.is_some_and(|saying| {
-            let source = saying.ask.source.clone();
-            saying.end("cancelled", source);
+            match saying.quieted {
+                Some(why) => saying.end(why, Some(PERSON.to_owned())),
+                None => saying.end("cancelled", saying.ask.source.clone()),
+            }
             true
         })
     }
 
     /// A person's stop: all that was asked before they said it ends.
     pub fn stop(&mut self, stop: &GateStop) {
-        let why = match stop.by {
-            StopBy::Said => "stopped",
-            StopBy::Touch => "touched",
-            // They may want the rest: `pai-mind` keeps it.
-            StopBy::Wait => "user_interrupted",
-        };
+        let why = why_stopped(stop.by);
         for saying in &mut self.asks {
             if saying.ask.asked_us <= stop.said() {
                 saying.end(why, Some(PERSON.to_owned()));
@@ -386,10 +396,30 @@ impl Desk {
                 self.no_longer_owed(|line| line == verdict.line);
             }
         }
+        self.quieted(verdict);
         if !verdict.settled {
             return;
         }
         self.settled(&verdict.line, verdict.called.open);
+    }
+
+    /// The stop itself comes from the gate ([`Self::stop`]), at the first verdict that says so. The mind hears that one too and
+    /// takes its words back, which may be here first: it was that person all the same.
+    fn quieted(&mut self, verdict: &CallVerdict) {
+        let by = match verdict.kind {
+            Some(CallKind::Stop) => StopBy::Said,
+            Some(CallKind::Pause) => StopBy::Wait,
+            _ => return,
+        };
+        // What was asked since they said it isn't what they stopped.
+        let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
+        for saying in self
+            .asks
+            .iter_mut()
+            .filter(|one| one.ask.asked_us <= said_us)
+        {
+            saying.quieted = Some(why_stopped(by));
+        }
     }
 
     /// The answer to that line is owed. Each line is settled by itself, so one said earlier may be settled
@@ -643,11 +673,13 @@ impl Saying {
         self.waits_still() && !self.ask.answers() && (!ask.waits || ask.answers())
     }
 
-    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked.
+    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked. For as long as a person wants
+    /// quiet it is theirs, also of an answer that was on its way here as they asked for it. In a fault it is the gate's.
     fn goes_by(&mut self, may: &GateMaySay) {
         let unheard = self.begun.is_none() && !may.lets(self.ask.rings);
         if unheard || may.ends(self.ask.asked_us) {
-            self.end("shut", Some(GATE.to_owned()));
+            let by = may.ends_before_us.map_or(GATE, |_| PERSON);
+            self.end("shut", Some(by.to_owned()));
         }
     }
 

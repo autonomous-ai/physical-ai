@@ -749,12 +749,15 @@ struct JustSaid {
 }
 
 /// A line heard lately: its id, its words, who said it, and when it came.
+#[derive(Clone)]
 struct LineKept {
     id: String,
     words: String,
     by: Sayer,
     /// As [`Line::care`].
     care: bool,
+    /// The speaker's end, independent of when the answer began.
+    ended_us: Option<u64>,
     at_us: u64,
 }
 
@@ -1310,8 +1313,6 @@ pub struct Mind {
     asked_first: std::sync::Mutex<Vec<Asked>>,
     /// What the talk waits for from somebody, for the thinking ([`asked_first::Waits`]).
     pub waits_for: Arc<asked_first::Waits>,
-    /// The files a skill had as its owner was asked whether it may run, by its name ([`skill_yes`]).
-    skill_files: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// Which decisions and answers carried each open read-back. IDs only.
@@ -1631,10 +1632,11 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     )
 }
 
-/// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
-/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
-pub const SEES_NOTHING: &str =
-    "What you have noticed with your eyes by yourself in the last minute: nothing.";
+/// What the talker is told when the stream has said nothing of what it sees: it can't think, it was
+/// shown no picture yet, or memory forgot. None of them says that nothing was there. Told nothing, it made
+/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec). How to know
+/// what is there now [`see::TOLD`] says, where it is offered.
+pub const SIGHT_UNTOLD: &str = "What your eyes saw by themselves lately you haven't been told.";
 
 /// What the thinking is aware of, as `world/state` has it (`signals.mind`, contract 0.162), and what it
 /// saw: the camera's pictures go to the stream alone, so its words for them are the talker's eyes
@@ -1652,7 +1654,7 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
     if aware.is_none() && saw.is_none() && people.is_none() {
         return None;
     }
-    let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
+    let sees = saw.map_or(SIGHT_UNTOLD.to_owned(), |saw| {
         format!(
             "What you saw {}, and all you saw (the rest you haven't seen yet): {}",
             since(saw.at_us),
@@ -1873,7 +1875,6 @@ impl Mind {
             which: std::sync::Mutex::default(),
             asked_first: std::sync::Mutex::default(),
             waits_for: Arc::default(),
-            skill_files: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
@@ -2232,23 +2233,29 @@ impl Mind {
         if !line.is_note() && line.care && (own.harm || own.turn || !theirs) {
             self.held.needs(&line.line, &by, own.harm);
         }
-        if let Ok(mut lines) = self.lines.lock() {
-            for (earlier, care) in earlier {
-                lines.push_back(LineKept {
-                    id: earlier.line.clone(),
-                    words: earlier.words.clone(),
-                    by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
-                    care: care.turn,
-                    at_us: clock::now_us(),
-                });
-            }
-            lines.push_back(LineKept {
-                id: line.line.clone(),
-                words: line.words.clone(),
-                by: by.clone(),
-                care: line.care,
+        // Keep the same view of each speaker in recent lines and in an answer nobody heard.
+        let beside: Vec<_> = earlier
+            .into_iter()
+            .map(|(earlier, care)| LineKept {
+                id: earlier.line.clone(),
+                words: earlier.words.clone(),
+                by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
+                care: care.turn,
+                ended_us: earlier.ended_us,
                 at_us: clock::now_us(),
-            });
+            })
+            .collect();
+        let newest = LineKept {
+            id: line.line.clone(),
+            words: line.words.clone(),
+            by,
+            care: line.care,
+            ended_us: line.was.as_ref().and_then(|was| was.ended_us),
+            at_us: clock::now_us(),
+        };
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.extend(beside.iter().cloned());
+            lines.push_back(newest.clone());
             while lines.len() > LINES_KEPT {
                 lines.pop_front();
             }
@@ -2267,15 +2274,7 @@ impl Mind {
         }
         // A sound with no words asks nothing of its own, unless the lamp was called by it.
         if line.worded() || line.why.is_some() {
-            let care = line.care;
-            let whose = held::Whose { by, care };
-            (self.held).answering(
-                &line.line,
-                whose,
-                &line.words,
-                &line.earlier,
-                clock::now_us(),
-            );
+            self.held.answering(newest, beside);
         }
         let asked = std::time::Instant::now();
         let mut answer = Answer {
@@ -2410,28 +2409,17 @@ impl Mind {
         // Only a delivered question can be answered. At the chat door the text
         // is the answer. Aloud, wait for the receipt for this very turn, even
         // if the next line is already being considered beside it.
-        if let Some(mut asked) = answer.asks_first.take()
+        if let Some(asked) = answer.asks_first.take()
             && ended == ended::WHOLE
             && asked.said
             && let Ok(mut open) = self.asked_first.lock()
         {
-            // A repeat replaces the previous occurrence even if the repeat
-            // was cut. A later yes must not fall back to the older question.
-            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
-            let before = open.iter().position(same);
-            if let Some(at) = before {
-                asked.first_us = open.remove(at).first_us;
-            }
             let receipt = if to_be_said {
                 played
             } else {
                 Some(aloud::Said::Whole)
             };
-            if let Some(heard) = receipt.and_then(|said| said.heard(&answer.text)) {
-                asked.partial = heard != answer.text.trim();
-                asked.question = heard.to_owned();
-                open.push(asked);
-            }
+            asked.delivered(&mut open, receipt, &answer.text);
         }
         let over = played.and_then(aloud::Said::over);
         let unheard = to_be_said && over.is_none();
@@ -4121,6 +4109,7 @@ impl Mind {
             while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL].contains(&function),
             line: answer.cause_id.clone(),
             at_us: now_us,
+            skill_files: None,
             first_us: now_us,
             said: false,
             partial: false,
@@ -4263,7 +4252,9 @@ impl Mind {
     /// What they were `asked` waits for nobody any more.
     fn answered_first(&self, asked: &Asked) {
         if let Ok(mut open) = self.asked_first.lock() {
-            open.retain(|open| open != asked);
+            // The same permission can be asked by the lamp and by the skill's own call.
+            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
+            open.retain(|one| one.at_us > asked.at_us || !same(one));
         }
     }
 
@@ -4376,7 +4367,7 @@ impl Mind {
         let mut ask = self.task_ask(id, line, person.clone());
         if let Some((one, _)) = named {
             ask.cause = Some(one.line.clone());
-            ask.line_us = one.ended_us.or(ask.line_us);
+            ask.line_us = one.ended_us;
         }
         let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
@@ -4486,18 +4477,63 @@ impl Mind {
             };
             // A job still choosing its facts has no service number yet.
             // A numbered stop must always go to the service.
-            if let Some(told) = self.stop_preparing(line, &ask, call, task, tasks.as_ref()) {
+            let works = self.work_now(tasks.as_ref());
+            // Named by its queued ID, it is the same job once it has a number.
+            let named = (call.args["queued"].as_str()).filter(|_| task.is_none());
+            let sent = named.and_then(|id| works.iter().find(|one| one.ask.as_deref() == Some(id)));
+            if let Some(over) = sent.filter(|one| !tasks::stoppable(one.status)) {
+                let told = serde_json::json!({"ok": false, "why": "ended", "state": over.status});
+                return (
+                    Some(Act::new("tasks", "stop", Some("ended".to_owned()))),
+                    told,
+                );
+            }
+            let task = task.or(sent.map(|one| one.id));
+            let local = match sent {
+                Some(_) => None,
+                None => self.stop_preparing(line, &ask, call, task, tasks.as_ref(), &works),
+            };
+            let published = local
+                .as_ref()
+                .and_then(|told| {
+                    if task.is_some() || line.is_note() {
+                        return None;
+                    }
+                    match told["why"].as_str()? {
+                        "already_handing_over" => told["queued"].as_str(),
+                        "no_such_work" => call.args["queued"].as_str(),
+                        _ => None,
+                    }
+                })
+                .map(str::to_owned);
+            if published.is_none()
+                && let Some(told) = local
+            {
+                if told["why"] == "which" {
+                    answer.which = Some(tasks::AskedWhich {
+                        going: told["going"].clone(),
+                        person,
+                        at_us: clock::now_us(),
+                        said: false,
+                    });
+                }
                 let setting = told["why"].as_str().unwrap_or("accepted");
                 return (
                     Some(Act::new("tasks", "stop", Some(setting.to_owned()))),
                     told,
                 );
             }
-            let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
+            let stopped = tokio::task::spawn_blocking(move || match published {
+                Some(id) => tasks
+                    .stop_published(&ask, &id)
+                    .map(|(number, result)| (Some(number), result)),
+                None => tasks.stop(&ask, task).map(|result| (task, result)),
+            })
+            .await;
             let (setting, told) = match stopped {
-                Ok(Ok(result)) => {
+                Ok(Ok((stopped_task, result))) => {
                     if result["stop"] == "stopped" {
-                        answer.work_stopped.push(task);
+                        answer.work_stopped.push(stopped_task);
                     }
                     let mut told = serde_json::json!({"ok": true});
                     for key in ["stop", "asked_by", "work"] {
@@ -4615,9 +4651,7 @@ impl Mind {
                 return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
             }
             Reservation::Busy => return (None, serde_json::json!({"ok":false,"why":"busy"})),
-            // Independent work can still go alongside without borrowing
-            // the first job's questions or the answers to them.
-            Reservation::OtherJob | Reservation::Direct => answer.work_asked.push(ask.id.clone()),
+            Reservation::Direct => answer.work_asked.push(ask.id.clone()),
         }
         // A forget before selection must not fall through to a bare request.
         let senses = self.senses.clone();
@@ -4716,6 +4750,7 @@ impl Mind {
             .world()
             .and_then(|world| self.current_work(&world).or_else(|| work::of(&world)))
             .unwrap_or_default();
+        let preparing = self.queued_beside(&works);
         works.retain(|one| {
             !answer
                 .work_stopped
@@ -4736,7 +4771,6 @@ impl Mind {
                 work::each(one, to, now_us)
             })
             .collect();
-        let preparing = self.preparing();
         let unanswered = tasks.unanswered();
         let pending = preparing
             .into_iter()

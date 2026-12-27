@@ -240,6 +240,32 @@ pub struct MindMomentRequest {
     pub talk: Option<MindTalk>,
 }
 
+/// Whether a line that nobody asked for fits the moment (`mind/moment`, `{"fits": {id, words}}`, contract 0.394): a
+/// skill's, whose words are its own. The mind words nothing: its reply takes the line's id, or says why it is left unsaid.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LineFits {
+    /// The line's ask on `act/request`.
+    pub id: String,
+    pub words: String,
+}
+
+impl LineFits {
+    /// The field of the request's body.
+    pub const ARG: &str = "fits";
+
+    /// The one `body` asks of; none when it asks something else, an error when it can't be read.
+    pub fn of(body: &serde_json::Value) -> Option<Result<Self, Invalid>> {
+        let asked = Self::deserialize(body.get(Self::ARG)?);
+        Some(match asked {
+            Ok(asked) if asked.words.len() <= TalkPiece::MOST_BYTES => {
+                check_id("fits", &asked.id).map(|()| asked)
+            }
+            _ => invalid("fits is an id and the line's words".into()),
+        })
+    }
+}
+
 /// A step's `talk` (contract 0.33): what to say, never the words, from
 /// `pai-choice`, which asks it only while speech is open, one at a time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,6 +322,10 @@ impl MindTalk {
     /// looked up by; `pai-thought` puts the look-up's id there, and the voice reads its pages by it
     /// ([`crate::thought_found`]).
     pub const LOOKED_UP: &str = "looked_up";
+    /// Which of the things to be done once this talk does (contract 0.433), by what would take it back
+    /// ([`crate::memory_asked::TakeBack`]). The voice says it only while that still stands, and one that is between the
+    /// two of them only while they are alone.
+    pub const ASKED: &str = "asked";
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";

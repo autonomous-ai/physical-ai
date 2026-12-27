@@ -172,7 +172,12 @@ pub fn page_of_all(
             None => "somebody you have no name for",
         };
         let person = (whose != OWNER && rules != "r-everyone").then_some(id.clone());
-        let theirs = kept_in(store, rules, now_unix_ms, Asked::for_others)?;
+        // Beside its line each has its own words and what it waits for, for a moment with them alone.
+        let told = match person {
+            Some(_) => Asked::of_kept,
+            None => Asked::for_others,
+        };
+        let theirs = kept_in(store, rules, now_unix_ms, told)?;
         let theirs = theirs.into_iter();
         lines.extend(theirs.map(|one| (whose.to_owned(), person.clone(), one)));
     }

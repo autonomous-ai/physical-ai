@@ -66,12 +66,13 @@ has seen nothing yet and once with one that saw "A quiet room. Nobody moves." 20
 asks-b.jsonl are the same with two other wordings (26 Dec), asked of build 3's text. asks-c.jsonl is taken from build 4's own
 (`eyes/see-told-g`) with the words that go in:
 
-| | `SEES_NOTHING` (`mind/src/lib.rs`), told when the stream has seen nothing | `see::TOLD`, told with every line |
+| | `SIGHT_UNTOLD` (`mind/src/lib.rs`), told when the stream has seen nothing | `see::TOLD`, told with every line |
 |---|---|---|
 | now | What you see now: nothing clearly yet. | What you see is also what see shows you now: look before you guess. |
 | a | What you have noticed with your eyes by yourself so far: nothing yet. | as now |
 | b | as a | What is in front of you now you know only from see, which takes a picture at once: before that you can't tell whether it is dark there, or whether a thing is there. Look before you guess. |
 | c | What you have noticed with your eyes by yourself in the last minute: nothing. | as b |
+| 27 Dec | What your eyes saw by themselves lately you haven't been told. | as b, without its last sentence |
 
 These files are older than the talk is now: 4,000 characters of system message and 27 functions, where a play of build 7
 has 16,000 and 35, the list of its moves among them. **To count the talk of today, ask with a play's own requests:** `--play

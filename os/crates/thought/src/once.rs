@@ -37,10 +37,8 @@ pub fn waiting<'a>(
 ) -> Vec<Once> {
     let people: Vec<WorldPerson> =
         serde_json::from_value(world["people"].clone()).unwrap_or_default();
-    let alone = |one: &One| {
-        let there = matches!(people.as_slice(), [there] if there.person == one.person);
-        there && one.person.is_some()
-    };
+    let there = pai_mind::remembered::alone_in_view(Some(world));
+    let alone = |one: &One| one.person.is_some() && one.person == there;
     each.filter(|one| !one.secret || alone(one))
         .filter(|one| !matches!((one.until_unix_ms, now_unix_ms), (Some(until), Some(now)) if until <= now))
         .filter_map(|one| {
