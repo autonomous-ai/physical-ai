@@ -8754,3 +8754,64 @@ fn nobody_has_gone_that_a_shut_camera_did_not_see_go() {
     seen_here(&mut run, T0 + 21 * S, &[]);
     assert_eq!(gone(&mut run, 21), 0);
 }
+
+/// The one new face within a minute is told as whoever was lost last, by the time alone. Once the eyes read it as plainly
+/// somebody else (contract 0.499) it is told as itself, since it came, and the one who was lost is away from when they were
+/// lost. What the eyes can't tell changes nothing.
+#[test]
+fn a_face_read_as_another_is_not_whoever_was_lost_last() {
+    let ana = "p-0123456789abcdef";
+    let day = |read: bool| {
+        let mut run = Replay::new();
+        for s in 0..300_u64 {
+            let at = T0 + s * S;
+            let (id, known) = match s {
+                5..100 => ("f1", true),
+                130..190 => ("f2", false),
+                220.. => ("f3", true),
+                _ => ("", false),
+            };
+            let faces = match id {
+                "" => vec![],
+                id => vec![face_json(id, 0.3, true, None)],
+            };
+            run.presence(at, true, 0);
+            let unlike = match (id, read && s > 132) {
+                ("f2", true) => json!({"f2": ["f1"]}),
+                _ => json!({}),
+            };
+            run.feed(
+                Input::Faces,
+                "eyes",
+                at,
+                json!({"faces": faces, "unlike": unlike}),
+            );
+            let face = crate::known::KnownFace {
+                face: id.into(),
+                person: ana.into(),
+            };
+            run.world
+                .known_faces(if known { vec![face] } else { vec![] });
+            let view = run.world.view(at, false);
+            view.check().unwrap();
+            if s == 140 {
+                assert_eq!(view.people[0].here_s, if read { 10 } else { 135 });
+            }
+        }
+        let person = run.world.view(T0 + 299 * S, false).people[0].clone();
+        let list = run.world.happened();
+        let unlike: Vec<u64> = list
+            .entries
+            .iter()
+            .flat_map(|one| one.unlike.clone())
+            .collect();
+        (person.away_s, person.here_s, unlike)
+    };
+    let (away, here, unlike) = day(true);
+    assert_eq!((away, here), (Some(121), 79));
+    assert!(
+        !unlike.is_empty() && unlike.iter().all(|n| *n == T0 + 5 * S),
+        "{unlike:?}"
+    );
+    assert_eq!(day(false), (None, 294, vec![]));
+}

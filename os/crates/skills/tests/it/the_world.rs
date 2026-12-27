@@ -118,6 +118,7 @@ impl Sense {
                         said: None,
                         went: None,
                         sign: None,
+                        unlike: Vec::new(),
                     });
                 }
                 RoomPresence::TOPIC => {

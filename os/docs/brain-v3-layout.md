@@ -157,6 +157,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.483 | `people[].face.was`: the numbers a face had before, by its print alone | whoever has no name and comes back was somebody new, so what they had asked for never reached them (#13006) | World; read by Look-up | built, not yet tested on a lamp | no |
 | 0.484 | `signals.gone[]`: whose face has gone out of view, when, where and moving which way | what a look-up found was said to an empty chair (#13006) | World; read by Look-up | built, not yet tested on a lamp | no |
 | 0.486 | `people[].turned`, `seen_by` and `not_by`, asked by `said_by()`: "couldn't tell" is no "no" | the judge read "turned away from you" of a face nobody could read, and took a voice from behind for the guest in front (#13006) | World; read by the judge | built, not yet tested on a lamp | no |
+| 0.499 | `humans/faces/tracked`: `unlike`, who is plainly somebody else than one who was here before; `happened.entries[].unlike` | a visitor who came between two visits of the same person was told as that person (#13006) | World | built, not yet tested on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

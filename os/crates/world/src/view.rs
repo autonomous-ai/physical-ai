@@ -147,6 +147,8 @@ struct FaceKept {
     was: Vec<u64>,
     /// Where it was in the last second it was in view, and how wide: the oldest first.
     places: VecDeque<(u64, WorldPlace, f64)>,
+    /// The numbers of those it is plainly not, by the eyes' prints.
+    unlike: Vec<u64>,
 }
 
 impl FaceKept {
@@ -468,6 +470,14 @@ impl Grown {
                 .map(str::to_owned);
             self.happened
                 .room(kind, at_us, reference, since_us.min(at_us), (face, person));
+            let sure = face.and_then(|face| {
+                self.tracks
+                    .iter()
+                    .find(|kept| kept.n == face.n && !kept.unlike.is_empty())
+            });
+            if let Some((n, others)) = sure.map(|kept| (kept.n, kept.unlike.clone())) {
+                self.happened.unlike(n, &others);
+            }
         }
     }
 
@@ -739,6 +749,7 @@ impl Grown {
                     guessed,
                     was: Vec::new(),
                     places: VecDeque::new(),
+                    unlike: Vec::new(),
                 });
             }
             let Some(kept) = self.tracks.iter_mut().find(|kept| kept.id == id) else {
@@ -973,6 +984,34 @@ impl Grown {
             now.was.drain(..over);
         }
         self.goes_on_as(id, &track);
+    }
+
+    /// The face with this passing id is plainly none of those who had the ids `others`, by the eyes' prints of both. Taken
+    /// for one of them by its place or by the time alone, it is told as itself, since it came. What was only guessed
+    /// of another id says nothing here, and a name beats a print.
+    pub(crate) fn somebody_else(&mut self, id: &str, others: &[String]) {
+        let not = |kept: &&FaceKept| !kept.guessed && others.contains(&kept.id);
+        let of_them: Vec<&FaceKept> = self.tracks.iter().filter(not).collect();
+        let Some(now) = self.kept(id) else { return };
+        let mistaken = now.guessed
+            && now.person().is_none()
+            && of_them.iter().any(|other| other.track == now.track);
+        let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
+        let changed = now.unlike != numbers;
+        if mistaken {
+            self.as_itself(id);
+        }
+        if !changed && !mistaken {
+            return;
+        }
+        let mut n = None;
+        for kept in self.tracks.iter_mut().filter(|kept| kept.id == id) {
+            kept.unlike.clone_from(&numbers);
+            n = Some(kept.n);
+        }
+        if let Some(n) = n {
+            self.happened.unlike(n, &numbers);
+        }
     }
 
     /// `face` is told as `track` from now on, by a name or a print: a guess that said so already is none

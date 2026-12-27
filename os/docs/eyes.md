@@ -2640,8 +2640,17 @@ two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
 `"again":{"f7":"f3"}` beside `faces`, from the next look on and while the new
 id is kept.
 
+**Somebody else, by all their prints** (#13006, contract [0.499](contract/0.499.md)).
+One print often fails, and the eyes read a face again every few seconds. Each
+of those now goes into the one sum kept of that person, unless it is plainly
+another's (under `HOLD_LIKENESS`, 0.30: an id goes on by the place). So a later
+print can still say "here before" where the first failed. And
+`humans/faces/tracked` has `"unlike":{"f7":["f3"]}` once both were read more
+than once and the two sums are under 0.30 alike. Between 0.30 and 0.363 the
+eyes can't tell, and say nothing.
+
 - **Of all the times they came:** what is held of a person is the sum of
-  one print from each time, so one poor look (turned, or cut by the
+  the prints read of them, so one poor look (turned, or cut by the
   picture's side) doesn't make them a stranger. Somebody missed for once is
   kept as two; a later print alike to both makes them one again, unless the
   two were ever in one look.
@@ -2649,7 +2658,7 @@ id is kept.
   small or too turned for a print is told as nobody's.
 - **Not `follows`:** no name hangs on it, no line waits for it, and the hold
   above never carries over it. It is for who counts people.
-- **In memory only,** one print a person and at most 16 (`PRINTED_IDS_KEPT`),
+- **In memory only,** one sum a person and at most 16 (`PRINTED_IDS_KEPT`),
   never written, said or compared with the people kept. They go when the
   camera closes, and all of them when somebody asks to be forgotten.
 

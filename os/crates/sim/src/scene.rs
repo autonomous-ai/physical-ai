@@ -405,6 +405,8 @@ pub enum Act {
     Far(bool),
     /// The same face under a new id, as the eyes give one they lost and found again.
     NewFace,
+    /// Somebody else's face, under the next id: the eyes read it as nobody's who was here before.
+    OtherFace,
     /// The same for the second one's face: found again, under its next number.
     AnotherNew,
     /// Something small the detector takes for a face, and isn't sure of: there, under a number of its own, or gone.
@@ -590,6 +592,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
             ("face", "new") => Act::NewFace,
+            ("face", "other") => Act::OtherFace,
             ("known", "nobody") => Act::Known(None),
             ("known", id) if pai_msgs::known::is_person_id(id) => Act::Known(Some(id.to_owned())),
             ("another", "known nobody") => Act::AnotherKnown(None),
@@ -634,7 +637,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, face other, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -766,6 +769,8 @@ struct Person {
     yaw_at_arrival: Option<f64>,
     /// Which id the eyes have for the face: one more at each `face new`.
     face: u32,
+    /// It is somebody else's than every one before it (`face other`), and when it was in view first.
+    other: Option<Option<u64>>,
     /// A second face is in the picture too (`another arrives`).
     another: bool,
     /// The second one's lips: they never talk.
@@ -1818,7 +1823,10 @@ fn play_paced(
                 }
                 Act::LookAway(away) => person.looking_away = *away,
                 Act::Far(far) => person.far = *far,
-                Act::NewFace => person.face += 1,
+                Act::NewFace | Act::OtherFace => {
+                    person.face += 1;
+                    person.other = (event.act == Act::OtherFace).then_some(None);
+                }
                 Act::AnotherNew => person.another_face += 1,
                 Act::Blur(there) => {
                     person.blur = *there;
@@ -2035,12 +2043,23 @@ fn play_paced(
                 follows: None,
             });
         }
+        // Once it was read twice, as the eyes do.
+        let mut unlike = std::collections::BTreeMap::new();
+        if let Some(since) = person.other.as_mut().filter(|_| person.in_view) {
+            let since = *since.get_or_insert(now_us);
+            let read = pai_msgs::known::RECOGNISE_EVERY.as_micros() as u64;
+            if now_us.saturating_sub(since) >= read {
+                let before = (0..person.face).map(|n| format!("scene{n}")).collect();
+                unlike.insert(format!("scene{}", person.face), before);
+            }
+        }
         // The place is where the face is as this is said, a picture taken now, or as the body last read its joints.
         let age_ms = posed_ms.map_or(0, |at| wall_ms().saturating_sub(at));
         let seen = FacesAged {
             faces: Faces { faces },
             age_ms: Some(u32::try_from(age_ms).unwrap_or(u32::MAX)),
             again: Default::default(),
+            unlike,
         };
         out.faces.publish_json(now_us, &seen)?;
         person.faced.look(&seen.faces, now_us);
@@ -3167,6 +3186,29 @@ mod tests {
         .unwrap();
         let id = |n: u32| Some((format!("scene{n}"), 50));
         assert_eq!(seen, [(3, id(0)), (7, id(1)), (12, id(2))]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `face other` is somebody else's: once it was read twice the eyes say so, and `face new` ends it.
+    #[test]
+    fn a_face_that_is_somebody_elses_is_said_to_be() {
+        let dir = folder("other");
+        let events = parse("0 arrive\n0:05 face other\n0:12 face new\n0:15 end\n").unwrap();
+        assert_eq!(events[1].act, Act::OtherFace);
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 6, 11, 14].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                let said = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                seen.push(said.parse::<FacesAged>().unwrap().unlike);
+            }
+            true
+        })
+        .unwrap();
+        let other = [("scene1".to_owned(), vec!["scene0".to_owned()])];
+        let none = std::collections::BTreeMap::new();
+        assert_eq!(seen, [none.clone(), none.clone(), other.into(), none]);
         let _ = fs::remove_dir_all(&dir);
     }
 
