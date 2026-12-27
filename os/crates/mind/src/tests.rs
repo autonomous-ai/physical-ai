@@ -20247,6 +20247,37 @@ async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
     }
 }
 
+/// "Be quiet." "Okay." "No, go on.": the stop that was still read for is taken back by the third line, though the second had
+/// ended its answer already.
+#[tokio::test]
+async fn a_stop_still_read_for_is_taken_back_by_any_later_line() {
+    for (last, stops) in [("No, go on.", false), ("What time is it?", true)] {
+        let (mind, model, _, stage) = acting(
+            vec![
+                Turn::says(&[" "])
+                    .every(Duration::from_millis(600))
+                    .calling(acts::STOP, json!({})),
+                Turn::says(&["All right."]),
+                Turn::says(&["Fine."]),
+            ],
+            Stage::default().answering(acts::GATE_ASK_STOP, Ok(json!({"said": true}))),
+        );
+        let (tx, _rx) = mpsc::channel(16);
+        let older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear(line("l-190", "Be quiet."), tx).await }
+        });
+        asked_times(&model, 1).await;
+        hear(&mind, line("l-191", "Okay.")).await;
+        assert_eq!(older.await.unwrap().ended, quiet::SUPERSEDED);
+        assert!(stage.asked().is_empty(), "not read to its end yet");
+        hear(&mind, line("l-192", last)).await;
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), usize::from(stops), "{last}: {asked:?}");
+    }
+}
+
 /// Waits until `model` was asked `times` times.
 async fn asked_times(model: &Scripted, times: usize) {
     let by = std::time::Instant::now() + Duration::from_secs(10);
