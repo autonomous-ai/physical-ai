@@ -484,6 +484,64 @@ fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
     night.join().unwrap();
 }
 
+/// After a start the waking face keeps the ring until the lamp hears, understands and speaks. What somebody did to shut its
+/// senses shows at once.
+#[test]
+fn its_light_waits_for_a_lamp_that_is_ready() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    assert!(told.wakes(monotonic_us()), "nothing is said yet");
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    for (open, why, ready, wakes) in [
+        (false, Some("unknown"), None, true),
+        (true, None, None, true),
+        (true, None, Some(false), true),
+        (false, Some("slide"), Some(false), false),
+        (false, Some("put_to_sleep"), Some(false), false),
+        (false, Some("muted"), Some(false), false),
+        (true, None, Some(false), true),
+        (true, None, Some(true), false),
+    ] {
+        let senses = GateSenses {
+            open,
+            why: why.map(str::to_owned),
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+        // As `pai-world` says it.
+        let said = serde_json::json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+            "self": ready.map_or(serde_json::json!({}), |ready| serde_json::json!({ "ready": ready })),
+        });
+        let said: WorldView = serde_json::from_value(said).unwrap();
+        world.publish_json(monotonic_us(), &said).unwrap();
+        // Both are taken before it is asked: the last word of each is there to read.
+        told.look();
+        assert_eq!(
+            told.may_hear.as_ref().map(|(senses, _)| senses),
+            Some(&senses)
+        );
+        assert_eq!(told.ready, ready == Some(true));
+        assert_eq!(
+            told.wakes(monotonic_us()),
+            wakes,
+            "{open} {why:?} {ready:?}"
+        );
+    }
+}
+
 /// The button as Controls has it: a finger on it for so long, or none.
 fn button(at_us: u64, held_us: Option<u64>) -> pai_msgs::TouchSourceState {
     pai_msgs::TouchSourceState {
