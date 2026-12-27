@@ -473,10 +473,6 @@ bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ 
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
-- **Ngay sau "để mình xem":** khi câu ấy của lời gọi là tất cả những gì câu trả lời nói, điều tìm được không chờ câu ấy
-  nói xong. Lượt nói được xin ngay khi lời đã viết xong, `pai-act` cho nó chỗ ngắt kế tiếp, và giọng nói tạo âm thanh cho
-  nó trong lúc câu kia còn đang vang. Câu trả lời có lời riêng của mô hình thì được nghe hết trước, vì đó có thể là câu
-  trả lời. Trước đây giữa hai câu có một giây im lặng (đèn thật, 27/12, 11 trên 11).
 - **Được hỏi lại trong lúc đang tra**, bởi cùng một người và với cùng truy vấn, thì vẫn là một lần tra: không tìm lần
   thứ hai, và điều tìm được chỉ kể một lần, như câu trả lời cho câu mới hơn của họ. Câu hỏi của người khác, truy vấn
   khác, câu hỏi sau khi bảo dừng, và câu hỏi trong lúc hoặc sau khi nghe câu trả lời đều là một lần tra riêng.

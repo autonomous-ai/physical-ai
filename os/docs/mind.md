@@ -737,10 +737,6 @@ the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a remi
 (`asked_by`, id `found-…`). That nothing was found is told
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
 
-- **Right behind "let me look":** when those words of the call's are all the answer says, what came doesn't wait for
-  their end. Its turn is asked for as soon as it is worded, `pai-act` grants it the next break, and the voice makes its
-  sound while they are still heard. An answer with words of the model's own is heard to its end first, as those may be
-  the answer. Before, a silent second lay between the two (the lamp, 27 Dec, 11 of 11).
 - **Asked for once more meanwhile**, by the same person and with the same query, it is one look: no second search, and
   what comes is told once, as the answer to their newer line. Another person's question, another query, one after a stop,
   and one asked while they hear the answer or after it are each a look of their own.
