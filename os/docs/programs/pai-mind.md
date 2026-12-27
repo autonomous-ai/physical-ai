@@ -67,10 +67,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `schedule/due` | – | `pai-schedule` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
-| `skills/impulses` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-skills` |
-| `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `stop/heard` | event | `pai-hear`, `pai-stop` |
-| `talk/state` | kept | – |
+| `speaker/played` | – | `pai-sound` |
+| `stop/heard` | event | `pai-stop` |
+| `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `voice/care` | – | – |
 | `voice/line` | – | `pai-speak` |

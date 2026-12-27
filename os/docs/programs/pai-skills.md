@@ -69,10 +69,9 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `messages/out` | – | `pai-cloud` |
 | `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-stop` |
-| `skills/holds` | – | `pai-voice` |
-| `skills/impulses` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-mind`, `pai-world` |
-| `skills/tasks` | – | no program |
-| `skills/tools` | – | `pai-voice` |
+| `skills/holds` | – | `pai-skills` |
+| `skills/tasks` | – | – |
+| `skills/tools` | – | – |
 
 ## Services and actions
 

@@ -47,8 +47,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `mind/decision` | event | `pai-mind` |
 | `name/heard` | – | `pai-name` |
 | `reports/state` | – | `pai-cloud` |
-| `robot/online` | – | – |
-| `schedule/due` | – | `pai-schedule` |
+| `robot/online` | – | `pai-health` |
 | `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
