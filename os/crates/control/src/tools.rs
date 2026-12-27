@@ -147,6 +147,21 @@ enum Ended {
     Not(String, Option<Value>),
 }
 
+/// pai-tasks names both the work and the particular question within that work.
+pub(crate) struct Question {
+    task: u64,
+    word: u64,
+    run: Option<String>,
+    until_us: Option<u64>,
+}
+
+fn ask_tasks(calls: &Calls, request: Value) -> Result<Value, String> {
+    calls
+        .call_attached(&new_id(), &request, None, 0, STATUS_WAIT)
+        .map(|(said, _)| said)
+        .map_err(|error| error.to_string())
+}
+
 impl Tools {
     pub fn new(bus: &Bus, state: &std::path::Path) -> std::io::Result<Self> {
         let mut tools = Self::with_calls(
@@ -562,8 +577,10 @@ impl Tools {
             Ok(ServicesChangeReply { why: Some(why), .. }) => return failed(&why),
             _ => return failed("away"),
         };
-        let question = format!("Shall I do this? {}", would.read_back);
-        let answer = match self.answer_of(task, &question, &would.goes_to) {
+        let answer = match self
+            .ask_change(json!({"id": task}), &would.read_back, &would.goes_to)
+            .and_then(|question| self.answer_to(&question))
+        {
             Ok(answer) => answer,
             Err(code) => return failed(&code),
         };
@@ -613,19 +630,68 @@ impl Tools {
     /// What the person says to `question`, of which they have to hear `say` as it stands: their words
     /// and whether those were a yes, or the short code of why there is no answer.
     fn answer_of(&self, task: u64, question: &str, say: &[String]) -> Result<Value, String> {
-        let call = |calls: &Calls, ask: Value| {
-            let said = calls.call_attached(&new_id(), &ask, None, 0, STATUS_WAIT);
-            said.map(|(said, _)| said)
-                .map_err(|error| error.to_string())
-        };
-        let asked = json!({"id": task, "question": question, "say": say});
-        let word = match call(&self.ask, asked) {
-            Ok(said) => said["word"].clone(),
-            Err(why) if pai_msgs::is_code(&why) => return Err(why),
-            Err(_) => return Err("away".to_owned()),
-        };
+        let question =
+            self.begin_question(json!({"id": task, "question": question, "say": say}))?;
+        self.answer_to(&question)
+    }
+
+    /// A script and an agent owe the same question, including every address.
+    pub(crate) fn ask_change(
+        &self,
+        mut work: Value,
+        read_back: &str,
+        goes_to: &[String],
+    ) -> Result<Question, String> {
+        work["question"] = json!(format!("Shall I do this? {read_back}"));
+        work["say"] = json!(goes_to);
+        self.begin_question(work)
+    }
+
+    fn begin_question(&self, work: Value) -> Result<Question, String> {
+        let reply = ask_tasks(&self.ask, work.clone()).map_err(|why| {
+            if pai_msgs::is_code(&why) {
+                why
+            } else {
+                "away".to_owned()
+            }
+        })?;
+        let task = reply["id"].as_u64().ok_or("bad_reply")?;
+        let word = reply["word"].as_u64().ok_or("bad_reply")?;
+        if task == 0 || word == 0 || work.get("id").is_some_and(|id| *id != task) {
+            return Err("bad_reply".to_owned());
+        }
+        Ok(Question {
+            task,
+            word,
+            run: work["run"].as_str().map(str::to_owned),
+            until_us: work["until_us"].as_u64(),
+        })
+    }
+
+    /// Retire just this question. Never repeat a write if the report is lost.
+    pub(crate) fn finish_change(&self, question: &Question, result: &str) {
+        let finish = json!({"run":question.run,"id":question.task,"word":question.word,"finish":true,"result":result});
+        if ask_tasks(&self.asked, finish).is_err() {
+            eprintln!("pai-control: could not retire the skill's question");
+        }
+    }
+
+    pub(crate) fn answer_to(&self, question: &Question) -> Result<Value, String> {
+        let Question {
+            task,
+            word,
+            ref run,
+            until_us,
+        } = *question;
+        let mut poll = json!({"id": task, "word": word});
+        if let Some(run) = run {
+            poll["run"] = json!(run);
+        }
         loop {
             std::thread::sleep(LOOK);
+            if until_us.is_some_and(|end| pai_bus::monotonic_us() >= end) {
+                return Err("no_answer".to_owned());
+            }
             if self.is_over(task) {
                 return Err("stopped".to_owned());
             }
@@ -636,11 +702,21 @@ impl Tools {
                 .expect("work")
                 .get(&task)
                 .is_some_and(waits);
-            if work {
+            // A script's question can outlive the script. Its own task stays
+            // until finish, so only the private answer settles that wait.
+            if work && run.is_none() {
                 continue;
             }
-            match call(&self.asked, json!({"id": task, "word": word})) {
-                Ok(mut said) if said["answer"].is_object() => return Ok(said["answer"].take()),
+            match ask_tasks(&self.asked, poll.clone()) {
+                Ok(said) if said["id"] != task || said["word"] != word => {
+                    return Err("bad_reply".to_owned());
+                }
+                Ok(mut said) if said["answer"].is_object() => {
+                    if self.is_over(task) {
+                        return Err("stopped".to_owned());
+                    }
+                    return Ok(said["answer"].take());
+                }
                 Ok(_) => {}
                 // Its last word on the question.
                 Err(code) if ["no_answer", "not_asked"].contains(&code.as_str()) => {
@@ -1868,6 +1944,106 @@ pub(crate) mod tests {
             vec![json!({"line": "l-9", "args": of, "lamps_own": true}); 2]
         );
         assert!(act.asked().is_empty(), "a read takes no turn");
+    }
+
+    #[test]
+    fn a_runs_held_change_asks_and_only_its_own_yes_goes_back_to_services() {
+        use std::io::{BufRead, BufReader, Write};
+        use std::os::unix::net::UnixListener;
+        let act = Act::new(Duration::ZERO, given, did);
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let [mut ask, mut asked] = [ASK, ASKED].map(|(name, kind)| {
+            Server::bind_private_for_test(
+                &bus,
+                name,
+                kind,
+                "test",
+                CONTROL,
+                named("pai-control.service"),
+            )
+            .unwrap()
+        });
+        let address = "ben@example.test";
+        let text = "Mail to ben@example.test about dinner.";
+        let socket = act.dir.0.join("service.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let mut services = crate::services::Services::new(socket);
+        services.questions = Some(act.tools.clone());
+        let request = json!({"op":"call","name":"service_write","skill":"post","run":"task-1",
+            "args":{"question":"different","yes":true,"receipt":"forged","id":55}});
+        let (tx, rx) = std::sync::mpsc::channel();
+        let account = std::thread::spawn(move || {
+            for i in 0..5 {
+                for prepare in [true, false] {
+                    let (mut stream, _) = listener.accept().unwrap();
+                    let mut line = String::new();
+                    BufReader::new(&stream).read_line(&mut line).unwrap();
+                    let body: Value = serde_json::from_str(&line).unwrap();
+                    let reply = if prepare {
+                        assert_eq!(body["ask_person"], true);
+                        assert!(body.get("yes").is_none());
+                        json!({"ok":true,"result":{"held":true,"sent":false,"read_back":text},
+                            "question":{"receipt":format!("private-{i}"),"goes_to":[address],"until_us":u64::MAX}})
+                    } else {
+                        assert_eq!(body["op"], "answer_person");
+                        assert_eq!(body["run"], "task-1");
+                        assert_eq!(body["skill"], "post");
+                        assert_eq!(body["receipt"], format!("private-{i}"));
+                        assert_eq!(body["sha256"], pai_services::serve::read_back_sha256(text));
+                        tx.send(body["yes"].clone()).unwrap();
+                        json!({"ok":true,"result":{"sent":body["yes"]}})
+                    };
+                    writeln!(stream, "{reply}").unwrap();
+                }
+            }
+        });
+        let wait = Duration::from_secs(5);
+        for (i, answer) in [
+            Ok(json!({"id":7,"word":5,"answer":{"yes":true}})),
+            Ok(json!({"id":7,"word":5,"answer":{"yes":false}})),
+            Ok(json!({"id":7,"word":6,"answer":{"yes":true}})),
+            Err("no_answer".to_owned()),
+            Err("nobody_to_ask".to_owned()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let start = services.clone();
+            let line = request.to_string();
+            let script = std::thread::spawn(move || start.call(&line));
+            let q = ask.recv(wait).unwrap().unwrap();
+            assert_eq!(q.body["run"], "task-1");
+            assert_eq!(q.body["skill"], "post");
+            assert!(q.body.get("id").is_none());
+            assert_eq!(q.body["question"], format!("Shall I do this? {text}"));
+            assert_eq!(q.body["say"], json!([address]));
+            if i == 4 {
+                ask.reply(q, answer).unwrap();
+                assert!(script.join().unwrap().is_err());
+            } else {
+                ask.reply(q, Ok(json!({"id":7,"word":5}))).unwrap();
+                assert_eq!(
+                    script.join().unwrap().unwrap(),
+                    json!({"result":{"held":true,"sent":false,"read_back":text}})
+                );
+                let poll = asked.recv(wait).unwrap().unwrap();
+                assert_eq!(poll.body["id"], 7);
+                assert_eq!(poll.body["word"], 5);
+                assert_eq!(poll.body["run"], "task-1");
+                asked.reply(poll, answer).unwrap();
+                let finish = asked.recv(wait).unwrap().unwrap();
+                assert_eq!(
+                    finish.body,
+                    json!({"id":7,"word":5,"run":"task-1","finish":true,
+                    "result": if i==0 {"done"} else {"cancelled"}})
+                );
+                asked
+                    .reply(finish, Ok(json!({"id":7,"word":5,"finished":true})))
+                    .unwrap();
+            }
+            assert_eq!(rx.recv_timeout(wait).unwrap(), i == 0);
+        }
+        account.join().unwrap();
     }
 
     /// The agent's question waits until the person answered, and gives it their words and whether

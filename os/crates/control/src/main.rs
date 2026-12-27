@@ -497,6 +497,9 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         .map(|bus| pai_control::tools::Tools::new(bus, &state))
         .transpose()
         .map_err(|error| format!("the work on the bus: {error}"))?;
+    if let Some(tools) = &tools {
+        door.skill_questions(tools.clone());
+    }
     // The `volume` op, asked on the bus's act/ask, only with a bus.
     let volume = bus.as_ref().map(|bus| bus.root().to_owned());
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).

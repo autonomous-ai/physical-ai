@@ -145,6 +145,9 @@ pub const TELL_ONCE_WHILE_HOLDING: &str = crate::installed::TELL_ONCE;
 /// skill's folder, and the skill's own `[quiet]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TaskStep {
+    /// Only on this invocation's copy, from a person's call through pai-act.
+    /// Never loaded from the skill. It identifies whom to ask, never a yes.
+    pub caller: Option<(String, u64)>,
     pub task: String,
     /// Its words as the folder writes them, untrimmed: what a new skill's
     /// pack holds to the voice's own rule
@@ -246,6 +249,7 @@ impl TaskStep {
             ));
         }
         Ok(Self {
+            caller: None,
             task: RUN_WORDS.to_owned(),
             words: RUN_WORDS.to_owned(),
             run: run.to_owned(),
@@ -277,6 +281,7 @@ impl TaskFile {
             }
         };
         Ok(TaskStep {
+            caller: None,
             task: task.to_owned(),
             words: self.task.clone(),
             run: self.run,
@@ -775,7 +780,7 @@ impl HandOver<'_> {
     /// "grants"}`: the contract pai-tasks' hand-over takes (#6306); a
     /// `run` step's `op` is `skill_run` (#8158), its `task` [`RUN_WORDS`].
     pub fn line(&self) -> String {
-        serde_json::json!({
+        let mut line = serde_json::json!({
             "op": if self.step.direct { "skill_run" } else { "skill_task" },
             "skill": self.skill,
             "task": self.step.task,
@@ -783,8 +788,12 @@ impl HandOver<'_> {
             "folder": self.folder.to_string_lossy(),
             "sha256": self.sha256,
             "grants": self.grants,
-        })
-        .to_string()
+        });
+        if let Some((cause, line_us)) = &self.step.caller {
+            line["line_us"] = serde_json::json!(line_us);
+            line["cause"] = serde_json::json!(cause);
+        }
+        line.to_string()
     }
 }
 

@@ -27892,3 +27892,16 @@ async fn the_first_question_and_the_switch_read_agree_about_a_short_pause() {
         assert!(!text.contains("off_until_tomorrow"), "{text}");
     }
 }
+
+#[test]
+fn a_second_question_on_the_same_tick_cannot_read_the_first_jobs_words() {
+    use crate::owed::{question, work_call};
+    for op in ["word", "told"] {
+        let first = work_call(op, 7, 5, 101);
+        assert_ne!(first, work_call(op, 8, 5, 101));
+        assert_ne!(first, work_call(op, 7, 6, 101));
+    }
+    let first = json!({"id":7,"data":{"ask":"Mail Ben?","say":["ben@example.test"]}});
+    let stage = Stage::default().answering(acts::WORK_WORD, Ok(first));
+    assert!(question(&stage, 8, 5).is_none());
+}

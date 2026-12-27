@@ -2483,6 +2483,37 @@ token ever leaves root's store: neither pai-control nor the run holds one.
   the voice's reads are not cut so). At most 256 texts are cut
   (`serve::RUN_CUTS_MOST`): a read of more short texts than that is
   refused as too long, never walked once per text.
+
+### A skill run waiting for the person
+
+For an ordinary `service_write`, pai-control puts `ask_person: true` beside
+the run and skill it authenticated. The script controls only `args`.
+A fixed write that already has the owner's approval keeps its own checks.
+
+In a private room, pai-services keeps the prepared change in memory for up
+to two minutes. Each one has its own receipt, including two identical
+messages. Only control receives the receipt, the recipients and the
+expiry beside the result. Only the result reaches the script. A held
+result means nothing has gone out.
+
+Control hands the full readback and recipients to the same question
+that an agent uses for `account_change`. The task runner checks who
+asked for the run. If nobody can be asked, control cancels the hold.
+The talk gets the question through `tasks/progress`. Control checks
+the task number and question number on the answer. Only an affirmative
+answer can release this particular change, once. Declining, stopping,
+expiry or losing the question leaves it unsent.
+
+The private reply to services names the receipt, run and skill and
+the digest of the readback. Services checks the account, link and skill
+limits again before sending. An unlink or wipe discards the affected
+holds. Nobody retries a send on a missing response.
+
+### Earlier controllers and the old voice
+
+An earlier controller without `ask_person` used the path below. A change
+held for the talk is never available through `run_write_waiting`.
+
 - **A write** is only prepared: the same `service_write` path as the
   voice's, read back and held 2 minutes (`writes::HOLD`), one at a time.
   The run is answered `read_back`, `sent: false`, `held: true` and a `next`

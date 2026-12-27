@@ -595,12 +595,19 @@ fn requester_here(owner: Option<&str>, cause: Option<&str>, world: &Value, priva
     })
 }
 
+/// The bus replays a response to the same call ID. Two questions can
+/// arrive on the same clock tick, even with the same word on different jobs.
+pub(crate) fn work_call(what: &str, id: u64, word: u64, now_us: u64) -> String {
+    format!("work-{what}-{id:x}-{word:x}-{now_us:x}")
+}
+
 /// The word `word` of work `id` as `pai-tasks` keeps it.
 fn said_last(actors: &dyn Actors, id: u64, word: u64) -> Option<Value> {
-    let call = format!("work-word-{}", clock::now_us());
+    let call = work_call("word", id, word, clock::now_us());
     let asked = json!({"id": id, "observation_id": word});
     match actors.ask(WORK_WORD, &call, &asked) {
-        Ok(mut said) => Some(said["data"].take()),
+        Ok(mut said) if said["id"] == id => Some(said["data"].take()),
+        Ok(_) => None,
         Err(why) => {
             eprintln!("pai-mind: work {id}: its whole word isn't read: {why}");
             None
@@ -1940,7 +1947,7 @@ impl Mind {
         };
         if let Some(ask) = self.press(begins, &world, &at_act) {
             let told = json!({"store_id": now.store_id, "id": work.id, "word": word});
-            let call = format!("work-told-{}", clock::now_us());
+            let call = work_call("told", work.id, *word, clock::now_us());
             if let Err(why) = self.actors.ask(WORK_TOLD, &call, &told) {
                 eprintln!("pai-mind: {ask}: said, and pai-tasks isn't told yet: {why}");
             }

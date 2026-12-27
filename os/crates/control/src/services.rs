@@ -31,14 +31,18 @@ pub const OFF: &str = "a skill's linked services are off on this lamp";
 pub const RUNS_ONLY: &str = "a linked service is a skill run's alone";
 
 /// Where a run's service calls go.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Services {
     socket: PathBuf,
+    pub(crate) questions: Option<crate::tools::Tools>,
 }
 
 impl Services {
     pub fn new(socket: PathBuf) -> Self {
-        Self { socket }
+        Self {
+            socket,
+            questions: None,
+        }
     }
 
     /// The one line pai-services' tools socket takes for skill `skill`'s
@@ -85,6 +89,89 @@ impl Services {
     /// Sends `line` and waits for its answer, off the door's lock: the
     /// reply's `result`, or pai-services' refusal in its own words.
     pub fn call(&self, line: &str) -> Result<Value, Error> {
+        let mut call: Value = serde_json::from_str(line).unwrap_or_default();
+        let write = call["name"] == "service_write" && call.get("fixed_write_run").is_none();
+        let reply = if write {
+            call["ask_person"] = json!(true);
+            let reply = self.exchange(&call.to_string())?;
+            self.ask(&call, &reply)?;
+            reply
+        } else {
+            self.exchange(line)?
+        };
+        // Neither the receipt nor the answer ever goes back to a run.
+        Ok(json!({"result": reply["result"]}))
+    }
+
+    fn ask(&self, call: &Value, reply: &Value) -> Result<(), Error> {
+        use sha2::{Digest, Sha256};
+        let refused = || {
+            Error::new(
+                ErrorCode::Refused,
+                "the change could not be put to the person",
+            )
+        };
+        let held = &reply["question"];
+        let receipt = held["receipt"].as_str().ok_or_else(refused)?;
+        let until_us = held["until_us"].as_u64().ok_or_else(refused)?;
+        let read_back = reply["result"]["read_back"].as_str().ok_or_else(refused)?;
+        let goes_to: Vec<String> =
+            serde_json::from_value(held["goes_to"].clone()).map_err(|_| refused())?;
+        let mut answer = json!({"op":"answer_person","run":call["run"],"skill":call["skill"],
+            "receipt":receipt,"sha256":format!("{:x}",Sha256::digest(read_back.as_bytes())), "yes":false});
+        let work = json!({"run":call["run"],"skill":call["skill"],"until_us":until_us});
+        // Register the question while the authenticated run still exists. Do not
+        // keep its script, or a service connection, open while the person answers.
+        let Some(tools) = &self.questions else {
+            let _ = self.exchange(&answer.to_string());
+            return Err(refused());
+        };
+        let question = match tools.ask_change(work, read_back, &goes_to) {
+            Ok(question) => question,
+            Err(why) => {
+                let _ = self.exchange(&answer.to_string());
+                return Err(Error::new(ErrorCode::Refused, &why));
+            }
+        };
+        let services = self.clone();
+        let tools = tools.clone();
+        std::thread::Builder::new()
+            .spawn(move || {
+                if let Ok(said) = tools.answer_to(&question) {
+                    answer["yes"] = json!(said["yes"] == true);
+                }
+                // Never retry a send, even when the account gives no answer.
+                let result = services.send_line(&answer.to_string());
+                let end = if answer["yes"] != true {
+                    "cancelled"
+                } else {
+                    match result {
+                        Ok(reply) if reply["ok"] == true => "done",
+                        Ok(reply) if reply["ok"] == false && reply["unsure"] != true => "failed",
+                        _ => "uncertain",
+                    }
+                };
+                tools.finish_change(&question, end);
+            })
+            .map_err(|_| refused())?;
+        Ok(())
+    }
+
+    fn exchange(&self, line: &str) -> Result<Value, Error> {
+        let refused = |why: &str| Error::new(ErrorCode::Refused, why);
+        let answer = self.send_line(line)?;
+        if answer["ok"] == true {
+            Ok(answer)
+        } else {
+            Err(refused(
+                answer["error"]
+                    .as_str()
+                    .unwrap_or("pai-services refused it"),
+            ))
+        }
+    }
+
+    fn send_line(&self, line: &str) -> Result<Value, Error> {
         let refused = |why: &str| Error::new(ErrorCode::Refused, why);
         let gone = |_| refused("pai-services is not reachable");
         let mut stream = UnixStream::connect(&self.socket).map_err(gone)?;
@@ -97,15 +184,7 @@ impl Services {
             .map_err(|_| refused("pai-services did not answer in time"))?;
         let answer: Value = serde_json::from_str(&answer)
             .map_err(|_| refused("pai-services gave an answer it can't read"))?;
-        if answer["ok"] == true {
-            Ok(json!({"result": answer["result"]}))
-        } else {
-            Err(refused(
-                answer["error"]
-                    .as_str()
-                    .unwrap_or("pai-services refused it"),
-            ))
-        }
+        Ok(answer)
     }
 }
 
