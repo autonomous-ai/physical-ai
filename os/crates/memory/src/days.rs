@@ -1412,6 +1412,7 @@ impl Days {
                 self.unsent_asked,
                 &self.epoch,
                 false,
+                true,
             )?,
             None => None,
         };
@@ -2865,9 +2866,16 @@ impl Days {
         keep_origins(&tx)?;
         let (mut removed, mut gone, mut unsent) = (0, Vec::new(), None);
         for id in matching {
-            if let Some((count, took, kept)) =
-                forget_in(&tx, person, id, true, self.unsent_asked, &self.epoch, true)?
-            {
+            if let Some((count, took, kept)) = forget_in(
+                &tx,
+                person,
+                id,
+                true,
+                self.unsent_asked,
+                &self.epoch,
+                true,
+                false,
+            )? {
                 if count > 0 {
                     removed += 1;
                 }
@@ -2917,6 +2925,7 @@ impl Days {
             self.unsent_asked,
             &self.epoch,
             false,
+            true,
         )?
         else {
             return Ok(0);
@@ -4990,7 +4999,7 @@ pub(crate) type Gone = (String, u64, u64);
 /// and the rows kept for the account's history (`asked`, under `epoch`).
 /// `None` for a record not there (never, or already gone in `tx`).
 /// `origins_kept`: [`keep_origins`] already ran in `tx` (one of
-/// [`Days::exchanges_forget`]'s turns).
+/// [`Days::exchanges_forget`]'s turns). `newer_too`: named by itself, it goes in every version.
 fn forget_in(
     tx: &Transaction<'_>,
     person: &Person,
@@ -4999,6 +5008,7 @@ fn forget_in(
     asked: bool,
     epoch: &str,
     origins_kept: bool,
+    newer_too: bool,
 ) -> Result<Option<Forgotten>> {
     let Some(record) = read_record(tx, person, id)? else {
         return Ok(None);
@@ -5008,7 +5018,10 @@ fn forget_in(
         "INSERT INTO doomed SELECT rid FROM entries WHERE person=? AND id=?",
         params![person.as_str(), id],
     )?;
-    versions(tx)?;
+    match newer_too {
+        true => versions(tx)?,
+        false => older_versions(tx)?,
+    }
     // A kept thing or an observation with no distinctive word ("Stop.")
     // takes no walk (#8031): it, its literal copies and the exchanges it
     // came from go, with every version it replaced back to the first
@@ -5198,6 +5211,13 @@ fn read_record(db: &Connection, person: &Person, id: u64) -> Result<Option<Recor
 }
 fn versions(db: &Connection) -> Result<()> {
     db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT r.newer FROM replacements r JOIN chain c ON r.older=c.rid UNION SELECT r.older FROM replacements r JOIN chain c ON r.newer=c.rid) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[])?;
+    Ok(())
+}
+
+/// What the doomed rows replaced, back to the first. What replaced them stays: forgotten by words, each
+/// version is looked through for them itself, and one without them is what is right now.
+fn older_versions(db: &Connection) -> Result<()> {
+    db.execute("WITH RECURSIVE chain(rid) AS (SELECT rid FROM doomed UNION SELECT r.older FROM replacements r JOIN chain c ON r.newer=c.rid) INSERT OR IGNORE INTO doomed SELECT rid FROM chain",[])?;
     Ok(())
 }
 
@@ -7078,6 +7098,52 @@ mod tests {
         }
         drop(store);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A list that is corrected is another thing each time: "Shopping list: milk, eggs" and then "Shopping list:
+    /// eggs". A forget by words takes what has them and what that replaced, and never what is right now without
+    /// them. Named by what is in it still, all of it goes, back to the first.
+    #[test]
+    fn a_forget_by_words_leaves_what_is_right_now_without_them() {
+        for (words, left) in [
+            (&["milk"][..], &["Shopping list: eggs, bread"][..]),
+            (&["milk", "shopping"], &["Shopping list: eggs, bread"]),
+            (&["eggs"], &[]),
+            (&["shopping"], &[]),
+        ] {
+            let (dir, mut store, _, now) = scratch("words-and-versions");
+            let room = Person::everyone();
+            let mut last = store
+                .remember(&room, now, "Shopping list: milk, eggs")
+                .unwrap();
+            for (n, text) in [
+                "Shopping list: milk, eggs, bread",
+                "Shopping list: eggs, bread",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                last = store
+                    .remember_replacing(&room, now + 1 + n as u64, text, &[], last, &[last])
+                    .unwrap();
+            }
+            let about = [words.iter().map(|word| (*word).to_owned()).collect()];
+            store.room_forget_about(&about, None).unwrap();
+            let kept = store.kept(&room, 16384).unwrap();
+            let kept: Vec<&str> = kept.iter().map(|kept| kept.text.as_str()).collect();
+            assert_eq!(kept, left, "{words:?}");
+            let has_milk: u64 = store
+                .db
+                .query_row(
+                    "SELECT count(*) FROM entries WHERE text LIKE '%milk%'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(has_milk, 0, "{words:?}: no older version has it still");
+            drop(store);
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     /// The first builder's HOLD on #8033: a version is the same kept thing
