@@ -770,7 +770,8 @@ After the join, `runtime_phase` stays `preparing`. V1's page then keeps its
 settings, which need V1's server. The built-in setup page shows that settings are saved and keeps polling.
 The status response can include `first_start` from a fresh `world/state` during
 the first meeting. Only the hearing state and active first update phase reach
-the page. It invites the person to say “Hey Lamp” when hearing is live.
+the page. It invites the person to say “Hey Lamp” when the lamp hears and can answer
+(`self.ready`, contract 0.442), the fact its own hello goes by; until then it waits.
 If the slide is shut or the microphone muted, the page explains what to do.
 Losing contact after setup was saved offers another status check without
 submitting the settings again. V1's page takes the key from the account page's URL

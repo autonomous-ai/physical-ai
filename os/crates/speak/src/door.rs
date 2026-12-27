@@ -2,7 +2,7 @@
 use crate::desk::Ask;
 use pai_bus::action::Goal;
 use pai_msgs::{
-    ActFor, ActRequest, AnswerEnd, Claim, LineBy, LineSource, OwnSound, Priority, SaidLine,
+    ActFor, ActRequest, AnswerEnd, Claim, LineBy, LineSource, OwnSound, Priority, Ring, SaidLine,
     TalkPiece, chosen_voice::fit_voice, is_id,
 };
 use serde::Deserialize;
@@ -23,6 +23,7 @@ pub enum Read {
 }
 
 const ACT: &str = "pai-act.service";
+const MIND: &str = "pai-mind.service";
 /// The `skill` of a paired computer's line, whose name is in `by`.
 const COMPUTER: &str = "control";
 
@@ -71,7 +72,7 @@ pub fn named(goal: &Goal) -> Option<(String, Option<String>)> {
     (!later && is_id(&id)).then_some((id, cause))
 }
 
-fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
+pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
     let is_talk = body.get("talk").is_some_and(|talk| !talk.is_null());
     let file = text(body, "file").map(PathBuf::from);
     let sound = match body.get("sound") {
@@ -149,8 +150,16 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         return Err("not_allowed");
     }
     // Its two askers say it: the mind of what is due, `pai-act` of a warning.
+    let warns = body.get(ActRequest::WARNS).and_then(Value::as_bool) == Some(true);
     let rings = body.get(ActRequest::RINGS).and_then(Value::as_bool) == Some(true);
     let gives_way = of_an_act || sound.is_some();
+    let ring = match body.get(Ring::ARG) {
+        Some(ring) if rings && unit == MIND => {
+            Some(Ring::deserialize(ring).map_err(|_| "no_such_sound")?)
+        }
+        Some(_) => return Err("not_allowed"),
+        None => None,
+    };
     // Nothing is made ahead here yet.
     if body.get("made_only").and_then(Value::as_bool) == Some(true) {
         return Err("not_made");
@@ -186,7 +195,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
             scope: None,
             ask: Some(call.to_owned()),
             // The mind rings for a scheduled call. A part may ring for a warning too.
-            own: match unit == "pai-mind.service" && rings {
+            own: match unit == MIND && rings {
                 true => Some(pai_msgs::OwnLine::Reminder),
                 false => piece.own,
             },
@@ -210,6 +219,8 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         line,
         gives_way,
         rings,
+        ring,
+        warns,
         between: (unit == ACT && body.get("between").and_then(Value::as_bool) == Some(true))
             || (answers_nobody && whose == ActFor::Person),
         speech: sound.is_none(),
@@ -311,6 +322,21 @@ mod tests {
             );
             assert_eq!(own(&goal, ACT), None);
         }
+    }
+
+    /// Only the mind has something ring, and only what a person set.
+    #[test]
+    fn a_ring_is_the_minds_to_ask_for() {
+        let mut goal = json!({"talk":"t1","n":1,"text":"Tea.","ended":"whole","start_before_us":9*S,
+            "cause": "due-1", "claim": claim("person"), "answers": false, "rings": true});
+        assert_eq!(first(&goal, MIND).unwrap().ring, None);
+        goal[Ring::ARG] = json!("wake_up");
+        assert_eq!(first(&goal, MIND).unwrap().ring, Some(Ring::WakeUp));
+        assert_eq!(first(&goal, ACT).unwrap_err(), "not_allowed");
+        goal["rings"] = json!(false);
+        assert_eq!(first(&goal, MIND).unwrap_err(), "not_allowed");
+        (goal["rings"], goal[Ring::ARG]) = (json!(true), json!("drum"));
+        assert_eq!(first(&goal, MIND).unwrap_err(), "no_such_sound");
     }
 
     /// A sentence no model wrote says which it is; an answer doesn't.

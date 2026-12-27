@@ -59,7 +59,7 @@ SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
-SCENES += ("first-minute",)
+SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
@@ -676,6 +676,8 @@ def happened_once(messages, report):
     talked = {m.payload.get("ask") for m in came("robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("what") == "talk"
               and m.payload.get("outcome") == "did"
               and any(m.at_us - (m.payload.get("took_ms") or 0) * 1_000 <= at <= m.at_us for at in worded)}
+    # So is a remark's, whose words are under asks of their own: the mind says which wish they came from.
+    talked |= {m.payload.get("cause_id") for m in came("mind/decision") if m.payload.get("cause") == "moment" and {ref for ref, _ in said} & set(m.payload.get("says") or [])}
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
         if ask.payload.get("cause") in acts:
             if went.count(ask.payload.get("ask")):
@@ -2598,26 +2600,37 @@ def scene_first_hey(messages, report, args, requests):
 
 def scene_first_minute(messages, report, args, requests):
     """A new lamp says hello by itself to whoever set it up: once it hears, within ten seconds of that, once, and it is kept that they heard it."""
-    hears = [m for m in on(messages, "world/state") if ((m.payload.get("self") or {}).get("first_start") or {}).get("hearing") == "listening"]
-    if not need(report, hears, "hears", "`world/state` with a lamp that hears"):
+    hears = [m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("ready") is True]
+    if not need(report, hears, "hears", "`world/state` with a lamp that is ready to hear them"):
         return
     lines = heard_lines(messages)
     if not need(report, lines, "their-line", "a heard line"):
         return
     came = next((m for m in events(messages, "arrived")), hears[0])
     since = max(hears[0].at_us, came.at_us)
-    own = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and not m.payload.get("answers") and not m.payload.get("cut")]
+    own = [m for m in on(messages, "voice/line") if (m.payload.get("by") == "lamp" or m.payload.get("app") == "mind") and not m.payload.get("answers") and not m.payload.get("cut")]
     report.check(len(own) == 1, "one-hello", f"{len(own)} lines of its own: {[m.payload.get('text') for m in own]}")
     if not own:
         return
-    began = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us <= own[0].at_us]
-    after_s = (began[-1].at_us - since) / 1e6 if began else None
-    report.check(after_s is not None and 0 <= after_s <= 10, "within-ten-seconds", f"its hello began {after_s} s after it heard and somebody was there")
+    # Told as its words begin: a remark of its own.
+    after_s = (own[0].at_us - since) / 1e6
+    report.check(0 <= after_s <= 10, "within-ten-seconds", f"its hello began {after_s} s after it heard and somebody was there")
     kept = [m for m in on(messages, "setup/meeting") if m.payload.get("greeted_ms")]
-    report.check(bool(kept) and kept[0].at_us < lines[0].at_us, "kept", "that they heard it is kept before they say a word" if kept else "it was never kept")
+    over = next((m for m in on(messages, "voice/state") if m.payload.get("state") == "resting" and m.at_us > own[0].at_us), None)
+    right = bool(kept and over) and over.at_us <= kept[0].at_us < lines[0].at_us
+    report.check(right, "kept", "that they heard it is kept once its words are over" if right else "kept before its words were over" if kept else "it was never kept")
     cue = "is waiting to know whether they can talk to you"
     told = [any(cue in t for t in texts(r)) for r in args.thought_requests or []]
     report.check(any(told) and not told[-1], "told-and-then-no-more", f"told in {sum(told)} of {len(told)} steps, and in the last {'still' if told and told[-1] else 'not'}")
+
+
+def scene_first_minute_there(messages, report, args, requests):
+    """The same with somebody who sits there since before it was ready: not a word until then, and then the hello."""
+    ready = next((m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("ready") is True), None)
+    came = next((m for m in events(messages, "arrived")), None)
+    before = bool(ready and came) and came.at_us < ready.at_us
+    report.check(before, "sat-there-before", f"they came {(ready.at_us - came.at_us) / 1e6} s before it was ready" if ready and came else "nobody came, or it was never ready")
+    scene_first_minute(messages, report, args, requests)
 
 
 def scene_new_lamp(messages, report, args, requests):

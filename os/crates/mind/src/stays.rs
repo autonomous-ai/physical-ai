@@ -248,6 +248,22 @@ pub(crate) fn told(list: &WorldHappened, told: &Told<'_>) -> Vec<(u64, String)> 
         .flat_map(|stay| stay.who(told))
         .collect();
     all.sort_by_key(|(_, from_us, until)| began(*from_us, *until));
+    // For how long the eyes were shut between two times: nobody can say who was there then.
+    let shut = |from: u64, to: u64| {
+        use WorldEventKind::{Muted, SlideOpen, SlideShut, Unmuted};
+        let (mut since, mut whole) = (None, 0);
+        for entry in list.entries.iter().filter(|entry| entry.at_us < to) {
+            match entry.kind {
+                SlideShut | Muted => since = since.or(Some(entry.at_us)),
+                SlideOpen | Unmuted => {
+                    let shut = since.take().unwrap_or(entry.at_us).max(from);
+                    whole += entry.at_us.saturating_sub(shut);
+                }
+                _ => {}
+            }
+        }
+        whole + since.map_or(0, |shut| to - shut.clamp(from, to))
+    };
     let mut lines = Vec::new();
     // When the one speaking now was last seen before.
     let mut theirs: Option<Until> = None;
@@ -265,7 +281,14 @@ pub(crate) fn told(list: &WorldHappened, told: &Told<'_>) -> Vec<(u64, String)> 
                     && !others(gone)
                 {
                     let span = span(Some(gone), Until::Gone(from), told.now_us);
-                    lines.push((gone, format!("{span}, nobody was here that you saw")));
+                    let blind = match shut(gone, from) {
+                        0 => String::new(),
+                        shut => format!(
+                            ", and your eyes were shut for {} of that",
+                            for_how_long(shut)
+                        ),
+                    };
+                    lines.push((gone, format!("{span}, nobody was here that you saw{blind}")));
                 }
                 let again = if theirs.is_some() { " again" } else { "" };
                 theirs = Some(*until);
@@ -582,6 +605,25 @@ mod tests {
                 "from 24 to 8 min ago, Ben was here",
                 "since 9 min ago, the one speaking to you now is here again",
             ]
+        );
+    }
+
+    /// They go, and the slide is shut only then: that nobody came isn't known for that time.
+    #[test]
+    fn a_slide_shut_after_they_left_leaves_open_who_came() {
+        let in_view = |s: u64| match s {
+            5..300 | 900.. => vec![("f1", Some(ANA))],
+            _ => vec![],
+        };
+        let slide = |s: u64, lamp: &mut pai_world::World| {
+            let shut = (500..880).contains(&s);
+            let shut = json!({"open": !shut, "why": shut.then_some("slide")});
+            lamp.senses(&serde_json::from_value(shut).unwrap(), BEGUN + s * S);
+        };
+        let told = day(1_200, "f1", in_view, slide);
+        assert_eq!(
+            told[1],
+            "from 15 to 4 min ago, nobody was here that you saw, and your eyes were shut for 6 min of that"
         );
     }
 

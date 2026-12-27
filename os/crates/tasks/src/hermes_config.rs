@@ -19,6 +19,9 @@
 //!   lamp's: the skills are read-only here;
 //! - `memory.memory_enabled` and `memory.user_profile_enabled` = `false`:
 //!   the lamp has one memory of a person, `pai-memory`'s;
+//! - [`OWN_CLOCK`] in `agent.disabled_toolsets`: a time belongs to the lamp's
+//!   schedule. What Hermes set for later nobody else saw, and its answer has
+//!   no way back from there to whoever asked. What a person disabled is kept;
 //! - `logging.level` = `WARNING`: at `INFO` its `agent.log` holds how each
 //!   turn's words begin;
 //! - `auxiliary.title_generation` off: a session's name is one more ask of
@@ -219,6 +222,11 @@ const MEMORY_OFF: &[(&str, &str)] = &[
 /// write brings a session already deleted back, named after the person's
 /// words.
 const NO_TITLES: &[(&str, &str)] = &[("title_generation", "{enabled: false}")];
+/// Hermes's own scheduled jobs (v0.22.2 `toolsets.py`: `cronjob_manage` is its
+/// one tool). `hermes_cli/tools_config.py` takes `agent.disabled_toolsets` out
+/// last, for the gateway's `api_server` as for the command line.
+const OWN_CLOCK: &str = "cronjob";
+
 /// The robot's own tools in `mcp_servers`: Hermes names each
 /// `mcp__robot__<tool>`, as [`PLUGIN`] knows them.
 const ROBOT: &str = "robot";
@@ -803,6 +811,9 @@ pub fn merge_config_for(
         if let Err(Refused(why)) = set_all(&mut parts, top, lines) {
             eprintln!("[pai-tasks] Hermes's {top} settings not set (it may still {left}): {why}");
         }
+    }
+    if let Err(Refused(why)) = add_to_list(&mut parts, "agent", "disabled_toolsets", OWN_CLOCK) {
+        eprintln!("[pai-tasks] Hermes keeps a clock of its own: {why}");
     }
     // A `terminal:` it can't merge (flow style, an anchor) keeps the rest:
     // only the SDK's path for a skill's run is left out, and said.
@@ -1629,6 +1640,28 @@ custom_providers:
             assert!(merged.contains(kept), "{kept:?} in {merged}");
         }
         assert!(!merged.contains("enabled: true"), "{merged}");
+    }
+
+    /// It said "I'll check again at 17:41" and had set that in its own list, or nowhere: nobody came back.
+    #[test]
+    fn hermes_has_no_clock_of_its_own() {
+        let ours = "  disabled_toolsets:\n  - \"cronjob\"\n";
+        for text in ["", HARNESS, "agent:\n  max_turns: 60\n"] {
+            let merged = merge_config(text, 7741).unwrap();
+            assert!(merged.contains(ours), "{merged}");
+            assert_eq!(merge_config(&merged, 7741).unwrap(), merged);
+        }
+        let theirs = "agent:\n  max_turns: 60\n  disabled_toolsets: [browser]\n";
+        let merged = merge_config(theirs, 7741).unwrap();
+        assert!(
+            merged.starts_with(
+                "agent:\n  max_turns: 60\n  disabled_toolsets:\n  - browser\n  - \"cronjob\"\n"
+            ),
+            "{merged}"
+        );
+        // One that can't be merged keeps the rest of the settings.
+        let flow = merge_config("agent: {max_turns: 60}\n", 7741).unwrap();
+        assert!(flow.contains("agent: {max_turns: 60}\n") && flow.contains("custom:lamp"));
     }
 
     #[test]
