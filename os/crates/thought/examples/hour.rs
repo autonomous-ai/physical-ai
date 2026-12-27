@@ -1,0 +1,277 @@
+//! An hour at the desk as the thinking really goes through it: sixty steps in a row, each with what it noted, did and said
+//! before, on a real model. Somebody works, and a new thing stands there from a third of the hour on. Nobody talks to it.
+//! For `os/tools/brain-counts/hour/sixty.py`, which gives it the pictures and reads what it wrote.
+//!
+//! `hour --opening FILE --before JPG,JPG --after JPG,JPG --out FILE [--steps 60]`: each picture small, then large, as the eyes
+//! give them. LOOK_READ_URL and LOOK_READ_KEY from the environment, HOUR_MODEL for its name. One ask at a time.
+use pai_mind::model::{Ask, ChatModel, Model, Piece, Route};
+use pai_thought::stream::{Did, Frame, Fresh, Out, Said, Stream, View, act_requests, view};
+use serde_json::{Value, json};
+use std::io::Write as _;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::{Semaphore, mpsc};
+
+/// The host's clock as the hour begins: far from its own beginning, as somebody was there before.
+const BEGAN: u64 = 100_000_000_000;
+/// The answer's length: a record has some 200 tokens.
+const MOST: u32 = 500;
+
+/// The step's asks on the real model, one at a time. What else the stream asks beside them, as where a thing stands, isn't
+/// what is counted: it has no answer, as with a service that gives none.
+struct OneAtATime {
+    model: ChatModel,
+    turn: Arc<Semaphore>,
+    asked: Mutex<Vec<Value>>,
+}
+
+impl OneAtATime {
+    fn put(&self, mut ask: Ask) -> mpsc::Receiver<Piece> {
+        let (to, from) = mpsc::channel(256);
+        if let Some(last) = ask.messages.last_mut() {
+            let no_think = |words: &mut Value| {
+                *words = json!(format!("{}\n/no_think", words.as_str().unwrap_or_default()));
+            };
+            match last["content"].is_array() {
+                true => no_think(&mut last["content"][0]["text"]),
+                false => no_think(&mut last["content"]),
+            }
+        }
+        let (model, turn) = (self.model.clone(), Arc::clone(&self.turn));
+        tokio::spawn(async move {
+            let Ok(_turn) = turn.acquire().await else {
+                return;
+            };
+            let mut pieces = model.ask(ask);
+            while let Some(piece) = pieces.recv().await {
+                if to.send(piece).await.is_err() {
+                    return;
+                }
+            }
+        });
+        from
+    }
+}
+
+impl Model for OneAtATime {
+    fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+        if ["a step", "the day so far"].contains(&ask.what) {
+            self.asked.lock().unwrap().push(json!(ask.messages));
+            return self.put(ask);
+        }
+        let (to, from) = mpsc::channel(1);
+        let _ = to.try_send(Piece::Failed("not asked in this count".into()));
+        from
+    }
+}
+
+fn world(now_us: u64) -> Value {
+    json!({
+        "at_ms": now_us / 1_000, "muted": false, "quiet_hours": false, "privacy": "open", "hold": [],
+        "people": [{"track": "scene0", "here_s": (now_us - BEGAN) / 1_000_000 + 60, "near": true, "facing": false,
+            "speaking": false, "known": false}],
+        "people_in_view": 1, "facing_lamp": 0, "known_in_view": 0, "conversation_open": false, "someone_talking": false,
+        "here": {"someone": true, "since_us": BEGAN - 60_000_000},
+        "self": {"posture": {"stand": "standing", "share": 70, "since_us": BEGAN - 40_000_000}},
+        "signals": {"camera": true, "desk": {"sitting_since_us": BEGAN - 60_000_000}},
+    })
+}
+
+fn sees(now_us: u64) -> View {
+    let minute = 10 * 60 + (now_us - BEGAN) / 60_000_000;
+    let here = (now_us - BEGAN) / 60_000_000 + 1;
+    View {
+        time: format!(
+            "{:02}:{:02} on Sunday 27 December 2026",
+            minute / 60,
+            minute % 60
+        ),
+        who: vec![format!(
+            "In view (scene0): somebody; who it is isn't known just now, for {here} min."
+        )],
+        ..view(Some(&world(now_us)), Some(true))
+    }
+}
+
+/// The words its voice makes of a wish: the wish goes to the model once more, as short as it comes.
+async fn worded(model: &OneAtATime, wish: &str) -> Option<String> {
+    let system = "You are the voice of Lamp, a curious little desk lamp. Say what it wishes to say, in one short spoken \
+        sentence to the person at the desk. Only the sentence.";
+    let mut pieces = model.put(Ask::line(system, wish, Vec::new()));
+    let mut said = String::new();
+    while let Some(piece) = pieces.recv().await {
+        match piece {
+            Piece::Text(text) => said.push_str(&text),
+            Piece::Done => break,
+            _ => return None,
+        }
+    }
+    let said = said.trim().trim_matches('"').trim();
+    (!said.is_empty()).then(|| said.to_owned())
+}
+
+/// What comes of what a step asked, as `act/progress` and `voice/line` tell it: all of it is done, and heard to its end.
+async fn comes_of(
+    model: &OneAtATime,
+    step: &pai_msgs::ThoughtStep,
+    at_us: u64,
+) -> (Fresh, Vec<String>) {
+    let (mut fresh, mut said) = (Fresh::default(), Vec::new());
+    for request in act_requests(step, at_us) {
+        let action = json!(request.action);
+        let (kind, what) = (
+            action["kind"].as_str().unwrap_or_default(),
+            action["what"].as_str().unwrap_or_default(),
+        );
+        let of = match kind {
+            "talk" => {
+                let words = worded(model, what).await.unwrap_or_else(|| what.to_owned());
+                let line = json!({"text": words, "by": "skill", "source": "exact", "app": "mind", "cut": false, "ask": request.id});
+                if let Ok(line) = serde_json::from_value(line) {
+                    fresh.said.push(Said::told(&line, at_us + 1_000_000));
+                }
+                said.push(words);
+                "talk".to_owned()
+            }
+            "body" => format!("move.{what}"),
+            // A light with its time is asked by its function (0.195).
+            "call" if what == "light" => format!(
+                "light.{}",
+                action["args"]["to"].as_str().unwrap_or_default()
+            ),
+            "light" => format!("light.{what}"),
+            // A feeling, a note and what it only looks at: no outcome is told.
+            _ => continue,
+        };
+        // A move beside its words goes with them, and is told as one of its own.
+        for name in action["args"]["moves"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            fresh.did.push(Did {
+                at_us: at_us + 2_000_000,
+                ask: format!("{}-m", request.id),
+                what: format!("move.{name}"),
+                went: "did, your ask".into(),
+            });
+        }
+        fresh.did.push(Did {
+            at_us: at_us + 2_000_000,
+            ask: request.id,
+            what: of,
+            went: "did, your ask".into(),
+        });
+    }
+    (fresh, said)
+}
+
+async fn run() -> Result<(), String> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let given = |name: &str| {
+        let at = args.iter().position(|arg| arg == name);
+        at.and_then(|at| args.get(at + 1)).cloned()
+    };
+    let need = |name: &str| given(name).ok_or(format!("{name} is missing"));
+    let env = |name: &str| std::env::var(name).map_err(|_| format!("{name} is not set"));
+    let read = |path: &str| std::fs::read(path).map_err(|why| format!("{path}: {why}"));
+    let picture = |name: &str| -> Result<(Vec<u8>, Vec<u8>), String> {
+        let both = need(name)?;
+        let (small, large) = both
+            .split_once(',')
+            .ok_or("two pictures, a comma between")?;
+        Ok((read(small)?, read(large)?))
+    };
+    let (before, after) = (picture("--before")?, picture("--after")?);
+    let opening = String::from_utf8(read(&need("--opening")?)?).map_err(|why| why.to_string())?;
+    let steps: u64 = given("--steps")
+        .map_or(Ok(60), |n| n.parse())
+        .map_err(|_| "--steps")?;
+    let mut out = std::fs::File::create(need("--out")?).map_err(|why| why.to_string())?;
+    let route = Route {
+        url: env("LOOK_READ_URL")?,
+        model: env("HOUR_MODEL")?,
+        extra: json!({"reasoning_effort": "none", "max_tokens": MOST, "temperature": pai_mind::model::REPLY_TEMPERATURE})
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+        deepseek: false,
+    };
+    let model = Arc::new(OneAtATime {
+        model: ChatModel::new(route, &env("LOOK_READ_KEY")?).map_err(|why| why.to_string())?,
+        turn: Arc::new(Semaphore::new(1)),
+        asked: Mutex::default(),
+    });
+    let mut stream = Stream::new(model.clone(), opening).marked("hour");
+    let (mut fresh, mut failed) = (Fresh::default(), 0);
+    // The last thing heard, so that the quiet since is told.
+    fresh.worded = true;
+    for n in 0..steps {
+        let now_us = BEGAN + n * 60_000_000;
+        let (small, large) = if n < steps / 3 { &before } else { &after };
+        fresh.frames = vec![Frame {
+            at_us: now_us,
+            jpeg: small.clone(),
+            changed_pct: Some(if n == steps / 3 { 8 } else { 0 }),
+            large: Some(large.clone()),
+        }];
+        let mut came = stream.poll(now_us, &sees(now_us), std::mem::take(&mut fresh));
+        // The step's own deadline is the stream's (`STEP_WITHIN`): this only ends a wait for a step that never began.
+        for _ in 0..3_000 {
+            if !came.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            came = stream.poll(now_us, &sees(now_us), Fresh::default());
+        }
+        let mut row = json!({"n": n});
+        for one in came {
+            match one {
+                Out::Step(step, _) => {
+                    let (next, said) = comes_of(&model, &step, now_us).await;
+                    // As the mind tells it: the wish was said, by the ask its words went out under.
+                    for wish in next.did.iter().filter(|did| did.what == "talk") {
+                        let decision = json!({"id": format!("d-{}", wish.ask), "cause": "moment", "cause_id": wish.ask,
+                            "said": true, "says": [wish.ask]});
+                        let decision =
+                            serde_json::from_value(decision).map_err(|why| why.to_string())?;
+                        stream.decided(&decision);
+                    }
+                    fresh = next;
+                    // A step begins as the one before it ends, with the picture of then.
+                    let seen_us = step.seen_at_us.unwrap_or(BEGAN);
+                    row["new_thing"] = json!(seen_us >= BEGAN + steps / 3 * 60_000_000);
+                    row["step"] = json!(step);
+                    row["said"] = json!(said);
+                }
+                Out::Failed(_, why) => row["failed"] = json!(why),
+                Out::Refused(_, why) => row["refused"] = json!(format!("{why:?}")),
+                Out::Summarised(entries) => row["page"] = json!(entries),
+                _ => {}
+            }
+        }
+        failed = if row["step"].is_null() && row["refused"].is_null() {
+            failed + 1
+        } else {
+            0
+        };
+        writeln!(out, "{row}").map_err(|why| why.to_string())?;
+        if failed == 2 {
+            return Err(format!("two steps in a row had no answer: {row}"));
+        }
+        if failed == 1 {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    }
+    let asked = model.asked.lock().unwrap();
+    let last = asked.last().cloned().unwrap_or_default();
+    writeln!(out, "{}", json!({"asks": asked.len(), "last": last})).map_err(|why| why.to_string())
+}
+
+fn main() -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    runtime.map_err(|why| why.to_string())?.block_on(run())
+}
