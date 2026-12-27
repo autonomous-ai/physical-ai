@@ -21,7 +21,7 @@ pub struct Once {
     pub back: TakeBack,
     /// Who asked it, and all of it in their words.
     pub what: String,
-    /// What has to happen, who asked it and when, and whether they were away since: all the question is told of it.
+    /// What has to happen, who asked it and when, and whether it saw them all the time since: all the question is told of it.
     pub waits: String,
 }
 
@@ -58,7 +58,7 @@ pub fn waiting<'a>(
                 }
                 (Some(Some(there)), _) => there.away_s.map_or_else(String::new, |away_s| {
                     let away = pai_mind::now::for_how_long(u64::from(away_s) * 1_000_000);
-                    format!(" They have been away since, for {away}, and are back.")
+                    format!(" Since then you had not seen them for {away}, and see them again.")
                 }),
                 (None, _) => String::new(),
             };
@@ -144,14 +144,15 @@ mod tests {
     }
 
     /// Whether they were away since is a sum of three numbers, so the program does it: "in view for 55 min" and
-    /// "asked at 15:25" were read as "they are back".
+    /// "asked at 15:25" were read as "they are back". It says what the lamp saw and no more: told that they had been
+    /// "away for 10 s", which its eyes had only lost them for, it took them for back in 25 of 42, and so in 11.
     #[test]
-    fn it_is_told_whether_they_were_away_since_they_asked() {
+    fn it_is_told_whether_it_saw_them_all_the_time_since_they_asked() {
         for (people, since) in [
             (json!([person("p-ana", 55 * 60, Some(600))]), "ever since."),
             (
                 json!([person("p-ana", 4, Some(42 * 60))]),
-                "for 42 min, and are back.",
+                "for 42 min, and see them again.",
             ),
             (json!([person("p-ben", 4, None)]), "don't see them now."),
             (json!([]), "don't see them now."),

@@ -3979,7 +3979,7 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
             let told = ask.messages[0]["content"].as_str().unwrap_or_default();
             let answer = if told.contains("This is what you wait for") {
                 self.0.lock().unwrap().push(told.to_owned());
-                match told.contains("and are back.") {
+                match told.contains("and see them again.") {
                     true => "1: them being back, they came in just now: yes",
                     false => "1: them being back, nobody came: not yet",
                 }
@@ -4043,7 +4043,9 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     }
     assert_eq!(model.0.lock().unwrap().len(), 1, "nothing changed");
     let back = |track: &str| View {
-        once: vec![once("They have been away since, for 42 min, and are back.")],
+        once: vec![once(
+            "Since then you had not seen them for 42 min, and see them again.",
+        )],
         world: json!({"people": [{"track": track, "person": "p-ana"}]}),
         ..awake()
     };
