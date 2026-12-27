@@ -6,9 +6,11 @@
 Asks TALK the question of `asked_first::to_ask` with this checkout's words (`mind/src/asks_them.md`), once for each of
 the endings below. A question taken for a report is told as done, and their answer goes nowhere. A report taken for a
 question waits for an answer nobody owes, until they stop it or its place is needed. Every ending is invented. 40 calls,
-one after the other; it stops at the second that fails in a row. EXTRA goes into each request as it is. DRY=1 asks nobody.
+one after the other. --with-pairs adds 20 pairs (40 more calls), each message in its own request. The run stops on
+two consecutive failures. EXTRA goes into each request as it is. DRY=1 asks nobody.
 """
 
+import argparse
 import json
 import os
 import urllib.request
@@ -77,14 +79,36 @@ def ask(system, words):
     return answer["choices"][0]["message"].get("content") or ""
 
 
+def pairs():
+    """Keep each pair together for scoring. Only one unlabelled message goes to the model at a time."""
+    rows = Path(__file__).with_name("asks_them_pairs.tsv").read_text(encoding="utf-8").splitlines()
+    if len(rows) != 21 or rows[0] != "needs_reply\treport":
+        raise ValueError("expected a header and 20 pairs")
+    cases = []
+    for number, row in enumerate(rows[1:], 1):
+        asks, report = row.split("\t")
+        if not asks.strip() or not report.strip() or asks == report:
+            raise ValueError(f"invalid pair {number}")
+        cases.extend([(ASKS, asks, number), (REPORT, report, number)])
+    return cases
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--with-pairs", action="store_true", help="run the original 40 and score 20 fresh pairs separately")
+    args = parser.parse_args()
     system = WORDS.read_text().rstrip()
+    cases = [(kind, said, None) for kind, said in ENDINGS]
+    if args.with_pairs:
+        cases.extend(pairs())
     if os.environ.get("DRY"):
-        print(system, *(f"{kind}: {said}" for kind, said in ENDINGS), sep="\n")
+        print(system, *(f"{kind if pair is None else (pair, kind)}: {said}" for kind, said, pair in cases), sep="\n")
         return
     came = {kind: [0, 0, 0] for kind in (ASKS, POLITE, REPORT)}
+    fresh = {kind: [0, 0, 0] for kind in (ASKS, REPORT)}
+    right_sides = [0] * 20
     failed = 0
-    for kind, said in ENDINGS:
+    for kind, said, pair in cases:
         quoted = said.replace('"', "'")
         try:
             word = ask(system, f'It wrote: "{quoted}"')
@@ -98,13 +122,24 @@ def main():
         failed = 0
         first = "".join(c if c.isalpha() else " " for c in word).split()[:1]
         told = {"yes": True, "no": False}.get(first[0].lower() if first else "")
-        came[kind][2] += told is None
-        came[kind][1] += 1
-        came[kind][0] += told is (kind == ASKS)
-        if told is not (kind == ASKS):
-            print(f"wrong ({word.strip()!r}): {kind}: {said}")
+        right = told is (kind == ASKS)
+        counts = (came if pair is None else fresh)[kind]
+        counts[2] += told is None
+        counts[1] += 1
+        counts[0] += right
+        if pair is not None:
+            right_sides[pair - 1] += right
+        if not right:
+            prefix = "" if pair is None else f"pair {pair} "
+            print(f"{prefix}wrong ({word.strip()!r}): {kind}: {said}")
     for kind, (right, of, none) in came.items():
         print(f"{kind}: {right} of {of} right, {none} with no answer")
+    if args.with_pairs:
+        for kind, (right, of, none) in fresh.items():
+            print(f"fresh {kind}: {right} of {of} right, {none} with no answer")
+        print(f"both right: {right_sides.count(2)} of 20 pairs")
+    if failed or sum(row[1] for row in (*came.values(), *fresh.values())) != len(cases):
+        print("incomplete: some calls were not counted")
     print(", ".join(f"{count} {name}" for name, count in USED.items()))
 
 
