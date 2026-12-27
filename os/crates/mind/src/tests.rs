@@ -25325,6 +25325,7 @@ async fn an_occasion_one_of_two_asked_for_is_theirs() {
                     open: true,
                     why: Some(pai_msgs::CalledWhy::Name),
                 },
+                ended_us: None,
                 start_us: clock::now_us(),
                 early: false,
                 voice: None,
