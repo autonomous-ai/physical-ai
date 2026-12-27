@@ -1621,6 +1621,7 @@ fn run(args: Args) -> Result<(), String> {
                 clock = Some((wall, zone));
                 if let Some((minute, weekday, day)) = pai_thought::stream::clock(wall, zone) {
                     today = Some(day);
+                    view.clock = Some((minute, weekday));
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
             }
