@@ -524,7 +524,6 @@ mod tests {
             }),
             person: Some(MemoryOfPerson {
                 about: "a mixed profile".into(),
-                about_earlier: true,
                 ..Default::default()
             }),
         };

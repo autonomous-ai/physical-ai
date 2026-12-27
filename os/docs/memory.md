@@ -478,7 +478,7 @@ mark, including the empty day and week when the clock is unset. Marks are
 compared for equality. They do not give a time or an order.
 
 - **`about`** holds their routines whole, then the notes, in 60 lines and 2 KiB.
-  When older notes give way, `about_earlier` is true. Who they are is `pai-learn`'s
+  When that is too long, the oldest notes give way. Who they are is `pai-learn`'s
   list alone (contract [0.287](contract/0.287.md)), so nobody is told it twice,
   in two wordings.
 - **`last`** (contract 0.245) is the newest of what they and the lamp said to each

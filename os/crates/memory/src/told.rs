@@ -499,10 +499,8 @@ fn person(
     }
     page.push_str(&pages.page_of(id)?);
     let written = store.written_of(id)?;
-    let (about, about_earlier) = about(&page);
     let known = MemoryOfPerson {
-        about,
-        about_earlier,
+        about: about(&page),
         week: written.week,
         last: written.last,
         owner,
@@ -518,7 +516,7 @@ fn person(
 
 /// A person's page within a profile's bound: their routines first and whole, then the notes. When it
 /// is too long, the oldest notes give way. Who they are is `pai-learn`'s list alone (contract 0.287).
-fn about(page: &str) -> (String, bool) {
+pub fn about(page: &str) -> String {
     let mut head = String::new();
     let usual = routines::of_page(page);
     if !usual.is_empty() {
@@ -557,7 +555,7 @@ fn about(page: &str) -> (String, bool) {
         out.push_str(note);
         out.push('\n');
     }
-    (out.trim_end().to_owned(), newest.len() < notes.len())
+    out.trim_end().to_owned()
 }
 
 #[cfg(test)]

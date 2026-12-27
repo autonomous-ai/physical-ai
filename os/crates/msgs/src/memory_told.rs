@@ -99,9 +99,6 @@ pub struct MemoryOfPerson {
     pub may_have_set_up: bool,
     /// What is known of them, at most [`ABOUT_LINES`] and [`ABOUT_BYTES`]; empty for nothing.
     pub about: String,
-    /// Older notes did not fit in `about`. Its routines are separate from those dated notes.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub about_earlier: bool,
     /// The newest week the night wrote of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub week: Option<Chapter>,

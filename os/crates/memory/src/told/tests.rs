@@ -274,25 +274,11 @@ fn omitted_notes_are_known_on_the_topics_and_in_the_one_read_until_a_forget() {
                 .unwrap();
         }
     }
-    for i in 0..70 {
-        lamp.pages
-            .note_about(PERSON, NOW, &format!("note {i}"))
-            .unwrap();
-    }
     lamp.tell(NOW);
-    let told = now(
-        &lamp.pages,
-        &mut lamp.store,
-        Some(PERSON),
-        &Names::new(),
-        NOW,
-    )
-    .unwrap();
+    let told = now(&lamp.pages, &mut lamp.store, None, &Names::new(), NOW).unwrap();
     assert!(told.today.earlier && told.week.earlier);
-    assert!(told.person.as_ref().unwrap().about_earlier);
     assert_eq!(lamp.said(MemoryToday::TOPIC).unwrap().1, json!(told.today));
     assert_eq!(lamp.said(MemoryWeek::TOPIC).unwrap().1, json!(told.week));
-    assert_eq!(lamp.person(PERSON), told.person);
     for notes in [&told.today.text, &told.week.days[0].text] {
         assert!(notes.starts_with("- 09:05 a later note "));
         assert!(!notes.contains("early"));
@@ -300,16 +286,8 @@ fn omitted_notes_are_known_on_the_topics_and_in_the_one_read_until_a_forget() {
     }
     lamp.pages.forget_all().unwrap();
     lamp.tell(NOW);
-    let after = now(
-        &lamp.pages,
-        &mut lamp.store,
-        Some(PERSON),
-        &Names::new(),
-        NOW,
-    )
-    .unwrap();
+    let after = now(&lamp.pages, &mut lamp.store, None, &Names::new(), NOW).unwrap();
     assert!(!after.today.earlier && !after.week.earlier);
-    assert!(!after.person.unwrap().about_earlier);
     for topic in [MemoryToday::TOPIC, MemoryWeek::TOPIC] {
         assert!(lamp.said(topic).unwrap().1.get("earlier").is_none());
     }
@@ -448,14 +426,13 @@ fn about_keeps_the_routines_and_the_newest_within_its_bound() {
     for n in 0..200 {
         page.push_str(&format!("- 2026-12-01 note {n}\n"));
     }
-    let (told, earlier) = about(&page);
-    assert!(earlier);
+    let told = about(&page);
     assert!(told.len() <= ABOUT_BYTES && told.lines().count() <= ABOUT_LINES);
     assert_eq!(routines::of_page(&told).len(), 1);
     assert!(told.ends_with("- 2026-12-01 note 199"), "{told}");
     assert!(!told.contains("note 0\n") && !told.contains("# owner"));
-    assert_eq!(about(""), (String::new(), false));
-    assert_eq!(about("# owner\n\n- tea\n"), ("- tea".into(), false));
+    assert_eq!(about(""), "");
+    assert_eq!(about("# owner\n\n- tea\n"), "- tea");
 }
 
 /// What a person and the lamp said last, for when they come back (contract 0.245): their own lines
