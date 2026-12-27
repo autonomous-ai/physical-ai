@@ -14,11 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: mended, run: 52021909347, ref: 68bf495182d929be4167b8188deb7a9beec11039}
+          - {name: signs, run: 52026908923, ref: 6295bb9a325464cc362fdc019eb12dd794a0e2cd}
         scenes:
-          - 'light-at-its-lowest'
-          - 'light-at-its-lowest settings'
-          - 'light-at-its-lowest go-on-after-wait'
+          - 'seam-asked-stop'
+          - 'seam-one-judge'
+          - 'answer-noise'
     env:
       GH_TOKEN: ${{ github.token }}
       SCENES: ${{ matrix.scenes }}
