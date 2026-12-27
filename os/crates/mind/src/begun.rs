@@ -10,7 +10,7 @@ use crate::acts::{self, SkillFunction};
 use crate::aloud::Stands;
 use crate::asked_first::{Asked, For, Judging};
 use crate::held::{self, Cut};
-use crate::model::{Ask, By, Piece};
+use crate::model::{A_TALK, A_WORD, Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
@@ -393,7 +393,7 @@ impl Mind {
             quoted(before),
             quoted(&line.words)
         );
-        let ask = Ask::line(SAME_ASK, &asked, Vec::new());
+        let ask = Ask::line(SAME_ASK, &asked, Vec::new()).of("whether it is the same ask", A_WORD);
         match crate::for_me::one_word(&*self.model, ask).await {
             Ok(word) => word.eq_ignore_ascii_case("yes"),
             Err(why) => {
@@ -1139,7 +1139,7 @@ impl Mind {
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);
-        let mut ask = Ask::line(&system, &words, tools);
+        let mut ask = Ask::line(&system, &words, tools).of("the talk", A_TALK);
         // Between the system message and the line itself.
         ask.messages.splice(1..1, as_talk);
         First {

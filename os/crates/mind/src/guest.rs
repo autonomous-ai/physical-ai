@@ -5,7 +5,7 @@
 //! #12964). So it is asked here, once the words are there, of the room as it is by then, and by itself: a
 //! model that words a remark and judges at once whether to say it says it.
 use crate::for_me::{To, one_word, quoted};
-use crate::model::Ask;
+use crate::model::{A_WORD, Ask};
 use crate::{Mind, ago, clock, lately};
 use pai_msgs::WorldHappened;
 use serde::Deserialize;
@@ -161,7 +161,8 @@ impl Mind {
 
     /// The model's yes or no to one of a guest's two questions, or none by `until`.
     async fn guest_word(&self, question: &str, asked: String, until: Instant) -> Option<String> {
-        let ask = Ask::line(question.trim_end(), &asked, Vec::new());
+        let ask =
+            Ask::line(question.trim_end(), &asked, Vec::new()).of("whether a guest may", A_WORD);
         let word = tokio::time::timeout_at(until.into(), one_word(&*self.model, ask)).await;
         match word {
             Ok(Ok(word)) => ["yes", "no"]

@@ -32,7 +32,8 @@ impl Finding {
         let content = with_pictures(PROMPT.trim().replace("THING", what).as_str(), &[url]);
         let ask = Ask {
             messages: vec![json!({"role": "user", "content": content})],
-            tools: Vec::new(),
+            what: "where a thing is",
+            ..Ask::default()
         };
         Self {
             step,

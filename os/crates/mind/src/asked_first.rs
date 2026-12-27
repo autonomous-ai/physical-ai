@@ -28,7 +28,7 @@
 //! or it has to know something for what they asked. Nothing is done with their answer but by the talk itself,
 //! which has all that was said, so it is no question of the kinds above. The thinking hasn't: it broke into
 //! 17 of 70 such moments, 13 of them as it was their turn (Brain Loop's count, 26 Dec), and is told now.
-use crate::model::{Ask, Call, Model, Piece};
+use crate::model::{A_WORD, Ask, Call, Model, Piece};
 use crate::{Sayer, clock};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -381,6 +381,7 @@ pub fn to_ask(word: &str) -> Ask {
         &format!("It wrote: \"{word}\""),
         Vec::new(),
     )
+    .of("whether the agent asks them", A_WORD)
 }
 
 /// Whether it does, by the pieces of [`to_ask`]. With no answer to that nothing is brought to it.
@@ -405,7 +406,7 @@ pub fn to_judge(asked: &Asked, own: &[crate::Own], words: &str, now_us: u64) -> 
         quoted(&heard),
         quoted(words)
     );
-    Some(Ask::line(WHAT_THEY_SAID, &told, Vec::new()))
+    Some(Ask::line(WHAT_THEY_SAID, &told, Vec::new()).of("what they said to a question", A_WORD))
 }
 
 /// The model's word for it, by the pieces of [`to_judge`].
@@ -442,7 +443,7 @@ pub fn all_told(will: &str, told: &str) -> Ask {
         quoted(will),
         quoted(told)
     );
-    Ask::line(HEARD_ALL, &given, Vec::new())
+    Ask::line(HEARD_ALL, &given, Vec::new()).of("whether they heard all", A_WORD)
 }
 
 /// What their yes is, by the pieces of [`all_told`]. With no answer to that nobody can say.
@@ -752,7 +753,9 @@ async fn waits_after(
                 "{opened}{last}So it was waiting for {}.\nThey said: \"{they}\"\nLamp said: \"{lamp}\"",
                 told.what
             );
-            let word = crate::for_me::first_word_of(model.ask(Ask::line(OVER, &told, Vec::new())));
+            let over =
+                Ask::line(OVER, &told, Vec::new()).of("whether what it waits for is over", A_WORD);
+            let word = crate::for_me::first_word_of(model.ask(over));
             let Ok(word) = word.await else {
                 return before;
             };
@@ -776,7 +779,9 @@ async fn waits_after(
             )
         }
     };
-    let Some(what) = whole_of(model.ask(Ask::line(question, &told, Vec::new()))).await else {
+    // Too long for `talk/state`, it is none in any case.
+    let ask = Ask::line(question, &told, Vec::new()).of("what it waits for", 200);
+    let Some(what) = whole_of(model.ask(ask)).await else {
         return before.filter(|_| on);
     };
     let what = what.strip_prefix(WAITING).unwrap_or(&what);

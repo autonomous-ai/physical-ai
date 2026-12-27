@@ -464,6 +464,12 @@ none before them) and when it was done, all counted from when the line came. The
 ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the
 acts between one ask's end and the next. An ask's time includes opening a connection when none is warm.
 
+An answer ends as soon as nobody waits for it, its thinking too: its stream alone is closed, the others on the
+connection go on. One whose first word was all that was wanted is read to its end for at most 2 s. Some questions
+nobody gives up, so each says what it is and the most tokens its answer can be (`model::Ask::of`): past that, or cut there
+by the service (`finish_reason: "length"`), it is no answer, and no call in it is given on. The journal names
+each that ended so by its question, without anybody's words.
+
 A second journal line, `reads for <the line's id>`, says how long each read before the first ask took:
 the world view, the time, memory's recall, the settings, the lamp's own lines and what was learned about whoever speaks. They run at once,
 so the slowest one is the wait. It holds times only, never what was read.
