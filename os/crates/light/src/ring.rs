@@ -9,12 +9,18 @@
 //! | how loud, as it sounds | `speaker/played` |
 //! | whether it may hear, and why not | `gate/senses`, from the gate alone |
 //! | that somebody speaks and it can't reach the internet | `hearing/turn`, `robot/online` |
+//! | whether it hears, understands and speaks yet, after a start | `world/state`'s `self.ready` |
+//!
+//! **Until it is ready, the ring is the waking face's** (`pai_ring::waking`): this takes it for the lamp's own light only
+//! then, so that light never says "talk to me" to somebody who isn't heard yet. Once this has had the ring it keeps it. A
+//! closed slide, a mute and a lamp put to sleep are shown at once.
 //!
 //! The rest (the lights asked for, the feelings, the night, the caps, a hand on the head) the loop reads itself.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
 use pai_msgs::{
     GateSenses, HearingTurn, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout, VoiceState,
+    WorldState,
 };
 use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
@@ -42,6 +48,7 @@ pub struct Told {
     senses: Subscriber,
     line: Subscriber,
     online: Subscriber,
+    world: Subscriber,
     speaks_until_us: u64,
     /// Until when it holds that its answer stands still, as somebody speaks; 0 while it sounds.
     silent_until_us: u64,
@@ -52,6 +59,8 @@ pub struct Told {
     /// The newest stretch of its voice: how loud, and until when that is how loud it is.
     loud: (f32, u64),
     may_hear: Option<(GateSenses, u64)>,
+    /// The world's last word on whether it hears, understands and speaks.
+    ready: bool,
 }
 
 /// Whether the lamp may hear, as the ring shows it.
@@ -85,12 +94,14 @@ impl Told {
             )?,
             line: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             online: bus.subscribe_typed(Online::TOPIC, NAME, Online::TYPE)?,
+            world: bus.subscribe_typed(WorldState::TOPIC, NAME, WorldState::TYPE)?,
             speaks_until_us: 0,
             silent_until_us: 0,
             open: None,
             offline_until_us: 0,
             loud: (0.0, 0),
             may_hear: None,
+            ready: false,
         };
         // Said before it began. The gate says its own again each second.
         if let Some(message) = told.voice.latest()?.filter(|message| !message.expired) {
@@ -115,6 +126,7 @@ impl Told {
             &mut self.senses,
             &mut self.line,
             &mut self.online,
+            &mut self.world,
         ];
         all.into_iter()
             .find_map(|from| from.recv(Duration::ZERO).ok().flatten())
@@ -170,6 +182,11 @@ impl Told {
                     .filter(|senses| senses.check().is_ok())
                     .map(|senses| (senses, lasts(GateSenses::LASTS)));
             }
+            WorldState::TOPIC if message.header.source == WorldState::SOURCE => {
+                let world = message.parse::<serde_json::Value>().ok();
+                let ready = world.and_then(|world| world.pointer("/self/ready")?.as_bool());
+                self.ready = !message.expired && ready == Some(true);
+            }
             _ => {}
         }
     }
@@ -206,6 +223,19 @@ impl Told {
                 _ => Hears::No,
             },
             _ => Hears::No,
+        }
+    }
+
+    /// Whether the ring stays the waking face's, for a program that hasn't had it yet: nothing keeps the lamp from hearing
+    /// but that it isn't ready.
+    pub fn wakes(&self, now_us: u64) -> bool {
+        let muted = self.may_hear.as_ref().is_some_and(|(senses, until_us)| {
+            now_us < *until_us && senses.why.as_deref() == Some("muted")
+        });
+        match self.hears(now_us) {
+            Hears::Yes => !self.ready,
+            Hears::No => !muted,
+            Hears::Slide | Hears::Asleep => false,
         }
     }
 }
@@ -464,17 +494,20 @@ mod on_the_lamp {
         dark: &AtomicBool,
     ) {
         let mut failed = None;
+        let mut had = false;
         while !stop.load(Ordering::Relaxed) {
             told.look();
+            if !had && told.wakes(monotonic_us()) {
+                wakes(bus, &mut told, stop);
+                continue;
+            }
             let hears = told.hears(monotonic_us());
             let drawn = match hears {
-                Hears::Yes => awake(bus, &mut told, ceiling, boot, stop),
-                Hears::Slide => slide(bus, &mut told, boot, stop),
-                Hears::Asleep | Hears::No => {
-                    muted(bus, &mut told, hears, ceiling, stop);
-                    Ok(())
-                }
+                Hears::Yes => awake(bus, &mut told, ceiling, boot, stop).map(|()| true),
+                Hears::Slide => slide(bus, &mut told, boot, stop).map(|()| true),
+                Hears::Asleep | Hears::No => Ok(muted(bus, &mut told, hears, ceiling, stop)),
             };
+            had |= matches!(drawn, Ok(true));
             // Once for each reason: another writer may have the ring for long.
             let why = drawn.err().map(|error| error.to_string());
             if let Some(why) = why.as_ref().filter(|why| failed.as_ref() != Some(*why)) {
@@ -526,6 +559,18 @@ mod on_the_lamp {
         ring_light::while_muted_from_environment(true, Some(bus.root()))
     }
 
+    /// The waking face goes on, and the person's light is taken and said meanwhile.
+    fn wakes(bus: &Bus, told: &mut Told, stop: &AtomicBool) {
+        let mut light = taken(bus);
+        while !stop.load(Ordering::Relaxed) && told.wakes(monotonic_us()) {
+            if let Some(light) = &mut light {
+                light.tick(monotonic_us());
+            }
+            sleep(LOOK);
+            told.look();
+        }
+    }
+
     /// The slide is closed: the red breath, or the look the person chose for it, for as long as the gate says so.
     fn slide(bus: &Bus, told: &mut Told, boot: BootId, stop: &AtomicBool) -> io::Result<()> {
         let mut light = taken(bus);
@@ -551,8 +596,8 @@ mod on_the_lamp {
     }
 
     /// Asleep: the person's light if one is on, else the asleep face. Muted another way: dark on a lamp with a slide,
-    /// the asleep face on one without.
-    fn muted(bus: &Bus, told: &mut Told, hears: Hears, ceiling: u16, stop: &AtomicBool) {
+    /// the asleep face on one without. True if it had the ring for a face.
+    fn muted(bus: &Bus, told: &mut Told, hears: Hears, ceiling: u16, stop: &AtomicBool) -> bool {
         let kept = Path::new(ring_light::KEEP_PATH);
         let off = ring_asleep::persons_light_off(Some(bus), kept);
         let slide = pai_env::var("PAI_PRIVACY_CONTROLS").is_ok_and(|route| route == "on");
@@ -575,8 +620,10 @@ mod on_the_lamp {
             told.look();
         }
         // Black, and the ring let go, before another face takes it.
+        let had = face.is_some();
         if let Some(face) = face {
             face.stop();
         }
+        had
     }
 }

@@ -42,6 +42,7 @@ What it draws (`crates/light/src/ring.rs`):
 | speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
 | was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
+| has started and isn't ready: it doesn't hear, understand or speak yet | the waking face, which `pai-light` leaves on the ring until it has had the ring once; a closed slide, a mute and sleep show at once | `world/state`'s `self.ready`, `gate/senses` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
 
 - **The gate's word lasts as long as it says** (`GateSenses::LASTS`). Without a
