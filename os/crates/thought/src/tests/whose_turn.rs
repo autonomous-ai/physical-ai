@@ -116,6 +116,8 @@ async fn next_ask(
     fresh: Fresh,
     view: &dyn Fn(u64) -> View,
 ) -> serde_json::Value {
+    // A step begun already asks first: `fresh` is for the one after it.
+    tokio::time::sleep(Duration::from_millis(20)).await;
     let before = model.asked().len();
     *at += 2_000_000;
     stream.poll(*at, &view(*at), fresh);
