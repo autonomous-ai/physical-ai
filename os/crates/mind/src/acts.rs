@@ -88,11 +88,7 @@ impl<'a> SaidFor<'a> {
     pub fn line(self) -> Option<&'a str> {
         match self {
             Self::Line(line) => Some(line),
-            Self::Due { .. }
-            | Self::Ring(_)
-            | Self::SoundOnly
-            | Self::Own
-            | Self::Danger => None,
+            Self::Due { .. } | Self::Ring(_) | Self::SoundOnly | Self::Own | Self::Danger => None,
         }
     }
     /// What sounds before them.
