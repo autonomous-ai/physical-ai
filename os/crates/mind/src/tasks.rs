@@ -449,8 +449,7 @@ pub fn tools(places: &[String]) -> Vec<Value> {
              Work `asked_by` `somebody` has no words here, as you can't tell that it is theirs: \
              it is something for somebody. \
              `unconfirmed` or `unresolved` is asked to stop and not known to have stopped. \
-             Work on their computer can be stopped too. `remote` and `cannot_stop` go on, \
-             as you can't end them from here. `which` means several are \
+             `remote` runs on their computer, where you can't stop it. `which` means several are \
              going: ask which one, and call this again with its number or queued ID. Tell them \
              what it answered, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",

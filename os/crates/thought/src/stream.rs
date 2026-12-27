@@ -365,20 +365,34 @@ fn heard_as(state: &Value, line: &str) -> (String, bool) {
 /// `private` is a private room, where everybody may hear everything. One that is due is among those to come no
 /// more, and its voice is at it until they have heard it (`signals.due`).
 pub fn timers_told(world: &Value, private: bool, wall_ms: u64) -> String {
-    use pai_mind::timers::{To, of, voices};
+    timers_told_since(world, private, wall_ms, pai_mind::clock::now_us(), 0)
+}
+
+/// As above, also respecting a forget heard directly before World catches up.
+pub fn timers_told_since(
+    world: &Value,
+    private: bool,
+    wall_ms: u64,
+    now_us: u64,
+    forgot_us: u64,
+) -> String {
+    use pai_mind::timers::{To, announced, of, voices};
     let to = match private {
         true => To::Room,
         false => To::One(None),
     };
     let mut told = of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms));
-    if world["signals"]["due"].is_object() {
-        told.push_str(DUE_NOW);
+    // A pending delivery is the voice's work. The stream still has
+    // signals.due for turn-taking. Acknowledgement makes it a deed.
+    let deeds = announced(world, to, wall_ms, now_us, forgot_us);
+    if !deeds.is_empty() {
+        told.push_str("What you have done lately, newest last:\n");
+        for (since, what) in deeds {
+            told.push_str(&format!("- {}, {what}.\n", pai_mind::ago(since)));
+        }
     }
     told
 }
-
-/// What the thinking is told while a timer or a reminder is due and not heard yet.
-const DUE_NOW: &str = "A timer or a reminder is due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n";
 
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
@@ -616,8 +630,6 @@ pub struct Fresh {
     /// The newest thing a person did that ends what the stream keeps to say: a stop, a mute, or a word to
     /// the lamp.
     pub over: Option<Over>,
-    /// A stop, pause or mute applies to any call, whoever spoke.
-    pub hushed_us: u64,
     /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
     /// a model is open again.
     pub model_answered: bool,
@@ -640,14 +652,8 @@ impl Fresh {
                 verdict.ended_us.unwrap_or(verdict.at_us),
                 "they stopped you",
             );
-        } else if verdict.kind == Some(pai_msgs::CallKind::Pause) {
+        } else if verdict.called.open || verdict.kind == Some(pai_msgs::CallKind::Pause) {
             self.is_over(verdict.at_us, "they spoke to you");
-        } else if verdict.called.open {
-            // A new turn interrupts the lamp. World knows whose turn it was.
-            self.over = self.over.max(Some(Over {
-                at_us: verdict.at_us,
-                why: "they spoke to you",
-            }));
         }
         if verdict.again.is_none()
             && !verdict.line.is_empty()
@@ -664,7 +670,6 @@ impl Fresh {
 
     /// What the stream chose to say before `at_us` is over: `why`, as it is told it.
     pub fn is_over(&mut self, at_us: u64, why: &'static str) {
-        self.hushed_us = self.hushed_us.max(at_us);
         self.over = self.over.max(Some(Over { at_us, why }));
     }
 }
@@ -930,6 +935,9 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
     if let Some(s) = view.world["heard"]["music_playing_s"].as_u64() {
         let long = pai_mind::now::for_how_long(s.saturating_mul(1_000_000));
         text.push_str(&format!("Music has been playing here for {long}.\n"));
+    } else if let Some(ms) = view.world["heard"]["music_stopped_ms_ago"].as_u64() {
+        let ago = ago(ms.saturating_mul(1_000));
+        text.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
     }
     text
 }
@@ -1259,8 +1267,10 @@ impl Entry {
         }
     }
 
-    /// Its first line: when it was, and how many steps like it there were.
-    fn words(&self) -> String {
+    /// Its first line: when it was, and of one in which `nothing` happened how many steps like it there were. What
+    /// happened did so once, however many quiet steps stand behind it: told "65 moments alike" over one knock, the
+    /// next one was no news (27 Dec).
+    fn words(&self, nothing: bool) -> String {
         let (from, to) = (&self.when.0, &self.when.1);
         let at = match from.is_empty() {
             true => "Earlier".to_owned(),
@@ -1268,9 +1278,27 @@ impl Entry {
         };
         match self.times {
             1 => format!("{at}:"),
+            // An act done over and over went on until its last.
+            _ if !nothing && !self.actions.is_empty() && from != to => format!("{at}, until {to}:"),
+            _ if !nothing => format!("{at}:"),
             times if from == to => format!("{at}, {times} moments alike:"),
             times => format!("{at}, {times} moments alike, the last at {to}:"),
         }
+    }
+}
+
+impl Entry {
+    /// The steps after its first, to which nothing new came but what the lamp's own acts came to.
+    fn quiet(&self) -> String {
+        let moments = match self.times - 1 {
+            1 => "1 moment".to_owned(),
+            times => format!("{times} moments"),
+        };
+        let last = match self.when.0 == self.when.1 {
+            true => String::new(),
+            false => format!(", the last at {}", self.when.1),
+        };
+        format!("then nothing new for {moments}{last}")
     }
 }
 
@@ -1489,8 +1517,6 @@ struct Running {
     seen: crate::handover::Seen,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
-    /// Which unidentified reply this step had when it chose.
-    rang_reply: Option<String>,
     id: u64,
     cause: Cause,
     cause_id: Option<String>,
@@ -1693,8 +1719,9 @@ pub struct Stream {
     spoke_us: Option<u64>,
     /// Whether those words were its own ([`Said::own`]).
     spoke_own: bool,
-    /// Wake calls through this time have been repeated or silenced.
-    closed_call_us: u64,
+    /// The latest scheduled call a step has asked to repeat. A step that
+    /// chooses to wait leaves the same observation for the next one.
+    called_again_us: u64,
     /// When a line with words was last heard, so the stream knows whether it spoke last. Whether one of them
     /// answered it is another thing ([`Stream::no_answer_since`]).
     heard_us: Option<u64>,
@@ -1886,7 +1913,7 @@ impl Stream {
             words_us: None,
             spoke_us: None,
             spoke_own: false,
-            closed_call_us: 0,
+            called_again_us: 0,
             heard_us: None,
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
@@ -2655,8 +2682,11 @@ impl Stream {
         let mut after_us = None;
         let mut told = Vec::new();
         for entry in &self.conversation.history {
-            let mut text = entry.words();
             let happened = self.happened(after_us, entry.until_us, "answered them", &self.line_ids);
+            let mut text = entry.words(happened.is_empty());
+            // An act it did over and over is counted in the list itself.
+            let still = !happened.is_empty() && entry.actions.is_empty() && entry.times > 1;
+            let quiet = still.then(|| entry.quiet());
             if happened.is_empty() && entry.actions.is_empty() {
                 text.push_str(" nothing new, and you did nothing.");
             } else if happened.is_empty() {
@@ -2664,6 +2694,9 @@ impl Stream {
             }
             for (_, what) in happened {
                 text.push_str(&format!("\n  - {what}"));
+            }
+            if let Some(quiet) = quiet {
+                text.push_str(&format!("\n  - {quiet}"));
             }
             told.push((text, entry.answer.clone()));
             after_us = Some(entry.until_us);
@@ -2755,61 +2788,15 @@ impl Stream {
             && since.all(|to_lamp| to_lamp == Some(false))
     }
 
-    /// A verdict or a final can arrive ahead of World's view. A line for
-    /// someone else is settled here. For a line to the lamp, wait until the
-    /// view carrying the call also has that line and its settled verdict.
-    fn wake_lines_settled(&self, view: &View, at: u64) -> bool {
-        let entries = view.world["happened"]["entries"]
-            .as_array()
-            .into_iter()
-            .flatten();
-        // An open verdict can also arrive before its transcript. A verdict
-        // for another line already in the history cannot stand in for it.
-        let mut waiting = self
-            .over
-            .filter(|over| over.at_us >= at)
-            .and_then(|_| self.called.iter().rev().find(|(_, called)| called.open))
-            .map(|(id, _)| id);
-        for past in self.past.iter().filter(|past| past.came_us >= at) {
-            let What::Heard(heard) = &past.what else {
-                continue;
-            };
-            if heard.to_lamp == Some(false) {
-                continue;
-            }
-            let mut line = entries.clone().filter(|entry| entry["ref"] == heard.line);
-            if !line.clone().any(|entry| entry["heard"].is_object())
-                || !line.any(|entry| {
-                    entry["heard"]["called"]["open"].is_boolean()
-                        || entry["judged"]["open"].is_boolean()
-                })
-            {
-                return false;
-            }
-            if waiting == Some(&heard.line) {
-                waiting = None;
-            }
-        }
-        waiting.is_none()
-    }
-
     /// The stream must have the words. After a restart a time alone doesn't
     /// say what they were for. The room can change while the model is answering.
     fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
         let (at, _) = view.rang.as_ref()?;
-        if let Some(id) = view.world["signals"]["rang_reply"].as_str() {
-            let (words, care) = heard_as(&view.world, id);
-            if care || words.is_empty() {
-                return None;
-            }
-        }
-        (*at > self.closed_call_us
+        (*at > self.called_again_us
             && *at <= now_us
-            && self
-                .past
-                .iter()
-                .any(|past| matches!(&past.what, What::Said(said) if said.at_us == *at))
-            && self.wake_lines_settled(view, *at)
+            && self.spoke_us == Some(*at)
+            && self.no_answer_since(*at)
+            && self.over.is_none_or(|over| over.at_us < *at)
             && !view.world["signals"]["due"].is_object()
             && !view.world["signals"]["line"].is_object()
             && view.talk.is_none())
@@ -3069,6 +3056,7 @@ impl Stream {
         for owed in &owes {
             text.push_str(&owed.told(now_us));
         }
+        text.push_str(&view.timers);
         if step && !owes.is_empty() {
             text.push_str(THE_REST);
         }
@@ -3079,7 +3067,6 @@ impl Stream {
                 wait.what
             ));
         }
-        text.push_str(&view.timers);
         if view.now.eyes_shut.is_none()
             && let Some(eyes) = self.eyes(now_us)
         {
@@ -3307,8 +3294,11 @@ impl Stream {
         let doing = view.now.desk.and_then(|desk| desk.seen_more);
         let doing = doing.and_then(|more| more.work).map(|work| work.what);
         let ids: Vec<_> = of.iter().map(|one| &one.back).collect();
+        // "When the music stops": that it plays or has stopped is a change here, though none for a skill.
+        let heard = &view.world["heard"];
+        let music = ["music_playing_s", "music_stopped_ms_ago"].map(|of| heard[of].is_u64());
         let facts = format!(
-            "{}{}{ids:?}{doing:?}{:?}",
+            "{}{}{ids:?}{doing:?}{music:?}{:?}",
             self.changed(view, now_us),
             self.each_news(),
             // What its eyes show may be what they wait for, with nothing else changed.
@@ -3726,24 +3716,14 @@ impl Stream {
             } else {
                 format!(" at {when}")
             };
-            let movement = if view.now.eyes_shut.is_some() {
-                "You can't see whether anyone has stirred."
+            let response = if view.now.eyes_shut.is_some() {
+                "You haven't heard anyone speak since. You can't see whether anyone has stirred."
             } else {
-                "In all that time you haven't seen anyone stir."
-            };
-            let response = match view.world["signals"]["rang_reply"].as_str() {
-                Some(id) => {
-                    let (words, _) = heard_as(&view.world, id);
-                    format!(
-                        "Somebody answered you, but you couldn't tell who. They said {}",
-                        json!(words)
-                    )
-                }
-                None => "You have no confirmed answer from them.".to_owned(),
+                "In all that time you haven't seen anyone stir or heard anyone speak."
             };
             moment.push_str(&format!(
                 "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
-                {movement} {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
+                {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
                 ago(now_us - at)
             ));
         }
@@ -3786,9 +3766,6 @@ impl Stream {
         self.running = Some(Running {
             seen,
             rang_us,
-            rang_reply: view.world["signals"]["rang_reply"]
-                .as_str()
-                .map(str::to_owned),
             id,
             cause,
             cause_id,
@@ -3874,7 +3851,6 @@ impl Stream {
         }
         let turned = fresh.turned;
         self.over = self.over.max(fresh.over);
-        self.closed_call_us = self.closed_call_us.max(fresh.hushed_us);
         let kept_before = self.to_say.is_some();
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
@@ -4132,11 +4108,9 @@ impl Stream {
                         let mut record = record::packaged(record, running.id % 2 == 1);
                         // Only the receipt this step saw may travel back. A second copy
                         // of the action or a receipt written by the model counts for nothing.
-                        let mut still = running.rang_us.filter(|at| {
-                            self.unanswered(view, now_us) == Some(*at)
-                                && running.rang_reply.as_deref()
-                                    == view.world["signals"]["rang_reply"].as_str()
-                        });
+                        let mut still = running
+                            .rang_us
+                            .filter(|at| self.unanswered(view, now_us) == Some(*at));
                         record.actions.retain_mut(|action| {
                             if action.kind != ActionKind::Talk {
                                 return true;
@@ -4158,7 +4132,7 @@ impl Stream {
                             let Some(at) = still.take() else {
                                 return false;
                             };
-                            self.closed_call_us = at;
+                            self.called_again_us = at;
                             action.args.clear();
                             action
                                 .args
@@ -4785,9 +4759,11 @@ fn its_own(
         let Some(line) = action.answers.take() else {
             // Said to the lamp, and in no line this step was told: it is one of before, and the talk has done that.
             // A minute after "remind me in one minute to stretch" it was set once more (27 Dec, #13006).
-            let set_before = for_me && action.kind == record::Kind::Timer;
-            theirs.extend(written.filter(|_| set_before));
-            return !set_before;
+            // So is work: handed over again, a person had their job done twice.
+            let of_before =
+                for_me && matches!(action.kind, record::Kind::Task | record::Kind::Timer);
+            theirs.extend(written.filter(|_| of_before));
+            return !of_before;
         };
         if !for_me && !called(&line) {
             // It may yet be judged the lamp's: whoever says this will know.

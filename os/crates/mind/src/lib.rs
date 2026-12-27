@@ -425,12 +425,28 @@ fn who_note(
     let known =
         then.is_some_and(|then| then["heard"]["person"].is_string()) || now.is_some_and(knows);
     match (known, now) {
-        (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
+        (true, _) => KNOWN,
         (false, Some(_)) => {
             "\n\nYou saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them."
         }
         // Out of view by now, and nobody said whose it was.
         (false, None) => "\n\nYou saw who said this line.",
+    }
+}
+
+/// Of a line said by somebody whose face it knows ([`who_note`]).
+const KNOWN: &str = "\n\nYou saw who said this line: somebody whose face you know.";
+
+/// [`who_note`]'s words, with the name that memory has for `person`, whose line it is: the eyes give none. Far
+/// from the line alone, among who is with it now, 4 of 66 answers told Ben "you told me that" of what Ana
+/// had told; with the name here too 1 of 66 (#13006, 27 Dec).
+fn who_named(
+    told: &'static str,
+    person: Option<&pai_msgs::MemoryOfPerson>,
+) -> std::borrow::Cow<'static, str> {
+    match person.and_then(|person| person.name.as_deref()) {
+        Some(name) if told == KNOWN => format!("\n\nYou saw who said this line: {name}.").into(),
+        _ => told.into(),
     }
 }
 
@@ -2013,6 +2029,8 @@ impl Mind {
         if let Ok(mut talk) = self.talk.lock() {
             let state = &mut *talk;
             change(state);
+            let spoke = self.person_line_us.load(Ordering::SeqCst);
+            state.rang.take_if(|rang| rang.at_us <= spoke);
             if !self.place.holds(std::time::Instant::now()) {
                 state.in_need_us = None;
             }

@@ -99,7 +99,7 @@ own, and names the wish it does (`args.asked`). It isn't asked about again while
 however late, `pai-thought` has memory take it back if they were told it (`memory/forget`, `asked_back`), and again for as long as
 memory still has it. They were told it when it was heard to its end, a person stopped it, or they had heard it from the lamp
 already. Cut before that, or left unsaid, it is asked about again. So is a question that got no answer, once a step has one; and what
-the last step saw counts as a change too, as it may be what they wait for. The day's record has the question with the cause `once`.
+the last step saw counts as a change too, as it may be what they wait for. So does music that begins or stops (contract 0.471). The day's record has the question with the cause `once`.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
@@ -803,7 +803,7 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
 
 **A timer somebody asks for is the talk's to set** (`answered`, `its_own`), as work is: a step's `timer` beside a line said to the lamp is left out, marked
-"(asked)" or not, and so is one in a step that says `for me` with no new line, as their words are of before. One of its own idea is set. A minute after "remind me in one
+"(asked)" or not, and so is one in a step that says `for me` with no new line, as their words are of before; a job too. One of its own idea is set. A minute after "remind me in one
 minute to stretch" the step wrote the words down again and set it once more, and it rang twice (27 December).
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
@@ -878,7 +878,7 @@ and decides, as it does with everything. `made-moments` on the virtual lamp play
 | A hand on its head | "A hand is on your head now, for 12 s. Any act of yours now would push your head against that hand.", and `touch {patted}` in the picture; the hand itself starts a step | `signals.head`, `controls/pet` |
 | That hand leaves | "The hand on your head let go 2 s ago." (contract 0.404) | `signals.head.left_us` |
 | A laugh | the event `laughed`, then `heard {laughed_ms_ago}` for a minute | `ears/classes` |
-| Music | `heard {music_playing_s, music_style_guess_best_first}` | `ears/classes` |
+| Music | `heard {music_playing_s, music_style_guess_best_first}`, and once it has stopped `music_stopped_ms_ago` (contract 0.471) | `ears/classes` |
 | They leave | the event `left`, and when the last face was seen | `room/presence` |
 | They are back | the events `arrived`, `face_came` and `known`, and for how long nobody was there | the eyes |
 | They drink or eat | "You last saw them drink 5 s ago" | `humans/doing` |

@@ -3,7 +3,7 @@
 //! (`voice/line`), so whoever judges what was heard over its voice wouldn't know that voice was its own.
 use super::{LINE_LONGEST_US, SUBSCRIBER, run::MOST_AT_ONCE};
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::{SpeakerPlayed, VoiceSaying};
+use pai_msgs::{SpeakerPlayed, VoiceSaying, WorldHappened};
 use std::collections::VecDeque;
 use std::time::Duration;
 
@@ -52,6 +52,16 @@ impl Saying {
     /// Its words that sounded between then; none when none did.
     pub(super) fn between(&self, from_us: u64, until_us: u64) -> Option<String> {
         self.own.between(from_us, until_us)
+    }
+
+    /// Its words that sounded before `until_us` and that `told`, the room's list, didn't have yet at `now_us`.
+    pub(super) fn so_far(
+        &self,
+        told: Option<&WorldHappened>,
+        now_us: u64,
+        until_us: u64,
+    ) -> Option<String> {
+        self.own.so_far(told, now_us, until_us)
     }
 }
 
@@ -108,9 +118,37 @@ impl Own {
         }
     }
 
+    /// Behind the last of its words that the list has, and behind what somebody had it forget. What is older than all the
+    /// list has may have been in it. An ask that is in the list is told there, also when its end was told a moment before
+    /// its last sound. A line asked about once more is told of the room as it was at its end, `now_us`: an answer that was
+    /// over later isn't among what was said before there.
+    fn so_far(&self, told: Option<&WorldHappened>, now_us: u64, until_us: u64) -> Option<String> {
+        let said = || {
+            let entries = told.into_iter().flat_map(|list| &list.entries);
+            entries.filter(move |entry| entry.said.is_some() && entry.at_us <= now_us)
+        };
+        let forgot_us = told.and_then(|list| list.forgot_us);
+        let oldest_us = told
+            .and_then(|list| list.entries.first())
+            .map(|entry| entry.at_us);
+        let last_us = said()
+            .map(|entry| entry.at_us)
+            .chain(forgot_us)
+            .chain(oldest_us);
+        let from_us = last_us.max();
+        self.sounded_of(from_us.unwrap_or(0), until_us, |of| {
+            !said().any(|entry| entry.r#ref.as_deref() == Some(of))
+        })
+    }
+
     fn between(&self, from_us: u64, until_us: u64) -> Option<String> {
+        self.sounded_of(from_us, until_us, |_| true)
+    }
+
+    fn sounded_of(&self, from_us: u64, until_us: u64, of: impl Fn(&str) -> bool) -> Option<String> {
         let sounded: Vec<(&str, u64, u64)> = (self.played.iter())
             .filter(|played| played.start_us < until_us && played.end_us > from_us)
+            .filter(|played| of(&played.of))
             .map(|played| {
                 let at = |us: u64| {
                     let into_us = us.clamp(played.start_us, played.end_us) - played.start_us;
@@ -196,6 +234,47 @@ mod tests {
         assert_eq!(over_the_gap.as_deref(), Some("tiny owls"));
         let last = own.between(105 * S + 600_000, 120 * S);
         assert_eq!(last.as_deref(), Some("flew Then came rain"));
+    }
+
+    /// An answer is in the room's list only once it is over. Until then its words are told from here, and then no more.
+    #[test]
+    fn its_words_that_the_list_does_not_have_yet_are_told_up_to_the_line() {
+        let mut own = Own::default();
+        own.says(piece(0, "once upon that time", 0, Some(2 * 24_000)));
+        sounds(&mut own, 0, 2, 100 * S);
+        let list = |of: &str, at_us: u64, forgot_us: Option<u64>| -> WorldHappened {
+            let said = serde_json::json!({"n": 1, "at_us": at_us, "since_us": at_us, "kind": "said", "ref": of,
+                "said": {"text": "Hm?", "by": "lamp"}});
+            let list = serde_json::json!({"n": 1, "entries": [said], "forgot_us": forgot_us});
+            serde_json::from_value(list).unwrap()
+        };
+        let until = |told: Option<&WorldHappened>, at_us: u64| own.so_far(told, 103 * S, at_us);
+        let all = Some("once upon that time".to_owned());
+        assert_eq!(until(None, 103 * S), all);
+        assert_eq!(until(None, 101 * S).as_deref(), Some("once upon"));
+        assert_eq!(until(None, 100 * S), None, "nothing had sounded");
+        // Another answer of before is in the list: this one isn't.
+        assert_eq!(until(Some(&list("say-0", 90 * S, None)), 103 * S), all);
+        // It is, told a moment before its last sound; and somebody had it forget.
+        assert_eq!(until(Some(&list("say-1", 101 * S, None)), 103 * S), None);
+        assert_eq!(
+            until(Some(&list("say-0", 90 * S, Some(102 * S))), 103 * S),
+            None
+        );
+        // Asked once more of a line that was over before it was: the list has it by now, and the room as it was hadn't.
+        let mut since = list("say-0", 90 * S, None);
+        since.entries.extend(list("say-1", 102 * S, None).entries);
+        assert_eq!(
+            own.so_far(Some(&since), 101 * S, 101 * S).as_deref(),
+            Some("once upon")
+        );
+        assert_eq!(own.so_far(Some(&since), 103 * S, 101 * S), None);
+        // The list goes back to then only: its words may have been in it and are gone.
+        let mut later = list("say-0", 102 * S, None);
+        later.entries[0].said = None;
+        assert_eq!(until(Some(&later), 103 * S), None);
+        later.entries[0].at_us = 99 * S;
+        assert_eq!(until(Some(&later), 103 * S), all);
     }
 
     /// The speaker tells of it 20 ms at a time: a line's worth of that is kept.

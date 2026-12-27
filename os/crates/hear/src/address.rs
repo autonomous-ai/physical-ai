@@ -18,7 +18,7 @@ impl Address {
     /// Even an interim reading can place speech before the call. For an
     /// untimed reader the end of that result is an upper bound.
     pub fn words(&self, heard: &crate::words::Heard) {
-        if !heard.words.is_empty() && heard.to > 0.0 {
+        if before_a_call(heard.words.split_whitespace()).is_some() && heard.to > 0.0 {
             let _ = self.0.first_words.set(heard.to);
         }
         self.timed(&heard.each);
@@ -26,7 +26,8 @@ impl Address {
 
     /// A later reading can still date a word in the earlier sound.
     pub fn timed(&self, words: &[Word]) {
-        if let Some(first) = words.first().filter(|word| word.to > 0.0) {
+        let first = before_a_call(words.iter().map(|word| word.word.as_str())).map(|at| &words[at]);
+        if let Some(first) = first.filter(|word| word.to > 0.0) {
             let _ = self.0.timed.set(first.to);
         }
     }
@@ -106,6 +107,21 @@ impl Address {
     }
 }
 
+/// Which of `words` is the first that is no call's own greeting: a slow "Hey" is part of the call, not speech before it.
+/// One that another greeting follows was said to somebody before ("Hello? Hi, Mom!").
+fn before_a_call<'a>(words: impl Iterator<Item = &'a str>) -> Option<usize> {
+    let greets = |word: &str| GREETINGS.contains(&plain(word).to_lowercase().as_str());
+    let mut said = words
+        .enumerate()
+        .filter(|(_, word)| !plain(word).is_empty());
+    let (at, first) = said.next()?;
+    if !greets(first) {
+        return Some(at);
+    }
+    let (next, word) = said.next()?;
+    Some(if greets(word) { at } else { next })
+}
+
 fn plain(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }
@@ -142,6 +158,69 @@ mod tests {
         address.timed(&each);
         assert!(address.words_before_name());
         assert_eq!(address.write(words, &each), words);
+    }
+
+    /// What somebody said to a person or into a telephone before that is no call's own greeting.
+    #[test]
+    fn a_word_before_the_greeting_is_speech_before_the_name() {
+        for text in [
+            "Hello? Hi, Mom! How are you?",
+            "Okay. Hey, Liam, come here.",
+            "Um. Hey, man, good to see you.",
+        ] {
+            let each: Vec<Word> = (text
+                .split_whitespace()
+                .zip([0.0, 1.3, 1.5, 1.8, 2.0, 2.2, 2.4]))
+            .map(|(word, from)| Word {
+                word: word.into(),
+                from,
+                to: from + 0.2,
+            })
+            .collect();
+            let address = Address::default();
+            address.heard(1_500_000);
+            address.timed(&each);
+            assert!(address.words_before_name(), "{text}");
+            assert_eq!(address.write(text, &each), text);
+        }
+    }
+
+    #[test]
+    fn a_slow_greeting_is_no_speech_before_the_name() {
+        let word = |word: &str, from, to| Word {
+            word: word.into(),
+            from,
+            to,
+        };
+        let result = |words: &str, to, each| crate::words::Heard {
+            words: words.into(),
+            each,
+            r#final: false,
+            asked_for: false,
+            from: 0.0,
+            to,
+        };
+        // Two calls of 27 Dec: the name began 0.64 and 0.6 s into the line, and "Hey" was over by then.
+        let text = "Hey, ma'am. Make your light green.";
+        let each = [
+            word("Hey,", 0.0, 0.1),
+            word("ma'am.", 0.5, 0.9),
+            word("Make", 1.1, 1.3),
+        ];
+        let slow = Address::default();
+        slow.heard(642_000);
+        slow.words(&result("Hey", 0.1, vec![]));
+        slow.words(&result(text, 1.9, each.to_vec()));
+        assert!(!slow.words_before_name());
+        assert_eq!(slow.write(text, &each), "Hey, Lamp. Make your light green.");
+        // With a word more it is somebody's speech, with times or without.
+        let before = [word("Hey,", 0.0, 0.1), word("Lee.", 0.1, 0.4)];
+        for each in [before.to_vec(), vec![]] {
+            let earlier = Address::default();
+            earlier.heard(1_800_000);
+            earlier.words(&result("Hey, Lee.", 0.4, each));
+            assert!(earlier.words_before_name());
+        }
     }
 
     #[test]

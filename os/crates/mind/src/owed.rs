@@ -1,5 +1,5 @@
-//! A reminder or timer that is due, said by the talker. `schedule/due` says one is, without the
-//! person's words; the mind reads those from `pai-schedule` and asks `pai-act` for a turn to talk,
+//! A reminder or timer that is due, said by the talker. The mind checks the delivery
+//! in `schedule/due` with `pai-schedule` and asks `pai-act` for a turn to talk,
 //! as for any remark. `pai-act` then has the mind word it (`mind/moment`), knowing the room.
 //!
 //! - It is what a person asked for, so its ask says so (`asked_by`), and no hold of the lamp's own
@@ -466,7 +466,10 @@ fn plain(item: &Value) -> String {
             .trim_end()
             .to_owned();
     }
-    format!("{begins} {text}").trim_end().to_owned()
+    match pai_msgs::ring_label(item["kind"].as_str().unwrap_or_default(), text) {
+        Some(label) => format!("{begins} {label}"),
+        None => begins.to_owned(),
+    }
 }
 
 /// The `kind` of an [`Owed::item`] that is ended work.
@@ -2319,8 +2322,7 @@ impl Mind {
             let before = one.heard.len();
             let companions = std::mem::take(&mut one.companions);
             let complete = one.ended(&end);
-            // A stop can settle the reminder. Only a complete wake-up call
-            // gives the thinking a chance to ask for another one.
+            // A stop can settle the reminder. Only a whole call earns a playback receipt (0.397).
             if complete
                 && one.of.rings()
                 && one.item["wake"] == true
@@ -2328,15 +2330,7 @@ impl Mind {
                 && !one.sent.is_empty()
                 && let Some(due_unix_ms) = one.item["due_unix_ms"].as_i64()
             {
-                // took_ms includes the wait for the voice. act/progress
-                // tells when this call actually began to sound.
-                let start = self
-                    .actors
-                    .started_us(&one.request.id)
-                    .filter(|at| *at > forgot && *at <= end.at_us);
                 self.talk(|state| {
-                    state.rang_since_us = start;
-                    state.rang_for = one.item["person"].as_str().map(str::to_owned);
                     state.rang = Some(pai_msgs::Rang {
                         at_us: end.at_us,
                         due_unix_ms,
@@ -2772,15 +2766,6 @@ mod tests {
             request.check().unwrap();
             self.0.asked.lock().unwrap().push(request.clone());
         }
-        fn started_us(&self, ask: &str) -> Option<u64> {
-            self.0
-                .asked
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|a| a.id == ask)
-                .then_some(1)
-        }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
             // The mind waits for the end of a telling's words too ([`Mind::until_said`]): `end` is
             // the telling's own, by the id it was asked under, or the end of an answer's words.
@@ -2884,6 +2869,18 @@ mod tests {
         assert_eq!(plain(&item), "You have a reminder. check the train");
     }
 
+    #[test]
+    fn a_timer_with_only_its_kind_as_a_label_says_it_once() {
+        for text in ["timer", " Timer ", ""] {
+            let words = plain(&json!({"kind":"timer","text":text}));
+            assert_eq!(words, "Your timer is done.");
+        }
+        let named = plain(&json!({"kind":"timer","text":"egg timer"}));
+        assert_eq!(named, "Your timer is done. egg timer");
+        let different = plain(&json!({"kind":"reminder","text":"timer"}));
+        assert_eq!(different, "You have a reminder. timer");
+    }
+
     fn one(delivery: u64) -> ScheduleDue {
         let due: ScheduleDue = serde_json::from_value(json!({
             "stamp": {"sequence": 1, "at_us": 5, "clock_id": "boot-1"}, "store_id": "0a1b2c3d".repeat(4),
@@ -2954,7 +2951,6 @@ mod tests {
             Turn::says(&["Time to wake up."]),
             Turn::says(&["Rise and shine!"]),
         ]);
-        room.named_reminders.store(true, Ordering::SeqCst);
         room.wake.store(true, Ordering::SeqCst);
         mind.due(&one(1));
         let req = room.asked.lock().unwrap()[0].clone();
@@ -2964,14 +2960,6 @@ mod tests {
         mind.due(&one(1));
         let rang = mind.talk.lock().unwrap().rang.unwrap();
         assert_eq!(rang.at_us, 1);
-        // A turn reached Talk, but only World knows if the setter answered.
-        mind.person_line_us.store(2, Ordering::SeqCst);
-        mind.talk_again();
-        let state = mind.talk.lock().unwrap().clone();
-        assert_eq!(state.rang_for.as_deref(), Some(ANA));
-        assert_eq!(state.rang_since_us, Some(1));
-        assert_eq!(state.rang, Some(rang));
-        state.check().unwrap();
         let again = |id: &str, at: u64| {
             let talk: pai_msgs::MindTalk = serde_json::from_value(json!({
                 "id":id, "what":"wake_again", "args":{"rang_us":at,"chosen_us":3}
@@ -2990,7 +2978,6 @@ mod tests {
         assert!(!again("speaking", 1).await.said);
         *room.world.lock().unwrap() = json!({"signals":{"rang":rang}});
         assert!(again("wake-1", 1).await.said);
-        assert!(mind.talk.lock().unwrap().rang_for.is_none());
         assert!(!again("wake-2", 1).await.said);
         assert_eq!(room.said.lock().unwrap().len(), 2);
         assert_eq!(model.asked().len(), 2);

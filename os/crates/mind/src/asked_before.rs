@@ -234,12 +234,18 @@ pub(crate) enum Words {
     Another,
 }
 
+/// A positive answer about danger clears both the repeat and conversation checks.
+#[derive(Debug)]
+pub(crate) struct Warning;
+
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
     /// The one it is about, open or not. For who hears of the decision: nothing here goes by it.
     pub(crate) about: Option<About>,
     /// The last complete line when nothing has been heard or happened since.
     exact: Option<String>,
+    /// Nobody could tell whether it was said before or taken up, and it is no danger: it waits.
+    unknown: bool,
     /// A subject judged left open, with the lines as the questions have them.
     subject: Option<(Own, String, usize)>,
 }
@@ -368,6 +374,27 @@ impl Mind {
         (remarks, together)
     }
 
+    /// The wish is known before the words are. Only a clear yes makes it a
+    /// warning, including when this is the lamp's first remark in the room.
+    pub(crate) async fn may_be_hurt(
+        &self,
+        lately: &str,
+        wish: &str,
+        until: Instant,
+    ) -> Result<Option<String>, Warning> {
+        let hurt = format!(
+            "Said:\n{}\nThe lamp is about to say: {}",
+            lately.trim(),
+            quoted(wish)
+        );
+        let answer = self.small_word(HURT, hurt, until).await;
+        if answer.as_deref() == Some("yes") {
+            eprintln!("pai-mind: somebody may be hurt, so the warning need not wait");
+            return Err(Warning);
+        }
+        Ok(answer)
+    }
+
     /// Keep the last uninterrupted line even if no question about the wish is
     /// answered. A clear indication that somebody may be hurt overrides both checks.
     pub(crate) async fn left_open(
@@ -375,7 +402,7 @@ impl Mind {
         before: Before,
         wish: &str,
         until: Instant,
-    ) -> Option<Open> {
+    ) -> Result<Open, Warning> {
         let world = before.world.as_ref();
         let exact = before.its.last().filter(|line| {
             !line.cut
@@ -388,18 +415,16 @@ impl Mind {
         let mut check = Open {
             about: None,
             exact: exact.map(|line| line.text.clone()),
+            unknown: false,
             subject: None,
         };
         let its = numbered(&before.its);
-        let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {}",
-            before.lately,
-            quoted(wish)
-        );
         // Danger depends only on the wish and the room. Give it the whole
         // first round even if the subject is unknown or never comes back.
         let subject = async {
-            let same = self.small_answer(SAME, same_of(&its, wish), until).await?;
+            let Some(same) = self.small_answer(SAME, same_of(&its, wish), until).await else {
+                return Err(());
+            };
             let named = which(&same)
                 .and_then(|(thing, n)| Some((thing, before.its.get(n.checked_sub(1)?)?)));
             let Some((thing, line)) = named else {
@@ -413,7 +438,7 @@ impl Mind {
                         _ => "the answer names no line of them",
                     }
                 );
-                return None;
+                return Ok(None);
             };
             let since = self.lately_since(&before.own, &before.now, world, line.ago);
             let next = before.right_after(line, &since);
@@ -429,23 +454,26 @@ impl Mind {
             };
             let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
             let (taken, about) = tokio::join!(taken, self.small_word(THING, about, until));
-            Some((line, taken, about))
+            Ok(Some((line, taken, about)))
         };
         // On a clear yes, let the words through without waiting for the subject.
-        let danger = async {
-            let answer = self.small_word(HURT, hurt, until).await;
-            if answer.as_deref() == Some("yes") {
-                eprintln!("pai-mind: somebody may be hurt, so the remark can be said again");
-                return Err(());
+        let danger = self.may_be_hurt(&before.lately, wish, until);
+        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger)?;
+        // A remark waits where nobody could tell, and a warning goes out. Without a word on "hurt?" it may be one, unless it
+        // is known to be said already and left open: the first warning of a thing always goes.
+        let waits = hurt.as_deref() == Some("no");
+        let (line, taken, about) = match matched {
+            Ok(Some(matched)) => matched,
+            Ok(None) => return Ok(check),
+            Err(()) => {
+                check.unknown = waits;
+                return Ok(check);
             }
-            Ok(answer)
         };
-        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger).ok()?;
-        let Some((line, taken, about)) = matched else {
-            return Some(check);
-        };
-        let no = |word: &Option<String>| word.as_deref() == Some("no");
-        let open = about.as_deref() == Some("yes") && no(&taken) && no(&hurt);
+        let is = |word: &Option<String>, what: &str| word.as_deref() == Some(what);
+        let open = is(&about, "yes") && is(&taken, "no");
+        let clear = is(&about, "no") || is(&taken, "yes");
+        check.unknown = waits && !open && !clear;
         eprintln!(
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
@@ -461,7 +489,7 @@ impl Mind {
             });
         }
         check.subject = open.then(|| (line.clone(), its, before.its.len()));
-        Some(check)
+        Ok(check)
     }
 
     /// A verbatim repeat needs no further question. For different words, only
@@ -472,6 +500,9 @@ impl Mind {
             return Words::Again;
         }
         let Some((line, its, count)) = &open.subject else {
+            if open.unknown {
+                return Words::Unknown;
+            }
             return Words::New;
         };
         let changed = format!(

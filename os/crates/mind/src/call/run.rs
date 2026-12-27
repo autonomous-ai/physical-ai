@@ -414,10 +414,12 @@ pub struct Asking {
 }
 
 /// What there is to tell of a line beside its words and the room.
-struct Beside {
+struct Beside<'a> {
     sounds: Sounds,
     /// What the lamp itself was saying meanwhile.
     saying: Option<String>,
+    /// All it has said of late, for what the room's list doesn't have yet.
+    own: &'a Saying,
     /// Nobody has answered it, for so long: it is asked about once more.
     unanswered: Option<Duration>,
 }
@@ -434,7 +436,7 @@ impl Asking {
         now_us: u64,
         questions: &Questions,
         talk: Option<Line>,
-        beside: Beside,
+        beside: Beside<'_>,
     ) -> Option<Room> {
         let world = room_now(bus)?;
         let heard = Heard::of(line, now_us, &world)?;
@@ -442,6 +444,9 @@ impl Asking {
         let heard = Heard {
             sounds: beside.sounds,
             saying: beside.saying,
+            so_far: beside
+                .own
+                .so_far(world.happened.as_ref(), now_us, line.start_us),
             unanswered: beside.unanswered,
             ..heard
         };
@@ -1261,6 +1266,7 @@ pub fn serve(
                     let beside = Beside {
                         sounds,
                         saying,
+                        own: &own,
                         unanswered: None,
                     };
                     let Some(room) =
@@ -1339,6 +1345,7 @@ pub fn serve(
                 let beside = Beside {
                     sounds,
                     saying: own.between(from_us, until_us),
+                    own: &own,
                     unanswered: None,
                 };
                 asking
@@ -1371,6 +1378,7 @@ pub fn serve(
             let beside = Beside {
                 sounds: call.sounds(&id),
                 saying: own.between(line.start_us, until_us),
+                own: &own,
                 unanswered: Some(Duration::from_micros(now_us.saturating_sub(until_us))),
             };
             let asked = asking.filter(|asking| {

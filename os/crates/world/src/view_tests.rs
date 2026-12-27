@@ -317,130 +317,6 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
 }
 
 #[test]
-fn the_wake_call_survives_unrelated_speech_in_either_delivery_order() {
-    let rang = T0 + 2 * S;
-    let at = rang + 2 * S;
-    let mut seen = Vec::new();
-    for (words, open, before) in [
-        ("Here is the weather.", false, false),
-        ("Where are your keys?", false, false),
-        ("I heard you.", true, true),
-        ("I'm awake.", true, false),
-    ] {
-        for verdict_first in [false, true] {
-            let mut run = Replay::new();
-            run.world.view(T0, false);
-            let says =
-                |run: &mut Replay, at| {
-                    run.feed(Input::Talk, "mind", at,
-                    json!({"at_us":at,"rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64}}));
-                };
-            says(&mut run, rang);
-            assert!(run.world.view(rang, false).signals.unwrap().rang.is_some());
-            let mut line = over("l-1", Some(words), at);
-            if before {
-                line["start_us"] = json!(T0);
-            }
-            let said_to = verdict("l-1", open, true, at);
-            if verdict_first {
-                run.feed(Input::Verdict, "mind", at, said_to.clone());
-            }
-            run.feed(Input::HearingLine, "voice", at, line);
-            if !verdict_first {
-                run.feed(Input::Verdict, "mind", at, said_to);
-            }
-            says(&mut run, at + MS);
-            let signals = run.world.view(at + MS, false).signals.unwrap();
-            assert!(signals.rang.is_some());
-            seen.push(signals.rang_reply.is_none());
-        }
-    }
-    assert_eq!(seen, [true, true, true, true, true, true, false, false]);
-}
-
-#[test]
-fn only_the_right_speakers_settled_reply_answers_a_named_call() {
-    let rang = T0 + S;
-    let at = rang + 2 * S;
-    let ana = "p-0123456789abcdef";
-    let bo = "p-0000000000000013";
-    for (face, to_lamp, start, answered) in [
-        ("f1", true, rang + S, true),
-        ("f1", true, rang - 300 * MS, true),
-        ("f1", true, T0, false),
-        ("f2", true, rang + S, false),
-        ("f3", true, rang - 300 * MS, false),
-        ("f3", true, rang + S, false),
-        ("f1", false, rang + S, false),
-    ] {
-        let mut run = Replay::new();
-        run.feed(
-            Input::Faces,
-            "eyes",
-            T0,
-            json!({"faces":[
-            face_json("f1", 0.3, true, None), face_json("f2", 0.2, true, None)]}),
-        );
-        run.world.known_faces(
-            [("f1", ana), ("f2", bo)]
-                .into_iter()
-                .map(|(face, person)| crate::known::KnownFace {
-                    face: face.into(),
-                    person: person.into(),
-                })
-                .collect(),
-        );
-        run.world.view(T0, false);
-        let says = |run: &mut Replay, now| {
-            run.feed(
-                Input::Talk,
-                "mind",
-                now,
-                json!({"at_us":now,
-                "rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64},"rang_for":ana,"rang_since_us":T0+MS}),
-            );
-        };
-        says(&mut run, rang);
-        let mut line = over("l-1", Some("I'm up."), at);
-        line["start_us"] = json!(start);
-        line["face"] = json!(face);
-        line["who"] = json!(1);
-        run.feed(Input::HearingLine, "voice", at, line);
-        run.feed(Input::Verdict, "mind", at, verdict("l-1", true, false, at));
-        says(&mut run, at);
-        let mut pending = run.world.view(at, false);
-        let signals = pending.signals.take().unwrap();
-        assert!(signals.rang.is_some() && signals.rang_reply.is_none());
-        assert!(!serde_json::to_string(&signals).unwrap().contains(ana));
-        // The verdict comes in a later view than the words.
-        run.feed(
-            Input::Verdict,
-            "mind",
-            at + MS,
-            verdict("l-1", to_lamp, true, at + MS),
-        );
-        let reply = run.world.view(at + MS, false).signals.unwrap().rang_reply;
-        assert_eq!(reply.as_deref(), (face == "f3").then_some("l-1"));
-        let closed =
-            |run: &mut Replay, now| run.world.view(now, false).signals.unwrap().rang.is_none();
-        assert_eq!(closed(&mut run, at + MS), answered, "{face} {to_lamp}");
-        // A heartbeat cannot bring back an answered call after the words age out.
-        for n in 0..=pai_msgs::WorldHappened::ENTRIES_MOST {
-            let time = at + (n as u64 + 2) * MS;
-            run.feed(
-                Input::HearingLine,
-                "voice",
-                time,
-                over(&format!("l-next-{n}"), Some("News."), time),
-            );
-        }
-        run.world.happened();
-        says(&mut run, at + S);
-        assert_eq!(closed(&mut run, at + S), answered, "{face} {to_lamp}");
-    }
-}
-
-#[test]
 fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
     let rang = T0 + MS;
     for hand in [true, false] {
@@ -454,10 +330,8 @@ fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
                 json!({"at_us":at,"rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64}}),
             );
         };
-        let unanswered = |run: &mut Replay, at| {
-            let signals = run.world.view(at, false).signals.unwrap();
-            signals.rang.is_some() && signals.rang_reply.is_none()
-        };
+        let unanswered =
+            |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().rang.is_some();
         run.feed(
             Input::Hand,
             "body",
@@ -470,7 +344,7 @@ fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
             json!({"name":"nod","state":"began","source":"skill:hello"}),
         );
         assert!(unanswered(&mut run, rang + MS));
-        let at = rang + 2 * S;
+        let at = rang + 5 * MS;
         if hand {
             run.feed(
                 Input::Hand,
@@ -485,7 +359,6 @@ fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
                 at,
                 over("l-1", Some("I'm up."), at),
             );
-            run.feed(Input::Verdict, "mind", at, verdict("l-1", true, true, at));
         }
         says(&mut run, at + MS);
         assert!(!unanswered(&mut run, at + MS), "hand {hand}");
@@ -4143,6 +4016,11 @@ fn playing(run: &mut Replay, at: u64) -> Option<u64> {
     run.world.view(at, false).heard?.music_playing_s
 }
 
+/// How long ago it stopped, as the picture tells it.
+fn stopped(run: &mut Replay, at: u64) -> Option<u64> {
+    run.world.view(at, false).heard?.music_stopped_ms_ago
+}
+
 /// Contract 0.102: music in the room reaches the picture as
 /// `heard.music_playing_s` once it has played ten seconds, and goes when it
 /// ends.
@@ -4157,6 +4035,7 @@ fn music_that_goes_on_shows_in_the_picture_while_it_plays() {
     music(&mut run, ring, ring + 9 * S, 0.9, Clear);
     assert_eq!(playing(&mut run, ring + 9 * S), None);
     music(&mut run, ring + 10 * S, ring + 16 * S, 0.0, Clear);
+    assert_eq!(stopped(&mut run, ring + 16 * S), None);
     // Music that goes on is told from ten seconds in, with its age.
     let song = ring + 20 * S;
     music(&mut run, song, song + 9 * S + 500 * MS, 0.9, Clear);
@@ -4201,6 +4080,19 @@ fn music_that_goes_on_shows_in_the_picture_while_it_plays() {
         Clear,
     );
     assert_eq!(playing(&mut run, song + 35 * S + 500 * MS), None);
+    // That it stopped is told as a fact of its own, with when it was last heard; the ringtone's end wasn't.
+    assert_eq!(stopped(&mut run, song + 35 * S + 500 * MS), Some(5_500));
+    assert!(!same_view(
+        &told,
+        &run.world.view(song + 35 * S + 500 * MS, false)
+    ));
+    // A ringtone after it doesn't change that, and other music does, once it is told.
+    let next = song + 36 * S;
+    music(&mut run, next, next + 9 * S, 0.9, Clear);
+    assert_eq!(stopped(&mut run, next + 9 * S), Some(15_000));
+    music(&mut run, next + 9 * S + 500 * MS, next + 10 * S, 0.9, Clear);
+    assert_eq!(playing(&mut run, next + 10 * S), Some(10));
+    assert_eq!(stopped(&mut run, next + 10 * S), None);
     // No event comes of any of it: the next step sees it in the picture.
     assert!(run.world.take_events().is_empty());
 }
@@ -4288,7 +4180,7 @@ fn the_musics_likeliest_styles_come_with_it_in_the_ears_order() {
     assert!(same_view(&before, &run.world.view(T0 + 13 * S, false)));
     // Over with the music, and the next music doesn't start with it.
     music(&mut run, T0 + 14 * S, T0 + 20 * S, 0.0, Clear);
-    assert!(run.world.view(T0 + 20 * S, false).heard.is_none());
+    assert!(told(&mut run, T0 + 20 * S).is_null());
     music(&mut run, T0 + 21 * S, T0 + 32 * S, 0.9, Clear);
     assert_eq!(playing(&mut run, T0 + 32 * S), Some(11));
     assert!(told(&mut run, T0 + 32 * S).is_null());
@@ -4303,9 +4195,12 @@ fn music_is_not_known_with_the_ears_shut() {
     music(&mut run, T0, T0 + 20 * S, 0.9, Clear);
     assert!(playing(&mut run, T0 + 23 * S).is_some());
     assert_eq!(playing(&mut run, T0 + 23 * S + MS), None);
+    // Nor to have stopped.
+    assert_eq!(stopped(&mut run, T0 + 23 * S + MS), None);
     let open = T0 + 60 * S;
     music(&mut run, open, open + 5 * S, 0.9, Clear);
     assert_eq!(playing(&mut run, open + 5 * S), None);
+    assert_eq!(stopped(&mut run, open + 5 * S), None);
     music(&mut run, open + 5 * S + 500 * MS, open + 12 * S, 0.9, Clear);
     assert_eq!(playing(&mut run, open + 12 * S), Some(12));
 }

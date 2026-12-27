@@ -272,7 +272,8 @@ const SAY_WHEN: &str = "`when` is when it is due (first), as you say it aloud.";
 
 /// What `pai-schedule` answered, with each time something is due in words (`when`) in place of its digits. By `"clock":
 /// "14:35"` the talk said a wrong time for 7 of 12 short timers and none by the words, and only by its day did it see that
-/// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec).
+/// "next Wednesday" was set for tomorrow (Bench M2's count, #12964, 26 Dec). One asked for by its length has that (`runs_for`)
+/// and no time beside it.
 pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
     match answer {
         Value::Array(all) => {
@@ -286,7 +287,9 @@ pub fn when_in_words(answer: &mut Value, zone: &LocalTime, now_ms: u64) {
                 for digits in ["due_unix_ms", "local", "clock"] {
                     fields.remove(digits);
                 }
-                fields.insert("when".into(), json!(due_in_words(zone, now_ms, due_ms)));
+                if !fields.contains_key("runs_for") {
+                    fields.insert("when".into(), json!(due_in_words(zone, now_ms, due_ms)));
+                }
                 if let Some(say) = fields.get_mut("say") {
                     *say = json!(SAY_WHEN);
                 }
@@ -646,6 +649,14 @@ mod tests {
             listed["result"],
             json!({"items": [{"id": 1, "text": "tea", "when": "today, Wednesday 23 December, half past two in the afternoon"}],
                 "said_recently": [{"due_clock": "14:00"}]})
+        );
+        // By its length, as it was asked for, and no time.
+        let mut timer = json!({"ok": true, "result": {"id": 4, "due_unix_ms": now_ms + 20_000, "local": "x", "clock": "14:30",
+            "message": "It is saved.", "runs_for": "20 seconds"}});
+        when_in_words(&mut timer, &zone, now_ms);
+        assert_eq!(
+            timer["result"],
+            json!({"id": 4, "message": "It is saved.", "runs_for": "20 seconds"})
         );
         let refused = json!({"ok": false, "code": "bad_time"});
         let mut same = refused.clone();

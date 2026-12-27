@@ -440,7 +440,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::Tasks => message.parse::<TaskStatus>().map(|v| world.tasks(&v)),
         Input::Due => message
             .parse::<ScheduleDue>()
-            .map(|v| world.signals.due(&v)),
+            .map(|v| world.signals.due(&v, at)),
         Input::Sound => message.parse::<SoundClasses>().map(|v| world.sound(&v, at)),
         Input::Gesture => message
             .parse::<BodyGesture>()
