@@ -79,9 +79,13 @@ def write(path, text):
     os.rename(path + ".new", path)
 
 
+def tells_one(text):
+    """Whether `text` tells a timer: the model's sentence, or the lamp's own line when no model answers ("You have a reminder. rice")."""
+    return "timer is done" in text or "You have a reminder" in text
+
+
 def done(timer, text):
-    """Whether `text` tells that timer: the model's sentence, or the lamp's own line when no model answers ("Your timer is done. rice")."""
-    return "timer is done" in text and timer in text
+    return tells_one(text) and timer in text
 
 
 def going_on(state, gone_us, asked, messages):
@@ -445,7 +449,7 @@ class Play:
             at = up + (one["fact_at"] + 9) * S
             if sum(1 for when, text in said if at <= when <= at + AFTER_WITHIN and QUESTIONS[one["plain"]] in text) != 1:
                 both.append("a plain question after it was not answered once")
-            old = [text for when, text in said if up <= when < up + one["fact_at"] * S and "timer is done" not in text]
+            old = [text for when, text in said if up <= when < up + one["fact_at"] * S and not tells_one(text)]
             if old:
                 both.append("said something from before the cut again")
             its = [when for when, text in said if done(one['timer'], text)]
