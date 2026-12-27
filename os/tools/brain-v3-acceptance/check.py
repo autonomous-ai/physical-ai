@@ -1078,10 +1078,10 @@ def aims_the_focus(messages, report, speed=1.0):
         return [after.payload.get("track")] if received[i:i + 1] == [after.recv_us] else []
 
     def until_then(aim):
-        """In one step of the scene's clock an aim and a change of the focus bear the same time. An aim that came first was for the focus
-        that stood until then."""
+        """In one step of the scene's clock an aim and a change of the focus bear the same time, and the recorder reads one topic after
+        the other, so their order says nothing: `pai-attention` says the aim first. Such an aim may be for the focus that stood until then."""
         upto = [f for f in focuses.found if f.at_us <= aim.at_us]
-        then = [f for f in upto if f.at_us == aim.at_us and f.n > aim.n]
+        then = [f for f in upto if f.at_us == aim.at_us]
         return [upto[-len(then) - 1].payload.get("track")] if then and len(upto) > len(then) else []
 
     def read_from(aim):
@@ -7005,15 +7005,13 @@ def scene_made_skills(messages, report, args, requests):
         # them isn't enough: it told of moves nobody had made.
         run = {pick.payload.get("id") for pick in picks}
         steps = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("from") == "skill" and m.payload.get("cause") in run}
-        ends = [(str(m.payload.get("what")), m.payload.get("status")) for m in on(messages, "act/progress") if m.payload.get("id") in steps]
-        parts = case.get("parts", [])
-        for part in sorted(set(parts)):
-            its = ("light",) if part == "light" else ("move", "act")
-            how = [status for what, status in ends if what.split(".")[0] in its]
-            if "done" not in how:
-                wrong.append(f"its {part} was never made: {how or 'not asked for'}")
-            elif how.count("done") < parts.count(part):
-                wrong.append(f"{how.count('done')} of its {parts.count(part)} times {part} was made")
+        # How each of its turns ended: the last that was told of it.
+        ends = list({m.payload.get("id"): (str(m.payload.get("what")), m.payload.get("status"))
+                     for m in on(messages, "act/progress") if m.payload.get("id") in steps}.values())
+        for part in case.get("parts", []):
+            how = [status for what, status in ends if part in (what, what.split(".")[0])]
+            if how.count("done") != 1:
+                wrong.append(f"its {part} was made {how.count('done')} time(s): {how or 'not asked for'}")
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done; {', '.join(f'{what} {status}' for what, status in ends) or 'no movement'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
