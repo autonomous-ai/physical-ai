@@ -9393,7 +9393,7 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
             rx
         }
     }
-    for cancel in [false, true] {
+    for (cancel, answered) in [(false, 0), (true, 0), (false, 1), (true, 1), (false, 2)] {
         let held = Arc::new(Handed {
             start: Start::Asked,
             answer: Ok(()),
@@ -9422,6 +9422,14 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
         .await
         .unwrap();
         assert!(words.concat().contains("queued"));
+        for _ in 0..answered {
+            let stream = questions.recv().await.unwrap();
+            stream
+                .send(crate::model::Piece::Text("yes".into()))
+                .await
+                .unwrap();
+            stream.send(crate::model::Piece::Done).await.unwrap();
+        }
         let stream = questions.recv().await.unwrap();
         assert!(held.asks().is_empty());
         assert_eq!(mind.preparing().unwrap().words, "Send the mail");
@@ -9450,14 +9458,14 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
         sent_after_selection(&mind).await;
         assert_eq!(held.asks().len(), usize::from(!cancel));
         assert!(questions.try_recv().is_err());
-        stream
-            .send(crate::model::Piece::Text("yes".into()))
-            .await
-            .unwrap();
-        stream.send(crate::model::Piece::Done).await.unwrap();
-        let _slot = mind.job_question.lock().await;
-        assert_eq!(held.asks().len(), usize::from(!cancel));
-        assert!(questions.try_recv().is_err());
+        assert!(stream.is_closed());
+        let _slot = mind.job_question.try_lock().expect("old question is gone");
+        if !cancel {
+            let asks = held.asks();
+            let facts = &asks[0].1.handover;
+            assert_eq!(facts.before.is_some(), answered >= 1);
+            assert_eq!(facts.wishes.len(), usize::from(answered >= 2));
+        }
     }
 }
 
@@ -9478,6 +9486,74 @@ async fn handover_without_the_thinking_route_keeps_the_offer_and_wishes_at_home(
     assert_eq!(asks.len(), 1);
     assert_eq!(asks[0].2, "Compare the books");
     assert_eq!(asks[0].1.handover, Default::default());
+}
+
+#[tokio::test]
+async fn handover_uses_the_same_withdrawal_answer_as_memory() {
+    use crate::model::Piece;
+    use pai_msgs::memory_asked::TakeBack;
+    struct Both(mpsc::UnboundedSender<mpsc::Sender<Piece>>, Arc<Scripted>);
+    impl crate::model::Model for Both {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            if ask.messages[0]["content"]
+                .as_str()
+                .unwrap()
+                .starts_with("A small robot, a desk lamp")
+            {
+                let (tx, rx) = mpsc::channel(2);
+                self.0.send(tx).unwrap();
+                rx
+            } else {
+                JobChoices(self.1.clone()).ask(ask)
+            }
+        }
+    }
+    for (over, id, kept) in [
+        ("1 over", 7, "Hardcovers."),
+        ("3 over", 9, "Large print only."),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let stage = Arc::new(
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok":true, "removed":1}))),
+        );
+        let mind = Mind::with_tasks(
+            Scripted::new(vec![
+                Turn::says(&[]).calling(START_TASK, json!({"task":"Find the books"})),
+                Turn::says(&["Okay."]),
+            ]),
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            stage.clone(),
+            handed.clone(),
+        );
+        let (send, mut pending) = mpsc::unbounded_channel();
+        let choices = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["yes"])]);
+        mind.thinks_first_with(Arc::new(Both(send, choices.clone())));
+        hear(
+            &mind,
+            said_by("l-20", "Drop that requirement and find the books.", Some(1)),
+        )
+        .await;
+        // The answer has finished. The job is still waiting for this question.
+        assert!(mind.preparing().is_some() && handed.asks().is_empty());
+        let stream = pending.try_recv().expect("one withdrawal question");
+        stream.send(Piece::Text(over.into())).await.unwrap();
+        stream.send(Piece::Done).await.unwrap();
+        sent_after_selection(&mind).await;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while stage.asked().is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(pending.try_recv().is_err());
+        assert_eq!(stage.asked()[0].2, json!(TakeBack::of(None, id)));
+        let questions = choices.asked();
+        assert_eq!(questions.len(), 2);
+        assert!(questions[1].words.contains(kept));
+        assert_eq!(handed.asks()[0].1.handover.wishes, [kept]);
+    }
 }
 
 #[tokio::test]
@@ -21744,7 +21820,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             ..line.clone()
         };
         let turn = u64::MAX - u64::from(secret);
-        let asking = tokio::spawn(async { vec![0] });
+        let asking = let_off::Asking::new(async { vec![0] });
         mind.let_off_open.lock().unwrap().push(let_off::Open {
             turn,
             face: line.face.clone(),

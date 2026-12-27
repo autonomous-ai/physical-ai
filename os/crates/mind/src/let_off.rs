@@ -27,7 +27,7 @@ use crate::{Line, Mind};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::task::JoinHandle;
+use tokio::sync::watch;
 
 const QUESTION: &str = include_str!("let_off.md");
 
@@ -43,7 +43,26 @@ pub(crate) struct Open {
 }
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
-pub(crate) type Asking = JoinHandle<Vec<usize>>;
+/// The talk and any job from this line use the same answer. Dropping a job's
+/// reader leaves the question alive for the talk, which alone changes memory.
+#[derive(Clone)]
+pub(crate) struct Asking(watch::Receiver<Option<Vec<usize>>>);
+
+impl Asking {
+    pub(crate) fn new(answer: impl Future<Output = Vec<usize>> + Send + 'static) -> Self {
+        let (send, receive) = watch::channel(None);
+        tokio::spawn(async move {
+            let _ = send.send(Some(answer.await));
+        });
+        Self(receive)
+    }
+
+    pub(crate) async fn removed(&self) -> Vec<usize> {
+        let mut answer = self.0.clone();
+        let ready = answer.wait_for(Option::is_some).await;
+        ready.ok().and_then(|a| a.clone()).unwrap_or_default()
+    }
+}
 
 fn quoted(words: &str) -> String {
     let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
@@ -137,7 +156,7 @@ impl Mind {
             words
         };
         let (ask, most) = (ask(wishes, &words), wishes.len());
-        Some(tokio::spawn(async move {
+        Some(Asking::new(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             let answer = answer.await.ok().flatten().unwrap_or_default();
             over(&answer, most)
@@ -168,7 +187,7 @@ impl Mind {
         };
         let (line, said_us) = (line.line.clone(), line.said_us());
         tokio::spawn(async move {
-            let over = asking.await.unwrap_or_default();
+            let over = asking.removed().await;
             if !mind.let_off_counts(turn) {
                 return;
             }

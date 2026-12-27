@@ -670,12 +670,11 @@ fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
     assert!(!changes.affects(1, &other));
 }
 
-/// Only one optional question per mind can be outstanding, including an
-/// old stream whose listener has gone away. Its reader owns the slot so
-/// dropping the wait does not start a second request on top of the first.
+/// The listener and slot belong to this choice. Dropping the choice closes
+/// the stream and releases the slot together, even if the model never replies.
 async fn needed(mind: &crate::Mind, request: &str, job: &str, fact: String) -> Option<bool> {
     let model = mind.thinks_first.get()?;
-    let slot = mind.job_question.clone().try_lock_owned().ok()?;
+    let _slot = mind.job_question.lock().await;
     let text = format!(
         include_str!("job-selection.md"),
         request = json!(request),
@@ -686,13 +685,7 @@ async fn needed(mind: &crate::Mind, request: &str, job: &str, fact: String) -> O
         messages: vec![json!({"role":"user","content":text.trim_end()})],
         tools: Vec::new(),
     });
-    tokio::spawn(async move {
-        let _slot = slot;
-        choice(pieces).await
-    })
-    .await
-    .ok()
-    .flatten()
+    choice(pieces).await
 }
 
 async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) -> Option<bool> {
@@ -742,19 +735,48 @@ impl TaskAsk {
 struct Context {
     words: String,
     before: Vec<pai_msgs::TaskExchange>,
-    wishes: Vec<crate::remembered::Wish>,
+    wishes: Vec<(Option<usize>, crate::remembered::Wish)>,
+    let_off: Option<crate::let_off::Asking>,
     forgot: u64,
 }
 
+/// Completed choices belong to the queued job, even when the next line
+/// ends an unfinished question. An unanswered fact never travels.
+#[derive(Default)]
+struct Selected {
+    before: Option<pai_msgs::TaskExchange>,
+    wishes: Vec<crate::remembered::Wish>,
+}
+
+fn live(wish: &crate::remembered::Wish) -> bool {
+    wish.until_unix_ms
+        .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
+}
+
+impl Selected {
+    fn finish(self) -> pai_msgs::TaskHandover {
+        let mut wishes = Vec::new();
+        for wish in self.wishes {
+            if live(&wish) && !wishes.contains(&wish.text) {
+                wishes.push(wish.text);
+            }
+        }
+        pai_msgs::TaskHandover {
+            before: self.before,
+            wishes,
+            ..Default::default()
+        }
+    }
+}
+
 impl Context {
-    async fn select(&self, mind: &crate::Mind, task: &str) -> Option<pai_msgs::TaskHandover> {
+    async fn select(&self, mind: &crate::Mind, task: &str, selected: &mut Selected) -> Option<()> {
         let ask = |fact| needed(mind, &self.words, task, fact);
         if mind.senses.forgot_us() != self.forgot {
             return None;
         }
         // The wire has room for one exchange. An aside need not hide the
         // condition just before it, and a closer match ends the search.
-        let mut before = None;
         for pair in &self.before {
             if mind.senses.forgot_us() != self.forgot {
                 return None;
@@ -766,39 +788,33 @@ impl Context {
             ))
             .await?
             {
-                before = Some(pair.clone());
+                selected.before = Some(pair.clone());
                 break;
             }
         }
-        let live = |wish: &crate::remembered::Wish| {
-            wish.until_unix_ms
-                .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
+        // The wish numbers belong to the list shown to the withdrawal
+        // question. The talk can reorder its own list while that runs.
+        let over = match &self.let_off {
+            Some(question) if !self.wishes.is_empty() => question.removed().await,
+            _ => Vec::new(),
         };
-        let mut selected = Vec::new();
-        for wish in &self.wishes {
+        for (at, wish) in &self.wishes {
+            if at.is_some_and(|n| over.contains(&n)) {
+                continue;
+            }
             if mind.senses.forgot_us() != self.forgot {
                 return None;
             }
             if live(wish)
                 && ask(format!("A wish of theirs that holds: {}", json!(wish.text))).await?
             {
-                selected.push(wish);
+                selected.wishes.push(wish.clone());
             }
         }
         if mind.senses.forgot_us() != self.forgot {
             return None;
         }
-        let mut wishes = Vec::new();
-        for wish in selected {
-            if live(wish) && !wishes.contains(&wish.text) {
-                wishes.push(wish.text.clone());
-            }
-        }
-        Some(pai_msgs::TaskHandover {
-            before,
-            wishes,
-            ..Default::default()
-        })
+        Some(())
     }
 }
 
@@ -842,7 +858,12 @@ impl crate::Mind {
                         .until_unix_ms
                         .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
             })
-            .map(|(_, wish)| wish.clone())
+            .map(|(_, wish)| {
+                let at = answer.let_off.as_ref().and_then(|(_, numbered)| {
+                    numbered.iter().position(|one| one.back == wish.back)
+                });
+                (at, wish.clone())
+            })
             .collect();
         if wishes.is_empty() && answer.before.is_empty() {
             return None;
@@ -851,6 +872,10 @@ impl crate::Mind {
             words: line.words.clone(),
             before: answer.before.clone(),
             wishes,
+            let_off: answer
+                .let_off
+                .as_ref()
+                .map(|(question, _)| question.clone()),
             forgot: answer.context_forgot_us,
         })
     }
@@ -884,13 +909,16 @@ impl crate::Mind {
             // can forget while the very first question is still unanswered.
             let forgot = mind.senses.on_forget().map(|n| n.notified_owned());
             if mind.newest.load(std::sync::atomic::Ordering::SeqCst) == turn {
-                launch.handover = tokio::select! {
+                let mut selected = Selected::default();
+                let keep = tokio::select! {
                     biased;
-                    () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => None,
-                    () = turned => None,
-                    facts=tokio::time::timeout(crate::let_off::WITHIN,context.select(&mind,&request.words))=>facts.ok().flatten(),
+                    () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => false,
+                    () = turned => true,
+                    facts = tokio::time::timeout(crate::let_off::WITHIN, context.select(&mind, &request.words, &mut selected)) => matches!(facts, Ok(Some(()))),
+                };
+                if keep {
+                    launch.handover = selected.finish();
                 }
-                .unwrap_or_default();
             }
             let skill = request.skill.clone();
             let words = request.words.clone();
