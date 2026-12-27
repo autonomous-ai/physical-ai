@@ -23,7 +23,7 @@ def act(at, what):
 
 
 def said(at, answers=None):
-    return (at, "voice/line", {"by": "lamp", "answers": answers})
+    return (at, "voice/line", {"by": "lamp" if answers else "skill", "answers": answers})
 
 
 def event(at, kind):

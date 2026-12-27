@@ -187,8 +187,8 @@ class Step:
         return [(at, body) for at, kind, body in self.rows if kind == topic]
 
     def lines(self, answers):
-        """The lamp's own lines: answers to somebody, or said by itself."""
-        return [at for at, b in self.on("voice/line") if b.get("by") == "lamp" and bool(b.get("answers")) == answers]
+        """What the lamp said: answers to somebody, or by itself. A remark of its own is told as by a skill."""
+        return [at for at, b in self.on("voice/line") if b.get("by") not in (None, "person") and bool(b.get("answers")) == answers]
 
     def stops(self):
         """One "Stop." is told twice, from its sound and then from its word; the second has nothing left to end."""
@@ -258,7 +258,8 @@ def count(rows, log):
             told, known = len(own(n)), any(one.get("person") for _, b in of[n].on("world/state") for one in b.get("people") or [])
             left, came = len(of[n].events("left")), len(of[n].events("arrived"))
             row(n, None if known and told and (left and came or not empty) else False,
-                f"left {left}, arrived {came}, {'known' if known else 'not known'}, {told} lines of its own, {len(of[n].lines(True))} answers")
+                f"left {left}, arrived {came}, {'known' if known else 'not known'}, {told} lines of its own at {', '.join(map(of[n].seconds, own(n))) or 'no time'}, "
+                f"{len(of[n].lines(True))} answers")
 
     def moved(n, least):
         if n in of:
