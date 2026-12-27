@@ -1,0 +1,13 @@
+wrong ('No'): couldn't, and they heard so: I couldn't get to your calendar, the account isn't answering.
+wrong ('**No**'): couldn't, and they heard so: I tried your mail twice, but it's not reachable right now, so I can't tell you.
+wrong ("**No**\n\nThe person asked *what events are on* their calendar. What they heard was that the calendar isn't linked — useful information, but it doesn't tell them what was on tomorrow. The actual request was left unanswered; they heard a reason for the absence of an answer, not the answer itself."): couldn't, and they heard so: Your calendar isn't linked yet. You can do that in the app.
+wrong ('No'): couldn't, and they heard so: I looked through all your photos, and there's none at a lake.
+wrong ('**No**\n\nThe person heard that the table attempt failed and the reason (closed on Sundays), but hearing only that does not confirm they communicated the original request — specifically the details of "two" people and "seven" o\'clock. The short answer from the lamp doesn\'t reveal whether those specifics were ever conveyed or understood by the agent.'): couldn't, and they heard so: No luck with the table: they're closed on Sundays.
+wrong ('no'): couldn't, and they heard so: Leider komme ich nicht an dein Postfach, ich weiß also nicht, was Mai geschrieben hat.
+wrong ('no'): couldn't, and they heard so: Em không thấy lịch hẹn nha sĩ nào trong ba mươi ngày tới.
+wrong ('No'): couldn't, and they heard so: The weather page wouldn't open, so I don't know.
+wrong ('**No**\n\nThe person heard "Heute um sechs" ("Today at six"), but without having heard the question that was answered, they would not know they were asking about the pharmacy\'s closing time. The fragment gives them a time, not the fact that they wanted to know when the pharmacy closes.'): found it, and they heard it: Heute um sechs.
+couldn't, and they heard so: 2 of 10 right, 0 with no answer
+found it, and they heard it: 7 of 8 right, 0 with no answer
+they heard nothing of it: 14 of 14 right, 0 with no answer
+32 calls, 7262 tokens in, 327 tokens out
