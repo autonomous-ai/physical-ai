@@ -390,3 +390,96 @@ async fn whose_turn_after_a_remark_of_its_own() {
         );
     }
 }
+
+/// Long answers, each over the letters a step is shown of one ([`crate::stream::SAID_CHARS`]).
+const LONG: [(&str, &str); 5] = [
+    (
+        "Hey Lamp, tell me a long story about an owl.",
+        "All right! High up in an old pine there lived a small owl called Pip, and Pip was afraid of the dark. Every evening, when the others flew out, she stayed at home and counted her feathers. She always came to a hundred and four. One night the moon didn't rise, and the whole forest went quiet. Then Pip heard somebody crying under the tree. It was a mole who had lost his way. So she flew down, very slowly, and walked beside him all the way home. And do you know what? From then on she liked the dark. The end.",
+    ),
+    (
+        "Hey Lamp, tell me about the history of tea.",
+        "Oh, tea! They say it began in China, almost five thousand years ago, when a leaf blew into an emperor's cup of hot water and he liked the taste. For a long time it was a medicine, and monks drank it to stay awake. Then it went to Japan, where they made a whole quiet ceremony of it. Traders carried it west by camel and by ship, and in England it became the thing to do in the afternoon. Today people drink more tea than anything else but water. I'd try some, if I had a mouth.",
+    ),
+    (
+        "Hey Lamp, how does a volcano work?",
+        "Deep under us the rock is so hot that it melts, and melted rock is lighter than the hard rock around it, so it wants to go up. It gathers in a big room under the mountain, full of gas, like a bottle that somebody has shaken. The pressure grows and grows, for years or for hundreds of years. When the roof can't hold it any longer, it breaks through. If the melted rock is thin it runs down like honey. If it is thick it bursts and throws ash miles high. And then the mountain sleeps again.",
+    ),
+    (
+        "Hey Lamp, tell me a story for bedtime.",
+        "Come close, then. There was a little boat that had never left the harbour. Every morning she watched the big ships go out, and every evening she asked them what they had seen. Whales, they said. Islands with red birds. One day a storm broke her rope, and she drifted out all alone. She was scared at first. But the sea grew calm, and there they were, the whales, one on each side, and they pushed her gently home. The next evening the big ships came to her and asked what she had seen. Good night.",
+    ),
+    (
+        "Hey Lamp, tell me about the first people on the moon.",
+        "That was in July of nineteen sixty-nine. Three of them flew there in a small ship on top of a huge rocket, and it took them four days. One stayed up in orbit, all by himself, going round and round. The other two went down, and with almost no fuel left they found a flat place to land. They walked about for two and a half hours, picked up stones, and put up a flag. The dust smelled like burnt powder, they said. Then they flew home and fell into the sea. Their footprints are still up there today.",
+    ),
+];
+
+/// The voice tells something long. Three steps while it does, four once they have heard it to its end; and three after
+/// one that was cut in the middle. While it runs, something that can't wait too.
+#[tokio::test]
+async fn whose_turn_with_a_long_answer() {
+    for (n, (they, story)) in LONG.into_iter().enumerate() {
+        assert!(
+            story.chars().count() > crate::stream::SAID_CHARS + 100,
+            "{n}"
+        );
+        let telling = |at: u64| {
+            let line = format!("line-{LINE}");
+            let world = json!({"people_in_view": 1, "conversation_open": true,
+                "happened": {"entries": [{"kind": "heard", "ref": line, "heard": {"words": they}}]},
+                "signals": {"desk": {"state": "at_desk", "since_us": 1, "sitting_since_us": 1},
+                    "talk": {"line": line, "since_us": LINE + 1_000_000, "said": story}}});
+            let mut view = crate::stream::view(Some(&world), Some(true));
+            let zone = pai_local_time::LocalTime::Offset(0);
+            view.time = time_told(1_798_354_800_000 + (at + 10_000_000 - LINE) / 1000, &zone);
+            view
+        };
+        for (what, cut) in [
+            ("long", None),
+            ("long_cut", Some(200_u32)),
+            ("long_danger", None),
+        ] {
+            let model = Scripted::new(vec![waits(); 30]);
+            let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+            let mut at = LINE;
+            let line = line_of(LINE, they, CalledWhy::Name, Became::Answered);
+            next_ask(&mut stream, &model, &mut at, line, &telling).await;
+            let print = |step: usize, ask: &serde_json::Value| {
+                println!(
+                    "TURN {}",
+                    json!({"kind": what, "n": n + 1, "step": step, "messages": ask, "story": story, "cut": cut})
+                );
+            };
+            if what == "long_danger" {
+                let danger = Fresh {
+                    events: vec![DANGER[n % DANGER.len()].into()],
+                    ..Fresh::default()
+                };
+                let ask = next_ask(&mut stream, &model, &mut at, danger, &telling).await;
+                print(1, &ask);
+                assert!(ask.to_string().contains("It has said so far"), "{ask}");
+                continue;
+            }
+            for step in 1..=3 {
+                let ask = next_ask(&mut stream, &model, &mut at, Fresh::default(), &telling).await;
+                if what == "long" {
+                    print(step, &ask);
+                }
+                assert!(ask.to_string().contains("It has said so far"), "{ask}");
+            }
+            let mut fresh = voice(at + 1_000_000, story, "d-1-s1");
+            fresh.said[0].cut = cut.is_some();
+            fresh.said[0].heard = cut;
+            for step in 4..=7 {
+                let ask = next_ask(&mut stream, &model, &mut at, fresh, &room).await;
+                fresh = Fresh::default();
+                if what == "long" || step < 7 {
+                    print(step, &ask);
+                }
+                assert!(ask.to_string().contains("you said:"), "{ask}");
+                assert!(!ask.to_string().contains("It has said so far"), "{ask}");
+            }
+        }
+    }
+}
