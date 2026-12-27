@@ -742,11 +742,12 @@ fn a_sentence_broken_by_words_is_begun_once_more() {
             );
         }
     }
-    // Twice in the same sentence, the second time while it is said again.
-    let (heard, _, characters) = spoken_over(&[55_000, 65_000], true);
-    let second: usize = heard.iter().filter(|v| **v == 3).count();
-    assert!(heard.starts_with(&whole[..55_000]) && heard.ends_with(&whole[40_000..]));
-    assert!((38_000..60_000).contains(&second), "{second}");
+    // Twice in the same sentence, and once more while it is said again: it is begun again once, and then it goes on.
+    let (heard, _, characters) = spoken_over(&[55_000, 62_000, 69_000], true);
+    let second = heard.len() - whole.len();
+    assert!((15_000..20_000).contains(&second), "{second}");
+    let expected = [&whole[..40_000 + second], &whole[40_000..]].concat();
+    assert!(heard == expected, "a sample was lost or repeated");
     assert!(characters.is_sorted(), "{characters:?}");
     assert_eq!(characters.last(), Some(&letters));
 }

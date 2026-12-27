@@ -256,7 +256,10 @@ impl Talk {
             if from >= self.way.sent {
                 break;
             }
-            begins.get_or_insert((n, from));
+            // A ring before the words is no part of their sentence.
+            if !part.words.trim().is_empty() {
+                begins.get_or_insert((n, from));
+            }
             from += part.samples;
             if !part.over {
                 break;
@@ -265,10 +268,11 @@ impl Talk {
                 begins = None;
             }
         }
-        begins.filter(|(n, _)| !self.parts[*n].words.trim().is_empty())
+        begins
     }
 
-    /// Somebody spoke in the middle of a sentence, and it stood still: it begins that sentence once more, as people do.
+    /// Somebody spoke in the middle of a sentence, and it stood still: it begins that sentence once more, as people do. Once:
+    /// beside two who go on talking it would never get past it.
     pub fn once_more(&mut self) {
         // It didn't come to a stop, so nothing is broken off.
         if self.way.sounds() || self.way.ended().is_some() {
@@ -277,6 +281,9 @@ impl Talk {
         let Some((first, from)) = self.broken() else {
             return;
         };
+        if self.parts[first].tried > 0 {
+            return;
+        }
         self.had = self.characters_heard();
         let tried = self.way.once_more(from);
         if tried == 0 {
