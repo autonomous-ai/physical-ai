@@ -749,6 +749,8 @@ def beside(draw):
         turns.append({"when": question, "first_ms": 700, "say": answer})
         cases.append({"question": question, "answer": answer, "sound_s": long, "after_s": after})
         now += after + long + 14
+    # And whatever else it is asked: a question refused sends the lamp to its next model, for the later ones too (contract 0.422).
+    turns.append({"again": True, "first_ms": 200, "say": "no"})
     return events + [(now, "end")], turns, cases
 
 
@@ -1098,7 +1100,9 @@ def skills(draw):
     events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 14, "end")]
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
-    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    # Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
+    over = {"first": "You are given what was said last in a room", "again": True, "first_ms": 200, "say": "no"}
+    return events, turns + [over, {"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
