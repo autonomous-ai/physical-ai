@@ -436,9 +436,15 @@ impl Notice {
         let line = line.filter(|_| !thinks);
         let calls = line.filter(|line| self.called.as_deref() != Some(*line));
         let opens = !thinks && said.open.is_some() && self.opened != said.open;
+        // A line said meanwhile, and not the one it thinks of, is what the ear was opened for.
+        let had_its_line = its.is_some_and(|its| {
+            self.called.as_deref() != Some(its) && self.line.as_deref() != Some(its)
+        });
+        if !thinks || had_its_line {
+            self.opened = said.open;
+        }
         if !thinks {
             self.called = line.map(str::to_owned);
-            self.opened = said.open;
         }
         // The hand itself is felt at once, as its name is heard at once.
         let felt = std::mem::replace(&mut self.felt, said.open);
@@ -833,6 +839,27 @@ mod tests {
         said.for_it = Some("l-1".into());
         let thinks = ticks(&mut notice, (3 * S, 5 * S), true, &said, &person);
         assert!(thinks.iter().all(|(_, what, _)| *what == "point"));
+        assert!(ticks(&mut notice, (5 * S, 9 * S), false, &said, &person).is_empty());
+    }
+
+    /// The touch and the whole of its line come while it thinks. When it has thought of both it answers, and the ear, open
+    /// for the rest of its time, lights nothing over that.
+    #[test]
+    fn a_touch_that_had_its_line_while_it_thought_is_not_shown_after_it() {
+        let person = Light::new(true, "warm", 2).unwrap();
+        let mut notice = Notice::default();
+        ticks(&mut notice, (0, S), true, &Said::default(), &person);
+        let mut said = Said {
+            open: Some(S),
+            ..Said::default()
+        };
+        ticks(&mut notice, (S, 2 * S), true, &said, &person);
+        said.line = Some("l-2".into());
+        said.call = said.line.clone();
+        ticks(&mut notice, (2 * S, 4 * S), true, &said, &person);
+        (said.line, said.call) = (None, None);
+        said.for_it = Some("l-2".into());
+        ticks(&mut notice, (4 * S, 5 * S), true, &said, &person);
         assert!(ticks(&mut notice, (5 * S, 9 * S), false, &said, &person).is_empty());
     }
 
