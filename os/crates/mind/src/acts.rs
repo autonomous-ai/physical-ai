@@ -880,6 +880,16 @@ pub const LOOKS: &str = "looks";
 pub(crate) fn has_a_look(call: &Call) -> bool {
     call.args[LOOKS].is_object()
 }
+/// `call`, a skill's run, as it is made once more with `args` over its own.
+pub(crate) fn once_more(call: &Call, args: serde_json::Map<String, Value>) -> Call {
+    let mut call = call.clone();
+    if let Some(given) = call.args["args"].as_object_mut() {
+        given.extend(args);
+        // A yes is the person's, never a picture's.
+        given.remove(pai_msgs::SkillsRunRequest::SAID_YES);
+    }
+    call
+}
 /// What they hear while it looks.
 pub(crate) const SAY: &str = "say";
 

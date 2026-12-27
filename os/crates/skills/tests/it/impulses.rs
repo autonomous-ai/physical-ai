@@ -790,11 +790,7 @@ fn another_scene_is_made_while_the_head_is_still_down_for_the_first() {
         assert_eq!(answer["accepted"], true, "{skill} {args}: {answer}");
         // What to do with the picture goes with it; a cue for a line beside the act is the mind's own.
         let note = answer["next"].as_str().unwrap_or_default();
-        assert_eq!(
-            note.contains("point_light once more"),
-            skill == "point-light",
-            "{answer}"
-        );
+        assert_eq!(note.contains("`found`"), skill == "point-light", "{answer}");
         thread::sleep(Duration::from_millis(700));
         let asked = act.asked();
         let to = asked.iter().filter(|ask| ask.action.what == "light");

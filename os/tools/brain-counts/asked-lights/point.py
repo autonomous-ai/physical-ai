@@ -13,7 +13,7 @@ middle, to the left, to the right, and where it isn't there at all, always with 
 Set before the first run: 7 of 8 in each, and never "there it is" for a thing that isn't there.
 First run (27 Dec, 22:02, the note as it was): ahead 8 of 8, away 8 of 8, right 6 of 8, left 0 of 8: "It's right there", and no turn.
 Two mends, each a side of its own (SIDES=note,found):
-  note     the note of this tree alone, which asks for the place first
+  note     a note alone, which asks for the place first
   found    the same, and before it a question of its own to the picture (`look.md`), whose `tell` goes to the talk as `found`, as desk tutor's does
 RUNS=2 is 40 calls a side, and 20 more for `found`. `note` wins where both hold: it costs no second.
 Second run (22:09): note left 4 of 8, right 6; found left 1 of 8, right 4, though every one of its descriptions had the thing where it
@@ -22,6 +22,8 @@ lies. So the look knows the place, and whoever wants to speak doesn't turn. Henc
            one turn itself, and the talk is told what came of it. Right is the turn by the look's answer, and no call of the talk's.
            Bar, set before: 8 of 8 in each but one, where 7 will do, and by a reader no word that isn't so. `turned` isn't asked: the
            program turns once.
+Third run (22:14, the look asked "where" as its first word): ahead 4 of 8, left 2, right 4, away 8. All twenty descriptions of `found`,
+which named everything by its place first, were right. So the look names what lies in each third now, and then the thing. Not counted yet.
 Drawn things are plainer than a real desk, so this says at best how it is where the picture is easy.
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3.12 -B point.py
@@ -39,8 +41,11 @@ import urllib.request
 import count
 
 THINGS = ["book", "mug", "keyboard", "pencil"]
-# What the talk is told to do once the program has turned: the note `turns` would have.
-TOLD = "Your look is done, and `found` is what came of it. Say that in a few words of your own, and stop."
+# The note that `note` and `found` were counted with. The skill's own is what `turns` has.
+ASKED_TO_TURN = ("Where in the picture is what they asked you to light? In its left or its right part, your light falls beside it: turn there "
+                 "first, with point_light once more, toward left or right, and say nothing before. If you have turned already, or it is in "
+                 "the middle, say in a few words that you see it, and stop. If it is not in the picture, say so and ask them to move it in "
+                 "front of you; never search for it.")
 ACROSS = {"ahead": 0.5, "left": 0.14, "right": 0.86}
 
 
@@ -67,7 +72,7 @@ def main():
     note = next(step["say"] for step in tomllib.loads((count.SKILLS / "point-light" / "skill.toml").read_text())["do"] if "say" in step)
     assert right(rows[1], [("point_light", {"toward": "left"})]) and not right(rows[1], []) and not right(rows[3], [("point_light", {"toward": "ahead"})])
     turns = (count.SKILLS / "point-light" / "look.md").read_text().strip()
-    look, sides = (count.HERE / "look.md").read_text().strip(), os.environ.get("SIDES", "note,found").split(",")
+    look, sides = (count.HERE / "look.md").read_text().strip(), os.environ.get("SIDES", "turns").split(",")
     if "--check" in sys.argv:
         print(len(rows), "desks,", sum({"note": 20, "found": 20, "turns": 32}[side] * runs for side in sides) + 20 * ("found" in sides), "calls")
         return
@@ -99,7 +104,7 @@ def main():
 
     def looked(at, toward, say, row):
         """One look as the talk has it: its call, and the answer with the note and the picture."""
-        told = {"next": TOLD if row["side"] == "turns" else note, "ok": True, "picture": {"ok": True, "taken": "2.8 s after they said it"}, "state": "started"}
+        told = {"next": note if row["side"] == "turns" else ASKED_TO_TURN, "ok": True, "picture": {"ok": True, "taken": "2.8 s after they said it"}, "state": "started"}
         if row.get("found"):
             told["found"] = row["found"]
         call = {"id": f"call_{at}_0", "type": "function",
@@ -112,8 +117,8 @@ def main():
     def turn(row):
         """Where the look says it is: the turn it asks for, and what the talk is told."""
         picture = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + row["picture"]}}
-        sent = {"messages": [{"role": "system", "content": turns},
-                             {"role": "user", "content": [{"type": "text", "text": json.dumps({"what": row["thing"]})}, picture]}],
+        question = turns.replace("{asked}", json.dumps(f"Can you light my {row['thing']}?"))
+        sent = {"messages": [{"role": "system", "content": question}, {"role": "user", "content": [picture]}],
                 "max_tokens": 300, "model": os.environ["TALK"], "stream": False} | json.loads(os.environ.get("EXTRA", "{}"))
         text = asked(sent).get("content") or ""
         found = json.loads(text[text.index("{"):text.rindex("}") + 1])

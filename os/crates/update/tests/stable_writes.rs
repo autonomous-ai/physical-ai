@@ -507,10 +507,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         // #13006: bedtime-morning holds the light at two fifths of the day's.
-        // #13006: point-light asks where the thing is before what to say, and its page says that it looks itself.
+        // #13006: point-light's look finds the thing and turns to it once (`look.md`), and its page says that it looks itself.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "e478e4710bec4d37ce0cbf39a7dcc2503cc3f14adec913ffa2599c273a304751",
+            "665b7ac207380b4d72b696520278d10e34c54af2bd2de263ac8fcaaefff2bde9",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

@@ -14,16 +14,9 @@
       ]
     },
     {
-      "role": "tool",
-      "first_ms": 500,
-      "calls": [
-        {
-          "name": "point_light",
-          "arguments": {
-            "toward": "left"
-          }
-        }
-      ]
+      "first": "You see a desk through a camera",
+      "first_ms": 800,
+      "say": "{\"left\": \"a book\", \"middle\": \"a mug\", \"right\": \"\", \"again\": {\"toward\": \"left\"}, \"tell\": \"The book is there, and your light is on it.\"}"
     },
     {
       "role": "tool",

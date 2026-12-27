@@ -3828,6 +3828,8 @@ impl Mind {
                 setter: None,
                 everyone: self.senses.private_room(),
             });
+            // For a look that finds the thing off to the side, and so asks for the run once more.
+            let once_more = acts::has_a_look(&call).then(|| (settings.clone(), cause.clone()));
             let done = tokio::task::spawn_blocking(move || {
                 acts::act_with_reader(actors.as_ref(), &settings, &call, &ask, &cause, reader)
             })
@@ -3898,8 +3900,39 @@ impl Mind {
                     }
                     answer.acts.extend(act);
                     if acts::has_a_look(&calls[at]) && result["ok"] == true {
-                        self.look_for_it(line, &calls[at], &mut result, answer)
+                        let again = self
+                            .look_for_it(line, &calls[at], &mut result, answer)
                             .await;
+                        if let Some((again, (settings, because))) = again.zip(once_more) {
+                            let id = format!("{}-again", answer.ask_id(at));
+                            let call = acts::once_more(&calls[at], again);
+                            let (actors, ask) = (self.actors.clone(), id.clone());
+                            let done = tokio::task::spawn_blocking(move || {
+                                acts::act_with_reader(
+                                    actors.as_ref(),
+                                    &settings,
+                                    &call,
+                                    &ask,
+                                    &because,
+                                    None,
+                                )
+                            });
+                            let turned = done.await.ok().filter(|(_, turned)| turned["ok"] == true);
+                            if let Some((act, _)) = turned {
+                                answer.acts.extend(act);
+                                // The first run gave way to this one: the end that counts is this one's.
+                                let this = results.len();
+                                for one in awaited.iter_mut().filter(|one| one.0 == this) {
+                                    one.1.clone_from(&id);
+                                }
+                                for one in at_once.iter_mut().filter(|one| one.0 == this) {
+                                    one.1.clone_from(&id);
+                                }
+                            } else {
+                                result["found"] = serde_json::Value::Null;
+                                result["next"] = see::NOT_TURNED.into();
+                            }
+                        }
                     }
                     results.push(result);
                 }
@@ -5186,7 +5219,14 @@ impl Mind {
 
     /// The picture of a skill that looks ([`acts::LOOKS`]), once its run was taken and the head has come to rest where
     /// that put it. `result` has it from here on, and without one says so in place of the skill's note.
-    async fn look_for_it(&self, line: &Line, call: &Call, result: &mut Value, answer: &mut Answer) {
+    /// What it gives back is what the skill's function is to run with once more ([`see::Found::again`]).
+    async fn look_for_it(
+        &self,
+        line: &Line,
+        call: &Call,
+        result: &mut Value,
+        answer: &mut Answer,
+    ) -> Option<serde_json::Map<String, Value>> {
         let senses = self.senses.clone();
         let rests = tokio::task::spawn_blocking(move || {
             let began = std::time::Instant::now();
@@ -5209,19 +5249,30 @@ impl Mind {
         };
         answer.view_us = clock::now_us();
         let picture = self.see(line, call, there, answer).await;
+        let mut again = None;
         if picture["ok"] != true {
             result["next"] = see::UNSEEN.into();
         } else if let Some(first) = call.args[acts::LOOKS]["first"].as_str() {
-            match self.check_first(first, call, answer).await {
-                Some(found) => result["found"] = found.into(),
+            let question = see::of_their_words(first, &line.all_words());
+            match self.check_first(&question, call, answer).await {
+                Some(found) => {
+                    result["found"] = found.tell.into();
+                    again = found.again;
+                }
                 None => result["next"] = see::UNCHECKED.into(),
             }
         }
         result["picture"] = picture;
+        again
     }
 
     /// What `question` finds in the picture `call` brought, before a word of it is said.
-    async fn check_first(&self, question: &str, call: &Call, answer: &Answer) -> Option<String> {
+    async fn check_first(
+        &self,
+        question: &str,
+        call: &Call,
+        answer: &Answer,
+    ) -> Option<see::Found> {
         let picture = see::alone(answer.pictures.get(&call.id)?);
         let ask = Ask {
             messages: vec![
