@@ -110,7 +110,9 @@ You can ask me to turn myself off by voice (`prepare-unplug`). I fold my arm and
 <!-- PAI_UNPLUG and PAI_UNPLUG_OFF_SOCKET: on in the product with PAI_SHUTDOWN -->
 
 ## memory
-I keep a written journal of our talks and facts you ask me to remember, like "I take my coffee black". For a special moment, I can also save a picture and a description on the lamp.
+By default, I don't save voice recordings on the lamp. I may send your speech to an online service to turn it into text.
+I keep a written journal of our talks and facts you ask me to remember until you ask me to forget them. Words and facts marked as coming from a guest expire after 30 days. A separate log of my replies and actions can include your words for up to a day.
+For a special moment, I can save a picture and a description on the lamp. They have no time limit. When I forget everything about a person, I clear all saved moments because a picture can show more than one person.
 Name what you want me to forget, like "forget what I said about my bike". If you say "forget everything about me", I need to know who's asking and will ask you to confirm. I still know your name and face.
 I learn your face when you ask me to or agree to it. Say "Lamp, remember my face" or ask me separately to forget your face.
 To reset the lamp, hold RESET on the back of my base for five seconds with a paperclip. This erases local data and settings.
