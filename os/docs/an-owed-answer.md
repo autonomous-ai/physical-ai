@@ -39,28 +39,29 @@ It was made for one person who goes on: "What's the weather … in Hue, I mean."
 | a stop, a mute, a forget, by anybody | ends, as today |
 | **the same one goes on**, seen or known by their voice | is made anew for both, as today |
 | **somebody else**, seen or heard to be another | **stays.** Theirs is answered behind it, if it was for the lamp |
-| **nobody can tell** | **stays, and theirs is answered behind it. But** where only one person is there and no other voice has been heard since they came, it was theirs |
+| **nobody can tell, and they have heard some of the answer** | **gives way, as today.** A line over the lamp's own voice has no number, so whoever asked and now talks into its story is nearly always "nobody can tell". So does an answer that sounds when anybody calls the lamp by name (Mirror PM, 27 December) |
+| **nobody can tell, and no word was heard** | **stays, and theirs is answered behind it. But** where only one person is there and no other voice has been heard since they came, it was theirs |
 | somebody else *calls* it too | the same: both are answered, whoever asked first goes first |
 
 - **Whose a line is,** the mind knows already: `whose::Same`, seen, heard or unknown. It is used for telling the model, and not where it is decided who takes what along.
 - **"Only one person is there":** one in view, and no second numbered voice in their visit (0.481). With nobody in view it isn't known.
 - **One owner.** The mind decides what becomes of its answers, and takes one back by its name (`take_back`, there already). It tells the voice which answer a line leaves alone, and the voice ends that one no more. If the mind says nothing of it, the voice does as today.
 - **The voice waits for whoever speaks, not for a judgment about them.** While somebody talks it is silent, as ever. Once they are quiet, an owed answer begins although *their* line isn't settled yet, if it is another's or nobody can tell. If it is the caller's, it waits.
-- **The same once it sounds.** Leaving only the unbegun answer alone wouldn't have helped this evening: line 26 opens 0.4 s after line 25 is over. The answer would have begun, stood still for line 26 as it does today, and been ended when that line was settled as for the lamp. So another's line lets it stand still and then go on; it doesn't end it.
+- **The same once it sounds.** Leaving only the unbegun answer alone wouldn't have helped this evening: line 26 opens 0.4 s after line 25 is over. The answer would have begun, stood still for line 26 as it does today, and been ended when that line was settled as for the lamp. So a line *known to be another's* lets it stand still and then go on; it doesn't end it. One that nobody can tell does, as today: the caller has had the beginning, and what is said next knows how much of it was heard.
 - **Behind it:** what is left of the other lines goes to the model as one, as today, and it is told what has been answered. It may find that nothing is left to say.
 
-**This evening's case by it,** worked out from the times and not played: the answer to line 24 begins about when line 25 is over, at 20.2, if its first words are made by then: 3.8 s after the question and not 12.8. It stands still from 20.6 to 22.9 for line 26, and goes on. Lines 25 to 27 get one answer at most, behind it, or none if the judge knows them for others' (core-loop-m2's half).
+**This evening's case by it,** worked out from the times and not played: the answer to line 24 begins about when line 25 is over, at 20.2, if its first words are made by then: 3.8 s after the question and not 12.8. Line 26 has no number either, so from 20.6 on it stands still, and gives way once line 26 is taken for the lamp's. The caller has heard that they were heard, and one answer to the rest follows.
 
 ## What could get worse
 
 - **A television in the room, and the caller goes on in two words,** "in Hue": too short for a number, and there has been another voice. The lamp answers the first half, and then the second. Two answers in place of one, and the first of them wrong.
 - **It begins, and the open line turns out to be the caller's "no, tomorrow".** Then it breaks off, as it does today when somebody talks into it.
-- **It says two words, stands still for two seconds and goes on,** as here. Better than nothing for 12.8 s, but not pretty. With a television talking on without a pause it still never gets a word in: that is the judge's half ("a voice that was there already"), not this one's.
+- **It says a few words and breaks off for a line of the television's,** as today. With a television talking on without a pause it still never gets a word in: that is the judge's half ("a voice that was there already"), not this one's.
 - Two people who both ask wait for each other. Today the first gets nothing.
 
 ## Shown by
 
-**The test is this evening's stretch,** played with its own times: first sound no later than a second after line 25 is over, its answer to line 24 alone and to its end, and at most one more behind it. It must fail on `d3ff3ac075`.
+**The test is this evening's stretch,** played with its own times: first sound no later than a second after line 25 is over, of its answer to line 24 alone, and at most one more behind it. It must fail on `d3ff3ac075`.
 
 | beside it | |
 |---|---|

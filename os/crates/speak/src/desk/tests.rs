@@ -2077,7 +2077,7 @@ fn a_remark_waits_for_no_radio_and_no_noise() {
 
 /// "Can you hear me?", and behind it lines of other voices, each for the lamp by its words (27 Dec, #13006): with no more
 /// said of them they took the answer along three times. Left alone by them it begins once the first of them is over, before
-/// that is judged, stands still for the next and is said to its end.
+/// that is judged, stands still for the next, which is known to be another's, and is said to its end.
 #[test]
 fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
     let leaves = |line: &str, stays: &str| CallPause {

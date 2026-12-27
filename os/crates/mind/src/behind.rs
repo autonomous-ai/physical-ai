@@ -4,6 +4,9 @@
 //! had called heard nothing for 13 s (27 Dec, #13006).
 //!
 //! - Whose a line is, is known as two lines waiting beside each other are told ([`Same`]).
+//! - Once they have heard some of it, only a line known to be another's leaves it alone, and none that calls the lamp by its
+//!   name: whoever talks into a story is listened to. A line said over the lamp's own voice has no number, so it is
+//!   "nobody can tell" nearly always (Mirror PM, 27 Dec).
 //! - Where one person is there and no second voice has been heard since they came, a line nobody can tell is theirs.
 //! - Words in need wait for nobody, whoever says them. A stop, a mute and a forget end every answer, as ever, in their own way.
 //! - The voice is told as soon as the words are here (`call/pause`), before anybody has judged whom they were for, and once
@@ -54,6 +57,13 @@ impl Mind {
         Answers(&self.behind)
     }
 
+    /// Whether anybody has heard some of the answer to `line`, by the voice's word: all of one it has, but for one that
+    /// stands still before its first word.
+    fn some_was_heard(&self, line: &str) -> bool {
+        let unheard = matches!(self.senses.silent(), Some((of, None | Some(0))) if of == line);
+        self.senses.voice_has(line) && !unheard
+    }
+
     pub(crate) fn answers_somebody(&self) -> bool {
         (self.behind.answered.lock()).is_ok_and(|answered| !answered.is_empty())
     }
@@ -79,6 +89,10 @@ impl Mind {
             }
         }
         if unknown && self.only_one_is_there(world) {
+            return None;
+        }
+        let calls = || crate::call::opening(&line.words).names;
+        if self.some_was_heard(&stays) && (unknown || calls()) {
             return None;
         }
         if let Ok(mut leaves) = self.behind.leaves.lock() {

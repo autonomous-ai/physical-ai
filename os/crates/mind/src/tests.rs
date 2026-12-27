@@ -17711,6 +17711,41 @@ async fn only_whoever_asked_takes_their_answer_back() {
     }
 }
 
+/// Whoever talks into an answer that they hear is listened to. Nobody can tell whose such a line is nearly always: one over
+/// the lamp's own voice has no number, and with its arm folded nobody is in view (Mirror PM, 27 Dec). Only one known to be another's
+/// leaves the answer alone then, and none that calls the lamp.
+#[tokio::test]
+async fn a_line_into_an_answer_they_hear_is_listened_to() {
+    let (again, calls) = ("what was his name again?", "Hey Lamp, what time is it?");
+    let (sounds, unheard) = (Some(Some(12)), Some(None));
+    for (what, words, voice, silent, owed, stays) in [
+        ("into a story", again, None, sounds, false, false),
+        ("with the name", calls, None, sounds, false, false),
+        ("while it sounds", again, None, None, false, false),
+        ("another's", again, Some(8), sounds, false, true),
+        ("another's, who calls", calls, Some(8), sounds, false, false),
+        ("nothing was heard yet", again, None, unheard, false, true),
+        ("and they call", calls, None, unheard, false, true),
+        ("the voice has nothing yet", again, None, None, true, true),
+    ] {
+        let (mind, _, room, _, _) = in_a_room(Room::default(), None, Vec::new());
+        *room.answering.lock().unwrap() = Some("h-1.2-3".into());
+        *room.silent.lock().unwrap() = silent;
+        room.owed.store(owed, Ordering::SeqCst);
+        let _answers = mind.answers_to(&Line {
+            voice: Some(7),
+            ..said_ago("h-1.2-3", "tell me a story", 9)
+        });
+        let line = Line {
+            voice,
+            ..said_ago("h-1.2-4", words, 1)
+        };
+        let world = json!({"here": {"someone": true}, "people": []});
+        let left = mind.leaves(&line, Some(&world));
+        assert_eq!(left.is_some(), stays, "{what}");
+    }
+}
+
 /// A line of somebody else that came behind an answer isn't in the way of what that answer does.
 #[tokio::test]
 async fn what_an_answer_does_waits_for_no_line_that_leaves_it_alone() {
