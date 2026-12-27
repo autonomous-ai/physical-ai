@@ -2452,12 +2452,8 @@ impl Days {
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
-                // A spread day's older lines still fit after a long one
-                // (#9959): the day is not cut to its newest.
-                if spreading {
-                    continue;
-                }
-                break;
+                // A long story leaves the same room for shorter matches behind it.
+                continue;
             }
             room -= entry.bytes();
             result.push(entry);

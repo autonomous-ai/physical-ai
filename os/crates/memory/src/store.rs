@@ -724,11 +724,13 @@ struct Chosen {
 }
 
 impl Chosen {
-    /// Whether there was room. The first entry that does not fit ends the
-    /// choosing: a smaller, worse one is not taken in its place.
+    /// Whether to keep choosing. A shorter match can still fit.
     fn take(&mut self, entry: Entry) -> bool {
-        if self.entries.len() >= self.limit || entry.bytes() > self.room {
+        if self.entries.len() >= self.limit || self.room == 0 {
             return false;
+        }
+        if entry.bytes() > self.room {
+            return true;
         }
         self.room -= entry.bytes();
         self.entries.push(entry);
@@ -2163,6 +2165,17 @@ mod tests {
             ..ask(None, Some("2026-10-13"))
         };
         assert_eq!(ids(&store.recall(&me, &day).unwrap()), [10, 12]);
+        // A longer new turn doesn't hide the older short ones.
+        store
+            .append(&me, now + 100, "say", &"x".repeat(2000), now)
+            .unwrap();
+        assert_eq!(ids(&store.recall(&me, &words).unwrap()), [11, 12]);
+        let small = Ask {
+            limit: 50,
+            max_bytes: 30,
+            ..day
+        };
+        assert_eq!(ids(&store.recall(&me, &small).unwrap()), [8, 10, 12]);
     }
 
     #[test]

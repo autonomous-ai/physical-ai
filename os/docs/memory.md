@@ -1945,8 +1945,10 @@ test is in [switches.md](switches.md) (`PAI_MEMORY_TIERS`).
   of a new local day. Kept things have no age. With `--memory-days` this holds
   only for what a guest said: the talk stays until it is forgotten.
 - `recall`: `limit` 8 unless given, at most 50; `max_bytes` 4096 unless given,
-  at most 16384; more is lowered, not refused. Bytes are of text; the first
-  entry that does not fit whole ends the answer. A query's words are those of
+  at most 16384. A larger value is lowered. The reader skips a turn that
+  does not fit and keeps looking for shorter matches in the remaining
+  text budget. The Days store reports omitted matches with `more`.
+  A query's words are those of
   two characters or more, the first 16. `kept`: 4096 bytes unless given.
   The Days memory also takes `day_from`/`day_to` and `recall_v2` here
   (#2176, memory-days.md); this legacy store refuses them as unknown fields.

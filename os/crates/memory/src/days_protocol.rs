@@ -902,12 +902,18 @@ fn with_the_room(
         if line.changed {
             entry["changed"] = json!(true);
         }
-        words += line.entry.bytes();
-        bytes += entry.to_string().len() + 1;
-        if told.len() == asked.limit || words > asked.max_bytes || bytes > ROOM_ANSWER {
+        if told.len() == asked.limit {
             more = true;
             break;
         }
+        let text = line.entry.bytes();
+        let wire = entry.to_string().len() + 1;
+        if words + text > asked.max_bytes || bytes + wire > ROOM_ANSWER {
+            more = true;
+            continue;
+        }
+        words += text;
+        bytes += wire;
         told.push((line.entry.at_unix_ms(), line.number, entry));
     }
     told.sort_by_key(|(at, number, _)| (*at, *number));
@@ -2393,6 +2399,52 @@ mod tests {
                     u128::midpoint(times[4], times[5]),
                     times[8]
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn five_long_stories_leave_the_forty_short_lines_behind_them_in_reach() {
+        let (_dir, mut store) = Scratch::new("stories");
+        let send = |store: &mut Days, request: Value| -> Value {
+            let reply = answer(store, request.to_string().as_bytes(), NOW);
+            let told: Value = serde_json::from_str(&reply.line).unwrap();
+            assert_eq!(told["ok"], true);
+            told
+        };
+        let sam = "p-0123456789abcdef";
+        for n in 0..45 {
+            let said = if n < 40 {
+                format!("note {n}")
+            } else {
+                "s".repeat(7000)
+            };
+            let mut row =
+                json!({"op":"append","at_unix_ms":NOW-45+n,"heard":"orchard","said":said});
+            if n == 44 {
+                // A second scope must also fit when the two lists are put together.
+                row["person"] = json!(sam);
+            }
+            send(&mut store, row);
+        }
+        for size in [2400, 32768] {
+            let mut ask = json!({"op":"recall","query":"orchard","limit":200,"max_bytes":size,
+                "person":sam,"with_room":true,"recall_v2":true});
+            for names in [true, false] {
+                if !names {
+                    ask.as_object_mut().unwrap().remove("person");
+                }
+                let answer = send(&mut store, ask.clone());
+                let lines = answer["entries"].as_array().unwrap();
+                let notes: Vec<_> = lines
+                    .iter()
+                    .filter_map(|e| e["said"].as_str()?.strip_prefix("note "))
+                    .collect();
+                assert_eq!(notes, (0..40).map(|n| n.to_string()).collect::<Vec<_>>());
+                if names || size == 2400 {
+                    assert_eq!(answer["more"], true);
+                }
+                assert_eq!(lines.len(), if size == 2400 { 40 } else { 44 });
             }
         }
     }
