@@ -1,9 +1,9 @@
 {
   "build_run": 52125653983,
   "build": "e4719a5c98e43f4c3fee33df168bebb412cd675b",
-  "row": "desk-tutor-shut",
-  "scene": "desk-tutor-shut",
-  "machines": 2,
-  "plays_each": 1,
+  "row": "desk-tutor",
+  "scene": "desk-tutor",
+  "machines": 5,
+  "plays_each": 2,
   "first_seed": 1
 }
