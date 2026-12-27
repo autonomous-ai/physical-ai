@@ -156,6 +156,10 @@ struct Ear {
     whose_asked: bool,
     /// The calls in the open line whose words haven't been cut out, oldest first.
     calls: Vec<called_beside::Called>,
+    /// The pause of the open line at which it was known that no word is in it, and the one of which the judge said last that
+    /// they are in the middle of it.
+    no_word_us: Option<u64>,
+    middle_us: Option<u64>,
     /// The lamp was called in the open line while somebody else spoke, and whose words the mind is asked about.
     called: bool,
     asked_whose: Option<called_beside::Asked>,
@@ -226,6 +230,7 @@ impl Ear {
     fn over(&mut self) {
         (self.sound, self.called, self.asked_whose) = (None, false, None);
         self.calls.clear();
+        (self.no_word_us, self.middle_us) = (None, None);
     }
 
     fn say_turn(&mut self, turn: &HearingTurn) {
@@ -580,6 +585,12 @@ impl Ear {
                         self.asks(until_us, words);
                     }
                 }
+                Heard::First(Told::NoWord(until_us)) => {
+                    if self.lines.open() == Some(line.as_str()) {
+                        self.no_word_us = Some(until_us);
+                        self.ends_without_a_word();
+                    }
+                }
                 Heard::First(Told::Better(until_us, words)) => {
                     // Begun for a sound like the name, it is told to nobody unless something calls the line.
                     self.held = Some((line, until_us, words));
@@ -685,6 +696,22 @@ impl Ear {
                 self.asked = Some((until_us, judges));
             }
             None => self.turn.judged(until_us, Finished::NotKnown),
+        }
+    }
+
+    /// The judge says that they are in the middle of it, by words that the line won't have: how it sounded decides, as where
+    /// there are none ([`Told::NoWord`]). Asked again and again about two such words, it had said so thirteen times in seven
+    /// seconds, and an answer stood still for it (the lamp, 27 Dec, 17:56:03).
+    fn ends_without_a_word(&mut self) {
+        if let Some(until_us) = self
+            .no_word_us
+            .filter(|_| self.no_word_us == self.middle_us)
+        {
+            let line = self.lines.open().unwrap_or_default();
+            log(&format!(
+                "line {line}: no word in one piece: it isn't held any longer for words that only its pieces have"
+            ));
+            self.turn.judged(until_us, Finished::NotKnown);
         }
     }
 
@@ -880,6 +907,8 @@ pub fn serve(
         whose,
         whose_asked: false,
         calls: Vec::new(),
+        no_word_us: None,
+        middle_us: None,
         called: false,
         asked_whose: None,
         voices: called_beside::Voices::default(),
@@ -1064,6 +1093,10 @@ pub fn serve(
                     ear.others_follow();
                 }
                 ear.turn.judged(answer.until_us, answer.finished);
+                if answer.finished == Finished::No {
+                    ear.middle_us = Some(answer.until_us);
+                    ear.ends_without_a_word();
+                }
             }
         }
         if ear.turn_said.elapsed() >= HearingTurn::EVERY {
