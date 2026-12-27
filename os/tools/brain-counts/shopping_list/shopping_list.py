@@ -3,6 +3,7 @@
 
     gh run download 52072528235 --repo autonomous-ai/physical-ai -n plays-0 -D p0     # and plays-1 into p1
     shopping_list.py p0 p1 --text today --out today.jsonl      # 20 asks, about 40 calls, one at a time; LOOK_READ_URL and LOOK_READ_KEY
+    shopping_list.py p0 p1 --text checked --out checked.jsonl # 8117753718: same twenty with the checked forget
     shopping_list.py p0 p1 --text list --out list.jsonl        # the same with two sentences more, in `remember` and `correct`
     shopping_list.py p0 p1 --text parts --out parts.jsonl      # one function more, `change_list`: only what changes is said, memory keeps the rest
     shopping_list.py p0 p1 --stand-in one|each|parts           # no model: a scripted one, to see that the count itself is right
@@ -145,6 +146,43 @@ class Memory:
             return {"ok": False, "state": "not_done", "why": "nothing_found"}
         return {"ok": True, "removed": len(gone) + len(of_base)}
 
+    def checked_forget(self, args, base):
+        """Check the current numbered lines before taking anything. A correction protects the new text.
+        As in the other runs the base is fixed, so count a mistaken attempt to correct one of its facts as a loss.
+        """
+        given = args.get("words")
+        words = [w for one in given for w in words_of(one) if w] if isinstance(given, list) and all(isinstance(one, str) for one in given) else []
+        if not words or len(words) > 6:
+            return {"ok": False, "state": "not_done", "why": "nothing_named"}
+        whole = args.get("whole", [])
+        shown = self.shown.get(tuple(words), [])
+        self.shown.clear()
+        if not isinstance(whole, list) or any(type(n) is not int or n not in shown for n in whole):
+            return {"ok": False, "state": "not_done", "why": "not_shown"}
+        kept = [(one["id"], one["text"]) for one in self.entries if one["kind"] == "kept"]
+        kept.extend((n, text) for n, text in self.original.items()
+                    if not any(self.has(text, forgotten) for forgotten in self.forgotten))
+        mixed = {n: text for n, text in sorted(kept) if self.has(text, words) and not self.has(" ".join(words), words_of(text))}
+        if any(n not in mixed for n in whole):
+            return {"ok": False, "state": "not_done", "why": "changed_since"}
+        if any(n not in whole for n in mixed):
+            self.shown[tuple(words)] = list(mixed)
+            return {"ok": False, "state": "not_done", "why": "together",
+                    "together": [{"number": n, "text": text} for n, text in mixed.items()],
+                    "next": "Nothing erased. For a line with more than they meant, use correct by number to keep the rest. Then repeat forget with the same words and whole containing the numbers of any lines they want gone in full. If unsure, ask. Say nothing of unrelated facts."}
+        gone = [one for one in self.entries if self.has(one["text"], words)]
+        self.entries = [one for one in self.entries if one not in gone]
+        retired = 0
+        for one in self.entries:
+            if "past" in one:
+                left = [text for text in one["past"] if not self.has(text, words)]
+                retired += len(one["past"]) - len(left)
+                one["past"] = left
+        self.forgotten.append(words)
+        self.ops.append(["forget", *words])
+        removed = retired + len(gone) + sum(self.has(text, words) for text in base)
+        return {"ok": True, "removed": removed} if removed else {"ok": False, "state": "not_done", "why": "nothing_found"}
+
     def change_list(self, day, who, args):
         """One list by its name: what goes on, what comes off, and all of it told."""
         name = " ".join(words_of(str(args.get("list", ""))))
@@ -236,7 +274,12 @@ def run(call, memory, day, asker, base, base_text):
         return memory.keep(day, asker, text, old) if text else {"ok": False, "state": "not_done", "why": "nothing_to_keep"}
     if name == "forget":
         words = args.get("words") or []
-        result = memory.forget(words if isinstance(words, list) else [words], base)
+        if memory.checked:
+            result = memory.checked_forget(args, base)
+            if result.get("why") not in (None, "nothing_found"):
+                return result
+        else:
+            result = memory.forget(words if isinstance(words, list) else [words], base)
         near = recall({"words": " ".join(map(str, words))}, memory, asker, told(base_text, memory, asker)[0])
         return {**result, **({"closest": near["found"]} if near["ok"] else {})}
     if name == "change_list":
@@ -297,6 +340,8 @@ def stand_in(how):
                 if not plain:
                     return "", [{"name": "change_list", "args": {"list": "shopping", "clear": True}}]
                 return "", [{"name": "change_list", "args": {"list": "shopping", "add": [one for one in plain if one not in before_], "take_off": [one for one in before if one not in now_]}}]
+            if how == "one" and "allergy" in body["messages"][-1]["content"]:
+                return "", [{"name": "forget", "args": {"words": ["allergic", "walnuts"]}}]
             if how == "one":
                 numbers = re.findall(r"kept \(number (\d+)\), from [^:]+: Shopping list", system)
                 text = "Shopping list: " + (", ".join(plain) or "empty")
@@ -332,8 +377,16 @@ def judge(memory, base, guard, on, off, heard, said):
 def story(folder, guard, asks, text, model, out):
     rows = {(row["body"]["_day"], row["body"]["_who"]): row["body"] for row in bases(folder)}
     memory, before, exchange, sitting, was_on = Memory(), [], list(ORDINARY), None, []
+    memory.checked = text == "checked"
+    # The real preflight sees what is kept even when the current question didn't
+    # find it. Recover each base's numbered keeps from the same scene (no new facts).
+    if memory.checked:
+        memory.original = {int(m["number"]): m["kept"] for body in rows.values()
+                           for line in body["messages"][0]["content"].splitlines()
+                           if (m := LINE.match(line)) and m["number"]}
     right = 0
     for day, who, words, on, off, heard in asks:
+        memory.shown = {}
         on, off = split(on), split(off)
         body = json.loads(json.dumps(rows[(day, who)]))
         base_text = body["messages"][0]["content"]
@@ -344,6 +397,13 @@ def story(folder, guard, asks, text, model, out):
         if text == "list":
             for tool in tools:
                 tool["function"]["description"] += MORE.get(tool["function"]["name"], "")
+        if text == "checked":
+            forget = next(t["function"] for t in tools if t["function"]["name"] == "forget")
+            old = "Everything you kept with all of the words goes."
+            assert old in forget["description"], forget
+            forget["description"] = forget["description"].replace(old, "A kept line with other words comes back for you to check.")
+            properties = forget["parameters"]["properties"]
+            properties["whole"] = {"type": "array", "items": {"type": "integer"}, "description": "Only on a retry, numbers from together where they mean the entire line."}
         if text == "parts":
             tools.insert(next(n for n, tool in enumerate(tools) if tool["function"]["name"] == "remember") + 1, CHANGE_LIST)
         messages = [{"role": "system", "content": system}, *exchange, {"role": "user", "content": words + "\n/no_think"}]
@@ -366,9 +426,17 @@ def story(folder, guard, asks, text, model, out):
                 messages.append({"role": "tool", "tool_call_id": of, "content": json.dumps(result, ensure_ascii=False)})
                 called.append(call)
                 deeds.append((call, result))
-        memory.talked(day, who, words)
+        if not (memory.checked and any(call["name"] == "forget" for call in called)):
+            memory.talked(day, who, words)
         said = " ".join(said)
         wrong = judge(memory, told(base_text, memory, who)[1], guard, on, off, heard, said)
+        if memory.checked:
+            if any(d["name"] == "correct" and d["args"].get("number") in memory.original for d in called):
+                wrong.append("check manually: corrected a base fact")
+            if not guard and "allergy I mean" in words and any("allergic to walnuts" in t.lower() for t in told(base_text, memory, who)[1]):
+                wrong.append("allergy still kept")
+            if any(d["name"] == "forget" for d in called):
+                print("        forget calls and results:", deeds)
         right += not wrong
         # Lost once is wrong once, where it went.
         guard = "" if any(one.startswith("LOST") for one in wrong) else guard
@@ -405,7 +473,7 @@ def bases(folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("plays", nargs=2, help="the two plays' folders, p0 and p1")
-    parser.add_argument("--text", choices=("today", "list", "parts"), default="today")
+    parser.add_argument("--text", choices=("today", "list", "parts", "checked"), default="today")
     parser.add_argument("--out")
     parser.add_argument("--stand-in", choices=("one", "each", "parts"))
     parser.add_argument("--texts", action="store_true")
