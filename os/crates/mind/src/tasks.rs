@@ -805,7 +805,7 @@ impl Context {
         // The wish numbers belong to the list shown to the withdrawal
         // question. The talk can reorder its own list while that runs.
         let over = match &self.let_off {
-            Some(question) if !self.wishes.is_empty() => question.removed().await,
+            Some(question) if !self.wishes.is_empty() => question.removed().await?,
             _ => Vec::new(),
         };
         for (at, wish) in &self.wishes {

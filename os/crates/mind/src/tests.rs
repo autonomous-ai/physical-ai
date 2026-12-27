@@ -9803,6 +9803,59 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         assert!(questions[1].words.contains(kept));
         assert_eq!(handed.asks()[0].1.handover.wishes, [kept]);
     }
+
+    // A closed question has no answer. Even before the forget reaches
+    // the job, it cannot be read as permission to send all the wishes.
+    #[derive(Default)]
+    struct Memory(AtomicU64);
+    impl Senses for Memory {
+        fn world(&self) -> Option<Value> {
+            Offered.world()
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+            Offered.remembered(person)
+        }
+        fn forgot_us(&self) -> u64 {
+            self.0.load(Ordering::SeqCst)
+        }
+    }
+    for forgotten in [false, true] {
+        let memory = Arc::new(Memory::default());
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            Scripted::new(vec![
+                Turn::says(&[]).calling(START_TASK, json!({"task":"Find the books"})),
+                Turn::says(&["Okay."]),
+            ]),
+            memory.clone(),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let (send, mut pending) = mpsc::unbounded_channel();
+        let choices = Scripted::new(vec![Turn::says(&["yes"]); 2]);
+        mind.thinks_first_with(Arc::new(Both(send, choices.clone())));
+        hear(&mind, said_by("l-20", "Find the books.", Some(1))).await;
+        assert!(mind.preparing().is_some() && handed.asks().is_empty());
+        let stream = pending.try_recv().expect("one withdrawal question");
+        if forgotten {
+            memory.0.store(1, Ordering::SeqCst);
+        }
+        mind.let_off_open.lock().unwrap().clear();
+        tokio::time::timeout(Duration::from_secs(5), stream.closed())
+            .await
+            .unwrap();
+        sent_after_selection(&mind).await;
+        assert!(choices.asked().is_empty());
+        let asks = handed.asks();
+        assert_eq!(asks.len(), usize::from(!forgotten));
+        if let Some((_, ask, _)) = asks.first() {
+            assert_eq!(ask.handover, Default::default());
+        }
+    }
 }
 
 #[tokio::test]
@@ -22868,6 +22921,37 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
     }
 }
 
+/// They go on, or have something forgotten, before the question is answered: it is closed at the model too, where it would
+/// have thought on for up to a minute and a half beside the one that counts.
+#[tokio::test]
+async fn a_let_off_that_counts_no_more_is_closed_at_the_model() {
+    let (mind, _, _, _) = remembering(vec![Turn::says(&["Sure!"]); 2], Stage::default());
+    let thinks = Scripted::new(vec![
+        Turn::says(&[]).ending(End::Hang),
+        Turn::says(&[]).ending(End::Hang),
+    ]);
+    mind.thinks_first_with(thinks.clone());
+    let asking = || -> Vec<tokio::task::AbortHandle> {
+        let open = mind.let_off_open.lock().unwrap();
+        open.iter().map(|one| one.asking.clone()).collect()
+    };
+    hear(&mind, from("7", "You can talk to me again.")).await;
+    let first = asking();
+    assert_eq!(first.len(), 1);
+    let second = Line {
+        line: "l-2".into(),
+        ..from("7", "When Ben's gone.")
+    };
+    hear(&mind, second).await;
+    let second = asking();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!((second.len(), thinks.asked().len()), (1, 2));
+    assert!(first[0].is_finished() && !second[0].is_finished());
+    mind.let_off_open.lock().unwrap().clear();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(second[0].is_finished());
+}
+
 /// One line in three pieces with a second person between them: the talk is told all three, and every question asked of
 /// whoever speaks gets both of theirs and not the other's.
 #[tokio::test]
@@ -22992,6 +23076,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             face: line.face.clone(),
             voice: line.voice,
             said: Vec::new(),
+            asking: asking.abort_handle(),
         });
         mind.take_back_let_off(turn, &line, asking, vec![wish]);
         tokio::time::sleep(Duration::from_millis(100)).await;

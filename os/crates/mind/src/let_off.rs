@@ -29,6 +29,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
+use tokio::task::AbortHandle;
 
 const QUESTION: &str = include_str!("let_off.md");
 
@@ -36,33 +37,53 @@ const QUESTION: &str = include_str!("let_off.md");
 pub(super) const WITHIN: Duration = Duration::from_secs(90);
 
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
-/// together with it, in its place.
+/// together with it, in its place. Dropped, for that or as something was forgotten, its question is closed at the model too:
+/// its answer would count for nothing.
 pub(crate) struct Open {
     pub turn: u64,
     pub face: Option<String>,
     pub voice: Option<u64>,
     pub said: Vec<(String, String)>,
+    pub asking: AbortHandle,
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.asking.abort();
+    }
 }
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
 /// The talk and any job from this line use the same answer. Dropping a job's
 /// reader leaves the question alive for the talk, which alone changes memory.
 #[derive(Clone)]
-pub(crate) struct Asking(watch::Receiver<Option<Vec<usize>>>);
+pub(crate) struct Asking {
+    answer: watch::Receiver<Option<Vec<usize>>>,
+    producer: AbortHandle,
+}
 
 impl Asking {
     pub(crate) fn new(answer: impl Future<Output = Vec<usize>> + Send + 'static) -> Self {
         let (send, receive) = watch::channel(None);
-        tokio::spawn(async move {
+        let producer = tokio::spawn(async move {
             let _ = send.send(Some(answer.await));
         });
-        Self(receive)
+        Self {
+            answer: receive,
+            producer: producer.abort_handle(),
+        }
     }
 
-    pub(crate) async fn removed(&self) -> Vec<usize> {
-        let mut answer = self.0.clone();
+    pub(crate) fn abort_handle(&self) -> AbortHandle {
+        self.producer.clone()
+    }
+
+    /// Cancellation leaves the question unanswered. Only an answer can
+    /// tell the job that every wish still stands.
+    pub(crate) async fn removed(&self) -> Option<Vec<usize>> {
+        let mut answer = self.answer.clone();
         let ready = answer.wait_for(Option::is_some).await;
-        ready.ok().and_then(|a| a.clone()).unwrap_or_default()
+        ready.ok().and_then(|a| a.clone())
     }
 }
 
@@ -137,28 +158,26 @@ impl Mind {
                 (piece.line, words)
             })
             .collect();
-        let words = {
-            let mut open = self.let_off_open.lock().ok()?;
-            let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
-            let mut said = at.map_or_else(Vec::new, |at| open.remove(at).said);
-            said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
-            said.extend(now);
-            let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
-            let words = words.join("\n");
-            open.push(Open {
-                turn,
-                face: line.face.clone(),
-                voice: line.voice,
-                said,
-            });
-            words
-        };
-        let (ask, most) = (ask(wishes, &words), wishes.len());
-        Some(Asking::new(async move {
+        let mut open = self.let_off_open.lock().ok()?;
+        let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
+        let mut said = at.map_or_else(Vec::new, |at| std::mem::take(&mut open.remove(at).said));
+        said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
+        said.extend(now);
+        let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
+        let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
+        let asking = Asking::new(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             let answer = answer.await.ok().flatten().unwrap_or_default();
             over(&answer, most)
-        }))
+        });
+        open.push(Open {
+            turn,
+            face: line.face.clone(),
+            voice: line.voice,
+            said,
+            asking: asking.abort_handle(),
+        });
+        Some(asking)
     }
 
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
@@ -181,7 +200,7 @@ impl Mind {
         };
         let (line, said_us) = (line.line.clone(), line.said_us());
         tokio::spawn(async move {
-            let over = asking.removed().await;
+            let over = asking.removed().await.unwrap_or_default();
             for at in over {
                 // Looked at before each: "No, wait, leave the other one" may come while the first is taken back.
                 if !mind.let_off_counts(turn) {
