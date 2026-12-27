@@ -514,16 +514,19 @@ pub(crate) fn offer_skills(tools: &mut Vec<Value>, pages: &[Paged]) {
     tools.push(start);
 }
 
+/// Of a skill nobody has said yes to the camera for, as the model is told it.
+pub(crate) const CAMERA_WAITS: &str = "it can't start yet: it looks with your camera, and your owner hasn't said yes to \
+     that for this skill. They can in your app, under Skills.";
+
 /// [`START_SKILL`], over the skills there are; none with none.
 pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     let names: Vec<&str> = pages.iter().map(|page| page.skill.as_str()).collect();
     let lines: Vec<String> = (pages.iter())
         .map(|page| {
             let waits = if page.camera_waits {
-                " It can't start yet: it looks with your camera, and your owner hasn't said yes to \
-                 that for this skill. They can in your app, under Skills."
+                format!(" {}", CAMERA_WAITS.replacen("it can't", "It can't", 1))
             } else {
-                ""
+                String::new()
             };
             format!("- {}: {}{waits}", page.skill, page.does)
         })
