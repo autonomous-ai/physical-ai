@@ -1557,12 +1557,12 @@ impl Mind {
         // second, and told after that. News asked for since the need began, the very line that began
         // it included, is told at once all the same: that is the thing they are in need of, not news
         // of something else. Passed over here, not returned on: an older one that waits never stands
-        // in front of a later one that doesn't (Reviewer 5, 27 Dec).
+        // in front of a later one that doesn't.
         let waits_for = |begins: &str, work: &TaskWork| {
-            crate::moment::on_a_call(&*self.senses)
-                || (!self.had_whole(begins)
-                    && self.somebody_in_need()
-                    && !self.since_need(work.line_us, work.cause.as_deref()))
+            !self.had_whole(begins)
+                && (crate::moment::on_a_call(&*self.senses)
+                    || (self.somebody_in_need()
+                        && !self.since_need(work.line_us, work.cause.as_deref())))
         };
         let Some((begins, work, word)) = untold.iter().find(|(begins, work, _)| {
             (told_to(work, &world, private).is_some() || self.had_whole(begins))
@@ -4363,9 +4363,31 @@ mod tests {
         );
     }
 
+    /// Already said whole, pai-tasks is told of it even on a call: `had_whole` stands before both
+    /// the call and the in-need wait alike, the one as much as the other.
+    #[tokio::test]
+    async fn work_already_said_whole_is_told_to_pai_tasks_even_on_a_call() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["Done."])]);
+        ana_there(&room);
+        let now = work_asked(TaskWork::BEFORE_THIS_START, "l-0", Some(3));
+        mind.work(&now);
+        assert_eq!(room.asked.lock().unwrap().len(), 1);
+        // Settled while still off the call, so had_whole already stands by the time it is on one.
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.work(&now);
+        room.told.lock().unwrap().clear();
+        room.no_call.store(false, Ordering::SeqCst);
+        mind.work(&now);
+        assert_eq!(
+            room.told.lock().unwrap().len(),
+            1,
+            "already said whole, a call doesn't hold pai-tasks back from learning it"
+        );
+    }
+
     /// The oldest untold work isn't the only one asked about: an older one from before the need
     /// began, that waits, is passed over in the search itself, not returned on; a later one since
-    /// it is found and told in its place, the same heartbeat (Reviewer 5, 27 Dec).
+    /// it is found and told in its place, the same heartbeat.
     #[tokio::test]
     async fn an_older_waiting_ones_place_does_not_hold_up_a_newer_one_since_the_need() {
         let (room, mind, _) = lamp(Vec::new());
