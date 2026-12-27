@@ -5150,9 +5150,27 @@ def scene_seam_answer_waits(messages, report, args, requests):
                  else f"the answer began {late_ms:.0f} ms after the remark ended")
 
 
+TOUCH_SHOWN_US = 300_000   # a hand let go to the ring's light: what a person takes for an answer to it (the PM on #12992, 27 Dec)
+
+
+def ring_tells_of_a_touch(messages, report, tap, line):
+    """A hand in the quiet: the ring lifts at once, and is lifted still as they begin to speak. By when the recorder took each, as
+    `light/show` is on the host's clock."""
+    before = [m for m in on(messages, "light/show") if m.recv_us < line.recv_us]
+    after = [m for m in before if m.recv_us >= tap.recv_us]
+    lifted = lambda m: light_shown(m, "notice")
+    first = next((m for m in after if lifted(m)), None)
+    late_us = first.recv_us - tap.recv_us if first else None
+    report.check(first is not None and late_us <= TOUCH_SHOWN_US, "ring-at-once", f"the ring lifted {late_us / 1000:.0f} ms after the hand was told of"
+                 if first else "the ring showed nothing of the hand until they spoke")
+    if first:
+        report.check(lifted(before[-1]), "ring-till-they-speak", "it was lifted still when their words were heard" if lifted(before[-1])
+                     else "it had gone back before their words were heard")
+
+
 def scene_seam_tap_stop(messages, report, args, requests):
-    """A tap calls the next line exactly when the gate asked no stop for that hand. Three of the hands stop nothing, one does; what
-    each did is read off the recording, not taken from the scene."""
+    """A tap calls the next line exactly when the gate asked no stop for that hand. Four of the hands stop nothing, one does; what
+    each did is read off the recording, not taken from the scene. Of one in the quiet the ring tells at once."""
     taps = [m for m in on(messages, "controls/touch") if m.payload.get("gesture") == "tap"]
     stops = [m.payload.get("said_us") for m in on(messages, STOPS) if m.payload.get("by") == "touch"]
     lines = [m for m in heard_lines(messages) if "for lunch" in m.payload["text"].lower()]
@@ -5172,6 +5190,9 @@ def scene_seam_tap_stop(messages, report, args, requests):
         report.check(touched != stopped, "calls" if not stopped else "stops-alone", f"the tap {at:.0f} s after the first " +
                      (("stopped its words and called nothing" if not touched else "stopped its words and called the next line too") if stopped
                       else "stopped nothing and called the next line" if touched else "stopped nothing, and the next line wasn't called by it"))
+        if kinds[-1] == "quiet" and tap is taps[-1]:
+            ring_tells_of_a_touch(messages, report, tap, line)
+    report.check(kinds[-1:] == ["quiet"], "case-quiet", "the last hand came in the quiet" if kinds[-1:] == ["quiet"] else "no hand came in the quiet at the end")
     report.check("stopped" in kinds, "case-stop", f"the hands, one after another: {', '.join(kinds)}")
     # Its words end some 50 ms earlier or later from play to play: a play with no such hand says so, and is no fault of the lamp.
     if "last word" not in kinds:

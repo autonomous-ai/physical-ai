@@ -2966,8 +2966,9 @@ def waits_scene(decided=True, spoken=True, remark=True, asked=False):
     return r
 
 
-def tap_scene(edge_called=True, stop_calls=False, edge=True):
-    """Two hands: one on the last word, which ends as it is told, and one in the middle of the words, which stops them."""
+def tap_scene(edge_called=True, stop_calls=False, edge=True, ring=0.1, back=None):
+    """Three hands: one on the last word, which ends as it is told, one in the middle of the words, which stops them, and one in the
+    quiet, which the ring tells of `ring` s later, until `back` s."""
     r = Recording().world(4.0)
     for n, (t, stops) in enumerate(((20.0, False), (50.0, True))):
         ends = t + 2.6 if edge or stops else t + 2.0
@@ -2982,15 +2983,26 @@ def tap_scene(edge_called=True, stop_calls=False, edge=True):
         r.add(t + 5, "hearing/line", {"line": f"l-{n}", "final": True})
         by_touch = stop_calls if stops else edge_called
         r.add(t + 5.1, "call/verdict", {"line": f"l-{n}", "called": {"open": by_touch, "why": "touch" if by_touch else None}, "settled": True})
+    r.add(80.0, "controls/touch", {"source": "head", "gesture": "tap", "began_us": int(79.8 * S), "released_us": 80 * S})
+    if ring is not None:
+        r.add(80.0 + ring, "light/show", {"request": {"id": "notice-b-80", "light": {"on": True, "colour": "warm", "level": 3}}})
+    if back is not None:
+        r.add(80.0 + back, "light/show", {})
+    r.add(85.0, "voice/heard", {"text": "And what is for lunch?"})
+    r.add(85.0, "hearing/line", {"line": "l-9", "final": True})
+    r.add(85.1, "call/verdict", {"line": "l-9", "called": {"open": True, "why": "touch"}, "settled": True})
     return r
 
 
 def tap_test():
     run = lambda r: r.run("seam-tap-stop")
-    expect("seam-tap-stop: passes", run(tap_scene()), 0, "PASS case-stop: the hands, one after another: last word, stopped")
+    expect("seam-tap-stop: passes", run(tap_scene()), 0, "PASS case-stop: the hands, one after another: last word, stopped, quiet")
     expect("seam-tap-stop: a tap on its last word that calls nothing fails", run(tap_scene(edge_called=False)), 1, "FAIL calls")
     expect("seam-tap-stop: a tap that stopped it and calls fails", run(tap_scene(stop_calls=True)), 1, "FAIL stops-alone")
     expect("seam-tap-stop: no hand on its last word is said, and is no fault", run(tap_scene(edge=False)), 0, "WARN case-last-word")
+    expect("seam-tap-stop: a ring dark until they speak fails", run(tap_scene(ring=None)), 1, "FAIL ring-at-once")
+    expect("seam-tap-stop: a ring that tells late fails", run(tap_scene(ring=0.5)), 1, "FAIL ring-at-once")
+    expect("seam-tap-stop: a ring back before they speak fails", run(tap_scene(back=1.0)), 1, "FAIL ring-till-they-speak")
 
 
 def waits_test():
