@@ -5295,7 +5295,8 @@ and beginning and ending at nothing. One that is quicker than the servos is slow
 refused. So each of the lamp's own recordings can be sent to it (`acts/recordings`). The mood socket keeps
 its narrower check (`moves::check`) for what still comes that way. A
 name the body plays itself is refused. A drawn move
-the body can't play is answered `unplayable`, and the journal says why. Every
+the body can't play is answered `unplayable`, and the journal says why. One asked before the motor loop has
+begun, as while the lamp still folds after a start, is answered `not_ready` and nothing is kept of it. Every
 other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's. There is no number of names; each side

@@ -21,6 +21,9 @@ struct Fixture {
 }
 impl Fixture {
     fn new(unit: &'static str) -> Self {
+        Self::with(unit, |bus, server| Door::start(bus, server, false).unwrap())
+    }
+    fn with(unit: &'static str, opens: impl Fn(&TestBus, Server) -> Door) -> Self {
         static RUN: AtomicUsize = AtomicUsize::new(0);
         let bus = TestBus::new(format!(
             "/tmp/bm-{}-{}",
@@ -46,7 +49,7 @@ impl Fixture {
             },
         )
         .unwrap();
-        let door = RefCell::new(Door::start(&bus, server, false).unwrap());
+        let door = RefCell::new(opens(&bus, server));
         let client = Client::new(&bus, Request::SERVICE, Request::STEM, "mind").unwrap();
         let outcomes = pai_ipc::act_ends::ends(&bus, "observer").unwrap();
         Self {
@@ -118,6 +121,32 @@ impl Drop for Cleanup {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(self.0.root());
     }
+}
+
+/// As it starts the lamp folds first, slowly, and nothing takes a move yet: the door says so at once. It used to say yes, and
+/// the move ended 20 s later, "expired" (the laptop team on #12992, 27 Dec).
+#[test]
+fn a_move_asked_before_the_motor_loop_has_begun_is_told_not_ready() {
+    let mut fixture = Fixture::with("pai-mind.service", |bus, server| {
+        Door::starting(bus, server).unwrap()
+    });
+    let mut asks = |id: &str| -> BodyMoveReply {
+        let look = json!({"id": id, "cause": "line-1", "move": "look_up",
+            "claim": {"source": "mind", "priority": "conversation",
+                "clock_id": pai_bus::kernel_boot_id().unwrap(),
+                "until_us": pai_bus::monotonic_us() + 10_000_000}});
+        let reply = (fixture.client).call(id, &look, Duration::from_secs(2));
+        serde_json::from_value(reply.unwrap()).unwrap()
+    };
+    let early = asks("early");
+    assert_eq!(
+        (early.accepted, early.why.as_deref()),
+        (false, Some("not_ready"))
+    );
+    // The loop's first look for one opens it, and there is none: nothing was kept of the early one.
+    assert!(fixture.door.borrow().take().is_none());
+    assert!(asks("then").accepted);
+    assert!(fixture.door.borrow().take().is_some());
 }
 
 #[test]
