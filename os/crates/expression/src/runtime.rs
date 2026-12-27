@@ -1054,8 +1054,10 @@ impl Service {
             if let Some(said) = &mut said {
                 said.talks = self.engine.talks(at_us);
             }
-            let thinks = self.engine.thinks(at_us)
-                || said.as_ref().is_some_and(crate::notice::Said::still_looks);
+            let speaks = self.engine.speaks(at_us);
+            let looks =
+                (said.as_ref()).is_some_and(|said| self.notice.looks_for_them(said, speaks));
+            let thinks = self.engine.thinks(at_us) || looks && self.engine.voice_rests(at_us);
             if let Some((begins, ask)) =
                 (self.notice).thinks(at_us, &self.clock, thinks, said.as_ref(), may)
             {

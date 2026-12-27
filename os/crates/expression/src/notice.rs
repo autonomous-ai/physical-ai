@@ -54,8 +54,9 @@
 //! ring lifts for that first, and so it does at a touch, which is seen to have opened its ear once it has thought. Just after its answer the voice says so of every line; for one that
 //! follows a line to somebody else the point waits until it is judged ([`Said::to_others`]).
 //!
-//! It goes on, once "let me look" is said, for as long as the talk looks something up for them (`signals.looking`): it is
-//! still at their answer. What came, their next line, a stop and a mute end the look, and this with it.
+//! **That it looks something up** for them (`signals.looking`) is the same sign: "let me look" is an answer that is over, and
+//! they wait for what comes. So the point goes on once that is said, until what came is told, the look is let go of (a
+//! stop, a mute, nobody there), or it answers another line of theirs ([`Notice::looks_for_them`]).
 //!
 //! **Work that waits for a person's answer** (`self.tasks`, `waits_for: person`) is the only work in which nothing goes on
 //! without them, so the ring says it by itself: one soft arc goes round in the standing colour as the work begins to wait
@@ -136,10 +137,11 @@ pub struct Said {
     pub to_others: bool,
     /// The line judged last, when it was for the lamp and wants an answer ([`for_it`]).
     pub for_it: Option<String>,
+    /// The lines for which it looks something up on the web now (`signals.looking`), each with the ask that tells what came,
+    /// once there is one.
+    pub looks: Vec<(String, Option<String>)>,
     /// The light that shows, whoever asked for it, under any sign of its own.
     pub light: Option<Light>,
-    /// Whether the talk looks something up for somebody (`signals.looking`).
-    pub looks: bool,
     /// The newest work that waits for a person's answer: its number, and its question's.
     pub waits: Option<(u64, Option<u64>)>,
     /// Whether the lamp thinks of an answer or says it. Not the world's: the planner knows it from the voice itself.
@@ -147,12 +149,6 @@ pub struct Said {
 }
 
 impl Said {
-    /// Whether the lamp is still at somebody's answer though its voice rests: it looks something up for them, and nobody
-    /// is saying another line to it.
-    pub fn still_looks(&self) -> bool {
-        self.looks && !self.talks && self.call.is_none() && self.line.is_none()
-    }
-
     pub fn of(view: &WorldView) -> Self {
         Self {
             line: line_for_it(view).map(str::to_owned),
@@ -163,7 +159,13 @@ impl Said {
             unjudged: unjudged(view),
             to_others: to_others(view),
             for_it: for_it(view).map(str::to_owned),
-            looks: (view.signals.as_ref()).is_some_and(|now| !now.looking.is_empty()),
+            looks: (view.signals.iter())
+                .flat_map(|now| {
+                    now.looking
+                        .iter()
+                        .map(|look| (look.line.clone(), look.ask.clone()))
+                })
+                .collect(),
             waits: waits(view),
             talks: false,
             light: (view.lamp.as_ref())
@@ -375,6 +377,8 @@ pub struct Notice {
     line: Option<String>,
     /// What the ring was last asked for a call.
     named: Option<ActRequest>,
+    /// The ask that has told what a look brought.
+    told: Option<String>,
     /// The work that waits for a person, seen in the ring.
     waited: Option<(u64, Option<u64>)>,
     /// What the ring was last asked while the lamp thinks.
@@ -433,6 +437,20 @@ fn point(clock_id: &str, now_us: u64, standing: Option<&Light>) -> ActRequest {
 }
 
 impl Notice {
+    /// Whether it looks something up for the line it answered last: whoever said that waits for it. For an older one they
+    /// have gone on to something else. What came is told once its ask is there and the voice `speaks`: the look itself is let
+    /// go of a moment after the last word, and the point doesn't come back for that.
+    pub fn looks_for_them(&mut self, said: &Said, speaks: bool) -> bool {
+        let last = said.for_it.as_ref().or(self.line.as_ref());
+        let Some((_, ask)) = said.looks.iter().find(|(line, _)| Some(line) == last) else {
+            return false;
+        };
+        if speaks && ask.is_some() {
+            self.told.clone_from(ask);
+        }
+        ask.is_none() || *ask != self.told
+    }
+
     /// That it thinks, for as long as it does: asked as it begins, in the place of the lift for the
     /// line that is over, and asked on. True with the ask that begins it. It doesn't begin at a line
     /// that may well have been for somebody else; one that goes round already goes on. It says which
@@ -960,33 +978,6 @@ mod tests {
         assert_eq!(of(Some(vec![work(3, json!({"status": "failed"}))])), None);
     }
 
-    /// "Let me look": the point goes on while the look does. Their next line, and the lamp's own words, end it.
-    #[test]
-    fn it_is_at_their_answer_while_it_looks_something_up() {
-        let looks = || Said {
-            looks: true,
-            ..Said::default()
-        };
-        assert!(looks().still_looks());
-        assert!(!Said::default().still_looks());
-        for ends in [
-            Said {
-                talks: true,
-                ..looks()
-            },
-            Said {
-                line: Some("l-2".into()),
-                ..looks()
-            },
-            Said {
-                call: Some("l-2".into()),
-                ..looks()
-            },
-        ] {
-            assert!(!ends.still_looks(), "{ends:?}");
-        }
-    }
-
     fn signed(at_us: u64) -> Said {
         Said {
             name: Some(at_us),
@@ -1331,6 +1322,79 @@ mod tests {
             assert!(two[1].1.at_us < two[0].1.at_us + LOOK_US, "a gap: {two:?}");
         }
         assert!(asks.last().unwrap().1.at_us < 5 * S);
+    }
+
+    /// It looks something up: after "let me look" the point goes on until what came is told, in the pauses of its voice. A
+    /// line that wasn't for it changes nothing; another that was ends it, though the look goes on, and so does the look's end.
+    #[test]
+    fn the_point_goes_on_while_it_looks_something_up() {
+        let asked = |line: &str, looks: &[&str]| Said {
+            for_it: Some(line.to_owned()),
+            looks: looks
+                .iter()
+                .map(|line| ((*line).to_owned(), None))
+                .collect(),
+            ..Said::default()
+        };
+        let mut notice = Notice::default();
+        let mut now = 0;
+        let mut points = |thinks: bool, said: &Said| {
+            now += S;
+            let mut shows = |at| {
+                // As the planner: that it thinks, or its voice rests and it looks something up.
+                let thinks = thinks || notice.looks_for_them(said, false);
+                notice
+                    .thinks(at, "boot", thinks, Some(said), all(true))
+                    .is_some()
+            };
+            (now..now + S)
+                .step_by(20_000)
+                .filter(|at| shows(*at))
+                .count()
+        };
+        let nobody = Said::default;
+        assert!(points(true, &asked("l-1", &[])) > 0, "it thinks");
+        assert_eq!(points(false, &asked("l-1", &[])), 0, "answered, no look");
+        assert!(points(false, &asked("l-1", &["l-1"])) > 0, "it looks");
+        let others = Said {
+            looks: vec![("l-1".into(), None)],
+            ..nobody()
+        };
+        assert!(points(false, &others) > 0, "a line for somebody else");
+        assert_eq!(points(false, &asked("l-2", &["l-1"])), 0, "another line");
+        assert!(
+            points(false, &asked("l-3", &["l-1", "l-3"])) > 0,
+            "its own look"
+        );
+        assert_eq!(points(false, &nobody()), 0, "what came is told");
+    }
+
+    /// What came is told, and the look still stands for a moment after the last word: the point doesn't come back. While its
+    /// telling only waits for its turn the point goes on, and another look is a new one.
+    #[test]
+    fn the_point_does_not_come_back_once_what_came_is_told() {
+        let looks = |ask: Option<&str>| Said {
+            for_it: Some("l-1".into()),
+            looks: vec![("l-1".into(), ask.map(str::to_owned))],
+            ..Said::default()
+        };
+        let mut notice = Notice::default();
+        assert!(notice.looks_for_them(&looks(None), true), "let me look");
+        assert!(notice.looks_for_them(&looks(None), false));
+        assert!(
+            notice.looks_for_them(&looks(Some("found-1")), false),
+            "its turn is to come"
+        );
+        assert!(
+            !notice.looks_for_them(&looks(Some("found-1")), true),
+            "it is told"
+        );
+        assert!(
+            !notice.looks_for_them(&looks(Some("found-1")), false),
+            "and over"
+        );
+        assert!(notice.looks_for_them(&looks(None), false), "another look");
+        assert!(notice.looks_for_them(&looks(Some("found-2")), false));
     }
 
     /// Called again as it thinks, the ring lifts for it at once, and then thinks on.

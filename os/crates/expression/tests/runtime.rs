@@ -1314,6 +1314,8 @@ mod feeling_light {
         /// Work that waits for a person's answer, and a look on the web, as the world has them.
         waits: bool,
         looks: bool,
+        /// The ask that tells what the look brought is there.
+        tells: bool,
         /// Its `voice/state`, which goes with its timing.
         voice_state: Publisher,
         /// What `pai-act` says has the head; none, and it says nothing.
@@ -1398,6 +1400,7 @@ mod feeling_light {
                 voice_says: true,
                 waits: false,
                 looks: false,
+                tells: false,
                 turns: Some(ActNow::default()),
                 _root: root,
             }
@@ -1423,10 +1426,19 @@ mod feeling_light {
                     }),
                     looking: (self.looks)
                         .then(|| {
-                            serde_json::from_value(json!({"line": "l-1", "since_us": 1})).unwrap()
+                            let mut look = json!({"line": "l-0", "since_us": 1});
+                            if self.tells {
+                                look["ask"] = json!("found-1");
+                            }
+                            serde_json::from_value(look).unwrap()
                         })
                         .into_iter()
                         .collect(),
+                    verdict: self.looks.then(|| {
+                        serde_json::from_value(json!({"line": "l-0", "waited_ms": 0, "at_us": 1,
+                            "called": {"open": true, "why": "name"}}))
+                        .unwrap()
+                    }),
                     ..Default::default()
                 });
                 if self.waits {
@@ -1861,11 +1873,15 @@ mod feeling_light {
         (lamp.waits, lamp.looks) = (false, true);
         let steps = lamp.run(4);
         assert!(points(&steps) >= 4, "{}", points(&steps));
+        lamp.tells = true;
+        assert!(points(&lamp.run(2)) > 0, "its telling waits for its turn");
         lamp.state = Voice::Speaking;
         lamp.run(1);
         assert_eq!(points(&lamp.run(2)), 0, "it says what came");
-        (lamp.looks, lamp.state) = (false, Voice::Resting);
-        lamp.run(1);
+        // The mind lets go of the look a moment after the last word.
+        lamp.state = Voice::Resting;
+        assert_eq!(points(&lamp.run(1)), 0, "it is told");
+        lamp.looks = false;
         assert_eq!(points(&lamp.run(2)), 0);
     }
 
