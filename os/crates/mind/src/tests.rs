@@ -21029,6 +21029,30 @@ async fn of_two_talks_begun_in_one_line_only_the_newer_is_said() {
     assert_eq!(words, ["It is off. "]);
 }
 
+/// Two pauses in one line and no new word between them: the talk begun at the first is the answer, with all it is ahead.
+/// After a forget between them it is begun anew at the second, and not only as the line is over.
+#[tokio::test]
+async fn the_same_words_at_a_second_pause_keep_the_talk_begun_at_the_first() {
+    for (forget, asks, said) in [(false, 1, "Old. "), (true, 2, "New. ")] {
+        let turns = vec![Turn::says(&["Old."]), Turn::says(&["New."])];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let keys = said_ago("h-1.2-3", "where are my keys?", 0);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        if forget {
+            let now_us = crate::clock::now_us();
+            room.forgot_us.store(now_us, Ordering::SeqCst);
+        }
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, asks).await;
+        mind.hear_aloud(keys).await.expect("answered");
+        assert_eq!(model.asked().len(), asks, "{forget}");
+        let words = stage.said.lock().unwrap();
+        assert_eq!(words.len(), 1, "{forget}");
+        assert_eq!(words[0].1, said, "{forget}");
+    }
+}
+
 /// What the begun talk was told is no longer so: a forget, or the line itself is told another way.
 /// It is asked anew, and nothing of the first is said.
 #[tokio::test]
