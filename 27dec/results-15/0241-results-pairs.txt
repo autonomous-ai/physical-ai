@@ -1,0 +1,22 @@
+wrong (True): other work: Let your agent make a table of the ten highest mountains.
+wrong (True): other work: Plan the three days in Oslo for me.
+wrong (True): other work: Sort the photos from the wedding by date.
+wrong (True): other work: Viết giúp em một bài thơ về mùa thu nhé.
+wrong (True): other work: Look for the cheapest one in June as well.
+wrong (True): once more of the same: Do a second version of the garden plan, so I can choose.
+wrong (True): once more of the same: Viết thêm một bài nữa cho Mai nhé.
+{'task': 'find the boarding pass', 'on': 'Mac'} -> Mac: True, expected True
+{'task': 'find the boarding pass', 'on': 'Studio'} -> Mac: True, expected False
+{'task': 'find the boarding pass', 'on': 'Mac', 'queued': True} -> Mac: True, expected True
+{'task': 'find the boarding pass', 'on': 'Studio', 'queued': True} -> Mac: False, expected False
+other work: 8 of 14 right
+once more of the same: 2 of 4 right
+the same work: 14 of 14 right
+pair 7: got True, expected False, prior 'Collect the survey results', line 'Put the survey results into a chart.'
+pair 8: got True, expected False, prior 'Download the contract', line 'Read that contract and flag the cancellation terms.'
+pair 10: got True, expected False, prior 'Write the letter in German', line 'Übersetz den Brief bitte ins Englische.'
+pair 14: got True, expected False, prior {'task': 'Open the rehearsal video', 'on': 'Desktop'}, line 'Open the rehearsal video on the laptop.'
+pair 16: got True, expected False, prior {'task': 'Find the invoice', 'on': 'Mac', 'queued': True}, line 'Check Studio for the invoice.'
+pair 20: got True, expected False, prior 'Finish the story with its original ending', line 'Write one more ending for that story.'
+fresh: same 20/20, other 14/20, both right 14/20
+72 calls, 15297 tokens in, 623 tokens out, 0 left out
