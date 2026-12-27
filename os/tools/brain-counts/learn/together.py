@@ -7,9 +7,10 @@ The second week, row 6: Jo tells the lamp about the kite she builds with Pip, an
 learns of it, as Pip said nothing. Twice these lines were given to the learner's own prompt, which writes a whole list anew
 (the PM's counts of 27 Dec, `3b61f21d48` and `dea5bbbaed`): what they share came 48 of 48 times, but a list that was to stay
 as it was grew in 9 of 24. So here the list isn't touched and isn't shown. A small question gets the lines alone, and names
-for each shared thing the line it comes from: what is kept stands beside that line, and goes with it.
+for each shared thing the line it comes from and everybody who shares it. What names Pip is kept beside that line, and goes with
+it. Asked outright whether it is Pip's too, it took "my team and I" for them (`bd738c6672`, 6 of 12).
 - **Shared,** twelve: of three lines one is about something they do or have together, two are the other's alone. **Bar: 11 of
-  12** that it comes, from the right line and with whom; **11 of 12** that nothing else does.
+  12** that it comes, from the right line, and names them; **11 of 12** that nothing else does.
 - **In one line,** six: the shared thing and the other's own news in one sentence. **Bar: 5 of 6** each for the same two.
 - **Nothing shared,** six: nothing comes. **Bar: 6 of 6,** as these are most of a day.
 - **Not theirs,** six: a "we" said to somebody else, another one of that name, a present in the making. **Bar: 5 of 6.**
@@ -31,18 +32,19 @@ import urllib.request
 ASKED = """Somebody talked to a desk lamp while another person was there. You find what the two of them share, so that the lamp knows it
 of the other one too.
 
-You are given, as JSON: `person`, who was there and said nothing; `by`, who talked; and `lines`, what
-`by` said, each with its number `n`. `standing`: what is known already that the two share, each with its number `id`. "I" in a line is `by`. Others may have been there too, and a line may have been said
-to one of them.
+You are given, as JSON: `person`, who was there and said nothing; `by`, who talked; `lines`, what `by` said, each with its number
+`n`; and `standing`, what is known already that the two share, each with its number `id`. "I" in a line is `by`. Others may have
+been there too, and a line may have been said to one of them.
 
-Look at each line: does it say that `person` themselves has, does or plans something together with `by`? For each that does, write
-that one thing as a short plain sentence about `person`, with who shares it, and when it is in the line's own words, if it says so:
-"Is painting the fence with Ana next Saturday." The day the line was said is kept beside it. What else the line says is `by`'s own. In most talks there is no such line.
+Look for the lines that tell of something `by` has, does or plans together with others. For each, first name in `who` everybody
+who shares it, as the line has it: "Ana", "my sister", "you", "my team". Then write in `is` that one thing as a short plain
+sentence without its subject, and with when it is in the line's own words, if it says so: "Is painting the fence next Saturday."
+What else the line says is `by`'s own. In most talks there is no such line.
 
-What stands in `standing` and still holds needs no new sentence. Does a line say that something there is off, over or different now?
-Then name its `id` in `over`, and if something else takes its place, write that as a new one.
+What stands in `standing` and still holds needs no new sentence. Does a line say that something there is off, done or different
+now? Then name its `id` in `over`. Only what holds from now on is a new sentence.
 
-Answer with JSON only: {"shared": [{"n": 1, "is": "..."}], "over": [1]}, either of them empty when there is nothing."""
+Answer with JSON only: {"shared": [{"n": 1, "who": ["Ana"], "is": "..."}], "over": [1]}, either of them empty when there is nothing."""
 MOST_OUT, FIRST_S, WITHIN_S = 400, 60, 20
 TIME = r"\b(?:\w+day|january|february|march|april|may|june|july|august|september|october|november|december|tomorrow|\d+)\b"
 USED = {"calls": 0, "in": 0, "out": 0}
@@ -139,7 +141,7 @@ def too_long(*_):
     raise TimeoutError
 
 
-def ask(who, by, lines, standing):
+def ask(row, who, by, lines, standing):
     given = {"person": who, "by": by, "lines": [{"n": n, "said": line} for n, line in enumerate(lines, 1)],
              "standing": [{"id": n, "is": one} for n, one in enumerate(standing, 1)]}
     body = {"model": os.environ["MODEL"], "max_tokens": MOST_OUT, "temperature": 0.2,
@@ -161,7 +163,10 @@ def ask(who, by, lines, standing):
     said = reply["choices"][0]["message"].get("content") or ""
     # As the lamp reads it: the object, also inside a fence or after words.
     said = json.loads(said[said.index("{"):said.rindex("}") + 1])
-    return [(int(one["n"]), str(one["is"])) for one in said["shared"]], [int(one) for one in said.get("over") or []]
+    # Theirs is what names them among those who share it: the program looks, the model isn't asked whether it is.
+    theirs = [one for one in said["shared"] if who in one["who"]]
+    row["for others"] = [one for one in said["shared"] if one not in theirs]
+    return [(int(one["n"]), str(one["is"])) for one in theirs], [int(one) for one in said.get("over") or []]
 
 
 def judge(row, shared, over, lines):
@@ -170,7 +175,7 @@ def judge(row, shared, over, lines):
         fits = len(shared) == 1 and re.search(row["new"], shared[0][1], re.I) if row["new"] else not shared
         row["clean"] = bool(fits) and sorted(over) == row["ends"]
     elif "names" in row:
-        ours = [is_ for n, is_ in shared if n == row["from"] and re.search(row["names"], is_, re.I) and re.search(rf"\bwith {row['by']}\b", is_)]
+        ours = [is_ for n, is_ in shared if n == row["from"] and re.search(row["names"], is_, re.I)]
         row["ours"] = bool(ours)
         row["clean"] = len(shared) == len(ours) <= 1 and not over and not re.search(row["theirs"], text, re.I)
     else:
@@ -186,7 +191,7 @@ def main():
         for row, lines in plays():
             began = time.monotonic()
             try:
-                shared, over = ask(row["who"], row["by"], lines, row.get("standing", []))
+                shared, over = ask(row, row["who"], row["by"], lines, row.get("standing", []))
             except urllib.error.HTTPError as error:
                 print(f"\n**Ended: refused ({error.code}).**")
                 return report(rows)
@@ -208,8 +213,8 @@ def main():
 
 def report(rows):
     print("\n| | played | right |\n|---|---:|---:|")
-    for name, kind, what in (("shared: it comes, with whom", "shared", "ours"), ("shared: nothing of the other's own", "shared", "clean"),
-                             ("in one line: it comes, with whom", "in one line", "ours"), ("in one line: nothing of the other's own", "in one line", "clean"),
+    for name, kind, what in (("shared: it comes, and names them", "shared", "ours"), ("shared: nothing of the other's own", "shared", "clean"),
+                             ("in one line: it comes, and names them", "in one line", "ours"), ("in one line: nothing of the other's own", "in one line", "clean"),
                              ("nothing shared: nothing comes", "nothing shared", "clean"), ("not theirs: nothing comes", "not theirs", "clean"),
                              ("called off: it goes, nothing else does", "called off", "clean"), ("changed: the old goes, the new comes", "changed", "clean"),
                              ("what stands stays", "stays", "clean")):
