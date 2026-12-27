@@ -268,15 +268,17 @@ the light answers first (`crates/expression/src/notice.rs`).
   conversation unless the last line judged was for somebody else. A line whose words so far sound as if they were for
   the lamp (`seems_for_it`, contract [0.399](contract/0.399.md)) has it too, from then until it is settled, or the judge knows that it is for somebody else. The line is `signals.turn`'s and not a
   face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
-  no hold on the lamp's own light is on it: the first call after a stop is answered. It goes from the light that
-  shows (`self.light`, contract 0.279), a mark's or a skill's too, or it would ask for what is there already. One level up; at the two brightest, where one
-  more is hardly seen over the ring's own breath, white turns warm and a colour opens to white, at the
-  brightest. A light they put out comes on warm at its lowest. It is asked with `cause: "called"`, and
+  no hold on the lamp's own light is on it: the first call after a stop is answered. The light that stands
+  supplies the colour. The ring lifts one level. At level 5 it dips to 3 so the answer is
+  visible without changing the colour. If the person put the light out, the ring answers in
+  amber at level 1. It returns to the off light's faint ember when the sign ends. It is asked with `cause: "called"`, and
   `pai-act` ranks it with the head's turn to who called, so it goes to the ring at `conversation` as
   `expression-called`.
-- **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
-  amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
-  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first. For
+- **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, a
+  point goes round in that colour (`pattern: circle`, every 1.15 s). At level 1 its peak
+  rounds to the same brightness as the tail, so the point uses at least level 2. With the
+  light off the point is amber. It has the same `cause` and needs no turn of the voice's.
+  Called again meanwhile, the ring lifts for that first. For
   some seconds after its answer the voice says so of every line: one that follows a line to somebody else
   shows no point until it is judged to be for the lamp. A point that goes round already, for an answer
   still owed, goes on whatever they say to each other.

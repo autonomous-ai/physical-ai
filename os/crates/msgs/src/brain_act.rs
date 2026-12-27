@@ -443,6 +443,11 @@ impl ActAskReply {
     /// Whether `unit` may ask under the name `source` of a computer: a paired one's is
     /// `pai-control`'s to give, a developer's program's the bridge's.
     pub fn may_name(unit: Option<&str>, source: Option<&str>) -> bool {
+        // Only pai-act itself puts this source on the ring, after it has
+        // recognized an answer to a call from expression.
+        if source == Some(crate::LightRequest::CALLED) {
+            return false;
+        }
         let paired = source.is_some_and(|source| source.starts_with("control:"));
         match unit {
             Some(Self::DOOR) => source.is_none() || paired,

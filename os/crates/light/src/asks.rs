@@ -429,6 +429,8 @@ impl Asks {
         self.requests.ends(now_us, |end| {
             *unsaid += u64::from(!tell(outcomes, end, now_us))
         });
+        self.requests
+            .answer_over(now_us, self.person.as_ref().map(|(light, _)| light));
         let outranked = &mut self.outranked;
         self.requests.outranked(now_us, |source, by| {
             let told = LightOutranked {

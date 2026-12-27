@@ -300,9 +300,8 @@ impl LightOwner {
     /// long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
-        use crate::ActRequest;
-        let of = source.strip_prefix("expression-");
-        of.is_some_and(|cause| [ActRequest::CALLED, ActRequest::NOTICED].contains(&cause))
+        source == crate::LightRequest::CALLED
+            || source.strip_prefix("expression-") == Some(crate::ActRequest::NOTICED)
     }
 
     /// Whose a request is, by its claim's `source`. The one place that reads
