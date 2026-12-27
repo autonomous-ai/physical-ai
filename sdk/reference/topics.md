@@ -4042,6 +4042,7 @@ Fields of `LightShow` (`crates/msgs/src/arbitration.rs`):
 | `person_at_ms` | integer (may be absent) | ms | When they asked for it, as the bus stamped that `light/command` (wall clock): another time is the person asking again. |
 | `request` | object, see [`LightRequest`](#type-lightrequest) (may be absent) | — | The request shown over the person's light while its `claim` holds. |
 | `taken_at_us` | integer (may be absent) | µs | When `request` was last taken, on its claim's clock: another time is a renewal. |
+| `chosen` | object, see [`Light`](#type-light) (may be absent) | — | The light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459): it is then drawn in the feeling's shape, as the feeling's own light is (`LightRequest::`… |
 
 Example values (made up from the type, not from a lamp):
 
@@ -4066,7 +4067,12 @@ Example values (made up from the type, not from a lamp):
       "level": 2
     }
   },
-  "taken_at_us": 1
+  "taken_at_us": 1,
+  "chosen": {
+    "on": true,
+    "colour": "example",
+    "level": 1
+  }
 }
 ```
 
