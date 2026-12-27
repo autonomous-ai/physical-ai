@@ -1944,13 +1944,13 @@ mod tests {
             let held = Held::default();
             let first = LineKept {
                 by: says(Some("ana")).by,
-                ..kept("l-1", "Remind me.", 10)
+                ..a_line("l-1", "Remind me.", 10)
             };
             held.answering(first, Vec::new());
             held.acted("l-1", ("c-1", "a-1".into()), set("Bread"));
             let second = LineKept {
                 by: says(who).by,
-                ..kept("l-2", "2", 20)
+                ..a_line("l-2", "2", 20)
             };
             held.answering(second, Vec::new());
             held.acted("l-2", ("c-1", "b-1".into()), set("bread"));
