@@ -992,14 +992,11 @@ impl Act {
 
     /// The language the lamp speaks, by its code: English while nobody says.
     fn language(&self) -> String {
-        (self
-            .bus
-            .latest(pai_msgs::SetupLanguage::TOPIC)
-            .ok()
-            .flatten())
-        .filter(|message| !message.expired)
-        .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok()?.language)
-        .unwrap_or_else(|| "en".to_owned())
+        let said = self.bus.latest(pai_msgs::SetupLanguage::TOPIC);
+        (said.ok().flatten())
+            .filter(|message| !message.expired)
+            .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok()?.language)
+            .unwrap_or_else(|| "en".to_owned())
     }
 
     /// Tells what is due while no mind is there to ([`rung`]).
@@ -3859,8 +3856,9 @@ mod tests {
         let mut dues = bus
             .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
             .unwrap();
+        let declared = pai_msgs::SetupLanguage::declaration();
         let mut language = bus
-            .publisher(pai_msgs::SetupLanguage::TOPIC, "setup")
+            .publisher_declared(pai_msgs::SetupLanguage::TOPIC, &declared, "setup")
             .unwrap();
         let theirs = json!({"language": "vi"});
         language

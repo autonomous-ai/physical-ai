@@ -633,8 +633,9 @@ A mind that runs and hangs is still there by this, and then nobody answers: not 
 model. `pai-act` reads `schedule/due` too. While `world/state` says that the mind is `gone`, and the bus names none
 that came since, it says what `pai-mind` says without a model (`pai_msgs::ring_words`: "Your timer is done. rice"), in
 the lamp's language and by the same turn and the same gate as the mind's own ask, so on a sleeping lamp too (`rings`).
-The sound before the words (contract [0.468](contract/0.468.md)) is the mind's alone, so there is none. Heard to its end, or stopped by a person, it acknowledges it to
-`pai-schedule`, which then names the next. Otherwise it is asked for again with the schedule's next word.
+The sound before the words (contract [0.468](contract/0.468.md)) is the mind's alone, so there is none. Heard to its
+end, or stopped by a person, it acknowledges it to `pai-schedule`, which then names the next. Otherwise it is asked
+for again with the schedule's next word.
 
 - **Told once:** its asks begin as the mind's for the same delivery do (`ScheduleDue::asks_begin`). So it waits for one the
   mind asked before it went, and a mind that comes back finds this one, or its end, and doesn't tell it again.
