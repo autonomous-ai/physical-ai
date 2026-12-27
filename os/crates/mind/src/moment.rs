@@ -543,6 +543,39 @@ impl Mind {
         })
     }
 
+    /// `line`, which came to nothing, has its answer in the words asked as `say`.
+    fn made_good_with(&self, line: &str, say: &str) {
+        if let Ok(mut made_good) = self.made_good.lock() {
+            made_good.retain(|(of, _)| of != line);
+            made_good.push_back((line.to_owned(), say.to_owned()));
+            while made_good.len() > crate::LINES_KEPT {
+                made_good.pop_front();
+            }
+        }
+    }
+
+    /// Whether whoever said `line` is still without an answer: the talker came to nothing with it, and so did what
+    /// made up for that, if nobody heard a word of it. One on its way counts as said.
+    async fn still_without_answer(&self, line: &str) -> bool {
+        if self.left_unanswered(line) {
+            return true;
+        }
+        let say = self.made_good.lock().ok().and_then(|made_good| {
+            let mut made_good = made_good.iter();
+            made_good
+                .find(|(of, _)| of == line)
+                .map(|(_, say)| say.clone())
+        });
+        let Some(say) = say else { return false };
+        let actors = std::sync::Arc::clone(&self.actors);
+        let end = tokio::task::spawn_blocking(move || actors.outcome(&say, Instant::now())).await;
+        let lost = matches!(end, Ok(Some(end)) if !crate::looked::is_over(&end));
+        if lost {
+            self.line_is(line, LineEnd::Silent);
+        }
+        lost
+    }
+
     /// Whether the talker is at `line`, or answered it.
     pub(crate) fn has_begun(&self, line: &str) -> bool {
         self.line_ends.lock().is_ok_and(|ends| {
@@ -958,12 +991,12 @@ impl Mind {
         // Its step was about a line that wasn't judged yet, or that an earlier moment had told. Said to
         // the lamp, the talk answers it, and what the stream has to say to it is no second answer. One
         // the talk came to nothing with is still to be answered: by this one, once it is said.
-        let mut makes_up_for = None;
+        let mut makes_up = false;
         if !due
             && let Some(line) = &talk.heard
             && self.is_the_talks(line, by).await
         {
-            if !self.left_unanswered(line) {
+            if !self.still_without_answer(line).await {
                 let kept = Taken {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
@@ -972,7 +1005,12 @@ impl Mind {
                     .quiet(&mut reply, kept, decide(false, Some(quiet::THE_TALKS)))
                     .await;
             }
-            makes_up_for = Some(line.clone());
+            // From here on it is the answer to that line: whose it is, what they said, and what was said since.
+            talk.answers = Some(Answers {
+                words: self.line_words(line).unwrap_or_default(),
+                line: line.clone(),
+            });
+            makes_up = true;
         }
         // What a person asked to be told doesn't wait for the end of their call, and the voice says it
         // after an answer it is saying now.
@@ -1086,6 +1124,9 @@ impl Mind {
             }
         }
         let mut cause = json!({"cause": cause, "cause_id": cause_id});
+        if makes_up && let Some(answers) = &talk.answers {
+            cause["answers"] = answers.line.clone().into();
+        }
         // What was looked up for a line is read with that line.
         if let Some(line) = self.found_for_line(&talk.id) {
             cause["answers"] = line.into();
@@ -1217,11 +1258,13 @@ impl Mind {
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
-            if taken.said {
-                let answers = talk.answers.as_ref().map(|answers| &answers.line);
-                for line in answers.into_iter().chain(&makes_up_for) {
-                    self.line_answered(line);
+            if taken.said
+                && let Some(answers) = &talk.answers
+            {
+                if makes_up && let Some(say) = &taken.say {
+                    self.made_good_with(&answers.line, say);
                 }
+                self.line_answered(&answers.line);
             }
             reply(taken);
         };

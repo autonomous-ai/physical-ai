@@ -4172,10 +4172,13 @@ async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
 #[tokio::test]
 async fn a_step_still_answers_a_line_the_talk_came_to_nothing_with() {
     use moment::LineEnd;
-    for (end, said) in [
-        (LineEnd::Silent, true),
-        (LineEnd::Answered, false),
-        (LineEnd::Answering, false),
+    // `ends`: how the voice ended what was said to it. Lost before anybody heard it, the line has no answer still.
+    for (end, said, ends, again) in [
+        (LineEnd::Silent, true, None, false),
+        (LineEnd::Silent, true, Some(Went::Did), false),
+        (LineEnd::Silent, true, Some(Went::Dropped), true),
+        (LineEnd::Answered, false, None, false),
+        (LineEnd::Answering, false, None, false),
     ] {
         let hearing = Arc::new(Hearing::default());
         *hearing.said_to.lock().unwrap() = Some(held::SaidTo::TheLamp);
@@ -4186,11 +4189,14 @@ async fn a_step_still_answers_a_line_the_talk_came_to_nothing_with() {
             ]),
             hearing,
             Arc::new(Kept::default()),
-            Arc::new(Stage::default()),
+            Arc::new(Stage {
+                says_end: ends,
+                ..Stage::default()
+            }),
         );
         mind.line_is("world-line-2", end);
-        // The next step about the same line finds it answered.
-        for (id, said) in [("s-2-1", said), ("s-3-1", false)] {
+        // The next step about the same line finds it answered, unless nobody heard that.
+        for (id, said) in [("s-2-1", said), ("s-3-1", again)] {
             let talk = json!({"id": id, "what": "say that you like tea",
                 "args": {(pai_msgs::MindTalk::HEARD): "world-line-2"}});
             let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
@@ -9033,8 +9039,12 @@ fn the_last_answer_goes_whole_into_the_talk() {
         of: vec!["l-1".into()],
         unheard: String::new(),
     }];
+    let whole = long.replace('"', "'");
     let talk = mind.as_talk(&own, &Sayer::default(), None);
-    assert_eq!(talk[0]["content"], long.replace('"', "'"));
+    assert_eq!(talk[0]["content"], whole);
+    // Whoever is asked whether a thought was said already has the last word of it too.
+    let since = mind.lines_since(&own, &Sayer::default(), None, Duration::ZERO);
+    assert_eq!(since[0].words, whole);
 }
 
 #[tokio::test]
@@ -10806,6 +10816,7 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        said_to: None,
         name_confirmed: false,
         seems_for_it: false,
         again: None,
@@ -10842,6 +10853,7 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        said_to: None,
         name_confirmed: false,
         seems_for_it: false,
         again: None,
@@ -20960,6 +20972,53 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
             assert_eq!(question.words.contains(&both), face == "7", "{more}");
         }
         assert!(mind.let_off_open.lock().unwrap().is_empty(), "{more}");
+    }
+}
+
+/// Words before the lamp's name may have been for somebody else, and let it off nothing. What stays between the two of
+/// them stays so in the list of what it did.
+#[tokio::test]
+async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
+    let (mind, _, _, _) = remembering(
+        vec![Turn::says(&["Ten past four."])],
+        Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
+    );
+    let thinks = Scripted::new(vec![Turn::says(&["1 stands"])]);
+    mind.thinks_first_with(thinks.clone());
+    let line = Line {
+        why: Some(pai_msgs::CalledWhy::Name),
+        ..from(
+            "7",
+            "You don't have to whisper any more. Hey Lamp, what time is it?",
+        )
+    };
+    hear(&mind, line.clone()).await;
+    let question = thinks.asked()[0].words.clone();
+    let told = "says to the robot: \"Hey Lamp, what time is it?\"\n";
+    assert!(question.contains(told), "{question}");
+    for secret in [false, true] {
+        let wish = remembered::Wish {
+            text: "Whisper.".into(),
+            back: pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1),
+            until_unix_ms: None,
+            secret,
+        };
+        let line = Line {
+            line: format!("l-{secret}"),
+            ..line.clone()
+        };
+        let turn = u64::MAX - u64::from(secret);
+        let asking = tokio::spawn(async { vec![0] });
+        mind.let_off_open.lock().unwrap().push(let_off::Open {
+            turn,
+            face: line.face.clone(),
+            said: Vec::new(),
+        });
+        mind.take_back_let_off(turn, &line, asking, vec![wish]);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let did = mind.held.did_for(std::slice::from_ref(&line.line));
+        assert_eq!(did.len(), 1);
+        assert_eq!(did[0].0.args[acts::BETWEEN_US] == true, secret);
     }
 }
 

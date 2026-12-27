@@ -495,16 +495,15 @@ fn a_tap_or_a_button_press_before_the_line_or_while_it_is_judged_calls_it() {
 fn a_tap_that_stopped_the_lamps_speech_or_read_late_is_no_call() {
     let mut call = Call::new();
     call.voice(Voice::Speaking, 99 * S);
-    // The hand arrives while the lamp speaks: it stops it.
+    // The hand arrives while the lamp speaks, and the gate asks a stop for it.
+    call.gate_stopped(99 * S + 10 * MS);
     assert!(!call.tapped(99 * S + 10 * MS, 99 * S + 200 * MS, 99 * S + 210 * MS));
     call.voice(Voice::Listening, 99 * S + 300 * MS);
-    // Within STOPPED_SPEECH_US of the last look at it speaking: the same.
-    let mut call = Call::new();
-    call.voice(Voice::Speaking, 99 * S);
-    call.voice(Voice::Listening, 99 * S + 20 * MS);
-    assert!(!call.tapped(99 * S + 40 * MS, 99 * S + 200 * MS, 99 * S + 210 * MS));
+    // One said as the hand lay there: the gate asks none for the hand then, and it calls nothing either.
+    call.gate_stopped(99 * S + 500 * MS);
+    assert!(!call.tapped(99 * S + 400 * MS, 99 * S + 600 * MS, 99 * S + 610 * MS));
     // Later, a tap asks it to listen.
-    assert!(call.tapped(99 * S + 41 * MS, 99 * S + 200 * MS, 99 * S + 210 * MS));
+    assert!(call.tapped(99 * S + 501 * MS, 99 * S + 700 * MS, 99 * S + 710 * MS));
     // Read TAP_FRESH_US after it was let go: not taken.
     assert!(!call.tapped(90 * S, 90 * S + 100 * MS, 90 * S + 100 * MS + TAP_FRESH_US));
 }
@@ -1766,13 +1765,36 @@ fn a_hello_is_over_by_its_outcome_the_next_line_or_a_new_voice() {
     }
 }
 
-/// A tap over a hello stops it, as over an answer, and asks nothing else.
+/// A hand on its last syllable, which the gate reads once the words are over, or one let go as its next words begin, stops
+/// nothing, whatever the voice was doing: it asks the lamp to listen.
 #[test]
-fn a_tap_over_a_hello_is_no_call() {
+fn a_tap_the_gate_asked_no_stop_for_is_a_call_whatever_the_voice_did() {
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 98 * S);
+    call.voice(Voice::Resting, 99 * S);
+    assert!(call.tapped(99 * S - 30 * MS, 99 * S + 200 * MS, 99 * S + 210 * MS));
+    begun(&mut call, "after-its-last-word", 101 * S);
+    assert_eq!(why(&mut call, 101 * S + 100 * MS), Some(CalledWhy::Touch));
+    let mut call = Call::new();
+    call.voice(Voice::Speaking, 99 * S + 100 * MS);
+    assert!(call.tapped(99 * S, 99 * S + 200 * MS, 99 * S + 210 * MS));
+}
+
+/// The gate asks a stop for every press of the main button: one while the lamp speaks, a hello too, is no call, and one
+/// while it is quiet is, though a stop is asked for it.
+#[test]
+fn a_press_while_the_lamp_speaks_is_no_call_and_one_in_quiet_is() {
     let mut call = over_its_hello();
-    assert!(!call.tapped(99 * S, 99 * S + 100 * MS, 99 * S + 110 * MS));
+    call.gate_stopped(99 * S + 20 * MS);
+    assert!(!call.pressed(99 * S, 99 * S + 100 * MS, 99 * S + 110 * MS));
     call.said("hello", 100 * S);
-    assert!(call.tapped(102 * S, 102 * S + 100 * MS, 102 * S + 110 * MS));
+    // Read after its words were cut for it: it was speaking as it was pressed.
+    let mut cut = Call::new();
+    cut.voice(Voice::Speaking, 98 * S);
+    cut.voice(Voice::Resting, 99 * S + 50 * MS);
+    assert!(!cut.pressed(99 * S, 99 * S + 100 * MS, 99 * S + 110 * MS));
+    call.gate_stopped(102 * S + 20 * MS);
+    assert!(call.pressed(102 * S, 102 * S + 100 * MS, 102 * S + 110 * MS));
 }
 
 /// A voice that is gone in the middle of its words, or hangs, tells no end: once what it said last holds no more, a tap
@@ -1788,11 +1810,11 @@ fn a_voice_that_is_gone_speaks_no_more() {
             call.voice(Voice::Resting, 90 * S);
             call.unshown(Some("hello"), 91 * S);
         }
-        assert!(!call.tapped(93 * S, 93 * S + 100 * MS, 93 * S + 110 * MS));
+        assert!(!call.pressed(93 * S, 93 * S + 100 * MS, 93 * S + 110 * MS));
         call.voice_gone();
         assert!(!call.speaks());
         assert!(call.spoke_at(91 * S - MS) == shown && !call.spoke_at(92 * S));
-        assert!(call.tapped(95 * S, 95 * S + 100 * MS, 95 * S + 110 * MS));
+        assert!(call.pressed(95 * S, 95 * S + 100 * MS, 95 * S + 110 * MS));
     }
     // One that had said all is over as it was told.
     let mut call = Call::new();
@@ -3575,6 +3597,63 @@ fn a_name_after_the_last_sound_waits_for_the_callers_line() {
         assert_eq!(
             settled_of(&mut call, 113 * S).called.why,
             Some(CalledWhy::Name)
+        );
+    }
+}
+
+#[test]
+fn said_to_follows_the_answer_that_settles_the_line() {
+    use crate::for_me::To;
+    use pai_msgs::SaidTo;
+    for (to, expected) in [
+        (To::Person, SaidTo::Person),
+        (To::Phone, SaidTo::Phone),
+        (To::Themselves, SaidTo::Themselves),
+        (To::Pet, SaidTo::Pet),
+        (To::Radio, SaidTo::Radio),
+        (To::Own, SaidTo::Own),
+        (To::Nobody, SaidTo::Nobody),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        words(&mut call, "l-1", "Which one?", 102 * S);
+        let early = take(&mut call, 102 * S);
+        assert!(early.iter().all(|v| v.said_to.is_none()));
+        call.judged_line("l-1", Answer::NotForIt, to.said_to());
+        call.judged_line("l-1", Answer::NotForIt, Some(SaidTo::NotKnown));
+        let verdict = settled_of(&mut call, 103 * S);
+        assert_eq!(verdict.said_to, Some(expected));
+        assert_eq!(verdict.to_the_lamp(), Some(false));
+        assert!(verdict.check().is_ok());
+    }
+}
+
+#[test]
+fn said_to_at_a_pause_is_reused_only_for_the_same_words() {
+    use pai_msgs::SaidTo;
+    for same in [true, false] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        at_a_pause(&mut call, "l-1", "Can it fly?", 102 * S);
+        assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+        assert!(call.judged_pause("l-1", 102 * S, Answer::NotForIt, Some(SaidTo::Phone)));
+        let text = if same {
+            "Can it fly?"
+        } else {
+            "Can it fly over the hill?"
+        };
+        words(&mut call, "l-1", text, 103 * S);
+        if !same {
+            call.answered("l-1", Answer::NobodyKnows);
+        }
+        let verdict = settled_of(&mut call, 104 * S);
+        assert_eq!(
+            verdict.said_to,
+            Some(if same {
+                SaidTo::Phone
+            } else {
+                SaidTo::NotKnown
+            })
         );
     }
 }

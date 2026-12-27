@@ -16,7 +16,8 @@
 //! - **What they went on to say meanwhile** counts with it: "No, wait, not yet.", "When Ben's gone.", "And turn the light
 //!   down." A line whose question is still open is asked again in the next one's of the same person, and its own answer
 //!   counts for nothing then ([`Open`]). One that a line after it took back is over as every act of an answer is.
-//! - **Only this once** is an answer of its own, and changes nothing.
+//! - **Only this once** is an answer of its own, and changes nothing. So is **only later**: with no place for it "But only
+//!   from tomorrow on." and "When Ben's gone." ended the wish at once in 17 of 30, with it in one (Qwen, 27 Dec).
 //! - **Taken back after the answer,** by the function the talk has for it and as whose it is. One that the answer took
 //!   back itself, or put another in the place of, is on the list no more, and memory finds nothing.
 use crate::acts::{self, NOT_ANY_MORE};
@@ -36,9 +37,9 @@ const WITHIN: Duration = Duration::from_secs(90);
 /// What somebody said whose question isn't answered yet, oldest first, each line with its id: their next line is asked
 /// together with it, in its place.
 pub(crate) struct Open {
-    turn: u64,
-    face: Option<String>,
-    said: Vec<(String, String)>,
+    pub turn: u64,
+    pub face: Option<String>,
+    pub said: Vec<(String, String)>,
 }
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
@@ -110,8 +111,15 @@ impl Mind {
         let theirs = line.earlier.iter();
         let theirs = theirs.filter(|before| before.face == line.face);
         let theirs = theirs.map(|before| (before.line.clone(), before.words.clone()));
+        // Words before the call may have been for somebody else: "You don't have to whisper any more, sweetheart. Hey
+        // Lamp, what time is it?" ended the lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the
+        // question still ended it in 4 of 11, or thought on without an end.
+        let to_it = line.call_within();
+        let to_it = (to_it.as_deref()).map_or(line.words.as_str(), |call| {
+            crate::call::from_the_call(&line.words, call)
+        });
         let now: Vec<_> = theirs
-            .chain([(line.line.clone(), line.words.clone())])
+            .chain([(line.line.clone(), to_it.to_owned())])
             .collect();
         let words = {
             let mut open = self.let_off_open.lock().ok()?;
@@ -169,15 +177,18 @@ impl Mind {
                     continue;
                 };
                 let id = format!("{line}-over{}", at + 1);
-                let shown = Call {
+                let mut shown = Call {
                     id: id.clone(),
                     name: NOT_ANY_MORE.to_owned(),
                     args: json!({"number": at + 1}),
                 };
+                // What stays between the two of them stays so in the list of what it did.
+                if wish.secret {
+                    shown.args[acts::BETWEEN_US] = true.into();
+                }
                 let mut call = shown.clone();
                 call.args[acts::TAKES] = json!(wish.back);
                 call.args[acts::WAS] = json!(wish.text);
-                call.args[acts::BETWEEN_US] = json!(wish.secret);
                 let (actors, cause) = (Arc::clone(&mind.actors), line.clone());
                 let result = tokio::task::spawn_blocking(move || {
                     acts::act(actors.as_ref(), &[], &call, &id, &cause).1
@@ -213,6 +224,7 @@ mod tests {
             ("1 stands\n2 over", vec![1]),
             ("**1 over**\n2. Over", vec![0, 1]),
             ("1 once\n2 stands", vec![]),
+            ("1 later\n2 over", vec![1]),
             ("3 over\n0 over", vec![]),
             (
                 "**1. over**: they may be spoken to again.\n**2. stands**: over is only the first.",

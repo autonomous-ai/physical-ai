@@ -7490,3 +7490,34 @@ fn the_face_that_asked_stays_with_the_job_until_forgotten() {
             .is_empty()
     );
 }
+
+#[test]
+fn said_to_stays_beside_the_verdict_in_either_order() {
+    for order in ["before", "together", "after"] {
+        let mut run = Replay::new();
+        let mut no = verdict("line-1", false, true, T0 + S);
+        no["said_to"] = json!("phone");
+        if order == "before" {
+            run.feed(Input::Verdict, "call", T0 + S, no.clone());
+        }
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            T0,
+            over("line-1", Some("Are you there?"), T0),
+        );
+        if order == "after" {
+            listed(&mut run);
+        }
+        if order != "before" {
+            run.feed(Input::Verdict, "call", T0 + S, no);
+        }
+        listed(&mut run);
+        let list = run.world.happened();
+        assert_eq!(list.entries.len(), if order == "after" { 2 } else { 1 });
+        let entry = list.entries.last().unwrap();
+        assert_eq!(entry.said_to, Some(pai_msgs::SaidTo::Phone));
+        assert_eq!(entry.judged.is_some(), order == "after");
+        assert!(list.check().is_ok());
+    }
+}

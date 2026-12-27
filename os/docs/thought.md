@@ -166,8 +166,10 @@ day, past 24,000 characters with the history's records (`LONG_CHARS`; 300 for ea
 with all its fields, isn't told twice.
 
 - **What people said** (`stream::Heard`, from `hearing/line`, only lines with words). Who a line was for is
-  `pai-mind`'s word, whenever it comes: `heard in the room` only once its "not called" is settled, and
-  `they said`, with no guess, until then. Sleep lets people's lines go: nothing said before it is told once
+  `pai-mind`'s word, whenever it comes. A settled `said_to` ([0.425](contract/0.425.md)) gives the listener,
+  for example `said on the phone`. With an older settled no, the step reads `heard in the room`.
+  Until then it reads `they said`. The field can come from the verdict or the world's entry for
+  that line. No words are copied from the entry. Sleep lets people's lines go: nothing said before it is told once
   the lamp wakes.
 - **That a person stopped it,** by a word or by hand (the stop on `act/request`), among what has happened, with how long
   ago. The step under way as it came is let go, as it began without knowing it (`stops.rs`). The gate holds the lamp's
@@ -549,7 +551,10 @@ when they fit; if not it takes no action, which is what the prompt says in place
 model decides, with no timer and no rule in code. `the mood` is one of twelve feelings: curious,
 excited, happy, amused, playful, calm, surprised, scared, shy, sad, sleepy, confused (the PM's 22:57).
 Looking is most of what it does, and the big moves are for big moments (his 23:07). `the people`
-also says whether they seem busy or open. `record.md` names the body's moves, small and big, by
+also says whether they seem busy or open. **Nobody is a he or a she before they said so:** the examples
+say "they", and `the people` has the fact beside it that it can't be seen, only told. With "he" in 88
+places of the examples the model wrote "he" of somebody it knew nothing of in 42 of 42 answers, now in
+none, and "she" of Mai, who had said it, in 6 of 6 both times (Qwen, 27 Dec). `record.md` names the body's moves, small and big, by
 the names `record::parse` takes.
 
 **What it feels is said with since when** (`felt` on `thought/step`, contract 0.116): from the first of

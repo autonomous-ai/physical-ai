@@ -44,7 +44,7 @@
 mod asked;
 pub mod run;
 mod saying;
-pub(crate) use asked::{address, opening, within};
+pub(crate) use asked::{address, from_the_call, opening, within};
 pub use asked::{addressed, opens_with};
 
 use crate::{
@@ -97,9 +97,6 @@ pub const TAPPED_BEFORE_US: u64 = 8_000_000;
 pub const TAPPED_INTO_US: u64 = 3_300_000;
 /// A tap let go longer ago than this, by the time it is read, is not taken.
 pub const TAP_FRESH_US: u64 = 2_000_000;
-/// A tap whose hand arrived no later than this after the lamp was last seen
-/// speaking stopped it, and is no call.
-pub const STOPPED_SPEECH_US: u64 = 40_000;
 /// A line the voice never said began is timed by its words, which come this
 /// long at most after a stop the model heard in it: 1.8 and 2.0 s in two on
 /// the test lamp, 24 Dec.
@@ -155,6 +152,7 @@ struct Pause {
     /// Up to where `pai-hear` had listened as it was told: a stop word heard before then is in its words.
     listened_us: u64,
     to: ToWhom,
+    said_to: Option<pai_msgs::SaidTo>,
     /// The question as asked, even if the ears read better words meanwhile.
     room: Option<Room>,
     /// How long they had been quiet each time the model said they were in the middle of it.
@@ -257,6 +255,7 @@ struct Line {
     spoke_until_us: Option<u64>,
     /// What the model said of it, once asked.
     answer: Option<Answer>,
+    said_to: Option<pai_msgs::SaidTo>,
     /// Its words so far were said to somebody else, as was told last ([`Call::to_others`]).
     to_others: bool,
     /// The model took it for somebody else's: whether they answer it.
@@ -342,6 +341,8 @@ pub struct Call {
     hearing: u64,
     /// When each tap that calls was let go.
     taps: VecDeque<u64>,
+    /// When what the gate last asked to stop for was: a stop said, or the hand that asked it.
+    stopped_us: Option<u64>,
     /// Where the lamp's words last ended, played to their end or cut, by the voice's own clock.
     words_ended_us: Option<u64>,
     /// The lamp speaks now (`voice/state`).
@@ -433,6 +434,7 @@ impl Call {
             ended_us: None,
             spoke_until_us: None,
             answer: None,
+            said_to: None,
             to_others: false,
             others: Answered::NotLookedFor,
             over: None,
@@ -616,6 +618,7 @@ impl Call {
             until_us,
             listened_us: until_us.max(self.listened_us),
             to: ToWhom::NotKnown,
+            said_to: None,
             room: None,
             waited: Vec::new(),
             over: false,
@@ -885,6 +888,16 @@ impl Call {
     /// same words, or, if that has come already, its answer. False when it is of another pause than
     /// the line's newest: it says nothing any more.
     pub fn answered_at_a_pause(&mut self, line: &str, until_us: u64, answer: Answer) -> bool {
+        self.judged_pause(line, until_us, answer, None)
+    }
+
+    fn judged_pause(
+        &mut self,
+        line: &str,
+        until_us: u64,
+        answer: Answer,
+        said_to: Option<pai_msgs::SaidTo>,
+    ) -> bool {
         let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
             return false;
         };
@@ -906,8 +919,10 @@ impl Call {
             return true;
         }
         pause.to = ToWhom::Said(answer);
-        if line.heard {
-            line.answer.get_or_insert(answer);
+        pause.said_to = said_to;
+        if line.heard && line.answer.is_none() {
+            line.answer = Some(answer);
+            line.said_to = said_to;
         }
         true
     }
@@ -922,6 +937,7 @@ impl Call {
             why: Some(CalledWhy::ForMe),
         };
         Some(CallVerdict {
+            said_to: None,
             called: if verdict.called.open {
                 verdict.called
             } else {
@@ -933,8 +949,15 @@ impl Call {
 
     /// What the model said of `line`. The first answer stands.
     pub fn answered(&mut self, line: &str, answer: Answer) {
-        if let Some(line) = self.lines.iter_mut().find(|known| known.id == line) {
-            line.answer.get_or_insert(answer);
+        self.judged_line(line, answer, None);
+    }
+
+    fn judged_line(&mut self, line: &str, answer: Answer, said_to: Option<pai_msgs::SaidTo>) {
+        if let Some(line) = self.lines.iter_mut().find(|known| known.id == line)
+            && line.answer.is_none()
+        {
+            line.answer = Some(answer);
+            line.said_to = said_to;
         }
     }
 
@@ -963,6 +986,7 @@ impl Call {
         let ours = matches!(answer, Answer::ForTheLamp | Answer::ByName);
         if ours {
             line.answer = Some(answer);
+            line.said_to = None;
         }
         ours
     }
@@ -1367,8 +1391,11 @@ impl Call {
         let told_at_its_pause = told && line.pause.is_some();
         if let Some(pause) = &mut line.pause {
             pause.heard = heard.clone();
-            if let ToWhom::Said(answer) = pause.to {
-                line.answer.get_or_insert(answer);
+            if let ToWhom::Said(answer) = pause.to
+                && line.answer.is_none()
+            {
+                line.answer = Some(answer);
+                line.said_to = pause.said_to;
             }
         }
         // The sound and the words agree on a stop: what else is in a short
@@ -1526,6 +1553,7 @@ impl Call {
             over: Vec::new(),
             stop_sound: known.is_some_and(|known| known.stop_at_us.is_some()),
             ended_us,
+            said_to: None,
             name_confirmed: false,
             seems_for_it: false,
             again: None,
@@ -1587,18 +1615,28 @@ impl Call {
         line.judged = false;
     }
 
-    /// A tap of the head or a press of the main button (`controls/touch`),
-    /// its hand arrived at `began_us` and let go at `released_us`, read at
-    /// `now_us`. True if it is taken as a call.
+    /// The gate asked a stop (`act/request`) for what was said, or for the hand that arrived, at `said_us`.
+    pub fn gate_stopped(&mut self, said_us: u64) {
+        self.stopped_us = self.stopped_us.max(Some(said_us));
+    }
+
+    /// A tap of the head (`controls/touch`), its hand arrived at `began_us` and let go at
+    /// `released_us`, read at `now_us`. True if it is taken as a call: the gate asked no stop for that
+    /// hand, or for anything since, as it reads a hand itself. It alone knows, for it asks by what it
+    /// had read of the voice in that moment.
     pub fn tapped(&mut self, began_us: u64, released_us: u64, now_us: u64) -> bool {
+        let stopped = self.stopped_us.is_some_and(|said| said >= began_us);
+        !stopped && self.asks_to_listen(released_us, now_us)
+    }
+
+    /// The main button, pressed and let go under its hold, as [`Self::tapped`]. The gate asks a stop for
+    /// every press of it, so it is told by whether the lamp was speaking as it was pressed.
+    pub fn pressed(&mut self, began_us: u64, released_us: u64, now_us: u64) -> bool {
+        !self.spoke_at(began_us) && self.asks_to_listen(released_us, now_us)
+    }
+
+    fn asks_to_listen(&mut self, released_us: u64, now_us: u64) -> bool {
         if now_us.saturating_sub(released_us) >= TAP_FRESH_US {
-            return false;
-        }
-        let stopped_speech = self.speaks()
-            || self
-                .speaking_seen_us
-                .is_some_and(|seen| seen.saturating_add(STOPPED_SPEECH_US) >= began_us);
-        if stopped_speech {
             return false;
         }
         self.taps.push_back(released_us);
@@ -1799,6 +1837,7 @@ impl Call {
                 over: Vec::new(),
                 stop_sound: line.stop_at_us.is_some(),
                 ended_us: None,
+                said_to: None,
                 name_confirmed: false,
                 seems_for_it: false,
                 again: None,
@@ -1997,6 +2036,8 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
     CallVerdict {
         line: line.id.clone(),
         kind: line.asked.or(start),
+        said_to: (settled && !called.open && line.asked.is_none())
+            .then_some(line.said_to.unwrap_or(pai_msgs::SaidTo::NotKnown)),
         called,
         score,
         waited_ms: waited_ms(line.start_us, now_us),
