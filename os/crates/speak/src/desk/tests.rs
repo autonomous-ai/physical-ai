@@ -839,6 +839,46 @@ fn an_answer_stands_still_until_a_call_in_a_parted_line_is_judged() {
     }
 }
 
+/// A timer that comes due within a remark ends it after the sentence, and its second half goes with it, though that waits
+/// already. A warning goes on after the timer, both halves of it.
+#[test]
+fn a_timer_ends_both_halves_of_a_remark() {
+    for warns in [false, true] {
+        let mut room = Room::new();
+        let half = |id: &str| Ask {
+            own: true,
+            warns,
+            cause: Some("d-7".to_owned()),
+            waits: true,
+            by_us: 600 * S,
+            ..minds(id)
+        };
+        let words = "It rains now. The window is open.";
+        let first = piece("t-1", 1, words, Some(AnswerEnd::Whole));
+        room.desk.ask(half("s1"), first).unwrap();
+        room.steps(4);
+        room.desk.ask(half("s2"), line("t-2")).unwrap();
+        let timer = Ask {
+            answers_nobody: true,
+            rings: true,
+            between: true,
+            cause: None,
+            by_us: 600 * S,
+            ..for_somebody("timer")
+        };
+        room.desk.ask(timer, line("t-3")).unwrap();
+        let call = room.desk.words("timer").unwrap();
+        let (n, _) = call.to_ask().unwrap();
+        call.sound(n, &[9; 2_401]);
+        call.sounded(n);
+        let told = room.steps(600).join(", ");
+        let begun = |id: &str| told.contains(&format!("{id}: begun"));
+        assert!(begun("timer") && told.contains("timer: Did"), "{told}");
+        assert_eq!(told.contains("s1: Cut outranked"), !warns, "{told}");
+        assert_eq!(begun("s2"), warns, "{told}");
+    }
+}
+
 /// Three sentences through the real speaker, and somebody speaks for a while from `at` on, where so many samples have been
 /// heard. Gives what was heard, where the words were told to lie, and how many characters were heard as they paused, as the
 /// sentence had begun again, and in the end.
