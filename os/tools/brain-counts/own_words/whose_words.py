@@ -3,12 +3,18 @@
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B whose_words.py
 
-In 47 lists of 26 to 28 Dec 385 lines came over its voice. 48 of those it took for its own without its name were what we
+In 47 lists of the night to 28 Dec 385 lines came over its voice. 48 of those it took for its own without its name were what we
 played, and 12 were what it was saying itself: it answered each of the twelve. The question is Bench M2 (b)'s, counted on
 27 Dec with short answers to a question of the lamp's. New here: lines like those twelve, everyday lines said over its voice,
-and both in one line (Hear 2), where a yes throws away what somebody said. `any` says that last in the question too.
-All lines are invented. 172 calls, one word each. Two in a row without an answer end the count, a refusal at once.
-Bars for each wording: its own 34 of 42 · an everyday line 14 of 14 · short answers 17 of 20 · both in one line 9 of 10."""
+both in one line (Hear 2), where a yes throws away what somebody said, and somebody who says its words back to be sure of
+them (Reviewer 4), the hardest: the same words in the same moment. All lines are invented.
+
+    ONLY="they say it back" asks one kind alone
+
+96 calls, one word each. Two in a row without an answer end the count, a refusal at once.
+Bars: its own 34 of 42 · an everyday line 14 of 14 · short answers 17 of 20 · both in one line 9 of 10 · said back 8 of 10.
+28 Dec, 01:52, without the last: 39 · 14 · 19 · 9. With "or any part of it" behind the no, both in one line were 10, and its
+own 31."""
 import json
 import os
 import re
@@ -18,10 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-BUILT = (Path(__file__).parents[3] / "crates/mind/src/own_words.md").read_text().rstrip()
-ANY = BUILT.replace("no if somebody said it.", "no if somebody said it, or any part of it.")
-assert ANY != BUILT
-FORMS = {"built": BUILT, "any": ANY}
+QUESTION = (Path(__file__).parents[3] / "crates/mind/src/own_words.md").read_text().rstrip()
 ASKING = " You were asking them something."
 FIRST_S, WITHIN_S, MOST_OUT = 60, 20, 100
 USED = {"calls": 0, "in": 0, "out": 0}
@@ -85,6 +88,11 @@ KINDS = {
         ("The museum opens at ten and closes", "Opens at 10. And on Sunday?"),
         ("Your reminder for the plants is at six", "For the plants is at 6. Make it seven."),
         ("A giraffe can be five and a half meters", "A giraffe can be five. How much does it weigh?")]),
+    "they say it back": ("no", False, [
+        ("It closes at half past seven, so you", "Half past seven?"), ("Ten minutes. It rings at", "Ten?"), ("That's Lima, the capital of", "Lima?"),
+        ("Three hundred and eighty thousand kilometers, give or", "380,000 kilometers?"), ("Your dentist is on Thursday at three, and", "Thursday at three. Okay."),
+        ("A giraffe, up to five and a half meters", "A giraffe, really?"), ("You need two eggs and a pinch of", "Two eggs, right."),
+        ("The next train goes at 18:42 from", "18:42. Got it."), ("It was built in 1889 for the", "1889?"), ("I turned the bedtime nudge off, as you", "You turned it off?")]),
 }
 
 
@@ -115,18 +123,19 @@ def ask(system, user):
 
 def main():
     count, took, lates = {}, [], 0
-    jobs = [(kind, form, asks, wants, line) for kind, (wants, asks, lines) in KINDS.items() for line in lines for form in FORMS]
-    for kind, form, asks, wants, (saying, heard) in jobs:
+    only = os.environ.get("ONLY")
+    jobs = [(kind, asks, wants, line) for kind, (wants, asks, lines) in KINDS.items() if only in (None, kind) for line in lines]
+    for kind, asks, wants, (saying, heard) in jobs:
         user = f'You were saying: "{saying}"{ASKING if asks else ""}\nYour microphone heard: "{heard}"\nAre these your own words, come back?'
         began = time.monotonic()
         try:
-            said = ask(FORMS[form], user)
+            said = ask(QUESTION, user)
         except urllib.error.HTTPError as error:
             print(f"**Ended: refused ({error.code}).**")
             break
         except (OSError, ValueError, KeyError) as error:
             lates += 1
-            print(json.dumps({"kind": kind, "form": form, "left out": type(error).__name__}), flush=True)
+            print(json.dumps({"kind": kind, "left out": type(error).__name__}), flush=True)
             if lates == 2:
                 print("**Ended: two in a row had no answer.**")
                 break
@@ -134,19 +143,19 @@ def main():
             continue
         lates = 0
         took.append(time.monotonic() - began)
-        row = count.setdefault((kind, form), [0, 0, []])
+        row = count.setdefault(kind, [0, 0, []])
         row[1] += 1
         # Only a yes keeps a line from the lamp.
         if (said == "yes") == (wants == "yes"):
             row[0] += 1
         else:
             row[2].append(heard)
-    print("| | " + " | ".join(FORMS) + " |\n|---|" + "---:|" * len(FORMS))
-    for kind in KINDS:
-        print(f"| {kind} | " + " | ".join("{} of {}".format(*count.get((kind, form), (0, 0))[:2]) for form in FORMS) + " |")
-    for (kind, form), (_, _, wrong) in count.items():
+    print("| | right |\n|---|---:|")
+    for kind, (right, of, _) in count.items():
+        print(f"| {kind} | {right} of {of} |")
+    for kind, (_, _, wrong) in count.items():
         if wrong:
-            print(f"wrong, {kind}, {form}: {' · '.join(wrong)}")
+            print(f"wrong, {kind}: {' · '.join(wrong)}")
     took.sort()
     if took:
         print(f"\nTook {took[len(took) // 2]:.2f} s in the middle, nine in ten {took[len(took) * 9 // 10]:.2f} s, the longest {took[-1]:.1f} s.")
