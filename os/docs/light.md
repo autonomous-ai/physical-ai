@@ -140,6 +140,20 @@ and each one holds 3 s:
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 | `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
 
+**Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank
+decides between names. So what one asks never takes the place of another's:
+
+| the light | its name | rank |
+|---|---|---|
+| for a while, asked for by a person ("blue for ten minutes") | `light-theirs` | `conversation` |
+| marked in the lamp's words | `pai-act-said` | `conversation` |
+| for a while, the lamp's own idea | `light` | `skill` |
+| an act's (a dance), or a colour of the thinking's with no time | `pai-act` | its asker's |
+
+An idea of the lamp's own waits under a light that somebody asked for, 30 s at most, and is then told as `dropped`,
+`outranked`, by that name. `world/state`'s `self.light` has all four as the lamp's (`whose: lamp`), with `asked_by` for one
+a person asked for.
+
 **A light the lamp chose by itself is part of its mood.** The stream asks for one often, for 10 to 60 s, and
 it would cover the feeling's own light (`expression-feeling`, at `idle`). So while a feeling breathes at rest, it
 breathes in the chosen light: with the feeling's pace, depth and shape, down from the light's own level. A

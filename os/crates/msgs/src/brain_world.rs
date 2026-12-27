@@ -312,7 +312,10 @@ impl LightOwner {
     /// it: every other part takes `self.light`.
     pub fn of(source: &str) -> Self {
         match source {
-            "pai-act" => Self::Lamp,
+            "pai-act"
+            | crate::LightRequest::THEIRS
+            | crate::LightRequest::OWN
+            | crate::LightRequest::SAID => Self::Lamp,
             // The lamp's own agent (`ActRequest::agents`).
             _ if source.starts_with("agent:") => Self::Lamp,
             "cloud" => Self::App,
