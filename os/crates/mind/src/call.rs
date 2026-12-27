@@ -20,8 +20,8 @@
 //! not settled yet: whoever isn't sure that they were meant waits a moment, and answers if nobody
 //! else does. Has nobody spoken for as long as people take to answer each other
 //! ([`ANSWERED_WITHIN`]), the model is asked once more, with that ([`Call::nobody_answered`]). As
-//! soon as somebody speaks it is settled. A line over with no word in it is
-//! never asked about. A name heard in the sound settles the call, but not the spelling.
+//! soon as somebody speaks it is settled; words the lamp had begun before the line answer nothing.
+//! A line over with no word in it is never asked about. A name heard in the sound settles the call, but not the spelling.
 //! The talk can ask which word in a greeting, if any, stands for that name.
 //!
 //! At a **pause** in a line still open (`hearing/line`'s `until_us`) the same is asked of the words
@@ -1106,9 +1106,9 @@ impl Call {
             let others = self.lines.iter();
             others.filter(|other| other.start_us > line.start_us && other.id != line.id)
         };
-        // The lamp's own words are an answer too, or go on over what anybody says.
-        let spoke = self.speaks()
-            || self.speech_began_us.is_some_and(|began| began > *until_us)
+        // The lamp's own words are an answer too, but not those it was in the middle of as the line was said: "And what else?"
+        // over its voice was let go for good (Builder 4 on #12992, 27 Dec).
+        let spoke = (self.speech_began_us).is_some_and(|began| began > *until_us)
             || since().any(Line::has_words);
         // Somebody may just be speaking.
         let begun = since().any(|other| !other.heard && !other.judged);
