@@ -1061,7 +1061,6 @@ impl Service {
                     account(&mut self.counts, asks.publish_json(at_us, &ask));
                 }
             }
-            let thinks = self.engine.thinks(at_us);
             if let Some(said) = &mut said {
                 said.talks = self.engine.talks(at_us);
             }
