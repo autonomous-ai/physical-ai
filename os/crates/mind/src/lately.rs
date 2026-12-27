@@ -81,6 +81,58 @@ pub struct Line {
 }
 
 impl Mind {
+    /// Try the newest complete exchange first. Never look past a change of
+    /// speaker, a gap, or words that could not go with the job themselves.
+    pub(crate) fn task_exchanges(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+    ) -> Vec<pai_msgs::TaskExchange> {
+        if own.iter().any(|line| self.said_in_need(&line.of).is_some()) {
+            return Vec::new();
+        }
+        let mut lines = own.to_vec();
+        lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
+        let told = Told {
+            now: Some(now),
+            world,
+            spoke: true,
+            ..Told::default()
+        };
+        let mut pairs = Vec::new();
+        for pair in lines.rchunks_exact(2) {
+            let Some(exchange) = self.task_exchange(pair, &told) else {
+                break;
+            };
+            pairs.push(exchange);
+        }
+        pairs
+    }
+
+    fn task_exchange(&self, pair: &[Own], told: &Told<'_>) -> Option<pai_msgs::TaskExchange> {
+        let (Some(they), you) = just_said(pair, told, None)? else {
+            return None;
+        };
+        if they.cut
+            || they.text.trim().is_empty()
+            || !they.of.iter().any(|id| you.of.contains(id))
+            || self.untold(you.of.iter().chain(&they.of)).is_some()
+            || self.held.from_a_picture(&you.of)
+            || self
+                .held
+                .did_for(&you.of)
+                .iter()
+                .any(|(c, _)| c.args[crate::acts::BETWEEN_US] == true)
+        {
+            return None;
+        }
+        Some(pai_msgs::TaskExchange {
+            they: they.text.clone(),
+            you: you.text.clone(),
+        })
+    }
+
     /// [`Mind::lately`] without the lamp's own acts, and those by themselves ([`Mind::deeds`]).
     pub(crate) fn lately_and_deeds(
         &self,

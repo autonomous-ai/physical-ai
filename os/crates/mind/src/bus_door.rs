@@ -371,6 +371,8 @@ struct SaidLately {
     next: VecDeque<(u64, String, String)>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
+    forgot_all_us: u64,
+    on_forget: Arc<tokio::sync::Notify>,
     /// When it began to hear of forgets: it holds nothing from before.
     began_us: u64,
 }
@@ -431,6 +433,8 @@ impl SaidLately {
             remarks: VecDeque::new(),
             next: VecDeque::new(),
             forgot_us: 0,
+            forgot_all_us: 0,
+            on_forget: Arc::default(),
             began_us: crate::clock::now_us(),
         }
     }
@@ -454,6 +458,8 @@ impl SaidLately {
             remarks,
             next,
             forgot_us,
+            forgot_all_us,
+            on_forget,
             began_us: _,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
@@ -552,8 +558,10 @@ impl SaidLately {
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
+        let previous = *forgot_us;
         if let Some(forgets) = forgets {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_all_us = message.header.at_us.max(*forgot_all_us);
                 *forgot_us = message.header.at_us.max(*forgot_us);
             }
         }
@@ -561,6 +569,9 @@ impl SaidLately {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
                 *forgot_us = message.header.at_us.max(*forgot_us);
             }
+        }
+        if *forgot_us != previous {
+            on_forget.notify_waiters();
         }
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|line| line.of_us > *forgot_us);
@@ -1516,6 +1527,14 @@ impl Senses for BusSenses {
         if let Ok(mut said) = self.said.lock() {
             said.read();
         }
+    }
+
+    fn forgot_all_us(&self) -> u64 {
+        self.said.lock().map_or(u64::MAX, |said| said.forgot_all_us)
+    }
+
+    fn on_forget(&self) -> Option<Arc<tokio::sync::Notify>> {
+        Some(self.said.lock().ok()?.on_forget.clone())
     }
 
     fn forgot_us(&self) -> u64 {

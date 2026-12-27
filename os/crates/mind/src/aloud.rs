@@ -612,6 +612,7 @@ impl Mind {
             return None;
         }
         let (id, start_us, note) = (line.line.clone(), line.start_us, line.is_note());
+        let takes_back = crate::repair::takes_back(&line.words);
         if line.care {
             self.care_turn(&line);
         }
@@ -623,8 +624,7 @@ impl Mind {
         }]);
         // A program's note is nobody's word: it waits for the end of what is being said.
         if !note && start_us > self.newest_start_us() {
-            self.newest.fetch_add(1, Ordering::SeqCst);
-            self.turned.notify_waiters();
+            self.supersede(takes_back);
         }
         loop {
             let turn = self.aloud_turn.lock().await;
