@@ -54,6 +54,10 @@
 //! ring lifts for that first, and so it does at a touch, which is seen to have opened its ear once it has thought. Just after its answer the voice says so of every line; for one that
 //! follows a line to somebody else the point waits until it is judged ([`Said::to_others`]).
 //!
+//! **A sudden sound** (`ears/sudden`, a short one: a knock, something dropped) makes it start: the ring dips for a
+//! moment as the head glances, and also where the head can't. Whether it starts at this one is judged once, for both
+//! ([`crate::Engine::take_glance`]).
+//!
 //! What it never does but for a call: show over a light the person put out, or while the gate holds
 //! the lamp's own light, as it does after a stop until someone calls. What it never does at all:
 //! show late what it couldn't show then.
@@ -270,6 +274,39 @@ pub fn lifted(person: &Light) -> Option<Light> {
         colour: "warm".to_owned(),
         ..person.clone()
     })
+}
+
+/// How long the ring stays down as the lamp starts at a sound.
+pub const START_US: u64 = 300_000;
+
+/// The light as it starts at a sudden sound: two levels down, as a call's sign dips at the ceiling. The lowest has none
+/// under it that is still a light, so there it jumps up by one. None over a light the person put out.
+fn starts(person: &Light) -> Option<Light> {
+    let level = match person.level {
+        ..=1 => 2,
+        level => level.saturating_sub(2).max(1),
+    };
+    person.on.then(|| Light {
+        level,
+        ..person.clone()
+    })
+}
+
+/// The ring's part of its start at a sudden sound, for a moment.
+pub fn at_a_sound(
+    now_us: u64,
+    clock_id: &str,
+    may: May,
+    shows: Option<&Light>,
+) -> Option<ActRequest> {
+    let light = starts(shows.unwrap_or(&at_first())).filter(|_| may.lift)?;
+    Some(lift(
+        ActRequest::STARTLED,
+        &light,
+        clock_id,
+        now_us,
+        START_US,
+    ))
 }
 
 /// Whether a face looks at the lamp: its eyes, where they were read, or else
@@ -729,6 +766,29 @@ mod tests {
                 ask.map(|(why, ask)| (now, why, ask))
             })
             .collect()
+    }
+
+    /// The ring dips from where it stands, and comes back by itself. Not over a light somebody put out, nor held.
+    #[test]
+    fn the_ring_dips_for_a_moment_at_a_sudden_sound() {
+        let may = May {
+            answer: true,
+            lift: true,
+        };
+        for (level, dips_to) in [(5, 3), (3, 1), (2, 1), (1, 2)] {
+            let light = Light::new(true, "blue", level).unwrap();
+            let ask = at_a_sound(S, "boot", may, Some(&light)).unwrap();
+            ask.check().unwrap();
+            assert_eq!(ask.cause.as_deref(), Some(ActRequest::STARTLED));
+            assert_eq!(ask.action.what, "blue");
+            assert_eq!(ask.action.args["level"], dips_to);
+            assert_eq!(ask.action.args["lasts_ms"], 300);
+            assert!(!ask.answers_a_call(), "anybody's light goes before it");
+        }
+        let out = Light::new(false, "blue", 3).unwrap();
+        assert_eq!(at_a_sound(S, "boot", may, Some(&out)), None);
+        let light = Light::new(true, "blue", 3).unwrap();
+        assert_eq!(at_a_sound(S, "boot", May::default(), Some(&light)), None);
     }
 
     fn signed(at_us: u64) -> Said {

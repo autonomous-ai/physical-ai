@@ -333,7 +333,7 @@ pub struct Engine {
     sudden_since: Option<u64>,
     /// The glance a sudden sound asks for in this tick, for the service to ask of `pai-act`:
     /// when the sound was heard.
-    glance: Option<u64>,
+    glance: Option<(u64, bool)>,
     clips: Vec<ClipState>,
     playout: VecDeque<VoicePlayout>,
     recent_playout: Option<RecentLevel>,
@@ -415,15 +415,16 @@ impl Engine {
         self.world.as_ref().map(|(at, view)| (*at, view))
     }
 
-    /// The glance the last tick asks for, once: when its sound was heard, and its move.
-    pub fn take_glance(&mut self) -> Option<(u64, &crate::Behaviour)> {
-        let heard = self.glance.take()?;
+    /// That it starts at a sudden sound, told once by the tick that judged so: when the sound was heard, the head's
+    /// glance, and whether the head is free for it.
+    pub fn take_glance(&mut self) -> Option<(u64, &crate::Behaviour, bool)> {
+        let (heard, head) = self.glance.take()?;
         let sudden = |clip: &&crate::Behaviour| clip.trigger == Trigger::Sudden;
         self.catalogue
             .behaviours
             .iter()
             .find(sudden)
-            .map(|clip| (heard, clip))
+            .map(|clip| (heard, clip, head))
     }
 
     pub fn new(
@@ -1782,8 +1783,7 @@ impl Engine {
                 || (!clip.states.contains(&clip_mode) && !continuing)
                 || (clip.quiet_only && room != Room::Quiet)
                 || (clip.stop_when_concentrating && concentrating)
-                || (matches!(clip.trigger, Trigger::Pause | Trigger::Sudden)
-                    && (held || !joints_fresh))
+                || (clip.trigger == Trigger::Pause && (held || !joints_fresh))
             {
                 self.clips[index].started = None;
                 continue;
@@ -1898,7 +1898,8 @@ impl Engine {
                         // A move with a begin and an end is `pai-act`'s to give its turn: it is
                         // asked (`startle::ask`), never drawn into the offsets.
                         if runtime.started.take().is_some() {
-                            self.glance = Some(heard);
+                            // The ring starts with it, and where the head can't, alone.
+                            self.glance = Some((heard, !held && joints_fresh));
                         }
                     }
                     None
