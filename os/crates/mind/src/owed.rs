@@ -404,7 +404,10 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
         _ => "is done",
     };
     let words = |words: &Option<String>| words.clone().filter(|_| theirs);
-    let by = by(work.skill.is_some());
+    let mut by = by(work.skill.is_some()).to_owned();
+    if theirs {
+        by.push_str(&crate::work::where_done(work));
+    }
     let mut item = json!({"kind": WORK, "stands": stands, "by": by, "asked": words(&work.goal),
         "text": words(&work.note)});
     if work.skill.is_some() && work.cause.is_none() {
@@ -4477,6 +4480,15 @@ mod tests {
         };
         assert_eq!(work_item(&skill, true)["by"], "you yourself, by your skill");
         assert_eq!(work_item(&of(None), true)["by"], "your agent");
+        let there = TaskWork {
+            on: Some("Mac".into()),
+            ..of(None)
+        };
+        assert_eq!(
+            work_item(&there, true)["by"],
+            "your agent, on the computer \"Mac\""
+        );
+        assert_eq!(work_item(&there, false)["by"], "your agent");
         let never = TaskWork {
             status: WorkStatus::Failed,
             note: None,
