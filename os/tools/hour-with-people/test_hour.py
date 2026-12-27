@@ -88,7 +88,7 @@ class AnHour(unittest.TestCase):
     def test_a_lamp_that_does_too_much_is_wrong(self):
         rows, log = good()
         for n in STEPS:
-            rows += [event(n * MIN + 50_000, "facing"), event(n * MIN + 50_001, "arrived"), said(n * MIN + 50_002), said(n * MIN + 50_003, "h-2")]
+            rows += [event(n * MIN + 50_000, "facing"), event(n * MIN + 50_001, "arrived"), said(n * MIN + 50_002), said(n * MIN + 50_003, "q-2")]
         told = self.told(sorted(rows, key=lambda row: row[0]), log)
         self.assertEqual([n for n in (1, 3, 11, 12, 17, 18, 21, 22) if told[n] != "WRONG"], [])
 
