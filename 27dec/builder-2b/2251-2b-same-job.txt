@@ -1,0 +1,8 @@
+wrong (True): other work: Sort the photos from the wedding by date.
+wrong (True): once more of the same: Viết thêm một bài nữa cho Mai nhé.
+wrong (False): the same work: Did you hear me? The table with the mountains, please.
+wrong (False): the same work: Read me the zebra budget file.
+wrong (False): the same work: Send that mail to the club that I'm coming.
+other work: 11 of 12 right
+once more of the same: 3 of 4 right
+the same work: 9 of 12 right
