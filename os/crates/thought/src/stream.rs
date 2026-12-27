@@ -1769,7 +1769,7 @@ pub struct Stream {
     /// newest: it is told it at every step, so a step that says another means that one.
     to_say: Option<pai_msgs::ActRequest>,
     /// Who was in view as it chose that: it is theirs.
-    to_say_to: Vec<[Value; 2]>,
+    to_say_to: Who,
     /// Somebody turned to it before it knew whether that is for them.
     turned_first: bool,
     /// The newest thing that ends it ([`Fresh::over`]).
@@ -2051,7 +2051,7 @@ impl Stream {
             looked_for: Vec::new(),
             together: Vec::new(),
             to_say: None,
-            to_say_to: Vec::new(),
+            to_say_to: Who::default(),
             turned_first: false,
             over: None,
             gap: None,
@@ -2260,8 +2260,7 @@ impl Stream {
         for found in fresh.found.drain(..) {
             self.happens(now, found.at_us, What::Found(found));
         }
-        // What was new in a picture may be what is forgotten.
-        fresh.looked.clear();
+        fresh.looked.retain(|(_, text)| !change.matches(text));
         self.keep_to_room();
         let mut past = std::mem::take(&mut self.past);
         let held = self.to_say.take();
@@ -2289,7 +2288,7 @@ impl Stream {
                 || !change.matches(&said.text),
                 |id| exchanges.contains_key(id),
             ),
-            What::World(text) => !change.matches(text),
+            What::World(text) | What::Looked(text) => !change.matches(text),
             What::Left { line, what } => exchanges.contains_key(line) && !change.matches(what),
             What::Act(act) => {
                 !change.matches(&act.did.what)
@@ -2781,15 +2780,12 @@ impl Stream {
     /// knows, and the eyes haven't said who this is. A number is a face's for as long as the eyes hold it, so another
     /// number is no other person: of somebody it doesn't know by name it is said to whoever turns, as nobody can tell.
     fn is_theirs(&self, view: &View) -> Option<bool> {
-        let (to, there) = (&self.to_say_to, in_view(&view.world));
+        let (to, there) = (&self.to_say_to, Who::of(&view.world).0);
         let known = |who: &[Value; 2]| !who[1].is_null();
-        if there
-            .iter()
-            .any(|who| to.iter().any(|one| the_same(one, who)))
-        {
+        if there.iter().any(|who| to.has(who)) {
             return Some(true);
         }
-        match to.iter().any(known) && !there.is_empty() {
+        match to.0.iter().any(known) && !there.is_empty() {
             false => Some(true),
             true => there.iter().all(known).then_some(false),
         }
