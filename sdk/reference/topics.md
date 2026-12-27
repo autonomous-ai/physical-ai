@@ -5317,6 +5317,18 @@ Example values (made up from the type, not from a lamp):
       "skill": "example",
       "does": "example",
       "when": "example",
+      "starts": [
+        {
+          "needs": [
+            {
+              "kind": "here",
+              "for_s": 60,
+              "away_s": 0
+            }
+          ],
+          "between_s": 3600
+        }
+      ],
       "asked": true,
       "page": true,
       "did_ms": 1,
@@ -9550,6 +9562,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `skill` | string | — | — |
 | `does` | string | bytes | One line of at most `SkillsBriefReply::BRIEF_MOST` bytes. |
 | `when` | string (may be absent) | bytes | When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what it does and then its triggers in words. |
+| `starts` | list of object, see [`SkillStart`](#type-skillstart) (may be absent) | — | The same triggers as numbers (contract 0.481), one for each way it starts: whoever picks its moment tells what is so now beside what is asked. |
 | `asked` | boolean (may be absent) | — | A person can request it through its own function. |
 | `page` | boolean (may be absent) | — | An agent does it by its page (contract 0.200): it is started as work (`tasks/request {skill}`), never on `skills/run`. |
 | `did_ms` | integer (may be absent) | ms | When it last ran, by the wall clock in milliseconds, whoever asked for it (contract 0.326). |
@@ -10279,6 +10292,20 @@ A temporary pause of a skill's own initiative.
 | `until_us` | integer | µs | End on the lamp's monotonic clock, in microseconds. |
 | `reason` | one of `snoozed`, `done`, `unnoticed` | — | — |
 
+<a id="type-skillstart"></a>
+
+### `SkillStart`
+
+One way a skill starts, as far as its file says it in numbers (contract 0.481).
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `needs` | list of object, see [`SkillNeed`](#type-skillneed) | — | All of these at once. |
+| `in_words` | boolean (may be absent) | — | It asks for something more that no number says, a pat or the lamp's name: that stands in `when` alone. |
+| `once` | boolean (may be absent) | — | It starts as the first of `needs` that is no `clock` comes to be so, with the others so already, and not again while that goes on. With a `clock` alone, as that opens. |
+| `between_s` | integer (may be absent) | s | At most once in this many seconds. |
+| `once_a_day` | boolean (may be absent) | — | — |
+
 <a id="type-skilltakes"></a>
 
 ### `SkillTakes`
@@ -10359,3 +10386,11 @@ One second of a face's lips against the sound the lamp heard in it (Light-ASD, `
 |---|---|---|---|
 | `fit` | number | — | The mean score of the second's frames: higher when the lips fit the sound, under 0 when they don't. |
 | `end_us` | integer | µs | When the second ended, on the lamp's monotonic clock: it began a second before. |
+
+<a id="type-skillneed"></a>
+
+### `SkillNeed`
+
+One thing a `SkillStart` asks for.
+
+An object tagged by `kind`: `here` with `for_s`, `away_s`; `gone` with `for_s`; `out_of_view` with `for_s`; `stood_up` with `sat_s`; `music` with `for_s`; `co2` with `over`, `for_s`; `dust` with `over`, `for_s`; `clock` with `from`, `to`.

@@ -146,6 +146,44 @@ fn clock(from: u16, to: u16, days: &[u8], now: Option<(u16, usize)>) -> Held {
     }
 }
 
+/// For how long `need` has been asked to go on.
+fn asked_s(need: &SkillNeed) -> u64 {
+    u64::from(match need {
+        SkillNeed::Here { for_s, .. }
+        | SkillNeed::Gone { for_s }
+        | SkillNeed::OutOfView { for_s }
+        | SkillNeed::Music { for_s }
+        | SkillNeed::Co2 { for_s, .. }
+        | SkillNeed::Dust { for_s, .. } => *for_s,
+        SkillNeed::StoodUp { .. } | SkillNeed::Clock { .. } => 0,
+    })
+}
+
+/// A start that is due once, as its own need comes to be so: how long ago that was. It is not met where the
+/// others weren't so yet just then, nor where it was done since.
+fn as_it_begins(needs: &[SkillNeed], all: &mut [Held], did_s: Option<u64>) {
+    let clock = |need: &SkillNeed| matches!(need, SkillNeed::Clock { .. });
+    let own = needs.iter().position(|need| !clock(need)).unwrap_or(0);
+    // That somebody has just stood up says itself when it was.
+    if matches!(needs.get(own), Some(SkillNeed::StoodUp { .. })) {
+        return;
+    }
+    let since = |at: usize| {
+        let (need, held): (&SkillNeed, &Held) = (needs.get(at)?, all.get(at)?);
+        // The clock's own reading is a whole minute.
+        let within = if clock(need) { 59 } else { 0 };
+        Some(held.for_s?.checked_sub(asked_s(need))? + within)
+    };
+    let Some(began) = since(own).filter(|_| all[own].met) else {
+        return;
+    };
+    let before = (0..needs.len()).all(|at| at == own || since(at).is_none_or(|is| is >= began));
+    let ago = pai_mind::now::for_how_long(began * 1_000_000);
+    let held = &mut all[own];
+    held.text = format!("{}, and it starts as that begins, {ago} ago", held.text);
+    held.met = before && did_s.is_none_or(|did| did >= began);
+}
+
 impl Facts<'_> {
     fn ago_s(&self, at_us: &Value) -> Option<u64> {
         Some(self.now_us.saturating_sub(at_us.as_u64()?) / 1_000_000)
@@ -178,7 +216,9 @@ impl Facts<'_> {
         let since = self.ago_s(&here["since_us"]);
         match need {
             SkillNeed::Here { for_s, away_s } => {
-                let Some(is) = since.filter(|_| someone) else {
+                // For a minute after they are gone somebody still counts as there, whom nobody sees.
+                let seen = someone && here["unseen_since_us"].is_null();
+                let Some(is) = since.filter(|_| seen) else {
                     return not("nobody is in view");
                 };
                 if *away_s == 0 {
@@ -248,6 +288,9 @@ impl Facts<'_> {
 
     fn all(&self, start: &SkillStart, did_s: Option<u64>) -> Vec<Held> {
         let mut all: Vec<Held> = start.needs.iter().map(|need| self.held(need)).collect();
+        if start.once {
+            as_it_begins(&start.needs, &mut all, did_s);
+        }
         let Some(did) = did_s else { return all };
         let ago = pai_mind::now::for_how_long(did * 1_000_000);
         // One time it goes on is one time it is done: the music that still plays was answered.
@@ -444,6 +487,7 @@ mod tests {
                 away_s: 0,
             }],
             in_words: false,
+            once: false,
             between_s,
             once_a_day,
         };
@@ -459,5 +503,60 @@ mod tests {
             let text = facts.told(std::slice::from_ref(&start), did_s);
             assert_eq!(facts.met(&start, did_s), met, "{text:?}");
         }
+    }
+
+    /// "As they leave, at night" isn't while nobody is there at night, and "as they come" isn't hours after.
+    #[test]
+    fn what_starts_as_it_begins_is_told_when_that_was() {
+        let night = SkillNeed::Clock {
+            from: 1_350,
+            to: 180,
+            days: Vec::new(),
+        };
+        let left = |since_s: u64| json!({"here": {"someone": false, "since_us": since_s * S}});
+        let start = SkillStart {
+            needs: vec![night, SkillNeed::Gone { for_s: 0 }],
+            once: true,
+            between_s: Some(3_600),
+            ..SkillStart::default()
+        };
+        for (world, minute, did_s, met, says) in [
+            // Gone since nine: half past ten begins nothing.
+            (left(4_600), 1_350, None, false, "1 h 30 min ago (not met)"),
+            // Done as they left, and the hour between is over.
+            (
+                left(6_340),
+                1_412,
+                Some(3_655),
+                false,
+                "1 h 1 min ago (not met)",
+            ),
+            (left(9_995), 1_361, None, true, "5 s ago (met)"),
+            // They left in the very minute it opened.
+            (left(9_970), 1_350, None, true, "30 s ago (met)"),
+        ] {
+            let facts = Facts {
+                world: &world,
+                now_us: 10_000 * S,
+                clock: Some((minute, 1)),
+                over: &Over::default(),
+            };
+            let text = facts.told(std::slice::from_ref(&start), did_s).unwrap();
+            let says = format!("it starts as that begins, {says}");
+            assert!(text.contains(&says), "{text}");
+            assert_eq!(facts.met(&start, did_s), met, "{text}");
+        }
+    }
+
+    /// They got up half a minute ago: the world still counts them as there, and nobody is in view.
+    #[test]
+    fn who_is_no_longer_seen_is_not_in_view() {
+        let world =
+            json!({"here": {"someone": true, "since_us": 9_940 * S, "unseen_since_us": 9_970 * S}});
+        let view = SkillNeed::Here {
+            for_s: 60,
+            away_s: 0,
+        };
+        assert_eq!(told(view, world, None), "Now: nobody is in view (not met).");
     }
 }
