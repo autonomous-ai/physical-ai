@@ -1303,6 +1303,8 @@ impl Mind {
                     || other.said
                     || other.asks
                     || other.theirs
+                    // It has its own turn now, and goes on in it once this was said between two of its sentences.
+                    || other.offered && other.begun_us != 0
                     // An alarm rings on a lamp put to sleep. The news that waits with it isn't told in its turn.
                     || !may.lets(other.of.rings())
                     || !other.there(&world, private)
@@ -4254,6 +4256,42 @@ mod tests {
         mind.due(&one(1));
         assert_eq!(acks(&room), 1);
         assert_eq!(room.said.lock().unwrap()[..], [words]);
+    }
+
+    /// What somebody set comes between two sentences of the news that is being said: it tells itself alone, as the news
+    /// goes on. If its own turn passed with nobody hearing a word, it is told with the timer as ever.
+    #[tokio::test]
+    async fn news_that_is_being_said_is_not_told_again_in_the_timers_turn() {
+        for (passed, together) in [(false, false), (true, true)] {
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&["The night train is the cheapest."]),
+                Turn::says(&["Time to call Ana."]),
+            ]);
+            ana_there(&room);
+            mind.work(&works(Some(3)));
+            let job = room.asked.lock().unwrap()[0].clone();
+            *room.voice_asks.lock().unwrap() = vec![job.id.clone()];
+            assert!(worded(&mind, &job).await.said);
+            mind.due(&one(1));
+            let timer = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(timer.id, job.id, "it asks for its own turn meanwhile");
+            if passed {
+                *room.end_for.lock().unwrap() = Some(job.id.clone());
+                *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+                *room.heard.lock().unwrap() = Some(0);
+            }
+            worded(&mind, &timer).await;
+            let asked = model
+                .asked()
+                .last()
+                .unwrap()
+                .messages
+                .last()
+                .unwrap()
+                .to_string();
+            assert_eq!(asked.contains("night train"), together, "{asked}");
+            assert!(together || asked.contains("call Ana"), "{asked}");
+        }
     }
 
     #[tokio::test]
