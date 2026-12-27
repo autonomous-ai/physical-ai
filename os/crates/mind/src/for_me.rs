@@ -1087,6 +1087,118 @@ mod tests {
         .unwrap()
     }
 
+    /// Export the actual talk judge's input for paired counts. No model calls.
+    #[test]
+    #[ignore = "writes the requests for previous_address.py"]
+    fn previous_address_count() {
+        use serde_json::json;
+        // What the lamp offered, the line marked as phone speech, then what came next.
+        // In the first half the person is still on the phone. In the other half
+        // the phone judgment was wrong and they repeat the request to the lamp.
+        let cases = [
+            (
+                "Do you want a reminder?",
+                "Hi, is that the dentist's office?",
+                "Yes, please.",
+                "Remind me to call the dentist.",
+                "Can you remind me about that call?",
+            ),
+            (
+                "How long should I set it for?",
+                "When will the driver get here?",
+                "Ten minutes.",
+                "Can you set a timer for ten minutes?",
+                "Ten minutes, please.",
+            ),
+            (
+                "Do you want me to dim the light?",
+                "Hello, can you hear me now?",
+                "No, thanks.",
+                "Turn the light down, please.",
+                "Can you dim it a little?",
+            ),
+            (
+                "When should I remind you?",
+                "Can you deliver the flowers?",
+                "Tomorrow morning.",
+                "Please remind me about the flowers.",
+                "Remind me tomorrow morning.",
+            ),
+            (
+                "Shall I look up the forecast?",
+                "Is that the hotel in York?",
+                "Yes, go ahead.",
+                "Will it rain in York today?",
+                "Can you check the weather in York?",
+            ),
+            (
+                "Which timer do you mean?",
+                "Have you got the order number there?",
+                "The second one.",
+                "How long is left on my second timer?",
+                "How much time is left on that one?",
+            ),
+            (
+                "Would you like to hear the rest?",
+                "Could you put me through to Lee?",
+                "I'm still here.",
+                "Can you carry on with the story?",
+                "Tell me the rest, please.",
+            ),
+            (
+                "What time should I remind you?",
+                "Is the table still available?",
+                "At seven.",
+                "Remind me to leave at seven.",
+                "Set that reminder for seven.",
+            ),
+            (
+                "Anything else?",
+                "Can you hear me, Dad?",
+                "Can you say that again?",
+                "What did you just say?",
+                "Could you repeat that?",
+            ),
+            (
+                "Would you like a timer?",
+                "Is this the repair shop?",
+                "That would be great.",
+                "Start a five minute timer.",
+                "Can you time five minutes for me?",
+            ),
+        ];
+        let mut rows = Vec::new();
+        for (i, (offer, phone, reply, miss, retry)) in cases.into_iter().enumerate() {
+            for (group, earlier, current) in [("right", phone, reply), ("wrong", miss, retry)] {
+                let view = world(
+                    look(1),
+                    json!([
+                        {"kind":"said","at_us":94*S,"said":{"text":offer,"by":"lamp"}},
+                        {"kind":"heard","at_us":99*S,"ref":"earlier","said_to":"phone",
+                         "heard":{"words":earlier,"called":{"open":false},"faced":false,
+                                  "sound":{"voice":1,"for_ms":900}}}
+                    ]),
+                );
+                let mut next = line(None);
+                next.words = Some(current.to_owned());
+                next.sound = Some(serde_json::from_value(json!({"voice":1,"for_ms":900})).unwrap());
+                let mut heard = Heard::of(&next, 102 * S, &view).unwrap();
+                let candidate = asked_in(YOURS_FIRST, &heard).messages;
+                for item in &mut heard.before {
+                    item.prior = "";
+                }
+                let base = asked_in(YOURS_FIRST, &heard).messages;
+                assert_ne!(base, candidate);
+                rows.push(json!({"case":i+1,"group":group,"base":base,"wire":candidate}));
+            }
+        }
+        std::fs::write(
+            std::env::var("PRIOR_ASKS").unwrap(),
+            serde_json::to_vec(&rows).unwrap(),
+        )
+        .unwrap();
+    }
+
     #[test]
     fn the_previous_judgment_reaches_both_questions_and_the_talk() {
         use crate::lately::{Told, note};
