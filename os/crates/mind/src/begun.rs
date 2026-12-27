@@ -762,19 +762,28 @@ impl Mind {
         }
     }
 
-    /// What their actors let go before it began is told as not done.
-    fn never_begun(&self) {
-        self.held.let_go(|ask| {
-            let end = self.actors.outcome(ask, Instant::now())?;
-            (end.outcome == pai_msgs::Went::Dropped)
-                .then(|| end.why.unwrap_or_else(|| "dropped".to_owned()))
-        });
+    /// What their actors let go before it began is told as not done, and what they did have, though nobody answered for
+    /// it, isn't.
+    fn as_known_now(&self) {
+        use crate::held::Known;
+        use pai_msgs::Went;
+        self.held
+            .now_known(|ask| match self.actors.outcome(ask, Instant::now()) {
+                Some(end) => match end.outcome {
+                    Went::Dropped => Some(Known::NeverBegan(
+                        end.why.unwrap_or_else(|| "dropped".to_owned()),
+                    )),
+                    Went::Did | Went::Cut => Some(Known::Began),
+                    Went::Failed => None,
+                },
+                None => self.actors.has_begun(ask).then_some(Known::Began),
+            });
     }
 
     /// What the line before leaves for `line`, taken: the next line is told nothing of it. The rest of what was cut
     /// stays until it was heard.
     fn take_left(&self, line: &Line, world: Option<&Value>, answer: &mut Answer) -> Left {
-        self.never_begun();
+        self.as_known_now();
         self.settle_told(world);
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
@@ -852,7 +861,7 @@ impl Mind {
 
     /// The same, only looked at, as it would be with the answer before cut where it `stands`.
     fn look_at_left(&self, line: &Line, world: Option<&Value>, stands: Option<&Stands>) -> Left {
-        self.never_begun();
+        self.as_known_now();
         let cut = self.cut_by_now(stands);
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world, self.senses.private_room());

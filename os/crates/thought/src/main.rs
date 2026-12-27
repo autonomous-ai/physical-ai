@@ -475,6 +475,9 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if let Some(by) = &outcome.by {
         went.push_str(&format!(", by {by}"));
     }
+    if RobotOutcome::is_not_known(outcome.outcome, outcome.why.as_deref()) {
+        went = "nobody can tell whether it was done".to_owned();
+    }
     // Of a skill's run: what of it wasn't done, so "danced, without its light" isn't told as danced.
     for step in &outcome.undone {
         went.push_str(&format!(
@@ -2235,6 +2238,13 @@ mod tests {
                 "failed",
                 Some("no_answer"),
             ),
+            ended(
+                "run-7-0",
+                "actions",
+                "light.set",
+                "failed",
+                Some("not_known"),
+            ),
         ] {
             outcome_told(&outcome, "run", 9, &mut fresh);
         }
@@ -2256,6 +2266,7 @@ mod tests {
                 ("dance", "cut, stop, your ask"),
                 ("say", "dropped, not_said, your ask"),
                 ("set_timer", "failed, no_answer"),
+                ("light.set", "nobody can tell whether it was done, your ask"),
             ]
         );
         // A talk of its own that was left unsaid is told with why, and one the voice couldn't say as before.
@@ -2344,7 +2355,7 @@ mod tests {
         for _ in 0..2 {
             outcome_told(&danced, "run", 9, &mut fresh);
         }
-        assert_eq!(fresh.did.len(), 9);
+        assert_eq!(fresh.did.len(), 10);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"

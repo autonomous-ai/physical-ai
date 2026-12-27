@@ -3527,6 +3527,77 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
     }
 }
 
+/// `pai-act` gave no answer in time, and took the ask all the same: the end that comes says that it was done, in the same
+/// answer or in what is told of it later. Told as not done, it stayed so for good. With no end it stays that.
+#[tokio::test]
+async fn an_ask_nobody_answered_for_is_done_once_its_end_says_so() {
+    for (reply, went, ok) in [
+        (Err("no_answer".to_owned()), Some(Went::Did), json!(true)),
+        (
+            Ok(json!({"turn": "refused", "why": "no_answer"})),
+            Some(Went::Did),
+            json!(true),
+        ),
+        (Err("no_answer".to_owned()), None, json!(false)),
+        (Err("not_there".to_owned()), Some(Went::Did), json!(false)),
+    ] {
+        let mut stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, reply.clone());
+        if let Some(went) = went {
+            stage = stage.ending(ACT_CALL, Duration::from_millis(5), went, None);
+        }
+        let turns = vec![
+            Turn::says(&[]).calling("set_setting", quieter_asked()),
+            Turn::says(&["Hm."]),
+        ];
+        let (mind, model, _, _) = acting(turns, stage);
+        hear(&mind, line("l-27", "a bit quieter")).await;
+        assert_eq!(told_of_acts(&model)[0]["ok"], ok, "{reply:?} {went:?}");
+        // Nor is it kept as not done, for whoever speaks next.
+        let kept = mind.held.not_done_of("l-27");
+        assert_eq!(
+            kept.is_empty(),
+            ok == json!(true),
+            "{reply:?} {went:?}: {kept:?}"
+        );
+    }
+}
+
+/// The same, and the answer is over before that end is here: a stopped one waits for nothing. The next line asks for it once
+/// more, so it isn't told "not done" of what was (Mirror PM, 27 Dec).
+#[tokio::test]
+async fn an_end_that_comes_after_the_answer_still_says_that_it_was_done() {
+    for (went, why, left) in [
+        (Went::Did, None, vec![]),
+        (Went::Dropped, Some("outranked"), vec!["outranked"]),
+    ] {
+        let stage = Stage {
+            settings: vec![volume_down()],
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Err("no_answer".to_owned()));
+        let turns = vec![
+            Turn::says(&[]).calling("set_setting", quieter_asked()),
+            Turn::says(&["Hm."]),
+            Turn::says(&["Sure."]),
+        ];
+        let (mind, _, _, stage) = acting(turns, stage);
+        hear(&mind, line("l-28", "a bit quieter")).await;
+        assert_eq!(mind.held.not_done_of("l-28"), ["no_answer"]);
+        let (_, ask, _) = (stage.asked().into_iter())
+            .find(|(service, ..)| *service == ACT_CALL.name)
+            .expect("it was asked");
+        let end = json!({"ask": ask, "cause": "d", "who": "actions", "what": "set_volume", "outcome": went,
+            "why": why, "at_us": 9, "took_ms": 1});
+        stage.outcomes.keep(serde_json::from_value(end).unwrap());
+        hear(&mind, line("l-29", "did you do it?")).await;
+        assert_eq!(mind.held.not_done_of("l-28"), left, "{went:?}");
+    }
+}
+
 /// "Make it green for a minute": the ring shines, and its end comes as it goes out. Told as if nobody knew whether it
 /// was lit, it would say so under a green light (Reviewer 5, 27 Dec). Not a word of it from the ring, nobody knows.
 #[tokio::test]

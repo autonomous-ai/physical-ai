@@ -388,6 +388,15 @@ pub struct StillOpen {
     pub care: bool,
 }
 
+/// What is known of an act by its actor's word, once the answer that asked for it is over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Known {
+    /// Let go before it began, and why.
+    NeverBegan(String),
+    /// It began, or was done.
+    Began,
+}
+
 /// An act an answer asked for.
 struct Called {
     /// The model's id of the call.
@@ -641,13 +650,33 @@ impl Held {
     /// The acts their actors let go before they began, each with why, as `dropped` finds it by the id its
     /// actor was asked under: their ends come after the answer has gone on without them, and a dance
     /// that waited its turn and never began was told as one they had seen.
-    pub fn let_go(&self, dropped: impl Fn(&str) -> Option<String>) {
+    ///
+    /// And those kept as not done for want of an answer: their actor may have had them all the same, and an answer
+    /// that was stopped is gone before its acts' ends are waited for. Their next line was told "not done: no_answer"
+    /// of a timer that ran (Mirror PM, 27 Dec).
+    pub fn now_known(&self, known: impl Fn(&str) -> Option<Known>) {
         if let Ok(mut asked) = self.asked.lock() {
-            let acts = asked.iter_mut().flat_map(|asked| &mut asked.acts);
-            for act in acts.filter(|act| act.not_done.is_none()) {
-                act.not_done = dropped(&act.ask);
+            for act in asked.iter_mut().flat_map(|asked| &mut asked.acts) {
+                let unanswered = act.not_done.as_deref() == Some(crate::outcomes::NO_ANSWER);
+                if act.not_done.is_some() && !unanswered {
+                    continue;
+                }
+                match known(&act.ask) {
+                    Some(Known::NeverBegan(why)) => act.not_done = Some(why),
+                    Some(Known::Began) => (act.not_done, act.answer) = (None, None),
+                    None => {}
+                }
             }
         }
+    }
+
+    /// Why each act of the answer to `line` is kept as not done.
+    #[cfg(test)]
+    pub(crate) fn not_done_of(&self, line: &str) -> Vec<String> {
+        let asked = self.asked.lock().unwrap();
+        let its = asked.iter().filter(|asked| asked.line == line);
+        its.flat_map(|asked| asked.acts.iter().filter_map(|act| act.not_done.clone()))
+            .collect()
     }
 
     /// What was told as not done yet ([`Held::not_done`]) is done now.
@@ -2032,8 +2061,12 @@ mod tests {
             held.moved_for("l-1")
                 .is_some_and(|told| told.contains(turn))
         );
-        held.let_go(|ask| (ask == "d-1-a5").then(|| "outranked".to_owned()));
+        let never = |why: &str| Some(Known::NeverBegan(why.to_owned()));
+        held.now_known(|ask| (ask == "d-1-a5").then(|| never("outranked")).flatten());
         assert_eq!(held.moved_for("l-1").as_deref(), Some(dance));
+        // Only what nobody answered for is asked about again: a refusal stays one, whatever is said of its ask later.
+        held.now_known(|_| Some(Known::Began));
+        assert!(!held.not_done_of("l-1").is_empty());
         held.acted(
             "l-1",
             ("c-3", String::new()),
