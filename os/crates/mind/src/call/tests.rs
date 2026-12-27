@@ -76,6 +76,50 @@ fn each_line_gets_one_settled_verdict() {
     }
 }
 
+/// World keeps called and said_to but loses kind. A stop or pause was for
+/// the lamp even though it opened no call. Neither reader may infer a no.
+#[test]
+fn a_stop_or_pause_is_not_evidence_that_they_addressed_somebody_else() {
+    use crate::{for_me, lately};
+    use serde_json::json;
+
+    for (said, kind) in [("Stop.", CallKind::Stop), ("Wait.", CallKind::Pause)] {
+        let mut call = Call::new();
+        call.voice(Voice::Speaking, 99 * S);
+        begun(&mut call, "l-1", 100 * S);
+        words(&mut call, "l-1", said, 102 * S);
+        let verdict = settled_of(&mut call, 102 * S);
+        assert_eq!(verdict.kind, Some(kind));
+        assert_eq!(verdict.to_the_lamp(), Some(true));
+        let world = json!({
+            "people_in_view":0, "known_in_view":0, "facing_lamp":0, "someone_talking":false,
+            "talking_to":"unknown", "voices_recent":0, "conversation_open":false,
+            "window_left_ms":0, "tasks_running":0, "privacy":"open", "muted":false,
+            "quiet_hours":false, "room":"quiet", "at_ms":104000, "seq":1, "people":[],
+            "happened":{"n":1,"entries":[{
+                "kind":"heard", "n":1, "since_us":100*S, "at_us":102*S, "ref":verdict.line,
+                "heard":{"words":said, "faced":false, "called":verdict.called},
+                "said_to":verdict.said_to
+            }]}
+        });
+        let view = serde_json::from_value(world.clone()).unwrap();
+        let next = final_line("l-2", "No, the other one.", 103 * S);
+        let judge = for_me::told(&for_me::Heard::of(&next, 104 * S, &view).unwrap());
+        let talk = lately::note(
+            &[],
+            &lately::Told {
+                world: Some(&world),
+                private_room: true,
+                now_us: 104 * S,
+                ..lately::Told::default()
+            },
+        );
+        for text in [judge, talk] {
+            assert!(text.contains(&format!("said: \"{said}\"")), "{text}");
+        }
+    }
+}
+
 /// A sound with no word in it is nobody's call, over the lamp's words too, and nobody is asked
 /// about it (the test lamp, 24 Dec 16:55: at least 26 such sounds settled as called, each an
 /// invitation to answer). The name heard in it or a tap still calls.

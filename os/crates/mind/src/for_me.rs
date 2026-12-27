@@ -1144,7 +1144,7 @@ mod tests {
         assert_eq!(future, unknown);
         for (input, meaning) in [
             (&unknown, r#"said: "Shall I book it?""#),
-            (&plain, ", not to you"),
+            (&plain, r#"said: "Shall I book it?""#),
             (&uncertain, "destination unknown"),
             (&person, "to another person"),
             (&fixed, "on the phone"),
@@ -1159,7 +1159,8 @@ mod tests {
                 );
             }
         }
-        assert!(!unknown.0.still_applies(&plain.0, true));
+        assert_eq!(unknown, plain);
+        assert!(unknown.0.still_applies(&plain.0, true));
         assert!(!plain.0.still_applies(&uncertain.0, true));
         assert_eq!(bare, plain);
         assert_eq!(fixed, same);

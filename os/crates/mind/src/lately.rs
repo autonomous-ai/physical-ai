@@ -689,7 +689,7 @@ fn in_words(
         return Some(format!(
             "{}{}: \"{}\"",
             they_said(&by, told),
-            prior.map_or("", Judgment::note),
+            prior.filter(|j| !j.called.open).map_or("", Judgment::note),
             quoted(&words)
         ));
     }
@@ -756,7 +756,9 @@ impl Judgment {
             Some(SaidTo::Own) => ", previously judged to be your own voice",
             Some(SaidTo::Nobody) => ", then judged to contain no speech",
             Some(SaidTo::NotKnown) => ", previously judged not for you, destination unknown",
-            None => ", not to you",
+            // Stops and pauses also open nothing. World omits their kind,
+            // so a closed call alone cannot identify the listener.
+            None => "",
         }
     }
 }
@@ -1371,11 +1373,11 @@ mod tests {
                 "What was said and what happened lately, oldest first:",
                 "- 15 min ago, someone arrived; a face came into view: not the one speaking to you now",
                 "- 10 min ago, there was a sudden sound",
-                "- 5 min ago, they said, previously judged to be for you: \"Dance for me\"",
+                "- 5 min ago, they said: \"Dance for me\"",
                 "- 4 min ago, you did nod",
                 "- 4 min ago, your dance was cut short (user_interrupted), which a person had asked for",
                 "- 3 min ago, you did stretch",
-                "- 1 min ago, another person, not the one speaking to you now, said, not to you: \
+                "- 1 min ago, another person, not the one speaking to you now, said: \
                  \"Close the 'window'\"",
             ]
         );
@@ -1590,7 +1592,7 @@ mod tests {
         let text = told(&[], &world, &[], 0);
         assert!(!text.contains("Hey Lamp"), "{text}");
         assert_eq!(text.matches("Lynn").count(), 2, "{text}");
-        assert!(text.contains("not to you: \"Hey Lynn, can you pass me that?\""));
+        assert!(text.contains("said: \"Hey Lynn, can you pass me that?\""));
         assert!(text.contains("Helen"));
     }
 
@@ -1609,8 +1611,8 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "- 1 min ago, they said, previously judged to be for you: \"Dance for me\"",
-                "- 1 min ago, they said, not to you: \"Pass the salt\"",
+                "- 1 min ago, they said: \"Dance for me\"",
+                "- 1 min ago, they said: \"Pass the salt\"",
                 "- 1 min ago, they said: \"What about you?\"",
             ]
         );
@@ -1661,7 +1663,7 @@ mod tests {
             [
                 "- 15 min ago, you were muted, and from then on you heard and saw nothing",
                 "- 10 min ago, you were unmuted, after 5 min in which you heard and saw nothing",
-                "- 8 min ago, someone, whose face has gone out of view since, said, not to you: \
+                "- 8 min ago, someone, whose face has gone out of view since, said: \
                  \"Is nobody here?\"",
                 "- 8 min ago, a face went out of view",
                 "- 1 min ago, you recognised someone, whom you had not seen for 25 min before that: the one speaking to you now",
