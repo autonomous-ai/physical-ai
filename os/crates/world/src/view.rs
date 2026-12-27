@@ -270,6 +270,9 @@ pub(crate) struct Grown {
     doing_now: Option<(u64, DoingNow, f32)>,
     /// The kind held, and since when: for `world/doing`'s `since_s`.
     doing_since: Option<(DoingNow, u64)>,
+    /// The first and the last look at the last call and the surest, one sitting's as one; and when a line was last for the lamp.
+    call_seen: Option<(u64, u64, f32)>,
+    for_lamp_us: Option<u64>,
     /// The seen-activity yes, as the voice last said it, and when.
     seen_activity: Option<(u64, bool)>,
     /// A kept no, as distinct from a missing or unreadable preference.
@@ -1281,6 +1284,15 @@ impl World {
             self.grown.doing_since = Some((doing.doing, at_us));
         }
         self.grown.doing_now = Some((at_us, doing.doing, doing.confidence));
+        if doing.doing == DoingNow::OnACall {
+            let sat = self.signals.sitting_since(at_us);
+            let same = self
+                .grown
+                .call_seen
+                .filter(|(_, to, _)| sat.is_none_or(|sat| sat <= *to));
+            let (from, _, sure) = same.unwrap_or((at_us, at_us, 0.0));
+            self.grown.call_seen = Some((from, at_us, sure.max(doing.confidence)));
+        }
     }
 
     /// `setup/zone`: kept, and said again only when a person gives another.
@@ -1406,6 +1418,7 @@ impl World {
         self.signals.doing_gone();
         self.grown.doing_now = None;
         self.grown.doing_since = None;
+        self.grown.call_seen = None;
     }
 
     /// What the person at the desk is doing now, how sure and since when:
@@ -1425,11 +1438,26 @@ impl World {
     /// `world/doing` as of `now_us`, for `pai-mind` alone: the kind of the
     /// nearest person, or cleared.
     pub fn doing_view(&mut self, now_us: u64) -> WorldDoing {
-        let Some((kind, sure, since)) = self.doing_now_held(now_us) else {
-            return WorldDoing::cleared();
+        let held = self.doing_now_held(now_us);
+        let call = self
+            .grown
+            .call_seen
+            .map(|(from_us, to_us, sure)| pai_msgs::CallSeen {
+                from_us,
+                to_us,
+                sure,
+                desk_since_us: self.signals.sitting_since(now_us),
+                to_lamp_us: self.grown.for_lamp_us.filter(|at| *at >= from_us),
+            });
+        let cleared = WorldDoing {
+            call,
+            ..WorldDoing::cleared()
+        };
+        let Some((kind, sure, since)) = held else {
+            return cleared;
         };
         let Some(kind) = crate::contract::wire_name(&kind) else {
-            return WorldDoing::cleared();
+            return cleared;
         };
         let track = self
             .grown
@@ -1443,6 +1471,7 @@ impl World {
             kind,
             sure,
             since_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000).unwrap_or(u32::MAX),
+            call,
         }
     }
 
@@ -2328,7 +2357,7 @@ impl ViewCadence {
 }
 
 /// When `world/doing` is said: at once when it changes (a clear above all),
-/// and once a second while it holds. `since_s` alone is no change.
+/// and once a second while it holds. `since_s` alone is no change, nor is another look at the same call.
 #[derive(Debug, Default)]
 pub struct DoingCadence {
     last: Option<(WorldDoing, u64)>,
@@ -2337,13 +2366,15 @@ pub struct DoingCadence {
 impl DoingCadence {
     pub fn take(&mut self, doing: WorldDoing, now_us: u64) -> Option<WorldDoing> {
         let due = self.last.as_ref().is_none_or(|(last, at)| {
-            let changed = WorldDoing {
+            let but_its_age = |doing: &WorldDoing| WorldDoing {
                 since_s: 0,
-                ..last.clone()
-            } != WorldDoing {
-                since_s: 0,
+                call: doing.call.map(|call| pai_msgs::CallSeen {
+                    to_us: call.from_us,
+                    ..call
+                }),
                 ..doing.clone()
             };
+            let changed = but_its_age(last) != but_its_age(&doing);
             changed || now_us.saturating_sub(*at) >= crate::HEARTBEAT_US
         });
         if !due {

@@ -299,6 +299,12 @@ impl Signals {
         self.body_at = at_us;
     }
 
+    /// Since when somebody has sat at the desk without a break, as the eyes still say.
+    pub fn sitting_since(&self, now_us: u64) -> Option<u64> {
+        let said = now_us.saturating_sub(self.desk_at) <= us(RoomActivity::LASTS);
+        self.now.desk.filter(|_| said)?.sitting_since_us
+    }
+
     pub fn desk(&mut self, seen: &RoomActivity, at_us: u64) {
         let still = at_us.saturating_sub(self.desk_at) <= us(RoomActivity::LASTS);
         let was = self.now.desk.filter(|_| still);

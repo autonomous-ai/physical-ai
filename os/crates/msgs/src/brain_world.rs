@@ -1655,6 +1655,28 @@ pub struct WorldDoing {
     pub sure: f32,
     /// How long this kind has held, in whole seconds; 0 when cleared.
     pub since_s: u32,
+    /// The last call they were seen on, however they look now: also when cleared, for a listener in a quiet stretch
+    /// looks like somebody at work. Gone with the yes alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call: Option<CallSeen>,
+}
+
+/// A call as the eyes saw it (`world/doing`'s `call`): what was seen, and nothing of whether it is over. The looks of one
+/// sitting are one call. All times are of the lamp's one clock.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CallSeen {
+    /// The first look they were on it, and the last.
+    pub from_us: u64,
+    pub to_us: u64,
+    /// How sure the eyes were at the surest of them, from 0 to 1.
+    pub sure: f32,
+    /// Since when somebody has sat at the desk without a break: after `to_us`, whoever was on it has left since. Absent
+    /// while nobody sits there, or it isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desk_since_us: Option<u64>,
+    /// When a line was last known to be for the lamp since the call was first seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_lamp_us: Option<u64>,
 }
 
 impl WorldDoing {
@@ -1675,6 +1697,7 @@ impl WorldDoing {
             kind: Self::NONE.into(),
             sure: 0.0,
             since_s: 0,
+            call: None,
         }
     }
 
@@ -1694,6 +1717,12 @@ impl WorldDoing {
             && (self.track.is_some() || self.sure != 0.0 || self.since_s != 0)
         {
             return invalid("a cleared value has no track, no sureness and no time".into());
+        }
+        if self.call.is_some_and(|call| call.to_us < call.from_us) {
+            return invalid("a call was last seen before it was first".into());
+        }
+        if let Some(call) = &self.call {
+            check_unit("call.sure", call.sure)?;
         }
         Ok(())
     }

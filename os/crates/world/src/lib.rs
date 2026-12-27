@@ -450,6 +450,7 @@ impl World {
         }
         if to_it {
             self.talk.for_the_lamp(at_us);
+            self.grown.for_lamp_us = Some(at_us);
         } else {
             let over = verdict.over.contains(&OverWhat::Words);
             self.talk.for_somebody_else(at_us, over);

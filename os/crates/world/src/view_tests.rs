@@ -3769,7 +3769,86 @@ fn a_reading_older_than_fifteen_seconds_is_dropped() {
         T0 + 16 * S,
         json!({ "faces": [face_json("f1", 0.22, true, None)] }),
     );
-    assert_eq!(run.world.doing_view(T0 + 16 * S), WorldDoing::cleared());
+    let old = run.world.doing_view(T0 + 16 * S);
+    let cleared = WorldDoing {
+        call: old.call,
+        ..WorldDoing::cleared()
+    };
+    assert_eq!(old, cleared);
+}
+
+/// A long call with quiet stretches: a listener looks like somebody at work, and the finished job was read aloud into it (the PM
+/// on #12992, 27 Dec). That they were seen on it is told on, with what was seen since. Whether it is over isn't said here.
+#[test]
+fn a_call_is_told_as_it_was_seen_also_while_they_look_like_somebody_at_work() {
+    let mut run = Replay::new();
+    let sits = |run: &mut Replay, at: u64, sitting_s: u64| {
+        let state = if sitting_s == 0 { "away" } else { "at_desk" };
+        let seen =
+            json!({"state": state, "for_s": sitting_s, "sitting_s": sitting_s, "baseline": true});
+        run.feed(Input::Desk, "eyes", at, seen);
+        run.feed(Input::Consent, "voice", at, consents(true));
+    };
+    sits(&mut run, T0, 60);
+    assert_eq!(run.world.doing_view(T0).call, None);
+    for (after, kind) in [
+        (1, "on_a_call"),
+        (5, "on_a_call"),
+        (8, "working"),
+        (20, "on_a_call"),
+        (24, "working"),
+    ] {
+        sits(&mut run, T0 + after * S, 60 + after);
+        run.feed(Input::DoingNow, "eyes", T0 + after * S, doing(kind, 0.8));
+    }
+    let told = run.world.doing_view(T0 + 24 * S);
+    assert_eq!((told.kind.as_str(), told.check()), ("working", Ok(())));
+    let call = told.call.unwrap();
+    assert_eq!(
+        (call.from_us, call.to_us),
+        (T0 + S, T0 + 20 * S),
+        "one sitting's is one"
+    );
+    assert_eq!(
+        (call.desk_since_us, call.to_lamp_us),
+        (Some(T0 - 60 * S), None)
+    );
+    // Nothing read of them any more: what was seen stays.
+    sits(&mut run, T0 + 60 * S, 120);
+    let told = run.world.doing_view(T0 + 60 * S);
+    assert_eq!((told.kind.as_str(), told.call), ("none", Some(call)));
+    assert_eq!(told.check(), Ok(()));
+    // They leave, come back, and are on another one.
+    sits(&mut run, T0 + 70 * S, 0);
+    assert_eq!(
+        run.world
+            .doing_view(T0 + 70 * S)
+            .call
+            .unwrap()
+            .desk_since_us,
+        None
+    );
+    sits(&mut run, T0 + 100 * S, 5);
+    let back = run.world.doing_view(T0 + 100 * S).call.unwrap();
+    assert_eq!(
+        (back.to_us, back.desk_since_us),
+        (T0 + 20 * S, Some(T0 + 95 * S))
+    );
+    run.feed(
+        Input::DoingNow,
+        "eyes",
+        T0 + 101 * S,
+        doing("on_a_call", 0.8),
+    );
+    assert_eq!(
+        run.world.doing_view(T0 + 101 * S).call.unwrap().from_us,
+        T0 + 101 * S
+    );
+    // With the yes it goes, for good.
+    run.feed(Input::Consent, "voice", T0 + 102 * S, consents(false));
+    assert_eq!(run.world.doing_view(T0 + 102 * S), WorldDoing::cleared());
+    run.feed(Input::Consent, "voice", T0 + 103 * S, consents(true));
+    assert_eq!(run.world.doing_view(T0 + 103 * S).call, None);
 }
 
 #[test]
@@ -3813,6 +3892,7 @@ fn world_doing_is_said_at_once_on_a_change_and_each_second_but_not_for_its_age()
         kind: "working".into(),
         sure: 0.7,
         since_s,
+        call: None,
     };
     assert!(cadence.take(held(0), T0).is_some());
     assert!(cadence.take(held(0), T0 + 500 * MS).is_none());

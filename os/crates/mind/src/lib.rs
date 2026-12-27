@@ -907,6 +907,10 @@ pub trait Senses: Send + Sync + 'static {
     fn doing(&self) -> Option<(String, f32)> {
         None
     }
+    /// The last call they were seen on (`world/doing`'s `call`), whatever they look like now. On the lamp only, as [`Self::doing`].
+    fn call_seen(&self) -> Option<pai_msgs::CallSeen> {
+        None
+    }
     /// A skill's own line on how its impulses are to be worded (`skills/brief`, contract 0.7):
     /// none when it has none, or `pai-skills` doesn't answer.
     fn brief(&self, _skill: &str) -> Option<String> {

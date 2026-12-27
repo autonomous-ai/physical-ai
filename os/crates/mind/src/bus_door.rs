@@ -1547,13 +1547,12 @@ impl Senses for BusSenses {
     }
 
     fn doing(&self) -> Option<(String, f32)> {
-        let message = self.bus.latest(pai_msgs::WorldDoing::TOPIC).ok()??;
-        if message.expired {
-            return None;
-        }
-        let doing = message.parse::<pai_msgs::WorldDoing>().ok()?;
-        (doing.check().is_ok() && doing.kind != pai_msgs::WorldDoing::NONE)
-            .then_some((doing.kind, doing.sure))
+        let doing = self.world_doing()?;
+        (doing.kind != pai_msgs::WorldDoing::NONE).then_some((doing.kind, doing.sure))
+    }
+
+    fn call_seen(&self) -> Option<pai_msgs::CallSeen> {
+        self.world_doing()?.call
     }
 
     fn web_search(&self, query: &str) -> Result<Value, &'static str> {
@@ -1792,6 +1791,13 @@ fn vector_wait_us(reply: Option<&Value>) -> String {
 }
 
 impl BusSenses {
+    /// `world/doing` as it holds now.
+    fn world_doing(&self) -> Option<pai_msgs::WorldDoing> {
+        let message = self.bus.latest(pai_msgs::WorldDoing::TOPIC).ok()??;
+        let doing = (!message.expired).then(|| message.parse::<pai_msgs::WorldDoing>().ok())??;
+        doing.check().is_ok().then_some(doing)
+    }
+
     /// Memory's answer to `ask`, with a client no other call waits behind.
     fn memory_told(&self, id: &str, ask: &Value, within: Duration) -> Result<Value, &'static str> {
         use crate::remembered::why;
