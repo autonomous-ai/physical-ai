@@ -102,11 +102,13 @@ pub(crate) fn somebody_came(by: &Sayer, ago: Duration, world: Option<&Value>) ->
     })
 }
 
-/// What a line wants of a rest: that alone, or something else before it.
+/// What a line wants of an answer that was cut: its rest alone, something else before that, or what they heard of it once
+/// more, which the talk tells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Wants {
     Rest,
     Both,
+    Again,
 }
 
 /// Whether they want a rest, on its way. Dropped, it is asked no more.
@@ -169,14 +171,10 @@ fn ask(question: &str, rest: &Rest, words: &str) -> Ask {
 fn wants(wanted: Option<&str>, first: Option<&str>) -> Option<Wants> {
     let is =
         |word: Option<&str>, one: &str| word.is_some_and(|word| word.eq_ignore_ascii_case(one));
-    // Once more is told by the talk, which has all of its words for that.
-    if !is(wanted, "yes") || is(first, "again") {
-        return None;
-    }
-    Some(if is(first, "nothing") {
-        Wants::Rest
-    } else {
-        Wants::Both
+    is(wanted, "yes").then(|| match first {
+        first if is(first, "nothing") => Wants::Rest,
+        first if is(first, "again") => Wants::Again,
+        _ => Wants::Both,
     })
 }
 
@@ -224,7 +222,8 @@ async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants>
 }
 
 /// The newest of `rests` that `words` want, which come newest first and are asked of side by side: known once each newer
-/// one is answered. Dropped, none is asked any more.
+/// one is answered. Where they want to hear the newest once more, no older rest is said in its place: the talk has all the
+/// words for that. Dropped, none is asked any more.
 async fn newest_wanted(
     model: Arc<dyn Model>,
     mut rests: Vec<Rest>,
@@ -241,7 +240,7 @@ async fn newest_wanted(
         let refused = answers.iter().take_while(|one| **one == Some(None));
         let newest = refused.count();
         if let Some(Some(Some(wants))) = answers.get(newest) {
-            return Some((rests.swap_remove(newest), *wants));
+            return (*wants != Wants::Again).then(|| (rests.swap_remove(newest), *wants));
         }
     }
     None
@@ -423,7 +422,7 @@ mod tests {
             (Some("yes"), Some("first"), both),
             (Some("yes"), Some("They"), both),
             (Some("yes"), None, both),
-            (Some("yes"), Some("again"), None),
+            (Some("yes"), Some("again"), Some(Wants::Again)),
             (Some("no"), Some("nothing"), None),
             (Some("They"), Some("first"), None),
             (None, Some("nothing"), None),

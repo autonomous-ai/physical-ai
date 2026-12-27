@@ -13635,6 +13635,39 @@ async fn every_rest_is_asked_of_at_once_and_the_newest_that_is_wanted_is_said() 
     }
 }
 
+/// Two answers were cut. "What did you say?" is about the newer one: the rest of the older isn't said in its place.
+#[tokio::test]
+async fn once_more_of_the_newer_answer_does_not_bring_the_rest_of_the_older() {
+    for older in ["nothing", "first"] {
+        let (mind, _, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["It's ten. ", "And it's sunny."]),
+                Turn::says(&["It's ten, and sunny."]),
+                Turn::says(&["It's ten, and sunny."]),
+            ],
+            Stage::default(),
+        );
+        mind.thinks_first_with(Scripted::new(
+            (["no", "nothing", "yes", "again", "yes", older].iter())
+                .map(|word| Turn::says(&[word]))
+                .collect(),
+        ));
+        let over = |id: &str, words: &str, of: &str, heard: u32| Line {
+            cut: Some(CutHeard {
+                line: of.into(),
+                heard,
+                unheard: false,
+            }),
+            ..line(id, words)
+        };
+        hear(&mind, line("l-1", "tell me a story")).await;
+        hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
+        let (_, came) = hear(&mind, over("l-3", "what did you say?", "l-2", 8)).await;
+        assert_eq!(came.concat().trim(), "It's ten, and sunny.", "{older}");
+    }
+}
+
 /// A sign-in's code that was cut in the middle isn't asked of, nor said again by itself: the talk has a tool for it.
 #[tokio::test]
 async fn the_rest_of_a_code_is_never_asked_of() {
