@@ -82,11 +82,13 @@ A line is called, in this order:
    no more than 3.3 s after it began. A tap whose hand came while the
    lamp spoke, or within 40 ms after it was last seen speaking, stopped it
    and is no call. One read more than 2 s after it was let go is not taken.
-2. **`name`**: `pai-name` heard the name at 0.9 or more, begun no earlier
-   than 1.5 s before the line and no later than 2.5 s into it ("Hey, …
-   Lamp." was heard 1.93 s in on 26 Nov). One name opens one line: one said
-   in the line before is that line's, and one begun after a line is over is
-   not in it. Or the line's words open with
+2. **`name`**: `pai-name` heard the name at 0.9 or more during the line
+   or up to 1.5 s before it. A caller can enter a radio's line at any time.
+   When hearing separates the two, the sound belongs to the line that
+   contains it, even if the earlier line was reported over much later.
+   An address or a name missed by the reader can call the lamp. A mention
+   such as "I bought a new lamp" goes to the ordinary judge, even if the
+   detector fired. Or the line's words open with
    "Hey Lamp", "Hi Lamp" or "Hello Lamp" ("lamb" and "lam" count), when
    the detector missed it. **Or both nearly have it:** a hearing of 0.8 or
    more in the same place, and words that open with "hey", "hi" or "hello" and
@@ -104,7 +106,7 @@ A line is called, in this order:
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
-**With `--judge talk`, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
+**With `--judge talk`, as the lamp's unit has it, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
 stream's model alone says yes to nearly every line that nobody answered. Whoever isn't sure that they were meant waits a
 moment, and answers if nobody else does. So a line the model took for a person's, or for the phone, itself, a pet or a
 radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called. When nobody has for 3.4 s, the time in
@@ -122,8 +124,9 @@ A line with no word in it is settled at once as not called: there is nothing to 
 in it, or a tap, still calls it. A sound that cut the lamp's answer is asked about all the same
 (the mind starts on its verdict), for that asks no call, only no stop. A tap that comes while a line waits for its
 answer is for the next line, never this one. `score` is the
-best hearing of the name in the line's window, at the bar or not, so a near
-miss shows: real calls scored 0.56 to 0.93 on the base microphone on
+strongest hearing of the name in the line. When the judge is asked, it sees
+the score even for a strong detection, and where the sound began in milliseconds
+relative to the start of the line. Real calls scored 0.56 to 0.93 on the base microphone on
 21 Dec, against the 0.9 bar. When a line with such a miss ends, the journal
 says what kind of opening its words have ("a greeting and another word"),
 never the words.
@@ -280,7 +283,9 @@ speech to text lost, stands before a silent lamp. With `--judge talk` both quest
 first in its own words (`at_a_pause_yours.md`): with the room's earlier lines before it the other one took whole questions for the
 middle of a sentence, and went on saying so, and the line stayed open for up to half a minute. A "done" is about
 the very words it was asked of: at a later pause of the line with no other word and no other voice it holds, and is said at
-once (a radio that goes on in the line makes one pause after the other). That it is time to say something isn't kept so. The answer to whom is kept: a line over with the
+once (a radio that goes on in the line makes one pause after the other). That it is time to say something isn't kept so. When the
+talk's model gives no answer to either question, the judge's own, the one the line in `robots/lamp/models` names, is asked at once, in the words counted
+for that one; but not for the second look at a line nobody has answered, of which it takes nearly every one. The answer to whom is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## While they still speak

@@ -74,7 +74,11 @@ impl Operation {
                 "pai_msgs/Remember",
                 &[MIND, LEARN, THOUGHT],
             ),
-            Self::Recall => ("memory/recall", "pai_msgs/Recall", &[MIND, THOUGHT, LEARN]),
+            Self::Recall => (
+                "memory/recall",
+                "pai_msgs/Recall",
+                &[MIND, THOUGHT, LEARN, CONTROL],
+            ),
             Self::Forget => ("memory/forget", "pai_msgs/Forget", &[CLOUD, CONTROL, MIND]),
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
@@ -372,6 +376,32 @@ impl Server {
                 return false;
             }
         };
+        // Before any other recall path, including a prefetched answer. The
+        // door may ask only this one question, never for a name or words.
+        let unit = request.caller.unit.as_deref();
+        if op == Operation::Recall
+            && (unit == Some(CONTROL.unit) || request.body.get("is_owner").is_some())
+        {
+            let id = request.body["is_owner"].as_str();
+            let door_check = unit == Some(CONTROL.unit)
+                && request
+                    .body
+                    .as_object()
+                    .is_some_and(|fields| fields.len() == 1)
+                && id.is_some_and(pai_msgs::known::is_person_id);
+            let result = if door_check || unit == Some(MIND.unit) {
+                let owner = self
+                    .who_set_up()
+                    .is_some_and(|(owner, _)| Some(owner.as_str()) == id);
+                Ok(serde_json::json!({"owner":owner}))
+            } else {
+                Err("not allowed".to_owned())
+            };
+            if self.services[index].1.reply(request, result).is_err() {
+                log("memory service reply failed");
+            }
+            return false;
+        }
         // A person's name (#10709's A42): only the owner's, only to
         // `pai-skills`, from memory's own credential, never the store. The
         // library already took the call only from the unit it names; this
@@ -624,23 +654,6 @@ impl Server {
                 log("memory service reply failed");
             }
             return !read;
-        }
-        // The talker gets one bit, never the setup name (0.298).
-        if op == Operation::Recall
-            && let Some(id) = request.body.get("is_owner")
-        {
-            let result = if request.caller.unit.as_deref() == Some(MIND.unit) {
-                let owner = self
-                    .who_set_up()
-                    .is_some_and(|(owner, _)| Some(owner.as_str()) == id.as_str());
-                Ok(serde_json::json!({"owner":owner}))
-            } else {
-                Err("not allowed".to_owned())
-            };
-            if self.services[index].1.reply(request, result).is_err() {
-                log("memory service reply failed");
-            }
-            return false;
         }
         // Whether somebody is the one who set the lamp up, in their own words (contract 0.366). It goes to
         // the pages, never to the store, and no yes takes the place of an owner who is known.

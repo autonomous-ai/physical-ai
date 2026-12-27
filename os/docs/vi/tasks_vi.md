@@ -51,7 +51,7 @@ không phải tự mở trang. Kỹ năng không được chạy thì kết thú
 giao gì, lý do nằm trong `code` của việc (`skills_away` khi pai-skills không
 trả lời).
 
-Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Brain v3,
+Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một kết thúc trên `act/progress` (Brain v3,
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
 cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
@@ -66,7 +66,7 @@ chờ `call/verdict` về câu nói của nó; câu không nói với đèn, ho�
 nào, thì đó là việc của chính đèn, và bị từ chối khi `gate/hold` hoặc world
 đang giữ chuyển động (`held`, `world_holds`). Việc đã bắt đầu có trên
 `tasks/progress`, với `ask` là id của yêu cầu; kết thúc duy nhất của nó, hoặc
-lý do nó không bắt đầu, có trên `robot/outcome` như của một yêu cầu `tasks/run`.
+lý do nó không bắt đầu, có trên `act/progress` như của một yêu cầu `tasks/run`.
 
 pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
@@ -84,7 +84,7 @@ Câu trả lời `uncertain` hoặc `storage` cho bước xác nhận là `faile
 `uncertain`, vì việc có thể vẫn chạy. Yêu cầu không nhận được sau khi bước
 xác nhận đã ghi cũng vậy.
 Trên socket yêu cầu, `work`, `confirm`, `cancel` và `stop` cũng là việc làm
-(`TASK_ACTS`), mỗi việc kết thúc bằng một `robot/outcome` riêng: `did` khi
+(`TASK_ACTS`), mỗi việc kết thúc bằng một kết thúc trên `act/progress` riêng: `did` khi
 trả lời `ok`, `dropped` khi bị từ chối, `failed` trong các trường hợp khác.
 Một lệnh dừng của người mà không mở được luồng nào để chờ câu trả lời vẫn
 kết thúc, `failed` kèm `uncertain`, vì lệnh dừng đã tới engine

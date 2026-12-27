@@ -53,7 +53,7 @@ pub fn is_name(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-./:".contains(&b))
 }
 
-/// An act's name on `robot/outcome` (contract 0.10): a name ([`is_name`])
+/// An act's name on `act/progress` (contract 0.10): a name ([`is_name`])
 /// that is the verb, then, where it names what it acted on, a dot and that:
 /// `say`, `say.<skill>`, `move.<move>`, or an action's own name such as
 /// `set_reminder`. Neither the verb nor what follows its dot is empty.
@@ -479,11 +479,26 @@ pub enum Effect {
 }
 
 impl Effect {
-    /// What a part's reply says of it: its `effect`, or `already: true`. None when it doesn't say.
+    /// What a part's reply says of it: its `effect`, `already: true`, or what it [was and is](Change). None when
+    /// it doesn't say.
     pub fn of_reply(result: &serde_json::Value) -> Option<Self> {
         Self::deserialize(&result["effect"])
             .ok()
             .or_else(|| (result["already"] == true).then_some(Self::Already))
+            .or_else(|| Self::of(&Change::of_reply(result)))
+    }
+
+    /// What was before against what is now. None of no thing.
+    pub fn of(changes: &[Change]) -> Option<Self> {
+        let moved = (changes.iter())
+            .filter(|change| change.was != change.now)
+            .count();
+        match moved {
+            _ if changes.is_empty() => None,
+            0 => Some(Self::Already),
+            all if all == changes.len() => Some(Self::Changed),
+            _ => Some(Self::Partly),
+        }
     }
 
     /// Behind "you did it", for a model. None where that says it all.
@@ -497,9 +512,98 @@ impl Effect {
     }
 }
 
-/// How one act went (`robot/outcome`): an actor that takes an ask ends it
-/// with exactly one of these, whose `ask` is that ask's id. Every program
-/// reads the same end on `act/progress` ([`crate::ActProgress`], 0.336).
+/// One thing an act was about, as it was before and as it is after (contract 0.420): by it "put it back how it
+/// was" has something to go back to, whoever changed it. In the part's own words for its own state, as a model
+/// reads them: "your light", from "white at level 3 of 5" to "red at level 3 of 5".
+///
+/// Everybody reads an end, so only what everybody may know is on it. What is private, a timer's label or a wish,
+/// a part says in its reply to who asked, in the same words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Change {
+    pub thing: String,
+    pub was: State,
+    pub now: State,
+    /// Whether it holds after a restart, where its part says so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept: Option<bool>,
+}
+
+/// How a thing is: a number where it has one, or words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum State {
+    Number(i64),
+    Words(String),
+}
+
+impl std::fmt::Display for State {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Number(number) => number.fmt(f),
+            Self::Words(words) => f.write_str(words),
+        }
+    }
+}
+
+impl Change {
+    /// `thing`, that `was` and is `now`, each in words.
+    pub fn of(thing: &str, was: &str, now: &str) -> Self {
+        Self {
+            thing: thing.to_owned(),
+            was: State::Words(was.to_owned()),
+            now: State::Words(now.to_owned()),
+            kept: None,
+        }
+    }
+
+    /// Its three names put beside what else `result` says, for who asked.
+    pub fn beside(&self, result: &mut serde_json::Value) {
+        if let (Some(result), Ok(serde_json::Value::Object(own))) =
+            (result.as_object_mut(), serde_json::to_value(self))
+        {
+            result.extend(own);
+        }
+    }
+
+    /// What a part's reply says of them: its `changes`, one for each thing, or its own `thing`, `was` and `now`.
+    /// One that says nothing of how it was or is stays out: an end with it would be refused, and whoever asked
+    /// would hear of none.
+    pub fn of_reply(result: &serde_json::Value) -> Vec<Self> {
+        let one = || Self::deserialize(result).map(|one| vec![one]);
+        let said = Vec::<Self>::deserialize(&result["changes"]).or_else(|_| one());
+        let mut said = said.unwrap_or_default();
+        said.retain(|change| change.check().is_ok());
+        said
+    }
+
+    /// `changes` behind an act, for a model: "your light: white at level 3 of 5 -> red at level 3 of 5".
+    pub fn in_words(changes: &[Self]) -> Option<String> {
+        let said: Vec<String> = (changes.iter())
+            .map(|one| {
+                let gone = (one.kept == Some(false)).then_some(", until you start again");
+                let gone = gone.unwrap_or_default();
+                if one.was == one.now {
+                    format!("{}: {} as before{gone}", one.thing, one.now)
+                } else {
+                    format!("{}: {} -> {}{gone}", one.thing, one.was, one.now)
+                }
+            })
+            .collect();
+        (!said.is_empty()).then(|| said.join("; "))
+    }
+
+    fn check(&self) -> Result<(), Invalid> {
+        let empty = |state: &State| matches!(state, State::Words(words) if words.trim().is_empty());
+        if self.thing.trim().is_empty() || empty(&self.was) || empty(&self.now) {
+            return invalid("a change names its thing, how it was and how it is".into());
+        }
+        Ok(())
+    }
+}
+
+/// How one act went: an actor that takes an ask ends it with exactly one of
+/// these, whose `ask` is that ask's id. It is told on `act/progress`
+/// ([`crate::ActProgress`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RobotOutcome {
     /// The ask's id.
@@ -518,6 +622,10 @@ pub struct RobotOutcome {
     /// Of one that was done: what it changed. Absent when its part doesn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effect: Option<Effect>,
+    /// Each thing it was about, before and after, where its part says so. Of one that failed too: a switch that
+    /// couldn't be saved has moved all the same.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<Change>,
     /// Why, as a short code. Always given for `failed`.
     #[serde(default)]
     pub why: Option<String>,
@@ -617,18 +725,11 @@ pub enum OutcomeFrom {
 }
 
 impl RobotOutcome {
-    pub const TYPE: &str = "pai_msgs/RobotOutcome";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "robot/outcome";
     /// The verb of a line the voice says, for the mind or for itself; and
     /// of a skill's say, as `say.<skill>`.
     pub const SAY: &str = "say";
     /// The verb of a body move, as `move.<move>`.
     pub const MOVE: &str = "move";
-
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
 
     /// An act's name (contract 0.10): `verb`, then `.on` where it names
     /// what it acted on. None when that is no act's name, so a writer
@@ -687,6 +788,7 @@ impl RobotOutcome {
             return invalid("a failed act says why".into());
         }
         self.undone.iter().try_for_each(Undone::check)?;
+        self.changes.iter().try_for_each(Change::check)?;
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
@@ -1015,6 +1117,20 @@ impl SttUse {
     }
 }
 
+/// Where the caller may be in a reading of the whole line (0.412).
+/// The two voice comparisons are independent. An absent comparison is unknown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameInLine {
+    /// Approximate word at the sound of the name, counting from zero.
+    pub word: u16,
+    /// Whether the voice at the start differs from the caller's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before_other: Option<bool>,
+    /// Whether the latest voice differs from the caller's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_other: Option<bool>,
+}
+
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
 /// said to it or not. Written by `pai-hear`, and by `pai-mind` for a line typed on the lamp; read by `pai-thought` and `pai-mind` (its
 /// words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-world`
@@ -1057,8 +1173,18 @@ pub struct HearingLine {
     /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
-    /// With `until_us`, but at no pause (contract 0.331): somebody was speaking already as the lamp's name was said, and
-    /// `words` are what was heard from the name on until that moment, whoever said it. [`CallPause::theirs`] answers it.
+    /// On the whole line, including a pause: its reader already had words
+    /// in the sound before a sure hearing of the name. Absent when unknown
+    /// and on the separate reading from the name on. Says nothing of whose
+    /// words they were.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_before_name: bool,
+    /// With `since_name`, a timed reading from the beginning of speech (0.412).
+    /// Older senders gave only the words from the name on, without this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_in_line: Option<NameInLine>,
+    /// With `until_us`, but at no pause: whose words are they beside other speech?
+    /// [`CallPause::theirs`] indexes the words sent, including any before the name.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub since_name: bool,
     /// With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp
@@ -1224,6 +1350,19 @@ impl HearingLine {
             && (self.r#final || self.words.is_none() || until_us == 0)
         {
             return invalid("until_us is a moment, of an open line's words".into());
+        }
+        if let Some(name) = self.name_in_line
+            && (!self.since_name
+                || self
+                    .words
+                    .as_deref()
+                    .and_then(|words| words.split_whitespace().nth(usize::from(name.word)))
+                    .is_none())
+        {
+            return invalid("name_in_line needs a word in the caller reading".into());
+        }
+        if self.since_name && self.words_before_name {
+            return invalid("words_before_name belongs to the whole line".into());
         }
         if self.since_name && self.until_us.is_none() {
             return invalid("since_name is of the words until until_us".into());
@@ -1548,7 +1687,7 @@ impl CallVerdict {
 #[serde(rename_all = "snake_case")]
 pub enum ImpulseKind {
     /// Something the lamp owes a person: a reminder, a timer, a task's
-    /// news. Renewed until a `robot/outcome` says it was said.
+    /// news. Renewed until an end on `act/progress` says it was said.
     Owed,
     /// Something that fits a moment: a hello, a glance.
     Moment,
@@ -1940,7 +2079,7 @@ pub enum MindCause {
     Line,
     /// An opening with impulses, by `mind/moment`.
     Moment,
-    /// An act that went wrong, by its `robot/outcome`.
+    /// An act that went wrong, by its end on `act/progress`.
     Repair,
 }
 
@@ -1998,6 +2137,10 @@ pub struct MindDecision {
     pub also: Vec<String>,
     #[serde(default)]
     pub acts: Vec<MindAct>,
+    /// The models that answered, by name, each once (contract 0.422): more than one when the first gave
+    /// no answer to one of its questions and the next was asked it. None when no model was asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<String>,
     /// It said something.
     pub said: bool,
     /// The `voice/say` asks that carry the words of a moment or a talk, in order: it is over when
@@ -2052,6 +2195,11 @@ impl MindDecision {
         }
         for say in &self.says {
             check_id("says", say)?;
+        }
+        for model in &self.models {
+            if !crate::own_model::fits_model(model) {
+                return invalid("a model's name has other letters, or is too long".into());
+            }
         }
         for act in &self.acts {
             act.check()?;
@@ -2126,7 +2274,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (BodyLease::TOPIC, BodyLease::declaration()),
         (BodyNow::TOPIC, BodyNow::declaration()),
         (BodyMotors::TOPIC, BodyMotors::declaration()),
-        (RobotOutcome::TOPIC, RobotOutcome::declaration()),
         (crate::ActProgress::TOPIC, crate::ActProgress::declaration()),
         (HearingTurn::TOPIC, HearingTurn::declaration()),
         (HearingHeard::TOPIC, HearingHeard::declaration()),

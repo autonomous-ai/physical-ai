@@ -4,7 +4,7 @@
 //! A goal is a line (`text`), taken and said in its turn, one line at a time
 //! with the say socket's. A goal with a `cause` or a `claim` is a Brain v3
 //! ask (`docs/brain-v3-contract.md`, "An ask, a claim, an outcome"): checked
-//! at the door, and once taken ended with exactly one `robot/outcome` under
+//! at the door, and once taken ended with exactly one end on `act/progress` under
 //! its call id, on the bus's clock (the scene's, on a scene). A claimed ask
 //! below a claim a say holds now is refused, `outranked`, and told `dropped`
 //! by the holder. Only closed codes cross the bus: the words go on
@@ -49,7 +49,7 @@ use std::{
 /// The action's name and type, as the real voice serves it.
 pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
-/// A say's act, by name, on `robot/outcome`, as the real voice names it.
+/// A say's act, by name, on `act/progress`, as the real voice names it.
 const WHAT: &str = "say";
 /// How long the real voice's `hm` lasts (`pai-speak`, `own_sound`).
 const HM_MS: u32 = 300;
@@ -239,7 +239,7 @@ struct Talk {
     unbroken: bool,
     /// It may come between two sentences of an answer ([`comes_between`]).
     between: bool,
-    /// Somebody said another line to the lamp: not begun, it isn't said ([`Now::lets_go`]).
+    /// Somebody said another line to the lamp ([`Now::lets_go`]), or stop: not begun, it isn't said.
     let_go: Arc<AtomicBool>,
 }
 
@@ -268,6 +268,20 @@ struct Taken {
     asked_us: u64,
     cancel: Arc<AtomicBool>,
     talk: Option<Talk>,
+}
+
+impl Taken {
+    /// Its talk, if it is one of `those`, isn't said any more unless it has begun.
+    fn let_go(&self, done: &mpsc::Sender<(String, Ended)>, those: impl Fn(&Talk) -> bool) {
+        let Some(talk) = self.talk.as_ref().filter(|talk| those(talk)) else {
+            return;
+        };
+        talk.let_go.store(true, Ordering::SeqCst);
+        // With its last piece not in, nobody is saying it.
+        if talk.ended.is_none() {
+            let _ = done.send((self.goal.clone(), not_begun(INTERRUPTED, Some(0))));
+        }
+    }
 }
 
 /// Says `body`'s line once its turn comes, unless `cancelled` first or its
@@ -738,6 +752,7 @@ impl Door {
             what: WHAT.into(),
             outcome,
             effect: None,
+            changes: Vec::new(),
             why,
             by: by.filter(|_| outcome != Went::Did),
             by_ask: None,
@@ -749,7 +764,7 @@ impl Door {
         };
         debug_assert!(value.check().is_ok(), "{value:?}");
         if self.outcomes.tell(at_us, &value).is_err() {
-            eprintln!("pai-sim: the stand-in voice's robot/outcome was not said");
+            eprintln!("pai-sim: the stand-in voice's act/progress was not said");
         }
     }
 }
@@ -851,7 +866,7 @@ impl Now {
 
 /// Serves `voice/say` on `asks`, forever: each line said in its turn with the
 /// say socket's, told on `voice/line` and `voice/state` as theirs are, and
-/// ended on `robot/outcome`, on `bus`. The goals are taken on `asks`, the
+/// ended on `act/progress`, on `bus`. The goals are taken on `asks`, the
 /// host's clock, as the mind sends them and every actor judges an ask
 /// (contract 0.12); only what is said follows a scene's clock on `bus`. Served
 /// on the scene's clock, an ask stamped on the host's was judged by the two
@@ -915,16 +930,16 @@ fn serve_on(
         if let Some(line) = now.lets_go() {
             for taken in &active {
                 let its_cause = taken.ask.as_ref().and_then(|ask| ask.cause.as_ref());
-                let Some(talk) = (taken.talk.as_ref())
-                    .filter(|talk| talk.line != line && its_cause != Some(&line))
-                else {
-                    continue;
-                };
-                talk.let_go.store(true, Ordering::SeqCst);
-                // With its last piece not in, nobody is saying it.
-                if talk.ended.is_none() {
-                    let _ = done.send((taken.goal.clone(), not_begun(INTERRUPTED, Some(0))));
+                if its_cause != Some(&line) {
+                    taken.let_go(&done, |talk| talk.line != line);
                 }
+            }
+        }
+        // As `Desk::stop` does: all that was asked before they said it ends.
+        let stopped_us = locked(&voices.state).stopped_us.take();
+        if let Some(stopped_us) = stopped_us {
+            for taken in active.iter().filter(|taken| taken.asked_us <= stopped_us) {
+                taken.let_go(&done, |_| true);
             }
         }
         while let Ok((goal, how)) = ended.try_recv() {

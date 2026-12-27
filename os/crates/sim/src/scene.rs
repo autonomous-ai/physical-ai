@@ -122,9 +122,9 @@ use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, DeskWork,
     Doing, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest, HeadPet,
     HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy, NameHeard,
-    OwnVoiceEvidence, RobotOutcome, RoomActivity, RoomPresence, SoundClasses, SoundScores,
-    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
-    TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState, Went,
+    OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking,
+    SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState,
+    UpdateRound, UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -998,9 +998,8 @@ struct Telling {
     id: String,
     /// Whether `pai-act` refused it.
     refused: std::sync::mpsc::Receiver<bool>,
-    /// `act/progress` and `robot/outcome`, listened to since before it was asked.
+    /// `act/progress`, listened to since before it was asked.
     goes: Subscriber,
-    ends: Subscriber,
     /// When the voice last did anything but rest (`voice/state`), and whether it does so now.
     voice: Subscriber,
     busy_us: Option<u64>,
@@ -1017,23 +1016,16 @@ impl Telling {
         while let Ok(Some(message)) = self.goes.recv(Duration::ZERO) {
             if let Ok(act) = message.parse::<ActProgress>()
                 && act.id == self.id
-                && act.status == ActStatus::Started
+                && act.status != ActStatus::Waits
             {
-                self.status = Some(act.status);
-                // The silence before its words isn't the one after them.
-                self.busy_us = Some(now_us);
-            }
-        }
-        while let Ok(Some(message)) = self.ends.recv(Duration::ZERO) {
-            if let Ok(end) = message.parse::<RobotOutcome>()
-                && end.ask == self.id
-            {
-                let did = end.outcome == Went::Did;
-                self.status = Some(if did {
-                    ActStatus::Done
-                } else {
-                    ActStatus::Failed
+                self.status = Some(match act.status {
+                    ActStatus::Stopped => ActStatus::Failed,
+                    status => status,
                 });
+                if act.status == ActStatus::Started {
+                    // The silence before its words isn't the one after them.
+                    self.busy_us = Some(now_us);
+                }
             }
         }
         if self.refused.try_recv() == Ok(true) {
@@ -1471,6 +1463,17 @@ pub fn play_with(
     clock: &Clock,
     bus: &Bus,
     options: &Options,
+    after_tick: impl FnMut(Duration) -> bool,
+) -> io::Result<Played> {
+    play_paced(events, clock, bus, options, None, after_tick)
+}
+
+fn play_paced(
+    events: &[Event],
+    clock: &Clock,
+    bus: &Bus,
+    options: &Options,
+    speed: Option<f64>,
     mut after_tick: impl FnMut(Duration) -> bool,
 ) -> io::Result<Played> {
     let warmup = options.warmup;
@@ -1589,6 +1592,7 @@ pub fn play_with(
     let mut doing_said: Option<u64> = None;
     let mut elapsed = Duration::ZERO;
     let mut passes_until: Option<Duration> = None;
+    let began = Instant::now();
     loop {
         let now_us = start_us + elapsed.as_micros() as u64;
         // This look's events, as they fall due.
@@ -1838,11 +1842,6 @@ pub fn play_with(
                                 "scene",
                                 ActProgress::TYPE,
                             )?;
-                            let ends = bus.subscribe_typed(
-                                RobotOutcome::TOPIC,
-                                "scene",
-                                RobotOutcome::TYPE,
-                            )?;
                             let voice =
                                 bus.subscribe_typed(VoiceState::TOPIC, "scene", VoiceState::TYPE)?;
                             let id = format!("update-{round}-1");
@@ -1850,7 +1849,6 @@ pub fn play_with(
                                 refused: ask_act(bus, id.clone(), None),
                                 id,
                                 goes,
-                                ends,
                                 voice,
                                 busy_us: None,
                                 busy: false,
@@ -2121,6 +2119,15 @@ pub fn play_with(
             .map_or(LOOK_EVERY, |until| until.saturating_sub(elapsed))
             .max(LOOK_EVERY);
         elapsed += step;
+        // Wait for the look about to be published. Waiting for the one
+        // just sent made the first two looks arrive together, 200 ms
+        // apart on the scene clock, before the head could aim at either.
+        if let Some(speed) = speed.filter(|speed| *speed > 0.0) {
+            let due = elapsed
+                .saturating_sub(passed(events, elapsed))
+                .div_f64(speed);
+            wait_for(clock, due, began, speed);
+        }
         clock.stand_at(start, elapsed)?;
     }
     Ok(played)
@@ -2356,7 +2363,6 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
             ));
         }
     }
-    let began = std::time::Instant::now() + WARMUP;
     // The schedule keeps the host's time: a scene that sets a reminder plays
     // at real time, never faster.
     let reminds = sets_a_reminder(&events);
@@ -2375,16 +2381,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         real_body: Some(Bus::new(&root)?),
         camera: Some(Bus::new(&root)?),
     };
-    play_with(&events, &clock, &bus, &options, |at| {
-        // At most `speed` times real time: a recorder reading every topic
-        // then keeps up (`pai-bus record-all` misses messages when a scene
-        // goes as fast as it can).
-        if let Some(speed) = speed.filter(|speed| *speed > 0.0) {
-            let due = at.saturating_sub(passed(&events, at)).div_f64(speed);
-            wait_for(&clock, due, began, speed);
-        }
-        true
-    })
+    play_paced(&events, &clock, &bus, &options, speed, |_| true)
 }
 
 /// Waits for the next look, `due` after `began`. At real speed the clock goes on meanwhile, so that what is told by it (how
@@ -2419,6 +2416,32 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("bus")).unwrap();
         dir
+    }
+
+    #[test]
+    fn the_first_two_looks_are_a_step_apart_at_real_speed() {
+        let dir = folder("first-look");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 0).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let events = parse("0 arrive\n1 end\n").unwrap();
+        let mut looks = Vec::new();
+        let began = Instant::now();
+        play_paced(
+            &events,
+            &clock,
+            &bus,
+            &Options::default(),
+            Some(1.0),
+            |at| {
+                looks.push((at, began.elapsed()));
+                looks.len() < 2
+            },
+        )
+        .unwrap();
+        assert_eq!(looks[0].0, Duration::ZERO);
+        assert_eq!(looks[1].0, LOOK_EVERY);
+        assert!(looks[1].1 >= LOOK_EVERY);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2640,9 +2663,6 @@ mod tests {
         let mut goes = bus
             .publisher_declared(ActProgress::TOPIC, &ActProgress::declaration(), "act")
             .unwrap();
-        let mut ends = bus
-            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "speak")
-            .unwrap();
         let (mut asked, mut over_at, mut told_at) = (Vec::new(), None, None);
         play_with(&events, &clock, &bus, &Options::default(), |at| {
             let wait = if at >= Duration::from_secs(1) && asked.is_empty() {
@@ -2659,9 +2679,9 @@ mod tests {
             }
             if told_at.is_none() && at >= Duration::from_secs(4) {
                 told_at = Some(at);
-                let end = json!({"ask": asked[0].id, "cause": null, "who": "voice", "what": "say",
-                    "outcome": "did", "why": null, "at_us": 1, "took_ms": 1});
-                ends.publish_json(1, &end).unwrap();
+                let end = json!({"id": asked[0].id, "status": "done", "kind": "speech", "what": "say",
+                    "at_us": 1, "took_ms": 1});
+                goes.publish_json(1, &end).unwrap();
             }
             while let Some(said) = says.recv(Duration::ZERO).unwrap() {
                 if said.parse::<UpdateStatus>().unwrap().round.is_none() {

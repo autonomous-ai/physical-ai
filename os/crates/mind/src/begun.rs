@@ -10,7 +10,7 @@ use crate::acts::{self, SkillFunction};
 use crate::aloud::Stands;
 use crate::asked_first::{Asked, For, Judging};
 use crate::held::{self, Cut};
-use crate::model::{Ask, Piece};
+use crate::model::{Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
@@ -107,6 +107,8 @@ pub(crate) struct Asking {
     care: String,
     /// Its pieces, when it was begun beside the question.
     pub pieces: Option<mpsc::Receiver<Piece>>,
+    /// Which model took it, then.
+    pub by: By,
     /// What the line is to the question that waits, when that was asked beside it.
     pub judging: Option<Judging>,
 }
@@ -268,6 +270,7 @@ struct Begun {
     room: Room,
     first: First,
     pieces: mpsc::Receiver<Piece>,
+    by: By,
     /// What the line is to the question that waits for an answer, asked beside it.
     judging: Option<Judging>,
 }
@@ -346,7 +349,8 @@ impl Mind {
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
-        let pieces = self.model.ask(first.ask.clone());
+        let by = By::default();
+        let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
         let judging = match left.questions.first() {
             Some(asked) => {
                 let person = first.person.as_deref();
@@ -368,6 +372,7 @@ impl Mind {
             room,
             first,
             pieces,
+            by,
             judging,
         }
     }
@@ -422,6 +427,7 @@ impl Mind {
             left,
             care,
             pieces: None,
+            by: By::default(),
             judging: None,
         };
         let begun = match self.take_begun(&line.line) {
@@ -458,6 +464,7 @@ impl Mind {
             Some("a_forget")
         } else if crate::call::opening(&begun.line.words).names
             != crate::call::opening(&line.words).names
+            || begun.line.call_within() != line.call_within()
         {
             // The request may be the same, but an answer begun for another addressee can greet them by the wrong name.
             Some("called_otherwise")
@@ -485,9 +492,10 @@ impl Mind {
             let anew = async {
                 let read = self.read_for(line).await;
                 let first = self.first(line, read, &left, &care);
-                let mut pieces = self.model.ask(first.ask.clone());
+                let by = By::default();
+                let mut pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
                 let came = pieces.recv().await;
-                (first, came, pieces)
+                (first, came, pieces, by)
             };
             tokio::pin!(same, anew);
             let (same, anew_came) = tokio::select! {
@@ -500,17 +508,18 @@ impl Mind {
                 },
             };
             if !same {
-                let (first, came, rest) = match anew_came {
+                let (first, came, rest, by) = match anew_came {
                     Some(came) => came,
                     None => anew.await,
                 };
                 thrown_away(&line.line, "other_words");
-                anew_now = Some((first, after(came, rest)));
+                anew_now = Some((first, after(came, rest), by));
             }
         }
-        if let Some((first, pieces)) = anew_now {
+        if let Some((first, pieces, by)) = anew_now {
             return Asking {
                 pieces: Some(pieces),
+                by,
                 ..anew(first, left, care)
             };
         }
@@ -524,6 +533,7 @@ impl Mind {
             left,
             care,
             pieces: Some(begun.pieces),
+            by: begun.by,
             judging: begun.judging,
         }
     }
@@ -710,14 +720,30 @@ impl Mind {
         }
         let (mut own, now_us) = (self.senses.own_lines(), clock::now_us());
         own.extend(said.cloned());
-        let unheard = line.cut.as_ref().filter(|cut| cut.unheard);
         let forgot_us = self.senses.forgot_us();
-        let open = self.asked_first.lock().map(|open| open.clone());
-        let mut open = open.unwrap_or_default();
+        let mut open = self
+            .asked_first
+            .lock()
+            .map(|mut open| {
+                // Keep the receipt with this occurrence, including when the reply
+                // is about something else and the question stays open.
+                open.retain_mut(|asked| {
+                    if let Some(cut) = line.cut.as_ref().filter(|cut| cut.line == asked.line) {
+                        if cut.unheard || cut.heard == 0 {
+                            return false;
+                        }
+                        let (heard, rest) = crate::held::split(&asked.question, cut.heard);
+                        asked.partial |= !rest.is_empty();
+                        asked.question = heard.to_owned();
+                    }
+                    true
+                });
+                open.clone()
+            })
+            .unwrap_or_default();
         open.retain(|asked| {
             asked.at_us > forgot_us
                 && !self.held.nobody_heard(&asked.line)
-                && unheard.is_none_or(|cut| cut.line != asked.line)
                 && asked.stands(&own, now_us)
         });
         let world = self.senses.world();
@@ -774,12 +800,20 @@ impl Mind {
             let judge = crate::asked_first::to_judge(&asked, &own, &words, now_us)?;
             let (missing, told) =
                 read_back.unwrap_or_else(|| (Vec::new(), asked.told(&own, now_us)));
-            Some((judge, missing, asked.will.map(|will| (will, told)), last))
+            let partial = asked.partial || asked.interrupted(&own);
+            Some((
+                judge,
+                missing,
+                asked.will.map(|will| (will, told)),
+                last,
+                partial,
+            ))
         });
-        let (judge, missing, will, last) = judge.await.ok().flatten()?;
+        let (judge, missing, will, last, partial) = judge.await.ok().flatten()?;
         let pieces = self.model.ask(judge);
         let asks = last.map(|last| self.model.ask(last));
         Some(Judging {
+            partial,
             pieces,
             missing,
             will,
@@ -931,7 +965,8 @@ impl Mind {
         };
         // What their words may be to a question that something waits for is told below.
         let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
-        system.push_str(&self.lately(&own, &now, world, &answering, spoke));
+        let (lately, deeds) = self.lately_and_deeds(&own, &now, world, &answering, spoke);
+        system.push_str(&lately);
         let as_talk = match spoke {
             true => self.as_talk(&own, &now, world),
             false => Vec::new(),
@@ -942,6 +977,13 @@ impl Mind {
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));
         system.push_str(early_note(line));
+        if let Some(call) = line.call_within() {
+            system.push_str(&format!(
+                "\n\nIn the last line “{call}” came after other words. \
+                 Those words may be the request itself or may have been for someone else. \
+                 Use the whole line to tell what they are asking you."
+            ));
+        }
         system.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
@@ -967,6 +1009,7 @@ impl Mind {
         tools.push(status::tool());
         tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
+        tools.push(crate::time::calendar_tool());
         if work_read.is_some() {
             tools.push(work::tool());
         }
@@ -1048,6 +1091,8 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
+        system.push_str(&deeds);
         let mut ask = Ask::line(&system, &words, tools);
         // Between the system message and the line itself.
         ask.messages.splice(1..1, as_talk);

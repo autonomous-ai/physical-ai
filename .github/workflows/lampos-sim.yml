@@ -141,9 +141,10 @@ jobs:
             ~/.cargo/git
           key: lampos-sim-registry-${{ hashFiles('os/Cargo.lock') }}
           restore-keys: lampos-sim-registry-
+      # sim-paths: the parts know each other by pai-sim's table. Without it each refuses the others' topics, as on a lamp a stranger's.
       - name: build the virtual lamp and its real parts (release)
         working-directory: os
-        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate -p pai-light -p pai-act
+        run: cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-gate -p pai-light -p pai-act --features pai-bus/sim-paths,pai-sim/sim-paths
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -155,15 +156,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e os/crates/tasks/script-helper
           cd os/tools/sim-control && npm install --no-audit --no-fund --omit=optional
-      # GitHub's machine runs a job inside a service of its own, and the lamp's bus takes a topic from that program's service
-      # alone. A developer's terminal is in no service, so the virtual lamp starts outside one here too.
-      - name: a way to start it as in a developer's terminal
-        run: |
-          echo "OUTSIDE=sudo systemd-run --scope --quiet --uid=$(id -u) --gid=$(id -g) env HOME=$HOME PATH=$PATH LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
       - name: SDK tour and a Python round trip against the virtual lamp
-        run: $OUTSIDE bash os/tools/lamp-sim-check.sh "$GITHUB_WORKSPACE/os/target/release"
+        run: bash os/tools/lamp-sim-check.sh "$GITHUB_WORKSPACE/os/target/release"
       - name: every SDK example against the virtual lamp
-        run: $OUTSIDE bash os/tools/lamp-sim-conformance.sh "$GITHUB_WORKSPACE/os/target/release"
+        run: bash os/tools/lamp-sim-conformance.sh "$GITHUB_WORKSPACE/os/target/release"
 
   # lamp-sim's own side on macOS arm64 (sim-3-P2, the first builder on #6811, 13 Nov 18:15): it
   # builds, is clippy-clean under macOS's cfg, and its tests pass there; lamp-body's too; and the whole lamp

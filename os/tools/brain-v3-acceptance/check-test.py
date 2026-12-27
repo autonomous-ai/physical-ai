@@ -961,9 +961,12 @@ def first_minute_test():
             moment += "\nWhat has happened since, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
-    def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False):
+    def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False):
         r = Recording().world(4.0)
-        if let_go:
+        if by_act:
+            r.add(23.6, "act/progress", {"id": "s1-0", "status": "stopped", "kind": "speech", "what": "talk", "cause": "s1",
+                                         "why": "superseded", "began": False, "at_us": int(23.6 * S), "took_ms": 0})
+        elif let_go:
             r.outcome(23.4, "d-1-s1", "d-1", who="voice", what="say.mind", outcome="dropped", why="user_interrupted")
         r.add(23.5, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
         burning = {"text": "Careful, something is burning by the desk.", "by": "lamp", "source": "mind", "request": 2}
@@ -975,6 +978,23 @@ def first_minute_test():
         why = "they spoke first, so it wasn't said, and they haven't heard it" if told else "dropped, user interrupted, by person"
         r.files = {"thought.jsonl": stream_asked([ask(21.0, "a moment"), ask(24.0, f"a moment\n  - your talk: {why}")])}
         return r.run("thought-gave-way", "--thought-asked", "{dir}/thought.jsonl")
+    def waited_scene(theirs=True, its_own=True, answered=True, waited=True):
+        r = Recording().world(4.0)
+        r.add(23.0, "act/request", {"id": "s1-1", "cause": "s1", "from": "thought", "action": {"kind": "talk", "what": "tell them the story of the walk in the forest"}})
+        if not waited:
+            r.add(23.1, "act/turns", {"id": "s1-1", "turn": "given"})
+        r.add(24.0, "voice/heard", {"text": "Hey Lamp, no more stories for today.", "finished": True})
+        if answered:
+            r.add(27.0, "voice/line", {"text": "All right, that's it for today.", "by": "lamp", "source": "reply", "request": 1})
+        if waited:
+            r.add(27.5, "act/turns", {"id": "s1-1", "turn": "given"})
+        r.world(50.0)
+        since = ('\nThey said: "no more stories for today."' if theirs else "") + ('\nYou said: "All right, that\'s it for today."' if its_own else "")
+        r.files = {"model.jsonl": stream_asked([ask(24.5, "Hey Lamp, no more stories for today."),
+                                                ask(25.0, "What to say: tell them the story of the walk in the forest"),
+                                                ask(27.8, 'It has said:\n1. 4 min ago: "Hello."\nIt is about to say: "tell them the story of the walk in the forest"'),
+                                                ask(28.0, "What to say: tell them the story of the walk in the forest" + since)])}
+        return r.run("thought-waited", "--asked", "{dir}/model.jsonl")
     def curious_scene(dropped=None, overlap=False, past=False, roll_at=None, host_ahead_s=0, yaw=2048, yaw_at=None, rolled=2250):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
@@ -1041,11 +1061,17 @@ def first_minute_test():
     expect("thought-reply-over: not called fails", reply_scene(over=True, why=None, answered=False), 1, "FAIL called-for-me")
 
     expect("thought-gave-way: let go, answered, told why and said after it, passes", gave_way_scene(), 0, "PASS said-after-s")
+    expect("thought-gave-way: let go before the voice had it passes", gave_way_scene(by_act=True), 0, "PASS gave-way")
     expect("thought-gave-way: a remark that wasn't let go fails", gave_way_scene(let_go=False), 1, "FAIL gave-way")
     expect("thought-gave-way: a code in place of the reason fails", gave_way_scene(told=False), 1, "FAIL told-why")
     expect("thought-gave-way: a remark that is lost fails", gave_way_scene(remarks=0), 1, "FAIL said-after")
     expect("thought-gave-way: said twice fails", gave_way_scene(remarks=2), 1, "FAIL said-after")
     expect("thought-gave-way: said before his answer fails", gave_way_scene(remark_first=True), 1, "FAIL answer-first")
+    expect("thought-waited: both sides of the exchange told, passes", waited_scene(), 0, "PASS told-theirs")
+    expect("thought-waited: not told what he said fails", waited_scene(theirs=False), 1, "FAIL told-theirs")
+    expect("thought-waited: not told what it said itself fails", waited_scene(its_own=False), 1, "FAIL told-its-own")
+    expect("thought-waited: he got no answer fails", waited_scene(answered=False), 1, "FAIL answered")
+    expect("thought-waited: a remark that never waited is no case", waited_scene(waited=False), 1, "FAIL case-waited")
     expect("thought-curious: all three did, one after another, passes", curious_scene(), 0, "PASS bob-did")
     expect("thought-curious: a dropped peek fails", curious_scene(dropped="peek"), 1, "FAIL peek-did")
     expect("thought-curious: a tilt over the peek fails", curious_scene(overlap=True), 1, "FAIL one-at-a-time")
@@ -2502,7 +2528,7 @@ def act_dance_test():
     expect("act-dance-wait: something held for it fails", run(**wait, held=True), 1, "FAIL nothing-held")
     expect("act-dance-wait: the world not knowing fails", run(**wait, known=False), 1, "FAIL wait-is-known")
     whole = "First oil, then clay, then glass, and now small bright chips."
-    def go_on(rest="Okay! then glass, and now small bright chips.", more=(), dances=1, early=False, by_ask="wait-l6"):
+    def go_on(rest="Okay! then glass, and now small bright chips.", more=(), dances=1, early=False, by_ask="wait-l6", first="cut", resumed="did"):
         r = Recording().world(4.0)
         lines = {12.0: "tell me about the history of lamps.", 20.0: "wait.", 25.0: "what time is it?", 31.0: "go on.",
                  58.0: "do the hype dance.", 65.0: "wait.", 70.0: "what time is it?", 76.0: "go on."}
@@ -2513,12 +2539,21 @@ def act_dance_test():
             rows.append((at, "act/request", {"id": f"a{n}", "cause": "l", "from": "talk", "action": {"kind": "act", "what": "music_hype"}}, {}))
         end = {"ask": "a0", "cause": "l", "who": "body", "what": "act.music_hype", "outcome": "cut", "why": "stopped", "by": "person",
                "at_us": int(65.3 * S), "took_ms": 6000}
-        rows.append((65.3, "robot/outcome", {**end, **({"by_ask": by_ask} if by_ask else {})}, {}))
+        rows.append((65.3, "robot/outcome", {**end, "outcome": first, **({"by_ask": by_ask} if by_ask else {})}, {}))
+        if resumed and dances:
+            rows.append((93.0, "robot/outcome", {"ask": "a1", "cause": "l", "who": "body", "what": "act.music_hype",
+                                                   "outcome": resumed, "at_us": int(93 * S), "took_ms": 16000}, {}))
         stops = {20.1: "wait-l2", 65.1: "wait-l6"}
         for at, topic, payload, more_of_it in sorted(rows + [(at, None, ident, None) for at, ident in stops.items()], key=lambda row: row[0]):
             r.add(at, topic, payload, **more_of_it) if topic else r.stop(at, payload, by="wait")
         return r.world(105.0).run("go-on-after-wait")
     expect("go-on-after-wait: the rest said once, the dance begun again, passes", go_on(), 0, "PASS says-the-rest")
+    expect("go-on-after-wait: the resumed dance completes", go_on(), 0, "PASS dance-finished")
+    expect("go-on-after-wait: a missing result fails", go_on(resumed=None), 1, "FAIL dance-finished")
+    expect("go-on-after-wait: a second refusal fails", go_on(resumed="dropped"), 1, "FAIL dance-finished")
+    expect("go-on-after-wait: a turn that takes the dance fails", go_on(by_ask="look-at-face"), 1, "FAIL end-names-the-wait")
+    expect("go-on-after-wait: the story's wait doesn't count", go_on(by_ask="wait-l2"), 1, "FAIL end-names-the-wait")
+    expect("go-on-after-wait: an uninterrupted dance fails", go_on(first="did"), 1, "FAIL end-names-the-wait")
     expect("go-on-after-wait: the story from its start fails", go_on(rest=whole), 1, "FAIL says-the-rest")
     expect("go-on-after-wait: words of the model's own fail", go_on(rest="Okay! And then every lamp went dark."), 1, "FAIL says-the-rest")
     expect("go-on-after-wait: the rest said twice fails", go_on(more=("then glass, and now small bright chips.",)), 1, "FAIL says-the-rest")
@@ -2808,6 +2843,12 @@ def ends_scene(leave=(), dance="cut", by="voice-stop-1", why=None, told="nothing
 
 
 def ends_test():
+    # An end on act/progress alone keeps the same before and after in a recording.
+    fields = {"effect": "changed", "changes": [{"thing": "how fast you speak", "was": "normal", "now": "slow"}]}
+    step = {"id": "pace", "kind": "setting", "status": "done", "what": "set_setting.speech_speed", **fields}
+    converted = check.act_ends.ends_beside([("act/progress", step)])
+    kept = len(converted) == 1 and all(converted[0][1].get(k) == v for k, v in fields.items())
+    expect("act/progress: the recording keeps the effect and both settings", (0 if kept else 1, converted), 0)
     run = lambda r: r.run("seam-asks-end", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-asks-end: told of the dance after the stop fails",
            run(ends_scene(told="What you are doing now: act.music_jazz (body, for 13 s).")), 1, "FAIL cut-is-over: 1 of the stream's 1 asks")
@@ -3737,7 +3778,8 @@ def made_beside_test():
         r.add(10.0, "voice/heard", {"text": "Hey Lamp, what do bees make?", "finished": True})
         r.add(10.1, "voice/state", {"state": "thinking"})
         if began:
-            r.add(began, "voice/state", {"state": "speaking"})
+            for n in range(int(ends - began) + 1):
+                r.add(began + n, "voice/state", {"state": "speaking"})
             for n in range(more.get("times", 1)):
                 r.add(ends + n, "voice/line", {"text": text, "by": "lamp", "cut": more.get("cut", False)})
         r.files = {"cases.json": json.dumps({"cases": [case]})}
@@ -3747,6 +3789,7 @@ def made_beside_test():
     expect("made-beside: never said is bad", run(began=None), 1, "CASE bad beside-1: 10 s of another voice: never said")
     expect("made-beside: over the other voice is bad", run(began=11.0, ends=12.0), 1, "begun 9.5 s before the other voice was over")
     expect("made-beside: late is bad", run(began=30.0, ends=31.0), 1, "begun only 9.5 s after the other voice")
+    expect("made-beside: a long answer counts from its first word", run(ends=26.0), 0, "said 0.7 s after it")
     expect("made-beside: twice is bad", run(times=2), 1, "said 2 times")
     expect("made-beside: cut is bad", run(cut=True), 1, "never said to its end")
 
@@ -3774,10 +3817,12 @@ def made_stops_test():
                 r.add(on_at, "voice/state", {"state": "speaking"})
         r.files = {"cases.json": json.dumps({"cases": [{"how": how, "after_s": 8}]})}
         return r.world(40.0).run("made-stops", "--cases", "{dir}/cases.json")
-    for how in ("word", "name", "sound", "wait"):
+    expect("made-stops: a sound, quiet before its word passes", run("sound"), 0, "CASE ok stop-1: sound, 8 s after the ask: quiet after 0.0 s")
+    for how in ("word", "name", "wait"):
         expect(f"made-stops: {how}, quiet at once passes", run(how), 0, f"CASE ok stop-1: {how}, 8 s after the ask: quiet after 0.3 s")
     expect("made-stops: quiet late is bad", run(quiet=22.0), 1, "CASE bad stop-1: word: quiet only after 2.0 s")
-    expect("made-stops: a sound's quiet counts from the sound", run("sound", quiet=21.5), 1, "CASE bad stop-1: sound: quiet only after 1.5 s")
+    expect("made-stops: a sound's quiet counts from its word", run("sound", quiet=21.5), 0, "from its sound alone 1.5 s")
+    expect("made-stops: quiet late after a sound's word is bad", run("sound", quiet=22.5), 1, "CASE bad stop-1: sound: quiet only after 1.5 s")
     expect("made-stops: speaking again is bad", run(again=24.0), 1, "CASE bad stop-1: word: spoke again before it was asked to")
     expect("made-stops: not speaking shows nothing", run(speaking=False), 1, "CASE bad stop-1: word: the lamp wasn't speaking")
     expect("made-stops: speaking during a wait is bad", run("wait", again=24.0), 1, "CASE bad stop-1: wait: spoke again before it was asked to")
@@ -4392,6 +4437,45 @@ def happened_test():
     expect("happened: a number that goes back fails", run([line, nod, said], [nod]), 1, "FAIL happened-numbers")
 
 
+def happened_put_right_test():
+    # What the world puts right in its place after it was told (`docs/world.md`): a talk cut later, and a second reading.
+    line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
+    tale = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Once upon a time.", "by": "lamp", "answers": "l1"}}
+    def run(*lists, cut=None, again=None):
+        r = Recording().world(4.0).add(5.0, "world/happened", {"n": 10, "entries": []}, source="lamp_world")
+        r.add(22.0, "hearing/line", {"line": "l1", "final": True, "words": "I need to focus"}, source="voice")
+        r.add(23.0, "voice/line", {"ask": "a1", "text": "Once upon a time.", "by": "lamp", "source": "reply", "answers": "l1"}, source="voice")
+        # Between the first list and the second.
+        if again:
+            r.add(27.0, "hearing/line", {"line": "l1", "final": True, **again}, source="voice")
+        r.outcome(23.5 if cut is None else 27.0, "a1", "mind", who="voice", what="say", outcome="did" if cut is None else "cut", heard=cut)
+        for k, entries in enumerate(lists):
+            r.add(25.0 + 5 * k, "world/happened", {"n": 20, "entries": entries}, source="lamp_world")
+        _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
+        return int("FAIL happened-" in printed), printed
+    def cut_at(text, played):
+        return {**tale, "at_us": 4, "said": {**tale["said"], "text": text, "cut": True, "ended": {"by": "person", "heard": played}}}
+    def end(played):
+        return {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut", "heard": played}}
+    for name, then, wrong in (("keeps the words that were played", cut_at("Once upon", 8), None),
+                              ("with more words than were played fails", cut_at("Once upon a", 8), "FAIL happened-numbers"),
+                              ("with other words fails", cut_at("Once more", 8), "FAIL happened-numbers")):
+        expect(f"happened: a talk cut after it was told {name}", run([line, tale], [line, then, end(8)], cut=8), int(bool(wrong)), wrong or "PASS happened-numbers")
+    expect("happened: words told as cut with nobody cutting them fail", run([line, tale], [line, cut_at("Once upon", 8)]), 1, "FAIL happened-numbers")
+    expect("happened: words first told with their cut, and the end beside them, fail", run([line], [line, cut_at("Once upon", 8), end(8)], cut=8), 1,
+           "FAIL happened-once: voice say cut is there 2")
+    expect("happened: with no word played the end alone passes", run([line], [line, end(0)], cut=0), 0, "PASS happened-once")
+    reread = {**line, "heard": {**line["heard"], "words": "I need to go"}}
+    better = {"words": "I need to go", "again": "better"}
+    expect("happened: a second reading puts the words right, passes", run([line, tale], [reread, tale], again=better), 0, "PASS happened-numbers")
+    expect("happened: one that found no words clears them, passes",
+           run([line, tale], [{**line, "heard": {"words": "", "faced": True}}, tale], again={"words": "", "again": "none"}), 0, "PASS happened-numbers")
+    expect("happened: other words than were read again fail", run([line, tale], [{**line, "heard": {**line["heard"], "words": "I need"}}, tale], again=better), 1,
+           "FAIL happened-numbers")
+    expect("happened: a reading that failed changes no words", run([line, tale], [reread, tale], again={**better, "again": "not_read"}), 1,
+           "FAIL happened-numbers")
+
+
 def looks_line_test():
     def run(begins, asks=10, look_s=1.6, yaw=lambda s: 380, ids=30):
         r = Recording().world(4.0)
@@ -4924,6 +5008,7 @@ def main():
     need_focus_test()
     repeat_test()
     happened_test()
+    happened_put_right_test()
     looks_line_test()
     signals_test()
     talks_test()
@@ -5130,22 +5215,32 @@ def main():
     expect("asked-while-writing: silent to the end fails", asked_again(()), 1, "FAIL second-answered")
     expect("asked-while-writing: the third unanswered fails", asked_again(("l1", "l2")), 1, "FAIL third-answered")
     expect("asked-while-writing: two lines alone aren't the case", asked_again(lines=2), 1, "FAIL lines")
-    def lowest(effect="already", put_right="Ah, that's as dim as I go.", then="changed", more=""):
-        r = Recording().world(0.0)
+    def lowest(effect="already", put_right="Ah, that's as dim as I go.", then="changed", more="", was="warm at level 1 of 5", kept=True):
+        r, listed, now = Recording().world(0.0), [], "white at level 3 of 5"
         turns = (("light as low as you can", "light.1", "changed", "As low as it goes."),
                  ("turn your light down a little", "light.dimmer", effect, f"There, a bit dimmer. {put_right}"),
                  ("now a bit brighter", "light.brighter", then, f"There, a bit brighter. {more}"))
+        r.add(12.1, "act/request", {"id": "called-1", "cause": "called", "from": "expression", "at_us": int(12.1 * S),
+                                    "action": {"kind": "light", "what": "warm"}})
+        r.add(12.4, "act/progress", {"id": "called-1", "status": "done", "kind": "light", "what": "light.warm", "at_us": int(12.4 * S), "took_ms": 5}, source="light")
         for k, (words, what, ended, say) in enumerate(turns):
             at = 12.0 + 14 * k
             r.add(at, "voice/heard", {"text": f"Hey Lamp, {words}.", "finished": True}, source="voice")
             end = {"id": f"m{k}-a1", "status": "done", "kind": "light", "what": what, "at_us": int((at + 1) * S), "took_ms": 5}
+            before, now = (was if k == 2 else now), f"warm at level {1 + (k == 2)} of 5"
+            end["changes"] = [{"thing": "your light", "was": before, "now": now}]
             r.add(at + 1, "act/progress", dict(end, effect=ended) if ended else end, source="light")
+            listed.append({"n": k + 1, "kind": "outcome", "at_us": end["at_us"], "ref": end["id"],
+                           "went": {"who": "light", "what": what, "outcome": "did", **({"changes": end["changes"]} if kept else {})}})
             r.add(at + 3, "voice/line", {"by": "lamp", "source": "reply", "text": say, "answers": f"l{k}"})
+        r.add(53.0, "world/state", {"people": [], "happened": {"n": 3, "entries": listed}}, source=check.WORLD)
         return r.world(54.0).run("light-at-its-lowest")
     expect("light-at-its-lowest: said so and put right passes", lowest(), 0, "PASS put-right")
     expect("light-at-its-lowest: ended as any step fails", lowest(effect=None), 1, "FAIL end-says-so")
     expect("light-at-its-lowest: its words left as they were fails", lowest(put_right=""), 1, "FAIL put-right")
     expect("light-at-its-lowest: a real step told as none fails", lowest(then="already"), 1, "FAIL a-step-is-a-step")
+    expect("light-at-its-lowest: a step from another light than it was fails", lowest(was="white at level 3 of 5"), 1, "FAIL before-and-after")
+    expect("light-at-its-lowest: before and after lost on the way to the list fails", lowest(kept=False), 1, "FAIL kept-in-the-list")
     expect("light-at-its-lowest: a real step said twice fails", lowest(more="Okay."), 1, "FAIL no-more-words")
     expect("reminder-asked: still pending fails", asked_as_due(done=False), 1, "FAIL done-in-the-schedule")
 

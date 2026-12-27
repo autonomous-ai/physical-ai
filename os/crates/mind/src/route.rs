@@ -54,7 +54,7 @@ pub fn chat(path: &Path, key_file: Option<&Path>, line: &Line) -> io::Result<(Ch
     let route = route(&settings, line)?;
     let told = told_path(&route.url);
     let chat = ChatModel::new(route, &key)?.telling_refusals();
-    Ok((chat, told))
+    Ok((chat.in_the_manner(line.manner.clone()), told))
 }
 
 /// The same model, thinking a little before it answers: for a question nobody waits on.
@@ -63,7 +63,8 @@ pub fn thinking_first(path: &Path, key_file: Option<&Path>, line: &Line) -> io::
     let key = settings.key_in(key_file)?;
     let mut route = route(&settings, line)?;
     route.extra.extend(effort("low"));
-    Ok(ChatModel::new(route, &key)?.telling_refusals())
+    let chat = ChatModel::new(route, &key)?.telling_refusals();
+    Ok(chat.in_the_manner(line.manner.clone()))
 }
 
 /// The path of `url`, its scheme and host left out.

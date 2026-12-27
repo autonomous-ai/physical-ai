@@ -1327,8 +1327,7 @@ impl<P: Persistence> Engine<P> {
             &self.zone,
         )
         .ok();
-        // When exactly, for the voice's adapter to tell the same timer
-        // asked for twice in a moment (29e7's ids 8 and 9).
+        // The actual time of this setting, also after a change.
         if let Some(first) = item.first_set_unix_ms {
             view["first_set_unix_ms"] = json!(first);
         }
@@ -1631,6 +1630,20 @@ impl<P: Persistence> Engine<P> {
                     .map(|i| (i.id, i.delivery));
                 let blocked = item.pending.as_ref().and_then(|p| p.blocked.as_deref());
                 let mut work = item.work();
+                // The pending occurrence is what prompted this job. Its words
+                // and the setter stay in their own fields.
+                let source = if item.text.installed() {
+                    "The skill"
+                } else {
+                    "A person"
+                };
+                let when = (now.wall_trusted && !item.guessed)
+                    .then(|| Self::shown(item, now).scheduled_for())
+                    .flatten();
+                work["because"] = json!(match when {
+                    Some(at) => format!("{source} scheduled this run for {at}."),
+                    None => format!("{source} scheduled this run."),
+                });
                 if item.text.installed() && self.code_skills.contains(item.text.label()) {
                     work["at_its_time"] = json!(true);
                 }

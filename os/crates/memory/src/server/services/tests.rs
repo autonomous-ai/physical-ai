@@ -270,6 +270,94 @@ fn writes_replay_once_and_both_transports_invalidate_recall() {
     assert!(!worker.join().unwrap().join("\n").contains("private"));
 }
 
+/// Control can ask for one bit through the real private service. Nothing
+/// else, even when attached to a valid owner check, reaches recall.
+#[test]
+fn control_only_gets_an_owner_bit() {
+    let _turn = one_store_at_a_time();
+    let root = PathBuf::from(format!(
+        "/tmp/lmc{}-{}",
+        std::process::id(),
+        pai_bus::monotonic_us()
+    ));
+    fs::create_dir(&root).unwrap();
+    let scratch = Scratch(root);
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let store_dir = scratch.0.join("store");
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&store_dir)
+        .unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(CONTROL.unit.into()),
+            };
+            let allowed: Vec<_> = allowed
+                .iter()
+                .map(|w| {
+                    if *w == CONTROL {
+                        Writer::new(CONTROL.unit, "root")
+                    } else {
+                        *w
+                    }
+                })
+                .collect();
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+        })
+        .unwrap();
+    let pages = crate::pages::Pages::open(&store_dir, LocalTime::Offset(0), 30).unwrap();
+    let owner = scratch.0.join("owner");
+    fs::write(&owner, "Robin").unwrap();
+    server.keeping_pages(pages.owner_file(Some(owner)));
+    let stop = server.stopper();
+    let worker = thread::spawn(move || {
+        let mut store = Days::open(
+            Options {
+                dir: store_dir,
+                keep_days: 30,
+                local: LocalTime::Offset(0),
+            },
+            NOW,
+        )
+        .unwrap();
+        server.run(&mut store, &mut || NOW, &mut |_| {}).unwrap();
+    });
+    let mut recall = client(&bus, Operation::Recall);
+    let id = pai_msgs::known::person_id("Robin");
+    for (person, yes) in [(id.as_str(), true), (PERSON, false)] {
+        assert_eq!(
+            recall
+                .call(person, &json!({"is_owner":person}), WAIT)
+                .unwrap(),
+            json!({"owner":yes})
+        );
+    }
+    for (i, body) in [
+        json!({}),
+        json!({"query":"tea"}),
+        json!({"ahead":"q"}),
+        json!({"op":"said_by"}),
+        json!({"is_owner":"Robin"}),
+        json!({"is_owner":null}),
+        json!({"is_owner":id,"op":"recall"}),
+        json!({"is_owner":id,"ahead":"q"}),
+        json!({"is_owner":id,"query":"tea"}),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let why = recall.call(&format!("bad-{i}"), body, WAIT).unwrap_err();
+        assert!(why.to_string().contains("not allowed"), "{why}");
+    }
+    stop.stop();
+    worker.join().unwrap();
+}
+
 /// The mind recalls, keeps what it is asked to keep and journals the lines it
 /// answers (Brain v3: the talk has no other writer), and has only one thing
 /// of the room's forgotten (contract 0.105).
@@ -522,9 +610,17 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         "Leave out the party."
     );
     assert_eq!(told(&mut store, None).last().unwrap(), hidden);
-    let theirs = page(&mut store, Some(&unnamed));
-    assert_eq!(theirs.matches("Leave out the party.").count(), 1);
-    assert!(theirs.contains(&format!("- somebody here: {hidden}")));
+    // The page's text is for the opening, whoever is there. Beside its line the owner's has its words, for a
+    // moment with them alone.
+    let theirs = crate::asked::page(&mut store, Some(&unnamed), NOW).unwrap();
+    assert_eq!(theirs.check(), Ok(()));
+    assert!(!theirs.text.contains("party"), "{}", theirs.text);
+    assert_eq!(theirs.text.matches(hidden).count(), 2, "{}", theirs.text);
+    let whole = theirs.each.iter().filter(|one| one.text.contains("party"));
+    let whole: Vec<_> = whole
+        .map(|one| (one.person.as_deref(), one.secret))
+        .collect();
+    assert_eq!(whole, [(Some(PERSON), true)]);
     let names = crate::told::Names::default();
     let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
     assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
@@ -552,13 +648,14 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
             (holds, holds)
         );
         // It says when that was asked and when it ends, so whoever has it asks again then.
-        let timed: Vec<_> = page
-            .timed
-            .iter()
-            .map(|one| (one.at_unix_ms, one.until_unix_ms))
-            .collect();
-        let ends = holds.then_some((NOW, NOW + 60_000));
-        assert_eq!(timed, ends.into_iter().collect::<Vec<_>>());
+        let quiet = (page.each.iter()).find(|one| one.text == "Say nothing until noon.");
+        let times = quiet.map(|one| (one.at_unix_ms, one.until_unix_ms));
+        assert_eq!(times, holds.then_some((NOW, Some(NOW + 60_000))));
+        assert_eq!(
+            page.each.len(),
+            page.text.lines().count(),
+            "each line of it"
+        );
         assert_eq!(page.check(), Ok(()));
     }
     // One that takes another's place comes as that one goes, whosever list it stood on.
@@ -592,8 +689,20 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     assert_eq!(left["id"], theirs[1].id);
     let both = ["Never tell them the weather.", "Be a pirate."];
     assert_eq!(told(&mut store, whose), both);
-    // One that is gone already is in nobody's way. What can't be kept takes nothing with it.
-    instead(&mut store, None, "Keep answers short.", None, long);
+    // One that is gone already was changed since they were told of it: nothing is kept beside what holds now.
+    let wish = Keep::of(None, NOW, "Keep answers short.").unwrap();
+    let wish = wish.in_place_of(Some(TakeBack::of(None, long)));
+    let line = Operation::Remember.line(Some(MIND.unit), serde_json::to_value(wish).unwrap());
+    let stale = crate::days_protocol::answer(&mut store, &line.unwrap(), NOW);
+    let why = Operation::Remember.result(&stale.line);
+    assert_eq!(why, Err(pai_msgs::memory_asked::CHANGED_SINCE.to_owned()));
+    assert!(told(&mut store, None).is_empty());
+    // What can't be kept takes nothing with it.
+    ask(
+        &mut store,
+        Operation::Remember,
+        keep(None, "Keep answers short."),
+    );
     let short = listed(&mut store, None)[0].id;
     let late = json!({"op":"asked","at_unix_ms":u64::MAX,"text":"Keep answers long.",
         "takes":{"op":"asked_back","id":short}});
@@ -1101,6 +1210,8 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
             .publish_json(
                 pai_ipc::monotonic_us(),
                 &HearingLine {
+                    name_in_line: None,
+                    words_before_name: false,
                     since_name: false,
                     another_voice: false,
                     line: id.into(),

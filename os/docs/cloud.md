@@ -878,7 +878,7 @@ the app's Update now takes a build that waits for a quiet moment at once.
   asks `pai-act` to have it said, as set-up asks for its lines (`act/ask`,
   `from: "part"`, 0.307), before the other lines that wait, in the lamp's
   language: "I'm updating now. I'll be back in a minute." (vi "Mình cập nhật
-  phần mềm nhé, một phút nữa mình quay lại."). `robot/outcome` tells the
+  phần mềm nhé, một phút nữa mình quay lại."). `act/progress` tells the
   updater when it was said: it switches then. A line heard meanwhile goes to
   the mind as any other does. The lamp asleep or muted, or its slide closed:
   nothing is said, and it switches after 3 s of quiet (at once when muted), as

@@ -1138,11 +1138,18 @@ impl Turns {
             }
             // A move marked in the lamp's words waits out the one marked before it, while they are
             // still being said ([`Self::next_mark`]).
+            let same_step = request.cause.is_some()
+                && request.cause == turn.act.cause
+                && request.source() == turn.source.as_deref();
+            // A work's acts name no cause, but the work. Its agent may ask for the next one before the end of the last is
+            // read here: it hears that end on the bus as this does, and nobody promises who is first. What a person asked
+            // for waits its turn anyway.
+            let same_work = request.task.is_some()
+                && !by_a_person(request)
+                && self.task_of(&turn.act.id) == request.task;
             let same_plan = device == Device::Head
                 && request.phrase().is_none()
-                && request.cause.is_some()
-                && request.cause == turn.act.cause
-                && request.source() == turn.source.as_deref()
+                && (same_step || same_work)
                 && rank_of(request) == turn.rank;
             // A run keeps its own beat: its next move goes as it is asked, and the body lays it over
             // the last one, already on its way home.
@@ -1152,12 +1159,14 @@ impl Turns {
             let next_step = same_plan && request.from == ActFrom::Skill
                 || request.from == ActFrom::Computer && turn.source.as_deref() == request.source()
                 || paired(request) && !turn.asked && rank_of(request) <= turn.rank;
-            // A look toward a caller cannot end what somebody asked
-            // for. Let the newest look follow it. A wait or stop still
-            // finds the person's act on the head and ends it itself.
+            // A library act marked in an answer has no asked_by. The look
+            // as the line is heard can arrive even before the call verdict.
+            // Keep the act for the gate's wait or stop to end (0.346).
+            let in_answer =
+                turn.act.from == ActFrom::Talk && turn.act.kind == Some(ActionKind::Act);
             let look_follows = device == Device::Head
-                && called(request)
-                && turn.act.asked_by.is_some()
+                && turns_to_a_line(request)
+                && (turn.act.asked_by.is_some() || in_answer)
                 && !self.answered_by(request, turn);
             if same_plan && !next_step || look_follows {
                 if request.from == ActFrom::Attention {
@@ -1710,7 +1719,7 @@ impl Turns {
         }
     }
 
-    /// An act ended (`robot/outcome` names its id, and how it went), at
+    /// An act ended (`act/progress` names its id, and how it went), at
     /// `now_us`: its device is free. A move that didn't end done (cut,
     /// dropped, failed) ends its step's plan, so what waited after it is
     /// passed over; one that did lets the next go. Returns the next move to
@@ -3726,6 +3735,45 @@ mod tests {
         said
     }
 
+    /// The agent of a work the lamp began by itself hears the end of its act before it is read here, and asks for the next:
+    /// that follows. Another work's is not of the same plan, and one that a stop ended leaves nothing to follow.
+    #[test]
+    fn a_works_next_act_follows_the_one_whose_end_isnt_read_yet() {
+        let step = |id: &str, task: u64, kind: &str, what: &str| {
+            let mut act = req(id, "run-1", "thought", kind, what);
+            (act.from, act.cause, act.task) = (ActFrom::Agent, None, Some(task));
+            act
+        };
+        let dances = || {
+            let mut turns = Turns::new();
+            turns.knows(["bob".to_owned(), "tilt".to_owned()].into_iter());
+            let work = |id: u64| json!({"id": id, "status": "started", "skill": "act-it-out", "line_us": 100});
+            turns.works_are(works('a', json!([work(7), work(8)])));
+            given(&turns.request(&step("m1", 7, "act", "bob"), &open(), &judged, 200));
+            let taken = turns.request(&step("m2", 7, "act", "tilt"), &open(), &judged, 210);
+            assert_eq!(taken, Taken::Follows);
+            turns
+        };
+        let mut turns = dances();
+        let other = turns.request(&step("o1", 8, "act", "tilt"), &open(), &judged, 220);
+        assert_eq!(other, Taken::Passed("busy"));
+        assert!(turns.poll(&open(), &judged, 225).is_empty());
+        let next = turns.outcome("m1", &Went::Did, &open(), 230);
+        assert_eq!(next.map(|ask| ask.id().to_owned()).as_deref(), Some("m2"));
+        assert_eq!(turns.now().head.now.unwrap().id, "m2");
+        let mut turns = dances();
+        turns.outcome("m1", &Went::Failed, &open(), 230);
+        let over: Vec<_> = turns
+            .passed_over()
+            .into_iter()
+            .map(|(act, why)| (act.id, why))
+            .collect();
+        assert_eq!(over, [("m2".to_owned(), "before_ended")]);
+        let mut turns = dances();
+        let held: Vec<_> = turns.stop(500, 500).into_iter().map(|act| act.id).collect();
+        assert_eq!(held, ["m2"]);
+    }
+
     /// Work ends once, whatever is said of it again, and what its own door took back stays so. A
     /// number is its store's: with another store the same one is other work.
     #[test]
@@ -4653,6 +4701,35 @@ mod tests {
         assert_eq!(turns.request(&latest, &gate, no, 500), Taken::Follows);
         assert_eq!(turns.passed_over()[0].0.id, "a1");
         assert!(turns.has_head("d1"));
+        let waiting = turns.wait(550, 600);
+        assert!(!turns.has_head("d1"));
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].id, "a2");
+        assert!(turns.poll(&gate, no, 700).is_empty());
+    }
+
+    /// A dance marked in a reply is the talker's own ask. Hearing the next
+    /// line and then finding it was a call must leave the gate a dance to pause.
+    #[test]
+    fn a_look_follows_the_act_marked_in_an_answer() {
+        let (gate, no) = (open(), &unjudged);
+        let mut turns = Turns::new();
+        turns.knows(std::iter::once("dance_529".to_owned()));
+        let mut dance = req("d1", "asks", "talk", "act", "dance_529");
+        dance.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+            of: "asks".into(),
+            mark: "m1".into(),
+        }));
+        assert!(matches!(
+            turns.request(&dance, &gate, no, 300),
+            Taken::Given(_)
+        ));
+        for (id, why) in [("a1", "heard"), ("a2", "called")] {
+            let look = turn_to(id, Some(why));
+            assert_eq!(turns.request(&look, &gate, no, 400), Taken::Follows);
+            assert!(turns.has_head("d1"));
+        }
+        assert_eq!(turns.passed_over()[0].0.id, "a1");
         let waiting = turns.wait(550, 600);
         assert!(!turns.has_head("d1"));
         assert_eq!(waiting.len(), 1);

@@ -234,6 +234,12 @@ impl Ear {
 
     fn say_line(&mut self, line: &HearingLine) {
         let mut line = line.clone();
+        if !line.since_name
+            && line.words.is_some()
+            && let Some((_, address)) = self.addresses.iter().find(|(id, _)| id == &line.line)
+        {
+            line.words_before_name = address.words_before_name();
+        }
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
             log(&format!("{}: {error}", self.topics.line));
@@ -944,8 +950,10 @@ pub fn serve(
             None => {}
         }
         while let Some(message) = played.recv(Duration::ZERO)? {
+            // The end of an ask that never sounded holds no sound: whose voice a line is said in is still to be asked.
             if let Ok(played) = message.parse::<SpeakerPlayed>()
                 && played.check().is_ok()
+                && played.to > played.from
             {
                 ear.lamp_us = ear.lamp_us.max(played.end_us);
             }

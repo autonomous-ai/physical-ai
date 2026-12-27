@@ -22,13 +22,14 @@ pai-thought --bus-root DIR [--second-config FILE] [--models FILE] [--model NAME]
   loopback).
 
 **The door** (the PM's 05:05 and 06:36 on #12464): which model each program asks, and where, one
-line a program, `PROGRAM MODEL [BASE]`. `#` starts a comment. The robot's own lines are
+line a program, `PROGRAM MODEL [BASE] [WHAT=HOW …]`. `#` starts a comment. The robot's own lines are
 `deploy/robots/lamp/models`, built into the binary; the stream's is `pai-thought
-qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1`, the relay's Qwen route,
+qwen/qwen4-35b-a3b https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1 call:web_search=look_up_web behind=/no_think`, the relay's Qwen route,
 where the desk trials asked it. The owner's file (`/etc/pai/models`, or `--models`) goes over the
 robot's line by line when it is there, so one line swaps the stream's model. A line with no base
 asks the settings' own `llm_base_url`, as it is. No rule about a model's name lives in the
-stream: which base a model takes is its line's. A line that isn't `PROGRAM MODEL [BASE]`, a
+stream: which base a model takes is its line's, and so is what else is different with it (`door::Manner`,
+[mind.md](mind.md), "The next model"). A line that isn't `PROGRAM MODEL [BASE] [WHAT=HOW …]`, a
 program named twice, or a base that isn't https (or plain http on loopback) stops the start with
 the line's number. The start's journal line names where the stream's line came from: `(the
 robot's door)`, the owner's file, or `--model`/`--model-base` over it. The key is never in the
@@ -65,24 +66,31 @@ what was asked and yesterday's events just before the record. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
-**What was asked of it for a time stands in each moment too,** last and until it ends: "What the person
-you live with asked of you at 14:10 on Saturday, and it holds: Say nothing to them for an hour. (until
-2026-12-26T15:10)" (`day::holds`). In the opening alone it was gone by. It isn't kept with a moment gone
-by. One without an end stays in the opening alone: let off in soft words, it isn't always taken back,
-and told in each moment it might keep the lamp silent for good.
+**What was asked of it stands in each moment too,** last, one line each and for as long as it is on the list:
+"What the person you live with asked of you at 14:10 on Saturday 26 December 2026, and it holds: Speak to them
+only when they ask you something." (`day::holds`, contract 0.419). After the last of them: "See whether what you are about to say or
+do, and what you noted, is something they asked for since, or goes by this." In the opening alone, thousands of
+words above, it was gone by: with "don't talk to me unless I ask you something" on the list, the lamp made ten
+remarks in an hour (27 Dec). The skill question has the lines too, without that sentence. It isn't kept with a
+moment gone by. One asked for a time ends by the clock, any other when they take it back or let the lamp off, which
+is `pai-mind`'s to hear: asked to see it itself, the thinking spoke again in only 4 to 9 of 30 ("the quiet time is over").
+
+Somebody who doesn't live with the lamp has their own told while they are the one there (`Day::asked_beside`),
+as the talk has them. What is between the lamp and whoever asked it has its words only in a moment with them alone
+in view; else, and in the opening, it is "Keep something they told you to yourself."
 
 **With nobody there, what each of them asked holds.** "Leave your light on when I go" may be a guest's,
 and it is meant for just the time when that guest isn't there. So while the world says that nobody is
 here, the question whether a skill fits (0.326) has everybody's wishes in place of the opening's, each
 with whose it is, by name where the lamp has one (`day::Day::told_alone`). That question alone has
-them, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
+them all, never a step: it is answered with a skill's name or none, so nothing one of them asked is said to
 another, whoever comes in meanwhile.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
 person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
-and once more when something asked for a time is over (the answer's `timed`). So an
+and once more when something asked for a time is over (the answer's `each`). So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
 and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next
 second's word. When the pages differ from the opening's, they take the opening's place, and the
@@ -442,7 +450,7 @@ published step, `pai-thought` sends one `act/request` for each action, in the re
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
 the record gives it (`stream::act_requests`). A rest sends none, an `intention` stays in the
 stream, a `talk` that waits for them to turn goes later (above), and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
-by its fixed rank and carries the act out, and its `robot/outcome` names the act's `id`.
+by its fixed rank and carries the act out, and its end on `act/progress` names the act's `id`.
 
 **What it asks to know** (contract 0.180, `lookup.rs`): `- web_search: words` looks something up on the web
 (`search/ask`). It is a read, so this program asks the service itself, on a thread of its own, one
@@ -603,7 +611,9 @@ an `answers`:
 
 A line may be judged the lamp's only after the step that heard it. What that step would say goes out with
 the line (`args.heard`, contract 0.233), and `pai-mind` doesn't say it once the line was said to the lamp:
-the talk answers that. The next moment tells why.
+the talk answers that. The next moment tells why. So too one step later, in a moment that tells no new line: where the
+step says "for me", the newest line it had been told goes along (`name_the_line`). One the talk came to nothing with
+is still to be answered: that is said, and the line has its answer with it, so the step after says nothing to it.
 
 `tests/opening40.rs` reads forty answers Qwen 4 wrote with this opening, one for each of desk trial 3's
 synthetic cases (`tests/fixtures/opening40-qwen.jsonl`, written 23 Dec at the tip `4fcbcfb844`). It
@@ -786,9 +796,10 @@ rows of such a step have no words (`withheld`: `care`).
 Which skill runs by itself, and when, is one question (contract 0.326), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
 
 - **What it is given:** each skill's own sentence on what it does and for whom (`skills/brief`'s `when`), how long ago it last ran and which parts finished (`did_ms` and `did_parts`, kept by `pai-skills`), when the lamp last asked an agent to start work for a skill with a page, which run or request was most recent and when, the pages memory gives of the day (a wish of the person's is there), the day so far, and how things are now: how long they have sat, whether their head is down and since when, for how long music has played, that somebody has just left the desk and after how long, that somebody is in need, whether the one in view is alone, which accounts are linked by name (`linked.rs`: `services/linked`, once a minute while somebody is there), how the air feels and since when, what is under way, who is there. No picture: what was seen comes as what happened. A skill that is turned off isn't on the list, nor one that says no `when` (the smoke warning starts itself, others only when a person asks, and the lamp's own small acts are the step's own), nor one that still waits for its owner's yes to the camera (`camera_waits`).
+- **When a job waits**, the picker sees whether it is queued for its turn or waiting for a person's answer. Only work seen running gives a first running time. That time stays when the job later asks a question.
 - **No clock stands in a sentence:** a skill's `when` says what it does and for whom that is good, never after how many minutes or between which hours. With such numbers in them the model checked them as thresholds, and argued with itself where two met, until its time was over.
 - **Of several that fit** any is right. How soon one hint may follow another isn't written as an hour: the question says that one soon after another is nagging, and when each was last done.
-- **How they took it is told with it** (`taken.rs`): each skill it did by itself since they sat down, and the first thing they did after it and before the next one, as far as it was seen or heard ("sip-of-water 35 min ago: they drank 2 min later", or "nothing seen or heard of it yet"). Told only when each was last done, the model came to somebody who took no notice with 16 of them in four and a half hours; with this fact, with 8. No count and no pause is behind it. One that wasn't done isn't told, nor whatever was before a forget, and no words of theirs are kept.
+- **How they took it is told with it** (`taken.rs`): each skill it did by itself since they sat down, and the first thing they did after it and before the next one, as far as it was seen or heard ("sip-of-water 35 min ago: they drank 2 min later", or "nothing seen or heard of it yet"). Told only when each was last done, the model came to somebody who took no notice with 16 of them in four and a half hours; with this fact, with 8 and with 11 in two rounds. No count and no pause is behind it. One that wasn't done isn't told, nor whatever was before a forget, and no words of theirs are kept.
 - **When it is asked:** when something about the people, the room or a routine has changed since the last time, one question at a time (`Stream::changed`). How long somebody has sat is told in whole minutes, so with somebody there that is about once a minute; with nothing new it isn't asked at all. The time of day, and the lamp's own doing (its body, its moves, its light, what any act of its came to, and work it began by itself) are told, but they are no change: the body's share alone moved in nearly every step, and each asked again. With the end of an act a change too, `not-feeling-well` was picked 27 times in an evening with the body off, 20 of them within a minute of the one before, for the droop and the pale light it had just brought. Work that a person asked for is a change. With nobody there each minute counts while a light burns for nobody, so that `light-out` can be picked; once that is out, time alone asks nothing. There is no clock behind it, no pause after a skill and no count of a day.
 - **How it is asked:** the same model as the steps, but it thinks a little before it answers (`reasoning_effort: "low"`, `route::thinking_first`), as nobody waits for it. In the count that took 1.4 s in the middle. No clock ends it (`Call::as_long_as_it_takes`).
 - **When its moment is over** the question is let go and asked anew at once: something of the above has changed, or somebody spoke. That time has passed is no change, so an answer that takes a minute still counts while all is as it was. The day's record has such a one as `moment_over`.

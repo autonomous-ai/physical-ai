@@ -464,6 +464,8 @@ struct Stop {
 /// Who asked for a task and when ([`TasksProgress`]), kept from its start.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Asked {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    occasion: Option<Box<crate::handover::Occasion>>,
     line_us: u64,
     /// Begun by a build that keeps when its words were told (contract 0.261). A build before didn't
     /// always, so what that one's work said before a restart is told no more.
@@ -518,6 +520,7 @@ fn asked_by(
         ));
     }
     Ok(Asked {
+        occasion: None,
         line_us: line_us.unwrap_or(now_us),
         owed: true,
         cause: cause.clone(),
@@ -2886,6 +2889,7 @@ impl<P: Persistence> Engine<P> {
                 self.add(&mut next, &new, now, &at)?;
             }
             Request::Start {
+                occasion,
                 skill,
                 words,
                 on,
@@ -2896,6 +2900,7 @@ impl<P: Persistence> Engine<P> {
                 ..
             } => {
                 let mut asked = asked_by(*line_us, cause, person, Some(&guard.request_id))?;
+                asked.occasion.clone_from(occasion);
                 asked.on.clone_from(on);
                 asked.tell = *tell;
                 if skill
@@ -3159,6 +3164,7 @@ impl<P: Persistence> Engine<P> {
                     why: None,
                     untold: None,
                     asks: None,
+                    then: None,
                     tell: false,
                 });
                 self.save(next)?;
@@ -3846,6 +3852,14 @@ impl<P: Persistence> Engine<P> {
     }
 
     pub fn begin_launch(&mut self, now: &Clock) -> Result<Option<LaunchJob>, Error> {
+        self.begin_launch_with(now, None)
+    }
+
+    pub(crate) fn begin_launch_with(
+        &mut self,
+        now: &Clock,
+        forgotten: Option<&crate::works::Forgotten>,
+    ) -> Result<Option<LaunchJob>, Error> {
         self.tick(now)?;
         if self.active() {
             return Ok(None);
@@ -3864,11 +3878,19 @@ impl<P: Persistence> Engine<P> {
         task.dispatch.state = DispatchState::Attempting;
         task.dispatch.attempted = Some(at.clone());
         task.updated = at;
-        let job = LaunchJob {
+        let mut job = LaunchJob {
             task_id: task.id,
             skill: task.skill.clone(),
             launch: task.launch.clone(),
         };
+        // Only the launch copy gets the occasion. The goal, its digest, and
+        // the words published in tasks/progress stay as the caller gave them.
+        if !self.forgotten(forgotten, task)
+            && let Some(occasion) = task.asked.as_ref().and_then(|a| a.occasion.as_ref())
+        {
+            let related = self.related_work(task, now, forgotten);
+            job.launch.prompt = occasion.prompt(&job.launch.prompt, &related);
+        }
         self.save(next)?;
         Ok(Some(job))
     }
@@ -4332,6 +4354,52 @@ impl<P: Persistence> Engine<P> {
         })
     }
 
+    /// Work for a different or unidentified person must not be related by
+    /// accident. Give a number and status, never another request or its answer.
+    fn related_work(
+        &self,
+        job: &Task,
+        now: &Clock,
+        forgotten: Option<&crate::works::Forgotten>,
+    ) -> Vec<String> {
+        let Some(person) = job.person.as_ref() else {
+            return Vec::new();
+        };
+        let mut last = None;
+        let mut related = Vec::new();
+        for other in &self.state.tasks {
+            if other.id == job.id
+                || other.person.as_ref() != Some(person)
+                || other.updated.boot_id != now.boot_id
+                || self.forgotten(forgotten, other)
+            {
+                continue;
+            }
+            let Some(work) = self.work(other, now, &BTreeSet::new(), forgotten, |_| None) else {
+                continue;
+            };
+            match work.status {
+                WorkStatus::Started => {
+                    let state = match work.waits_for {
+                        Some(WaitsFor::Turn) => "queued",
+                        Some(WaitsFor::Person) => "waiting for an answer",
+                        None => "under way",
+                    };
+                    related.push(format!("job {} {state}", work.id));
+                }
+                WorkStatus::Done if last.is_none_or(|(at, _)| other.updated.monotonic_ms > at) => {
+                    last = Some((other.updated.monotonic_ms, work.id));
+                }
+                _ => {}
+            }
+        }
+        if let Some((at, id)) = last {
+            let age = now.monotonic_ms.saturating_sub(at) / 1_000;
+            related.push(format!("job {id} finished {age} s ago"));
+        }
+        related
+    }
+
     /// `task` as [`Self::progress`] tells it, its words as `words` gives them.
     fn work(
         &self,
@@ -4385,7 +4453,13 @@ impl<P: Persistence> Engine<P> {
             }
             _ => None,
         };
-        let theirs = kept && asked.cause.is_some() && !task.no_news;
+        let then = asked.occasion.as_ref().and_then(|a| a.context.then);
+        let wants_news = match then {
+            Some(pai_msgs::TaskAnswer::Silent) => false,
+            Some(pai_msgs::TaskAnswer::Summary | pai_msgs::TaskAnswer::Verbatim) => true,
+            None => asked.cause.is_some(),
+        };
+        let theirs = kept && wants_news && !task.no_news;
         let late = task.stop.as_ref().is_some_and(|stop| stop.late);
         let untold = untold.filter(|_| theirs && (status != WorkStatus::Stopped || late));
         // That it couldn't be stopped, while it goes on.
@@ -4431,6 +4505,7 @@ impl<P: Persistence> Engine<P> {
             untold,
             asks: answerable(task, now)
                 .filter(|_| self.answer_ended && theirs && status == WorkStatus::Done),
+            then: then.filter(|_| kept),
             tell: asked.tell,
         })
     }
@@ -5616,6 +5691,7 @@ mod tests {
             why: None,
             untold: None,
             asks: None,
+            then: None,
             tell: false,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
@@ -6053,6 +6129,7 @@ mod tests {
         };
         engine.set_readiness(readiness(false));
         let mut ask = Request::Start {
+            occasion: None,
             guard: guard(&engine, "due-1"),
             skill: Some("agenda".into()),
             on: None,
@@ -6082,6 +6159,48 @@ mod tests {
         assert!(engine.scheduled(&ask, &clock(6)).is_err());
     }
 
+    #[test]
+    fn an_autonomous_skill_owes_news_only_if_the_answer_is_for_someone() {
+        for then in [None, Some("summary"), Some("verbatim"), Some("silent")] {
+            let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+            let request = serde_json::from_value(json!({
+                "id":"a-1","at_us":1,"from":"thought","skill":"break",
+                "words":"Suggest a stretch", "because":"A call ended.", "then":then
+            }))
+            .unwrap();
+            let ask = Request::Start {
+                occasion: Some(Box::new(crate::handover::Occasion::new(&request, false))),
+                guard: guard(&engine, "a-1"),
+                skill: Some("break".into()),
+                on: None,
+                words: "Suggest a stretch".into(),
+                cause: None,
+                line_us: None,
+                person: None,
+                tell: false,
+            };
+            engine.handle(&ask, &clock(2), true).unwrap();
+            let job = engine.begin_launch(&clock(3)).unwrap().unwrap();
+            assert!(job.launch.prompt.contains("A call ended."));
+            engine
+                .finish_launch(
+                    job.task_id,
+                    LaunchOutcome::NotSent {
+                        code: "away".into(),
+                    },
+                    &clock(4),
+                )
+                .unwrap();
+            let report = engine.progress(&clock(5), &BTreeSet::new(), None);
+            report.check().unwrap();
+            assert_eq!(json!(report.tasks[0].then), json!(then));
+            assert_eq!(
+                report.tasks[0].untold.is_some(),
+                matches!(then, Some("summary" | "verbatim"))
+            );
+        }
+    }
+
     /// A skill begins at once, whatever the store's revision was when it was
     /// asked for, and the same ask again is the same run.
     #[test]
@@ -6089,6 +6208,7 @@ mod tests {
         let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
         prepare(&mut engine, 1);
         let mut ask = Request::Start {
+            occasion: None,
             guard: Guard {
                 revision: 0,
                 ..guard(&engine, "ask-1")
@@ -6181,6 +6301,7 @@ mod tests {
         let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
         let ask = |engine: &mut Engine<_>, id: &str, words: &str, line: Option<&str>| {
             let ask = Request::Start {
+                occasion: None,
                 guard: Guard {
                     request_id: id.into(),
                     ..guard(engine, id)
@@ -6217,6 +6338,7 @@ mod tests {
 
     fn start(engine: &Engine<Memory>, id: &str, words: &str, on: Option<&str>) -> Request {
         Request::Start {
+            occasion: None,
             guard: Guard {
                 request_id: id.into(),
                 ..guard(engine, id)
@@ -6229,6 +6351,57 @@ mod tests {
             person: Some("p-0123456789abcdef".into()),
             tell: false,
         }
+    }
+
+    #[test]
+    fn the_agent_gets_only_the_askers_unforgotten_work_status() {
+        let (mut engine, _) = opened();
+        for (id, words) in [("a-1", "old request"), ("a-2", "new request")] {
+            let ask = start(&engine, id, words, Some("computer 1"));
+            engine.handle(&ask, &clock(1000), true).unwrap();
+        }
+        let job = &engine.state.tasks[1];
+        let related = engine.related_work(job, &clock(1100), None);
+        assert_eq!(related.len(), 1);
+        assert!(!related[0].contains("old request"));
+        let mark = engine.forget_mark();
+        assert!(
+            engine
+                .related_work(job, &clock(1100), Some(&mark))
+                .is_empty()
+        );
+        for person in [Some("p-fedcba9876543210".into()), None] {
+            let mut other = job.clone();
+            other.person = person;
+            assert!(engine.related_work(&other, &clock(1100), None).is_empty());
+        }
+    }
+
+    #[test]
+    fn only_the_agent_receives_the_occasion_even_at_the_request_limit() {
+        let (mut engine, _) = opened();
+        let words = "x".repeat(crate::harness::MAX_PROMPT_BYTES);
+        let mut ask = start(&engine, "a-1", &words, Some("computer 1"));
+        let request = serde_json::from_value(json!({
+            "id":"a-1","at_us":7,"from":"talk","cause":"line-1","words":words,
+            "said":"Yes, compare them.","wishes":["Large print only."],"then":"summary"
+        }))
+        .unwrap();
+        if let Request::Start { occasion, .. } = &mut ask {
+            *occasion = Some(Box::new(crate::handover::Occasion::new(&request, false)));
+        }
+        engine.handle(&ask, &clock(1000), true).unwrap();
+        let job = engine.begin_launch(&clock(1100)).unwrap().unwrap();
+        assert!(job.launch.prompt.contains("Large print only."));
+        assert!(job.launch.prompt.contains(&words));
+        assert!(job.launch.validate().is_err());
+        job.launch
+            .validate_with_limit(crate::harness::HANDOVER_BYTES)
+            .unwrap();
+        assert_eq!(engine.state.tasks[0].launch.prompt, words);
+        let progress = engine.progress(&clock(1200), &BTreeSet::new(), None);
+        let text = json!(progress).to_string();
+        assert!(!text.contains("Large print") && !text.contains("compare them"));
     }
 
     /// That they asked to be told as it ends is kept with the work, over a restart of `pai-tasks`, and
@@ -9135,6 +9308,7 @@ mod tests {
             let (mut engine, _) = opened();
             engine.answers_ended(on);
             let start = Request::Start {
+                occasion: None,
                 guard: guard(&engine, "start"),
                 skill: None,
                 on: None,

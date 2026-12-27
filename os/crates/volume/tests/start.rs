@@ -1,5 +1,5 @@
 //! The service as the voice starts it, with the lamp's `amixer` played by a script: what it sets
-//! back, what it reads, and one `robot/outcome` for each act. In a process of its own, whose
+//! back, what it reads, and one end on `act/progress` for each act. In a process of its own, whose
 //! environment is this test's and which tells its outcomes once.
 use pai_bus::{
     Bus,
@@ -123,9 +123,7 @@ fn the_start_sets_the_kept_level_back_and_each_act_ends_once() {
     let home = home(80);
     fs::write(home.path().join("kept/kept-volume"), "40\n").unwrap();
     let bus = Bus::new(home.path().join("bus")).unwrap();
-    let mut told = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut told = pai_ipc::act_ends::ends(&bus, "t").unwrap();
     let _service = started(home.path());
     until("the level said", || said(&bus).is_some());
     assert_eq!(raw(home.path()), "40");

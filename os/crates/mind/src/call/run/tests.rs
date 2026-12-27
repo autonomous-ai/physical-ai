@@ -282,6 +282,67 @@ async fn the_talks_model_is_asked_both_times() {
     }
 }
 
+/// The talk's model gives no answer: the judge's own is asked the same at once, in the words counted for that one, whom the line
+/// was said to and whether they have finished.
+#[tokio::test]
+async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_words() {
+    let script =
+        |words: &[&str]| Scripted::new(words.iter().map(|word| Turn::says(&[*word])).collect());
+    let (gone, own) = (script(&[]), script(&["lamp"]));
+    let (streams, first) = (
+        Some(own.clone() as Arc<dyn Model>),
+        Some(gone.clone() as Arc<dyn Model>),
+    );
+    let mut lamp = Lamp::looking_for_answers("talks-gone", streams, first, None, None);
+    lamp.room();
+    lamp.says("l-1", "Can you fly?");
+    assert_eq!(lamp.settled("l-1").await.called.why, Some(CalledWhy::ForMe));
+    let (gone, own) = (gone.asked(), own.asked());
+    assert_eq!((gone.len(), own.len()), (1, 1));
+    assert_eq!(gone[0].system, crate::for_me::YOURS_FIRST.trim_end());
+    assert_eq!(own[0].system, crate::for_me::QUESTION.trim_end());
+    let gone = Arc::new(AtAPause {
+        to_whom: script(&["lamp"]),
+        finished: script(&[]),
+    });
+    let own = Arc::new(AtAPause {
+        to_whom: script(&[]),
+        finished: script(&["done"]),
+    });
+    let mut lamp = Lamp::looking_for_answers(
+        "pause-gone",
+        Some(own.clone()),
+        Some(gone.clone()),
+        None,
+        None,
+    );
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(said.finished, Finished::Yes);
+    let (gone, own) = (gone.finished.asked(), own.finished.asked());
+    assert_eq!((gone.len(), own.len()), (1, 1));
+    assert_eq!(gone[0].system, crate::for_me::AT_A_PAUSE_YOURS.trim_end());
+    assert_eq!(own[0].system, crate::for_me::AT_A_PAUSE.trim_end());
+}
+
+/// The talk's model took a line for a person's, and is gone when it is asked once more. The judge's own isn't asked that: it
+/// takes nearly every line that nobody answered. The first word holds.
+#[tokio::test]
+async fn nobody_steps_in_for_the_second_look_at_a_line() {
+    let own = Scripted::new(vec![Turn::says(&["lamp"])]);
+    let talks = Scripted::new(vec![Turn::says(&["person"])]);
+    let within = Some(Duration::from_millis(200));
+    let (streams, first) = (
+        Some(own.clone() as Arc<dyn Model>),
+        Some(talks.clone() as Arc<dyn Model>),
+    );
+    let mut lamp = Lamp::looking_for_answers("talks-gone-again", streams, first, None, within);
+    lamp.room();
+    lamp.says("l-1", "Can it fly?");
+    assert!(!lamp.settled("l-1").await.called.open);
+    assert_eq!((own.asked().len(), talks.asked().len()), (0, 2));
+}
+
 /// Only the judge sees the ambiguous transcript. The same spelling can address
 /// someone across the table. A greeting can also start an ordinary request.
 #[tokio::test]
@@ -449,6 +510,38 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
     );
 }
 
+/// The same strong sound can belong to a mention in somebody else's
+/// conversation or a request. Both reach the judge as spoken.
+#[tokio::test]
+async fn a_mention_under_a_sure_sound_goes_to_the_judge() {
+    let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
+    let mut lamp = Lamp::new("mention", Some(model.clone()));
+    let mut names = lamp
+        .bus
+        .publisher_declared(
+            pai_msgs::NameHeard::TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    for (id, text, why) in [
+        ("l-1", "I bought a new lamp for the living room.", None),
+        ("l-2", "Can you dim the lamp?", Some(CalledWhy::ForMe)),
+    ] {
+        heard_the_name(&mut names).await;
+        lamp.room();
+        lamp.says(id, text);
+        let settled = lamp.settled(id).await;
+        assert_eq!(settled.called.why, why, "{settled:?}");
+        assert!(!settled.name_confirmed);
+        let asks = model.asked();
+        let seen = &asks.last().unwrap().words;
+        assert!(seen.contains("much like your name: 99 of 100"));
+        assert!(seen.contains(text));
+    }
+    assert_eq!(model.asked().len(), 2);
+}
+
 /// A name heard before the previous report waited on the bus belongs to that
 /// earlier sound. It must not call the lamp for the words that follow.
 #[tokio::test]
@@ -499,7 +592,7 @@ async fn how_near_its_name_was_heard_is_told_with_the_question() {
     assert_eq!(called.why, Some(CalledWhy::ForMe));
     lamp.says("l-2", "Can you pass me that?");
     lamp.settled("l-2").await;
-    let near = "sounded much like your name: 59 of 100";
+    let near = "much like your name: 59 of 100";
     let told: Vec<bool> = (model.asked().iter())
         .map(|ask| ask.words.contains(near))
         .collect();
@@ -1462,11 +1555,16 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     let mut lamp = Lamp::new("beside-radio", Some(model.clone()));
     let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
     let mut said = Vec::new();
-    for _ in copies {
+    // Without a timed position, do not guess what part of the line was sent.
+    for positioned in [true, true, true, false] {
         lamp.room();
         let until_us = monotonic_us();
-        let line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
-            "words": words, "until_us": until_us, "since_name": true, "another_voice": said.is_empty()});
+        let mut line = json!({"line": "l-1", "final": false, "called": {"open": false}, "start_us": until_us - 9_000_000,
+            "words": words, "until_us": until_us, "since_name": true, "another_voice": said.is_empty(),
+            "name_in_line":{"word":2,"after_other":said.is_empty().then_some(true)}});
+        if !positioned {
+            line["name_in_line"] = json!(null);
+        }
         lamp.lines.publish_json(monotonic_us(), &line).unwrap();
         let by = Instant::now() + Duration::from_secs(10);
         let answer: CallPause = loop {
@@ -1485,20 +1583,54 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
         [
             (Finished::Yes, Some((1, 6))),
             (Finished::No, None),
+            (Finished::NotKnown, None),
             (Finished::NotKnown, None)
         ]
     );
     let asked = model.asked();
     assert_eq!(asked.len(), 3, "nothing but whose words they are");
-    assert_eq!(
-        asked[0].messages[1]["content"],
-        "By the sound, another voice goes on after theirs.\n\
-         Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
-    );
-    // Nobody heard that of the next one, so it isn't told.
-    assert_eq!(
-        asked[1].messages[1]["content"],
-        "Heard: \"line. Hey Lamp, who wrote Hamlet? for a third day\""
+    assert!(asked[0].words.contains("the latest voice is different"));
+    assert!(asked[1].words.contains("the latest voice is unknown"));
+    assert!(asked.iter().all(|ask| ask.words.contains(words)));
+}
+
+/// The radio stays on after the first answer. No voice can be identified
+/// on the next call. Both requests have exactly the same words.
+#[tokio::test]
+async fn the_second_call_over_the_same_radio_is_located_without_voice_ids() {
+    let answer = json!({"theirs":"Hey Lamp, the time?", "finished":true});
+    let model = Scripted::new(vec![Turn::says(&[&answer.to_string()]); 2]);
+    let mut lamp = Lamp::new("radio-again", Some(model.clone()));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    for (id, words, word, span) in [
+        ("l-1", "News Hey Lamp, the time? traffic", 2, (1, 5)),
+        (
+            "l-2",
+            "News Hey Lamp, the time? traffic Hey Lamp, the time? sports",
+            7,
+            (6, 10),
+        ),
+    ] {
+        lamp.room();
+        let until_us = monotonic_us();
+        let line = json!({"line":id,"final":false,"called":{"open":false},"start_us":until_us-9_000_000,
+            "words":words, "until_us":until_us,"since_name":true,"name_in_line":{"word":word}});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        let (_, answer) = wait_for_pause(&mut pauses, until_us).await;
+        answer.check().unwrap();
+        assert_eq!((answer.line.as_str(), answer.until_us), (id, until_us));
+        assert_eq!(
+            (answer.finished, answer.theirs),
+            (Finished::Yes, Some(span))
+        );
+    }
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].words.contains("near word 8 (counting from one)"));
+    assert!(
+        asked[1]
+            .words
+            .contains("first voice is unknown and the latest voice is unknown")
     );
 }
 
@@ -1906,7 +2038,7 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     assert!(lamp.settled("l-1").await.called.open);
     let told = |model: &Scripted| -> Vec<bool> {
         (model.asked().iter())
-            .map(|ask| ask.words.contains("sounded much like your name: 59 of 100"))
+            .map(|ask| ask.words.contains("much like your name: 59 of 100"))
             .collect()
     };
     assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));

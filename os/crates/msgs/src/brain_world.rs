@@ -99,7 +99,7 @@ pub struct SelfDoing {
 
 /// One of the lamp's own last acts, with its outcome's ids (contract 0.1):
 /// something owed is confirmed from the kept state as well as from the
-/// `robot/outcome` event, so a lost event never makes the lamp say it
+/// `act/progress` event, so a lost event never makes the lamp say it
 /// twice, or not at all.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LastAct {
@@ -296,10 +296,13 @@ pub enum LightOwner {
 
 impl LightOwner {
     /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
-    /// (`ActRequest::CALLED`): a sign over a light, for as long as a line is said and answered.
+    /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`): a sign over a light, for as
+    /// long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
-        source.strip_prefix("expression-") == Some(crate::ActRequest::CALLED)
+        use crate::ActRequest;
+        let of = source.strip_prefix("expression-");
+        of.is_some_and(|cause| [ActRequest::CALLED, ActRequest::NOTICED].contains(&cause))
     }
 
     /// Whose a request is, by its claim's `source`. The one place that reads

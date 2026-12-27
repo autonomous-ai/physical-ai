@@ -105,7 +105,7 @@ pub enum Request {
         /// The ask this starts the work for: the `tasks/run` goal's own call id, never read from a body.
         #[serde(skip)]
         ask: Option<String>,
-        /// The line whose yes this is: a `tasks/run` goal's `robot/outcome` carries it.
+        /// The line whose yes this is: a `tasks/run` goal's `act/progress` carries it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<String>,
         /// The asker's claim, carried for the record. Absent, as before.
@@ -125,6 +125,8 @@ pub enum Request {
     /// words; its page is opened as the run starts ([`crate::skill_page`]).
     Start {
         guard: Guard,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        occasion: Option<Box<crate::handover::Occasion>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         skill: Option<String>,
         /// Where they said it is to be done ([`pai_msgs::place_named`]).

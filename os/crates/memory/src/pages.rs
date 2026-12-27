@@ -558,7 +558,7 @@ impl Pages {
                     page: page.name().to_owned(),
                     day: None,
                     text: memory_page::newest(&self.moments()?),
-                    timed: Vec::new(),
+                    each: Vec::new(),
                 });
             }
             Page::Person(who) => {
@@ -579,7 +579,7 @@ impl Pages {
             page: page.name().to_owned(),
             day: day.filter(|_| !text.is_empty()),
             text: memory_page::newest(&text),
-            timed: Vec::new(),
+            each: Vec::new(),
         })
     }
 
@@ -817,7 +817,7 @@ impl Pages {
                 page: Page::Learned.name().to_owned(),
                 day: None,
                 text: memory_page::newest(text),
-                timed: Vec::new(),
+                each: Vec::new(),
             },
             through,
         ))

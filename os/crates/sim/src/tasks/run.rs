@@ -167,7 +167,7 @@ impl Door {
         let offered = reply(&start, true, store, |_, _| {});
         let mut confirm = json!({"op": "confirm", "ask": asked.id, "id": offered["id"],
             "prepared_digest": offered["prepared_digest"], "skill": asked.skill,
-            "on": on, "line_us": asked.line_us, "tell": asked.tell});
+            "on": on, "line_us": asked.line_us, "tell": asked.tell, "then": asked.handover.then});
         if let Some(cause) = asked.cause {
             confirm["cause"] = json!(cause);
         }
@@ -184,7 +184,7 @@ impl Door {
         }
     }
 
-    /// The ask's one `robot/outcome`, as pai-tasks' `tell` says it.
+    /// The ask's one end on `act/progress`, as pai-tasks' `tell` says it.
     fn tell(&mut self, ask: &Ask, went: Went, why: Option<&str>) {
         let at_us = self.clock.now().monotonic_us;
         let outcome = RobotOutcome {
@@ -195,6 +195,7 @@ impl Door {
             outcome: went,
             // A completed job changed from asked to done. Its words stay with the job.
             effect: (went == Went::Did && ask.task.is_some()).then_some(pai_msgs::Effect::Changed),
+            changes: Vec::new(),
             why: why.filter(|why| pai_msgs::is_code(why)).map(str::to_owned),
             by: None,
             by_ask: None,

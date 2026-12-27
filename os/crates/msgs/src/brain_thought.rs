@@ -841,7 +841,7 @@ pub enum ActFrom {
 
 /// One act the lamp's mind wants done (`act/request`): the shared action layer's one way in.
 /// `pai-act` alone reads it, gives each device one turn at a time by its fixed rank, and is
-/// the one writer of the part topics; it reports done or cut on `robot/outcome` by [`Self::id`].
+/// the one writer of the part topics; it reports done or cut on `act/progress` by [`Self::id`].
 /// It carries the step's own action (`what` may be words: a talk, a note), so it stays on the
 /// lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1076,6 +1076,9 @@ impl ActRequest {
     /// The `cause` of the light's lift as the lamp is called: at its name, and for a line in an open
     /// conversation with it (contract 0.258).
     pub const CALLED: &str = "called";
+    /// The `cause` of the light's lift as the lamp notices someone: who comes, looks at it, or says a line that may
+    /// be for it (contract 0.163).
+    pub const NOTICED: &str = "notice";
 
     /// Whether this is the light answering a call. It goes with the head's turn to who called, so
     /// over a dance's light and a skill's, and is over with the line.

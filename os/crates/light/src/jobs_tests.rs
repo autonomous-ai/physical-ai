@@ -28,11 +28,11 @@ impl Fake {
     fn call(&mut self, to: &str) -> Outcome {
         match job(&json!({ "to": to }), self.shown.clone(), self.covered) {
             Job::Over(outcome) => outcome,
-            Job::Ask { light, then } => {
+            Job::Ask { light, said } => {
                 assert!(light.check().is_ok(), "{light:?}");
                 self.shown = Some(light.clone());
                 self.asked.push(light);
-                then
+                Outcome::Done(said)
             }
         }
     }
@@ -99,20 +99,19 @@ fn a_glow_over_the_light_is_ended_by_asking_for_the_persons_own_light() {
         "My light is off. The faint glow that is left shows I am still listening."
     );
     let mut top = covered(light(true, "pink", 5));
-    assert_eq!(already(brighter(&mut top)), "My light is at its brightest.");
+    assert_eq!(said(brighter(&mut top)), "My light is at its brightest.");
     let mut bottom = covered(light(true, "pink", 1));
-    // The glow goes, and it is no dimmer than it was: not told as a step.
-    assert_eq!(already(dimmer(&mut bottom)), "My light is at its dimmest.");
+    assert_eq!(said(dimmer(&mut bottom)), "My light is at its dimmest.");
     assert_eq!((top.asked.len(), bottom.asked.len()), (1, 1));
     // At either end of the warmth too (the reviewer on #1316).
     let mut warmest = covered(light(true, "orange", 3));
     assert_eq!(
-        already(warmer(&mut warmest)),
+        said(warmer(&mut warmest)),
         "My light is on, as warm as it goes, orange."
     );
     let mut coolest = covered(light(true, "white", 3));
     assert_eq!(
-        already(cooler(&mut coolest)),
+        said(cooler(&mut coolest)),
         "My light is on, as cool as it goes, white."
     );
     assert_eq!((warmest.asked.len(), coolest.asked.len()), (1, 1));
@@ -311,8 +310,6 @@ fn what_the_light_cannot_do_is_refused() {
         json!({"to": "blue", "seconds": "ten"}),
         json!({"to": "blue", "pattern": "breathe"}),
         json!({"to": "blue", "seconds": 5, "pattern": "blink"}),
-        // The person's own light stays, whoever is there.
-        json!({"to": "off", "until": "someone"}),
         json!({"to": "off", "seconds": 5, "until": "morning"}),
         json!({"to": "off", "seconds": 5, "until": true}),
         json!({"to": null}),
@@ -385,19 +382,24 @@ fn a_light_for_a_while_says_how_long_and_moves_only_where_it_is_seen() {
         false,
     );
     assert!(matches!(again, Job::Ask { light, .. } if light == warm));
-    for (seconds, time) in [
-        (1, "1 second"),
-        (10, "10 seconds"),
-        (60, "1 minute"),
-        (600, "10 minutes"),
-        (3600, "1 hour"),
+    for (seconds, until, time) in [
+        (Some(1), None, "for 1 second"),
+        (Some(10), None, "for 10 seconds"),
+        (Some(60), None, "for 1 minute"),
+        (Some(600), None, "for 10 minutes"),
+        (Some(3600), None, "for 1 hour"),
+        (Some(7200), Some(Until::Someone), "for 2 hours"),
+        (None, Some(Until::Someone), "until somebody comes"),
+        (None, Some(Until::Nobody), "until nobody is there"),
     ] {
-        let said = for_a_while_line(&warm, seconds);
-        assert!(
-            said.contains(&format!(" for {time}, and then as it was")),
-            "{said}"
-        );
+        let said = for_a_while_line(&warm, seconds, until);
+        let ends = format!(", {time}, and then as it was.");
+        assert!(said.ends_with(&ends), "{said}");
     }
+    // Off already, it is asked for: it is to be off for as long as nobody comes.
+    let off = json!({"to": "off", "until": "someone"});
+    let out = job(&off, Some(light(false, "warm", 2)), false);
+    assert!(matches!(out, Job::Ask { light, .. } if !light.on));
 }
 
 /// A light asked to move is seen to move: too low for it, it is raised to where it can be, and no

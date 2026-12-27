@@ -152,7 +152,7 @@ fn one(item: &ScheduledItem, now_ms: u64) -> String {
         ", and it comes again".to_owned()
     } else {
         format!(
-            ", repeating, left out on {}",
+            ", repeating, left out on {}. The original times on a skipped day can be restored on this same reminder",
             json!(item.left_out.join(", "))
         )
     };
@@ -377,7 +377,9 @@ mod tests {
             .find(|line| line.ends_with("(id 12)"))
             .unwrap();
         assert!(
-            own.contains("left out on") && own.contains("Wednesday 2026-12-30"),
+            own.contains("left out on")
+                && own.contains("Wednesday 2026-12-30")
+                && own.contains("restored on this same reminder"),
             "{own}"
         );
         assert!(!told(&ahead, To::One(None), 120_000).contains("Wednesday"));

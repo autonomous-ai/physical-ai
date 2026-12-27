@@ -73,7 +73,7 @@ const LIFTS_AT: u8 = 85;
 
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
 /// request per asker (`light/src/requests.rs`).
-pub const CAUSE: &str = "notice";
+pub const CAUSE: &str = ActRequest::NOTICED;
 /// An arrival's lift holds this long, then the person's light comes back.
 pub const ARRIVAL_US: u64 = 1_500_000;
 /// A look's lift holds this long.
@@ -219,7 +219,7 @@ fn last_judged(happened: &WorldHappened) -> Option<bool> {
 }
 
 /// The ask for `light`, for `lasts_us` from now. It has an id, so the ring tells its one
-/// `robot/outcome` (`who: light`, `did` with how long it took, contract 0.23 and 0.28): the
+/// `act/progress` (`kind: light`, `done` with how long it took, contract 0.23 and 0.28): the
 /// measure of the first second, on a lamp and on the virtual lamp alike.
 fn lift(cause: &str, light: &Light, clock_id: &str, now_us: u64, lasts_us: u64) -> ActRequest {
     let id = glow::ask_id(cause, clock_id, now_us);

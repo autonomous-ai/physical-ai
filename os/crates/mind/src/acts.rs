@@ -28,7 +28,7 @@ use pai_bus::Bus;
 use pai_bus::service::Client;
 #[cfg(any(target_os = "linux", test))]
 use pai_bus::service::Writer;
-use pai_msgs::memory_asked::{Keep, TakeBack, holds_of};
+use pai_msgs::memory_asked::{CHANGED_SINCE, Keep, TakeBack, holds_of};
 use pai_msgs::memory_note::MOST_CHARS;
 use pai_msgs::{
     ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
@@ -167,6 +167,11 @@ pub fn turns_the_head(name: &str) -> bool {
     matches!(name, LOOK | SET_POSE)
 }
 
+/// Whether a call changes what a picture asked after it shows: where the head looks, or the light it looks by.
+pub fn changes_the_view(name: &str) -> bool {
+    turns_the_head(name) || name == LIGHT
+}
+
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
 /// what was asked ([`all_did`]), or it is under way: a motion ([`goes_on`]), or work the agent has begun, whose
 /// end is told as a line of its own. A second call could only say the same again ("Like this!", then "I'm
@@ -180,8 +185,11 @@ pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
             result["next"].is_null()
                 && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
-                    // The job ended before its first reply. Its news already has a teller.
-                    || (call.name == crate::tasks::START_TASK && result["reported_separately"] == true)
+                    // A later report can tell how a job ended. A refusal to start
+                    // can contradict the words just spoken and needs a reply now.
+                    || (call.name == crate::tasks::START_TASK
+                        && result["reported_separately"] == true
+                        && result["begun"] != false)
                     || ((goes_on(&call.name) || call.name == crate::tasks::START_TASK)
                         && result["ok"] == true
                         && result["state"] == "started"))
@@ -204,6 +212,9 @@ pub const GO_TO_SLEEP: &str = "go_to_sleep";
 
 /// The function an act of the library is asked by.
 pub const ACT: &str = "act";
+
+/// The function that sets its light (`pai-light`'s).
+const LIGHT: &str = "light";
 
 /// The function that turns its head to a place, by the one list's name and places
 /// (`pai_msgs::RobotTool`).
@@ -379,7 +390,7 @@ pub trait Actors: Send + Sync + 'static {
     /// The talk whose first piece was asked as `call_id` is taken back: what isn't said yet isn't.
     fn take_back(&self, _call_id: &str) {}
     /// A move or a light the talker marked in its words, asked of `pai-act` (`act/request`), which
-    /// says how it went on `robot/outcome`.
+    /// says how it went on `act/progress`.
     fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// One thing the lamp was set up with, changed: `pai-setup change`'s one line. Nowhere by default.
     fn set_up(&self, _change: &Value) -> Result<(), String> {
@@ -403,7 +414,7 @@ pub trait Actors: Send + Sync + 'static {
     fn journal(&self, _call_id: &str, _body: &Value) -> Result<Value, String> {
         Ok(Value::Null)
     }
-    /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
+    /// How the act asked under `ask` went (`act/progress`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
@@ -477,6 +488,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                         | crate::remembered::RECALL
                         | crate::work::READ
                         | crate::time::THERE
+                        | crate::time::CALENDAR
                 )
                 || matches!(
                     name,
@@ -906,6 +918,7 @@ pub fn is_harmless_twice(name: &str) -> bool {
                 | crate::see::NAME
                 | crate::remembered::RECALL
                 | crate::time::THERE
+                | crate::time::CALENDAR
                 | crate::status::NAME
                 | crate::work::READ
                 | pai_msgs::timer_tool::LIST
@@ -982,6 +995,33 @@ pub(crate) fn unworded(result: &mut Value) {
             result.remove(told);
         }
     }
+}
+
+/// Where the list of all their wishes stands in such a result.
+const LIST_NOW: &str = "on_your_list_now";
+
+/// What came of a call as the next line's exchange has it: without the list of all their wishes, which was for
+/// this very answer. Whoever speaks next may be somebody else, and to them its numbers are old.
+pub(crate) fn kept_for_later(mut result: Value) -> Value {
+    if let Some(fields) = result.as_object_mut()
+        && fields.remove(LIST_NOW).is_some()
+    {
+        fields.remove("next");
+    }
+    result
+}
+
+/// What is told besides of a wish that was to be changed or taken back and isn't on the list any more: the
+/// list as it `stands` now, whose numbers count from here on.
+pub(crate) fn list_now(result: &mut Value, stands: &str) {
+    result[LIST_NOW] = match stands.trim() {
+        "" => "nothing".into(),
+        list => list.into(),
+    };
+    result["next"] = "Nothing is changed by this: what had that number was changed or taken back since you \
+                      were told your list. If they still want it, call it again by its number on your list now, \
+                      or, for one wish more, without a number."
+        .into();
 }
 
 /// The [`not_taken`] of words longer than memory holds of one thing: how many characters of them it
@@ -1179,8 +1219,16 @@ pub fn act(
             let mut result = kept(ask, &linked);
             // Memory keeps nothing by that number to put it in place of: what is right is kept all
             // the same, and is the newer of the two.
-            if result["error"] == "refused" {
+            if result["why"] == "refused" {
                 return (None, plainly(&format!("{ask}-n")));
+            }
+            // Corrected since it was told, as in the same breath: which of the two is right, or whether both
+            // are, only they said.
+            if result["why"] == CHANGED_SINCE {
+                result["next"] = "Nothing is kept of this: what had that number was corrected since you were \
+                                  told it. If this is what is right now, recall it and correct it by its new \
+                                  number. If it is one thing more, keep it with remember."
+                    .into();
             }
             if result["ok"] == true {
                 result[WAS] = old.into();
@@ -1261,7 +1309,7 @@ pub fn act(
             };
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &json!(back)));
             if result["ok"] == true && result["removed"] == 0 {
-                result = not_taken("nothing_found");
+                result = not_taken(CHANGED_SINCE);
             }
             if result["ok"] == true {
                 stands(&mut result, WISH, "it no longer holds");
@@ -1353,7 +1401,7 @@ pub struct BusActors {
     talk: Mutex<Option<Client>>,
     /// `act/request`, kept from the first marked move on.
     requests: Mutex<Option<pai_bus::Publisher>>,
-    /// The actors' outcomes, as `robot/outcome` brings them.
+    /// The actors' outcomes, as `act/progress` brings them.
     outcomes: Arc<crate::outcomes::Kept>,
     /// `pai-skills`' folder, read for each line: named at the mind's start alone.
     skills: PathBuf,
@@ -1418,7 +1466,7 @@ impl BusActors {
     fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
         let mut voice = self.voice.lock().map_err(|_| "busy".to_owned())?;
         if voice.is_none() {
-            // How the words went is told on `robot/outcome` and `act/progress`: no result is read here.
+            // How the words went is told on `act/progress`: no result is read here.
             let client = pai_bus::action::Client::asking_private(
                 &self.bus,
                 pai_msgs::SAY_ACTION,
@@ -1674,7 +1722,7 @@ impl Actors for BusActors {
         let start_within_us = start_within_us(call_id, to);
         let start_before_us = pai_bus::monotonic_us().saturating_add(start_within_us);
         // An ask like every other (contract, "An ask, a claim, an outcome"): its cause, so the
-        // voice ends it with one `robot/outcome` that names the decision, and a claim at `skill`,
+        // voice ends it with one end on `act/progress` that names the decision, and a claim at `skill`,
         // the lamp's own line at an opening, or at `person` for what a person asked to be told of,
         // on the host's clock as every claim.
         let (now, clock_id) = self.clock();

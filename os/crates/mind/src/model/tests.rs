@@ -1,5 +1,17 @@
 //! The model's connection over HTTP/2: shared by the asks, and left when it is dead.
 use super::*;
+
+/// A call with nothing beside it is a call of nothing. What is no object can't be read, and only that is told.
+#[test]
+fn arguments_that_cannot_be_read_are_told_from_none() {
+    for nothing in ["", " ", "null", "{}"] {
+        assert_eq!(given(nothing), Some(json!({})), "{nothing:?}");
+    }
+    assert_eq!(given(r#"{"id":"t-1"}"#), Some(json!({"id": "t-1"})));
+    for unread in [r#"{"id":"t-"#, "kitchen", "[1]", "7"] {
+        assert_eq!(given(unread), None, "{unread:?}");
+    }
+}
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// What the door does with an ask, by its message.
@@ -342,13 +354,202 @@ fn only_the_relays_own_address_gives_way() {
             extra: serde_json::Map::new(),
             deepseek: true,
         };
-        ChatModel::new(route, "k").unwrap().on_the_relay()
+        ChatModel::new(route, "k").unwrap().is_the_talks()
     };
     assert!(at(&format!(
         "https://{RELAY_HOST}/api/v1/ai/v1/deepseek/chat/completions"
+    )));
+    // Our Qwen stands on the relay too, on a route of its own.
+    assert!(!at(&format!(
+        "https://{RELAY_HOST}/api/v1/ai/v1/qwen/v1/chat/completions"
     )));
     assert!(!at("https://api.example.com/v1/chat/completions"));
     assert!(!at(&format!(
         "https://{RELAY_HOST}.example.com/v1/chat/completions"
     )));
+}
+
+/// A model called `name` at `port`.
+fn named(name: &str, port: u16) -> ChatModel {
+    let mut model = over_http2(port);
+    model.route = Arc::new(Route {
+        model: name.into(),
+        ..Route::clone(&model.route)
+    });
+    model
+}
+
+/// What `model` answers, and who took the question.
+async fn answered_by(model: &ChatModel) -> (Vec<Piece>, Vec<String>) {
+    let by = By::default();
+    let pieces = model.ask_telling(Ask::line("s", WORDS, Vec::new()), by.taken());
+    (all(pieces).await, by.models())
+}
+
+/// Two models on the relay and one nearer server: it stands for the first one's route. What it refuses goes to the next one
+/// at that one's own address, never there.
+#[tokio::test]
+async fn a_nearer_server_is_the_first_models_alone() {
+    let ((own, _), (behind, came)) = (door().await, door().await);
+    let (first, near) = (named("first", own), Near::default());
+    first.follow(near.clone());
+    let first = first.then(named("next", behind));
+    says(&near, Some(faulty(Fault::Status(400)).await), 1);
+    let (pieces, by) = answered_by(&first).await;
+    assert_eq!(pieces, whole());
+    assert_eq!(by, ["next"]);
+    assert_eq!(came.load(Ordering::SeqCst), 1);
+    let next = first.behind().unwrap();
+    assert!(first.nearer().is_some() && next.nearer().is_none());
+    assert_eq!(first.reach().await, Ok(400), "asked where an ask goes");
+}
+
+/// Whatever the first refuses, or says nothing to, the next one is asked the same, and the next question goes to the
+/// first again.
+#[tokio::test]
+async fn a_model_that_gives_no_answer_gives_way_to_the_next_for_one_question() {
+    use Fault::{NoHead, Status};
+    let (port, came) = door().await;
+    let refused = [400, 401, 402, 403, 404, 429, 500, 503].map(Status);
+    for (n, fault) in refused.into_iter().chain([NoHead]).enumerate() {
+        let first = named("first", faulty(fault).await).then(named("next", port));
+        let first = first.head_within(Duration::from_millis(300));
+        for _ in 0..2 {
+            let took = vec!["next".to_owned()];
+            assert_eq!(answered_by(&first).await, (whole(), took), "{fault:?}");
+        }
+        assert_eq!(
+            came.load(Ordering::SeqCst),
+            n + 1,
+            "{fault:?}: one connection"
+        );
+    }
+    let (well, _) = door().await;
+    let first = named("first", well).then(named("next", port));
+    let took = vec!["first".to_owned()];
+    assert_eq!(answered_by(&first).await, (whole(), took));
+}
+
+/// A word of the answer is out: another's beside it would be a second answer.
+#[tokio::test]
+async fn an_answer_begun_is_not_asked_of_the_next() {
+    let (port, came) = door().await;
+    for (fault, why) in [(Fault::BreaksOff, "stream"), (Fault::Cut, "cut")] {
+        let first = named("first", faulty(fault).await).then(named("next", port));
+        let said = vec![Piece::Text("Ye".into()), Piece::Failed(why.into())];
+        let took = vec!["first".to_owned()];
+        assert_eq!(answered_by(&first).await, (said, took), "{fault:?}");
+    }
+    assert_eq!(came.load(Ordering::SeqCst), 0);
+}
+
+/// With both out the reason told is the last one's. The same model at the same address isn't asked twice.
+#[tokio::test]
+async fn with_nobody_left_to_ask_the_question_fails() {
+    let (first, next) = (
+        faulty(Fault::Status(403)).await,
+        faulty(Fault::Status(503)).await,
+    );
+    let both = named("first", first).then(named("next", next));
+    let failed = |why: &str| (vec![Piece::Failed(why.into())], Vec::new());
+    assert_eq!(answered_by(&both).await, failed("status 503"));
+    let alone = named("first", first).then(named("first", first));
+    assert!(alone.next.is_none());
+    assert_eq!(answered_by(&alone).await, failed("status 403"));
+}
+
+/// The one behind is asked as warmly as the first, and with its own fields.
+#[test]
+fn the_next_is_asked_at_the_same_temperature_and_in_its_own_way() {
+    let mut next = named("next", 1);
+    let mut route = Route::clone(&next.route);
+    (route.extra).insert("reasoning_effort".into(), json!("none"));
+    next.route = Arc::new(route);
+    let first = named("first", 2).then(next).at_temperature(0.0);
+    let body = |model: &ChatModel| model.body(&Ask::line("s", WORDS, Vec::new()));
+    let (first, next) = (body(&first), body(first.next.as_ref().unwrap()));
+    assert_eq!(
+        (&first["temperature"], &next["temperature"]),
+        (&json!(0.0), &json!(0.0))
+    );
+    assert_eq!(
+        (&first["model"], &next["model"]),
+        (&json!("first"), &json!("next"))
+    );
+    assert_eq!(first.get("reasoning_effort"), None);
+    assert_eq!(next["reasoning_effort"], "none");
+    assert_eq!(first["messages"], next["messages"]);
+}
+
+/// A function the server keeps for itself has its other name in all it is given, and ours again in the call it makes. Where
+/// it isn't offered nothing is changed.
+#[test]
+fn a_function_the_server_keeps_for_itself_has_another_name_there() {
+    let manner = Manner {
+        names: [("web_search".to_owned(), "look_up_web".to_owned())].into(),
+        ..Manner::default()
+    };
+    let model = named("next", 1).in_the_manner(manner);
+    let tool = |name: &str| json!({"type": "function", "function": {"name": name}});
+    let mut ask = Ask::line(
+        "You call web_search.",
+        WORDS,
+        vec![tool("web_search"), tool("see")],
+    );
+    (ask.messages).push(json!({"role": "assistant", "tool_calls": [tool("web_search")]}));
+    let body = model.body(&ask);
+    assert!(!body.to_string().contains("web_search"), "{body}");
+    assert_eq!(body["messages"][0]["content"], "You call look_up_web.");
+    assert_eq!(body["tools"], json!([tool("look_up_web"), tool("see")]));
+    let call = |name: &str| Call {
+        id: "c".into(),
+        name: name.into(),
+        args: json!({}),
+    };
+    let made = Piece::Calls(vec![call("see"), call("look_up_web")]);
+    let read = Piece::Calls(vec![call("see"), call("web_search")]);
+    assert_eq!(model.in_our_names(made), read);
+    let none = Ask::line("You call web_search.", WORDS, Vec::new());
+    let content = &model.body(&none)["messages"][0]["content"];
+    assert_eq!(content, "You call web_search.");
+}
+
+/// Whether a model is asked what its words left undone goes by who answered, not by who is asked first.
+#[test]
+fn who_answered_says_whether_it_looks_back() {
+    let quiet = Manner {
+        no_look_back: true,
+        ..Manner::default()
+    };
+    let first = named("first", 2).then(named("next", 1).in_the_manner(quiet));
+    assert!(first.looks_back("first"));
+    assert!(!first.looks_back("next"));
+    assert!(first.looks_back(""));
+}
+
+/// Its line's word stands on a row of its own behind the last thing said, beside a picture too, and only where functions are
+/// offered: the judge's questions stay as they are.
+#[test]
+fn what_stands_behind_the_last_thing_said() {
+    let manner = Manner {
+        behind: Some("/no_think".into()),
+        ..Manner::default()
+    };
+    let model = named("next", 1).in_the_manner(manner);
+    let tool = json!({"type": "function", "function": {"name": "see"}});
+    let mut ask = Ask::line("s", WORDS, vec![tool]);
+    (ask.messages).push(json!({"role": "assistant", "content": "Yes."}));
+    let content = |ask: &Ask, n: usize| model.body(ask)["messages"][n]["content"].clone();
+    assert_eq!(content(&ask, 1), format!("{WORDS}\n/no_think"));
+    assert_eq!(
+        (content(&ask, 0), content(&ask, 2)),
+        (json!("s"), json!("Yes."))
+    );
+    let picture = json!({"type": "image_url", "image_url": {"url": "data:"}});
+    (ask.messages).push(json!({"role": "user", "content": [picture]}));
+    let row = json!({"type": "text", "text": "\n/no_think"});
+    assert_eq!(content(&ask, 3), json!([picture, row]));
+    assert_eq!(content(&ask, 1), WORDS);
+    ask.tools.clear();
+    assert_eq!(content(&ask, 3), json!([picture]));
 }

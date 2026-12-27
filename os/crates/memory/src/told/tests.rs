@@ -618,6 +618,15 @@ fn what_each_of_them_asked_is_on_one_page_for_a_room_with_nobody_in_it() {
             "- the person you live with: Call me the person."
         ]
     );
+    // Whose each is, by memory's id, for the moment they are there: never the owner's, who are told theirs.
+    let all = crate::asked::page_of_all(&mut lamp.store, Some(&owner), &names, NOW).unwrap();
+    let mut ids: Vec<_> = (all.each.iter())
+        .filter_map(|one| one.person.as_deref())
+        .collect();
+    ids.sort_unstable();
+    let mut theirs = [BEN, PERSON];
+    theirs.sort_unstable();
+    assert_eq!(ids, theirs);
     // Whoever said that they set the lamp up may have no name yet (contract 0.366).
     let unnamed = (mai.clone(), None);
     let all = crate::asked::page_of_all(&mut lamp.store, Some(&unnamed), &names, NOW).unwrap();

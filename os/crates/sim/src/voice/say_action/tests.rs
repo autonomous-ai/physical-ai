@@ -128,6 +128,19 @@ fn a_say_ends_as_the_real_voice_tells_it() {
 
 /// The stand-in voice's door on a scratch bus, and a client of it as the mind's.
 fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
+    let (dir, bus, client, _) = door_and_voice(name);
+    (dir, bus, client)
+}
+
+/// [`door`], and the voice behind it, which a stop reaches.
+fn door_and_voice(
+    name: &str,
+) -> (
+    std::path::PathBuf,
+    Bus,
+    pai_bus::action::Client,
+    Arc<Mutex<State>>,
+) {
     let dir = crate::test_root().join(format!("lsa-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let bus = Bus::new(dir.join("b")).unwrap();
@@ -137,7 +150,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
     ));
     let state = super::super::standing(&bus, false, None).unwrap();
     {
-        let bus = bus.clone();
+        let (bus, state) = (bus.clone(), Arc::clone(&state));
         thread::spawn(move || {
             // Named, as on a virtual lamp the parts' table names it: who asked may cancel.
             let unit = "pai-mind.service";
@@ -162,7 +175,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
                 })
         })
         .unwrap();
-    (dir, bus, client)
+    (dir, bus, client, state)
 }
 
 /// The mind's words at a moment are said, told on `voice/line` under their ask, and ended with one
@@ -170,9 +183,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
 #[test]
 fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     let (dir, bus, mut mind) = door("said");
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "t").unwrap();
     let mut heard = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
@@ -262,9 +273,7 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
 #[test]
 fn the_minds_own_line_waits_while_someone_talks() {
     let (dir, bus, mut mind) = door("waits");
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "t").unwrap();
     let mut heard = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
@@ -316,9 +325,7 @@ fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
 
 fn starts_in_a_pause(name: &str, talk: bool) {
     let (dir, bus, mut mind) = door(name);
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "t").unwrap();
     // Told as its words begin; its outcome comes seconds later, once they are said.
     // A talk's line comes at its end, and the phrase of its first word as it begins.
     let mut begun = if talk {
@@ -464,9 +471,7 @@ fn a_talk_in_pieces_is_said_whole_and_ends_with_one_outcome() {
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
         .unwrap();
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
     let wait = Duration::from_secs(10);
     let first = json!({"talk": "t-1", "n": 1, "text": "Hi", "answers_line": "h-1",
         "cause": "h-1", "claim": minds_claim("person", 20_000_000)});
@@ -544,9 +549,7 @@ fn a_line_spoken_over_is_told_once_theirs_is_over() {
 #[test]
 fn a_talk_cancelled_half_written_is_not_said() {
     let (root, bus, mut mind) = door("talk-cut");
-    let mut outcomes = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
-        .unwrap();
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "test").unwrap();
     let wait = Duration::from_secs(10);
     let first = json!({"talk": "t-2", "n": 1, "text": "Well,", "answers_line": "h-2",
         "cause": "h-2", "claim": minds_claim("person", 20_000_000)});
@@ -668,6 +671,44 @@ fn what_is_due_never_goes_before_an_answer() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// A stop ends a talk whose words are still being written, though nothing sounds: `pai-speak`'s `Desk::stop`. What is asked
+/// after it is said. Beginning to speak is no stop.
+#[test]
+fn a_stop_ends_what_was_asked_before_it_and_had_not_begun() {
+    let (root, bus, mut mind, voice) = door_and_voice("stopped");
+    let wait = Duration::from_secs(10);
+    let mut acts = bus
+        .subscribe_typed(ActProgress::TOPIC, "test", ActProgress::TYPE)
+        .unwrap();
+    let mut lines = bus
+        .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
+        .unwrap();
+    let first = json!({"talk": "t-1", "n": 1, "text": "Just a look.", "answers_line": "h-1", "cause": "d-1",
+        "claim": minds_claim("skill", 20_000_000)});
+    first_goal(&mut mind, "say-1", &first).unwrap();
+    assert!(!locked(&voice).stop(true));
+    let more = json!({"talk": "t-1", "n": 2, "text": " It is"});
+    mind.goal("say-1b", &more, wait).unwrap().unwrap();
+    assert!(!locked(&voice).stop(false));
+    let end = loop {
+        let told = acts.recv(wait).unwrap().expect("its end is told");
+        if let Some(end) = told.parse::<ActProgress>().unwrap().end() {
+            break end;
+        }
+    };
+    assert_eq!((end.ask.as_str(), end.outcome), ("say-1", Went::Dropped));
+    assert_eq!(
+        (end.why.as_deref(), end.by.as_deref()),
+        (Some(INTERRUPTED), Some("person"))
+    );
+    let next = json!({"talk": "t-2", "n": 1, "text": "Hello.", "ended": "whole", "answers_line": "h-2", "cause": "d-2",
+        "claim": minds_claim("skill", 20_000_000)});
+    mind.goal("say-2", &next, wait).unwrap().unwrap();
+    let line: SaidLine = lines.recv(wait).unwrap().unwrap().parse().unwrap();
+    assert_eq!(line.text, "Hello.");
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// An act's own sound (contract 0.256) is said now, or not at all: told in its words without the tags, left out
 /// while somebody talks, and over the moment it is cancelled.
 #[test]
@@ -676,9 +717,7 @@ fn an_acts_sound_is_said_now_or_not_at_all() {
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
-    let mut ends = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut ends = pai_ipc::act_ends::ends(&bus, "t").unwrap();
     let mut end = || -> (String, Went, Option<String>) {
         let end = ends.recv(Duration::from_secs(25)).unwrap().unwrap();
         let end: RobotOutcome = end.parse().unwrap();
@@ -714,9 +753,7 @@ fn its_own_sound_is_made_and_is_no_speech() {
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
-    let mut ends = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut ends = pai_ipc::act_ends::ends(&bus, "t").unwrap();
     let mut end = || -> (String, Went) {
         let end = ends.recv(Duration::from_secs(25)).unwrap().unwrap();
         let end: RobotOutcome = end.parse().unwrap();
@@ -744,9 +781,7 @@ fn a_recording_is_played_by_its_file() {
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
-    let mut ends = bus
-        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
-        .unwrap();
+    let mut ends = pai_ipc::act_ends::ends(&bus, "t").unwrap();
     let recording = |file: &std::path::Path| {
         let claim = minds_claim("skill", 10_000_000);
         json!({"skill": "wifi", "file": file, "cause": "a1", "claim": claim, "expires_in_ms": 9_000})
