@@ -27042,88 +27042,114 @@ async fn what_they_ask_from_now_on_is_kept_as_theirs() {
     }
 }
 
-/// "I mostly stay quiet", as another lamp answered what this one was asked (28 Dec): nobody asked that of it. Nothing is
-/// kept, and they are asked. With a yes, no answer or another word it is kept as ever, and so is what nobody could mishear.
+/// "I mostly stay quiet", as another lamp answered what this one was asked (28 Dec): nobody asked that of it. The answer
+/// waits for no question: the wish is kept, and taken back once the question says no, or brings no word. Then they are owed
+/// "did you mean me?". With a yes, or where nobody could mishear, it stays.
 #[tokio::test]
-async fn a_wish_is_kept_for_good_once_somebody_asked_for_it() {
+async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
     let told = "Just now, while you yourself were saying \"I look around, and\", your microphone heard: \"Mostly stay quiet.\"";
-    for (heard, says, kept) in [
-        (true, Some("No."), false),
-        (true, Some("yes"), true),
-        (true, Some("perhaps"), true),
-        (true, None, true),
-        (false, Some("no"), true),
+    // As memory's page has it once it is kept.
+    let wish = json!({"text": "Speak only when asked."});
+    let secret = json!({"text": "Speak only when asked.", "between_us": true});
+    let changed = json!({"text": "Speak only when asked.", "number": 1});
+    for (args, heard, says, stays) in [
+        (&wish, true, Some("No."), false),
+        (&wish, true, Some("perhaps"), false),
+        (&wish, true, None, false),
+        (&wish, true, Some("yes"), true),
+        (&wish, false, Some("no"), true),
+        (&secret, true, Some("no"), true),
+        (&changed, true, Some("no"), true),
     ] {
-        let stage =
-            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})));
-        let (mind, model, _, stage) = remembering(
+        let stage = Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+        let (mind, _, _, stage) = remembering(
             vec![
-                Turn::says(&[]).calling(acts::FROM_NOW_ON, json!({"text": "Stay quiet."})),
-                Turn::says(&["Well."]),
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, args.clone()),
+                Turn::says(&["Okay."]),
             ],
             stage,
         );
-        let judge = Scripted::new(says.map(|word| Turn::says(&[word])).into_iter().collect());
+        // The first is asked of what stands already ([`let_off`]).
+        let words = std::iter::once("1 stands").chain(says);
+        let judge = Scripted::new(words.map(|word| Turn::says(&[word])).collect());
         mind.thinks_first_with(judge.clone());
         if heard {
             mind.heard_so("l-1", told.into());
         }
         hear(&mind, from("7", "Mostly stay quiet.")).await;
-        assert_eq!(stage.asked().len(), usize::from(kept), "{heard} {says:?}");
-        let came = model.asked()[1].messages.last().unwrap()["content"].to_string();
-        assert_eq!(came.contains("ask_them_first"), !kept, "{came}");
-        assert_eq!(judge.asked().len(), usize::from(heard));
-        if let Some(asked) = judge.asked().first() {
-            let asked = json!(asked.messages).to_string();
-            for words in [
-                "while you yourself were saying",
-                "You are about to keep: \\\"Stay quiet.\\\"",
-            ] {
+        let by = std::time::Instant::now() + Duration::from_secs(5);
+        while !stays
+            && mind
+                .owed_note("l-2", crate::timers::To::One(Some(ANA)))
+                .is_none()
+        {
+            assert!(std::time::Instant::now() < by, "{says:?}: never owed");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let asked: Vec<_> = stage
+            .asked()
+            .into_iter()
+            .map(|(service, ..)| service)
+            .collect();
+        let mut want = vec![acts::MEMORY_REMEMBER];
+        want.extend((!stays).then_some(acts::MEMORY_FORGET));
+        assert_eq!(asked, want, "{args} {heard} {says:?}");
+        let owed = mind.owed_note("l-3", crate::timers::To::One(Some(ANA)));
+        assert_eq!(owed.is_none(), stays, "{owed:?}");
+        if !stays {
+            let asked = json!(judge.asked()[1].messages).to_string();
+            for words in ["while you yourself were saying", "You are about to keep: "] {
                 assert!(asked.contains(words), "{asked}");
             }
         }
     }
 }
 
-/// Asked whether they meant it, their yes keeps it, and nobody asks a second time whether they had.
+/// Asked whether they had meant it, their yes keeps the wish, and nobody asks a second time whether they had.
 #[tokio::test]
-async fn a_wish_nobody_had_made_is_kept_with_their_yes() {
+async fn their_yes_keeps_the_wish_they_were_asked_about() {
+    let wish = json!({"text": "Speak only when asked."});
     for (word, kept) in [("yes", 1), ("no", 0), ("other", 0)] {
         let stage =
-            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})));
-        let (mind, _, _, stage) = remembering(
-            vec![
-                Turn::says(&[]).calling(acts::FROM_NOW_ON, json!({"text": "Stay quiet."})),
-                Turn::says(&["Did you mean me, from now on?"]),
-                Turn::says(&["Okay."]),
-                Turn::says(&[word]),
-                Turn::says(&["Quiet it is."]),
-            ],
-            stage,
-        );
-        let judge = Scripted::new(vec![Turn::says(&["no"])]);
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})));
+        let mut turns = vec![Turn::says(&["Hm."]), Turn::says(&[word])];
+        turns.push(Turn::says(&["Then I speak only when you ask."]));
+        let (mind, _, senses, stage) = remembering(turns, stage);
+        let judge = Scripted::new(vec![Turn::says(&["1 stands"]), Turn::says(&["no"])]);
         mind.thinks_first_with(judge.clone());
-        for (n, words) in ["Mostly stay quiet.", "What they say."]
-            .into_iter()
-            .enumerate()
-        {
-            let id = format!("l-{n}");
-            mind.heard_so(&id, format!("Just now, voice A said: \"{words}\""));
-            hear(
-                &mind,
-                Line {
-                    line: id,
-                    ..from("7", words)
-                },
-            )
-            .await;
-        }
+        *senses.own.lock().unwrap() = vec![Own {
+            ago: Duration::from_secs(3),
+            theirs: false,
+            by: Sayer::default(),
+            text: "I took it that I speak only when asked. Did you mean me, from now on?".into(),
+            cut: false,
+            as_is: false,
+            of: vec!["d-7-s1".into()],
+            unheard: String::new(),
+        }];
+        let question = asked_for::asked(&wish, Some(ANA), "d-7");
+        *mind.asked_first.lock().unwrap() = vec![Asked {
+            at_us: question.at_us.saturating_sub(5_000_000),
+            ..question
+        }];
+        mind.heard_so("l-1", "Just now, voice A said: \"Yes, please.\"".into());
+        hear(&mind, from("7", "Yes, please.")).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
         let asked = stage.asked();
         assert_eq!(asked.len(), kept, "{word}: {asked:?}");
-        assert_eq!(judge.asked().len(), 1, "{word}");
-        if let Some((_, _, body)) = asked.first() {
-            assert_eq!(body["text"], "Stay quiet.");
+        for (service, _, body) in &asked {
+            assert_eq!(*service, acts::MEMORY_REMEMBER);
+            assert_eq!(body["text"], wish["text"]);
+            assert_eq!(body["person"], ANA);
         }
+        let of_wishes = judge
+            .asked()
+            .into_iter()
+            .filter(|asked| json!(asked.messages).to_string().contains("about to keep"));
+        assert_eq!(of_wishes.count(), 0, "{word}");
     }
 }
 

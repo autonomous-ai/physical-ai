@@ -3,18 +3,21 @@
 //! #13006): another device told what it does by itself, one said that it needn't be called by its name, and two people talked
 //! about a lamp in a shop. Each was a line without its name that was taken for it, as will happen now and then.
 //!
-//! - **A question of its own,** before such a wish is kept: in the whole talk it is one of a hundred things to see to.
+//! - **A question of its own,** beside the answer, which waits for nothing: in the whole talk it is one of a hundred things to
+//!   see to. The wish is kept at once, as it was.
 //! - **It is told what the judge is told** of the line ([`crate::for_me::told`]): whose voice it was among those heard, what
 //!   the lamp itself was saying just then, and what was said before. With "somebody said" for all of it, it let through two of
 //!   those three.
-//! - **On a no nothing is kept, and they are asked** ([`crate::asked_first`]), as before anything else that lasts. With their
-//!   yes it is kept, and this isn't asked again.
-//! - **With no answer it is kept,** as whoever asked for it would be left without. So it is where there was no sound to
-//!   mishear: a line typed, or a program's note.
-use crate::asked_first::{self, Whose};
+//! - **On a no the wish is taken back, and they are owed a question** ([`crate::owed`]): whether they meant the lamp. It is
+//!   said when it is its turn, as any news is, and their yes keeps the wish again, this time unasked. Where the
+//!   question brings no word it is the same: a question too many costs less than what holds for good and nobody asked for.
+//! - **Not asked about:** one that takes another's place, as with it the older one would be gone; one between the two of them,
+//!   which isn't said aloud again; and where there was no sound to mishear, a line typed or a program's note.
+use crate::acts::{self, NOT_ANY_MORE};
+use crate::asked_first::{self, Asked, For, Whose};
 use crate::model::{A_WORD, Ask, Call};
-use crate::{Answer, LINES_KEPT, Line, Mind, Yes, acts, for_me};
-use serde_json::Value;
+use crate::{Answer, LINES_KEPT, Mind, Yes, clock, for_me, let_off};
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
@@ -57,75 +60,139 @@ impl Mind {
         (one.forgot_us == forgot_us).then(|| one.told.clone())
     }
 
-    /// Whether somebody asked for `wish` in `line`.
-    async fn was_asked_for(&self, line: &str, wish: &str) -> bool {
-        let Some((told, model)) = self
-            .how_heard(line)
-            .zip(self.thinks_first.get().map(Arc::clone))
+    /// Asks beside the answer whether somebody asked for the wish that `call` of `line` has just kept, as `result` tells
+    /// it. Where nobody did, or no word comes, it is taken back and they are asked.
+    pub(crate) async fn was_it_asked(
+        &self,
+        line: &str,
+        call: &Call,
+        result: &Value,
+        answer: &Answer,
+    ) {
+        let args = &call.args;
+        let kept = result["now"].as_str().map(str::to_owned);
+        let (Some(kept), Some(mind), None) = (kept, self.me.upgrade(), answer.whose_yes(call))
         else {
-            return true;
+            return;
         };
-        let words = format!("{told}\nYou are about to keep: {}", for_me::quoted(wish));
+        let already = result["effect"] == json!(pai_msgs::Effect::Already);
+        let of = answer.several.asked(call).ok().flatten();
+        let of = of.map_or(line, |(one, _)| one.line.as_str()).to_owned();
+        let (Some(told), Some(model)) = (self.how_heard(&of), self.thinks_first.get()) else {
+            return;
+        };
+        if already || call.name != acts::FROM_NOW_ON || !args["number"].is_null() {
+            return;
+        }
+        let model = Arc::clone(model);
+        let words = format!("{told}\nYou are about to keep: {}", for_me::quoted(&kept));
         let ask = Ask::line(QUESTION.trim_end(), &words, Vec::new());
         let ask = ask.of("whether they asked for what it keeps", A_WORD);
-        let began = std::time::Instant::now();
-        let word = for_me::one_word(model.as_ref(), ask).await;
-        let nobody = word
-            .as_ref()
-            .is_ok_and(|word| word.eq_ignore_ascii_case("no"));
-        let came = match (&word, nobody) {
-            (Ok(_), true) => "nobody asked for it",
-            (Ok(_), false) => "they asked for it",
-            (Err(why), _) => why.0.as_str(),
-        };
-        eprintln!(
-            "pai-mind: line {line}: a wish to keep: {came} ({} ms)",
-            began.elapsed().as_millis()
-        );
-        !nobody
+        let person = self.who_said(answer, call).await;
+        let (line, forgot_us) = (line.to_owned(), self.senses.forgot_us());
+        let mut args = args.clone();
+        if let Some(args) = args.as_object_mut() {
+            args.remove(crate::whose::ASKED_IN);
+        }
+        tokio::spawn(async move {
+            let began = std::time::Instant::now();
+            let word = for_me::one_word(model.as_ref(), ask);
+            let word = tokio::time::timeout(let_off::WITHIN, word).await;
+            let came = match &word {
+                Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => "they asked for it",
+                Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => "nobody asked for it",
+                Ok(Ok(_)) => "another word",
+                Ok(Err(why)) => why.0.as_str(),
+                Err(_) => "no answer in time",
+            };
+            let ms = began.elapsed().as_millis();
+            eprintln!("pai-mind: line {line}: a wish it kept: {came} ({ms} ms)");
+            if came != "they asked for it" && mind.senses.forgot_us() == forgot_us {
+                mind.let_go_of_wish(&line, &kept, person, args).await;
+            }
+        });
     }
 
-    /// What the talk is told in place of keeping the wish of `call`; none where it is to be kept.
-    pub(crate) async fn wish_may(
-        &self,
-        line: &Line,
-        call: &Call,
-        turn: u64,
-        answer: &mut Answer,
-    ) -> Option<Value> {
-        let wish = call.args["text"].as_str().unwrap_or_default().trim();
-        if call.name != acts::FROM_NOW_ON || wish.is_empty() {
+    /// Takes back the wish `kept`, which nobody seems to have asked for, and owes them the question.
+    async fn let_go_of_wish(&self, line: &str, kept: &str, person: Option<String>, args: Value) {
+        let page = self.remembered(person.clone()).await;
+        let wishes = page.takes_back(person.as_deref());
+        // The newest with these words: memory tells its list after each change.
+        let Some(wish) = wishes.into_iter().rfind(|wish| wish.text == kept) else {
+            eprintln!("pai-mind: line {line}: that wish is on no list, so it is left");
+            return;
+        };
+        let id = format!("{line}-unasked");
+        let shown = Call {
+            id: id.clone(),
+            name: NOT_ANY_MORE.to_owned(),
+            args: json!({}),
+        };
+        let mut call = shown.clone();
+        call.args[acts::TAKES] = json!(wish.back);
+        call.args[acts::WAS] = json!(wish.text);
+        let (actors, cause, ask) = (Arc::clone(&self.actors), line.to_owned(), id.clone());
+        let result = tokio::task::spawn_blocking(move || {
+            acts::act(actors.as_ref(), &[], &call, &ask, &cause).1
+        })
+        .await
+        .unwrap_or(Value::Null);
+        if result["ok"] == true {
+            let now_us = clock::now_us();
+            (self.held).did(line, now_us, vec![(id, shown, result)]);
+            self.owe_whether_meant(line, kept, person, args);
+        }
+    }
+
+    /// What the talk is told in place of keeping the wish of `call`, where their yes to the question brought it and it
+    /// doesn't count; none where it is to be kept.
+    pub(crate) fn wish_may(&self, call: &Call, turn: u64, answer: &mut Answer) -> Option<Value> {
+        if call.name != acts::FROM_NOW_ON {
             return None;
         }
-        // Their yes brought it: whose that was to be is known.
-        let whose = match answer.whose_yes(call).cloned() {
-            Some(whose) => whose,
-            None => {
-                let asked = answer.several.asked(call).ok().flatten();
-                let of = asked.map_or(line.line.as_str(), |(one, _)| one.line.as_str());
-                if self.was_asked_for(of, wish).await {
-                    return None;
-                }
-                match self.who_said(answer, call).await {
-                    Some(person) => Whose::Person(person),
-                    None => Whose::Anybody,
-                }
-            }
-        };
-        let whether = format!(
-            "whether they meant you with that, and want it from now on, until they take it back: {}",
-            for_me::quoted(wish)
-        );
-        match self.their_yes(
-            call,
-            (acts::FROM_NOW_ON, whether.as_str(), whose),
-            turn,
-            answer,
-        ) {
+        let whose = answer.whose_yes(call).cloned()?;
+        let whether = whether(call.args["text"].as_str().unwrap_or_default());
+        let asked = (acts::FROM_NOW_ON, whether.as_str(), whose);
+        match self.their_yes(call, asked, turn, answer) {
             Yes::Said => None,
             Yes::Already(told) => Some(told),
             Yes::Cut => Some(acts::not_taken(crate::rules::why::CUT)),
             Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => Some(asked_first::ask_first(&whether)),
         }
+    }
+}
+
+/// What they are asked, as it goes on from "You asked somebody" ([`Asked::whether`]).
+fn whether(wish: &str) -> String {
+    format!(
+        "whether they meant you with that, and want it from now on, until they take it back: {}",
+        for_me::quoted(wish)
+    )
+}
+
+/// The question the decision `id` puts to `person`, or to whoever is there, of the wish with `args`.
+pub(crate) fn asked(args: &Value, person: Option<&str>, id: &str) -> Asked {
+    let now_us = clock::now_us();
+    Asked {
+        of: For::Call {
+            call: Call {
+                id: "wish".to_owned(),
+                name: acts::FROM_NOW_ON.to_owned(),
+                args: args.clone(),
+            },
+            on_no: None,
+        },
+        whether: whether(args["text"].as_str().unwrap_or_default()),
+        will: None,
+        whose: person.map_or(Whose::Anybody, |id| Whose::Person(id.to_owned())),
+        while_last: false,
+        line: id.to_owned(),
+        at_us: now_us,
+        skill_files: None,
+        first_us: now_us,
+        said: true,
+        // The voice says what was heard of it.
+        partial: false,
+        question: String::new(),
     }
 }

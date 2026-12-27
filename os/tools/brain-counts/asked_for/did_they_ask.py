@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Before the lamp keeps a wish for good: did anybody ask that of it? The question of `mind/src/asked_for.md`.
+"""Beside the answer that keeps a wish for good: did anybody ask that of the lamp? The question of `mind/src/asked_for.md`.
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B did_they_ask.py
 
@@ -10,6 +10,8 @@ without its name that was taken for it; that costs one odd sentence, and with a 
 The first count (28 Dec, 02:55) told only "somebody said", and let through two of the three kinds the lamp had met: 18 of 20 by
 the number, one of three by what mattered. The lamp knows more, and its judge is told it (`for_me.rs`, `told`): which of
 the voices it was, and what the lamp itself was saying just then. Now this question is told the same.
+Thinking for real (28 Dec, 03:10) it was right in 19, 18 and 3 of 8, and took 3.6 s nine times in ten: so nobody waits for it, no word counts
+as a no, and the question says how to tell whom words are for. The lines it was wrong at are known by now: Reviewer 4's are the measure.
 
 `asked`: 20 real wishes, half of them without its name, some put as a question or a complaint, some badly heard.
 `nobody asked`: 20 lines that sound like one. The first three are like those of the lamp. All lines are invented.
@@ -150,7 +152,8 @@ def main():
             took.append(time.monotonic() - began)
             row = count.setdefault(kind, [0, 0, []])
             row[1] += 1
-            if said == wants:
+            # No word is a no on the lamp: they are asked.
+            if said == wants or wants == "no" and said != "yes":
                 row[0] += 1
             else:
                 row[2].append(f"{line} ({said})")

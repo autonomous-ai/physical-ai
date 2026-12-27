@@ -3738,8 +3738,8 @@ impl Mind {
                 results.push(told);
                 continue;
             }
-            // What lasts until they take it back is kept once somebody asked for it.
-            if let Some(told) = self.wish_may(line, call, turn, answer).await {
+            // One they were asked about is kept with their yes ([`asked_for`]).
+            if let Some(told) = self.wish_may(call, turn, answer) {
                 results.push(told);
                 continue;
             }
@@ -3920,6 +3920,10 @@ impl Mind {
                             .wish_changes
                             .confirmed(&calls[at], &result, &answer.wishes);
                         answer.heeded |= result["ok"] == true;
+                        if result["ok"] == true {
+                            self.was_it_asked(&line.line, &calls[at], &result, answer)
+                                .await;
+                        }
                     }
                     answer.acts.extend(act);
                     results.push(result);
