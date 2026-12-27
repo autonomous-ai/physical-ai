@@ -142,6 +142,8 @@ struct FaceKept {
     /// It is told as another by its place or by the time alone, and no print or name has said so since:
     /// good enough to go on with, and no proof of whose words or name are whose.
     guessed: bool,
+    /// The numbers it had before, by its print ([`pai_msgs::WorldFace::was`]).
+    was: Vec<u64>,
     /// Where it was in the last second it was in view, and how wide: the oldest first.
     places: VecDeque<(u64, WorldPlace, f64)>,
 }
@@ -169,6 +171,7 @@ impl FaceKept {
         }
         if another {
             (self.came, self.since, self.away) = (from, from, None);
+            self.was.clear();
         }
         another
     }
@@ -715,6 +718,7 @@ impl Grown {
                     names: Vec::new(),
                     away,
                     guessed,
+                    was: Vec::new(),
                     places: VecDeque::new(),
                 });
             }
@@ -908,6 +912,18 @@ impl Grown {
             return;
         }
         let track = before.track.clone();
+        let mut numbers = before.was.clone();
+        numbers.push(before.n);
+        // Two faces in one look are two people, however alike.
+        let seen = self.faces.as_ref().map(|(_, seen)| seen);
+        let both =
+            seen.is_some_and(|seen| seen.iter().any(|face| face.id != id && face.track == track));
+        if !both && let Some(now) = self.tracks.iter_mut().find(|kept| kept.id == id) {
+            numbers.retain(|n| *n != now.n && !now.was.contains(n));
+            now.was.extend(numbers);
+            let over = now.was.len().saturating_sub(TRACKS_KEPT);
+            now.was.drain(..over);
+        }
         self.goes_on_as(id, &track);
     }
 
@@ -988,6 +1004,9 @@ impl Grown {
             for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
                 kept.n = self.face_n;
             }
+        }
+        for kept in self.tracks.iter_mut().filter(|kept| kept.id == face) {
+            kept.was.clear();
         }
         self.tell_as(face, face, came, None);
     }
@@ -2328,6 +2347,7 @@ impl World {
                     .collect();
                 let own = self.grown.kept(&face.id).map(|own| WorldFace {
                     n: own.n,
+                    was: own.was.clone(),
                     ids: (self.grown.tracks.iter())
                         .filter(|kept| kept.n == own.n && !kept.id.is_empty())
                         .map(|kept| kept.id.clone())

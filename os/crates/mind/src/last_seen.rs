@@ -1,4 +1,4 @@
-//! Whoever asked, and isn't in view any more: how they were last seen (contract 0.482).
+//! Whoever asked, and isn't in view any more: how they were last seen (contract 0.484).
 //!
 //! What a look-up found was said to an empty chair, 3 of 3 (dev.sh, #13006, 27 Dec). For twenty seconds somebody who has
 //! walked out reads like somebody who looks aside, and a time can't tell the one from the other. How they went can: so the

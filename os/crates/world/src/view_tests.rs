@@ -8296,3 +8296,53 @@ fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
     let open = [first.id, back.id];
     assert_eq!(pai_msgs::WorldVisit::without_a_word(&world), open);
 }
+
+/// Somebody without a name asks, fetches a coffee for ten minutes and is back: by their print they are the one with the number
+/// they had. Whoever sits down there meanwhile isn't, nor is a second face in the same look. A new name of theirs ends it.
+#[test]
+fn who_is_back_says_which_number_they_had_by_the_print_alone() {
+    let face = |id: &str| [face_json(id, 0.3, true, None)];
+    let one = |run: &mut Replay, at: u64| {
+        let people = run.world.view(at, false).people;
+        people.into_iter().next().unwrap().face.unwrap()
+    };
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..10 {
+        seen_here(&mut run, T0 + s * S, &face("f1"));
+    }
+    let asked = one(&mut run, T0 + 9 * S);
+    assert!(asked.was.is_empty());
+    // By the time alone the next one there is taken for them, and that says nothing.
+    for s in 30..35 {
+        seen_here(&mut run, T0 + s * S, &face("f2"));
+    }
+    assert!(one(&mut run, T0 + 34 * S).was.is_empty());
+    for s in 35..635 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for s in 635..640 {
+        seen_again(&mut run, T0 + s * S, &face("f3"), json!({"f3": "f1"}));
+    }
+    let back = one(&mut run, T0 + 639 * S);
+    assert_ne!(back.n, asked.n);
+    assert_eq!(back.was, [asked.n]);
+    // Away and back once more: both numbers, the oldest first.
+    for s in 640..900 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for s in 900..905 {
+        seen_again(&mut run, T0 + s * S, &face("f4"), json!({"f4": "f3"}));
+    }
+    assert_eq!(one(&mut run, T0 + 904 * S).was, [asked.n, back.n]);
+    // Two in one look are two, whatever a print says.
+    let two = [
+        face_json("f4", 0.3, true, None),
+        face_json("f5", 0.2, true, None),
+    ];
+    for s in 905..910 {
+        seen_again(&mut run, T0 + s * S, &two, json!({"f5": "f4"}));
+    }
+    let other = run.world.view(T0 + 909 * S, false).people.remove(1);
+    assert!(other.face.unwrap().was.is_empty());
+}

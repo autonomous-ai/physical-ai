@@ -110,6 +110,11 @@ pub struct WorldFace {
     pub n: u64,
     /// The passing ids it has had since the eyes began, newest last.
     pub ids: Vec<String>,
+    /// The numbers it had when it was here before, by the eyes' print of it alone, the oldest first (contract 0.483): who asked
+    /// something, went and is back. Never by place or time. A print can be wrongly alike, so nothing that is written down of a
+    /// person goes by this: that goes by `n`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub was: Vec<u64>,
 }
 
 /// An act under way, as `pai-world` holds it.

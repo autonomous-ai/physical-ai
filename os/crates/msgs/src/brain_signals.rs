@@ -136,7 +136,7 @@ pub struct WorldSignals {
     /// going, nearer or further, turning to the lamp or away. Never by ear: a radio says words too. Absent until then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stirred_us: Option<u64>,
-    /// Whose face has gone out of view, the newest first, four at most (contract 0.482). Nobody still in view under another
+    /// Whose face has gone out of view, the newest first, four at most (contract 0.484). Nobody still in view under another
     /// id. Absent while the eyes don't look.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gone: Vec<WorldGone>,
