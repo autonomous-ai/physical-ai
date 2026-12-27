@@ -539,6 +539,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         timers: String::new(),
         rang: None,
         time: String::new(),
+        clock: None,
         due: Vec::new(),
         asked: Vec::new(),
         once: Vec::new(),
@@ -1719,7 +1720,7 @@ pub struct Stream {
     /// minutes (in microseconds). Kept through a glance down again, so many glances are at most one change a minute.
     looked_up: Option<(u64, u64)>,
     /// Since when the air is over what a skill asks for.
-    over: crate::needed::Over,
+    air_over: crate::needed::Over,
     /// The skills whose own numbers are all so, and how often one of them came to be.
     met: (Vec<String>, u64),
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
@@ -1911,7 +1912,7 @@ impl Stream {
             said_to_through: None,
             persons_light: None,
             looked_up: None,
-            over: Default::default(),
+            air_over: Default::default(),
             met: Default::default(),
             named: Vec::new(),
             answered: Vec::new(),
@@ -3163,7 +3164,7 @@ impl Stream {
             world: &view.world,
             now_us,
             clock: view.clock,
-            over: &self.over,
+            over: &self.air_over,
         }
     }
 
@@ -3804,7 +3805,7 @@ impl Stream {
             self.looked_up = Some((since, whole_minute(until.saturating_sub(since))));
         }
         let starts = self.skills.0.iter().flat_map(|skill| &skill.starts);
-        self.over.seen(starts, &view.world, now_us);
+        self.air_over.seen(starts, &view.world, now_us);
         self.numbers_met(view, now_us);
         let mut out = self.step(now_us, view, fresh);
         if view.awake {
