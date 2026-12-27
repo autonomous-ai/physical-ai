@@ -891,6 +891,17 @@ pub trait Senses: Send + Sync + 'static {
             ..remembered::Found::default()
         }
     }
+    /// A search shared by the drafts of a line. Only a complete reply, even
+    /// an empty one, can be reused. On failure the waiting draft still has
+    /// `so_far`. Stop waiting once no draft or line holds the search.
+    fn find_line(
+        &self,
+        asked: &remembered::Asked,
+        so_far: &dyn Fn(remembered::Found),
+        _keep: &dyn Fn() -> bool,
+    ) -> Option<remembered::Found> {
+        Some(self.find(asked, so_far))
+    }
     /// The same, asked by the model itself: with why, when memory gives none.
     fn think_back(&self, asked: &remembered::Asked) -> Result<remembered::Found, &'static str> {
         Ok(self.find(asked, &|_| ()))
@@ -5273,10 +5284,6 @@ impl Mind {
             of_a_line,
             days: None,
         };
-        Self::find_for(senses, asked).await
-    }
-
-    async fn find_for(senses: Arc<dyn Senses>, asked: remembered::Asked) -> remembered::Found {
         let so_far = Arc::new(std::sync::Mutex::new(remembered::Found::default()));
         let came = Arc::clone(&so_far);
         let asked = tokio::task::spawn_blocking(move || {

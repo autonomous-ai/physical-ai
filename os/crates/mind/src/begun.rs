@@ -355,7 +355,13 @@ struct Search {
     asked: crate::remembered::Asked,
     forgot_us: u64,
     calls: u64,
-    found: tokio::sync::watch::Receiver<Option<Found>>,
+    found: tokio::sync::watch::Receiver<Progress>,
+}
+
+#[derive(Default)]
+struct Progress {
+    found: Found,
+    complete: bool,
 }
 
 impl LineRecall {
@@ -386,33 +392,44 @@ impl LineRecall {
                 && search.forgot_us == forgot_us
                 && search.calls == calls
                 && search.asked == asked
+                // A closed sender without a final answer means a failed
+                // search. The next draft gets to ask memory again.
+                && (search.found.has_changed().is_ok() || search.found.borrow().complete)
             {
                 eprintln!("pai-mind: reused the line's recall");
                 search.found.clone()
             } else {
-                let (send, receive) = tokio::sync::watch::channel(None);
+                let (send, receive) = tokio::sync::watch::channel(Progress::default());
                 *current = Some(Search {
                     asked: asked.clone(),
                     forgot_us,
                     calls,
                     found: receive.clone(),
                 });
-                tokio::spawn(async move {
-                    tokio::select! {
-                        biased;
-                        () = send.closed() => (),
-                        found = Mind::find_for(senses, asked) => { let _ = send.send(Some(found)); }
+                tokio::task::spawn_blocking(move || {
+                    let keep = || !send.is_closed();
+                    let words = |found| {
+                        let _ = send.send(Progress {
+                            found,
+                            complete: false,
+                        });
+                    };
+                    if keep()
+                        && let Some(found) = senses.find_line(&asked, &words, &keep)
+                    {
+                        let _ = send.send(Progress {
+                            found,
+                            complete: true,
+                        });
                     }
                 });
                 receive
             }
         };
-        answer
-            .wait_for(Option::is_some)
-            .await
-            .ok()
-            .and_then(|v| v.clone())
-            .unwrap_or_default()
+        // The wait belongs to this draft. Memory may still finish for
+        // another draft after this one has gone on with just the words.
+        let _ = tokio::time::timeout(crate::RECALL_WITHIN, answer.wait_for(|p| p.complete)).await;
+        answer.borrow().found.clone()
     }
 }
 
@@ -1484,6 +1501,101 @@ fn thrown_away(line: &str, why: &str) {
 #[cfg(test)]
 mod begun_again {
     use super::*;
+
+    /// Delay the real second bus reply until the first draft has gone on
+    /// with the words. Even after that wait, no new request is needed.
+    #[tokio::test]
+    async fn a_later_draft_gets_the_meaning_after_the_first_took_the_words() {
+        use pai_bus::service::{Server, Writer};
+        use serde_json::json;
+        let root = tempfile::tempdir_in("/tmp").unwrap();
+        let bus = pai_bus::Bus::new(root.path()).unwrap();
+        let mut memory = Server::bind_private(
+            &bus,
+            "memory/recall",
+            "pai_msgs/Recall",
+            "memory",
+            &[Writer::same_user()],
+        )
+        .unwrap();
+        let senses = Arc::new(crate::bus_door::BusSenses::new(bus));
+        let (release, wait) = std::sync::mpsc::channel();
+        let serving = std::thread::spawn(move || {
+            for (words, text) in [(true, "a key"), (false, "a key under the blue pot")] {
+                let call = memory.recv(Duration::from_secs(5)).unwrap().unwrap();
+                assert_eq!(call.body["words_first"], words);
+                if !words {
+                    wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                }
+                let entry = json!({"kind":"kept", "id":4, "text":text});
+                memory
+                    .reply(call, Ok(json!({"ok":true,"entries":[entry]})))
+                    .unwrap();
+            }
+        });
+        let search = LineRecall::default();
+        let request = crate::remembered::Asked {
+            line: "a".into(),
+            words: "where are the keys?".into(),
+            of_a_line: true,
+            ..Default::default()
+        };
+        let draft = || search.for_question(senses.clone(), request.clone(), 0, 0);
+        let started = Instant::now();
+        let first = draft().await;
+        let waited = started.elapsed();
+        release.send(()).unwrap();
+        let second = draft().await;
+        eprintln!(
+            "words in {waited:?}, both drafts in {:?}",
+            started.elapsed()
+        );
+        serving.join().unwrap();
+        assert_eq!(first.kept, [(4, "a key".to_owned())]);
+        assert_eq!(second.kept, [(4, "a key under the blue pot".to_owned())]);
+        assert_eq!(draft().await.kept, second.kept);
+    }
+
+    #[tokio::test]
+    async fn a_failed_recall_is_retried_but_a_complete_empty_answer_is_shared() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        #[derive(Default)]
+        struct Unavailable(AtomicU64);
+        impl crate::Senses for Unavailable {
+            fn world(&self) -> Option<Value> {
+                None
+            }
+            fn recall(&self, _: &str, _: &str) -> Vec<String> {
+                unreachable!()
+            }
+            fn find_line(
+                &self,
+                _: &crate::remembered::Asked,
+                so_far: &dyn Fn(Found),
+                _: &dyn Fn() -> bool,
+            ) -> Option<Found> {
+                match self.0.fetch_add(1, Ordering::SeqCst) {
+                    0 => None,
+                    1 => {
+                        so_far(Found {
+                            lines: vec!["words only".into()],
+                            ..Default::default()
+                        });
+                        None
+                    }
+                    _ => Some(Found::default()),
+                }
+            }
+        }
+        let senses = Arc::new(Unavailable::default());
+        let search = LineRecall::default();
+        let draft = || search.for_question(senses.clone(), Default::default(), 0, 0);
+        assert!(draft().await.lines.is_empty());
+        assert_eq!(draft().await.lines, ["words only"]);
+        assert!(draft().await.lines.is_empty());
+        assert!(draft().await.lines.is_empty());
+        assert_eq!(senses.0.load(Ordering::SeqCst), 3);
+    }
 
     /// Dropping the waiting draft while its blocking read is under way cannot
     /// launch a second read. A new speaker never waits behind that draft.

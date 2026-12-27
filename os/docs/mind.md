@@ -57,9 +57,13 @@ When the room changes, the next draft needs a fresh view of the room. It can
 use the same search, even one still running, for the identical line, full
 query and speaker if no action or forget intervened. A different search
 replaces it. A dropped line or a settled answer releases the search.
-A moment and a deliberate look back have their own searches. The two
-stages of automatic recall keep their original shared deadline, so a late
-meaning still leaves the words available.
+Each draft waits at most 400 ms and takes whatever the words found by
+then. The same search can finish for the next draft, within the existing
+two-second limit for thinking back. The bus stops waiting when the line
+and all its drafts let go. A refusal, a missing answer or a failed second
+stage leaves the next draft free to try again. A complete answer with
+nothing found is still an answer. A moment and a deliberate look back
+have their own searches.
 
 When the lamp calls `recall`, exchanges under the same date carry their
 local time to the minute if the clock and timestamp are known. A timestamp
@@ -500,7 +504,7 @@ Checked in code, before any ask, never left to the prompt ([the twelve rules](br
 
 | What | Time |
 |---|---|
-| Memory's recall on the answer's path | at most 400 ms (the bus call 350 ms), then answered without it |
+| Memory's recall on the answer's path | at most 400 ms per draft, then what is there so far (a moment’s bus call still has 350 ms) |
 | The model's first piece | at most 8 s, the request included (a ceiling: the target is a first word at about 2 s, decision 7) |
 | Each later piece | at most 10 s |
 | An actor's answer to an ask | at most 1.5 s |
@@ -528,9 +532,9 @@ A second journal line, `reads for <the line's id>`, says how long each read befo
 the world view, the time, memory's recall, the settings, the lamp's own lines and what was learned about whoever speaks. They run at once,
 so the slowest one is the wait. It holds times only, never what was read.
 
-`memory for <the line's id>` parts memory's own: when what the line's words find was there, and when
-the second answer was, which has what its meaning finds too, or that it wasn't in time and the talk went on
-without it. It doesn't tell whether memory looked by meaning: one that can't answers all the same.
+`memory for <the line's id>` gives the time to the first reply and the time to the second
+reply, refusal or end of the search. A draft can go on before the search ends. Its own wait
+is in `reads for`. The second reply alone cannot tell whether memory looked by meaning.
 
 ## The model
 

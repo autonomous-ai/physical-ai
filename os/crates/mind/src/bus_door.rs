@@ -1801,31 +1801,21 @@ impl Senses for BusSenses {
     }
 
     fn find(&self, asked: &Asked, so_far: &dyn Fn(Found)) -> Found {
-        let _ = self.calls.fetch_add(1, Ordering::SeqCst);
-        // What memory recalled when this line opened, taken at once: no search on the answer's
-        // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
-        let mut ahead = Vec::new();
-        if AHEAD_IN_THE_CALL && self.ahead_ready() {
-            let ask = ahead_ask(&asked.line);
-            let reply = self.memory_told(&crate::new_id("ahead"), &ask, RECALL_LIMIT);
-            let zone_now = crate::time::zone_now();
-            let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
-            ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
-        }
-        let why = match asked.of_a_line {
-            true => Recalling::ForTheLine,
-            false => Recalling::ForAMoment,
-        };
-        // Refused, away or late: answered without it.
-        let mut found = self
-            .found_for(asked, why, RECALL_LIMIT, so_far)
-            .unwrap_or_default();
-        found.lines.splice(0..0, ahead);
-        found
+        self.automatic(asked, RECALL_LIMIT, so_far, None)
+            .unwrap_or_default()
+    }
+
+    fn find_line(
+        &self,
+        asked: &Asked,
+        so_far: &dyn Fn(Found),
+        keep: &dyn Fn() -> bool,
+    ) -> Option<Found> {
+        self.automatic(asked, THINK_WITHIN, so_far, Some(keep))
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN, &|_| ())
+        self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN, &|_| (), None)
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1860,13 +1850,50 @@ fn vector_wait_us(reply: Option<&Value>) -> String {
 }
 
 impl BusSenses {
+    fn automatic(
+        &self,
+        asked: &Asked,
+        within: Duration,
+        so_far: &dyn Fn(Found),
+        keep: Option<&dyn Fn() -> bool>,
+    ) -> Option<Found> {
+        let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+        // What memory recalled when this line opened, taken at once: no search on the answer's
+        // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
+        let mut ahead = Vec::new();
+        if AHEAD_IN_THE_CALL && self.ahead_ready() {
+            let ask = ahead_ask(&asked.line);
+            let reply = self.memory_told(&crate::new_id("ahead"), &ask, RECALL_LIMIT, keep);
+            let zone_now = crate::time::zone_now();
+            let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+            ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
+        }
+        let why = match asked.of_a_line {
+            true => Recalling::ForTheLine,
+            false => Recalling::ForAMoment,
+        };
+        // Refused, away or late: answered without it.
+        let mut found = self.found_for(asked, why, within, so_far, keep).ok()?;
+        found.lines.splice(0..0, ahead);
+        Some(found)
+    }
+
     /// Memory's answer to `ask`, with a client no other call waits behind.
-    fn memory_told(&self, id: &str, ask: &Value, within: Duration) -> Result<Value, &'static str> {
+    fn memory_told(
+        &self,
+        id: &str,
+        ask: &Value,
+        within: Duration,
+        keep: Option<&dyn Fn() -> bool>,
+    ) -> Result<Value, &'static str> {
         use crate::remembered::why;
         let told = lent(
             &self.recall,
             || self.client(),
-            |client| client.call(id, ask, within),
+            |client| match keep {
+                Some(keep) => client.call_while(id, ask, within, keep),
+                None => client.call(id, ask, within),
+            },
         );
         match told {
             Some(Ok(reply)) => Ok(reply),
@@ -1881,11 +1908,13 @@ impl BusSenses {
         recalling: Recalling,
         within: Duration,
         so_far: &dyn Fn(Found),
+        keep: Option<&dyn Fn() -> bool>,
     ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
         let mut ask = recall_ask(asked);
-        let told = |ask: &Value, within| self.memory_told(&crate::new_id("recall"), ask, within);
+        let told =
+            |ask: &Value, within| self.memory_told(&crate::new_id("recall"), ask, within, keep);
         // What words find is there at once, and begins the question's meaning; the second ask
         // brings that. Late or refused, the words' answer stands.
         let by_words = if asked.words.is_empty() {
@@ -1920,7 +1949,9 @@ impl BusSenses {
                 vector_wait_us(whole.as_ref().ok())
             );
         }
-        let reply = match (whole, by_words) {
+        // Shared searches hand the words to each waiter separately. Never
+        // advertise that fallback as a completed search to a later draft.
+        let reply = match (whole, by_words.filter(|_| keep.is_none())) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
             (Ok(reply), _) => reply,
             (Err(_), Some(by_words)) => by_words,
