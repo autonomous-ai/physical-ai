@@ -23,7 +23,7 @@
 //! - **Not asked** beside words in need, or while the lamp waits for somebody's yes or their part: "yes" is no small
 //!   word then.
 use crate::for_me::{one_word, quoted};
-use crate::model::{Ask, Model};
+use crate::model::{A_WORD, Ask, Model};
 use crate::{LINES_KEPT, Line, Mind};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -91,7 +91,7 @@ fn ask(asked: &str, more: &str) -> Ask {
         quoted(asked),
         quoted(more)
     );
-    Ask::line(QUESTION.trim_end(), &said, Vec::new())
+    Ask::line(QUESTION.trim_end(), &said, Vec::new()).of("what a newer line does", A_WORD)
 }
 
 impl Mind {
