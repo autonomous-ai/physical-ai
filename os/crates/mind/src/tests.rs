@@ -1068,6 +1068,41 @@ async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
     }
 }
 
+/// The question after a care turn can be ordinary while the answer still
+/// has the earlier words in context. After they are dropped it can be shared.
+#[tokio::test]
+async fn decision_withholds_the_follow_up_only_while_the_care_talk_is_in_context() {
+    let model = Scripted::new(vec![
+        Turn::says(&["I am here."]),
+        Turn::says(&["We can talk."]),
+        Turn::says(&["We can talk."]),
+    ]);
+    let senses = Arc::new(AskedWhatKind(0.into()));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model, senses.clone(), kept.clone(), Stage::none());
+    let mut first = line("l-1", "Stay a while.");
+    first.care = true;
+    let (first, _) = hear(&mind, first).await;
+    let (second, _) = hear(&mind, line("l-2", "What should I do?")).await;
+    for d in [&first, &second] {
+        assert!(d.said);
+        assert_eq!(
+            crate::bus_door::contract(d).unwrap().withheld,
+            Some(Withheld::Care)
+        );
+    }
+    assert!(
+        kept.all()
+            .iter()
+            .any(|d| d.cause_id == "l-2" && d.withheld == Some(Withheld::Care))
+    );
+    senses.0.store(clock::now_us(), Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    let (fresh, _) = hear(&mind, line("l-3", "What should I do?")).await;
+    assert!(fresh.said);
+    assert_eq!(crate::bus_door::contract(&fresh).unwrap().withheld, None);
+}
+
 /// After a forget the talker is told nothing said before it, so the next answer's words are in the
 /// record again, and the model never has the earlier ones.
 #[tokio::test]
@@ -20689,7 +20724,8 @@ async fn a_secret_is_kept_as_one() {
             ],
             Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9}))),
         );
-        hear(&mind, from("7", "the party is a surprise, tell nobody")).await;
+        let (decision, _) = hear(&mind, from("7", "the party is a surprise, tell nobody")).await;
+        assert_eq!(decision.withheld, kept.then_some(Withheld::BetweenUs));
         let keep: pai_msgs::memory_asked::Keep =
             serde_json::from_value(stage.asked()[0].2.clone()).unwrap();
         assert_eq!(keep.check(), Ok(()));
@@ -20714,7 +20750,8 @@ async fn a_secret_that_is_corrected_stays_one() {
                 .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})))
                 .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true}))),
         );
-        hear(&mind, from("7", "it's on Saturday, not Friday")).await;
+        let (decision, _) = hear(&mind, from("7", "it's on Saturday, not Friday")).await;
+        assert_eq!(decision.withheld, secret.then_some(Withheld::BetweenUs));
         let asked = stage.asked();
         assert_eq!(
             (&asked[0].2["op"], &asked[0].2["text"]),
@@ -21562,7 +21599,8 @@ async fn what_forgot_everything_is_told_as_a_decision() {
     assert_eq!(stage.asked().len(), 2);
     let told = kept.all();
     assert!(
-        told.iter().any(|one| one.cause_id == "l-1" && one.said),
+        told.iter()
+            .any(|one| one.cause_id == "l-1" && one.said && one.withheld == Some(Withheld::Forgot)),
         "{told:?}"
     );
 }
