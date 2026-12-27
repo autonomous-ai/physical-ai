@@ -648,8 +648,8 @@ impl Mind {
             // Begun as if that one had ended.
             self.drop_begun(&id, "went_on");
         } else if newer() {
-            self.newest.fetch_add(1, Ordering::SeqCst);
-            self.turned.notify_waiters();
+            // Asked beside that answer, it was said to change it, or nobody could tell.
+            self.supersede(beside.is_some());
         }
         // Only now: what waits for the word finds the answer ended, or left to go on.
         drop(beside);
@@ -762,7 +762,7 @@ impl Mind {
     }
 
     /// Every line that waits, the oldest first.
-    fn all_waiting(&self) -> Vec<Line> {
+    pub(crate) fn all_waiting(&self) -> Vec<Line> {
         let waiting = self.waiting.lock();
         let mut lines: Vec<Line> = waiting.map_or_else(
             |_| Vec::new(),

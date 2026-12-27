@@ -175,6 +175,74 @@ impl Mind {
         })
     }
 
+    /// Whether a line after the one `asked`, by its id and when it was said, takes back what that one asked, so that nothing
+    /// more is done for it: `turn` is its answer's, and `said` the words of it that were heard. The same question as beside
+    /// the answer, of each line that came since and wasn't asked about yet. A list of words decided it before: "I can't hear
+    /// the film." took back "Be quiet." (Reviewer 5 on #12992, 27 Dec). None when nobody can tell in time.
+    pub(crate) async fn is_taken_back(
+        &self,
+        turn: u64,
+        asked: &(String, u64),
+        said: Option<&str>,
+    ) -> Option<bool> {
+        if self.newest.load(Ordering::SeqCst) == turn {
+            return Some(false);
+        }
+        if self.said_no.load(Ordering::SeqCst) > turn {
+            return Some(true);
+        }
+        let Some(model) = self.more_said.get() else {
+            return Some(false);
+        };
+        let (theirs, since) = self.said_after(asked)?;
+        // Over by a line that isn't here yet.
+        if since.is_empty() {
+            return None;
+        }
+        let said = said.map(str::trim).filter(|said| !said.is_empty());
+        let judged = async {
+            for (id, words) in since {
+                if self.has_let_it_go_on(&id) {
+                    continue;
+                }
+                let word = one_word(model.as_ref(), ask(&theirs, said, &words)).await;
+                match word.map(|word| Does::of(&word)) {
+                    Ok(Does::Changes) => return Some(true),
+                    Ok(Does::More | Does::Nothing) => {}
+                    Err(why) => {
+                        eprintln!(
+                            "pai-mind: line {id}: whether it takes the one before back isn't known: {}",
+                            why.0
+                        );
+                        return None;
+                    }
+                }
+            }
+            Some(false)
+        };
+        let judged = tokio::time::timeout(crate::PROMISED_WITHIN, judged).await;
+        judged.ok().flatten()
+    }
+
+    /// The words of the line `asked`, and those of each line that came after it, answered already or still waiting.
+    fn said_after(&self, (id, said_us): &(String, u64)) -> Option<(String, Vec<(String, String)>)> {
+        let lines = self.lines.lock().ok()?;
+        let at = lines.iter().rposition(|line| line.id == *id)?;
+        let kept = lines.iter().skip(at + 1);
+        let mut since: Vec<_> = kept
+            .map(|line| (line.id.clone(), line.words.clone()))
+            .collect();
+        let theirs = lines[at].words.clone();
+        drop(lines);
+        for line in self.all_waiting() {
+            if line.start_us > *said_us && !since.iter().any(|(known, _)| *known == line.line) {
+                since.push((line.line, line.words));
+            }
+        }
+        since.retain(|(_, words)| !words.trim().is_empty());
+        Some((theirs, since))
+    }
+
     /// The words there are of that answer, for a question about them.
     fn says_so_far(&self, one: &UnderWay) -> Option<String> {
         let (_, words) = self

@@ -204,8 +204,8 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    also while its model gives nothing, but for one said aloud that changes nothing of what the answer is for ("What ends it" below). One whose words were already heard reads the rest of its model's round, at most 3 s
    (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says
    nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
-   any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser
-   than a task's plain no, so "No, not that." counts).
+   the question that is asked beside an answer decides it (`more_said.rs`, `is_taken_back`), with the words that were heard, of
+   every line that came since; where nobody can tell in time, too. A stop still read for is asked unless one takes it back.
 2. The world view, memory's recall and the settings on offer are read together.
 3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
    ask. The persona is who the lamp is, what it is made of, then how it speaks (`PERSONA`). Who it is comes from the
