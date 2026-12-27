@@ -121,6 +121,7 @@ impl Kept {
                 said.goes.pop_front();
             }
         }
+        self.arrived.notify_all();
     }
 
     /// Whether the act asked under `ask` was told to have begun.
@@ -163,9 +164,14 @@ impl Kept {
         self.said.lock().ok()?.works.clone()
     }
 
-    /// The outcome of `ask`, kept already or coming before `until`; none by then.
+    /// The outcome of `ask`, kept already or coming before `until`; none by then, nor once a light for a
+    /// while shines: it was done as it was lit, and its outcome comes as it goes out.
     pub fn wait(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
-        self.wait_for(until, |said| said.of(ask).cloned())
+        self.wait_for(until, |said| {
+            let ended = said.of(ask).cloned();
+            (ended.is_some() || said.shines(ask)).then_some(ended)
+        })
+        .flatten()
     }
 
     /// What came of the work asked for as `ask` at `at_us`, once `pai-tasks` said so; none when it
@@ -330,6 +336,13 @@ impl Said {
 
     fn ended(&self, ask: &str) -> Option<&(RobotOutcome, Option<u64>)> {
         self.outcomes.iter().find(|(outcome, _)| outcome.ask == ask)
+    }
+
+    /// Whether the ring shows the light asked under `ask` (`pai-light`, of one that ends by itself).
+    fn shines(&self, ask: &str) -> bool {
+        (self.goes.iter()).any(|act| {
+            act.id == ask && act.kind == ActSort::Light && act.status == ActStatus::Started
+        })
     }
 }
 
@@ -913,6 +926,35 @@ mod tests {
                 .is_none()
         );
         assert!(none.elapsed() >= Duration::from_millis(40));
+    }
+
+    /// "Light it up for a second and read it to me": the wait ends as the light shines, not as it goes out. A
+    /// move's is its end.
+    #[test]
+    fn a_wait_for_a_light_ends_as_it_shines() {
+        let kept = Arc::new(Kept::default());
+        let act = |id: &str, kind| ActProgress::started((id, None), kind, "on".to_owned(), 5, 0);
+        let (later, lit) = (Arc::clone(&kept), act("lit", ActSort::Light));
+        let teller = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            later.goes(lit);
+        });
+        let began = Instant::now();
+        assert!(kept.wait("lit", began + Duration::from_secs(5)).is_none());
+        teller.join().unwrap();
+        assert!(
+            began.elapsed() < Duration::from_secs(2),
+            "woken, not timed out"
+        );
+        kept.goes(act("nod", ActSort::Move));
+        let began = Instant::now();
+        assert!(
+            kept.wait("nod", began + Duration::from_millis(40))
+                .is_none()
+        );
+        assert!(began.elapsed() >= Duration::from_millis(40));
+        kept.keep(outcome("lit", Went::Cut, None));
+        assert_eq!(kept.wait("lit", Instant::now()).unwrap().outcome, Went::Cut);
     }
 
     /// An outcome said on the bus is kept by its ask; one the contract's check refuses is not.
