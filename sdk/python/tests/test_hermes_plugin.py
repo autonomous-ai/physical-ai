@@ -31,6 +31,8 @@ def door(task, name, args):
         answered.set()
     if name == "move":
         import os
+        # In the middle of a line, as with a long picture.
+        os.write(1, b'{"jsonrpc": "2.0", "id": 1, "resu')
         os._exit(1)
     return {"ok": True, "result": {"task": task, "args": args}}
 
@@ -119,7 +121,22 @@ def test_an_agent_that_is_stopped_waits_no_longer(monkeypatch, tmp_path):
 
 def test_tools_that_ended_leave_nobody_waiting_and_are_begun_again(monkeypatch, tmp_path):
     with plugin(monkeypatch, tmp_path) as (tools, begun, _):
-        with pytest.raises(ConnectionError):
-            tools["mcp__robot__move"]({"moves": []}, session_id="work-3-1")
+        ended = {}
+
+        def call(tool, args, job):
+            try:
+                tools[f"mcp__robot__{tool}"](args, session_id=f"work-{job}-1")
+            except ConnectionError as error:
+                ended[job] = str(error)
+
+        waiting = threading.Thread(target=call, args=("ask_person", {"question": "Which Tom?"}, 4), daemon=True)
+        waiting.start()
+        assert heard(tools["mcp__robot__light"]({}, session_id="work-3-1"))["task"] == 3
+        moving = threading.Thread(target=call, args=("move", {"moves": []}, 3), daemon=True)
+        moving.start()
+        moving.join(5)
+        waiting.join(5)
+        assert sorted(ended) == [3, 4]
+        assert "may have gone through" in ended[3] and "word for word" in ended[4]
         assert heard(tools["mcp__robot__light"]({}, session_id="work-3-1"))["task"] == 3
         assert len(begun) == 2
