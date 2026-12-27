@@ -2068,7 +2068,7 @@ fn a_watched_task_whose_reads_fail_is_unread_not_gone_and_after_a_restart_too() 
     assert!(first.tasks.is_empty());
     let asked = s.ask(json!({"op":"get_progress","id":id}));
     assert_eq!(asked["error"], "not_read", "{asked}");
-    // Whoever reads the work hears that its computer gave no answer (0.468).
+    // Whoever reads the work hears that its computer gave no answer (0.473).
     let reach = |wanted: bool| {
         let begun = Instant::now();
         loop {

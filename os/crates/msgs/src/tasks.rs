@@ -354,7 +354,7 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked_by: Option<u64>,
     /// The newest try to see how its agent stands there got no answer, or was told that the computer
-    /// is offline: how it stands now nobody knows (0.468). Only of work that is started, and only for
+    /// is offline: how it stands now nobody knows (0.473). Only of work that is started, and only for
     /// as long as it is so.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub out_of_reach: bool,

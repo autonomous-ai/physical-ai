@@ -9788,7 +9788,7 @@ One piece of work a person or the lamp's own thinking started.
 | `stop_requested` | boolean (may be absent) | — | The person asked to stop this live job. |
 | `waits_for` | one of `person`, `turn` (may be absent) | — | — |
 | `blocked_by` | integer (may be absent) | — | While waiting for a turn, the number of the job whose open question occupies its place at the agent. |
-| `out_of_reach` | boolean (may be absent) | — | The newest try to see how its agent stands there got no answer, or was told that the computer is offline: how it stands now nobody knows (0.468). |
+| `out_of_reach` | boolean (may be absent) | — | The newest try to see how its agent stands there got no answer, or was told that the computer is offline: how it stands now nobody knows (0.473). |
 | `ask` | string (may be absent) | — | The ask that started it, by which its asker knows that it began and what became of it: `tasks/request`'s id, else the `tasks/run` goal's. |
 | `line_us` | integer | µs | When the line that asked for it ended, on the bus's clock; with no line, when it was asked for. |
 | `cause` | string (may be absent) | — | The id of that line. |

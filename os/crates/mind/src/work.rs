@@ -693,7 +693,7 @@ mod tests {
             status: status("working"),
             wall_ms,
         };
-        // The newest try got no answer (0.468): said before how it was found last.
+        // The newest try got no answer (0.473): said before how it was found last.
         one.out_of_reach = true;
         let told = line(&one, true, 12 * MIN_US, None, false, Some(&looks));
         let want = "under way, and its computer gives no answer now, so nobody knows how it \
