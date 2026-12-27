@@ -752,6 +752,8 @@ impl Server {
         private: bool,
     ) -> io::Result<Self> {
         let p = Protocol::new(name, ty)?;
+        // Who watches the receipts is looked for as on any topic, and told of no caller's wait.
+        let watched = bus.clone();
         let bus = bus.clone().rescan_every(Duration::ZERO);
         let replies = bus.publisher_declared(&p.reply, &p.answer, source)?;
         crate::declare::write(
@@ -763,7 +765,7 @@ impl Server {
             bus.directory_mode,
         )?;
         let done = if private {
-            Some(bus.publisher_declared(
+            Some(watched.publisher_declared(
                 &format!("{name}/done"),
                 &Declaration::new("pai_msgs/ServiceDone", 1, Kind::Event),
                 source,
@@ -1112,6 +1114,10 @@ impl Server {
             let sent = self.replies.directed(at, &payload, false, |bytes| {
                 crate::attach::send(target, bytes, file).map(|_| ())
             });
+            // For whoever watches alone: with nobody there, nothing is made and nothing said.
+            if !done.listened_to() {
+                return sent.map(|_| ());
+            }
             // Never copy error text, ids or application data into receipts.
             let status = match (&sent, result) {
                 (Err(_), _) => "dropped",

@@ -815,7 +815,8 @@ two request and reply pairs, two events and one kept status.
 Use a private service when either side carries a person's words, identity
 or memories. Only the server can listen for requests. It sends the reply
 directly to the caller. Observers can record a content-free `<name>/done`
-receipt with the caller's unit, outcome, sizes and duration.
+receipt with the caller's unit, outcome, sizes and duration. It is said only
+while somebody listens there.
 
 The `voice/say` and `tasks/run` actions send the words through a private
 goal service. Keep the words out of feedback, status, cancellation and
