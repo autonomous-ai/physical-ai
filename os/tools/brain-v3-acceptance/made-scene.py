@@ -1050,6 +1050,10 @@ FITS_EACH = 5
 SKILLS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "skills")
 
 
+# The two questions of `pai-mind` before the lamp goes into a talk of others (`guest.md`, `guest-wait.md`): `run-scene-test.py` reads them there.
+GOES_ON, CANT_WAIT = "Is that talk still going on?", "what the lamp means to say. Must it be said right now"
+
+
 def note_of(skill):
     """The first words of what `skill` asks the talk to say, and which of its kinds that is, if it has several."""
     with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
@@ -1098,6 +1102,51 @@ def skills(draw):
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
+# Each skill, the words it says as they stand in its file (`scenes/skills/`), and how it is while the thinking picks it.
+READY = (("short-break", "Time for a short break.", "in their talk"), ("pan-watch", "Something is burning on the stove.", "in their talk, and it can't wait"),
+         ("tea-time", "A cup of tea would be nice now.", "alone, their talk long over"))
+# What two people say to each other: the last of each is what the thinking picks the skill for.
+TALKED = (("the table could go under the window", "then the lamp has no place", "I have carried things all day long"),
+          ("we could ask the neighbours for a van", "they are away until Friday", "do you smell that too"),
+          ("your sister called this morning", "what did she want", "I sat over those papers since nine"),
+          ("the shop closes at six", "I can go on my way home", "it smells like something burns"))
+MUTTERED = ("so, that was the last page", "well, that is done", "finished at last")
+
+
+def skill_lines(draw):
+    """Three skills with words of their own, each picked by the thinking (contract 0.394): two people talk with each other and it can wait,
+    they talk and it can't, and one is alone long after. The first is left unsaid, the others are said."""
+    talks = [draw.choice(TALKED[0::2]), draw.choice(TALKED[1::2])]
+    events, turns, thoughts, cases, now = [(4, "arrive"), (7, "sit"), (8, "look away"), (9, "another arrives")], [], [], [], 16.0
+    question = "these are your skills, each with what it is for"
+
+    def picks(skill, words):
+        thoughts.append({"first": question, "when": f'{TO_SOMEBODY_ELSE}: "{words}"', "whole": True, "first_ms": 400,
+                         "say": f"{skill}: they said that {words}"})
+
+    muttered = draw.choice(MUTTERED)
+    # Long after, all their lines are still among those told: his last says that the talk is over.
+    turns.append({"first": GOES_ON, "when": muttered, "again": True, "first_ms": 200, "say": "no"})
+    for (skill, line, how), talk in zip(READY, talks):
+        for words in talk:
+            events.append((now, f"speak {at(now + 2)} {words}"))
+            now += 2 + draw.choice((0.6, 1.0, 1.4))
+        turns += [{"first": CANT_WAIT, "when": line, "again": True, "first_ms": 200, "say": "yes" if "can't" in how else "no"}]
+        picks(skill, talk[-1])
+        cases.append({"skill": skill, "words": talk[-1], "line": line, "how": how, "said": "can't" in how})
+        now += draw.choice((24, 27, 30))
+    events += [(now, "another leaves"), (now + 40, f"speak {at(now + 42)} {muttered}"), (now + 70, "end")]
+    skill, line, how = READY[2]
+    picks(skill, muttered)
+    cases.append({"skill": skill, "words": muttered, "line": line, "how": how, "said": True})
+    turns += [{"first": CANT_WAIT, "when": line, "again": True, "first_ms": 200, "say": "no"},
+              {"first": GOES_ON, "again": True, "first_ms": 200, "say": "yes"}, {"again": True, "first_ms": 300, "say": "Okay."}]
+    calm = ("seeing: people at the desk\nlistening: nothing\nthe people: two\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
+            "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
+    return events, turns, cases, None, thoughts + [{"again": True, "first_ms": 300, "every_ms": 5, "say": calm}], [
+        {"again": True, "first_ms": 200, "say": "person"}]
+
+
 # What happens at the desk, the words that make it in the scene, the fact as `pai-thought` tells it, and what the script answers it with. Each had a
 # skill with a trigger of its own once; now the thinking answers them (`check.py`'s MOMENTS has where each is told on the bus).
 MOMENTS = {"pat": ("pat", 3.0, "The hand on your head let go", "act: happy_wiggle"), "laugh": ("laugh", 2.0, ": laughed", "act: lean"),
@@ -1136,7 +1185,7 @@ def moments(draw):
         {"again": True, "first_ms": 300, "every_ms": 5, "say": said.format("nothing new", " nothing")}]
 
 
-KINDS = {"timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+KINDS = {"skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
