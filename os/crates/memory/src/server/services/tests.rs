@@ -766,7 +766,9 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
                 .line(Some(unit), keep(None, "x"))
                 .is_err()
         );
-        assert!(Operation::Forget.line(Some(unit), back(None, 1)).is_err());
+        // The stream takes back what was asked for once, and asks for nothing.
+        let takes_back = Operation::Forget.line(Some(unit), back(None, 1)).is_ok();
+        assert_eq!(takes_back, unit == THOUGHT.unit, "{unit}");
     }
     for body in [
         json!({"op":"asked","text":"x"}),

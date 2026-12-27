@@ -3341,14 +3341,16 @@ impl Stream {
         });
     }
 
-    /// What was asked for once and somebody has heard, while it is on the list still: it is to be taken back.
-    pub fn heard_once(&self, view: &View) -> Option<pai_msgs::memory_asked::TakeBack> {
-        let heard = self
-            .once_said
-            .iter()
-            .filter(|(_, _, heard)| *heard == Some(true));
-        let mut listed = heard.filter(|(back, _, _)| view.once.iter().any(|one| one.back == *back));
-        listed.next().map(|(back, _, _)| back.clone())
+    /// What was asked for once and somebody has heard, while it is on the list still: it is to be taken back. Each in
+    /// its turn, so that one memory won't give up holds up no other.
+    pub fn heard_once(&mut self, view: &View) -> Option<pai_msgs::memory_asked::TakeBack> {
+        let at = self.once_said.iter().position(|(back, _, heard)| {
+            *heard == Some(true) && view.once.iter().any(|one| one.back == *back)
+        })?;
+        let heard = self.once_said.remove(at);
+        let back = heard.0.clone();
+        self.once_said.push(heard);
+        Some(back)
     }
 
     fn once_id(&self, n: u64) -> String {
