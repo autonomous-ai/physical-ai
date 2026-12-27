@@ -170,8 +170,8 @@ fn as_it_begins(needs: &[SkillNeed], all: &mut [Held], did_s: Option<u64>) {
     }
     let since = |at: usize| {
         let (need, held): (&SkillNeed, &Held) = (needs.get(at)?, all.get(at)?);
-        // The clock's own reading is a whole minute.
-        let within = if clock(need) { 59 } else { 0 };
+        // The clock beside it reads whole minutes.
+        let within = if at != own && clock(need) { 59 } else { 0 };
         Some(held.for_s?.checked_sub(asked_s(need))? + within)
     };
     let Some(began) = since(own).filter(|_| all[own].met) else {
@@ -546,6 +546,30 @@ mod tests {
             assert!(text.contains(&says), "{text}");
             assert_eq!(facts.met(&start, did_s), met, "{text}");
         }
+    }
+
+    /// With a time alone, that is what begins.
+    #[test]
+    fn a_time_that_starts_once_says_when_it_came() {
+        let start = SkillStart {
+            needs: vec![SkillNeed::Clock {
+                from: 480,
+                to: 540,
+                days: Vec::new(),
+            }],
+            once: true,
+            ..SkillStart::default()
+        };
+        let facts = Facts {
+            world: &json!({}),
+            now_us: 10_000 * S,
+            clock: Some((490, 1)),
+            over: &Over::default(),
+        };
+        assert_eq!(
+            facts.told(&[start], None).unwrap(),
+            "Now: it is 08:10, it asks for 08:00 to 09:00, and it starts as that begins, 10 min ago (met)."
+        );
     }
 
     /// They got up half a minute ago: the world still counts them as there, and nobody is in view.
