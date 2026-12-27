@@ -1081,7 +1081,8 @@ does not wait a second for it (#1806). Its fields are `stamp`, `store_id`, `revi
 `ready`, counts of pending speech and items waiting for the clock, and optional delivery details.
 `oldest` names the first timer or reminder and `skill` the first agent job. Each carries
 `id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. On the lamp,
-`oldest.words` carries the kind, label and optional setter for speech. The last 16 completed deliveries
+`oldest.words` carries the kind, label and optional setter for speech, and `oldest.rang` says that it
+sounded during a call and its words are held ([0.511](contract/0.511.md)). The last 16 completed deliveries
 appear in `told`, oldest first, with the same details and their acknowledgement times
 ([0.430](contract/0.430.md)). These fields stay out of skills and SDK clients. The private store
 remains authoritative for all deliveries. The talk reads its own pending jobs in `yours`.

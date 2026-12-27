@@ -65,6 +65,10 @@ pub struct WorldPerson {
     /// turned so that its marks can't be read (`docs/three-answers.md`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<SeenTurned>,
+    /// Since when the eyes can tell that again, after they couldn't (contract 0.509). Absent while they can't, and if they always
+    /// could.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again_us: Option<u64>,
     /// Talking now.
     pub speaking: bool,
     /// How long they have been there, in seconds.
@@ -843,6 +847,8 @@ impl WorldView {
     pub const PHOTO: &str = "people.photo";
     /// This stay of theirs, by its name (contract 0.481), as [`Self::PHOTO`] stays on the lamp.
     pub const VISIT: &str = "people.visit";
+    /// Since when the eyes can tell again which way they are turned ([`WorldPerson::again_us`]): for the lamp's own judgment.
+    pub const AGAIN: &str = "people.again_us";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const SIGNALS: &str = "signals";

@@ -118,6 +118,7 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
             priority,
             holds_us,
             whose,
+            rings,
         } => {
             // All its words are there, and what the voice says goes on after it: that keeps its place.
             let warns = whose.as_ref().is_some_and(|whose| whose.warns);
@@ -130,7 +131,6 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     by,
                     file,
                     voice,
-                    rings,
                     ..
                 }) => {
                     let left_us = begins_by_us.map_or(holds_us, |by_us| {
@@ -151,15 +151,15 @@ pub(crate) fn ask(bus: &Bus, voice: &mut Voice, ask: turns::Ask) -> Replied {
                     if let Some(voice) = voice {
                         line["voice"] = json!(voice);
                     }
-                    if rings {
-                        line[pai_msgs::ActRequest::RINGS] = json!(true);
-                    }
                     if warns {
                         line[pai_msgs::ActRequest::WARNS] = json!(true);
                     }
                     line
                 }
             };
+            if rings {
+                body[pai_msgs::ActRequest::RINGS] = json!(true);
+            }
             if between {
                 body["between"] = json!(true);
             }
@@ -265,6 +265,7 @@ mod tests {
             priority: pai_msgs::Priority::Person,
             holds_us: 1_000_000,
             whose: None,
+            rings: false,
         }
     }
 
