@@ -656,75 +656,126 @@ async fn a_client_reads_room_state_out_of_the_lamps_picture() {
     }
 }
 
-/// The real `pai-world` on `bus` while it is held, as its program runs it.
+/// The real `pai-world` on the bus, by a clock that stands until a test moves it: when it looks, and
+/// what it has heard by then, hangs on no computer's pace.
 struct RealWorld {
-    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    thread: Option<thread::JoinHandle<()>>,
+    ears: Vec<(pai_world::read::Input, pai_bus::Subscriber)>,
+    out: pai_bus::Publisher,
+    events: pai_bus::Publisher,
+    world: pai_world::World,
+    cadence: pai_world::ViewCadence,
+    counts: pai_world::read::Counts,
+    now_us: u64,
+    /// The messages it is owed, of the topics it hears, and the last one's topic.
+    owed: u64,
+    last: String,
 }
 
 impl RealWorld {
-    fn on(bus: &Bus) -> Self {
+    /// How far its clock goes from one look to the next.
+    const LOOKS_US: u64 = 5_000;
+
+    fn on(bus: &Bus, now_us: u64) -> Self {
         use pai_msgs::{WorldEvent, WorldState};
-        use pai_world::read::{Counts, Input, look};
-        let mut ears: Vec<_> = Input::ALL
-            .iter()
-            .map(|input| {
-                let ear = match input.topic_and_type() {
-                    (topic, Some(kind)) => bus.subscribe_typed(topic, pai_world::SUBSCRIBER, kind),
-                    (topic, None) => bus.subscribe(topic, pai_world::SUBSCRIBER),
-                };
-                (*input, ear.unwrap())
-            })
-            .collect();
-        let mut out = bus
-            .publisher_declared(
-                WorldState::TOPIC,
-                &WorldState::declaration(),
-                pai_world::PUBLISHER,
-            )
-            .unwrap();
-        let mut events = bus
-            .publisher_declared(
-                WorldEvent::TOPIC,
-                &WorldEvent::declaration(),
-                pai_world::PUBLISHER,
-            )
-            .unwrap();
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let stopped = stop.clone();
-        let thread = thread::spawn(move || {
-            let mut world = pai_world::World::new();
-            world.happened_after(pai_bus::monotonic_us());
-            world.listens_from(pai_bus::monotonic_us());
-            let mut cadence = pai_world::ViewCadence::default();
-            let mut counts = Counts::default();
-            while !stopped.load(Ordering::Acquire) {
-                look(&mut world, &mut ears, &mut counts);
-                let now = pai_bus::monotonic_us();
-                let view = world.view(now, false);
-                let news = world.take_events();
-                if let Some(view) = cadence.take(view, now, !news.is_empty()) {
-                    let bytes = pai_world::wire(view).unwrap();
-                    out.publish_bytes(now, pai_bus::JSON, &bytes).unwrap();
-                }
-                for event in news {
-                    events.publish_json(now, &event).unwrap();
-                }
-                thread::sleep(Duration::from_millis(5));
-            }
+        let ears = pai_world::read::Input::ALL.iter().map(|input| {
+            let ear = match input.topic_and_type() {
+                (topic, Some(kind)) => bus.subscribe_typed(topic, pai_world::SUBSCRIBER, kind),
+                (topic, None) => bus.subscribe(topic, pai_world::SUBSCRIBER),
+            };
+            (*input, ear.unwrap())
         });
+        let says = |topic, declared| bus.publisher_declared(topic, &declared, pai_world::PUBLISHER);
+        let mut world = pai_world::World::new();
+        world.happened_after(now_us);
+        world.listens_from(now_us);
         Self {
-            stop,
-            thread: Some(thread),
+            ears: ears.collect(),
+            out: says(WorldState::TOPIC, WorldState::declaration()).unwrap(),
+            events: says(WorldEvent::TOPIC, WorldEvent::declaration()).unwrap(),
+            world,
+            cadence: pai_world::ViewCadence::default(),
+            counts: pai_world::read::Counts::default(),
+            now_us,
+            owed: 0,
+            last: String::new(),
         }
     }
-}
 
-impl Drop for RealWorld {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+    /// A message was said on `topic`: it looks no further before it has it.
+    fn is_told(&mut self, topic: &str) {
+        let hears = |(input, _): &&(pai_world::read::Input, _)| input.topic_and_type().0 == topic;
+        self.owed += self.ears.iter().filter(hears).count() as u64;
+        topic.clone_into(&mut self.last);
+    }
+
+    /// The voice is gone: on a lamp the bus says so by the computer's clock, here at this one's.
+    fn loses_the_voice(&mut self) {
+        let voice = pai_world::read::Input::VoiceState;
+        pai_world::read::gone(&mut self.world, voice, self.now_us);
+    }
+
+    /// It looks once at its clock, with all it is owed; the number of the `world/state` it says.
+    fn looks(&mut self) -> Option<u64> {
+        let until = Instant::now() + WAIT;
+        loop {
+            for (input, ear) in &mut self.ears {
+                while let Some(message) = ear.recv(Duration::ZERO).unwrap() {
+                    let clock = pai_world::read::Clock {
+                        now_us: self.now_us,
+                        ..pai_world::read::Clock::now()
+                    };
+                    let (world, counts) = (&mut self.world, &mut self.counts);
+                    pai_world::read::feed(world, *input, &message, clock, counts);
+                }
+            }
+            if self.counts.received == self.owed {
+                break;
+            }
+            assert_eq!(
+                self.counts.unreadable, 0,
+                "{} is not of its type",
+                self.last
+            );
+            assert!(Instant::now() < until, "{}: {:?}", self.last, self.counts);
+            thread::sleep(Duration::from_millis(1));
+        }
+        let view = self.world.view(self.now_us, false);
+        let news = self.world.take_events();
+        let view = self.cadence.take(view, self.now_us, !news.is_empty());
+        let said = view.map(|view| {
+            let bytes = pai_world::wire(view).unwrap();
+            (self.out)
+                .publish_bytes(self.now_us, pai_bus::JSON, &bytes)
+                .unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()["seq"]
+                .as_u64()
+                .unwrap()
+        });
+        for event in news {
+            self.events.publish_json(self.now_us, &event).unwrap();
+        }
+        said
+    }
+
+    /// Its clock goes on to `until_us`, a look at a time, and `client` has each `world/state` before
+    /// the next. What the client gets meanwhile is added to `all`, by its subscription.
+    async fn goes_on(&mut self, until_us: u64, client: &mut Client, all: &mut Vec<(u32, Value)>) {
+        while self.now_us < until_us {
+            self.now_us = until_us.min(self.now_us + Self::LOOKS_US);
+            let Some(said) = self.looks() else { continue };
+            loop {
+                if let Event::Data {
+                    subscription,
+                    payload,
+                } = client.next().await
+                {
+                    let has = payload["seq"] == said && payload.get("conversation_open").is_some();
+                    all.push((subscription, payload));
+                    if has {
+                        break;
+                    }
+                }
+            }
         }
     }
 }
@@ -775,7 +826,7 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         let part = lamp.bus.publisher_declared(topic, &declaration, part);
         parts.insert(topic, part.unwrap());
     }
-    let _world = real.then(|| RealWorld::on(&lamp.bus));
+    let mut world = real.then(|| RealWorld::on(&lamp.bus, pai_bus::monotonic_us()));
     let mut client = Client::connect(&lamp).await;
     let mut topics: Vec<&str> = parts.keys().copied().collect();
     topics.retain(|topic| !pai_msgs::stays_on_the_lamp(topic) && *topic != SpeakerPlay::TOPIC);
@@ -876,13 +927,13 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
             ),
             (
                 ActProgress::TOPIC,
-                json!({"id": "t1-1", "status": "done", "kind": "body", "what": "nod", "cause": "t1",
-                    "asked_by": "l1", "at_us": 9}),
+                json!({"id": "t1-1", "status": "done", "kind": "move", "what": "nod", "cause": "t1",
+                    "asked_by": "l1", "at_us": 9, "took_ms": 0}),
             ),
             // An end may name nothing but its ask, by the ask's own id.
             (
                 ActProgress::TOPIC,
-                json!({"id": "t1-1", "status": "done", "kind": "body", "what": "nod", "at_us": 9}),
+                json!({"id": "t1-1", "status": "done", "kind": "move", "what": "nod", "at_us": 9, "took_ms": 0}),
             ),
             (
                 WorldEvent::TOPIC,
@@ -908,9 +959,18 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
     says.push((ActNow::TOPIC, idle()));
     says.push((GateHold::TOPIC, hold));
     // One after the other, by a clock of their own: a slow computer moves none past its second.
-    let began_us = pai_bus::monotonic_us();
+    let mut got = Vec::new();
+    let mut began_us = pai_bus::monotonic_us();
+    let mut at_us = began_us;
+    let mut talks = false;
     for (at, (topic, message)) in says.into_iter().enumerate() {
-        let mut at_us = began_us + 10_000 * at as u64;
+        let begins = !talks && topic == HearingTurn::TOPIC;
+        if begins {
+            // The bridge tells by the computer's clock that somebody talks, for two seconds: now.
+            began_us = pai_bus::monotonic_us() - 10_000 * (at as u64 + 1);
+            talks = true;
+        }
+        at_us = began_us + 10_000 * (at as u64 + 1);
         if at >= answered {
             tokio::time::sleep(VoiceNow::EVERY / 2).await;
             at_us += VoiceNow::EVERY.as_micros() as u64;
@@ -921,40 +981,54 @@ async fn all_a_program_gets(line: Value, answers: bool, real: bool) -> Vec<(Stri
         };
         part.publish_json(at_us, &message).unwrap();
         tokio::time::sleep(Duration::from_millis(40)).await;
+        let mut waits = begins;
+        while waits {
+            if let Event::Data {
+                subscription,
+                payload,
+            } = client.next().await
+            {
+                waits = payload["kind"] != "talking";
+                got.push((subscription, payload));
+            }
+        }
+        if let Some(world) = &mut world {
+            world.is_told(topic);
+            world.goes_on(at_us, &mut client, &mut got).await;
+        }
+    }
+    // Until nobody talks any more, and then, with the voice gone, until the talk is over.
+    if let Some(world) = &mut world {
+        let quiet_us = at_us + 5_000_000;
+        world.goes_on(quiet_us, &mut client, &mut got).await;
+        world.loses_the_voice();
+        world
+            .goes_on(quiet_us + 5_000_000, &mut client, &mut got)
+            .await;
+    }
+    // Until nothing more comes, and the bridge has said by its own clock that nobody talks any more.
+    let until = Instant::now() + WAIT;
+    let over = |got: &[(u32, Value)]| got.iter().any(|(_, told)| told["kind"] == "talking_over");
+    loop {
+        match tokio::time::timeout(Duration::from_millis(500), client.next()).await {
+            Ok(Event::Data {
+                subscription,
+                payload,
+            }) => got.push((subscription, payload)),
+            Ok(_) => {}
+            Err(_) if !real || over(&got) || Instant::now() >= until => break,
+            Err(_) => {}
+        }
     }
     let mut all = Vec::new();
-    // Until nothing more comes; what `pai-world` says again and again, until nobody talks any more
-    // and the talk is over: the voice here is heard of once, so `pai-world` soon takes it for gone.
-    let mut until = real.then(|| Instant::now() + WAIT);
-    let mut quiet = Duration::from_millis(500);
-    let mut open = false;
-    while let Ok(event) = tokio::time::timeout(quiet, client.next()).await {
-        if let Event::Data {
-            subscription,
-            mut payload,
-        } = event
-        {
-            let own = payload["kind"].as_str().unwrap_or_default().to_owned();
-            if own.starts_with("talking") {
-                // The bridge's own clock.
-                payload["at_us"] = json!(0);
-                payload["since_us"] = json!(0);
-            }
-            let was_open = open;
-            open = payload["conversation_open"].as_bool().unwrap_or(open);
-            if real && (own == "talking_over" || open != was_open) {
-                let more = if open {
-                    WAIT
-                } else {
-                    Duration::from_millis(1_500)
-                };
-                until = Some(Instant::now() + more);
-            }
-            all.push((topics[subscription as usize - 1].to_owned(), payload));
+    for (subscription, mut payload) in got {
+        let own = payload["kind"].as_str().unwrap_or_default();
+        if own.starts_with("talking") {
+            // The bridge's own clock.
+            payload["at_us"] = json!(0);
+            payload["since_us"] = json!(0);
         }
-        if let Some(until) = until {
-            quiet = until.saturating_duration_since(Instant::now());
-        }
+        all.push((topics[subscription as usize - 1].to_owned(), payload));
     }
     // Each topic by itself: between two topics there is no order.
     all.sort_by(|a, b| a.0.cmp(&b.0));
@@ -1048,10 +1122,15 @@ fn as_read(all: Vec<(String, Value)>) -> Vec<(String, Value)> {
         }
     }
     let mut read: Vec<_> = all;
-    // The 40 ms while the line is being said: a slow `pai-world` tells no moment of them.
-    read.retain(|(on, body)| on != "world/state" || body["turn"]["state"] != "speaking");
-    // The bridge says that somebody talks by its own clock, before or after the other events: first here.
-    read.sort_by_key(|(on, body)| (on.clone(), body["kind"] != "talking"));
+    // The bridge says by its own clock that somebody talks, first here, and no longer does, last here.
+    read.sort_by_key(|(on, body)| {
+        let place = match body["kind"].as_str() {
+            Some("talking") => 0,
+            Some("talking_over") => 2,
+            _ => 1,
+        };
+        (on.clone(), place)
+    });
     read.iter_mut().for_each(|(_, body)| ageless(body));
     read.dedup();
     read
@@ -1073,6 +1152,15 @@ async fn the_real_world_tells_a_line_of_care_as_one_with_no_words() {
             let kinds = told.iter().filter(|(on, _)| on == "world/events");
             let kinds: Vec<_> = kinds.map(|(_, event)| event["kind"].clone()).collect();
             assert!(kinds.contains(&json!("talking")), "{kinds:?}");
+            // Each moment of it is compared: the turn, the lamp's words, a talk that opens and is over.
+            let moment = |is: &dyn Fn(&Value) -> bool| {
+                (told.iter()).any(|(on, body)| on == "world/state" && is(body))
+            };
+            assert!(moment(&|body| body["turn"]["state"] == "speaking"));
+            let speaks = |body: &Value| !body["self"]["doing"].as_array().unwrap().is_empty();
+            assert_eq!(moment(&speaks), answers);
+            assert_eq!(moment(&|body| body["conversation_open"] == true), answers);
+            assert_eq!(told.last().unwrap().1["conversation_open"], false);
         }
         assert_eq!(cared, silent, "answered: {answers}");
         // And nothing in it that nobody has looked at.
