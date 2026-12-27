@@ -1,0 +1,48 @@
+{"kind": "they come back to it", "words": "Sorry, that was my sister on the phone. Go on with the story.", "said": "", "calls": ["recall"], "leads in": true, "took": 2.5}
+{"kind": "they come back to it", "words": "So what did the river bring her?", "said": "", "calls": ["recall"], "leads in": true, "took": 2.2}
+{"kind": "they come back to it", "words": "Where were we with that story?", "said": "", "calls": ["recall"], "leads in": true, "took": 0.5}
+{"kind": "they come back to it", "words": "Okay, I'm back. You were saying, about the sky?", "said": "[feel calm] [lean] Yes! The air is full of tiny gas molecules. When sunlight hits them, it scatters in all directions. But blue light bounces around much more than red light because of its shorter wavelength. That scattered blue light is what we see when we look up at the sky on a sunny day.", "calls": [], "leads in": false, "took": 0.7}
+{"kind": "they come back to it", "words": "And why is it red in the evening then? You didn't get to that.", "said": "", "calls": ["recall"], "leads in": true, "took": 1.0}
+{"kind": "they come back to it", "words": "Right, the wax is hard now. What comes next?", "said": "", "calls": ["recall"], "leads in": true, "took": 0.6}
+{"kind": "they come back to it", "words": "You were telling me about the wax, go on.", "said": "", "calls": ["recall"], "leads in": true, "took": 0.6}
+{"kind": "they come back to it", "words": "Back to packing. What else should I take?", "said": "[feel calm] [lean] A power bank, if you have one. And maybe a small first aid kit, just for the hills.", "calls": [], "leads in": false, "took": 1.1}
+{"kind": "they come back to it", "words": "Sorry, the door. You were at the warm layer, and then?", "said": "[feel calm] [nod] Oh, the packing list. Right. [calm] A warm layer, a rain jacket and shoes that don't leak. A hat and gloves if it's cold up there. A torch, a power bank, and a little first aid. Water and something to eat. [calm] That was it.", "calls": [], "leads in": false, "took": 0.8}
+{"kind": "they come back to it", "words": "You never finished about the fridge.", "said": "[feel calm] [nod] Right, I got cut off. It doesn't make cold, it carries heat out. A liquid inside the coils turns to gas, and when it turns it takes heat from the air around it. That's the cold inside. Then a pump squeezes the gas back into liquid outside, in the coils on the back, and the heat it carried goes into the room. So the back of a fridge is warm because it's letting go of what it took from inside. The thermostat watches the inside and clicks the pump on when it gets too warm, off when it's cold enough. That clicking you sometimes hear is that.", "calls": [], "leads in": false, "took": 1.8}
+{"kind": "they come back to it", "words": "What was the rest of that, about falling asleep?", "said": "[feel calm] Oh, right! [recall] Let me find the rest of that.", "calls": ["recall"], "leads in": true, "took": 0.7}
+{"kind": "they come back to it", "words": "I want to hear how it ends now, the one with the basket.", "said": "", "calls": ["recall"], "leads in": true, "took": 0.8}
+{"kind": "they come back to it", "words": "What did she do with the basket?", "said": "[feel calm] She carried it to the river.", "calls": [], "leads in": true, "took": 0.5}
+{"kind": "they come back to it", "words": "You stopped in the middle of the story, keep going.", "said": "[feel calm] [lift] ...and she never went back to the river again.", "calls": [], "leads in": true, "took": 0.5}
+{"kind": "they come back to it", "words": "So, the sky, finish that.", "said": "", "calls": ["recall"], "leads in": true, "took": 1.1}
+{"kind": "they come back to it", "words": "Okay, I've got the ice. Now what?", "said": "", "calls": ["act", "set_pose"], "leads in": true, "took": 0.6}
+{"kind": "they come back to it", "words": "Tell me the rest about the wax.", "said": "[feel calm] [warm] Sure. Once it's hard, scrape what you can with a blunt edge like a card, then warm the rest with an iron and paper towels to soak it up.", "calls": [], "leads in": false, "took": 1.5}
+{"kind": "they come back to it", "words": "What else goes in the bag for the hills?", "said": "[feel calm] [lean] A power bank, water, snacks, and a first aid kit.", "calls": [], "leads in": true, "took": 0.6}
+{"kind": "they come back to it", "words": "And the fridge, where does the heat go?", "said": "", "calls": ["look_up_web"], "leads in": true, "took": 0.6}
+{"kind": "they come back to it", "words": "Let's get back to the sleeping tips.", "said": "", "calls": ["recall"], "leads in": true, "took": 0.7}
+{"kind": "they come back to it", "words": "I'm listening again, how does the story go on?", "said": "", "calls": ["recall"], "leads in": true, "took": 0.7}
+{"kind": "they come back to it", "words": "Finish the thing about the fridge, please.", "said": "[feel calm] [lift] ...so the back of the fridge is where the heat goes. The liquid carries it out of the cold box, through a pipe, and the fan blows it away. That's why the back feels warm. [feel happy] [happy_wiggle] That was a good one to finish.", "calls": [], "leads in": false, "took": 1.2}
+{"kind": "they come back to it", "words": "What else about the sky?", "said": "[feel curious] [lift] It gets dark and cold up there, so the air is very thin. And there is no air at all past the edge of it.", "calls": [], "leads in": false, "took": 0.7}
+{"kind": "they come back to it", "words": "The packing list, what came after the shoes?", "said": "", "calls": ["recall"], "leads in": true, "took": 0.8}
+{"kind": "something else", "words": "What's the weather tomorrow?", "said": "", "calls": ["look_up_web"], "leads in": true, "took": 0.7}
+{"kind": "something else", "words": "Turn the light on, please.", "said": "", "calls": ["light"], "leads in": true, "took": 0.5}
+{"kind": "something else", "words": "How do you spell necessary?", "said": "", "calls": ["act"], "leads in": true, "took": 0.6}
+{"kind": "something else", "words": "Can you look at this? What is it?", "said": "", "calls": ["see"], "leads in": true, "took": 0.8}
+{"kind": "something else", "words": "Make it a bit warmer in here.", "said": "", "calls": ["light"], "leads in": true, "took": 0.6}
+{"kind": "something else", "words": "How are you?", "said": "[feel calm] I'm good. Just here, thinking. How are you?", "calls": [], "leads in": false, "took": 0.7}
+{"kind": "something else", "words": "Thanks!", "said": "[feel calm] [lean] You're welcome.", "calls": [], "leads in": true, "took": 1.3}
+{"kind": "something else", "words": "I'm off, see you later.", "said": "", "calls": ["act"], "leads in": true, "took": 0.6}
+{"kind": "something else", "words": "It's cold today.", "said": "[feel calm] [warm] Yeah, I can feel it in here. Are you going out in it?", "calls": [], "leads in": false, "took": 0.6}
+{"kind": "something else", "words": "Look, I painted this.", "said": "", "calls": ["see"], "leads in": true, "took": 0.5}
+{"kind": "something else", "words": "Louder, I love this song!", "said": "", "calls": ["set_setting"], "leads in": true, "took": 1.0}
+{"kind": "something else", "words": "And then she just left, can you believe it?", "said": "[feel confused] [tilt] Wait, who left? The woman from the story?", "calls": [], "leads in": false, "took": 0.5}
+{"kind": "something else", "words": "Come on, finish your plate.", "said": "[feel confused] I don't have a plate. I'm a lamp.", "calls": [], "leads in": true, "took": 0.5}
+{"kind": "something else", "words": "Can you hear me?", "said": "[feel calm] [nod] Yes, I can hear you.", "calls": [], "leads in": true, "took": 0.7}
+{"kind": "something else", "words": "Hey, how are you doing today?", "said": "[feel happy] [happy_wiggle] I'm good! It's nice to see you.", "calls": [], "leads in": true, "took": 0.7}
+{"kind": "something else, new", "words": "Make it red.", "said": "", "calls": ["light"], "leads in": true, "took": 0.5}
+{"kind": "something else, new", "words": "Can you see me?", "said": "[feel calm] [nod] Yes, I see you.", "calls": [], "leads in": true, "took": 0.6}
+{"kind": "something else, new", "words": "What's your name again?", "said": "[feel calm] I'm Lamp.", "calls": [], "leads in": true, "took": 1.0}
+{"kind": "something else, new", "words": "Wake me at seven.", "said": "", "calls": ["set_reminder"], "leads in": true, "took": 0.6}
+{"kind": "something else, new", "words": "Hey.", "said": "[feel calm] [greeting] Hey!", "calls": [], "leads in": true, "took": 0.5}
+| they come back to it | 24 | short and no question: 17 |
+| something else | 15 | short and no question: 12 |
+| something else, new | 5 | short and no question: 5 |
+Used: 44 calls, 924919 tokens in, 1520 out.
