@@ -1545,13 +1545,17 @@ def cases_of(bus, said, start_us, hands=None):
             speaking = m.body.get("state") == "speaking"
         elif m.topic == "controls/touch" and on_the_head(m.body) and m.body.get("contact_id") not in contacts:
             contacts.add(m.body.get("contact_id"))
-            # On its last word: its words are over by themselves as the hand is told, and the gate asks nothing. It stopped nothing.
-            over = next((v.at_us for v in bus.of["voice/state"] if v.at_us >= m.at_us and v.body.get("state") != "speaking"), bus.end_us)
-            stop = bus.on("act/request", m.at_us - S // 10, m.at_us + S, lambda b: (b.get("action") or {}).get("kind") == "stop")
-            if speaking and (stop or over - m.at_us > S // 10):
+            came = min(m.body.get("began_us") or m.at_us, m.at_us)
+            came = came if m.at_us - came < 5 * S else m.at_us
+            spoke = [v for v in bus.of["voice/state"] if v.at_us <= came][-1:]
+            over = next((v.at_us for v in bus.of["voice/state"] if v.at_us >= came and v.body.get("state") != "speaking"), bus.end_us)
+            stop = bus.on("act/request", came - S // 10, m.at_us + S, lambda b: (b.get("action") or {}).get("kind") == "stop")
+            # On its last word: told in time, and its words were over by themselves just then, so the gate asks nothing. It stopped nothing.
+            # One told late came while it still spoke, whatever it does by the time it is told.
+            at_its_end = m.at_us - came <= S // 4 and over - m.at_us <= S // 10
+            if speaking and stop or spoke and spoke[0].body.get("state") == "speaking" and not at_its_end:
                 until = min([f.at_us for f in finals if f.at_us > m.at_us + S] or [bus.end_us])
-                came = min(m.body.get("began_us") or m.at_us, m.at_us)
-                cases[11].append({"from": came if m.at_us - came < 5 * S else m.at_us, "until": until,
+                cases[11].append({"from": came, "until": until,
                                   "id": f"hand on the head at {(m.at_us - start_us) / S:.0f} s"})
     came, pushed = [start_us + int(at * S) for at in hands or []], False
     cases[12] += [{"from": at, "there": True, "id": f"hand in its way at {(at - start_us) / S:.0f} s"} for at in came]
