@@ -1,6 +1,6 @@
 ---
 name: faq
-description: How to use this lamp. Call when someone asks "how do I...?", "how do reminders work?", "what can you do?", "where do I link Gmail or my calendar?", "what does the button do?", "who made you?", "where can I buy you?", "what's your website?", "help"; not for their own reminders or timers (list_reminders). Answer only from what it tells you.
+description: Read your own product manual before answering questions about yourself. The sketch of your body is incomplete. The manual explains what you can do, how you work, how to use you, what you remember and who made you. It covers this lamp alone. Their own timers and reminders are in list_reminders.
 when: When asked 'what can you do?', 'what are your skills?', how to use it, linking Gmail, its button, agent or model, who made or sells it, or help; not for their own reminders or timers (list_reminders).
 ---
 

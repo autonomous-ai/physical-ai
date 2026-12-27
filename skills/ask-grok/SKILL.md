@@ -1,17 +1,15 @@
 ---
 name: ask-grok
-description: Ask Grok, with the person's own xAI key - "what's the AI news today?", "what are people on X saying about Tesla?", "what did @xai just post?", "what's happening with the launch?", "ask Grok ...". Call it for news, X and what is happening now, never hand these to an agent as a task; long research or writing a document stays a task. Only when asked.
-when: For news, what's happening now, what people on X say or what an account just posted, or "ask Grok"; not long research or writing (a task). Say "Let me check." first, never "let me look".
+description: Ask Grok when the person wants Grok to answer or wants to hear what people have posted on X. This sends their spoken question to a separate chatbot on their paid xAI account. General news is available through web search. Questions about Grok itself are yours to answer.
+when: When asked for an answer from Grok or for posts on X. The person pays xAI for each request.
 ---
 
 # Ask Grok
 
-Ask the lamp about the news, what people are saying on X, or what an
-account just posted, and it asks Grok, the X chatbot, with its web and X
-searches on, then tells you in two or three sentences, saying where it
-comes from ("Reuters says...", "people on X say..."), never reading out a
-link. You don't have to say "Grok": "Hey Lamp, what's the AI news today?"
-is enough, and "ask Grok..." works too. For a follow-up, name the subject again.
+Ask “Hey Lamp, ask Grok about the launch” or “What are people on X
+saying about the launch?” The lamp asks Grok to search the web and X,
+then gives a short answer with the sources named aloud. A general news
+question can use the lamp's ordinary search. For a follow-up, name the subject again.
 Grok receives your current question, including words on either side of
 a pause. Earlier answers stay out of the request.
 
@@ -36,9 +34,8 @@ An installable skill: from the Skills Store, not in the product.
 
 - **Name:** Ask Grok
 - **One line:** Ask Grok about the news and what people are saying on X.
-- **Description:** Ask the lamp what's in the news, what people on X are
-  saying about something, or what an account just posted. It asks Grok
-  with web and X search and answers in two or three sentences, naming its
-  sources. Works with your own xAI API key: you pay xAI directly.
+- **Description:** Ask for Grok’s answer or for posts on X. The lamp passes
+  your spoken question to Grok and tells you what its sources say.
+  You pay xAI directly through your own account.
 - **Needs:** Ask Grok linked in the app with your own xAI API key (get one
   at https://console.x.ai).

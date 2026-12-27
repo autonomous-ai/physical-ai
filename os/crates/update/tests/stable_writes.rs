@@ -507,9 +507,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         // #13006: the FAQ explains button release and what survives forgetting a conversation.
+        // #13006: lamp_help identifies the lamp's own manual as its source.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "e697fb9ce73b5500c5785f976f772f75eb2c2180b4098728f816248a4e32fe9a",
+            "d0648f9f8f009889e996309aecc5490fb7a0b826f1d96e34e880fe3f2d2bf391",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
