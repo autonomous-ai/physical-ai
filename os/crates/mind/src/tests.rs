@@ -21982,6 +21982,37 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
     }
 }
 
+/// They go on, or have something forgotten, before the question is answered: it is closed at the model too, where it would
+/// have thought on for up to a minute and a half beside the one that counts.
+#[tokio::test]
+async fn a_let_off_that_counts_no_more_is_closed_at_the_model() {
+    let (mind, _, _, _) = remembering(vec![Turn::says(&["Sure!"]); 2], Stage::default());
+    let thinks = Scripted::new(vec![
+        Turn::says(&[]).ending(End::Hang),
+        Turn::says(&[]).ending(End::Hang),
+    ]);
+    mind.thinks_first_with(thinks.clone());
+    let asking = || -> Vec<tokio::task::AbortHandle> {
+        let open = mind.let_off_open.lock().unwrap();
+        open.iter().map(|one| one.asking.clone()).collect()
+    };
+    hear(&mind, from("7", "You can talk to me again.")).await;
+    let first = asking();
+    assert_eq!(first.len(), 1);
+    let second = Line {
+        line: "l-2".into(),
+        ..from("7", "When Ben's gone.")
+    };
+    hear(&mind, second).await;
+    let second = asking();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!((second.len(), thinks.asked().len()), (1, 2));
+    assert!(first[0].is_finished() && !second[0].is_finished());
+    mind.let_off_open.lock().unwrap().clear();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(second[0].is_finished());
+}
+
 /// One line in three pieces with a second person between them: the talk is told all three, and every question asked of
 /// whoever speaks gets both of theirs and not the other's.
 #[tokio::test]
@@ -22106,6 +22137,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             face: line.face.clone(),
             voice: line.voice,
             said: Vec::new(),
+            asking: asking.abort_handle(),
         });
         mind.take_back_let_off(turn, &line, asking, vec![wish]);
         tokio::time::sleep(Duration::from_millis(100)).await;
