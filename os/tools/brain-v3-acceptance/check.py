@@ -6821,10 +6821,11 @@ def scene_made_room(messages, report, args, requests):
         if kind == "sudden_sound":
             # The ring starts once, and the ring that is drawn shows it.
             starts = [m for m in near if m.topic == "act/request" and m.payload.get("cause") == "startled"]
-            drawn = [m for m in near if m.topic == "light/show" and (m.payload.get("request") or {}).get("id") == starts[0].payload["id"]] if starts else []
+            # `light/show` is stamped on the host's clock, not the scene's: both are placed by when they came.
+            drawn = [m for m in on(messages, "light/show") if starts and (m.payload.get("request") or {}).get("id") == starts[0].payload["id"]]
             bad += [] if len(starts) == 1 else [f"the ring started {len(starts)} times"]
             bad += [] if drawn else ["the ring shows no start"]
-            asks += [f"ring down in {(m.at_us - told.at_us) / 1e3:.0f} ms" for m in drawn[:1]]
+            asks += [f"the ring goes to {m.payload['request']['light']['level']}, {(m.recv_us - told.recv_us) / 1e3:.0f} ms after the event" for m in drawn[:1]]
         one_case(report, name, bad,
                  f"told at {told.at_us / 1e6:.1f} s" + (f", {(told.at_us - gone.at_us) / 1e6:.0f} s after the face went" if gone else "")
                  + f"; by itself: acts {sorted(set(asks))}, looks {sorted(set(looks))}")
