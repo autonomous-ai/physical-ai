@@ -1619,6 +1619,23 @@ impl Senses for BusSenses {
             .then_some((doing.kind, doing.sure))
     }
 
+    fn ask_grok(&self, ask: &pai_msgs::ServicesGrokRequest) -> Option<pai_msgs::ServicesGrokReply> {
+        use pai_msgs::{ServicesGrokReply, ServicesGrokRequest as Ask};
+        ask.check().ok()?;
+        let mut client = pai_ipc::private_call::client(
+            &self.asks,
+            Ask::SERVICE,
+            Ask::STEM,
+            SOURCE,
+            ServicesGrokReply::WRITERS,
+        )
+        .ok()?;
+        let answer = client
+            .call(&crate::new_id("grok"), &json!(ask), crate::search::WITHIN)
+            .ok()?;
+        serde_json::from_value(answer).ok()
+    }
+
     fn web_search(&self, query: &str) -> Result<Value, &'static str> {
         use crate::search;
         // The client is taken out for the call and put back after, so a second search (another
