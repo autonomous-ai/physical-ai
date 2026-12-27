@@ -130,8 +130,7 @@ impl Several {
         let open = open().map(|one| Spoken {
             by: one.by.clone(),
             line: one.line.clone(),
-            // at_us is when the answer started, not when they finished speaking.
-            ended_us: None,
+            ended_us: one.ended_us,
             words: on_one_line(&one.words),
         });
         let lines: Vec<_> = open.chain(said).collect();
@@ -452,7 +451,8 @@ mod tests {
             waits: false,
             by: Sayer::seen(Some("f1"), Some(&world)),
             theirs,
-            at_us: 1,
+            ended_us: Some(13),
+            at_us: 17,
             asked_for: String::new(),
             care: false,
         };
@@ -465,7 +465,7 @@ mod tests {
         let (one, _) = several.asked(&call).unwrap().unwrap();
         assert_eq!(one.by.person.as_deref(), Some(ANA));
         assert_eq!(one.line, "l-1");
-        assert_eq!(one.ended_us, None);
+        assert_eq!(one.ended_us, Some(13));
         assert!(
             Several::of(&now, &[open(Some(true))], Some(&world), 0)
                 .lines

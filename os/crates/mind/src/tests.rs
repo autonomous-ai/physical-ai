@@ -18127,6 +18127,7 @@ fn a_line_that_waits_with_its_answer_unheard_is_told_once() {
         waits: true,
         by: Sayer::default(),
         theirs: None,
+        ended_us: None,
         at_us: 1,
         asked_for: " (you have already asked for set_timer {})".into(),
         care: false,
@@ -23261,6 +23262,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
                 care: false,
+                ended_us: None,
                 at_us: crate::clock::now_us(),
             });
         }
@@ -23804,8 +23806,15 @@ async fn what_waits_in_need_makes_the_next_answer_a_care_turn() {
             person: Some(first.to_owned()),
             ..Sayer::default()
         };
-        let whose = held::Whose { by, care };
-        mind.held.answering("l-0", whose, "I can't go on.", &[], 1);
+        let first_line = crate::LineKept {
+            id: "l-0".into(),
+            words: "I can't go on.".into(),
+            by,
+            care,
+            ended_us: None,
+            at_us: 1,
+        };
+        mind.held.answering(first_line, vec![]);
         let next = |unheard: bool| Line {
             cut: Some(CutHeard {
                 line: "l-0".into(),
