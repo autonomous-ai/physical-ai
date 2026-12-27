@@ -33889,6 +33889,85 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
     }
 }
 
+/// A move is drawn on a standing lamp. Begun in its seat, `laugh` threw it 22 mm back, cut there, where it is drawn to 16: it was
+/// over before the lamp had come out of its posture (a lamp, 27 Dec). It leans back as far as it is drawn, or as it sits.
+#[test]
+fn a_move_begun_in_its_seat_leans_back_no_further_than_drawn() {
+    let ms = Duration::from_millis;
+    let up = [1_772, 2_047, 2_044, 2_641, 2_579];
+    let play = |clip: &'static Clip, sits: bool| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(40));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut fates, mut seat, mut back) = (Vec::new(), 0u16, f64::MIN);
+        let (mut quickest, mut before) = (0u16, None::<[u16; 2]>);
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                rest_glance: true,
+                ..gesture_limits()
+            },
+            Some(HOME),
+            Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Resting, 60)),
+            move || Asked {
+                gesture: (asked_at.get() >= ms(26_000) && asked_at.get() < ms(26_020))
+                    .then_some(clip),
+                breath: breathes(None)
+                    .filter(|_| sits)
+                    .map(|asked| crate::breath::Asked {
+                        rest: Some(0.0),
+                        ..asked
+                    }),
+                ..Asked::default()
+            },
+            |glimpse| {
+                fates.extend(glimpse.gesture_fates.iter().map(|fate| fate.1));
+                let ([pitch, roll, yaw], arm) = (glimpse.goals, glimpse.arm_goals);
+                if seen_at.get() < ms(26_000) {
+                    seat = up[3].saturating_sub(arm[0]);
+                } else if seen_at.get() < ms(28_000) {
+                    let at = [yaw, arm[0], arm[1], roll, pitch].map(f32::from);
+                    back = back.max(crate::cog::lean_back_mm(at));
+                    let was = before.replace(arm).unwrap_or(arm);
+                    let moved = (0..2).map(|joint| arm[joint].abs_diff(was[joint]));
+                    quickest = moved.fold(quickest, u16::max);
+                }
+            },
+        );
+        assert!(
+            fates.contains(&"taken: it plays"),
+            "{}: {fates:?}",
+            clip.name
+        );
+        assert_eq!(report.tipping.refused, 0, "{}", clip.name);
+        (seat, back, quickest)
+    };
+    for name in ["laugh", "shock", "goodbye"] {
+        let clip = crate::v1_moves::played(name, None).unwrap();
+        let (stood, drawn, its_own) = play(clip, false);
+        let (sat, back, quickest) = play(clip, true);
+        eprintln!(
+            "{name}: drawn {drawn:.1} mm back, from {sat} counts down {back:.1} mm, {its_own} and {quickest} counts a step"
+        );
+        assert!(
+            stood < 5 && sat > 40,
+            "{name}: it sits {stood} and {sat} down"
+        );
+        // As it sits it may lean further back than a move that hardly leans at all.
+        let seat = [2_047, 2_047, 2_044, up[3] - sat, up[4] - sat].map(f32::from);
+        let most = drawn.max(crate::cog::lean_back_mm(seat) + 2.0);
+        assert!(back <= most + 0.5, "{name}: {back:.1} mm for {drawn:.1}");
+        assert!(
+            quickest <= its_own + 6,
+            "{name}: {quickest} counts a step for {its_own}"
+        );
+    }
+}
+
 /// V1's recordings are drawn over a standing lamp. Sitting low, seven of them would tip it and were
 /// refused whole (`laugh`, 25 Dec). Each plays now with as much of its arm as the lamp takes there
 /// and its head whole; standing, each is as it was recorded. So does one an act sends, which was still
