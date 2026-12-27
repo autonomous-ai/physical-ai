@@ -1071,6 +1071,7 @@ mod tests {
                 let due = acts::SaidFor::Due {
                     rings: false,
                     ring: None,
+                    asks: false,
                 };
                 assert_eq!(to, due, "a person asked for it, and set no time for it");
             }

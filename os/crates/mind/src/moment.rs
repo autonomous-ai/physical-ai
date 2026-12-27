@@ -1318,6 +1318,7 @@ impl Mind {
             } else if due {
                 SaidFor::Due {
                     rings: wake || self.owed_rings(&talk.id),
+                    asks: self.owed_asks(&talk.id),
                     ring: if wake {
                         Some(Ring::WakeUp)
                     } else {
@@ -1884,7 +1885,7 @@ impl Mind {
         let (call_id, cause) = (say_id(id, n), id.to_owned());
         let line = to.line().map(str::to_owned);
         let owed = match to {
-            SaidFor::Due { rings, ring } => Some(SaidFor::Due { rings, ring }),
+            SaidFor::Due { rings, ring, asks } => Some(SaidFor::Due { rings, ring, asks }),
             SaidFor::Ring(ring) => Some(SaidFor::Ring(ring)),
             SaidFor::Line(_) | SaidFor::Own => None,
         };

@@ -13733,6 +13733,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
                 acts::SaidFor::Due {
                     rings: true,
                     ring: Some(pai_msgs::Ring::Timer),
+                    asks: false,
                 },
             ),
         )
@@ -13827,6 +13828,7 @@ fn a_long_result_goes_to_the_voice_in_pieces() {
                 acts::SaidFor::Due {
                     rings: false,
                     ring: None,
+                    asks: nth % 2 == 1,
                 },
             );
             actors.say(&id, "d-1", text, &marks, due, Duration::from_secs(3))
@@ -13845,6 +13847,8 @@ fn a_long_result_goes_to_the_voice_in_pieces() {
             let piece: pai_msgs::TalkPiece = serde_json::from_value(goal.body.clone()).unwrap();
             piece.check().unwrap();
             n += 1;
+            // A question stays whole. News lets in what somebody set.
+            assert_eq!(piece.unbroken, nth % 2 == 1);
             assert_eq!((piece.talk, piece.n), (format!("d-{nth}-s1"), n));
             let from = said.chars().count();
             said.push_str(&piece.text);
@@ -13892,6 +13896,7 @@ fn a_long_result_whose_next_piece_gets_no_answer_is_taken_back() {
             acts::SaidFor::Due {
                 rings: false,
                 ring: None,
+                asks: false,
             },
         );
         actors.say("d-1-s1", "d-1", &text, &[], due, Duration::from_secs(1))
@@ -14011,6 +14016,7 @@ fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
         acts::SaidFor::Due {
             rings: false,
             ring: None,
+            asks: false,
         },
     ] {
         let within = acts::start_within_us("d-1.ab-1-s1", to);

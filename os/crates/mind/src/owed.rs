@@ -1640,6 +1640,11 @@ impl Mind {
             .is_ok_and(|owed| (owed.iter()).any(|one| one.request.id == id && one.of.rings()))
     }
 
+    /// Whether the talk `id` asks them something.
+    pub(crate) fn owed_asks(&self, id: &str) -> bool {
+        (self.owed.lock()).is_ok_and(|owed| owed.iter().any(|one| one.request.id == id && one.asks))
+    }
+
     /// What sounds before the words of the talk `id`: only for what a person set, and once. Of what they have heard some
     /// of already they need no more than the rest.
     pub(crate) fn owed_ring(&self, id: &str) -> Option<Ring> {
@@ -3403,6 +3408,7 @@ mod tests {
         mind.photo();
         let first = newest().unwrap();
         assert!(first.id.starts_with("photo-4-") && !first.action.what.contains("Lan"));
+        assert!(mind.owed_asks(&first.id));
         assert!(worded(&mind, &first).await.said);
         let asked = model.asked()[0].words.clone();
         assert!(
