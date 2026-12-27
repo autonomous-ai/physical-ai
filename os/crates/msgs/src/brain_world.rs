@@ -941,8 +941,8 @@ impl WorldEventKind {
             Self::TaskEnded => "a task ended",
             Self::Muted => "you were muted",
             Self::Unmuted => "you were unmuted",
-            Self::SlideShut => "your microphone was shut",
-            Self::SlideOpen => "your microphone was opened",
+            Self::SlideShut => "your slide was shut",
+            Self::SlideOpen => "your slide was opened",
             Self::QuietHours => "quiet hours began",
             Self::QuietHoursOver => "quiet hours ended",
             Self::Outcome
