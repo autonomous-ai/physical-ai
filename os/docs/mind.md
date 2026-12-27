@@ -59,6 +59,11 @@ It gets the date alone if the note has no time. A full page keeps its usual
 heading. The lamp's own remarks see the same headings and have no tools.
 The old personal profile can mix speakers, so it stays out of the talk.
 
+When the lamp calls `recall`, exchanges under the same date carry their
+local time to the minute if the clock and timestamp are known. A timestamp
+ahead of the lamp's clock has no minute shown. Kept facts have no such
+label. The automatic lookup before a line or remark stays unchanged.
+
 ## What it asks
 
 | Ask | Of | For | Carries |

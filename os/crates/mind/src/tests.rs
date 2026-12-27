@@ -1973,7 +1973,7 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
         {"kind": "exchange", "id": 3, "at_unix_ms": NOW - 3 * 86_400_000,
             "heard": "my sister came over yesterday", "said": "Nice.", "speaker": "this"},
         {"kind": "other", "at_unix_ms": NOW},
-        {"kind": "exchange", "id": 5, "at_unix_ms": NOW - 3 * 86_400_000 + 1, "heard": "good night"}
+        {"kind": "exchange", "id": 5, "at_unix_ms": NOW - 3 * 86_400_000 + 60_000, "heard": "good night"}
     ]});
     assert_eq!(
         bus_door::recalled_lines(&reply, Some((&zone, NOW)), ThinkingBack),
@@ -1981,10 +1981,29 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
             "on Tuesday 1 December 2026 (the day before was Monday 30 November 2026; the day after was \
              Wednesday 2 December 2026):\n  - kept (number 2), from an unidentified speaker: sister visits often",
             "on Thursday 17 December 2026 (the day before was Wednesday 16 December 2026; the day after was \
-             Friday 18 December 2026):\n  - the person here now said: my sister came over yesterday (you \
-             answered then: Nice.)\n  - an unidentified speaker said: good night"
+             Friday 18 December 2026):\n  - 19:32 the person here now said: my sister came over yesterday (you \
+             answered then: Nice.)\n  - 19:33 an unidentified speaker said: good night"
         ]
     );
+}
+
+#[test]
+fn the_time_of_a_recalled_exchange_stays_out_of_an_automatic_read() {
+    use bus_door::Recalling::{ForAMoment, ForTheLine, ThinkingBack};
+    let zone = pai_local_time::LocalTime::Offset(420);
+    const NOW: u64 = 1_797_769_920_000;
+    let reply = json!({"entries": [
+        {"kind":"exchange","at_unix_ms":NOW,"heard":"the yellow bag"},
+        {"kind":"exchange","at_unix_ms":NOW + 60_000,"heard":"a clock ahead"},
+        {"kind":"exchange","heard":"without a time"}
+    ]});
+    let lines = |why| bus_door::recalled_lines(&reply, Some((&zone, NOW)), why).join("\n");
+    assert!(lines(ThinkingBack).contains("19:32 an unidentified speaker said: the yellow bag"));
+    assert!(!lines(ThinkingBack).contains("19:33"));
+    assert!(lines(ThinkingBack).contains("earlier, an unidentified speaker said: without a time"));
+    for reading in [ForTheLine, ForAMoment] {
+        assert!(!lines(reading).contains("19:32"));
+    }
 }
 
 /// What fits a line can be a part of what was kept on a day: then the day says how many it leaves out.
