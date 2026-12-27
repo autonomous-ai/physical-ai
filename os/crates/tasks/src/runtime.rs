@@ -2633,8 +2633,7 @@ fn owner<C: Clock>(
     let began_us = pai_bus::monotonic_us();
     // What agents at their work ask the person.
     let mut person_asks = crate::person_asks::Asks::default();
-    // The work a person stopped, by number: over from the ask, whatever its
-    // engine still makes of it.
+    // A direct job loses permission to act at the ask. Its engine says when it ends.
     let mut stop_asked: BTreeSet<u64> = BTreeSet::new();
     let mut stops_awaited: Vec<StopAwaited> = Vec::new();
     let mut work_errors = 0u64;

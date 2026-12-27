@@ -397,6 +397,7 @@ fn by(skill: bool) -> &'static str {
 fn work_item(work: &TaskWork, theirs: bool) -> Value {
     let stands = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => crate::work::NOT_STOPPED,
+        _ if work.stop_requested => crate::work::STOP_REQUESTED,
         (_, Some(WaitsFor::Person)) => WAITS,
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => crate::work::UNSURE,
@@ -3718,22 +3719,67 @@ mod tests {
         );
     }
 
-    /// Ended work is owed as a reminder is: asked for with none of its words, worded by the model,
-    /// and `pai-tasks` is told once they heard it, not before.
+    struct CallReturns(Arc<Room>, Arc<Scripted>);
+    impl crate::model::Model for CallReturns {
+        fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+            if self.1.asked().is_empty() {
+                self.0.no_call.store(false, Ordering::SeqCst);
+            }
+            self.1.ask(ask)
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reminder_combined_with_a_job_goes_alone_when_the_call_returns() {
+        let room = Arc::new(Room::default());
+        let model = Scripted::new(vec![
+            Turn::says(&["The night train is cheapest and it's time to call Ana."]),
+            Turn::says(&["Time to call Ana."]),
+        ]);
+        let mind = Mind::new(
+            Arc::new(CallReturns(room.clone(), model.clone())),
+            Arc::new(Eyes(room.clone())),
+            Arc::new(Nowhere),
+            Arc::new(Hands(room.clone())),
+        );
+        ana_there(&room);
+        let news = works(Some(3));
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        *room.voice_asks.lock().unwrap() = vec![first.id.clone()];
+        mind.work(&news);
+        assert!(!worded(&mind, &first).await.said);
+        let combined = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            combined.contains("cheapest") && combined.contains("call Ana"),
+            "{combined}"
+        );
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::ON_A_CALL)));
+        mind.due(&one(1));
+        let later = room.asked.lock().unwrap().last().unwrap().clone();
+        assert_ne!(later.id, first.id);
+        assert!(worded(&mind, &later).await.said);
+        let alone = model.asked()[1].messages.last().unwrap().to_string();
+        assert!(
+            alone.contains("call Ana") && !alone.contains("cheapest"),
+            "{alone}"
+        );
+        assert_eq!(*room.said.lock().unwrap(), ["Time to call Ana."]);
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        mind.work(&news);
+        assert_eq!(acks(&room), 1);
+        assert!(
+            room.told
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|v| v.get("word").is_none())
+        );
+    }
+
     #[tokio::test]
     async fn a_call_seen_again_at_grant_or_during_wording_keeps_the_result_for_later() {
-        struct Back(Arc<Room>, Arc<Scripted>);
-        impl crate::model::Model for Back {
-            fn ask(
-                &self,
-                ask: crate::model::Ask,
-            ) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-                if self.1.asked().is_empty() {
-                    self.0.no_call.store(false, Ordering::SeqCst);
-                }
-                self.1.ask(ask)
-            }
-        }
         for before_grant in [true, false] {
             let room = Arc::new(Room::default());
             let words = "The night train is the cheapest.";
@@ -3741,7 +3787,7 @@ mod tests {
             let speaker: Arc<dyn crate::model::Model> = if before_grant {
                 model.clone()
             } else {
-                Arc::new(Back(room.clone(), model.clone()))
+                Arc::new(CallReturns(room.clone(), model.clone()))
             };
             let mind = Mind::new(
                 speaker,
@@ -3775,6 +3821,8 @@ mod tests {
         }
     }
 
+    /// Ended work is owed as a reminder is: asked for with none of its words, worded by the model,
+    /// and `pai-tasks` is told once they heard it, not before.
     #[tokio::test]
     async fn what_came_of_their_work_is_told_once_heard() {
         let (room, mind, model) = lamp(vec![Turn::says(&["Your trains: take the night one."])]);
