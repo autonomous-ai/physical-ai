@@ -71,6 +71,7 @@ pub use services_read::*;
 
 mod act_holds;
 pub mod address;
+pub mod sentence;
 pub use act_holds::*;
 mod act_progress;
 pub use act_progress::*;

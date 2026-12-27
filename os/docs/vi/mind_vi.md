@@ -104,7 +104,7 @@ nói. Nếu không có lời nào như thế, mô hình được cho biết `not
 
 **Lời bị cắt bởi một câu "chờ" được giữ lại** (`src/held.rs`). Câu tiếp theo được cho biết họ đã nghe gì và chưa nghe gì.
 Khi họ muốn đèn nói tiếp, mô hình viết `[go_on]`, một dấu chỉ được dạy trong ghi chú đó. Bộ óc nói phần còn lại đúng như đã
-viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ những gì mô hình viết sau dấu ấy. Trước lúc đó, câu nào cũng được
+viết, cùng các động tác của nó, từ câu bị cắt, và bỏ những gì mô hình viết sau dấu ấy. Trước lúc đó, câu nào cũng được
 cho biết, kể cả sau một câu hỏi xen vào. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
 được cho biết và cũng không thể bảo đèn nói tiếp, và nó vẫn được giữ cho người đầu tiên. Khi không ai phân biệt được, nó được
 đưa ra, nhưng lời nói với một người đang cần giúp thì chỉ cho câu ngay sau đó. Người khác nói chen vào một câu trả lời như thế

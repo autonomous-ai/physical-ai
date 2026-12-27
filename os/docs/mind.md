@@ -125,7 +125,7 @@ no stop: the person may want the rest.
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   decides: go on from there, or answer the new thing.
 - **To go on, it writes `[go_on]`,** a mark taught in that note alone. The mind then says the rest as it was written, its
-  gestures with it, from the phrase it was cut in, and drops what the model writes after the mark. So it is known when the rest
+  gestures with it, from the sentence it was cut in, and drops what the model writes after the mark. So it is known when the rest
   has been said. Until then each line is given the note, also after a question in between.
 - **The rest is for whom the answer was.** Somebody known to be another is neither told of it nor can they have it said on, and it
   stays for the first one. Where nobody can tell, it is offered, but what was said to somebody in need only to the very next line.

@@ -6,7 +6,7 @@
 use crate::{cut::Cut, own_sound, way::Way};
 use pai_msgs::{
     AnswerEnd, Audio, PhrasesEnd, PlayedEnd, Ring, SpeakerPlayed, TalkPiece, VoicePhrase,
-    VoiceSaying, WordMark,
+    VoiceSaying, WordMark, sentence,
 };
 
 /// Why a piece isn't taken.
@@ -302,7 +302,7 @@ impl Talk {
             if !part.over {
                 break;
             }
-            if from <= self.way.sent && part.words.trim_end().ends_with(Cut::sentence_end) {
+            if from <= self.way.sent && part.words.trim_end().ends_with(sentence::ends_with) {
                 begins = None;
             }
         }
@@ -343,7 +343,7 @@ impl Talk {
             if to > 0
                 && to >= self.way.sent
                 && (self.written.is_none() || n + 1 < self.parts.len())
-                && part.words.trim_end().ends_with(Cut::sentence_end)
+                && part.words.trim_end().ends_with(sentence::ends_with)
             {
                 return Some(to);
             }

@@ -229,7 +229,7 @@ pub struct Telling {
 /// An answer a "wait" cut, until its rest is said.
 struct Paused {
     told: Telling,
-    /// Where its rest begins, in bytes: with the phrase it was cut in, as a person takes it up again.
+    /// Where its rest begins, in bytes: with the sentence it was cut in, as a person takes it up again.
     from: usize,
     /// When they said "wait".
     at: Instant,
@@ -1206,24 +1206,15 @@ impl Cut {
     }
 }
 
-/// Where `words` go on after their first `heard` characters, spaces left out, in bytes: with the phrase they were cut in.
-/// None when they were heard to their end.
+/// Where `words` go on after their first `heard` characters, spaces left out, in bytes: with the sentence they were cut in
+/// ([`pai_msgs::sentence`]), as the voice begins one again. None when they were heard to their end.
 pub(crate) fn goes_on_from(words: &str, heard: u32) -> Option<usize> {
     let rest = split(words, heard).1;
     if rest.is_empty() {
         return None;
     }
     let cut = words.trim_end().len() - rest.len();
-    // A phrase ends at a mark with a space after it: "10:00" is one word.
-    let ends = |(at, c): (usize, char)| {
-        let after = at + c.len_utf8();
-        let mark = matches!(c, '.' | '!' | '?' | '…' | ',' | ';' | ':');
-        (mark && words[after..].starts_with(char::is_whitespace)).then_some(after)
-    };
-    let from = (words[..cut].char_indices().rev())
-        .find_map(ends)
-        .unwrap_or(0);
-    Some(words.len() - words[from..].trim_start().len())
+    Some(pai_msgs::sentence::begins(words, cut))
 }
 
 /// `words` where their first `heard` characters end, spaces left out.
@@ -2224,14 +2215,14 @@ moving too, which makes a sound of its own. "
         assert_eq!(last.wait.as_deref(), Some("wait-l-2"));
     }
 
-    /// It takes up the phrase it was cut in, with the gestures that stood in it. What was heard to its end, or was
+    /// It takes up the sentence it was cut in, with the gestures that stood in it. What was heard to its end, or was
     /// still being written, has no rest to say as it stands.
     #[test]
-    fn it_goes_on_with_the_phrase_it_was_cut_in_and_its_gestures() {
+    fn it_goes_on_with_the_sentence_it_was_cut_in_and_its_gestures() {
         let text = |text: &str| Bit::Text(text.into());
         for (words, heard, rest) in [
-            ("Oil, then clay, then glass.", 9, "then clay, then glass."),
-            ("Oil, then clay, then glass.", 13, "then glass."),
+            ("Oil. Then clay, then glass.", 13, "Then clay, then glass."),
+            ("Oil. Then clay! Then glass.", 13, "Then glass."),
             (
                 "Oil, then clay, then glass.",
                 0,
@@ -2242,7 +2233,7 @@ moving too, which makes a sound of its own. "
                 11,
                 "It's at 10:00, by the door.",
             ),
-            ("Dầu… rồi đất sét, rồi kính.", 8, "rồi đất sét, rồi kính."),
+            ("Dầu. Rồi đất sét, rồi kính.", 14, "Rồi đất sét, rồi kính."),
         ] {
             let held = waited(words, heard);
             assert_eq!(

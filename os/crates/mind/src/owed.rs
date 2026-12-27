@@ -146,7 +146,7 @@ pub(crate) struct Owed {
     check_result: bool,
     /// How often it was begun and cut.
     cut: u32,
-    /// Where a result that is read out goes on, in bytes of its words: with the phrase it was cut in.
+    /// Where a result that is read out goes on, in bytes of its words: with the sentence it was cut in.
     reads_from: usize,
     /// The words given to the voice last are the plain ones.
     sent_plain: bool,
@@ -6188,7 +6188,7 @@ mod tests {
         }
     }
 
-    /// A result they asked for word for word is cut in the middle: it goes on with the phrase it was cut in, twice if need be,
+    /// A result they asked for word for word is cut in the middle: it goes on with the sentence it was cut in, twice if need be,
     /// and isn't begun anew. Whoever memory forgot meanwhile gets it from the start.
     #[tokio::test]
     async fn a_reading_that_was_cut_goes_on_where_it_was() {
@@ -6237,7 +6237,7 @@ mod tests {
         }
     }
 
-    /// "Stop" or a hand on the head in the middle of a reading ends it: no phrase of it is asked for again.
+    /// "Stop" or a hand on the head in the middle of a reading ends it: no sentence of it is asked for again.
     #[tokio::test]
     async fn a_reading_that_was_stopped_does_not_go_on() {
         let note = "It opens at nine. The desk is on the left, past the stairs. Ask for Mia.";
