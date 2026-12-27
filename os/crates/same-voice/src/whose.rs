@@ -90,9 +90,14 @@ pub fn serve(
         }
         if reported.is_none_or(|at| at.elapsed() >= REPORT) {
             reported = Some(Instant::now());
-            let how = (Diagnostic::new(Level::Ok, NAME, ""))
+            let (voices, likest) = lately.told_by();
+            let mut how = (Diagnostic::new(Level::Ok, NAME, ""))
                 .with("asked", asked)
-                .with("told", told);
+                .with("told", told)
+                .with("voices", voices);
+            if let Some(likest) = likest {
+                how = how.with("likest", likest);
+            }
             let _ = health.publish_json(monotonic_us(), &how);
         }
     }
