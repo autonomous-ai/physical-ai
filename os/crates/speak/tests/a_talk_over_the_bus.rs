@@ -178,6 +178,8 @@ fn speaker(bus: &Bus, over: Arc<AtomicBool>) -> (Heard, thread::JoinHandle<()>) 
 }
 
 struct Lamp {
+    /// Who asks it, as the kernel names them.
+    unit: &'static str,
     bus: Bus,
     heard: Heard,
     client: Client,
@@ -211,6 +213,15 @@ impl Lamp {
 
     /// As [`Lamp::speaking_at`], with the sound of its own lines kept in a folder.
     fn keeping(services: Vec<String>, folder: Option<std::path::PathBuf>) -> Self {
+        Self::asked_by("pai-act.service", services, folder)
+    }
+
+    /// As [`Lamp::keeping`], asked by `unit`.
+    fn asked_by(
+        unit: &'static str,
+        services: Vec<String>,
+        folder: Option<std::path::PathBuf>,
+    ) -> Self {
         // A socket's path is short, and a Mac's own folder for such files is not.
         let short = Some(std::env::temp_dir()).filter(|at| at.as_os_str().len() < 32);
         let dir = tempfile::tempdir_in(short.unwrap_or("/tmp".into())).unwrap();
@@ -229,6 +240,7 @@ impl Lamp {
             heard,
             over,
             is,
+            unit,
             services,
             folder,
             killed: Arc::default(),
@@ -244,10 +256,10 @@ impl Lamp {
         let (root, services) = (self.bus.root().to_owned(), self.services.clone());
         let (killed, told) = (Arc::<AtomicBool>::default(), self.is.clone());
         self.killed = killed.clone();
-        let folder = self.folder.clone();
+        let (unit, folder) = (self.unit, self.folder.clone());
         let (ready, is_ready) = std::sync::mpsc::channel();
         self.speak = Some(thread::spawn(move || {
-            let mut serve = serve(&root, services);
+            let mut serve = serve(&root, unit, services);
             if let Some(folder) = folder {
                 serve = serve.keeping(Keep::at(folder), own_lines);
             }
@@ -312,14 +324,14 @@ impl Drop for Lamp {
     }
 }
 
-fn serve(root: &Path, services: Vec<String>) -> Serve {
+fn serve(root: &Path, unit: &'static str, services: Vec<String>) -> Serve {
     let bus = Bus::new(root).unwrap();
     let act = Caller {
         pid: std::process::id(),
         uid: 0,
-        unit: Some("pai-act.service".to_owned()),
+        unit: Some(unit.to_owned()),
     };
-    let allowed = [pai_bus::Writer::new("pai-act.service", "root")];
+    let allowed = [pai_bus::Writer::new(unit, "root")];
     let goals =
         Server::bind_private_for_test(&bus, SAY, "pai_msgs/Say", NAME, &allowed, act).unwrap();
     let doors = Doors::for_a_test(&bus, goals).unwrap();
@@ -454,6 +466,43 @@ fn a_talk_is_heard_and_ends_once() {
         from.len()
     );
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
+}
+
+/// On the phone a timer rings and says nothing: heard whole, it is done with no word heard, and nothing was said. A hand
+/// ends it as it ends words.
+#[test]
+fn a_timer_rings_alone() {
+    for stopped in [false, true] {
+        let mut lamp = Lamp::asked_by("pai-mind.service", vec![service()], None);
+        let body = json!({"cause": "due-1", "answers": false, "rings": true, "ring": "timer", "expires_in_ms": 5_000,
+            "claim": {"source": "pai-mind", "priority": "person", "until_us": monotonic_us() + 9_000_000,
+                "clock_id": pai_bus::kernel_boot_id().unwrap_or("host")}});
+        let goal = lamp.goal("c-1", body).unwrap();
+        lamp.soon(|heard| heard.len() > 2_400);
+        if stopped {
+            let taken = lamp
+                .client
+                .cancel("c-1-back", &goal, Duration::from_secs(3));
+            taken.unwrap();
+        }
+        let end = lamp.outcome();
+        let how = if stopped {
+            pai_msgs::Went::Cut
+        } else {
+            pai_msgs::Went::Did
+        };
+        assert_eq!(
+            (end.outcome, end.heard, end.ask.as_str()),
+            (how, Some(0), "c-1")
+        );
+        let heard = lamp.heard.lock().unwrap().len();
+        // The speaker here keeps neither silence nor a sample like the one before.
+        let mut ring = pai_speak::own_sound::ring(pai_msgs::Ring::Timer).samples;
+        ring.retain(|sample| *sample != 0);
+        ring.dedup();
+        assert_eq!(heard == ring.len(), !stopped, "{heard} of {}", ring.len());
+        assert!(lamp.line().is_none());
+    }
 }
 
 /// "Hm?" is heard whole at once, beside no word, and is no speech: a hand that comes meanwhile would

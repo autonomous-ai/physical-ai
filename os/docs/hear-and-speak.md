@@ -55,6 +55,10 @@ minute. Once somebody says a word in a line they began over it (`hearing/turn`) 
 if nobody does they follow at its end. Of what they heard some of already, only the rest is said, with no ring.
 Another sound is another `telling` there.
 
+**A ring alone:** `ring: timer` with `rings` and no words at all, from `pai-mind` alone, where words would go to somebody
+else, as on the phone. It takes its turn and ends like a timer with words. Heard whole it is `did` with `heard: 0`, and
+nothing was said, so there is no `voice/line`. A wake-up call never rings alone.
+
 **A timer during a story** ([0.401](contract/0.401.md)). When a scheduled call has sound ready,
 `pai-speak` lets the current sentence finish. The call's first block names the answer in
 `speaker/play.before`. The player keeps the answer's sample position while the call sounds,
