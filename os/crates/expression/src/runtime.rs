@@ -772,6 +772,21 @@ impl Service {
         }
         let mut felt_asks = Vec::new();
         if let Some((asks, held)) = self.mood.as_mut() {
+            let view = (self.engine.world())
+                .filter(|(at, _)| {
+                    Duration::from_micros(began.saturating_sub(*at)) <= WorldState::LASTS
+                })
+                .map(|(_, view)| view);
+            let around = crate::held::Around {
+                talks: self.engine.talks(began),
+                line: view.and_then(|view| {
+                    crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))
+                }),
+                someone: view
+                    .and_then(|view| view.here.as_ref())
+                    .map(|here| here.someone),
+            };
+            held.lives(around, began);
             held.tick(began);
             felt_asks = asks.take(held, began);
             let mood = held.mood();
