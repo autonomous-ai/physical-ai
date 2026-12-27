@@ -6,6 +6,11 @@ to the message releasing the question about whom the speaker addressed.
 These are bus arrival intervals, not model latency. A pause superseded
 before the result is not a wait for the next speaker or pause. No flag
 on older builds means no measurements, never a measured zero.
+
+On either build also measure last speech to the first played reply block
+for lines the judge accepted without a confirmed name. Use the same
+unnamed requests on each build. This uses the lamp's own timestamps and
+does not measure sound in the room. Report missing links separately.
 """
 import json
 import math
@@ -15,17 +20,22 @@ from pathlib import Path
 from statistics import median
 
 
-def events(path):
+HEARING = ("hearing/line", "hearing/turn")
+REPLIES = ("hearing/line", "call/verdict", "voice/line", "speaker/played")
+
+
+def events(path, topics=HEARING):
+    tags = tuple(f'"{name}"' for name in topics)
     with (Path(path) / "bus.jsonl").open(encoding="utf8", errors="replace") as stream:
         for line in stream:
-            if '"hearing/line"' not in line and '"hearing/turn"' not in line:
+            if not any(tag in line for tag in tags):
                 continue
             try:
                 row = json.loads(line)
             except ValueError:
                 yield None, None, None
                 continue
-            if isinstance(row, dict) and row.get("t") in ("hearing/line", "hearing/turn"):
+            if isinstance(row, dict) and row.get("t") in topics:
                 yield row.get("at"), row["t"], row.get("b")
 
 
@@ -82,6 +92,51 @@ def measure(rows):
     return counts, elapsed
 
 
+def first_sound(rows):
+    """Use identifiers across topics. voice/line can arrive after playback."""
+    accepted, ends, requests, first = set(), {}, defaultdict(set), {}
+    counts, waits = Counter(), []
+    for _, topic, body in rows:
+        if not isinstance(body, dict):
+            counts["malformed"] += 1
+            continue
+        line = body.get("line")
+        if topic == "call/verdict" and line and body.get("settled"):
+            called = body.get("called") or {}
+            if called.get("open") and called.get("why") == "for_me" and not body.get("name_confirmed"):
+                accepted.add(line)
+        elif topic == "hearing/line" and line and body.get("final") and not body.get("since_name"):
+            start, duration = body.get("start_us"), (body.get("sound") or {}).get("for_ms")
+            if isinstance(start, int) and isinstance(duration, int):
+                ends[line] = start + 1000 * duration
+        elif topic == "voice/line" and body.get("answers") and body.get("ask"):
+            requests[body["answers"]].add(body["ask"])
+        elif topic == "speaker/played" and body.get("of"):
+            ask, start = body["of"], body.get("start_us")
+            if isinstance(start, int) and (body.get("to") or 0) > (body.get("from") or 0):
+                first[ask] = min(start, first.get(ask, start))
+
+    counts["accepted without name"] = len(accepted)
+    for line in accepted:
+        if line not in ends:
+            counts["missing speech end"] += 1
+        elif not requests[line]:
+            counts["no linked reply"] += 1
+        else:
+            start = min((first[a] for a in requests[line] if a in first), default=None)
+            if start is None:
+                counts["no linked playback"] += 1
+            else:
+                waits.append((start - ends[line]) / 1000)
+    counts["overlap"] = sum(ms < 0 for ms in waits)
+    return counts, sorted(waits)
+
+
+def summary(name, times):
+    p90 = sorted(times)[math.ceil(.90 * len(times)) - 1]
+    print(f"  {name}: n={len(times)} median={median(times):g} p90={p90:g} max={max(times):g} ms")
+
+
 def report(counts, elapsed):
     print("  " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     all_times = [ms for group in elapsed.values() for ms in group]
@@ -89,8 +144,7 @@ def report(counts, elapsed):
         print("  no completed pending pauses observed")
         return
     for name, times in [*sorted(elapsed.items()), ("all releases", all_times)]:
-        p90 = sorted(times)[math.ceil(.90 * len(times)) - 1]
-        print(f"  {name}: n={len(times)} median={median(times):g} p90={p90:g} max={max(times):g} ms")
+        summary(name, times)
 
 
 if __name__ == "__main__":
@@ -99,3 +153,9 @@ if __name__ == "__main__":
     for index, folder in enumerate(sys.argv[1:], 1):
         print(f"run {index}")
         report(*measure(events(folder)))
+        counts, waits = first_sound(events(folder, REPLIES))
+        print("  " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+        if waits:
+            summary("last speech to first reply block (signed ms)", waits)
+        else:
+            print("  no linked first sounds observed")
