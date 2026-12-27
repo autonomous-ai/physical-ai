@@ -36,6 +36,28 @@ def check():
     assert "saw someone turn" in among.forms(rows[51])[2]
 
 
+def test_looks():
+    rows = list(among.prompts("looks"))
+    assert len(rows) == 10
+    assert len({text for _, _, group in rows for text in group}) == 50
+    for _, _, (solo, start, late, pair, other) in rows:
+        assert solo.startswith("In view: one person.") and "- nothing" in solo
+        assert pair.startswith("In view: two people.") and "4 s ago, voice A" in pair
+        for base, new, turn in [
+            (solo, start, "as they began."),
+            (solo, late, "400 ms after they began."),
+            (pair, other, "1000 ms after they began."),
+        ]:
+            assert "looking" not in base and "as they began." in base
+            assert new.splitlines()[1] == (
+                "250 ms before speaking, the speaker was looking elsewhere."
+            )
+            assert new.splitlines()[2] == "The one who spoke turned to you " + turn
+            assert base.splitlines()[2:] == new.splitlines()[3:]
+        assert solo.split("said: ")[-1] == pair.split("said: ")[-1]
+        assert "Just now, voice A" in solo and "Just now, voice B" in pair
+
+
 class Stub:
     def __init__(self, fail):
         self.calls = 0
@@ -167,3 +189,4 @@ if __name__ == "__main__":
     test_runner()
     test_extension()
     test_slot()
+    test_looks()

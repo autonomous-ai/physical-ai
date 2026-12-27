@@ -1,5 +1,8 @@
 """Offline by default. Compare only the first addressee question on fixed invented histories.
 
+--looks tests 10 invented questions five ways. The first three columns
+are for the lamp, the last two for another person. --talk uses the talk
+model wording. Check with python3 -B among.py --looks --show 1
 python3 -B among.py --show 23
 python3 -B among.py --repeat --show 61
 --repeat compares base and earlier judgments only, plus the three lamp cases.
@@ -181,7 +184,37 @@ EXTRA = [
 ]
 
 
+def looks():
+    """Base reads every turn as at the start. Use that solo control only once."""
+    cases = [
+        ("I was thinking about space.", "How far away is the moon?"),
+        ("I might go for a walk.", "Is it going to rain later?"),
+        ("I can't find my watch.", "What time is it?"),
+        ("We have six boxes of eight.", "What's six times eight?"),
+        ("I want to see the northern lights.", "What causes the northern lights?"),
+        ("I've been reading about whales.", "How long can a whale hold its breath?"),
+        ("The map is on the table.", "What's the capital of Peru?"),
+        ("I need to call Japan.", "What time is it in Tokyo?"),
+        ("We have to split the bill.", "What's twenty percent of eighty?"),
+        ("I have a meeting next week.", "What day is it today?"),
+    ]
+    gaze = "250 ms before speaking, the speaker was looking elsewhere."
+    start = "The one who spoke turned to you as they began."
+
+    def add(base, ms):
+        turn = f"The one who spoke turned to you {ms} ms after they began."
+        return base.replace(start, gaze + "\n" + (turn if ms else start))
+
+    for i, (lead, words) in enumerate(cases, 1):
+        solo = render((i, "", [], "B", words, True), False, False, view="one person")
+        pair = render((i, "", [("A", lead, None)], "B", words, True), False, False)
+        yield i, "looks", [solo, add(solo, 0), add(solo, 400), pair, add(pair, 1000)]
+
+
 def prompts(mode):
+    if mode == "looks":
+        yield from looks()
+        return
     if mode != "extra":
         for case in cases():
             yield case[0], case[1], forms(case)[: 3 if mode == "original" else 2]
@@ -329,13 +362,16 @@ def main():
     options = p.add_mutually_exclusive_group()
     options.add_argument("--repeat", action="store_const", dest="mode", const="repeat")
     options.add_argument("--extra", action="store_const", dest="mode", const="extra")
+    options.add_argument("--looks", action="store_const", dest="mode", const="looks")
+    p.add_argument("--talk", action="store_true")
     p.add_argument("--show", type=int)
     p.add_argument("--url")
     p.add_argument("--key-file", type=Path)
     p.add_argument("--model")
     p.add_argument("--minutes", type=float)
     args = p.parse_args()
-    system = (MIND / "for_me.md").read_text().rstrip()
+    question = "for_me_yours.md" if args.talk else "for_me.md"
+    system = (MIND / question).read_text().rstrip()
     data = list(prompts(args.mode))
     size = sum(len(set(variants)) for _, _, variants in data)
     if size > 150:
@@ -358,7 +394,10 @@ def main():
     stop = time.monotonic() + args.minutes * 60
     usage = Counter()
     opener = urllib.request.build_opener(NoRedirect)
-    print("case group base earlier" + (" both" if args.mode == "original" else ""))
+    if args.mode == "looks":
+        print("case group solo_base solo_start solo_400 pair_base pair_1000")
+    else:
+        print("case group base earlier" + (" both" if args.mode == "original" else ""))
     try:
         count(data, opener, args, key, system, stop, usage)
     except (
