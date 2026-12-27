@@ -26,7 +26,6 @@ pub mod app_report;
 pub mod app_socket;
 pub mod app_tools;
 pub mod app_triggers;
-pub mod app_turns;
 pub mod app_yes;
 pub mod apps_owed;
 pub mod body_info;

@@ -1467,29 +1467,6 @@ impl Shared {
         true
     }
 
-    /// A finished turn's record (`voice/turn_record`, #8726) is told, as
-    /// `turns.finished`, to every running app whose manifest holds `turns`,
-    /// and to no other. How many were told.
-    pub fn offer_turn(&self, record: &pai_msgs::doctor::TurnRecord) -> usize {
-        let apps_dir = self.apps_dir.lock().expect("apps_dir").clone();
-        let running = self.apps.lock().expect("apps").1.running();
-        let event = crate::app_turns::turn_event(record);
-        let mut told = 0;
-        for name in running {
-            let holds = crate::app_yes::installed(&apps_dir, &name).is_some_and(|manifest| {
-                manifest
-                    .grants
-                    .iter()
-                    .any(|grant| grant == pai_skills::app_package::TURNS_GRANT)
-            });
-            if holds {
-                self.tell_client(&crate::app_socket::app_client(&name), &event);
-                told += 1;
-            }
-        }
-        told
-    }
-
     /// The turns apps took, told to the voice by the sink (after the apps'
     /// lock is let go).
     fn tell_took(&self, took: Vec<(String, u64)>) {
@@ -3811,103 +3788,6 @@ mod tests {
             let _ = app_inbox.try_recv();
             told.lock().unwrap().clear();
         }
-    }
-
-    /// #8726: a turn's record is told to a running app that holds `turns`,
-    /// and to no other; it holds no text.
-    #[test]
-    fn a_turn_record_goes_only_to_a_running_app_that_holds_turns() {
-        let apps_dir =
-            std::env::temp_dir().join(format!("lampos-turn-offer-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&apps_dir);
-        for (name, grants) in [
-            ("doctor", json!(["turns", "report"])),
-            ("plain", json!(["hear"])),
-        ] {
-            let dir = apps_dir.join(name).join("current");
-            std::fs::create_dir_all(&dir).unwrap();
-            let manifest = json!({
-                "format": 2, "kind": "app", "name": name, "title": "T", "version": "1.0.0",
-                "min_build": 1, "runtime": {"name": "python", "entry": "src/main.py"},
-                "grants": grants, "triggers": [], "settings": [], "files": []
-            });
-            std::fs::write(dir.join("lamp-skill.json"), manifest.to_string()).unwrap();
-        }
-        let (shared, _lines, _inbox, _newest) = stalled_keeping(None);
-        *shared.apps_dir.lock().unwrap() = apps_dir.clone();
-        let mut inboxes = Vec::new();
-        for (id, name) in [(9, "doctor"), (10, "plain")] {
-            let (outbox, inbox) = mpsc::unbounded_channel();
-            let (frames, _) = mpsc::channel(FRAMES_QUEUED);
-            let (body_state, _) = watch::channel(None);
-            shared.open.lock().unwrap().insert(
-                id,
-                Open {
-                    client: Some(crate::app_socket::app_client(name)),
-                    outbox,
-                    frames,
-                    events: Default::default(),
-                    phrases: Vec::new(),
-                    grants: Default::default(),
-                    body_state,
-                    network: false,
-                },
-            );
-            inboxes.push(inbox);
-        }
-        // A version 2 record, as the voice tells it now (#8830).
-        let mut record: pai_msgs::doctor::TurnRecord = serde_json::from_value(json!({
-            "turn": 3, "at_min": 29_000_000, "heard_to_first_sound_ms": 1_800, "cut_ins": null,
-            "tool_calls": 0, "tool_timeouts": 0, "tool_errors": 0, "outcome": "answered",
-            "words_heard": 5, "words_said": 4, "heard_wrongly": false, "name_missed": false,
-            "held_then_repeated": false, "failed": [], "proofs": [], "route": "unknown", "build": 1
-        }))
-        .unwrap();
-        record.epoch = 0x5eed;
-        record.seq = 1;
-        record.terminal = pai_msgs::doctor::Terminal::Completed;
-        record.build_id = Some("3e8af97d64bd".into());
-        assert!(record.check().is_ok());
-        // Not running: nobody is told.
-        assert_eq!(shared.offer_turn(&record), 0);
-        for name in ["doctor", "plain"] {
-            shared.apps.lock().unwrap().1.connection(name, true);
-        }
-        assert_eq!(shared.offer_turn(&record), 1);
-        let event = inboxes[0].try_recv().expect("the doctor is told").value;
-        assert_eq!(event["ev"], "turns.finished");
-        assert_eq!(event["turn"], 3);
-        assert_eq!(event["outcome"], "answered");
-        assert!(
-            inboxes[1].try_recv().is_err(),
-            "an app without turns is not"
-        );
-        // Version 1's fields only: the epoch, the sequence and the rest of
-        // version 2 stay on the lamp.
-        for (key, _) in event.as_object().unwrap() {
-            assert!(
-                pai_msgs::doctor::TurnRecord::APP_FIELDS.contains(&key.as_str()),
-                "{key}"
-            );
-        }
-        for kept in [
-            "epoch",
-            "seq",
-            "terminal",
-            "build_id",
-            "admission",
-            "clock_set",
-        ] {
-            assert!(event.get(kept).is_none(), "{kept}");
-        }
-        // Whatever it holds, no field of it is text.
-        for (key, value) in event.as_object().unwrap() {
-            assert!(
-                !value.is_string() || ["ev", "outcome", "route"].contains(&key.as_str()),
-                "{key}"
-            );
-        }
-        let _ = std::fs::remove_dir_all(&apps_dir);
     }
 
     /// #7415 piece 3b-2b: a trigger the mind tells is offered to an app only

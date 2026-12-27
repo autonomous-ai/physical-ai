@@ -963,5 +963,4 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `voice/state` | voice | control, expression, mood, onboarding, policy, skills, update, update_hermes, world | kept value |
 | `voice/timing` | voice | — | kept value |
 | `voice/turn` | — | eyes_presence, world | events |
-| `voice/turn_record` | — | control | — |
 | `world/state` | lamp_world | — | kept value |

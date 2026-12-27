@@ -292,9 +292,9 @@ impl TurnRecord {
     pub const VERSION: u32 = 2;
     pub const TOPIC: &str = "voice/turn_record";
 
-    /// The fields an app holding `turns` is told (`turns.finished`): version
-    /// 1's, and no other. `epoch`, `seq` and the rest of version 2 stay on
-    /// the lamp, for its recorder.
+    /// The fields `turns.finished` has in the app socket's schema: version
+    /// 1's, and no other. Nothing sends that event, and no app can hold
+    /// `turns`.
     pub const APP_FIELDS: [&str; 18] = [
         "turn",
         "at_min",

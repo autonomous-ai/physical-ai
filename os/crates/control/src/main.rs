@@ -740,7 +740,6 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
         shared.start_facts_forget(state.clone(), pai_control::app_facts_forget::RETRY_EVERY);
         if let Some(bus) = &bus {
             pai_control::app_triggers::start(bus, shared.clone());
-            pai_control::app_turns::start(bus, shared.clone());
             // The running apps' tools for Lamp's model (#8386).
             pai_control::app_tools::start(bus, shared.clone());
             pai_control::app_calls::start(bus, shared.clone());
