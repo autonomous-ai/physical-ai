@@ -53,6 +53,20 @@ fn one_persons(one: (&Option<String>, Option<u64>), other: (&Option<String>, Opt
     }
 }
 
+/// What of a line's `words` was said to the lamp for certain, as `why` it is for it. Words before the call may have
+/// been for somebody else: "You don't have to whisper any more, sweetheart. Hey Lamp, what time is it?" ended the
+/// lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the question still ended it in 4 of 11, or
+/// thought on without an end.
+fn said_to_it(words: &str, why: Option<pai_msgs::CalledWhy>) -> &str {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    let call = match why {
+        Some(Name) => crate::call::within(words, true),
+        Some(ForMe) => crate::call::within(words, false),
+        _ => None,
+    };
+    call.map_or(words, |call| crate::call::from_the_call(words, &call))
+}
+
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
 pub(crate) type Asking = JoinHandle<Vec<usize>>;
 
@@ -123,14 +137,11 @@ impl Mind {
         let theirs = line.earlier.iter();
         let by = (&line.face, line.voice);
         let theirs = theirs.filter(|before| one_persons((&before.face, before.voice), by));
-        let theirs = theirs.map(|before| (before.line.clone(), before.words.clone()));
-        // Words before the call may have been for somebody else: "You don't have to whisper any more, sweetheart. Hey
-        // Lamp, what time is it?" ended the lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the
-        // question still ended it in 4 of 11, or thought on without an end.
-        let to_it = line.call_within();
-        let to_it = (to_it.as_deref()).map_or(line.words.as_str(), |call| {
-            crate::call::from_the_call(&line.words, call)
+        let theirs = theirs.map(|before| {
+            let words = said_to_it(&before.words, before.called.why);
+            (before.line.clone(), words.to_owned())
         });
+        let to_it = said_to_it(&line.words, line.why);
         let now: Vec<_> = theirs
             .chain([(line.line.clone(), to_it.to_owned())])
             .collect();

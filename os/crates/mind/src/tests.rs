@@ -20969,6 +20969,36 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
     }
 }
 
+/// Nor do they come back with the line after it, which is asked together with the one before.
+#[tokio::test]
+async fn what_was_said_before_the_name_stays_out_of_the_next_question_too() {
+    let (mind, _, _, _) = remembering(vec![Turn::says(&["Ten past four."])], Stage::default());
+    let thinks = Scripted::new(vec![Turn::says(&["1 stands"])]);
+    mind.thinks_first_with(thinks.clone());
+    let next = from("7", "And what day?");
+    let before = EarlierLine {
+        line: "l-0".into(),
+        words: "You can stop whispering, love.Hey Lamp, what time is it?".into(),
+        who: next.who.clone(),
+        face: next.face.clone(),
+        called: pai_msgs::Called {
+            open: true,
+            why: Some(pai_msgs::CalledWhy::Name),
+        },
+        start_us: 1,
+        early: false,
+        voice: None,
+    };
+    let next = Line {
+        earlier: vec![before],
+        ..next
+    };
+    hear(&mind, next).await;
+    let question = thinks.asked()[0].words.clone();
+    let told = "says to the robot: \"Hey Lamp, what time is it? And what day?\"\n";
+    assert!(question.contains(told), "{question}");
+}
+
 /// Words before the lamp's name may have been for somebody else, and let it off nothing. What stays between the two of
 /// them stays so in the list of what it did.
 #[tokio::test]
