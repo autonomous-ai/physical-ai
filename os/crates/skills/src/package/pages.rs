@@ -12,7 +12,7 @@ pub(super) const WAITING: &str = ".waiting-for-key";
 pub(super) const WHY: &str =
     "This skill is saved but off. It needs a private key before it can run.";
 
-/// The writer distinguishes a recurring local time from an occasion.
+/// The writer distinguishes a recurring time, an occasion and a spoken cue.
 /// Never turn a missing or broken answer into an untimed installation.
 fn made_time(page: &str, occasion: bool) -> Result<Option<pai_msgs::SkillTime>, String> {
     const WHY: &str = "I couldn't save the skill's time. Please clarify when it should run.";
@@ -21,7 +21,7 @@ fn made_time(page: &str, occasion: bool) -> Result<Option<pai_msgs::SkillTime>, 
         .filter_map(|line| line.trim_start().strip_prefix("schedule:"));
     let time: Option<pai_msgs::SkillTime> =
         serde_json::from_str(fields.next().ok_or(WHY)?).map_err(|_| WHY)?;
-    if fields.next().is_some() || time.is_some() == occasion {
+    if fields.next().is_some() || (time.is_some() && occasion) {
         return Err(WHY.into());
     }
     if let Some(time) = &time {
@@ -133,6 +133,8 @@ pub(super) fn change(
     let mut receipt = json!({"name":name,"description":description,"sha256":hash,"state":"on"});
     if let Some(time) = time {
         receipt["schedule"] = json!(time);
+    } else if !uploaded && when.is_none() {
+        receipt["only_when_asked"] = json!(true);
     }
     if waiting {
         receipt["state"] = json!("off");
@@ -228,7 +230,7 @@ mod tests {
         for header in [
             "when: Every evening",
             "schedule: unresolved",
-            "schedule: null",
+            "description: no schedule field",
             r#"schedule: {"kind":"daily","time":"24:00"}"#,
             r#"schedule: {"kind":"weekly","time":"22:00","weekday":"noday"}"#,
             r#"schedule: {"kind":"days","time":"22:00","days":["monday","monday"]}"#,
@@ -319,6 +321,29 @@ mod tests {
     }
 
     #[test]
+    fn an_occasion_can_still_be_picked_without_a_clock() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let state = root.join("state");
+        fs::create_dir(&state).unwrap();
+        let page = "---\nname: sunset\ndescription: Dim the light.\nschedule: null\nwhen: The room gets dark.\n---\nDim the light.";
+        let receipt = change(
+            root,
+            &state,
+            &root.join("dev"),
+            Duration::ZERO,
+            Some(&json!(page)),
+            None,
+            false,
+        )
+        .unwrap();
+        let skill = load(&root.join("sunset")).unwrap();
+        assert!(receipt.get("only_when_asked").is_none());
+        assert!(skill.schedule.is_none());
+        assert!(crate::moment::told(&skill).is_some());
+    }
+
+    #[test]
     fn one_plain_page_no_overwrite_no_scripts() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
@@ -329,7 +354,7 @@ mod tests {
             super::change(root, &state, &dev, Duration::ZERO, put, remove, false)
         };
         let put = |page: &str| change(Some(&json!(page)), None);
-        let page = "---\nname: movie\ndescription: Film time, lower the light.\nschedule: null\nwhen: Movie time.\n---\nDim the light.";
+        let page = "---\nname: movie\ndescription: Film time, lower the light.\nschedule: null\n---\nDim the light.";
         assert!(put(&page.replace("movie", "../bad")).is_err());
         assert!(put(&page.replace("Dim the light.", "")).is_err());
         assert_eq!(
@@ -343,11 +368,13 @@ mod tests {
         let refused = put(&format!("{page}\nKey: {secret}")).unwrap_err();
         assert!(!refused.contains(secret));
         assert!(!root.join("movie").exists());
-        assert_eq!(put(page).unwrap()["state"], "on");
+        let receipt = put(page).unwrap();
+        assert_eq!(receipt["state"], "on");
+        assert_eq!(receipt["only_when_asked"], true);
         let skill = load(&root.join("movie")).unwrap();
         assert!(skill.page && skill.enabled && skill.triggers.is_empty());
         assert!(skill.schedule.is_none());
-        assert!(crate::moment::told(&skill).is_some());
+        assert!(crate::moment::told(&skill).is_none());
         assert!(put(page).is_err());
         let file = root.join("movie/SKILL.md");
         fs::write(&file, page.replace("Dim", "Raise")).unwrap();

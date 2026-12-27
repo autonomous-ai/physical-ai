@@ -103,7 +103,9 @@ impl MakeHandOvers {
         Use 24-hour HH:MM. Other kinds are weekdays, weekly (add \"weekday\":\"monday\"), \
         or days (add \"days\":[\"monday\",\"friday\"]). Use full lowercase English day names. \
         A schedule starts the skill unconditionally. Do not add when to it. \
-        For an occasion, a window or a condition instead, write schedule: null and add \
+        If it runs only on request, including a spoken cue like 'when I say movie night', \
+        put that cue in description, write schedule: null and OMIT when. \
+        For an automatic occasion, window or condition instead, write schedule: null and add \
         a line when: describing the situation inside the header. \
         Never guess or turn a requested fixed time into an occasion. If the time is ambiguous \
         or cannot be represented, write schedule: unresolved so it won't be installed.\n\
@@ -154,15 +156,20 @@ pub(crate) enum Update {
     },
 }
 /// Tell the person the local time the installer actually kept.
-fn installed(name: &str, schedule: &Value) -> Result<String, String> {
+fn installed(name: &str, receipt: &Value) -> Result<String, String> {
     use pai_msgs::SkillTime;
-    let time = serde_json::from_value::<Option<SkillTime>>(schedule.clone())
+    let time = serde_json::from_value::<Option<SkillTime>>(receipt["schedule"].clone())
         .map_err(|_| "The saved time could not be confirmed.")?;
     let when = match time {
         Some(SkillTime::Daily { time }) => format!("every day at {time}"),
         Some(SkillTime::Weekdays { time }) => format!("on weekdays at {time}"),
         Some(SkillTime::Weekly { weekday, time }) => format!("every {weekday} at {time}"),
         Some(SkillTime::Days { days, time }) => format!("on {} at {time}", days.join(", ")),
+        None if receipt["only_when_asked"] == true => {
+            return Ok(format!(
+                "The personal skill {name} is now on. It runs when you ask for it."
+            ));
+        }
         None => {
             return Ok(format!(
                 "The personal skill {name} is now on with no set time."
@@ -310,7 +317,7 @@ impl Book {
         if let Some((tx, ticket)) = work {
             let id = ticket.id;
             let result = match (answer["state"].as_str(), answer["name"].as_str()) {
-                (Some("on"), Some(name)) => installed(name, &answer["schedule"]),
+                (Some("on"), Some(name)) => installed(name, &answer),
                 _ => Err(answer["why"]
                     .as_str()
                     .unwrap_or("No confirmed installation.")
@@ -364,6 +371,11 @@ mod tests {
 
     #[test]
     fn read_back_the_days_and_the_minute_from_the_receipt() {
+        assert!(
+            installed("movie", &json!({"only_when_asked":true}))
+                .unwrap()
+                .contains("when you ask for it")
+        );
         for (schedule, when) in [
             (json!(null), "no set time"),
             (
@@ -379,7 +391,11 @@ mod tests {
                 "on monday, friday at 21:15",
             ),
         ] {
-            assert!(installed("movie", &schedule).unwrap().contains(when));
+            assert!(
+                installed("movie", &json!({"schedule":schedule}))
+                    .unwrap()
+                    .contains(when)
+            );
         }
     }
 
