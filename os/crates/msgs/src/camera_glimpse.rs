@@ -18,6 +18,7 @@
 //! shut, or its newest frame older than [`FRESH`]) the call is refused
 //! [`NONE`]: the stream shows nothing then, and says nothing of a picture;
 //! the agent is told `no_picture`.
+use crate::head_settle::Pose;
 use pai_bus::Writer;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -112,10 +113,10 @@ pub struct Glimpse {
     /// asker's to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_pct: Option<u8>,
-    /// Where the camera pointed as the frame was taken, in radians: about the base's yaw, and down in
-    /// the arm's plane ([`crate::head_settle::aim`]). Left out when the body said nothing near that time.
+    /// How the lamp stood as the frame was taken: where the camera was and where it pointed. Left out
+    /// when the body said nothing near that time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub aim: Option<[f64; 2]>,
+    pub pose: Option<Pose>,
     /// The same frame larger, when the ask named [`GlimpseAsk::larger`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub larger: Option<Larger>,
@@ -129,7 +130,7 @@ impl Glimpse {
             |width, height| (1..=MOST_SIDE).contains(&width) && (1..=MOST_SIDE).contains(&height);
         sides(self.width, self.height)
             && self.changed_pct.is_none_or(|pct| pct <= 100)
-            && (self.aim).is_none_or(|aim| aim.iter().all(|angle| angle.is_finite()))
+            && (self.pose).is_none_or(|pose| pose.check())
             && (self.larger).is_none_or(|larger| sides(larger.width, larger.height))
     }
 
@@ -192,13 +193,20 @@ mod tests {
 
     #[test]
     fn one_answer_holds_both_sizes_of_its_picture() {
+        let pose = Pose {
+            base_yaw: 0.5,
+            shoulder: 0.0,
+            elbow: 0.0,
+            head_roll: 0.0,
+            head_pitch: -0.25,
+        };
         let one = Glimpse {
             width: 320,
             height: 240,
             at_us: 7,
             at_unix_ms: 8,
             changed_pct: None,
-            aim: Some([0.5, -0.25]),
+            pose: Some(pose),
             larger: None,
         };
         let both = Glimpse {
@@ -224,7 +232,10 @@ mod tests {
         assert_eq!(both.pictures(b"sma".to_vec()), None);
         assert!(
             !Glimpse {
-                aim: Some([f64::NAN, 0.0]),
+                pose: Some(Pose {
+                    elbow: f64::NAN,
+                    ..pose
+                }),
                 ..one
             }
             .check()
@@ -239,7 +250,7 @@ mod tests {
             at_us: 7,
             at_unix_ms: 1_766_000_000_000,
             changed_pct: None,
-            aim: None,
+            pose: None,
             larger: None,
         };
         assert_eq!(

@@ -3240,8 +3240,8 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   older than 2 s, or none (the camera shut), is refused `no picture`.
 - **Both sizes are one frame** (`larger: {width, height, from}`): the larger JPEG begins at byte `from` of the one
   attachment. So its time, its place and its `changed_pct` are true of both.
-- **`aim` says where the camera pointed** as the frame was taken, in radians, about the base's yaw and down in the arm's
-  plane (`head_settle::aim`): from the `body/joint_states` reading nearest the frame, and left out when none is within
+- **`pose` says how the lamp stood** as the frame was taken, each of the five joints in radians (`head_settle::Pose`), so
+  where the camera was and where it pointed: from the `body/joint_states` reading nearest the frame, and left out when none is within
   160 ms of it. The eyes read the joints with `PAI_EYES_SPEAKING_STEADY`, for the faces.
 - **`changed_pct` says how much of the picture changed** since the one given
   just before it, in percent, so the stream can tell a still room from a

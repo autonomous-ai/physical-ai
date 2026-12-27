@@ -127,7 +127,7 @@ mod tests {
             at_us: 2,
             at_unix_ms: 1,
             changed_pct: None,
-            aim: None,
+            pose: None,
             larger: None,
         };
         let moves = json!({"self": {"doing": [{"who": "body", "what": "nod"}]}});

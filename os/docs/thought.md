@@ -668,10 +668,14 @@ the day.
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
 - **What is read of the answer:** its `changed:`, `new:` and `seen:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same.
-- **The same place** is one that the camera's own turn between the two (`Glimpse::aim`) moved by at most 5 % of the
-  picture's width and height (`describe::SAME_PLACE`). Beside a picture of another place the model calls what was there
-  all along new. So the lamp keeps the last picture of each place in memory, and one of a place not seen before is
-  described alone. While the body doesn't say where the camera points, all its pictures are of one place.
+- **The same place** is one that the lamp's own move between the two (`Glimpse::pose`) shifted by at most 5 % of the
+  picture's width and height, by the turn of the camera's aim or by any one joint alone (`Pose::moved`,
+  `describe::SAME_PLACE`): with its arm up it may point the same way and see another desk. Beside a picture of another
+  place the model calls what was there all along new. One of a place not seen before is described alone. While the body
+  doesn't say how it stands, all its pictures are of one place, and the journal counts them. *A limit:* nothing tells
+  the lamp that somebody pushed or turned it on the desk; then everything it sees is new, once for each place.
+- **The pictures kept for it:** the last one written down of each place, small, of the newest 32 places, in this
+  program's memory alone. A closed camera (the slide, a mute) and a forget end them all at once.
 - **What the stream is told of it:** `new:` alone, what came there between the two pictures, once, among what happened since
   the last moment, at the time its picture was taken and with how long lay between them. It is the lamp's own look: it
   starts no step, and is no news from the room, so no question is asked anew for it or let go. A thing that came while the lamp looked elsewhere
@@ -689,7 +693,7 @@ the day.
 - **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
   go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4
-  written, 2 the same, 0 failed, the longest 3100 ms`, never their words.
+  written, 2 the same, 0 failed, 0 with no word of how it stood, the longest 3100 ms`, never their words.
 - **Not yet:** the stream isn't shown the last minutes' descriptions (`SeenDay::recent`) and can't look
   up the rest of the day (`SeenDay::look_up`).
 

@@ -1711,8 +1711,8 @@ fn run(args: Args) -> Result<(), String> {
                 if cost.asked + cost.written + cost.same + cost.failed > 0 {
                     eprintln!(
                         "pai-thought: descriptions in the last minute: {} asked, {} written, {} \
-                         the same, {} failed, the longest {} ms",
-                        cost.asked, cost.written, cost.same, cost.failed, cost.longest_ms
+                         the same, {} failed, {} with no word of how it stood, the longest {} ms",
+                        cost.asked, cost.written, cost.same, cost.failed, cost.unplaced, cost.longest_ms
                     );
                 }
                 seen_said = std::time::Instant::now();

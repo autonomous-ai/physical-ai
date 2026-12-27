@@ -15002,7 +15002,7 @@ impl Senses for Eyed {
             at_us: 1_500_001,
             at_unix_ms: 1,
             changed_pct: None,
-            aim: None,
+            pose: None,
             larger: None,
         };
         let jpeg = self.1?.to_vec();
@@ -15128,7 +15128,7 @@ async fn an_answer_that_came_from_a_picture_is_told_as_that() {
                 at_us: 2,
                 at_unix_ms: 1,
                 changed_pct: None,
-                aim: None,
+                pose: None,
                 larger: None,
             };
             Ok(see::Seen {

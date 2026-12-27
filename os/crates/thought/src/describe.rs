@@ -7,7 +7,7 @@
 use crate::record::labelled;
 use crate::stream::{Call, Frame, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
-use pai_msgs::head_settle::picture_moved;
+use pai_msgs::head_settle::Pose;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -40,17 +40,19 @@ pub enum Ended {
     Failed(String),
 }
 
-/// The most the camera's own turn may move a still thing in the picture, as a share of its width or height, for two
-/// pictures to be of the same place. Beside one moved by 5 % the model found the thing that came 6 of 6 times and
+/// The most the lamp's own move may move a still thing in the picture ([`Pose::moved`]), as a share of its width or
+/// height, for two pictures to be of the same place. Beside one moved by 5 % the model found the thing that came 6 of 6 times and
 /// nothing where nothing came, 12 of 12; by 20 % it called what was there all along new, 18 of 18 (#13006).
 pub const SAME_PLACE: f32 = 0.05;
 
-/// Whether two pictures are of the same place. Of a body that doesn't say where the camera points, all are.
+/// The most places of which a picture is kept, a small one each: the newest. The arm has five joints, and could
+/// stand in thousands of ways.
+const MOST_PLACES: usize = 32;
+
+/// Whether two pictures are of the same place. Of a body that doesn't say how it stands, all are.
 fn same_place(one: &Frame, other: &Frame) -> bool {
-    match (one.aim, other.aim) {
-        (Some(one), Some(other)) => picture_moved(one, other)
-            .iter()
-            .all(|moved| moved.abs() <= SAME_PLACE),
+    match (one.pose, other.pose) {
+        (Some(one), Some(other)) => one.moved(&other) <= SAME_PLACE,
         (None, None) => true,
         _ => false,
     }
@@ -102,6 +104,8 @@ pub struct Cost {
     pub written: u32,
     pub same: u32,
     pub failed: u32,
+    /// Of those asked, pictures of which the body didn't say how the lamp stood: taken as all of one place.
+    pub unplaced: u32,
     /// The longest one that ended, from its ask to its end.
     pub longest_ms: u64,
 }
@@ -227,6 +231,7 @@ impl Describer {
             beside,
         });
         self.cost.asked += 1;
+        self.cost.unplaced += u32::from(frame.pose.is_none());
         self.began_us = Some(now_us);
         true
     }
@@ -269,6 +274,9 @@ impl Describer {
                     },
                     at_ms,
                 ));
+                if self.places.len() > MOST_PLACES {
+                    self.places.remove(0);
+                }
                 Ended::Written {
                     at_ms,
                     text,
@@ -357,7 +365,7 @@ mod tests {
             jpeg: vec![0xff, 0xd8, mark],
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }
     }
 
@@ -419,10 +427,21 @@ mod tests {
             "changed: yes\nnew: a box\nseen: A desk and a box.",
             "changed: no",
         ]);
-        let at = |at_us, mark, yaw| Frame {
-            aim: Some([yaw, 0.2]),
+        let at = |at_us, mark, base_yaw| Frame {
+            pose: Some(Pose {
+                base_yaw,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.2,
+            }),
             ..frame(at_us, mark)
         };
+        // The arm up and the head turned back down: one aim, and the camera elsewhere.
+        let (low, mut up) = (at(0, 1, 0.0), at(0, 1, 0.0));
+        let pose = up.pose.as_mut().unwrap();
+        (pose.shoulder, pose.elbow) = (0.8, 0.8);
+        assert!(same_place(&low, &low) && !same_place(&low, &up));
         assert!(describer.show(&at(0, 1, 0.0), 0, 1));
         assert_eq!(ended(&mut describer).await, written(1, "A desk."));
         assert!(describer.show(&at(10 * S, 2, 1.5), 10 * S, 2));
@@ -550,7 +569,7 @@ mod tests {
             all.push(ended(&mut describer).await);
         }
         assert_eq!(all[0], written(0, "A desk."));
-        assert_eq!(all[1], Ended::Same { at_ms: 1 });
+        assert_eq!(all[1], Ended::Same { of_ms: 0, at_ms: 1 });
         assert!(matches!(all[2], Ended::Failed(_)));
         assert_eq!(all[3], written(3, "A cat."));
     }

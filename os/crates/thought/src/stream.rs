@@ -1047,8 +1047,8 @@ pub struct Frame {
     /// The same view larger ([`crate::glimpse::NEWEST`]), for the newest of a moment: the model
     /// says where a thing is in it. None when the eyes gave none.
     pub large: Option<Vec<u8>>,
-    /// Where the camera pointed then (`Glimpse::aim`); none when the body didn't say.
-    pub aim: Option<[f64; 2]>,
+    /// How the lamp stood then (`Glimpse::pose`); none when the body didn't say.
+    pub pose: Option<pai_msgs::head_settle::Pose>,
 }
 
 impl Frame {
@@ -5162,7 +5162,7 @@ mod skill_progress {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         });
         stream.happens(S, S, What::Looked(NEW.to_owned()));
         assert_eq!(told(&stream, S), [true, false, false]);

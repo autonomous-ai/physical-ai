@@ -255,7 +255,7 @@ pub fn given_of(answer: &serde_json::Value, attached: Option<Vec<u8>>) -> Given 
             jpeg,
             changed_pct: glimpse.changed_pct,
             large,
-            aim: glimpse.aim,
+            pose: glimpse.pose,
         }),
         None => Given::Failed,
     }

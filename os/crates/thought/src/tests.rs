@@ -3120,7 +3120,7 @@ async fn where_a_thing_is_comes_from_a_question_of_its_own_at_every_step() {
                 jpeg: format!("small {at}").into_bytes(),
                 changed_pct: None,
                 large: Some(format!("large {at}").into_bytes()),
-                aim: None,
+                pose: None,
             }],
             ..Fresh::default()
         };
@@ -3174,7 +3174,7 @@ async fn where_a_thing_is_is_let_go_as_the_eyes_close() {
             jpeg: b"small".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -4974,7 +4974,7 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
                 jpeg: format!("{to_us}-{n}").into_bytes(),
                 changed_pct: Some(pct),
                 large: None,
-                aim: None,
+                pose: None,
             })
             .collect()
     };
@@ -4992,7 +4992,7 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
             jpeg,
             changed_pct: Some(100),
             large: None,
-            aim: None,
+            pose: None,
         });
     }
     stream.poll(4_000_000, &awake(), pictures(first));
@@ -5077,7 +5077,7 @@ async fn how_many_pictures_a_moment_shows_is_a_setting() {
                 jpeg: vec![n as u8],
                 changed_pct: Some(50),
                 large: None,
-                aim: None,
+                pose: None,
             })
             .collect();
         stream.poll(
@@ -5142,7 +5142,7 @@ async fn a_refused_picture_steps_on_without_it() {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..called("look at this")
     };
@@ -5181,7 +5181,7 @@ async fn no_picture_from_the_camera_lets_the_last_one_go_at_once() {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5209,7 +5209,7 @@ async fn no_picture_while_a_step_runs_never_brings_its_picture_back() {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5240,7 +5240,7 @@ async fn the_newest_picture_alone_goes_large() {
         jpeg: format!("small-{at_us}").into_bytes(),
         changed_pct: Some(100),
         large: large.map(<[u8]>::to_vec),
-        aim: None,
+        pose: None,
     };
     let has = |words: &str, jpeg: &[u8]| words.contains(&crate::stream::base64(jpeg));
     let mut told = async |now_us: u64, frames: Vec<Frame>| {
@@ -5281,13 +5281,13 @@ fn the_picture_is_asked_small() {
 #[test]
 fn a_glimpse_is_taken_only_whole_and_small() {
     use crate::glimpse::{Given, given_of};
-    let taken = |changed_pct, large: Option<&[u8]>, aim| {
+    let taken = |changed_pct, large: Option<&[u8]>, pose| {
         Given::Picture(Frame {
             at_us: 1,
             jpeg: b"jpeg".to_vec(),
             changed_pct,
             large: large.map(<[u8]>::to_vec),
-            aim,
+            pose,
         })
     };
     use pai_msgs::camera_glimpse::MOST_BYTES;
@@ -5308,11 +5308,21 @@ fn a_glimpse_is_taken_only_whole_and_small() {
         taken(Some(7), None, None)
     );
     // Both sizes of one picture, and where it was taken.
-    let both = json!({"width": 320, "height": 240, "at_us": 1, "at_unix_ms": 2, "aim": [0.5, 0.25],
+    let both = json!({"width": 320, "height": 240, "at_us": 1, "at_unix_ms": 2, "pose": {"base_yaw": 0.5, "shoulder": 0.0, "elbow": 0.0, "head_roll": 0.0, "head_pitch": 0.25},
         "larger": {"width": 800, "height": 600, "from": 4}});
     assert_eq!(
         given_of(&both, Some(b"jpeglarge".to_vec())),
-        taken(None, Some(b"large"), Some([0.5, 0.25]))
+        taken(
+            None,
+            Some(b"large"),
+            Some(pai_msgs::head_settle::Pose {
+                base_yaw: 0.5,
+                shoulder: 0.0,
+                elbow: 0.0,
+                head_roll: 0.0,
+                head_pitch: 0.25,
+            })
+        )
     );
     assert_eq!(given_of(&both, Some(b"jpeg".to_vec())), Given::Failed);
     let wide = json!({"width": 5000, "height": 480, "at_us": 1, "at_unix_ms": 2});
@@ -5330,7 +5340,7 @@ fn picture_of(jpeg: &[u8]) -> crate::glimpse::Given {
         jpeg: jpeg.to_vec(),
         changed_pct: None,
         large: None,
-        aim: None,
+        pose: None,
     })
 }
 
@@ -5474,7 +5484,7 @@ async fn the_camera_closing_lets_every_picture_go_and_the_step_holding_one() {
             jpeg: jpeg.to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5522,7 +5532,7 @@ async fn a_failed_step_retried_after_no_picture_holds_none() {
             jpeg: b"foo".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..called("look")
     };
@@ -5624,7 +5634,7 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
             jpeg: b"rose".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5717,7 +5727,7 @@ async fn how_people_looked_goes_as_a_picture_shows_nobody() {
             jpeg: b"rose".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5749,7 +5759,7 @@ async fn how_people_looked_goes_as_the_camera_is_shut() {
         jpeg: b"rose".to_vec(),
         changed_pct: None,
         large: None,
-        aim: None,
+        pose: None,
     };
     let picture = Fresh {
         frames: vec![frame],
@@ -5974,7 +5984,7 @@ async fn a_forget_drops_what_it_saw_before() {
             jpeg: b"rose".to_vec(),
             changed_pct: None,
             large: None,
-            aim: None,
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -8599,7 +8609,7 @@ async fn eyes_shut_replaces_an_old_focus_and_even_a_recent_picture() {
         jpeg: b"old".to_vec(),
         changed_pct: None,
         large: None,
-        aim: None,
+        pose: None,
     });
     stream.poll(2_000_000, &view, asked);
     tokio::time::sleep(Duration::from_millis(20)).await;
