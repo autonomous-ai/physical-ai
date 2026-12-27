@@ -9,6 +9,8 @@ Counts for what the lamp does without being asked. Every word in them is invente
   night (02:40).
 - **`names.py`**: one bag in one morning is one curiosity: does a step name it from the list it was shown? 96 questions, by the rules of #13006.
 - **`two_questions.py`**: "may somebody be hurt?" and "which earlier line?", which let the red bag through on 27 December. 88 questions.
+- **`story.py today`**, then **`without`**: does the story of the small red box in the opening make it ask? 128 questions each; `opening.md` is that
+  opening, of `first/build-2000b`.
 
 ## What fits, by the lamp's own manners (`thought/manners.md`)
 
