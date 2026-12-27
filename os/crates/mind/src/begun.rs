@@ -432,7 +432,8 @@ impl Mind {
 
     /// Asks memory for `line`, whose words have come and may go on. They stand 0.45 s and more before the pause at
     /// which its talk is begun, in 27 of 33 drafts, and memory takes 0.31 s (the lamp, 27 Dec). A talk that then asks
-    /// the very same has what was found ([`Self::found_early`]); one that asks anything else asks for itself.
+    /// the very same has what was found ([`Self::found_early`]); one that asks anything else asks for itself. Newer words
+    /// take the place of those before, which are asked for no further.
     pub fn asks_memory_early(&self, line: Line, runtime: &tokio::runtime::Handle) {
         let Some(line) = to_begin(line).filter(Line::worded) else {
             return;
@@ -450,7 +451,7 @@ impl Mind {
             && !(early.as_ref()).is_some_and(|early| early.is(&asked, forgot_us, calls))
         {
             *early = Some(Early {
-                finding: Some(self.finds(asked.clone(), runtime)),
+                finding: Some(self.finds(asked.clone(), Some(self.early_ask.clone()), runtime)),
                 asked,
                 forgot_us,
                 calls,
@@ -459,14 +460,13 @@ impl Mind {
     }
 
     /// What memory finds for `asked`, where it was asked for the same as the words came. Once: whoever reads again later
-    /// asks again.
+    /// asks again. With other words for the same line, those asked for before are wanted no more.
     pub(crate) fn found_early(&self, asked: &remembered::Asked) -> Option<remembered::Finding> {
         let (forgot_us, calls) = (self.senses.knows_us(), self.held.calls());
         let mut early = self.early.lock().ok()?;
-        let early = early.as_mut()?;
-        early
-            .is(asked, forgot_us, calls)
-            .then(|| early.finding.take())?
+        let early = (early.as_mut()).filter(|early| early.asked.line == asked.line)?;
+        let finding = early.finding.take();
+        finding.filter(|_| early.is(asked, forgot_us, calls))
     }
 
     /// What is around `line` now, as `world` tells it.

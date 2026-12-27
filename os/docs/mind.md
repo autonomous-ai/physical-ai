@@ -507,7 +507,9 @@ so the slowest one is the wait. It holds times only, never what was read.
 begun once somebody has been quiet for 0.45 s, by when the same words have mostly stood that long (27 of 33 drafts, the lamp,
 27 Dec). So each new wording of an open line that may be for the lamp is asked for at once, and the talk begun with the very
 same question (line, words, person) has what was found, once. After a forget, after a deed of the lamp's, or with one word
-more it asks anew, as it does for a line whose words all come at its end.
+more it asks anew, as it does for a line whose words all come at its end. One such ask at a time, since memory answers one
+and works out one question's meaning ahead: of the words that come meanwhile only the newest are asked for, and what
+nobody waits for any more is not asked for its meaning.
 
 `memory for <the line's id>` parts memory's own: when what the line's words find was there, and when
 the second answer was, which has what its meaning finds too, or that it wasn't in time and the talk went on

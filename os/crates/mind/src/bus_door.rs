@@ -1797,10 +1797,10 @@ impl Senses for BusSenses {
             words: words.to_owned(),
             ..Asked::default()
         };
-        self.find(&asked, &|_| ()).lines
+        self.find(&asked, &|_| true).lines
     }
 
-    fn find(&self, asked: &Asked, so_far: &dyn Fn(Found)) -> Found {
+    fn find(&self, asked: &Asked, so_far: &dyn Fn(Found) -> bool) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
         // What memory recalled when this line opened, taken at once: no search on the answer's
         // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
@@ -1825,7 +1825,7 @@ impl Senses for BusSenses {
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN, &|_| ())
+        self.found_for(asked, Recalling::ThinkingBack, THINK_WITHIN, &|_| true)
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1874,13 +1874,13 @@ impl BusSenses {
         }
     }
 
-    /// What the words find is handed to `so_far`, before the line's meaning is asked for.
+    /// What the words find is handed to `so_far`, before the line's meaning is asked for: it isn't, once nobody waits.
     fn found_for(
         &self,
         asked: &Asked,
         recalling: Recalling,
         within: Duration,
-        so_far: &dyn Fn(Found),
+        so_far: &dyn Fn(Found) -> bool,
     ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
@@ -1900,7 +1900,10 @@ impl BusSenses {
         let zone_now = crate::time::zone_now();
         let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         if let Some(by_words) = &by_words {
-            so_far(found(by_words, now, recalling));
+            let by_words = found(by_words, now, recalling);
+            if !so_far(by_words.clone()) {
+                return Ok(by_words);
+            }
         }
         let words_took = began.elapsed();
         let whole = told(&ask, within.saturating_sub(words_took));

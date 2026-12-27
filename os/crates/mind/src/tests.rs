@@ -1864,7 +1864,7 @@ async fn what_memory_found_by_the_words_is_told_when_the_meaning_comes_too_late(
         fn find(
             &self,
             _: &crate::remembered::Asked,
-            so_far: &dyn Fn(crate::remembered::Found),
+            so_far: &dyn Fn(crate::remembered::Found) -> bool,
         ) -> crate::remembered::Found {
             so_far(crate::remembered::Found {
                 lines: vec!["kept (number 4): her sister is Eva".into()],
@@ -1914,6 +1914,7 @@ fn what_is_found_is_handed_over_before_the_meaning_is_asked_for() {
     let found = senses.find(&asked, &|found| {
         assert_eq!(found.kept, [(4, "her sister is Eva".to_owned())]);
         handed.fetch_add(1, Ordering::SeqCst);
+        true
     });
     let (asks, handed) = serving.join().unwrap();
     assert_eq!(handed, 1, "before the second ask");
@@ -24012,6 +24013,77 @@ async fn the_talk_begun_at_the_pause_has_what_memory_found_as_the_words_came() {
         assert_eq!(senses.0.lock().unwrap().len(), asked.len() + 1);
         assert!(again.lines[0].contains(&format!("found {} ", asked.len() + 1)));
     }
+}
+
+/// Memory at work on the first words of a line, and what it was asked, each with whether its whole answer was wanted.
+struct OneByOne(Mutex<Vec<(String, bool)>>);
+
+impl Senses for OneByOne {
+    fn world(&self) -> Option<Value> {
+        None
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        unreachable!("found as it comes")
+    }
+    fn find(
+        &self,
+        asked: &crate::remembered::Asked,
+        so_far: &dyn Fn(crate::remembered::Found) -> bool,
+    ) -> crate::remembered::Found {
+        std::thread::sleep(Duration::from_millis(100));
+        let wanted = so_far(Default::default());
+        let mut all = self.0.lock().unwrap();
+        all.push((asked.words.clone(), wanted));
+        crate::remembered::Found {
+            lines: vec![format!("found for {}", asked.words)],
+            ..Default::default()
+        }
+    }
+}
+
+/// Memory answers one at a time and works out one question's meaning ahead (Learn on #13006, 27 Dec): of the words that
+/// come while it is asked, only the newest are asked for after it, and what was outdated is asked for no further. What a
+/// talk waits for is asked to its end, though somebody else's words come.
+#[tokio::test]
+async fn of_words_that_come_while_memory_is_asked_only_the_newest_are_asked_for() {
+    let senses = Arc::new(OneByOne(Mutex::default()));
+    let model = Scripted::new(vec![]);
+    let mind = Mind::new(
+        model,
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let here = tokio::runtime::Handle::current();
+    for (id, words) in [
+        ("h-1.2-3", "where"),
+        ("h-1.2-3", "where are"),
+        ("h-1.2-3", "where are my keys?"),
+    ] {
+        mind.asks_memory_early(said_ago(id, words, 1), &here);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let waits = {
+        let mind = mind.clone();
+        tokio::spawn(async move {
+            mind.recall("h-1.2-3", "where are my keys?", None, true)
+                .await
+        })
+    };
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    mind.asks_memory_early(said_ago("h-1.2-4", "lunch?", 1), &here);
+    let found = waits.await.unwrap();
+    assert_eq!(found.lines, ["found for where are my keys?"]);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let asked = |words: &str, wanted| (words.to_owned(), wanted);
+    assert_eq!(
+        *senses.0.lock().unwrap(),
+        [
+            asked("where", false),
+            asked("where are my keys?", true),
+            asked("lunch?", true)
+        ]
+    );
 }
 
 /// The second reading writes the same words another way: the talk begun by the first is the answer.

@@ -284,10 +284,16 @@ impl Finding {
 }
 
 impl Finds {
-    pub(crate) fn so_far(&self, found: Found) {
+    /// Whether anybody still waits for it.
+    pub(crate) fn wanted(&self) -> bool {
+        !self.whole.is_closed()
+    }
+
+    pub(crate) fn so_far(&self, found: Found) -> bool {
         if let Ok(mut so_far) = self.so_far.lock() {
             *so_far = found;
         }
+        self.wanted()
     }
 
     pub(crate) fn whole(self, found: Found) {

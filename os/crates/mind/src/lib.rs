@@ -862,11 +862,11 @@ pub trait Senses: Send + Sync + 'static {
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
     /// What memory finds for a line, and the numbers of what was kept among it: by default
     /// [`Self::recall`]'s lines. What is there before all of it is handed to `so_far`, for whoever
-    /// waits no longer.
+    /// waits no longer: it says whether anybody still wants the rest.
     fn find(
         &self,
         asked: &remembered::Asked,
-        _so_far: &dyn Fn(remembered::Found),
+        _so_far: &dyn Fn(remembered::Found) -> bool,
     ) -> remembered::Found {
         remembered::Found {
             lines: self.recall(&asked.line, &asked.words),
@@ -875,7 +875,7 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// The same, asked by the model itself: with why, when memory gives none.
     fn think_back(&self, asked: &remembered::Asked) -> Result<remembered::Found, &'static str> {
-        Ok(self.find(asked, &|_| ()))
+        Ok(self.find(asked, &|_| true))
     }
     /// What memory keeps before the talk, of `person` too: nothing by default.
     fn remembered(&self, _person: Option<&str>) -> remembered::Remembered {
@@ -1215,6 +1215,8 @@ pub struct Mind {
     begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
     /// What memory was asked last for a line's words as they came ([`Mind::asks_memory_early`]).
     early: std::sync::Mutex<Option<begun::Early>>,
+    /// Held while memory is asked so, first come first served: it answers one at a time and works out one question's meaning ahead.
+    early_ask: Arc<tokio::sync::Mutex<()>>,
     /// The answer the voice has, until it is over ([`Mind::stands`]).
     on_its_way: std::sync::Mutex<Option<aloud::OnItsWay>>,
     /// Lines kept until their second reading is over.
@@ -1834,6 +1836,7 @@ impl Mind {
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
             early: std::sync::Mutex::default(),
+            early_ask: Arc::default(),
             on_its_way: std::sync::Mutex::default(),
             readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
@@ -5233,18 +5236,24 @@ impl Mind {
             days: None,
         };
         let finding = (self.found_early(&asked))
-            .unwrap_or_else(|| self.finds(asked, &tokio::runtime::Handle::current()));
+            .unwrap_or_else(|| self.finds(asked, None, &tokio::runtime::Handle::current()));
         finding.within(RECALL_WITHIN).await
     }
 
-    /// Asks memory, on a thread of `runtime`'s: whoever wants what it finds waits for it.
+    /// Asks memory, on a thread of `runtime`'s: whoever wants what it finds waits for it, and once nobody does it is
+    /// asked no more. `one_by_one`: held as it is asked, so that of several only the one still wanted is.
     fn finds(
         &self,
         asked: remembered::Asked,
+        one_by_one: Option<Arc<tokio::sync::Mutex<()>>>,
         runtime: &tokio::runtime::Handle,
     ) -> remembered::Finding {
         let (senses, (finding, had)) = (self.senses.clone(), remembered::Finding::new());
         runtime.spawn_blocking(move || {
+            let _alone = one_by_one.as_ref().map(|one| one.blocking_lock());
+            if !had.wanted() {
+                return;
+            }
             let whole = senses.find(&asked, &|found| had.so_far(found));
             had.whole(whole);
         });

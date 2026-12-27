@@ -352,7 +352,9 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 được bắt đầu khi người nói đã im 0,45 s, mà đến lúc đó chính những lời ấy thường đã có từ chừng ấy lâu (27 trên 33 lần, trên đèn,
 27/12). Vì vậy mỗi cách viết mới của một câu còn mở và có thể dành cho đèn được hỏi ngay, và câu trả lời bắt đầu với đúng câu hỏi ấy
 (câu, lời, người) nhận điều đã tìm được, một lần. Sau một lần quên, sau một việc đèn đã làm, hoặc thêm một từ thì nó hỏi lại,
-cũng như với câu mà mọi lời chỉ đến ở cuối.
+cũng như với câu mà mọi lời chỉ đến ở cuối. Mỗi lúc chỉ một lần hỏi như thế, vì bộ nhớ trả lời từng câu một và chỉ tính trước
+ý nghĩa của một câu hỏi: trong những lời đến trong lúc ấy chỉ lời mới nhất được hỏi, và điều không ai còn chờ thì không được
+hỏi tiếp về ý nghĩa.
 
 Dòng nhật ký của mỗi câu cho biết nó kết thúc thế nào, lời đầu đi lúc nào và kết thúc lúc nào, tính
 bằng ms.
