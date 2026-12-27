@@ -496,6 +496,19 @@ impl<'a> Tools<'a> {
                     Err(refusal) => return Err(refused(&refusal, false)),
                 }
             }
+            // The same read supplies the revision and the original setter.
+            // The selected item can be well beyond the first page.
+            (
+                Call::Set {
+                    replaces: Some(id), ..
+                },
+                _,
+            ) => self.ask(&Request::ListSet {
+                after_id: id.checked_sub(1).ok_or(Failure::NotFound)?,
+                limit: 1,
+                pending_only: false,
+                asker: asker.clone(),
+            })?,
             (Call::Set { .. }, _) if caller.is_some() => match self.ask_raw(&Request::ListSet {
                 after_id: 0,
                 limit: 8,
@@ -514,7 +527,7 @@ impl<'a> Tools<'a> {
                 text,
                 when: When::After { seconds },
                 wake,
-                changed: false,
+                replaces: None,
             },
             Some(line),
             Some(caller),
@@ -529,18 +542,28 @@ impl<'a> Tools<'a> {
             }
         }
         let same = match &call {
-            Call::Set { text, .. } => same_words_set(&before, text),
+            Call::Set {
+                text,
+                replaces: None,
+                ..
+            } => same_words_set(&before, text),
             _ => Vec::new(),
         };
         let request = match call {
             Call::Set {
-                text, when, wake, ..
+                text,
+                when,
+                wake,
+                replaces,
             } => Request::Set {
                 wake,
                 guard,
                 text,
                 when,
-                person: caller.and_then(|caller| caller.setter.clone()),
+                person: match replaces {
+                    None => caller.and_then(|caller| caller.setter.clone()),
+                    Some(id) => original_setter(&before, id)?,
+                },
             },
             Call::Skip(skip) => {
                 let id = match skip.id {
@@ -874,22 +897,14 @@ impl Tools<'_> {
     ) -> Result<Value, Failure> {
         let old = one["id"].as_u64().ok_or(Failure::Unavailable)?;
         let text = one["text"].as_str().ok_or(Failure::Unavailable)?.to_owned();
-        // The room's stays the room's: set again by no one (the
-        // Reviewer-lead's P3 1 on #8945), so the room still hears of it.
-        let room = caller
-            .filter(|_| one["set_by_room"] == true)
-            .map(|caller| Caller {
-                setter: None,
-                ..caller.clone()
-            });
         let set = self.perform(
             Call::Set {
                 text: text.clone(),
                 when,
                 wake: one["wake"] == true,
-                changed: true,
+                replaces: Some(old),
             },
-            room.as_ref().or(caller),
+            caller,
         )?;
         let new = set["id"].as_u64().ok_or(Failure::Uncertain)?;
         let mut told = json!({"status": "committed", "id": new, "old_id": old, "text": text, "due_unix_ms": set["due_unix_ms"], "local": set["local"], "clock": set["clock"], "say": set["say"]});
@@ -1251,6 +1266,21 @@ impl Tools<'_> {
     }
 }
 
+/// Read the setter from the selected item on the store's private page.
+/// A missing item or a missing person on a personal item cannot grant the
+/// whole room access. The id stays inside the store.
+fn original_setter(page: &Value, id: u64) -> Result<Option<String>, Failure> {
+    let item = &page["items"][0];
+    if item["id"] != id {
+        return Err(Failure::NotFound);
+    }
+    if item["set_by_room"] == true {
+        return Ok(None);
+    }
+    let person = item["person"].as_str().ok_or(Failure::Unavailable)?;
+    Ok(Some(person.to_owned()))
+}
+
 /// The same words, as a person hears them: case and spacing aside.
 fn same_words(a: &str, b: &str) -> bool {
     words(a) == words(b)
@@ -1426,8 +1456,9 @@ enum Call {
         wake: bool,
         text: String,
         when: When,
-        /// In place of one that is changed: never taken for that one asked for again ([`Tools::same_timer`]).
-        changed: bool,
+        /// The item whose time changes. It keeps its setter and is a new
+        /// request even when the words and length match the original.
+        replaces: Option<u64>,
     },
     List {
         after_id: u64,
@@ -1655,7 +1686,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 wake: a.wake,
                 text: a.text,
                 when: When::After { seconds: length },
-                changed: false,
+                replaces: None,
             }
         }
         "set_reminder" => {
@@ -1674,7 +1705,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                     zone: a.zone,
                     fold: a.fold,
                 },
-                changed: false,
+                replaces: None,
             }
         }
         "repeat_reminder" => {
@@ -1736,7 +1767,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 wake: a.wake,
                 text: a.text,
                 when,
-                changed: false,
+                replaces: None,
             }
         }
         "list_reminders" => {

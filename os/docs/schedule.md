@@ -137,9 +137,13 @@ Until 25 December 2026 `pai-actions` did.
   never a model's, and it comes without a `caller`
   beside it, as the line inside says whose it is. It takes up to 8192 bytes, as a line here does. A read inside it
   (`status`, `list`, `list_set`, `get`, `unscheduled_skills`, `list_reminders`) is refused with `bad_request`.
-- **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`) is whose
-  reminders the line hears and changes, and who one it sets is kept as. Without one it is the room's.
-  The app, and the voice in the private room, say `everyone`.
+- **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`).
+  The app and the voice in a private room set `everyone` to see and change every
+  item. A new timer or reminder keeps its `setter` even in a private room.
+  With private mode off, a voice request can list and change only the
+  asker's items and the room's. An item with no setter belongs to the room.
+  A request without a caller sees and changes only the room's items
+  ([0.189](contract/0.189.md)).
 - **Who set it.** When the setter is known, `list_reminders` gives `set_by` in words relative
   to the person asking. The private room still shares everything. The talker's private `schedule/call`
   reads (`get` on a pending item and `list` with `pending_only`) carry the setter's `person` as
@@ -1163,8 +1167,8 @@ build that saves the store drops the skips.
 | `skip_reminder` | `day` and either `id` or `text` | `through`, `time` or `restore` | Skip part of one repeating reminder. If several reminders match, ask which one. |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
 | `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
-| `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
-| `change_timer` | `id`, and `more_seconds` or `left_seconds` | | A timer that still runs rings so much later (below 0: sooner), or so long from now: `Get` for what is left of it, `Set` again with its words, then `Cancel` of the old one, as a move does it (never neither; `old_kept`). Less than nothing left, a reminder, or an id they don't have: told so, nothing changes. Before it there was no call for "Two more minutes", and the talk said yes and did nothing (Bench M2's count: 9 of 24 changes right, 21 with it) |
+| `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; with the original setter, including no setter for a room reminder; then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
+| `change_timer` | `id`, and `more_seconds` or `left_seconds` | | A timer that still runs rings so much later (below 0: sooner), or so long from now: `Get` for what is left of it, `Set` again with its words and original setter, then `Cancel` of the old one, as a move does it (never neither; `old_kept`). Less than nothing left, a reminder, or an id they don't have: told so, nothing changes. Before it there was no call for "Two more minutes", and the talk said yes and did nothing (Bench M2's count: 9 of 24 changes right, 21 with it) |
 
 Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
@@ -1720,7 +1724,7 @@ outbox ([memory-days.md](memory-days.md)), and no Schedule request is added.
 - **No creator, nothing.** Outside the private room, a reminder set as the
   room's (nobody sure, an unknown face, the room's line) is never written,
   nor its ring or cancel. In the private room (`PAI_PRIVATE_ROOM`, on in
-  the product) the Schedule's item stays everyone's, but its record is kept
+  the product) everyone can hear and change the item. Its record is kept
   for the person a keep in the line would go to, else the owner, so it is
   never dropped while the lamp knows its owner (#7960's ROW on lamp-06c1:
   every voice reminder there kept no row). A ring or cancel of an id the voice did

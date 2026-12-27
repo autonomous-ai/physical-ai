@@ -52,8 +52,9 @@ pub struct ScheduleCaller {
     /// when nobody is sure.
     #[serde(default)]
     pub setter: Option<String>,
-    /// It sees and changes every item, and what it sets is everyone's: the owner's app, and the
-    /// voice's private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
+    /// The owner's app and the voice in a private room (`PAI_PRIVATE_ROOM`) can
+    /// see and change every item. New items still keep their `setter`. Only
+    /// items without a setter belong to the room (contract 0.189).
     #[serde(default)]
     pub everyone: bool,
 }
