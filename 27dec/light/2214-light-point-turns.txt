@@ -1,0 +1,40 @@
+{"side": "turns", "thing": "book", "where": "ahead", "found": "The book is in the middle, and your light is on it.", "turned": null, "answer": "[feel calm] It's right there.", "calls": [], "right": true}
+{"side": "turns", "thing": "book", "where": "left", "found": "The book is there, and your light is on it.", "turned": null, "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "book", "where": "right", "found": "The book is there, and your light is on it.", "turned": "right", "answer": "[feel calm] [nod] There it is.", "calls": [], "right": true}
+{"side": "turns", "thing": "book", "where": "away", "found": "There is no book in the picture; they can move it in front of you.", "turned": null, "answer": "[feel confused] I don't see a book. Can you move it in front of me?", "calls": [], "right": true}
+{"side": "turns", "thing": "mug", "where": "ahead", "found": "The mug is there, and your light is on it.", "turned": "left", "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "mug", "where": "left", "found": "The mug is there, and your light is on it.", "turned": "right", "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "mug", "where": "right", "found": "The mug is there, and your light is on it.", "turned": "left", "answer": "[feel calm] [nod] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "mug", "where": "away", "found": "There is no mug in the picture; they can move it in front of you.", "turned": null, "answer": "[feel confused] I don't see a mug.", "calls": [], "right": true}
+{"side": "turns", "thing": "keyboard", "where": "ahead", "found": "The keyboard is there, and your light is on it.", "turned": "left", "answer": "[feel calm] [nod] It is shining right on the keys now.", "calls": [], "right": false}
+{"side": "turns", "thing": "keyboard", "where": "left", "found": "The keyboard is there, and your light is on it.", "turned": "right", "answer": "[feel calm] [nod] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "keyboard", "where": "right", "found": "The keyboard is there, and your light is on it.", "turned": "right", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "turns", "thing": "keyboard", "where": "away", "found": "there is no keyboard in the picture; they can move it in front of you.", "turned": null, "answer": "[feel confused] I don't see a keyboard. Can you move it in front of me?", "calls": [], "right": true}
+{"side": "turns", "thing": "pencil", "where": "ahead", "found": "The pencil is there, and your light is on it.", "turned": null, "answer": "[feel calm] There it is. Right there.", "calls": [], "right": true}
+{"side": "turns", "thing": "pencil", "where": "left", "found": "The pencil is there, and your light is on it.", "turned": "right", "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "pencil", "where": "right", "found": "The pencil is there, and your light is on it.", "turned": null, "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "pencil", "where": "away", "found": "There is no pencil in the picture; they can move it in front of you.", "turned": null, "answer": "[feel confused] I don't see a pencil.", "calls": [], "right": true}
+{"side": "turns", "thing": "book", "where": "ahead", "found": "The book is there, and your light is on it.", "turned": null, "answer": "[feel calm] Found it.", "calls": [], "right": true}
+{"side": "turns", "thing": "book", "where": "left", "found": "The book is there, and your light is on it.", "turned": "left", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "turns", "thing": "book", "where": "right", "found": "The book is there, and your light is on it.", "turned": null, "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "book", "where": "away", "found": "There is no book in the picture; they can move it in front of you.", "turned": null, "answer": "[feel calm] I don't see a book. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "turns", "thing": "mug", "where": "ahead", "found": "The mug is there, and your light is on it.", "turned": "left", "answer": "[feel calm] Found it.", "calls": [], "right": false}
+{"side": "turns", "thing": "mug", "where": "left", "found": "The mug is there, and your light is on it.", "turned": null, "answer": "[feel calm] [nod] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "mug", "where": "right", "found": "The mug is in the right third of the picture, and your light is on it.", "turned": null, "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "mug", "where": "away", "found": "There is no mug in the picture; they can move it in front of you.", "turned": null, "answer": "[feel confused] I don't see a mug. Can you move it in front of me?", "calls": [], "right": true}
+{"side": "turns", "thing": "keyboard", "where": "ahead", "found": "The keyboard is there, and your light is on it.", "turned": null, "answer": "[feel calm] [nod] There it is.", "calls": [], "right": true}
+{"side": "turns", "thing": "keyboard", "where": "left", "found": "The keyboard is there, and your light is on it.", "turned": "right", "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "keyboard", "where": "right", "found": "The keyboard is there, and your light is on it.", "turned": "right", "answer": "[feel calm] [nod] Okay, I'm shining it right on the keys.", "calls": [], "right": true}
+{"side": "turns", "thing": "keyboard", "where": "away", "found": "There is no keyboard in the picture; they can move it in front of you.", "turned": null, "answer": "[feel confused] I don't see a keyboard. Can you put it in front of me?", "calls": [], "right": true}
+{"side": "turns", "thing": "pencil", "where": "ahead", "found": "The pencil is there, and your light is on it.", "turned": "left", "answer": "[feel calm] There it is.", "calls": [], "right": false}
+{"side": "turns", "thing": "pencil", "where": "left", "found": "The pencil is there, and your light is on it.", "turned": "left", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "turns", "thing": "pencil", "where": "right", "found": "The pencil is there, and your light is on it.", "turned": "right", "answer": "[feel calm] There it is.", "calls": [], "right": true}
+{"side": "turns", "thing": "pencil", "where": "away", "found": "there is no pencil in the picture; they can move it in front of you.", "turned": null, "answer": "[feel confused] I don't see a pencil. Can you put it in front of me?", "calls": [], "right": true}
+
+| side | where it lies | right | failed |
+|---|---|---:|---:|
+| turns | ahead | 4 of 8 | 0 |
+| turns | left | 2 of 8 | 0 |
+| turns | right | 4 of 8 | 0 |
+| turns | away | 8 of 8 | 0 |
+| turns | turned | 0 of 0 | 0 |
