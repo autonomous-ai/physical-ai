@@ -2016,6 +2016,31 @@ fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
     assert_eq!(later["result"]["status"], "committed", "{later}");
 }
 
+/// A reminder by a time is known again as a timer is. Another line's is its own, as is another time.
+#[test]
+fn a_reminder_asked_twice_in_one_line_is_set_once() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let ask = |line: &str, act: &str, time: &str| {
+        actions.raw(json!({
+            "op":"call","name":"set_reminder","cause":line,"caller":ann,"id":act,
+            "args":{"text":"Call Ana","time":time}
+        }))
+    };
+    let first = ask("l-1", "a-1", "09:00");
+    assert_eq!(first["result"]["status"], "committed", "{first}");
+    let again = ask("l-1", "a-2", "09:00");
+    assert_eq!(again["result"]["status"], "already_set", "{again}");
+    assert_eq!(again["result"]["id"], first["result"]["id"]);
+    assert_eq!(again["result"]["clock"], first["result"]["clock"]);
+    assert_eq!(again["result"]["say"], tools::SAY_CLOCK);
+    for (line, act, time) in [("l-1", "a-3", "10:00"), ("l-2", "a-4", "09:00")] {
+        let other = ask(line, act, time);
+        assert_eq!(other["result"]["status"], "committed", "{other}");
+    }
+}
+
 #[test]
 fn a_retried_timer_can_be_beyond_the_first_page() {
     let schedule = Schedule::new();

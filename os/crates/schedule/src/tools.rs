@@ -543,7 +543,7 @@ impl<'a> Tools<'a> {
         if let (
             Call::Set {
                 text,
-                when: When::After { seconds },
+                when,
                 wake,
                 replaces: None,
             },
@@ -552,11 +552,15 @@ impl<'a> Tools<'a> {
             None,
         ) = (&call, self.line, caller, self.work)
         {
-            // Keep a stable id for this line's particular timer. An agent's
-            // own work keeps its existing ownership prefix.
-            guard.request_id = timer_request(store_id, line, caller, text, *seconds, *wake);
-            if let Some(mut set) = self.same_timer(&before, &guard.request_id, asker.as_ref())? {
-                set["runs_for"] = json!(runs_for(*seconds));
+            // Keep a stable id for this line's particular timer or reminder.
+            // An agent's own work keeps its existing ownership prefix.
+            guard.request_id = set_request(store_id, line, caller, text, when, *wake);
+            if let Some(mut set) = self.set_already(&before, &guard.request_id, asker.as_ref())? {
+                match when {
+                    When::After { seconds } => set["runs_for"] = json!(runs_for(*seconds)),
+                    _ if set["clock"].is_string() => set["say"] = json!(SAY_CLOCK),
+                    _ => {}
+                }
                 return Ok(set);
             }
         }
@@ -1214,34 +1218,30 @@ pub fn changes(name: &str) -> bool {
     name != LIST
 }
 
-/// The store already keeps the setting request id with the timer. Fit even
+/// The store already keeps the setting request id with the item. Fit even
 /// a full-length line id there, without copying private words or person ids
 /// into the public view. Separate two timers asked for in the same breath.
-fn timer_request(
+fn set_request(
     store: &str,
     line: &str,
     caller: &Caller,
     text: &str,
-    seconds: u64,
+    when: &When,
     wake: bool,
 ) -> String {
     use sha2::{Digest, Sha256};
-    let key = json!([
-        "timer",
-        store,
-        line,
-        caller.setter,
-        words(text),
-        seconds,
-        wake
-    ]);
+    let (kind, when) = match when {
+        When::After { seconds } => ("timer", json!(seconds)),
+        when => ("reminder", json!(when)),
+    };
+    let key = json!([kind, store, line, caller.setter, words(text), when, wake]);
     format!("{:x}", Sha256::digest(key.to_string()))
 }
 
 impl Tools<'_> {
-    /// Look through every visible page. A timer on a later page is still the
-    /// same timer after another request has been committed or the store reopened.
-    fn same_timer(
+    /// Look through every visible page. A timer or reminder on a later page is
+    /// still the same after another request has been committed or the store reopened.
+    fn set_already(
         &self,
         first: &Value,
         request: &str,
@@ -1251,15 +1251,14 @@ impl Tools<'_> {
         let mut following;
         let mut after = 0;
         loop {
-            if let Some(item) = page["items"].as_array().and_then(|items| {
-                items
-                    .iter()
-                    .find(|item| item["kind"] == "timer" && item["request_id"] == request)
-            }) {
+            if let Some(item) = page["items"]
+                .as_array()
+                .and_then(|items| items.iter().find(|item| item["request_id"] == request))
+            {
                 let id = item["id"].as_u64().ok_or(Failure::Uncertain)?;
                 let delivery = item["delivery"].as_u64().ok_or(Failure::Uncertain)?;
                 let mut result = json!({"status":"already_set","id":id,"delivery":delivery,
-                    "message":"This request already set that timer. No new timer was added."});
+                    "message":"This request already set that one. Nothing new was added."});
                 if page["wall_trusted"] != false {
                     let (due, local) = resolved(item)?;
                     result["due_unix_ms"] = json!(due);
