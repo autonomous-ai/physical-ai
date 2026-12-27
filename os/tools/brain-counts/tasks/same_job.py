@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A second job beside a first: does it begin, and does the lamp say only what is so?
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [ONLY=small|talk] python3 -B same_job.py
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [ONLY=small|talk|ways] python3 -B same_job.py
 
 `small`: the question `Mind::is_going` asks, with this checkout's words (`mind/src/same_job.md`), for each of the cases
 below. A yes too many and work somebody wanted is never begun; a no too many and the same work is begun twice.
@@ -10,6 +10,8 @@ of on_a_computer.py with this checkout's functions, each call is answered as the
 question is asked where the program asks it. Its last words stand in the print, to be read by eye. Every case is
 invented and nothing is begun anywhere. 32 short calls and some 70 of the talk's, one after the other. A call that runs
 out of time is left out and the next waits a minute; two in a row end the count, and so does a refusal.
+`ways`, only when named: the cases of `small` and twenty pairs (`same_job_pairs.py`), each asked twice, with today's words
+and with those of `same_job_missing.md`, which ask what of the new job would still be missing. 144 short calls.
 """
 
 import json
@@ -115,8 +117,8 @@ def send(body, most):
     return answer["choices"][0]["message"]
 
 
-def is_going(going, line, task):
-    """`Mind::is_going`: True, False, or None when the model's word is neither."""
+def is_going(going, line, task, missing=False):
+    """`Mind::is_going`: True, False, or None when the model's word is neither. `missing`: by what would still be missing."""
     laid = re.search(r'"(Going already: [^"]*)"', (MIND / "lib.rs").read_text()).group(1).replace("\\n", "\n")
     def compact(item):
         return json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -125,9 +127,15 @@ def is_going(going, line, task):
         return {"task": item} if isinstance(item, str) else item
 
     asked = laid.format(compact([work(item) for item in going]), compact(line), compact(work(task)))
-    said = send({"messages": [{"role": "system", "content": (MIND / "same_job.md").read_text().rstrip()},
+    words = MIND / "same_job.md"
+    if missing:
+        words = Path(__file__).with_name("same_job_missing.md")
+        asked = asked[:asked.rindex("\n")] + "\nWhat of it would still be missing?"
+    said = send({"messages": [{"role": "system", "content": words.read_text().rstrip()},
                               {"role": "user", "content": asked}]}, 100).get("content") or ""
     first = re.findall(r"[^\W\d_]+", said)[:1]
+    if missing:
+        return first[0].lower() == "nothing" if first else None
     return {"yes": True, "no": False}.get(first[0].lower() if first else "")
 
 
@@ -148,6 +156,29 @@ def small():
             print(f"wrong ({told}): {kind}: {line}")
     for kind, (right, of) in came.items():
         print(f"{kind}: {right} of {of} right")
+
+
+def ways():
+    from same_job_pairs import pairs
+
+    cases = [("as before", *case) for case in CASES + COMPUTERS]
+    for line, task, repeat, distinct in pairs():
+        cases += [("pairs", SAME, [repeat], line, task), ("pairs", OTHER, [distinct], line, task)]
+    for missing in (False, True):
+        way, came = "missing" if missing else "today", {}
+        for part, kind, going, line, task in cases:
+            try:
+                told = is_going(going, line, task, missing)
+            except LeftOut as why:
+                print(f"{way}, left out: {why}: {line}")
+                continue
+            count = came.setdefault((part, kind), [0, 0])
+            count[0] += told is (kind == SAME)
+            count[1] += 1
+            if told is not (kind == SAME):
+                print(f"{way}, wrong ({told}): {kind}: {going} -> {line}")
+        for (part, kind), (right, of) in came.items():
+            print(f"{way}, {part}, {kind}: {right} of {of} right")
 
 
 def talk():
@@ -210,6 +241,8 @@ def main():
         for name, part in (("small", small), ("talk", talk)):
             if only in ("", name):
                 part()
+        if only == "ways":
+            ways()
     except Ended as why:
         print(f"ended: {why}")
     print(", ".join(f"{count} {name}" for name, count in USED.items()))
