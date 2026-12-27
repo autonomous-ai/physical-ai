@@ -744,9 +744,12 @@ pub async fn caller_words(
         finished: bool,
     }
     let at = usize::from(position.word);
-    let word = words
-        .get(at)
-        .ok_or_else(|| NoAnswer("no word there".into()))?;
+    if at >= words.len() {
+        return Err(NoAnswer("no word there".into()));
+    }
+    let (at, name) = its_name(words, at);
+    let mut asked = words.to_vec();
+    asked[at] = &name;
     let voice = |other| match other {
         Some(true) => "different",
         Some(false) => "same",
@@ -755,10 +758,10 @@ pub async fn caller_words(
     let heard = format!(
         "Your name sounded near word {} (counting from one), {}.\nCompared with the caller, the first voice is {} and the latest voice is {}.\nHeard: {}",
         at + 1,
-        quoted(word),
+        quoted(&name),
         voice(position.before_other),
         voice(position.after_other),
-        quoted(&words.join(" "))
+        quoted(&asked.join(" "))
     );
     let ask =
         Ask::line(CALLER_WORDS.trim_end(), &heard, Vec::new()).of("whose words they are", 500);
@@ -783,11 +786,47 @@ pub async fn caller_words(
     if !answer.finished && answer.theirs.trim().is_empty() {
         return Ok(None);
     }
-    let (from, to) = where_they_stand(&answer.theirs, words, at)?;
+    // Copied as it was asked, or with the word that was read there.
+    let (from, to) = where_they_stand(&answer.theirs, &asked, at)
+        .or_else(|_| where_they_stand(&answer.theirs, words, at))?;
     if to == words.len() || !answer.finished {
         return Ok(None);
     }
     Ok(u16::try_from(from).ok().zip(u16::try_from(to).ok()))
+}
+
+/// The word where the name sounded near `at`, and how the question has it: the name, whatever the reader made of the sound.
+/// With "Hey, Lynn" in it four calls of four went by, or lost their question (#13006, 27 Dec). What is cut stays as it was
+/// read.
+fn its_name(words: &[&str], at: usize) -> (usize, String) {
+    let bare = |n: usize| {
+        let word = words.get(n)?;
+        Some(
+            word.trim_matches(|c: char| !c.is_alphanumeric())
+                .to_lowercase(),
+        )
+    };
+    let lamp = |n: &usize| bare(*n).as_deref() == Some("lamp");
+    if let Some(at) = [Some(at), Some(at + 1), at.checked_sub(1)]
+        .into_iter()
+        .flatten()
+        .find(lamp)
+    {
+        return (at, words[at].to_owned());
+    }
+    let greets = |n: usize| {
+        bare(n).is_some_and(|word| pai_msgs::address::GREETINGS.contains(&word.as_str()))
+    };
+    let at = if greets(at) && at + 1 < words.len() {
+        at + 1
+    } else {
+        at
+    };
+    let word = words[at];
+    let marks = word
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .trim_start_matches(|c: char| c.is_alphanumeric() || matches!(c, '\'' | '’'));
+    (at, format!("Lamp{marks}"))
 }
 
 /// Where the `copied` words stand in `words`, by their letters and figures alone.
@@ -919,6 +958,63 @@ mod tests {
             asked.contains("said: \"The one on the box.\"\nNobody has answered it, for 3 s.\nBy the sound alone you are 97 of 100 sure that nobody spoke"),
             "{asked}"
         );
+    }
+
+    /// The question has the name where it sounded, and what is cut is counted in the words as they were read.
+    #[tokio::test]
+    async fn a_misread_name_is_asked_about_as_the_name() {
+        for (heard, at, asked, theirs) in [
+            (
+                "Oh. Hey, Lynn. What day is it? I must go.",
+                2,
+                "Oh. Hey, Lamp. What day is it? I must go.",
+                (1, 7),
+            ),
+            // The time of the sound may point at the greeting.
+            (
+                "Oh. Hey, ma'am! What day is it? I must go.",
+                1,
+                "Oh. Hey, Lamp! What day is it? I must go.",
+                (1, 7),
+            ),
+            (
+                "Halen. What day is it? I must go.",
+                0,
+                "Lamp. What day is it? I must go.",
+                (0, 5),
+            ),
+            (
+                "Hey, Lamp. What day is it? I must go.",
+                2,
+                "Hey, Lamp. What day is it? I must go.",
+                (0, 6),
+            ),
+        ] {
+            let words: Vec<&str> = heard.split_whitespace().collect();
+            let name = pai_msgs::NameInLine {
+                word: at,
+                before_other: None,
+                after_other: None,
+            };
+            let copy = |of: &str| {
+                of.split_whitespace()
+                    .skip(theirs.0)
+                    .take(theirs.1 - theirs.0)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            for copied in [copy(asked), copy(heard)] {
+                let answer = serde_json::json!({"theirs": copied, "finished": true}).to_string();
+                let model = Scripted::new(vec![Turn::says(&[&answer])]);
+                let found = caller_words(&*model, &words, name).await.unwrap();
+                assert_eq!(found, Some((theirs.0 as u16, theirs.1 as u16)), "{heard}");
+                assert!(
+                    model.asked()[0].words.contains(asked),
+                    "{}",
+                    model.asked()[0].words
+                );
+            }
+        }
     }
 
     /// The caller's words are found by their letters, wherever they begin. Words that weren't heard, or none, are no answer.

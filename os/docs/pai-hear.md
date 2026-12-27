@@ -100,6 +100,7 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 2. **The mind is asked whose words they are** (`hearing/line` with `since_name`), one question at
    a time. It sees the words before and after the name, the name's approximate position and
    whatever is known of the first and latest voice compared to the caller's ([0.412](contract/0.412.md)).
+   Where the reader wrote another word for the name, the question has the name there; the cut counts in the words as read.
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader
