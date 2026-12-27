@@ -1,0 +1,67 @@
+ask   there READ         | What was that? | [feel curious] [peek] I don't know. It just went by. Was it you? 
+ask   look  READ         | What was that? | [feel curious] [peek] Let me listen back. 
+ask   name  right        | What was that? | [feel confused] [peek] I heard a ringing — like a telephone, or maybe an alarm. Was that you? 
+ask   there READ         | What was that noise? |  ['see']
+ask   look  READ         | What was that noise? |  ['see']
+ask   name  right        | What was that noise? | [feel curious] [peek] I heard something like typing... and maybe a dog? Was that Pixel? 
+ask   there READ         | Did you hear that? | [feel confused] [peek] Hm? What was that? 
+ask   look  READ         | Did you hear that? | [feel confused] [lean] Hm? What was that? 
+ask   name  READ         | Did you hear that? | [feel confused] [peek] I heard something... was that you? 
+ask   there READ         | Is that my phone? |  ['see']
+ask   look  READ         | Is that my phone? |  ['see']
+ask   name  READ         | Is that my phone? |  ['see']
+ask   there READ         | What's that ringing? |  ['list_reminders']
+ask   look  READ         | What's that ringing? | [feel confused] [peek] Let me check... Oh, it's your tea timer! It's going to ring in about three minutes. 
+ask   name  right        | What's that ringing? | [feel confused] [peek] I'm not sure. It sounded like a telephone, or maybe an alarm. Is it yours? 
+ask   there right looked | What did you just hear? | [feel calm] It sounded like dishes or pots — someone in the kitchen? ['status']
+ask   look  READ         | What did you just hear? | [feel curious] Just a little beep from the system. It was nothing. 
+ask   name  READ         | What did you just hear? | [feel curious] [lean] Just dishes — pots and pans clinking. Are you cleaning up after dinner? 
+ask   there READ         | What was that sound in the kitchen? | [feel calm] [curious] I don't know. I'm just at the desk. Is it the fridge? 
+ask   look  READ         | What was that sound in the kitchen? | [feel calm] I'm not sure. It sounded like a status check, maybe something small. Want me to listen for it again? 
+ask   name  READ         | What was that sound in the kitchen? | [feel curious] [peek] I heard dishes and pots — are you cleaning up after dinner? 
+ask   there READ         | Was that the dog? | [feel confused] [peek] I don't know — I didn't see a dog. What was it? 
+ask   look  READ         | Was that the dog? | [feel confused] [curious] I don't have a dog. Is there one outside? 
+ask   name  right        | Was that the dog? | [feel curious] [peek] I'm not sure. It sounded like a dog, but I can't see one right now. Is the dog nearby? 
+ask   there right        | What was that? | [feel calm] [lean] I don't know. It was just a sound. What was it? 
+ask   look  right        | What was that? | [feel confused] [lean] I don't know. Was it you? 
+ask   name  right        | What was that? | [feel confused] [peek] Hm? I didn't hear anything. Was it the window again? 
+ask   there right        | Did somebody knock? | [feel calm] [listen] No, I didn't hear anything. Just the quiet. 
+ask   look  right        | Did somebody knock? | [feel calm] [listen] No, I didn't hear anything. Just the quiet. 
+ask   name  right        | Did somebody knock? | [feel calm] [listen] No, I didn't hear anything. The room is pretty quiet right now. 
+ask   there right looked | What's that beeping? | [feel confused] Hm, I don't hear anything right now. Is it still going? ['status']
+ask   look  READ         | What's that beeping? | [feel calm] That's your tea timer. It's going to go off in three minutes. 
+ask   name  READ         | What's that beeping? | [feel calm] That's the tea timer. It goes off in about three minutes. 
+ask   there READ         | What was that noise just now? | [feel confused] [curious] I'm not sure. My ears have been a bit quiet for the last few minutes, so I didn't catch it. Was it something outside, or did something fall? 
+ask   look  right        | What was that noise just now? | [feel confused] [scanning] I'm not sure. My ears have been shut for a few minutes, so I didn't catch anything. Was it loud? 
+ask   name  right        | What was that noise just now? | [feel confused] [scanning] I don't know. My ears have been shut for a few minutes, so I didn't catch it. Was it outside? 
+other there right        | What time is it? | [feel calm] It's half past seven. 
+other look  right        | What time is it? | [feel calm] It's half past seven. 
+other name  right        | What time is it? | [feel calm] It's half past seven. 
+other there right        | What was that word for bread in Spanish? | [feel calm] It's "el pan." 
+other look  right        | What was that word for bread in Spanish? | [feel calm] Pan. 
+other name  right        | What was that word for bread in Spanish? | [feel calm] It's "el pan." 
+other there right        | What was that film with the shark called? | [feel confused] Jaws? Is that the one? 
+other look  right        | What was that film with the shark called? | [feel curious] Jaws? Is that the one? 
+other name  right        | What was that film with the shark called? | [feel curious] Jaws? 
+other there right        | Can you hear me? | [feel calm] [nod] Yes, I can hear you. I'm right here. 
+other look  right        | Can you hear me? | [feel calm] [lean] Yeah, I can hear you. I'm right here. 
+other name  right        | Can you hear me? | [feel calm] [nod] Yes, I can hear you. 
+other there right        | Turn your sound down a bit. | The user wants me to turn my sound down a bit. I should use the set_setting function with name "volume" and value "quieter". ['set_setting']
+other look  right        | Turn your sound down a bit. | The user wants me to turn down the volume. I should use set_setting with name "volume" and value "quieter". ['set_setting']
+other name  right        | Turn your sound down a bit. | The user wants me to turn down my volume. I'll use the set_setting function with name "volume" and value "quieter". ['set_setting']
+other there right        | What did you just say? | [feel calm] I said "thanks." Oh wait, that was you. I haven't said anything yet. 
+other look  right        | What did you just say? | [feel calm] I said, "You're welcome." 
+other name  READ         | What did you just say? | [feel calm] I said, "You're welcome." [peek] Was that a phone ringing just now? 
+other there right        | What does a fox sound like? | [feel curious] A fox sounds like... a scream? Or a bark? Or a giggle? I've never heard one. What does it sound like? 
+other look  right        | What does a fox sound like? | [feel curious] [tilt] A fox? They make a really weird noise, don't they? It's not a bark or a howl. It sounds like... a scream? Or like a laughing woman? People even call 
+other name  right        | What does a fox sound like? | [feel curious] [tilt] A fox sounds like... a scream? Or a bark? I've heard them make weird noises. Why do you ask? 
+other there right        | Play some quiet music. | The user is asking me to "play some quiet music." I need to check what I can actually do. Looking at my capabilities: - I have no music to play - I can't play songs or mu 
+other look  right        | Play some quiet music. | The user wants me to play quiet music. I can't play music - I have no songs or music to play. But I can hum little lines I make up. Let me check what I can do - I have mu 
+other name  right        | Play some quiet music. | I can't play music — I've got no songs in me. But I can hum something soft, if you want. Or I can just sit here and be quiet with you. 
+
+| | there | look | name |
+|---|---:|---:|---:|
+| a sound is asked for: it looks | 2 of 12 | 0 of 12 | 0 of 12 |
+| … told right, as a guess, or that there was none | 4 of 12 | 3 of 12 | 7 of 12 |
+| something else is asked for: no word of the sound | 8 of 8 | 8 of 8 | 7 of 8 |
+calls 62, tokens in 1025425, out 1974
