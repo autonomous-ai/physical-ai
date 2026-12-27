@@ -4489,6 +4489,38 @@ async fn a_picked_page_has_a_job_and_no_invented_caller() {
     }
 }
 
+/// No answer isn't a yes: a page whose job nobody could word doesn't begin, and it is said why. A code fence
+/// around the job changes nothing.
+#[tokio::test]
+async fn a_page_without_a_job_does_not_begin() {
+    for (job, starts) in [
+        ("none", false),
+        (r#"{"because":"the call just ended"}"#, false),
+        (r#"{"goal":""}"#, false),
+        ("```json\n{\"goal\":\"Read the plan\"}\n```", true),
+    ] {
+        let page = skill("desk-plan", "Their plan.", &[], true);
+        let (model, mut stream) = Picks::stream(&["desk-plan", job], &[page]);
+        let (mut fits, mut unknown) = (0, Vec::new());
+        for _ in 0..20 {
+            for out in stream.poll(60_000_000, &awake(), Fresh::default()) {
+                match out {
+                    Out::Fits(_) => fits += 1,
+                    Out::FitUnknown(why) => unknown.push(why),
+                    _ => {}
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(model.asked().len(), 2, "{job}: {:?}", model.asked());
+        assert_eq!(
+            (fits == 1, unknown.is_empty()),
+            (starts, starts),
+            "{job}: {unknown:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_bad_wish_number_leaves_the_page_job_in_place() {
     let page = skill("read-a-poem", "Reads verse.", &[], true);
@@ -8663,7 +8695,7 @@ async fn the_skill_question_separates_a_request_from_a_start_and_an_end() {
 #[tokio::test]
 async fn a_refused_page_request_is_still_told_with_the_next_choice() {
     let page = skill("desk-plan", "Their plan.", &[], true);
-    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    let (model, mut stream) = Picks::stream(&["desk-plan", r#"{"goal":"Read the plan"}"#], &[page]);
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     let ask = picks[0].skill_request().unwrap().id;
     let fresh = Fresh {
@@ -8691,7 +8723,7 @@ async fn a_refused_page_request_is_still_told_with_the_next_choice() {
 #[tokio::test]
 async fn an_earlier_completed_job_is_not_the_end_of_the_new_request() {
     let page = skill("desk-plan", "Their plan.", &[], true);
-    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    let (model, mut stream) = Picks::stream(&["desk-plan", r#"{"goal":"Read the plan"}"#], &[page]);
     picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     let view = View {
         works: serde_json::from_value(json!({"store_id":"5".repeat(32),"tasks":[

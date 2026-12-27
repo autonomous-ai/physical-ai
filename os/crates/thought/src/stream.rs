@@ -3546,8 +3546,7 @@ impl Stream {
         } = *asking.picked.take()?;
         let job = if skill.page {
             let goal = job["goal"].as_str().and_then(crate::handover::brief);
-            let extra = if goal.is_none()
-                || asking.withheld.is_some()
+            let extra = if asking.withheld.is_some()
                 || self.withheld.is_some()
                 || !asking.seen.still_public(view)
             {
