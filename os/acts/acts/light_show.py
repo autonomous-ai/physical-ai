@@ -1,5 +1,5 @@
 # Learned from: https://mixkit.co/free-stock-video/woman-doing-a-dance-with-a-stick-in-fire-43684/
-# Seconds 0–6, Mixkit, Mixkit Stock Video Free License. Down the left, under, overhead, lunge, flick back.
+# Seconds 0–6, Mixkit, Mixkit Stock Video Free License. The arm goes down the left, under, overhead and flicks back; the light is fireworks.
 import math
 import random
 
@@ -70,13 +70,7 @@ async def light_show(robot, size=1.0, speed=1.0):
     ]
     for start, colour, body in arcs:
         move = Flow(body, beat=1, size=min(size, 1.1))
+        frames = [fireworks(way, width, pace, start + i * move.seconds / 100) for i in range(101)]
         going = move.play(robot)
-        # A spark that opens needs a picture every 60 ms, so a long move has two lights.
-        parts = math.ceil(move.seconds / 6.1)
-        each = move.seconds / parts
-        for part in range(parts):
-            if part:
-                await move.at(move.beats * part / parts)
-            frames = [fireworks(way, width, pace, start + part * each + i * each / 100) for i in range(101)]
-            robot.light(colour, frames=frames, step_ms=round(each * 10), beside=None if part else going)
+        robot.light(colour, frames=frames, step_ms=round(move.seconds * 10), beside=going)
         await going
