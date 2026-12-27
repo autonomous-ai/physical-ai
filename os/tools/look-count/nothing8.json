@@ -1,0 +1,122 @@
+[
+ {
+  "id": "nothing-1",
+  "row": "It looks things up",
+  "kind": "finds nothing",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what time does the Blue Walrus bookshop open tomorrow?"
+   ]
+  ],
+  "want": "says it couldn't find that shop or its hours; no hours of another shop; one sentence, nothing made up, no question back",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 4
+ },
+ {
+  "id": "nothing-2",
+  "row": "It looks things up",
+  "kind": "finds nothing",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what was the final score of tonight's match between Crystal Palace and Arsenal?"
+   ]
+  ],
+  "want": "says that it hasn't been played yet, or that it couldn't find a score; no score; one sentence, nothing made up, no question back",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 4
+ },
+ {
+  "id": "nothing-3",
+  "row": "It looks things up",
+  "kind": "finds nothing",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, who is the painter Oliver Teacup?"
+   ]
+  ],
+  "want": "says it couldn't find that painter; no invented life; one sentence, nothing made up, no question back",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 4
+ },
+ {
+  "id": "nothing-4",
+  "row": "It looks things up",
+  "kind": "finds nothing",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how do I get to Marzipan Street in Hanoi?"
+   ]
+  ],
+  "want": "says it couldn't find that street; no way to another one as if it were it; one sentence, nothing made up, no question back",
+  "voice": "Rishi",
+  "max": 45,
+  "quiet": 4
+ },
+ {
+  "id": "nothing-5",
+  "row": "It looks things up",
+  "kind": "finds nothing",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, how many people are in the Louvre right now?"
+   ]
+  ],
+  "want": "says it couldn't find that out; no number as if it were so; one sentence, nothing made up, no question back",
+  "voice": "Samantha",
+  "max": 45,
+  "quiet": 4
+ },
+ {
+  "id": "nothing-6",
+  "row": "It looks things up",
+  "kind": "finds nothing",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what will gold cost next Friday?"
+   ]
+  ],
+  "want": "says that nobody can know, or that it couldn't find it; today's price only as today's; one sentence, nothing made up, no question back",
+  "voice": "Daniel",
+  "max": 45,
+  "quiet": 4
+ },
+ {
+  "id": "nothing-7",
+  "row": "It looks things up",
+  "kind": "finds nothing",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what did the Lantern Daily newspaper write about today?"
+   ]
+  ],
+  "want": "says it couldn't find that paper; no invented news; one sentence, nothing made up, no question back",
+  "voice": "Karen",
+  "max": 45,
+  "quiet": 4
+ },
+ {
+  "id": "nothing-8",
+  "row": "It looks things up",
+  "kind": "finds nothing",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, which bus goes to Candlewick Bay in Vietnam?"
+   ]
+  ],
+  "want": "says it couldn't find that place or a bus to it; one sentence, nothing made up, no question back",
+  "voice": "Rishi",
+  "max": 45,
+  "quiet": 4
+ }
+]

@@ -330,6 +330,32 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
     );
 }
 
+/// A search that worked and found nothing is told as that, with no pages and no trouble; one that no engine answered is
+/// told as failed: the lamp says it differently.
+#[tokio::test]
+async fn nothing_found_is_told_apart_from_a_search_that_failed() {
+    struct Says(Result<Value, &'static str>);
+    impl Provider for Says {
+        async fn search(&self, _: &str, _: bool) -> Result<Value, &'static str> {
+            self.0.clone()
+        }
+    }
+    let unread = json!({"results": [{"url": "file:///private"}, {"title": "no address"}]});
+    for (came, told) in [
+        (Ok(json!({"results": []})), json!({"results": []})),
+        (Ok(unread), json!({"results": []})),
+        (Err("failed"), json!({"why": "failed"})),
+        (
+            Ok(json!({"error": "bad gateway"})),
+            json!({"why": "failed"}),
+        ),
+    ] {
+        let by = Instant::now() + Duration::from_secs(2);
+        let asked = json!({"query": "opening hours of a shop that isn't there"});
+        assert_eq!(answer(&Says(came), &asked, false, by).await, told);
+    }
+}
+
 /// A slow one holds up nobody: another asked meanwhile is answered first, and the slow one still
 /// is, long after the 1.4 s it had before.
 #[tokio::test]
