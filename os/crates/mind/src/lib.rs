@@ -1331,6 +1331,8 @@ pub struct Mind {
     pub waits_for: Arc<asked_first::Waits>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
+    /// Held while the model is asked whether they have had it ([`Mind::had_it`]).
+    having: tokio::sync::Mutex<()>,
     /// Which decisions and answers carried each open read-back. IDs only.
     readbacks: std::sync::Mutex<asked_first::Readbacks>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
@@ -1893,6 +1895,7 @@ impl Mind {
             asked_first: std::sync::Mutex::default(),
             waits_for: Arc::default(),
             owed: std::sync::Mutex::default(),
+            having: tokio::sync::Mutex::default(),
             readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             last_words: std::sync::Mutex::default(),

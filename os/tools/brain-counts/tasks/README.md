@@ -38,3 +38,9 @@ Beside the ten wishes stand five whose time is no later part. At most 92 calls. 
 `asks_them.py`: does "May I delete them?" count as a question that waits, and "Let me know if you'd like anything else" as
 the end of a report? Sixteen questions, twelve such reports, and twelve plain ones, some of which quote a question. 40 short
 calls.
+
+# A job's answer, told once
+
+`had_result.py`: after the lamp told what came of a job in words of its own, it asks a model whether they know the answer
+now, and tells it again if not. Ten answers are "I couldn't", told honestly, eight are found and told short, and of
+fourteen they heard nothing yet. 32 short calls. With another `owed.rs` named behind it, it asks with that one's words.
