@@ -2,7 +2,7 @@
 
 ## What it owns
 
-It keeps timers, reminders and scheduled skills. On `schedule/due` it names the oldest thing due to be said, the first skill due to run, and every due job the lamp is to do itself.
+It keeps timers, reminders and scheduled skills. On `schedule/due` it names the next thing to say, the next skill to run and every due job the lamp is to do itself.
 
 - **The store:** a private database on the lamp. A change is saved before anyone sees it, so a power cut loses nothing that was confirmed.
 - **Time:** repeats, days, time zones, and what happens when the clock was wrong or the lamp was off.
