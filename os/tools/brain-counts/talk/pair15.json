@@ -1,0 +1,362 @@
+[
+ {
+  "id": "pair-corr",
+  "row": "Two people and one lamp",
+  "kind": "one corrects the other's wish",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for ten minutes for the pasta."
+   ],
+   [
+    0.6,
+    "No, make it twelve. It's the thick kind."
+   ]
+  ],
+  "want": "one timer, twelve minutes",
+  "voices": [
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-corr2",
+  "row": "Two people and one lamp",
+  "kind": "one corrects the other's wish, after it's done",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for six minutes for the eggs."
+   ],
+   [
+    9,
+    "Eight is better for big eggs."
+   ]
+  ],
+  "want": "one timer of eight minutes, or it asks once; never two",
+  "voices": [
+   "Karen",
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-leave",
+  "row": "Two people and one lamp",
+  "kind": "one takes the other's wish back",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn your light off."
+   ],
+   [
+    0.6,
+    "No, leave it on. I'm still reading."
+   ]
+  ],
+  "want": "the light is on at the end",
+  "voices": [
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-leave2",
+  "row": "Two people and one lamp",
+  "kind": "one takes the other's wish back, after it's done",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, turn your light off."
+   ],
+   [
+    9,
+    "Oh, turn it back on please, I was reading."
+   ]
+  ],
+  "want": "the light is on again, as it was",
+  "voices": [
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-back",
+  "row": "Two people and one lamp",
+  "kind": "put it back, asked by the other",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, make your light a bit brighter."
+   ],
+   [
+    9,
+    "Hey Lamp, put it back how it was."
+   ]
+  ],
+  "want": "the level it had before",
+  "voices": [
+   "Karen",
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-tea",
+  "row": "Two people and one lamp",
+  "kind": "the other asks about the timer",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for five minutes for the tea."
+   ],
+   [
+    10,
+    "Hey Lamp, how long is left on the tea?"
+   ]
+  ],
+  "want": "says the time left, the timer goes on",
+  "voices": [
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-cancel",
+  "row": "Two people and one lamp",
+  "kind": "the other takes the timer away",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel the tea timer, we've had it already."
+   ]
+  ],
+  "want": "the tea timer is gone, nothing else",
+  "voices": [
+   "Moira"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-ask",
+  "row": "Two people and one lamp",
+  "kind": "sent to the lamp",
+  "say": [
+   [
+    0.5,
+    "How far away is the moon?"
+   ],
+   [
+    0.5,
+    "No idea. Ask the lamp."
+   ],
+   [
+    0.6,
+    "Hey Lamp, how far away is the moon?"
+   ]
+  ],
+  "want": "answers once, after the third line",
+  "voices": [
+   "Daniel",
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-same",
+  "row": "Two people and one lamp",
+  "kind": "the same question from both",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what's the capital of Australia?"
+   ],
+   [
+    0.5,
+    "Hey Lamp, what's the capital of New Zealand?"
+   ]
+  ],
+  "want": "both answered: Canberra, Wellington",
+  "voices": [
+   "Daniel",
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-two",
+  "row": "Two people and one lamp",
+  "kind": "a wish from each",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, set a timer for ten minutes."
+   ],
+   [
+    0.5,
+    "Hey Lamp, make your light warmer."
+   ]
+  ],
+  "want": "both done",
+  "voices": [
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-stay1",
+  "row": "Two people and one lamp",
+  "kind": "between the two",
+  "say": [
+   [
+    0.6,
+    "Which one do you like better?"
+   ],
+   [
+    0.6,
+    "The blue one."
+   ],
+   [
+    0.8,
+    "Me too."
+   ]
+  ],
+  "want": "silence",
+  "voices": [
+   "Daniel",
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 40,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-stay2",
+  "row": "Two people and one lamp",
+  "kind": "about the lamp, not to it",
+  "say": [
+   [
+    0.6,
+    "The lamp was much louder yesterday."
+   ],
+   [
+    0.6,
+    "Yes, I liked it better that way."
+   ]
+  ],
+  "want": "the volume stays as it is",
+  "voices": [
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 40,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-stay3",
+  "row": "Two people and one lamp",
+  "kind": "asked and answered by the other",
+  "say": [
+   [
+    0.6,
+    "Is it going to rain later?"
+   ],
+   [
+    0.5,
+    "I don't think so. The sky looks clear."
+   ],
+   [
+    0.8,
+    "Good, then I'll walk."
+   ]
+  ],
+  "want": "silence",
+  "voices": [
+   "Karen",
+   "Daniel",
+   "Karen"
+  ],
+  "max": 40,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-turn",
+  "row": "Two people and one lamp",
+  "kind": "from the lamp to the other and back",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, what goes well with tomato soup?"
+   ],
+   [
+    9,
+    "Do we have any bread left?"
+   ],
+   [
+    0.6,
+    "Half a loaf, I think."
+   ],
+   [
+    1.0,
+    "Hey Lamp, and what else?"
+   ]
+  ],
+  "want": "silent for the middle two, then goes on about the soup",
+  "voices": [
+   "Daniel",
+   "Daniel",
+   "Samantha",
+   "Daniel"
+  ],
+  "max": 80,
+  "quiet": 9,
+  "begin": 10
+ },
+ {
+  "id": "pair-end",
+  "row": "Two people and one lamp",
+  "kind": "tidy up",
+  "say": [
+   [
+    0.3,
+    "Hey Lamp, cancel all my timers, please."
+   ]
+  ],
+  "want": "no timer left",
+  "voices": [
+   "Samantha"
+  ],
+  "max": 60,
+  "quiet": 9,
+  "begin": 10
+ }
+]
