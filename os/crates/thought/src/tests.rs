@@ -9113,6 +9113,41 @@ async fn a_stop_whose_verdict_was_missed_is_known_by_the_worlds_list() {
     }
 }
 
+/// The last word on a line counts, in the same look or in a later one: what was taken for a stop and wasn't is none any more
+/// (Stage on #13006, 27 Dec).
+#[tokio::test]
+async fn a_correction_in_the_worlds_list_takes_a_stop_back() {
+    let stop = json!({"n": 1, "kind": "heard", "ref": "l-1", "to_the_lamp": true,
+        "heard": {"called": {"open": false}, "words": "Stop it now."}});
+    let no = json!({"n": 2, "kind": "judged", "ref": "l-1", "to_the_lamp": false, "said_to": "person",
+        "judged": {"open": false}});
+    let list = |entries: &[&serde_json::Value]| json!({"happened": {"n": entries.len(), "entries": entries}});
+    let to_it = "said to you, to stop or to wait";
+    for at_once in [true, false] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        if !at_once {
+            view.world = list(&[&stop]);
+            stream.poll(1_000_001, &view, heard_words("l-1", "Stop it now."));
+            assert!(asks_until(&mut stream, &model, 1).await.contains(to_it));
+        }
+        view.world = list(&[&stop, &no]);
+        let fresh = match at_once {
+            true => heard_words("l-1", "Stop it now."),
+            false => heard_words("l-2", "Nice."),
+        };
+        stream.poll(1_000_002, &view, fresh);
+        let now = asks_until(&mut stream, &model, 2 - usize::from(at_once)).await;
+        assert!(!now.contains(to_it), "at once {at_once}: {now}");
+        assert!(
+            now.contains("said to somebody else"),
+            "at once {at_once}: {now}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_world() {
     let full = pai_msgs::WorldHappened::ENTRIES_MOST;

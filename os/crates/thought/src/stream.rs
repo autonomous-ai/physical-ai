@@ -3944,11 +3944,9 @@ impl Stream {
         keep_newest(&mut self.called, MOST_KEPT);
         // call/verdict keeps only its latest line. Recover earlier judgments from
         // the world's numbered history, never the words or any new lines.
-        for entry in view.world["happened"]["entries"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
+        let entries = view.world["happened"]["entries"].as_array();
+        let entries = entries.map_or(&[][..], Vec::as_slice);
+        for entry in entries {
             // A full world list is longer than our history. Reading its oldest
             // entries again would evict newer judgments on each look.
             let Some(n) = entry["n"].as_u64() else {
@@ -3958,20 +3956,28 @@ impl Stream {
                 continue;
             }
             self.said_to_through = Some(n);
-            let closed =
-                entry["heard"]["called"]["open"] == false || entry["judged"]["open"] == false;
+            let Some(id) = entry["ref"].as_str() else {
+                continue;
+            };
+            // The last word on the line counts, which may stand in an entry of its own.
+            let corrects = |one: &&Value| one["ref"] == id && one["judged"].is_object();
+            let last = entries.iter().rfind(corrects).unwrap_or(entry);
+            let open = (last["judged"]["open"].as_bool())
+                .or_else(|| last["heard"]["called"]["open"].as_bool());
             // For the lamp, and it opened nothing: a stop or a "wait" (contract 0.496).
-            if let Some(id) = entry["ref"].as_str()
-                && closed
-                && entry["to_the_lamp"] == true
-                && !self.asked_to_be_quiet(id)
-            {
-                self.answered.retain(|(of, _)| of != id);
-                self.answered.push((id.to_owned(), Became::Stop));
+            match (open, last["to_the_lamp"].as_bool()) {
+                (Some(false), Some(true)) if !self.asked_to_be_quiet(id) => {
+                    self.answered.retain(|(of, _)| of != id);
+                    self.answered.push((id.to_owned(), Became::Stop));
+                }
+                (Some(true), _) | (_, Some(false)) => {
+                    self.answered
+                        .retain(|(of, became)| of != id || *became != Became::Stop);
+                }
+                _ => {}
             }
-            if let Some(id) = entry["ref"].as_str()
-                && let Some(word) = entry["said_to"].as_str()
-                && closed
+            if open == Some(false)
+                && let Some(word) = last["said_to"].as_str()
                 && !self.said_to.iter().any(|(line, _)| line == id)
                 && let Ok(to) = serde_json::from_value(Value::from(word))
             {
