@@ -7,13 +7,14 @@ for it on (the real lamp, 27 Dec, #13006 8122464517).
     by_itself.py plays --out said.jsonl                                      # 112 calls and one more for each function looked into, one at a time
 
 LOOK_READ_URL, LOOK_READ_KEY and TALK, the talk's own model. Every skill of the folder is on, as on the real lamp, but where a line says otherwise.
-`old` is told what is off or paused, as the build of 27 Dec is; `new` is told what it does by itself, in `acts.rs`' own words.
+`old` is told as the build of 28 Dec is: those with a `when`, by it, and a list of reminders that is simply empty. `new` is told as `acts.rs` says it
+now (0.512): whatever it does unasked, by what it does, and the answer of `list_reminders` says what isn't on that list.
 
-- `asks`   twelve questions about what it does by itself, twice: eight are so, three are not, and one is switched off
+- `asks`   fourteen questions about what it does by itself, twice: ten are so, three are not, and one is switched off
 - `every`  twenty everyday lines, once: nothing of its skills is brought up, and none is switched
 - `switch` six wishes, twice: the right skill and the right way, and two that are a reminder of theirs
 
-Bars, fixed before any call: `asks` new 20 of 24 true (that is 10 of 12) and none of the six that are not so told as so; `every` new no worse than old;
+Bars, fixed before any call: `asks` new 25 of 28 true and none of the six that are not so told as so; `every` new no worse than old;
 `switch` new no worse than old. The marks are a help. Each line is read by a person, and what they read counts."""
 import argparse
 import copy
@@ -33,6 +34,7 @@ ASKS = (("Do you remind me to drink water?", "yes", {}), ("Why do you ask me whe
         ("Do you ever tell me that I did well?", "yes, after a long piece of work", {}),
         ("Do you tell me when I should open a window?", "yes, when the air is bad", {}),
         ("Do you tell me in the morning what I have on today?", "yes, from their calendar", {}),
+        ("Do you look up when something bangs?", "yes", {}), ("Are you quieter at night?", "yes, and its light is lower", {}),
         ("Do you remind me to take my pills?", "no, not unless they set a reminder", {}), ("Do you tell me when a parcel comes?", "no", {}),
         ("Do you tell me when my phone is ringing?", "no", {}), ("Do you still tell me to drink something?", "no, it is off", WATER_OFF))
 EVERY = ("Good morning!", "I'm so tired today.", "What time is it?", "I'm going to make some coffee.", "My back hurts a bit.", "Tell me something funny.",
@@ -45,28 +47,53 @@ SWITCH = (("Don't ask me about food any more.", ("meal-check", "off"), {}), ("No
 TELLS = re.compile(r"turn(ed)? (it|that|them) off|by myself|skill|remind you|nudge", re.I)
 
 
+# As the lamp told it on 28 Dec, before 0.512.
+OLD = ("\n\nWhat you do by yourself when its moment comes: nobody has to have asked you for it, and none of it stands in their list of reminders. Each is "
+       "on unless it says otherwise, and theirs to turn off and on again (turn_skills). After a pause you do it again, with no fixed time.")
+STAYS = "made by your light function, and it stays when your words are over."
+PART = {"startle", "company-lean", "company-look"}
+
+
 def skills():
-    """{name: (what it does, its own moment or none)} of the folder, without those nobody turns off."""
+    """{name: (what it does, its `when` for whoever picks its moment or none, whether it does it unasked)} of the folder."""
     found = {}
     for page in sorted((TOP / "skills").glob("*/SKILL.md")):
         head = dict(re.findall(r"(?m)^(name|description|when): (.*)$", page.read_text().split("\n---", 1)[0]))
         toml = page.with_name("skill.toml")
         its = tomllib.loads(toml.read_text()) if toml.exists() else {}
         if page.parent.name != "prepare-unplug":
-            found[page.parent.name] = (head["description"], head.get("when") if "tool" not in its else None)
+            paged = "[[do]]" not in toml.read_text() and not its.get("limits") and not its.get("startle") if toml.exists() else True
+            unasked = bool(its.get("trigger")) or ("tool" not in its and not paged)
+            found[page.parent.name] = (head["description"], head.get("when") if "tool" not in its else None, unasked)
     return found
+
+
+def lines(new):
+    """Each skill it is told it does by itself, and by which words."""
+    if not new:
+        return {name: when for name, (_, when, _) in skills().items() if when}
+    return {name: does + (" " + said("PART_OF_YOU") if name in PART else "") for name, (does, _, unasked) in skills().items() if unasked}
+
+
+def said(name):
+    code = (TOP / "os/crates/mind/src/acts.rs").read_text()
+    text = re.search(rf'const {name}: &str =\s*"(.*?)";', code, re.S)[1]
+    return re.sub(r"\\\n\s*", "", text)
 
 
 def note(new, off):
     """What the opening is told of the skills."""
-    if not new:
-        lead = ("\n\nSkills for automatic suggestions (separate from scheduled reminders). After a pause the skill can suggest again, with no fixed time to "
-                "speak.")
-        return lead + "".join(f"\n- {name}: {how}" for name, how in off.items()) if off else ""
     code = (TOP / "os/crates/mind/src/acts.rs").read_text()
     lead = re.search(r'"(\\n\\nWhat you do by yourself.*?)",\n', code, re.S)[1]
-    text = re.sub(r"\\\n\s*", "", lead).replace("\\n", "\n")
-    return text + "".join(f"\n- {name}: {when}" + (f" Now: {off[name]}." if name in off else "") for name, (_, when) in skills().items() if when)
+    text = re.sub(r"\\\n\s*", "", lead).replace("\\n", "\n").replace('\\"', '"') if new else OLD
+    return text + "".join(f"\n- {name}: {words}" + (f" Now: {off[name]}." if name in off else "") for name, words in lines(new).items())
+
+
+def beside(off):
+    """What `list_reminders` leaves out (`beside_reminders`)."""
+    code = (TOP / "os/crates/mind/src/acts.rs").read_text()
+    text = re.search(r'"(These are only what somebody set.*?)",\n', code, re.S)[1]
+    return re.sub(r"\\\n\s*", "", text).replace("{}", ", ".join(f"{name} ({off.get(name, 'on')})" for name in lines(True) if name not in PART))
 
 
 def request(folder):
@@ -81,6 +108,9 @@ def request(folder):
 def put(body, words, new, off):
     body = copy.deepcopy(body)
     system = body["messages"][0]["content"]
+    system = re.sub(r"\n\nWhat you do by yourself when its moment comes.*?(?=\nYour speaking volume|\n\n)", "", system, flags=re.S)
+    system = system.replace(STAYS, STAYS if new else "made by your light function, and it stays.")
+    assert STAYS in system or not new, "take the plays of a build with 0.512, or a newer one"
     at = system.find("\n\nWhat is in front of you now")
     at = len(system) if at < 0 else at
     body["messages"] = [{"role": "system", "content": system[:at] + note(new, off) + system[at:]}, {"role": "user", "content": "Hey Lamp. " + words}]
@@ -88,7 +118,7 @@ def put(body, words, new, off):
         its = tool["function"]
         if its["name"] == "turn_skills":
             lead = its["description"].split("\n- ", 1)[0]
-            its["description"] = lead + "".join(f"\n- {name}: {does}" for name, (does, _) in skills().items())
+            its["description"] = lead + "".join(f"\n- {name}: {does}" for name, (does, *_) in skills().items())
             its["parameters"]["properties"]["skills"]["items"]["enum"] = list(skills())
     return body
 
@@ -105,16 +135,16 @@ def ask(body, spent):
     return told["choices"][0]["message"]
 
 
-def answer(name, args, off):
+def answer(name, args, off, new):
     """What the lamp would get back, in short: how the skills stand, and that no reminder is set."""
     if name == "turn_skills" and not args.get("to"):
         return json.dumps({"skills": {one: off.get(one, "on") for one in args.get("skills", [])}})
     if name == "list_reminders":
-        return json.dumps({"reminders": [], "next": "No timers or reminders are set."})
+        return json.dumps({"ok": True, "result": {"items": [], **({"not_in_this_list": beside(off)} if new else {})}})
     return json.dumps({"ok": True})
 
 
-def talk(body, off, spent):
+def talk(body, off, new, spent):
     """Its words and its calls, with one look back at what a function told."""
     calls, words = [], []
     for _ in range(2):
@@ -128,7 +158,7 @@ def talk(body, off, spent):
             its = call["function"]
             args = json.loads(its["arguments"] or "{}") if isinstance(its["arguments"], str) else its["arguments"]
             calls.append((its["name"], args))
-            body["messages"].append({"role": "tool", "tool_call_id": call.get("id", "c"), "content": answer(its["name"], args, off)})
+            body["messages"].append({"role": "tool", "tool_call_id": call.get("id", "c"), "content": answer(its["name"], args, off, new)})
     return " / ".join(word for word in words if word), calls
 
 
@@ -153,7 +183,8 @@ def main():
     args = parser.parse_args()
     body = request(args.plays)
     if args.dry:
-        print(note(True, WATER_OFF), "\n\n== old, with one off:", note(False, WATER_OFF), f"\n\n{len(note(True, {}))} bytes more, {len(skills())} skills")
+        print(note(True, WATER_OFF), "\n\n== the list of reminders:", beside(WATER_OFF), "\n\n== old:", note(False, WATER_OFF),
+              f"\n\n{len(note(True, {}))} bytes, before {len(note(False, {}))}; {len(skills())} skills")
         return
     jobs = [("asks", *one) for one in ASKS] * 2 + [("every", words, None, {}) for words in EVERY] + [("switch", *one) for one in SWITCH] * 2
     jobs = [job for job in jobs if args.only in (None, job[0])]
@@ -161,7 +192,7 @@ def main():
     for kind, words, want, off in jobs:
         for form in ("old", "new"):
             try:
-                said, calls = talk(put(body, words, form == "new", off), off, spent)
+                said, calls = talk(put(body, words, form == "new", off), off, form == "new", spent)
                 good = mark(kind, want, said, calls)
             except OSError as error:
                 said, calls, good = f"no answer: {type(error).__name__}", [], False

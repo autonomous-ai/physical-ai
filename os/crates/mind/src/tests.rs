@@ -30669,7 +30669,10 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
             && beside.contains(", tea (on), night (on)"),
         "{beside}"
     );
-    assert!(!beside.contains("sit-back"), "{beside}");
+    assert!(
+        !beside.contains("sit-back") && !beside.contains("startle"),
+        "{beside}"
+    );
     assert_eq!(acts::Listed::default().beside_reminders(0, None), None);
     let mut switches =
         json!({"sip-of-water":"off_until_tomorrow","missing":"off_until_tomorrow","stretch":"off"});
