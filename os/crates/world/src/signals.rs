@@ -296,6 +296,7 @@ impl Signals {
 
     pub fn body_now(&mut self, now: &BodyNow, at_us: u64) {
         self.now.sits_since_us = now.sits_since_us;
+        self.now.arm_seat = now.arm_seat;
         self.body_at = at_us;
     }
 
@@ -542,6 +543,7 @@ impl Signals {
         }
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
+        now.arm_seat = now.arm_seat.filter(|_| body);
         let desk = holds(self.desk_at, us(RoomActivity::LASTS));
         now.desk = now.desk.filter(|_| desk);
         if let Some(desk) = now.desk.as_mut()

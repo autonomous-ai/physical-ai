@@ -169,6 +169,8 @@ pub(crate) struct Owed {
 /// Who keeps it, and is told once they had it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Of {
+    /// The arm guard, for as long as this seat still holds.
+    Seat(pai_msgs::ArmSeat),
     /// `pai-schedule`: a timer or a reminder.
     Schedule,
     /// A scheduled start still waiting for the task owner to accept it.
@@ -214,6 +216,10 @@ impl Of {
     /// The ask for its turn ([`request_for`]), which says so.
     fn request(&self, begins: &str, what: &str) -> ActRequest {
         let mut request = request_for(begins, what);
+        if matches!(self, Self::Seat(_)) {
+            // This is the lamp's own news. Nobody asked it to interrupt.
+            request.asked_by = None;
+        }
         if self.rings() {
             let args = &mut request.action.args;
             args.insert(ActRequest::RINGS.to_owned(), json!(true));
@@ -606,13 +612,14 @@ impl Of {
                 person.as_deref()
             }
             Self::Skill { who, .. } => Some(who),
-            Self::Schedule | Self::Photo { .. } => None,
+            Self::Schedule | Self::Photo { .. } | Self::Seat(_) => None,
         }
     }
 
     fn present(&self, world: &Value, private: bool) -> bool {
         match self {
             Self::Schedule => true,
+            Self::Seat(seat) => seat_listener(world) && current_seat(world) == Some(*seat),
             Self::Work {
                 for_person: Some(id),
                 ..
@@ -626,6 +633,37 @@ impl Of {
             _ => audience(self.person(), world, private).is_some(),
         }
     }
+}
+
+pub(crate) fn seat_listener(world: &Value) -> bool {
+    world["quiet_hours"] == false
+        && world["muted"] != true
+        && (world["here"]["someone"] == true || audience(None, world, false).is_some())
+}
+
+fn current_seat(world: &Value) -> Option<pai_msgs::ArmSeat> {
+    serde_json::from_value(world["signals"]["arm_seat"].clone()).ok()
+}
+
+fn seat_facts(seat: pai_msgs::ArmSeat) -> String {
+    use pai_msgs::{ArmJoint, SeatReason};
+    let joint = match seat.joint {
+        ArmJoint::Shoulder => "shoulder",
+        ArmJoint::Elbow => "elbow",
+    };
+    let hold = Duration::from_micros(seat.head_hold_us).as_secs_f64();
+    let why = match seat.reason {
+        SeatReason::HotUntilCool => {
+            "got hot. You can stand again on your own once it cools".to_owned()
+        }
+        SeatReason::HotUntilHold => format!(
+            "got hot. After it cools, a gentle {hold}-second hold on your head pad lets you stand again"
+        ),
+        SeatReason::StrainedUntilHold => format!(
+            "was under strain. A gentle {hold}-second hold on your head pad lets you stand again"
+        ),
+    };
+    format!("Explain why you sat down and what helps. Your {joint} {why}.")
 }
 
 /// An absence of this listener, not the time the desk stood empty. Keep
@@ -686,6 +724,7 @@ impl Owed {
     fn new(of: Of, begins: String, item: Value) -> Self {
         let what = match of {
             Of::Schedule => WHAT,
+            Of::Seat(_) => "explain why the arm sat down and what helps",
             Of::Waiting { .. } | Of::Work { .. } | Of::Refused { .. } => WORK_WHAT,
             Of::Photo { .. } => PHOTO_WHAT,
             Of::Skill { .. } => SKILL_WHAT,
@@ -752,6 +791,7 @@ impl Owed {
         use crate::moment::quiet::{ALREADY_SAID, LATE, MODEL, NO_WORDS, UNSAID, VOICE};
         let why = end.why.as_deref().unwrap_or_default();
         self.said = end.outcome == Went::Did
+            && (!matches!(self.of, Of::Seat(_)) || end.heard != Some(0))
             || end.stopped_by_a_person()
             || self.had
             || (self.cut > 0 && self.heard.is_empty() && [ALREADY_SAID, UNSAID].contains(&why));
@@ -765,6 +805,7 @@ impl Owed {
             self.cut += 1;
         }
         let heard = match end.outcome {
+            Went::Did if matches!(self.of, Of::Seat(_)) && unheard => None,
             Went::Did => Some(self.sent.as_str()),
             _ if cut => end.heard.map(|heard| split(&self.sent, heard).0),
             _ => None,
@@ -1050,16 +1091,29 @@ impl Mind {
         if primary.said
             || primary.request.id != id
             || !primary.there(&world, private)
-            || call && primary.item["kind"] == WORK
+            || call && (primary.item["kind"] == WORK || matches!(primary.of, Of::Seat(_)))
         {
             return Some(Wording::Absent);
         }
         let mut recipient = primary.of.person();
         let mut beside = Vec::new();
         let mut companions = Vec::new();
+        // A seat can end while the model writes. Give it its own turn
+        // so a release never discards another message or leaves stale advice.
+        if let Of::Seat(seat) = primary.of {
+            let owed = &mut all[index];
+            owed.theirs = false;
+            owed.begun_us = clock::now_us();
+            owed.sent_with = owed.all();
+            return Some(match owed.written.clone() {
+                Some(line) => Wording::Again(line),
+                None => Wording::Ask(format!("{}{}", seat_facts(seat), owed.begun_note())),
+            });
+        }
         if !primary.asks && !primary.plain && !away && !call && !self.somebody_in_need() {
             for other in all.iter() {
                 if other.request.id == id
+                    || matches!(other.of, Of::Seat(_))
                     || other.said
                     || other.asks
                     || other.theirs
@@ -1405,6 +1459,7 @@ impl Mind {
                     sole_speaker(by, &room) == Some(id.as_str())
                 }
                 (Of::Schedule, _) => true,
+                (Of::Seat(_), _) => false,
                 (_, To::Room) | (Of::Photo { .. }, _) => one.there(&room, true),
                 (
                     Of::Waiting { person } | Of::Work { person, .. } | Of::Refused { person, .. },
@@ -1873,6 +1928,49 @@ impl Mind {
         }
     }
 
+    /// The guard, alone, starts and ends the explanation. A missed turn
+    /// leaves it due. Settle the voice's receipt even if the listener has
+    /// since left the room. Never take a turn away from an answer.
+    fn arm_seat(&self) {
+        let Some(world) = self.senses.world() else {
+            return;
+        };
+        let Some(seat) = current_seat(&world) else {
+            // Keep the receipt across a gap in reports. With no current seat
+            // neither the ask nor a queued turn can pass. A new start replaces it.
+            return;
+        };
+        let begins = seat.notice_prefix();
+        if self.had_whole(&begins) {
+            return;
+        }
+        let at_act = self.senses.voice_asks();
+        if !self.owes(&begins) {
+            let one = Owed::new(
+                Of::Seat(seat),
+                begins.clone(),
+                json!({"kind":"arm_seat","text":seat_facts(seat)}),
+            );
+            self.owe(
+                |of| matches!(of, Of::Seat(_)),
+                Some(one.before(&world, &at_act)),
+            );
+        }
+        if !seat_listener(&world)
+            || !at_act.is_empty()
+            || self.speaking_aloud()
+            || self.senses.voice_away()
+            || crate::moment::on_a_call(&*self.senses)
+            || self.somebody_in_need()
+        {
+            if let Ok(mut owed) = self.owed.lock() {
+                self.settle_offers(&mut owed, &world);
+            }
+            return;
+        }
+        self.press(&begins, &world, &at_act);
+    }
+
     /// Lets go of what is owed `of` such, and keeps `one` instead.
     fn owe(&self, of: impl Fn(&Of) -> bool, one: Option<Owed>) {
         if let Ok(mut owed) = self.owed.lock() {
@@ -2056,6 +2154,7 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
     while !stop.load(Ordering::SeqCst) {
         mind.tell_found();
         mind.talk_over();
+        mind.arm_seat();
         mind.photo();
         mind.refused_since();
         while let Ok(Some(message)) = waiting.recv(Duration::ZERO) {
@@ -5486,5 +5585,82 @@ mod tests {
         mind.due(&one(1));
         let same = room.asked.lock().unwrap().pop().unwrap();
         assert_eq!(same.id, next.id, "once is enough");
+    }
+
+    fn seated(reason: &str, here: bool) -> Value {
+        json!({"quiet_hours":false, "muted":false, "here":{"someone":here},
+               "signals":{"arm_seat":{"since_us":11,"joint":"elbow","reason":reason,"head_hold_us":1_000_000}}})
+    }
+
+    #[tokio::test]
+    async fn the_seat_waits_for_a_listener_and_a_free_voice_until_they_hear_it() {
+        for delay in ["empty", "busy", "quiet", "muted", "on_call"] {
+            let (room, mind, model) = lamp(vec![Turn::says(&[
+                "My elbow was hot. I'll stand again when it cools.",
+            ])]);
+            room.no_call.store(delay != "on_call", Ordering::SeqCst);
+            let mut world = seated("hot_until_cool", delay != "empty");
+            world["quiet_hours"] = json!(delay == "quiet");
+            world["muted"] = json!(delay == "muted");
+            *room.world.lock().unwrap() = world;
+            if delay == "busy" {
+                room.voice_asks
+                    .lock()
+                    .unwrap()
+                    .push("telling-something".into());
+            }
+            mind.arm_seat();
+            mind.arm_seat();
+            assert!(room.asked.lock().unwrap().is_empty(), "{delay}");
+            room.no_call.store(true, Ordering::SeqCst);
+            room.voice_asks.lock().unwrap().clear();
+            *room.world.lock().unwrap() = seated("hot_until_cool", true);
+            mind.arm_seat();
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert_eq!(first.asked_by, None);
+            assert!(!first.action.args.contains_key(ActRequest::RINGS));
+            *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+            mind.arm_seat();
+            let retry = room.asked.lock().unwrap()[1].clone();
+            assert_ne!(first.id, retry.id);
+            assert!(!worded(&mind, &first).await.said);
+            assert!(worded(&mind, &retry).await.said, "{delay}");
+            assert!(model.asked()[0].words.contains("elbow got hot"));
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.arm_seat();
+            mind.arm_seat();
+            *room.world.lock().unwrap() = json!({});
+            mind.arm_seat();
+            *room.world.lock().unwrap() = seated("hot_until_cool", true);
+            mind.arm_seat();
+            assert_eq!(room.asked.lock().unwrap().len(), 2);
+            assert_eq!(room.said.lock().unwrap().len(), 1);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_seat_expires_on_recovery_and_a_later_seat_is_its_own() {
+        for (reason, hot) in [("hot_until_hold", true), ("strained_until_hold", false)] {
+            let (room, mind, model) =
+                lamp(vec![Turn::says(&["A gentle hold on my head will help."])]);
+            room.no_call.store(true, Ordering::SeqCst);
+            *room.world.lock().unwrap() = seated(reason, true);
+            mind.arm_seat();
+            let request = room.asked.lock().unwrap()[0].clone();
+            *room.world.lock().unwrap() = json!({"quiet_hours":false,"here":{"someone":true}});
+            mind.arm_seat();
+            assert!(!worded(&mind, &request).await.said);
+            let mut world = seated(reason, true);
+            world["signals"]["arm_seat"]["since_us"] = json!(12);
+            world["signals"]["arm_seat"]["joint"] = json!("shoulder");
+            *room.world.lock().unwrap() = world;
+            mind.arm_seat();
+            let next = room.asked.lock().unwrap()[1].clone();
+            assert!(worded(&mind, &next).await.said);
+            let input = &model.asked()[0].words;
+            assert!(input.contains("shoulder") && input.contains("1-second hold"));
+            assert_eq!(input.contains("got hot"), hot);
+            assert_eq!(input.contains("under strain"), !hot);
+        }
     }
 }

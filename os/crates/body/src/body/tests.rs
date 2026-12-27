@@ -2415,6 +2415,8 @@ fn spoken_to_it_stands_up_and_left_alone_it_folds_down_again() {
     lamp.overload_clears = 1;
     let news = spoken_to(&clock.time);
     let up = standing(100, 5);
+    use pai_msgs::StandMotion;
+    let mut phases = Vec::new();
     let mut highest = 0.0f32;
     let report = run_standing(
         &mut lamp,
@@ -2423,13 +2425,29 @@ fn spoken_to_it_stands_up_and_left_alone_it_folds_down_again() {
         Some(HOME),
         Some(up),
         news,
-        |glimpse| highest = highest.max(glimpse.stand),
+        |glimpse| {
+            highest = highest.max(glimpse.stand);
+            if let Some(motion) = glimpse.stand_motion
+                && phases.last() != Some(&motion)
+            {
+                phases.push(motion);
+            }
+        },
     );
     assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     assert_eq!(report.standing, Some(up));
     assert_eq!(report.standing_refused, None);
     assert!(report.stood && report.retreats.is_empty());
     assert_eq!(highest, 1.0);
+    assert!(
+        phases.windows(3).any(|steps| steps
+            == [
+                StandMotion::Rising,
+                StandMotion::Still,
+                StandMotion::Folding
+            ]),
+        "{phases:?}"
+    );
 
     // The elbow's old flag: torque written once, to it alone, and it is
     // gone. Then the slow profile on all five.
