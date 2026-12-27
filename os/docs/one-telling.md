@@ -30,21 +30,26 @@ A person doesn't compare sentences. They know *that thing, I've told you.*
 
 **2. Every ask to speak says what it tells:** `tells`, a list of such names, beside its words. An answer that also tells the timer has two. A new timer, a new delivery, a new job is a new name, so nothing is ever kept back that is new.
 
-**3. Two facts, each in one place.** *(Changed after Rooms 16, #13006 c8115347560: a result whose ask was heard to its end hasn't always arrived. "Okay." sounds whole, too.)*
+**3. The name belongs to the sentence that tells it, not to the ask.** *(Changed after Stage, #13006 c8115558937, and Rebrand, c8115890912.)* One ask can tell two things, and one answer is several asks (`-s1`, `-s2`, or once more after it found no moment). So `tells` says for each name *which part of the words* tells it, and the end says when that part sounded. The schedule's receipt and the wake-up's both go by that part, whichever was due first.
 
-- **Who has it now** is `pai-act`'s: from the moment an ask takes a name until that ask has ended. Nobody else can take it meanwhile, and all asks pass here.
-- **Whether it arrived** is its owner's, the one program that may ask for it again: `pai-schedule`'s and `pai-tasks`' things are `pai-mind`'s to tell, and so is what it looked up. `act/progress` gives it the end with the names and how far it was heard, and everybody else reads it there.
+**4. Two facts, each in one place.** *(Changed after Rooms 16, c8115347560: "Okay." sounds to its end, too.)*
 
-| Another ask for the same name comes while it is … | then |
+- **Who has it now** is `pai-act`'s. Whoever took a name keeps it over all their asks for it, until *they* let it go or are gone. The end of one ask doesn't free it: only how much was heard is told there.
+- **Whether it arrived** is its owner's, the one program that may ask for it again: `pai-schedule`'s and `pai-tasks`' things are `pai-mind`'s to tell, and so is what it looked up. `act/progress` gives it each name with its part's start and end.
+
+| How the telling ended (`why` and `by` on `act/progress`) | the name |
 |---|---|
-| taken, or being said | it waits for that end. If a sound of it was heard, one that isn't the owner's is let go: `told`. The owner decides whether something is left |
-| over, and the owner says that it arrived | let go |
-| over, and the owner says that it didn't, or only half | the owner asks again, for what is left. One ask with two names, cut after the first: only the second is asked again |
-| taken back, never sounded, or its asker is gone | free again |
+| its part was heard whole | the owner says whether it arrived |
+| "wait" | stays with whoever has it: they go on |
+| "stop" | over: nobody tells it again |
+| a newer line, a mute, the slide, or never a sound of it | goes back to the owner, who still owes it |
+| the program that had it is gone | goes back to the owner |
 
-**4. The durable truth stays where it is.** `pai-schedule` and `pai-tasks` keep what is still owed, also over a restart, and are told by the end of the ask, as now. `pai-act` writes nothing down. If it restarts, what isn't acknowledged is told once more: better once more than never.
+Another ask for a name that somebody has waits. Is the name over by then, it is let go: `told`. The same line read again on better words is a correction and has its own name: line and reading.
 
-**5. A second telling on purpose is a name of its own** that points to the first: the wake-up call nobody answered, "I'm still here". It is never something that slipped through.
+**5. The durable truth stays where it is.** `pai-schedule` and `pai-tasks` keep what is still owed, also over a restart, and are told by the end of the ask, as now. `pai-act` writes nothing down. If it restarts, what isn't acknowledged is told once more: better once more than never.
+
+**6. A second telling on purpose is a name of its own** that points to the first: the wake-up call nobody answered, "I'm still here". It is never something that slipped through.
 
 ## Where a model still has to say it
 
@@ -91,7 +96,7 @@ Read in `first/build-8b` `3bc8dffcd6`.
 | 1 | the line keeps its name on the thinking's wish, also while nobody has judged it | Mirror PM (has it) | 10 of 93 → 1 |
 | 2 | the thinking isn't told of a timer the voice has | Rebrand (counts it at 16:15) | 0 told by the thinking |
 | 3a | **the smallest step:** `tells` on `act/request` and `act/progress`, filled from the ids that have the name already. `pai-act` keeps who has what, and writes into its journal what it *would* have let go. Nothing said changes | Quiet | a day of lists: every double shows, and nothing that was no double |
-| 3b | it does let go, for timers, reminders and look-ups | Quiet, read by Stage and Bus | 3 of 10 → 0 of 40, and none lost in 40 |
+| 3b | it does let go, for timers, reminders and look-ups | Quiet, read by Stage and Bus | 0 told twice and none lost: each of the five ends twice, a program that dies in the middle, and two due at once in both orders, whole and with one left out |
 | 4 | jobs and their questions | Quiet with Rooms 16 | told once in 20 of 20, cut or not |
 | 5 | remarks | Brain Loop | the bag once in a morning |
 
@@ -105,4 +110,6 @@ Read in `first/build-8b` `3bc8dffcd6`.
 ## Who tried to break it
 
 - **Rooms 16:** "heard whole" isn't "arrived", and an ask with two names can be cut between them. Both changed point 3. Their five plays (silent, "okay" alone, cut before the fact, cut after it, complete), with the job first and second and with somebody else waiting, are the test of step 4.
+- **Stage:** an answer in parts lost its name between two parts; "whoever had it goes on" is wrong after a "stop" or a mute; the same line answered anew was let go as told. All three changed points 3 and 4.
+- **Rebrand,** played on `3e8d72e1c5`: two things due at once, and the order of the queue decided whether the wake-up counted as heard. Changed point 3.
 - Next: Builder 4 and Quiet 2, by the PM's word. Stage (the end of every ask), Rebrand (timers), Mirror PM (the line), Brain Loop (remarks), please.
