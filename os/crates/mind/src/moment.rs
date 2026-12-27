@@ -615,6 +615,8 @@ struct Wording<'a> {
     /// The feeling the lamp holds as it is asked.
     held: Option<pai_msgs::FeltKind>,
     wake_us: Option<u64>,
+    /// The looked-up answer's own care (0.339): a mark of its own words never names an act of it.
+    care: bool,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -785,6 +787,7 @@ impl Mind {
             ahead: false,
             held: crate::holds(world.as_ref()),
             wake_us: None,
+            care: false,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await
@@ -1214,6 +1217,7 @@ impl Mind {
             ahead,
             held: crate::holds(world.as_ref()),
             wake_us: talk.rang_us.filter(|_| wake),
+            care,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
@@ -1289,6 +1293,7 @@ impl Mind {
             ahead,
             mut held,
             wake_us,
+            care,
         } = wording;
         let models = telling.by().clone();
         let decide = move |said: bool, quiet: Option<&str>| Decision {
@@ -1302,7 +1307,10 @@ impl Mind {
             ..Taken::default()
         };
         let library = self.senses.acts();
-        let mut directions = marks::Marks::of(library.clone());
+        // Beside somebody in need the words still go, without a move (91cedaf41c): a mark
+        // dances neither in a care turn nor then, whosever words these are (0.339).
+        let in_need = to == SaidFor::Own && self.somebody_in_need();
+        let mut directions = marks::Marks::of(library.clone(), care || in_need);
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {
@@ -1389,7 +1397,6 @@ impl Mind {
         let left = deadline.saturating_duration_since(Instant::now());
         // Words no record may have go in one ask, so that the decision that says so is out before
         // they are heard. So do its own beside somebody in need: they are weighed whole.
-        let in_need = to == SaidFor::Own && self.somebody_in_need();
         let soon = match decide(true, None).withheld {
             Some(_) => left,
             None if in_need => left,
