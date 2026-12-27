@@ -27783,6 +27783,113 @@ async fn a_wish_said_again_is_in_doubt_no_more() {
     }
 }
 
+/// One answer to two people, and a wish of each that nobody made: each is taken back from its own list, by an ask of its own
+/// (Arena on #13006, 28 Dec).
+#[tokio::test]
+async fn two_wishes_of_one_answer_are_two() {
+    const HIS: &str = "p-00000000000000b2";
+    struct Both;
+    impl Senses for Both {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([{"track": "f1", "ids": ["f1"], "person": ANA, "face": {"n": 1, "ids": ["f1"]}},
+                {"track": "f2", "ids": ["f2"], "person": HIS, "face": {"n": 2, "ids": ["f2"]}}]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+            let text = match person {
+                Some(HIS) => "Never sing.",
+                _ => "Stay quiet.",
+            };
+            let page = pai_msgs::memory_told::MemoryOfPerson {
+                asked: vec![pai_msgs::memory_asked::Asked {
+                    id: 1,
+                    text: text.into(),
+                    until_unix_ms: None,
+                    secret: false,
+                    when: None,
+                }],
+                ..Default::default()
+            };
+            crate::remembered::Remembered {
+                person: person.map(|_| page),
+                ..Default::default()
+            }
+        }
+    }
+    let (hers, his) = ("I mostly stay quiet.", "And I never sing.");
+    let model = Scripted::new(vec![
+        Turn::says(&[])
+            .calling(
+                acts::FROM_NOW_ON,
+                json!({"text": "Stay quiet.", "asked_in": hers}),
+            )
+            .calling(
+                acts::FROM_NOW_ON,
+                json!({"text": "Never sing.", "asked_in": his}),
+            ),
+        Turn::says(&["Okay."]),
+    ]);
+    let stage = Stage::default()
+        .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 1})))
+        .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+    let stage = Arc::new(stage);
+    let mind = Mind::new(
+        model,
+        Arc::new(Both),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    let judge = ["1 stands", "no", "no"].map(|word| Turn::says(&[word]));
+    mind.thinks_first_with(Scripted::new(judge.into()));
+    for line in ["l-1", "l-2"] {
+        mind.heard_so(line, "Just now, somebody said something.".into());
+    }
+    let both = Line {
+        face: Some("f2".into()),
+        earlier: vec![EarlierLine {
+            line: "l-1".into(),
+            words: hers.into(),
+            who: None,
+            face: Some("f1".into()),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Name),
+            },
+            ended_us: None,
+            start_us: clock::now_us(),
+            early: false,
+            voice: None,
+        }],
+        ..line("l-2", his)
+    };
+    hear(&mind, both).await;
+    let back = || {
+        let asked = stage.asked().into_iter();
+        asked
+            .filter(|(service, ..)| *service == acts::MEMORY_FORGET.name)
+            .collect::<Vec<_>>()
+    };
+    let by = std::time::Instant::now() + Duration::from_secs(5);
+    while back().len() < 2 {
+        assert!(std::time::Instant::now() < by, "{:?}", stage.asked());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let back = back();
+    assert_ne!(back[0].1, back[1].1, "each by an ask of its own");
+    let mut whose: Vec<_> = back
+        .iter()
+        .map(|(.., body)| body["person"].clone())
+        .collect();
+    whose.sort_by_key(Value::to_string);
+    let mut want = vec![json!(ANA), json!(HIS)];
+    want.sort_by_key(Value::to_string);
+    assert_eq!(whose, want);
+}
+
 /// Asked whether they had meant it, their yes keeps the wish, and nobody asks a second time whether they had.
 #[tokio::test]
 async fn their_yes_keeps_the_wish_they_were_asked_about() {

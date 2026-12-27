@@ -3965,7 +3965,12 @@ impl Mind {
                             .and_then(|result| result.remove(acts::KEPT_AS))
                             .and_then(|id| id.as_u64());
                         if let Some(id) = kept_as {
-                            self.was_it_asked(&line.line, (&calls[at], id, whose), &result, answer);
+                            self.was_it_asked(
+                                (&line.line, answer.ask_id(at)),
+                                (&calls[at], id, whose),
+                                &result,
+                                answer,
+                            );
                         }
                     }
                     answer.acts.extend(act);
