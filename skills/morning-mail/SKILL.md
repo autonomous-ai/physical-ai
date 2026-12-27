@@ -1,39 +1,36 @@
 ---
 name: morning-mail
-description: Once a morning, once you have settled at the desk, the lamp tells you who your five newest mails are from and their subjects, never their text. Needs Gmail linked in the app and your face known to the lamp.
+description: Once you settle in for the morning, the lamp reads senders and subjects from up to five recent Gmail messages. Link Gmail in the app. In private-room mode, anyone alone in view can hear it.
 when: Tells the person it lives with who their newest mails are from, once they have settled in for the day.
 ---
 
 # Morning mail
 
-Once a morning, when you have been at your desk a while, the lamp tells you about your newest
-mail: how many, then who each of the five newest is from and its subject ("You have 5 recent
-mails. From Sam: Lunch on Friday. ..."). It needs Gmail linked in the app: open this lamp,
-then Settings, then Linked accounts.
+Once you settle in for the morning, the lamp tells you who sent your five newest
+messages and reads their subjects. It skips messages it identifies as security
+mail or one-time codes.
 
-The lamp decides by itself when it fits, from what it knows of the moment and the sentence
-above (`when`). No timer or trigger starts it.
+To link Gmail, open this lamp in the app and go to Settings, then Linked accounts.
 
-When it reads:
+The lamp chooses a time from the situation at your desk and the description under
+`when`. It reads at most once a day.
 
-- Only when you are alone with the lamp, it knows your face as its owner's, and nobody has
-  spoken for a minute. If that doesn't happen within an hour, it lets the day go and says
-  nothing.
-- Never in the middle of a conversation, or while the lamp is private, paused or muted.
-- Never while another skill reads to you, or in the minute after.
-- Someone coming into view stops it: "I'll tell you the rest later."
+## Who can hear it
 
-It reads only senders and subjects, never a message's text. Security mail and one-time codes
-are left out: they are neither said nor counted. It keeps nothing of what it read; the journal
-keeps only counts.
+The lamp needs one face in view for five seconds and a minute without speech. In
+private-room mode, it assumes that person is you, even if it has never seen their
+face before. Otherwise it needs to recognize you as the owner.
 
-The lamp uses fixed words, without sending the read to a language model. Its configured speech
-provider may still receive the exact spoken text including senders and subjects to turn it
-into audio.
+The lamp waits up to an hour for a chance to read. It stays quiet during a
+conversation, during quiet hours, with the privacy slide shut, while paused or
+muted, and for a minute after another skill reads aloud. It checks again before
+each line. If someone joins you during a line, they may hear the rest of it.
 
-An installable skill: its owner puts it on from the Skills Store and takes it off. Not in the
-product.
+It leaves out message bodies. The skill's journal records the outcome and counts.
+The configured speech provider may receive the spoken text, including senders and
+subjects, to make the audio.
 
-If asked about it, the lamp says something like: "In the morning, once
-you've been at your desk a while, I'll tell you who your newest mail is
-from."
+You can add or remove this skill in the Skills Store.
+
+If asked what it does, the lamp might say “I can tell you who wrote to you and
+read the subjects when you settle in for the morning.”
