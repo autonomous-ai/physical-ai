@@ -2289,6 +2289,7 @@ impl Mind {
             asking: 0,
             came_of_yes: Vec::new(),
             work_stopped: Vec::new(),
+            work_asked: Vec::new(),
             asks_first: None,
             was_asked: None,
             their_yes: None,
@@ -4547,6 +4548,9 @@ impl Mind {
         let reservation = self.reserve_job(theirs, answer, &ask, skill.as_deref(), &task);
         match &reservation {
             Reservation::Queued(id) | Reservation::Existing(id) => {
+                if matches!(reservation, Reservation::Queued(_)) {
+                    answer.work_asked.push(id.clone());
+                }
                 let mut told = serde_json::json!({"state":"preparing","begun":false,"queued":id,
                     "already_queued":matches!(reservation, Reservation::Existing(_)),
                     "now":"The request is queued here. It has not been sent to the worker yet."});
@@ -4558,7 +4562,7 @@ impl Mind {
             Reservation::Busy => return (None, serde_json::json!({"ok":false,"why":"busy"})),
             // Independent work can still go alongside without borrowing
             // the first job's questions or the answers to them.
-            Reservation::OtherJob | Reservation::Direct => {}
+            Reservation::OtherJob | Reservation::Direct => answer.work_asked.push(ask.id.clone()),
         }
         // A forget before selection must not fall through to a bare request.
         let senses = self.senses.clone();
@@ -4663,15 +4667,9 @@ impl Mind {
                 .iter()
                 .any(|id| id.is_none_or(|id| id == one.id))
         });
-        // A second job requested in this answer may have a different
-        // speaker's line. The answer still knows every line it covers.
-        let separate = |cause: Option<&str>| {
-            cause.is_none_or(|id| {
-                id != answer.cause_id && !answer.also.iter().any(|line| line == id)
-            })
-        };
-        let going = work::under_way(&works, skill, ask.cause.as_deref(), person)
-            .filter(|one| separate(one.cause.as_deref()));
+        let separate = |id: &String| !answer.work_asked.contains(id);
+        let going = work::under_way(&works, skill, person)
+            .filter(|one| one.ask.as_ref().is_none_or(separate));
         let now_us = clock::now_us();
         // Keep the same guard against a second start without claiming the first began.
         let mut why = tasks::UNCONFIRMED;
@@ -4690,8 +4688,7 @@ impl Mind {
             .filter(|one| !unanswered.iter().any(|a| a.id == one.id));
         let unanswered = unanswered.iter().cloned().chain(pending).filter(|one| {
             one.skill.as_deref() == skill
-                && one.cause != ask.cause
-                && separate(one.cause.as_deref())
+                && separate(&one.id)
                 && !work::another_person(one.person.as_deref(), person)
         });
         going.extend(unanswered.map(|one| tasks::not_known_yet(&one, to, now_us)));
@@ -5236,6 +5233,9 @@ struct Answer {
     /// The work this answer has stopped, by its number; none for the only one that was going. The world
     /// view may still have it as going.
     work_stopped: Vec<Option<u64>>,
+    /// Request ids issued in this answer. An earlier answer may already have
+    /// started work for a line that is still waiting to be heard.
+    work_asked: Vec<String>,
     /// Memory's id of who said its line, found as the line came: they may be out of view by the
     /// time it is kept. With the newest forget then: one since may have been of them.
     person: Option<(String, u64)>,

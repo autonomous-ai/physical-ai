@@ -5831,6 +5831,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         asking: 0,
         came_of_yes: Vec::new(),
         work_stopped: Vec::new(),
+        work_asked: Vec::new(),
         person: None,
         face_n: None,
         kept: Vec::new(),
@@ -11558,7 +11559,7 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
         held(json!({"stop_requested":true,"why":pai_msgs::TaskWork::NOT_STOPPED})),
         begun(json!({"status": "done"})),
         begun(json!({"skill": "find"})),
-        begun(json!({"cause": "l-2"})),
+        held(json!({"cause": "l-2"})),
         (going(json!({})), vec![ask(json!(true)), answer()], true),
         (
             going(json!({})),
@@ -11603,7 +11604,7 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
     let of = |person: Option<&str>| {
         let one: pai_msgs::TaskWork =
             serde_json::from_value(going(json!({"person": person}))).unwrap();
-        crate::work::under_way(&[one], None, Some("l-2"), Some(BEN)).count()
+        crate::work::under_way(&[one], None, Some(BEN)).count()
     };
     assert_eq!((of(Some(BEN)), of(None)), (1, 1));
     assert_eq!(of(Some("p-00000000000000aa")), 0);
@@ -21926,18 +21927,56 @@ async fn handover_an_unseen_speakers_short_addition_keeps_their_preferences() {
 }
 
 #[tokio::test]
-async fn handover_work_on_the_other_line_of_this_answer_is_not_an_older_job() {
-    for (cause, starts) in [("l-1", true), ("l-0", false)] {
+async fn handover_two_requests_in_one_answer_can_both_begin() {
+    let asked = Arc::new(Handed {
+        start: Start::Asked,
+        answer: Ok(()),
+        asks: Mutex::default(),
+        show_pending: true,
+    });
+    let call =
+        |words: &str| Turn::says(&[]).calling(START_TASK, json!({"task":words,"asked_in":words}));
+    let model = Scripted::new(vec![
+        call("Find the trains."),
+        call("Plan the weekend."),
+        Turn::says(&["Okay."]),
+    ]);
+    let mind = Mind::with_tasks(
+        model,
+        Arc::new(Given {
+            world: Some(standing()),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        }),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        asked.clone(),
+    );
+    let joined = Line {
+        earlier: vec![EarlierLine::of(&line("l-1", "Find the trains."))],
+        ..line("l-2", "Plan the weekend.")
+    };
+    hear(&mind, joined).await;
+    let requests = asked.unanswered();
+    assert_eq!(requests.len(), 2);
+    assert_ne!(requests[0].id, requests[1].id);
+    assert_eq!(requests[0].cause.as_deref(), Some("l-1"));
+    assert_eq!(requests[1].cause.as_deref(), Some("l-2"));
+}
+
+#[tokio::test]
+async fn handover_an_unheard_answer_already_started_the_job() {
+    for named in ["Find a book on bees.", "For the children."] {
         let mut world = standing();
         world["self"]["tasks"] = json!([{"id":7,"status":"started","line_us":1,
-            "cause":cause,"goal":"Find the trains"}]);
+            "cause":"l-1","ask":"previous-a1","goal":"Find a book on bees"}]);
         let asked = Handed::answering(Ok(()));
         let model = Scripted::new(vec![
             Turn::says(&[]).calling(
                 START_TASK,
-                json!({"task":"Plan the weekend","asked_in":"Plan the weekend."}),
+                json!({"task":"Find a children's book on bees","asked_in":named}),
             ),
-            Turn::says(&["Okay."]),
+            Turn::says(&["There is already a search going."]),
         ]);
         let mind = Mind::with_tasks(
             model,
@@ -21951,11 +21990,12 @@ async fn handover_work_on_the_other_line_of_this_answer_is_not_an_older_job() {
             asked.clone(),
         );
         let joined = Line {
-            earlier: vec![EarlierLine::of(&line("l-1", "Find the trains."))],
-            ..line("l-2", "Plan the weekend.")
+            earlier: vec![EarlierLine::of(&line("l-1", "Find a book on bees."))],
+            ..line("l-2", "For the children.")
         };
-        hear(&mind, joined).await;
-        assert_eq!(asked.asks().len(), usize::from(starts), "{cause}");
+        let (said, _) = hear(&mind, joined).await;
+        assert!(asked.asks().is_empty(), "{named}");
+        assert_eq!(said.acts, [task("run", tasks::UNDER_WAY)]);
     }
 }
 
