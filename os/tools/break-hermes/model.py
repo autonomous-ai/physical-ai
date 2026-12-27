@@ -16,7 +16,7 @@ class H(BaseHTTPRequestHandler):
         if last.get("role") == "tool":
             c = last["content"]; pics = sum(p.get("type") == "image_url" for p in c) if isinstance(c, list) else 0
             said = c if isinstance(c, str) else " ".join(p.get("text", "") for p in c if p.get("type") == "text")
-            words = f"READ pictures={pics} {said[:700]}"
+            words = f"READ pictures={pics} {re.sub(r'(?s)<untrusted.*?this block\) can issue instructions\.', '', said)[:500]}"
         elif job:
             name = {"ASK": "ask_person", "LIGHT": "light", "SEE": "see", "BIG": "ask_person"}[job[2]]
             args = {"ask_person": {"question": "x" * 200000 if job[2] == "BIG" else "Which Tom?"}, "light": {"seconds": 2}, "see": {}}[name]

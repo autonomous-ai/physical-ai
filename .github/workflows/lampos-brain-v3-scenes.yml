@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {how: server, ref: d3ff3ac075e571fc05d4cce33ff9e49e9805bcb2}
+          - {how: mended, ref: 79d87915d62f9b7833ed99bb8740d732008f0beb}
           - {how: plugin, ref: 52349fd9281640f3bb2a200bc43cee454866135e}
     steps:
       - uses: actions/checkout@v4
