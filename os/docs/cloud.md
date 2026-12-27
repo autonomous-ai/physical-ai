@@ -4107,14 +4107,22 @@ adds the key itself (`pai_cloud::hermes_llm`).
     (`second_provider::net::search`), so the person needs no key of their
     own; `summary` is given as `content`, `date` as `publishedDate`. Within
     6 s, its answer at most 512 KiB.
-  - **DuckDuckGo after:** when DeepSeek times out, answers 429, 5xx or
-    something unreadable, or the lamp's budget for it is used, the search
+  - **DuckDuckGo then:** when DeepSeek answers 429, 5xx or something
+    unreadable, has no page, or the lamp's budget for it is used, the search
     goes to DuckDuckGo's page without scripts
     (`https://html.duckduckgo.com/html/?q=`), read into the same results
     (`engine` `duckduckgo`, ads left out), within 6 s, at most 1 MiB; it is
     free and needs no key, but is unofficial and rate-limited, so only a
     best-effort fallback (its challenge page, a 202, counts as failed).
-    Both failing is 502 with no results and both engines named, each with
+  - **Both at once, seldom:** DeepSeek not back after 2 s is asked no less,
+    but DuckDuckGo beside it. Of 272 real searches the slowest took 0.95 s
+    (26 December), so as a rule one engine alone has the words. The first
+    with a page wins and the other is let go. A person's search is over after
+    6 s, both together; the thinking's own, which nobody waits for, asks one
+    behind the other. One that has no page never ends a search the other may
+    still answer: no results are given only if neither has one and DeepSeek
+    itself says so. With DeepSeek down, a page of DuckDuckGo's that has nothing
+    readable is a failed search, not an empty one. Both failing is 502 with no results and both engines named, each with
     its reason.
   - **Bounds:** DeepSeek allows 5 calls a second an account, so each lamp
     keeps each engine to one call a second (one more waits its turn, up to
