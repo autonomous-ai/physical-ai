@@ -53,6 +53,8 @@ pub struct Held {
     waits: Option<FeelAsk>,
     /// What it last felt, once that has gone by itself: named again with nothing new, it is no new feeling.
     gone: Option<(FeltKind, FeltStrength)>,
+    /// The words the lamp says now are said calmly: that is its feeling, until they are over.
+    calm_words: bool,
     /// The last line somebody said to the lamp, and whether somebody was there.
     line: Option<String>,
     someone: Option<bool>,
@@ -65,6 +67,7 @@ impl Held {
             felt: None,
             waits: None,
             gone: None,
+            calm_words: false,
             line: None,
             someone: None,
             breath: MoodBreath {
@@ -100,15 +103,17 @@ impl Held {
         let talk = ask.from == Some(pai_msgs::ActFrom::Talk) && ask.id.is_some();
         let taken = match kind {
             None => {
-                // A line names its change once, and a step doesn't end what a line named. A test may
-                // always clear it.
+                // A step doesn't end what a line named. What a line says calmly is calm in the ring too, whoever felt
+                // something before. A test may always clear it.
+                self.calm_words |= talk;
                 if ask.id.is_some()
+                    && !talk
                     && let Some(felt) = &self.felt
                 {
-                    if felt.by_talk != talk {
+                    if felt.by_talk {
                         return Err("held_by_other");
                     }
-                    if !talk && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < FELT_STAYS_US {
+                    if now_us.saturating_sub(felt.since_us.unwrap_or(0)) < FELT_STAYS_US {
                         return Err(TOO_SOON);
                     }
                 }
@@ -137,6 +142,10 @@ impl Held {
             .clone()
             .unwrap_or_else(|| format!("{}{now_us}", FeelAsk::STEP));
         let own = !talk && ask.id.is_some();
+        if own && self.calm_words {
+            return Err(TOO_SOON);
+        }
+        self.calm_words = false;
         if own
             && (self.gone).is_some_and(|(gone, strength)| gone == kind && ask.strength <= strength)
         {
@@ -195,6 +204,7 @@ impl Held {
         if line.is_some() || came {
             self.gone = None;
         }
+        self.calm_words &= around.talks;
         let Some(felt) = self.felt.as_mut() else {
             return;
         };
@@ -542,15 +552,35 @@ mod tests {
         assert_eq!(kind(&held), None);
     }
 
-    /// A line can't end what a thought feels: that is the thought's.
+    /// Most of what the lamp says is said calmly. Then the ring is calm too, whatever the thinking felt before, and what it
+    /// feels meanwhile waits for the last word.
     #[test]
-    fn a_line_cannot_end_what_a_thought_feels() {
+    fn what_is_said_calmly_is_calm_in_the_ring_too() {
         let mut held = Held::new(S);
-        assert!(mind(&mut held, "sad", "small", "t-1", S));
-        assert_eq!(held.asked(&spoken("calm"), 7 * S), Err("held_by_other"));
-        assert_eq!(kind(&held), Some(FeltKind::Sad));
-        assert!(mind(&mut held, "calm", "small", "t-2", 7 * S));
+        assert!(mind(&mut held, "curious", "small", "t-1", S));
+        goes_on(&mut held, (S, 2 * S), TALKS);
+        assert_eq!(held.asked(&spoken("calm"), 2 * S), Ok(None));
         assert_eq!(kind(&held), None);
+        for at in 3..9 {
+            assert!(!mind(&mut held, "playful", "small", "t-2", at * S));
+            // Its own calm in between changes nothing of that.
+            assert!(mind(&mut held, "calm", "small", "t-3", at * S));
+            assert!(!mind(&mut held, "playful", "small", "t-4", at * S));
+            goes_on(&mut held, (at * S, at * S + S), TALKS);
+            assert_eq!(kind(&held), None, "{at}");
+        }
+        goes_on(&mut held, (9 * S, 10 * S), Around::default());
+        assert_eq!(
+            kind(&held),
+            Some(FeltKind::Playful),
+            "the last word is said"
+        );
+        // The same words may turn: a feeling of the talk's own comes at once.
+        let mut held = Held::new(S);
+        held.asked(&spoken("calm"), S).unwrap();
+        goes_on(&mut held, (S, 2 * S), TALKS);
+        held.asked(&spoken("sad"), 2 * S).unwrap();
+        assert_eq!(kind(&held), Some(FeltKind::Sad));
     }
 
     /// A feeling of the thinking's has no words: it is one breath, 10 s for sadness, and 5 s, its move's time, for joy.

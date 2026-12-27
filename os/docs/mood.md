@@ -42,7 +42,8 @@ head, the ring and the arm breathe as one with nothing said for each breath.
 - **The same name again keeps nothing alive**, and begins nothing once it has gone (`felt_already`). It is a new feeling
   after a line somebody said to the lamp, after somebody came, after `calm` or another feeling, or when it is stronger.
 
-`calm` ends what the thinking felt, and a line's `calm` what a line felt (`held_by_other` else). A step with nothing new to
+**Words said calmly are calm in the ring too:** a line's `calm` ends whatever the lamp felt, and until its last word the
+thinking's own waits. The thinking's `calm` ends what the thinking felt, and nothing a line is said with (`held_by_other`). A step with nothing new to
 feel says `still`, which asks for nothing. Each code goes to `pai-act`'s journal.
 
 The numbers are authored, not fitted to a lamp. They are the mood's and not a feeling's. `felt` carries the feeling, and it
