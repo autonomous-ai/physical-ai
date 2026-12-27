@@ -920,7 +920,7 @@ mod tests {
         assert_eq!(
             told,
             "as somebody asked: bedtime-morning skill: on -> off; sit-back skill: off as before; \
-             breaks skill: on -> off, until you start again, done"
+             breaks skill: on -> off, until you start again, done, but only a part of it changed"
         );
         // Known only at its end, and a number as it is; the answer to who asked goes before it.
         let mut quieter = end("did", Value::Null);
