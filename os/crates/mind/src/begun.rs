@@ -584,6 +584,8 @@ impl Mind {
             self.skills_listed()
         );
         let left = self.take_left(line, world.as_ref(), answer);
+        // With other words by now it is asked anew, at once: beside what else is asked here, and not after it.
+        begun.rest = self.rest_asked(begun.rest.take(), line);
         let care = self.care_for(line);
         // How the answer before ended is compared by itself ([`Line::cut`]): what was heard of it is no news besides.
         if let Some(cut) = &line.cut {

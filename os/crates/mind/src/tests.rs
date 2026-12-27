@@ -14380,16 +14380,18 @@ async fn the_rest_of_a_code_is_never_asked_of() {
 }
 
 /// It goes out at a pause in the line, beside the talk begun there, and once: the settled line has the same words over the
-/// same rest. With other words it is asked again.
+/// same rest. With other words it is asked again, beside the question whether both ask the same and not after it: that cost
+/// 13 answers of 136 up to a second more (the lamp, 28 Dec).
 #[tokio::test]
 async fn the_question_of_the_rest_goes_out_at_a_pause() {
     for (words, asks) in [("go on", 1), ("go on, louder", 2)] {
-        let (mind, _, _, _) = acting(
+        let (mind, model, _, _) = acting(
             vec![
                 Turn::says(&["Once upon a time. ", "Then a ship came."]),
                 Turn::says(&["Yes!"]).ending(End::Hang),
-                Turn::says(&["Yes!"]).ending(End::Hang),
-                Turn::says(&["Yes!"]).ending(End::Hang),
+                // Whether both ask the same, and beside it the talk asked anew.
+                Turn::says(&["yes"]).every(Duration::from_secs(1)),
+                Turn::says(&["Yes!"]).every(Duration::from_secs(2)),
             ],
             Stage::default(),
         );
@@ -14411,9 +14413,20 @@ async fn the_question_of_the_rest_goes_out_at_a_pause() {
         mind.begin(over("go on"), &tokio::runtime::Handle::current());
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(thinks.asked().len(), 2, "at the pause");
-        let (_, came) = hear(&mind, over(words)).await;
+        let beside = async {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            (thinks.asked().len(), model.asked().len())
+        };
+        let ((_, came), beside) = tokio::join!(hear(&mind, over(words)), beside);
         assert_eq!(came.concat().trim(), "Then a ship came.", "{words}");
         assert_eq!(thinks.asked().len(), 2 * asks, "{words}");
+        if asks == 2 {
+            assert_eq!(
+                beside.0, 4,
+                "asked while nobody has said yet whether both ask the same"
+            );
+            assert!(beside.1 >= 3, "{beside:?}");
+        }
     }
 }
 
