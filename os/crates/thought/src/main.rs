@@ -1489,7 +1489,11 @@ fn run(args: Args) -> Result<(), String> {
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
-                    Some(Ended::Written { at_ms, text }) => seen.add(at_ms, mood, &text).map(drop),
+                    Some(Ended::Written { at_ms, text, new }) => {
+                        // Told in the next step, and never a change that starts one: the lamp's own look brought it.
+                        fresh.own.extend(new.map(|new| new.told()));
+                        seen.add(at_ms, mood, &text).map(drop)
+                    }
                     Some(Ended::Same { at_ms }) => seen.still(at_ms),
                     Some(Ended::Failed(why)) => {
                         eprintln!("pai-thought: a description failed: {why}");

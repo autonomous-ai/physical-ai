@@ -1612,7 +1612,7 @@ impl Act {
 }
 
 /// Words of a line in a moment: on one line, at most [`SAID_CHARS`], with no quote mark of their own.
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words: String = words.chars().take(SAID_CHARS).collect();
     words.replace('"', "'").replace(['\n', '\r'], " ")
 }
