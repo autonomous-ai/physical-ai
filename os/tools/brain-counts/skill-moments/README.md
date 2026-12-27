@@ -35,3 +35,6 @@ Expected: SHA-256 `f0712e1a0ae48a18e0657f686394df428adddbd2770f201bb83572268fad1
 `asks-4.jsonl`: a second round for `guard-mode` and `who-was-here`, ten and ten each, mixed: `d62d65e4086cb2852494675546ce5fbc5c014c6844f4716374514307e5f7c9ec`.
 `asks-moves-3.jsonl`: twenty for the lamp's body, ten that ask it to be something and ten for a height, mixed: `58ef02a1b4b6703c0d6134e5e821dc6217b23b2a093a289024c6fce2a8052b5a`.
 For these three I had read each skill's `description`, not its page.
+
+Open since Rebrand's counts were in (27 Dec 2026, 21:23): `key-moments-unwell.jsonl`, whole, and `key-asks-3-unplug.jsonl`, the twenty lines of
+`prepare-unplug` out of the key of `asks-3.jsonl`; the rest of that one stays shut until mail and calendar are counted.
