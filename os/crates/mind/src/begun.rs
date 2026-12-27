@@ -955,7 +955,12 @@ impl Mind {
                     return None;
                 }
                 let face = crate::number_of(line.face.as_deref(), Some(world));
-                let whose = crate::owed::answerer(&work, person, face, world, private)?;
+                let by = crate::owed::Speaks {
+                    person,
+                    face,
+                    voice: line.voice.filter(|_| line.face.is_none()),
+                };
+                let whose = crate::owed::answerer(&work, by, world, private)?;
                 // The last word of work that ended has a number of its own.
                 let since_us = work.waits_with().unwrap_or(work.line_us);
                 Some(Asked::of_work(work.id, word, whose).from_us(since_us))
@@ -1102,8 +1107,11 @@ impl Mind {
                 if job.waits_with().is_some()
                     && crate::owed::answerer(
                         job,
-                        person.as_deref(),
-                        face,
+                        crate::owed::Speaks {
+                            person: person.as_deref(),
+                            face,
+                            voice: line.voice.filter(|_| line.face.is_none()),
+                        },
                         world,
                         self.senses.private_room(),
                     )
