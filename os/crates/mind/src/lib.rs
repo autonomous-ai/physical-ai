@@ -2040,6 +2040,10 @@ impl Mind {
                 state.in_need_us = None;
             }
             state.waits_for = self.waits_for.now();
+            let cut = self.actors.cut(&self.spoken.recent());
+            let judged = self.senses.judged();
+            state.keeps =
+                (self.held).keeps(cut.as_deref(), judged.as_ref(), self.senses.stopped_us());
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {

@@ -8337,6 +8337,7 @@ Fields of `TalkState` (`crates/msgs/src/brain_thought.rs`):
 | `in_need_us` | integer (may be absent) | µs | Somebody here is in need: when they last said words that may mean they might harm themselves (contract 0.339), for as long as the care hold after them lasts. |
 | `rang` | object, see [`Rang`](#type-rang) (may be absent) | — | The last complete wake-up call, on this boot's clock. |
 | `waits_for` | object, see [`TalkWait`](#type-talkwait) (may be absent) | — | What can't go on until somebody does their part: their guess, their answer to a riddle, what it has to know for what they asked (contract 0.388). |
+| `keeps` | list of string (may be absent) | — | The answers it keeps the rest of, by the decisions their words were asked for under: they were cut short. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -8367,7 +8368,10 @@ Example values (made up from the type, not from a lamp):
   "waits_for": {
     "what": "example",
     "since_us": 1
-  }
+  },
+  "keeps": [
+    "example"
+  ]
 }
 ```
 

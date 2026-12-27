@@ -443,6 +443,34 @@ fn what_the_talk_waits_for_is_told_for_as_long_as_it_says_so() {
     assert_eq!(told(&mut run, T0 + 5 * s), Value::Null);
 }
 
+/// Whose the rest of a cut answer is (contract 0.480): told while the talk says that it keeps it, and lives.
+#[test]
+fn what_the_talk_keeps_the_rest_of_is_told_for_as_long_as_it_says_so() {
+    let mut run = Replay::new();
+    let s = 1_000 * MS;
+    let says = |run: &mut Replay, at: u64, keeps: Option<&str>| {
+        let mut talk = json!({"at_us": at, "answers": "l-1", "said": "One day a whale came."});
+        if let Some(decision) = keeps {
+            talk["keeps"] = json!([decision]);
+        }
+        run.feed(Input::Talk, "mind", at, talk);
+    };
+    let told = |run: &mut Replay, at: u64| {
+        let view = run.world.view(at, false);
+        assert_eq!(view.check(), Ok(()));
+        view.signals.unwrap().keeps
+    };
+    says(&mut run, T0, Some("d-1"));
+    assert_eq!(told(&mut run, T0 + 3 * s), ["d-1"]);
+    assert!(
+        told(&mut run, T0 + 3 * s + MS).is_empty(),
+        "the talk is gone"
+    );
+    says(&mut run, T0 + 4 * s, Some("d-1"));
+    says(&mut run, T0 + 5 * s, None);
+    assert!(told(&mut run, T0 + 5 * s).is_empty());
+}
+
 /// What the talk looks up for somebody (contract 0.315) is told also while the voice answers nobody,
 /// and past a forget, as it has no words: until the talk says that it is over, or says nothing more.
 #[test]

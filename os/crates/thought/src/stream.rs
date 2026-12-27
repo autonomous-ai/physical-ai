@@ -132,6 +132,10 @@ pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
 const IN_NEED: &str = "they said words that may mean they might harm themselves. Your body keeps \
 still beside them.";
 
+/// What the thinking is told while its voice keeps the rest of a cut answer ([`View::keeps`]).
+const KEEPS_THE_REST: &str = "Your voice keeps the rest of what it was telling, and goes on with it \
+if they want it.\n";
+
 /// The line of a person's its voice is answering, and how far the answer is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Talk {
@@ -437,6 +441,8 @@ pub struct View {
     pub owes: Vec<Owed>,
     /// What its voice waits for from somebody, as in a game (`signals.waits_for`, contract 0.388).
     pub waits_for: Option<pai_msgs::TalkWait>,
+    /// The answers its voice keeps the rest of, by the decisions they were said for (`signals.keeps`).
+    pub keeps: Vec<String>,
     /// The timers and reminders its voice keeps, in words ([`timers_told`]).
     pub timers: String,
     /// When a scheduled call finished and the local time it was for. Gone as soon
@@ -547,6 +553,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
         waits_for: Option::deserialize(&state["signals"]["waits_for"]).unwrap_or_default(),
+        keeps: Vec::deserialize(&state["signals"]["keeps"]).unwrap_or_default(),
         timers: String::new(),
         rang: None,
         time: String::new(),
@@ -2620,6 +2627,16 @@ impl Stream {
         None
     }
 
+    /// Whether it was told that words said for `decision` were cut short: then it knows what "the rest" is.
+    fn was_cut(&self, decision: &str) -> bool {
+        self.past.iter().any(|past| {
+            matches!(&past.what, What::Said(said) if said.cut
+                && (said.ask.as_deref())
+                    .and_then(|ask| ask.strip_prefix(decision))
+                    .is_some_and(|part| part.starts_with('-')))
+        })
+    }
+
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
     /// oldest first, with when it was and what came of it: what was said by both sides, the lamp's own
     /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
@@ -2962,6 +2979,10 @@ impl Stream {
                 "Nothing has been said for {}.\n",
                 for_how_long(now_us.saturating_sub(words))
             ));
+        }
+        // Whose the rest of a cut answer is. It can end, so it is told here and in no step before.
+        if (view.keeps.iter()).any(|decision| self.was_cut(decision)) {
+            text.push_str(KEEPS_THE_REST);
         }
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
