@@ -1142,9 +1142,11 @@ impl Mind {
             } else {
                 None
             };
-            if before.is_none() && (!known || !self.others_talked(world.as_ref())) {
-                let did = known && self.did_it(&talk, since.as_ref(), until).await;
-                return (own, since, lately, did, None);
+            // Its first remark is asked too whether somebody may be hurt: only so does the voice know a warning. Beside
+            // somebody in need its words are asked that by themselves.
+            let asked_there = self.somebody_in_need() && !self.others_talked(world.as_ref());
+            if before.is_none() && (!known || asked_there) {
+                return (own, since, lately, false, None);
             }
             // The wish and its history are already known. Start checking them beside
             // "did it?", then carry the very same check on beside the wording.
@@ -1661,7 +1663,10 @@ impl Mind {
                     danger = true;
                     None
                 }
-                Ok((repeat, guest)) => guest.or(repeat),
+                Ok((repeat, (guest, cant_wait))) => {
+                    danger = cant_wait;
+                    guest.or(repeat)
+                }
             }
         };
         // So that the voice can tell it from a remark.
@@ -2025,7 +2030,7 @@ impl Mind {
         line: pai_msgs::LineFits,
         by: Instant,
     ) -> pai_msgs::MindMomentReply {
-        let why = self.guest_quiet(&line.words, by, None).await;
+        let (why, _) = self.guest_quiet(&line.words, by, None).await;
         pai_msgs::MindMomentReply {
             taken: why.is_none().then_some(line.id).into_iter().collect(),
             why: why.map(str::to_owned),

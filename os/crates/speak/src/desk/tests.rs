@@ -688,6 +688,56 @@ fn a_remark_that_somebody_talks_into_is_over() {
     }
 }
 
+/// A remark may come in two asks, its first clause and the rest. Talked into, the rest isn't said either, whether it waits
+/// already, comes only afterwards, or the first part was just over. The next remark is another one. After a noise it is said.
+#[test]
+fn the_rest_of_a_remark_is_over_with_it() {
+    let part = |id: &str, cause: &str| Ask {
+        own: true,
+        cause: Some(cause.to_owned()),
+        ..minds(id)
+    };
+    let speaks = |room: &mut Room, words| {
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Pausing, Some(words)));
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(words)));
+        room.desk.judged(&verdict("l-2", false));
+    };
+    for (waits_already, first_is_over, words) in [
+        (true, false, true),
+        (false, false, true),
+        (true, true, true),
+        (false, true, true),
+        (true, false, false),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(part("s1", "d-7"), line("t-1")).unwrap();
+        let rest = Ask {
+            waits: true,
+            by_us: 600 * S,
+            ..part("s2", "d-7")
+        };
+        room.steps(if first_is_over { 200 } else { 4 });
+        if waits_already {
+            // Asked while the first part sounds, or as it has just ended.
+            room.desk.ask(rest.clone(), line("t-2")).unwrap();
+        }
+        speaks(&mut room, words);
+        if !waits_already {
+            assert_eq!(room.desk.ask(rest, line("t-2")), Err("cut"));
+        }
+        let told = room.steps(300).to_vec();
+        let what = format!("{waits_already} {first_is_over} {words}: {told:?}");
+        assert_eq!(told.contains(&"s2: begun".to_owned()), !words, "{what}");
+        room.desk.ask(part("n1", "d-8"), line("t-3")).unwrap();
+        let next = room.steps(300).to_vec();
+        assert!(next.contains(&"n1: Did - - 8".to_owned()), "{next:?}");
+    }
+}
+
 /// Three sentences through the real speaker, and somebody speaks for a while from `at` on, where so many samples have been
 /// heard. Gives what was heard, where the words were told to lie, and how many characters were heard as they paused, as the
 /// sentence had begun again, and in the end.
