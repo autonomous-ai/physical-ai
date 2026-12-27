@@ -1848,12 +1848,15 @@ fn fake_stream(
     told
 }
 
-/// On a lamp without the old voice's socket a program's words are asked of `pai-act`, in the program's own name and
-/// as they are written; each end comes back in the words released programs know.
+/// A program's words are asked of `pai-act`, in the program's own name and as they are written; each end comes back
+/// in the words released programs know. Whoever listens where the old voice did is asked nothing.
 #[tokio::test]
-async fn a_programs_words_go_through_pai_act_where_the_old_voice_is_gone() {
+async fn a_programs_words_go_through_pai_act_alone() {
     use pai_msgs::{ActFrom, ActRequest, ActionKind};
     let lamp = Lamp::start(|_, _| {}).await;
+    let old_voice = fake_stream(&Sockets::under(&lamp.run).say, |_| {
+        "{\"outcome\":\"spoken\"}\n".into()
+    });
     let mut ends = [
         "spoken",
         "refused:shut",
@@ -1933,6 +1936,15 @@ async fn a_programs_words_go_through_pai_act_where_the_old_voice_is_gone() {
     assert!(asks.try_recv().is_err());
     // The old voice's socket named by a program itself.
     let path = Sockets::under(&lamp.run).say;
+    let two = "{\"text\":\"Hi\"}\n{\"text\":\"Hi again\"}";
+    for line in [json!("status"), json!(two), json!(["Hi"])] {
+        let no_line = json!({"path": path, "line": line});
+        let why = "one line to say is one JSON object with its text, as voice/say takes it";
+        assert_eq!(
+            client.call("robot/socket", no_line).await,
+            Ok(json!({"lines": [{"outcome": "refused", "why": why}]}))
+        );
+    }
     let line = json!({"path": path, "line": {"skill": "x", "text": "Hi", "exact": true, "expires_in_ms": 9_000}});
     assert_eq!(
         client.call("robot/socket", line).await,
@@ -1959,19 +1971,13 @@ async fn a_programs_words_go_through_pai_act_where_the_old_voice_is_gone() {
         (&back["ask"], &back["why"]),
         (&json!(ask.id), &json!("withdrawn"))
     );
+    assert!(old_voice.try_recv().is_err());
 }
 
 #[tokio::test]
 async fn the_services_reach_the_lamps_sockets() {
     let lamp = Lamp::start(|_, _| {}).await;
     let sockets = Sockets::under(&lamp.run);
-    let said = fake_stream(&sockets.say, |line| {
-        if line.contains("refuse me") {
-            "{\"outcome\":\"refused\",\"why\":\"priority is 0 to 9\"}\n".into()
-        } else {
-            "{\"event\":\"begun\",\"at_us\":42}\n{\"outcome\":\"spoken\"}\n".into()
-        }
-    });
     std::fs::create_dir_all(sockets.mood.parent().unwrap()).unwrap();
     let mood = UnixDatagram::bind(&sockets.mood).unwrap();
     // One of the kit's sockets (`Sockets::streams`), the skills' calls.
@@ -1981,41 +1987,6 @@ async fn the_services_reach_the_lamps_sockets() {
         "{\"text\":\"Hello there.\"}\n".into()
     });
     let mut client = Client::connect(&lamp).await;
-
-    // voice/say: the bridge's skill, the voice's required expiry and the
-    // words as written added, the begun line passed over, the outcome
-    // returned.
-    assert_eq!(
-        client.call("voice/say", json!({"text": "Hello"})).await,
-        Ok(json!({"outcome": "spoken"}))
-    );
-    let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
-    assert_eq!(
-        line,
-        json!({"skill": "bridge", "text": "Hello", "expires_in_ms": 30000, "exact": true})
-    );
-    // The caller's own `exact` stands, and a say with no text gets none.
-    client
-        .call("voice/say", json!({"text": "Your way", "exact": false}))
-        .await
-        .unwrap();
-    let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
-    assert_eq!(line["exact"], json!(false));
-    client
-        .call("voice/say", json!({"cue": "hum"}))
-        .await
-        .unwrap();
-    let line: Value = serde_json::from_str(&said.recv_timeout(WAIT).unwrap()).unwrap();
-    assert_eq!(
-        line,
-        json!({"skill": "bridge", "cue": "hum", "expires_in_ms": 30000})
-    );
-    // The voice's own refusal is its answer: a response, not a failure.
-    assert_eq!(
-        client.call("voice/say", json!({"text": "refuse me"})).await,
-        Ok(json!({"outcome": "refused", "why": "priority is 0 to 9"}))
-    );
-    said.recv_timeout(WAIT).unwrap();
 
     // body/mood: one datagram, as given.
     assert_eq!(
