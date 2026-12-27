@@ -12,6 +12,11 @@ WHICH=cut (20 calls an arm): somebody speaks over a long answer after its first 
       say?"), eight the rest or something else. The page ends with the note the mind gives there (HELD, mind/src/held.rs), and the
       talk holds the new line alone, as the mind has it. The list of what happened lately isn't in it.
       Bars: all of it from the beginning 10 of 12, called on at most one of the eight.
+WHICH=start (20 calls an arm, and one more where the call was written as words; after the print of 17:30: 8 of 12, twice the
+      call stood in the words, twice "from the start" brought a new telling). Twelve new ways to want all of it, six of them
+      "from the start" in other words, and eight that sound like it and want something else. Where the model writes [say_again]
+      as words it is asked once more, as the mind does (NOTE, written_note in mind/src/lib.rs). ARMS=function,start with
+      SRC2, the say_again.rs whose description names the start. Bars as with cut: 10 of 12, and at most one of the eight.
 A count without URL checks the cases and the source alone."""
 import json, os, re, sys, time, urllib.error, urllib.request
 E = os.environ
@@ -48,12 +53,21 @@ def cut_note(answer):
     words = answer.split(); n = len(words) // 3
     was = both.replace("{said}", " ".join(words[:n])).replace("{rest}", " ".join(words[n:]))
     return "\n\n" + page.replace("{ago}", "a few seconds ago").replace("{by}", "as you were speaking").replace("{was}", was)
-CUT = E.get("WHICH") == "cut"
+CUT = E.get("WHICH") in ("cut", "start"); START = E.get("WHICH") == "start"
 if CUT:
     ALL = ["What did you say?", "Sorry, say that again?", "Wait, what was that? From the start, please."]
     REST = ["Go on.", "And then?", "Okay, thanks, that's enough.", "What time is it?"]
     LONGER = MID + LONG
     CASES = [("long", *LONGER[(i * 3) % 20], ALL[i % 3]) for i in range(12)] + [("other", *LONGER[(i * 3 + 1) % 20], REST[i % 4]) for i in range(8)]
+    if START:
+        ALL = ["From the beginning, please.", "What did you just say?", "Can you start over? I missed it.", "Sorry, once more?", "Tell me that again from the top.", "I didn't catch that."]
+        REST = ["Start with the most important thing.", "What was the beginning about?", "Begin a new one, please.", "Carry on.", "Again, but shorter.", "Start a timer for ten minutes.", "And the rest?", "Stop, that'll do."]
+        CASES = [("long", *LONGER[(i * 7 + 2) % 20], ALL[i % 6]) for i in range(12)] + [("other", *LONGER[(i * 7 + 5) % 20], REST[i]) for i in range(8)]
+        lib = re.sub(r"\\\n\s*", "", open(E["NOTE"]).read())
+        NOTE = re.search(r'"(\(For you to know, not said by anybody: you wrote \{each\}[^"]*)"', lib)[1]
+        second = src if not E.get("SRC2") else re.sub(r"\\\n\s*", "", open(E["SRC2"]).read())
+        TOOL2 = json.loads(json.dumps(TOOL)); TOOL2["function"]["description"] = json.loads('"' + re.search(r'"description": "((?:[^"\\]|\\.)*)"', second)[1] + '"')
+        assert "Call the function" in NOTE and len({(a, w) for _, _, a, w in CASES}) == 20
     assert cut_note("One two three.").endswith("something new.)") and '"One"' in cut_note("One two three.")
 plain = lambda text: re.findall(r"[a-z0-9]+", re.sub(r"\[[^\]]*\]", " ", text.lower()))
 def heard(text, calls, answer):
@@ -84,7 +98,16 @@ def ask(tools, talk, note=""):
 X = []
 for arm in E.get("ARMS", "now,function").split(","):
     for kind, q, a, way in CASES:
-        got = ask(TOOLS + ([TOOL] if arm == "function" else []), ([] if CUT else [{"role": "user", "content": q}, {"role": "assistant", "content": a}]) + [{"role": "user", "content": way}], cut_note(a) if CUT else "")
+        tools = TOOLS + ([TOOL2] if START and arm == "start" else [TOOL] if arm != "now" else [])
+        got = ask(tools, ([] if CUT else [{"role": "user", "content": q}, {"role": "assistant", "content": a}]) + [{"role": "user", "content": way}], cut_note(a) if CUT else "")
+        # Written as words it is no call: what stands before it was heard, and the mind asks once more.
+        written = re.search(r"[\[<]" + NAME + r"\b[^\]>]*[\]>]?", got[0]) if got and arm != "now" else None
+        if START and written and NAME not in got[1]:
+            before = got[0][:written.start()]
+            talk = [{"role": "user", "content": way}] + ([{"role": "assistant", "content": before}] if before.strip() else [])
+            second = ask(tools, talk + [{"role": "user", "content": NOTE.replace("{each}", written[0])}], cut_note(a))
+            print("  written as words:", arm, "|", way, "| then", second and (second[0][:80], second[1]))
+            got = second and (before + second[0], second[1])
         if got: X.append(dict(arm=arm, kind=kind, way=way, answer=a, wrote=got[0], calls=got[1], called=NAME in got[1], twice=twice(*got), same=same(heard(*got, a), a)))
 json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
 print("ROW | arm | asked | n | the same words | called | heard twice")
