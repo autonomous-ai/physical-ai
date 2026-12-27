@@ -122,7 +122,7 @@ class Hour:
         if step == 0:
             return {"step": 0, "first": self.first or 1}
         now, ran = self.plan[step - 1], time.time() - self.log[-1]["at"] / 1000
-        after = self.plan[step]["at_s"] if step < len(self.plan) else 59 * 60
+        after = self.plan[step]["at_s"] if step < len(self.plan) else 61 * 60
         looks = any(0 <= ran - at < NOW_S for at in NOWS.get(step, ()))
         return {"step": step, "of": self.last, "who": now["who"], "do": now["do"], "say": lines(now["say"]), "ran": round(ran),
                 "takes": after - now["at_s"], "now": looks, "read": READ if step in NOWS else None}
@@ -212,11 +212,14 @@ class Step:
         return [at for at, b in self.on("voice/line") if b.get("by") not in (None, "person") and bool(b.get("answers")) == answers]
 
     def stops(self):
-        """One "Stop." is told twice, from its sound and then from its word; the second has nothing left to end."""
+        """When each was said, or the hand laid on: not when the lamp had made up its mind. One "Stop." is told twice, from its
+        sound and then from its word; the second has nothing left to end."""
         out = []
         for at, b in self.on("act/request"):
-            if (b.get("action") or {}).get("kind") == "stop" and not (out and at - out[-1] < 3000):
-                out.append(at)
+            if (b.get("action") or {}).get("kind") == "stop":
+                said = at - (b.get("at_us", 0) - b.get("said_us", b.get("at_us", 0))) / 1000
+                if not (out and said - out[-1] < 3000):
+                    out.append(said)
         return out
 
     def quiet_after(self, at):
@@ -264,21 +267,20 @@ def count(rows, log):
             said = len(own(n)) + len(of[n].lines(True))
             row(n, said == 0, f"{said} lines of 0")
 
-    def stopped(n, least):
-        """Its words end within a second of each stop."""
+    def stopped(n, least, within):
+        """Its words end so soon after each stop."""
         if n in of:
             stops = of[n].stops()
             took = [of[n].quiet_after(at) for at in stops]
             hm = [1 for _, b in of[n].on("act/request") if (b.get("action") or {}).get("what") == "hm"]
-            row(n, len(stops) == least and not hm and all(at is not None and at < 1000 for at in took),
+            row(n, len(stops) == least and not hm and all(at is not None and at < within for at in took),
                 f"{len(stops)} stops of {least}, silent after {ms(took)}, {len(hm)} 'hm' of 0")
 
-    def came_back(n, empty=True):
-        """`empty`: nobody was there meanwhile. The lamp calls it leaving after a minute with nobody, so not where a friend sat down."""
+    def came_back(n):
         if n in of:
             told, known = len(own(n)), any(one.get("person") for _, b in of[n].on("world/state") for one in b.get("people") or [])
             left, came = len(of[n].events("left")), len(of[n].events("arrived"))
-            row(n, None if known and told and (left and came or not empty) else False,
+            row(n, None if known and told and left and came else False,
                 f"left {left}, arrived {came}, {'known' if known else 'not known'}, {told} lines of its own at {', '.join(map(of[n].seconds, own(n))) or 'no time'}, "
                 f"{len(of[n].lines(True))} answers")
 
@@ -297,8 +299,8 @@ def count(rows, log):
         hm = [1 for _, b in of[4].on("act/request") if (b.get("action") or {}).get("what") == "hm"]
         row(4, (kinds.count("tap"), kinds.count("stroke"), len(hm)) == (3, 2, 3) and not of[4].stops(),
             f"{kinds.count('tap')} taps of 3, {kinds.count('stroke')} strokes of 2, {len(hm)} 'hm' of 3")
-    stopped(5, 3)
-    stopped(6, 2)
+    stopped(5, 3, 2000)
+    stopped(6, 2, 1000)
     answers(7, 2)
     came_back(8)
     answers(9, 1)
@@ -314,7 +316,7 @@ def count(rows, log):
     answers(13, 6)
     answers(14, 10)
     came_back(15)
-    came_back(16, empty=False)
+    came_back(16)
     if 17 in of:
         told, answered = len(own(17)), len(of[17].lines(True))
         row(17, (told, answered) == (1, 1), f"told {told} times of 1, {answered} answers of 1")
@@ -347,7 +349,7 @@ def count(rows, log):
     if 29 in of:
         stops, cut = of[29].stops(), of[29].moves("stopped")
         took = [min((at - stop for at in cut if at >= stop), default=None) for stop in stops]
-        row(29, len(stops) == 3 and all(at is not None and at < 1000 for at in took), f"{len(stops)} stops of 3, still after {ms(took)}")
+        row(29, len(stops) == 3 and all(at is not None and at < 2000 for at in took), f"{len(stops)} stops of 3, still after {ms(took)}")
     moved(30, 4)
     if 31 in of:
         # What it met is the body's to say (`hand_on`): a move that ended by it says only that it was interrupted.

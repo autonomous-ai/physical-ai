@@ -7,9 +7,9 @@ Có khoảng ba mươi điều chỉ người thật trước một chiếc đè
 | Phần | Phút | Số người | Thân đèn |
 |---|---|---|---|
 | **Điều ai cũng làm với đèn** (1 đến 15) | 0 đến 22 | bạn | tắt |
-| **Hai người** (16 đến 20) | 22 đến 34 | bạn và một người bạn | tắt |
-| **Cuộc gọi, nắp trượt, một đêm** (21 đến 26) | 34 đến 48 | bạn | tắt |
-| **Tay đèn** (27 đến 32) | 48 đến 59 | lại có cả người bạn | bật |
+| **Hai người** (16 đến 20) | 22 đến 36 | bạn và một người bạn | tắt |
+| **Cuộc gọi, nắp trượt, một đêm** (21 đến 26) | 36 đến 50 | bạn | tắt |
+| **Tay đèn** (27 đến 32) | 50 đến 61 | lại có cả người bạn | bật |
 
 **Ai là ai.** **Bạn** có mặt từ đầu đến cuối. **Người bạn** là người đèn chưa từng thấy; họ đến ở bước 16, có thể đi sau bước 20, và quay lại cho phần tay đèn.
 
@@ -26,6 +26,7 @@ Nếu bạn cũng không muốn giữ những ghi chép của chính đèn, hãy
 - **Không bao giờ đẩy, xoay hay giữ đèn, và không bẻ tay đèn.** Chỉ chạm lên đỉnh đầu đèn, bằng bàn tay mở, như chạm vào một con mèo.
 - **Từ bước 27 đến bước 32 tay đèn chuyển động. Không ai để tay, mặt, cốc hay dây trong vòng một mét,** kể cả khi trông nó đứng yên.
 - **Khi tay đèn chuyển động, một người đứng ở phích cắm, tay đặt lên đó,** cách đèn hai mét, và nói từ đó. Ở bước 31 đó là bạn, còn người bạn cầm miếng bọt biển. **Nếu chỉ có một mình, bỏ qua bước 30 và 31.**
+- **Bàn tay để trên đầu đèn ba giây sẽ làm đèn ngủ,** và khi đó nó không nghe gì cho đến khi được chạm lại. Vì vậy hãy lấy tay ra, trừ bước 24.
 - **Nếu đèn chùng xuống hoặc đổ, cứ để nó.** Không đỡ. Lùi lại.
 - **Nếu có gì trông không ổn khi tay đèn chuyển động, hãy rút phích cắm.**
 - **Nếu đèn làm sai, đừng lặp lại và đừng giúp nó.** Cứ đi tiếp. Một câu trả lời sai có giá trị với chúng tôi như một câu đúng.
@@ -34,7 +35,7 @@ Nếu bạn cũng không muốn giữ những ghi chép của chính đèn, hãy
 ## Trước khi họ đến (người lo cho giờ này)
 
 1. Đèn đứng trên bàn, ánh sáng ban ngày, quanh đèn trống một mét, đèn gập lại, nắp trượt mở, thân tắt. Hai chiếc ghế cách nhau khoảng một mét, cả hai cách đèn 60 đến 100 cm. Người đứng cách đèn hai mét với tới được phích cắm. Tắt các đèn khác trong phòng: một chiếc trả lời theo sẽ làm hỏng kết quả.
-2. Một màn hình với bàn phím trong tầm tay của ghế, **ở sau đèn và ngay phía trên đèn:** bước 12 cần có gì đó để đọc ở đó.
+2. Một màn hình với bàn phím trong tầm tay của ghế, **ở sau đèn và cao hơn hẳn đèn,** chữ cao hơn đầu đèn ít nhất 40 cm: bước 12 cần có gì đó để đọc ở đó, và với mắt đèn, ai đọc ngay phía trên nó là đang nhìn nó.
 3. Nếu mọi người đồng ý quay phim: một máy quay thấy cả đèn, hai ghế và một chiếc đồng hồ.
 4. Để sẵn trên bàn: một chiếc loa, một điện thoại để gọi, một miếng bọt biển khô buộc vào đầu cán chổi.
 5. Hôm đó đèn tự ghi các thông điệp của nó cả ngày, thành từng đoạn 45 phút. Pipeline biết giờ, và trong lúc đó không phát gì khác trên đèn.

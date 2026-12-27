@@ -56,8 +56,8 @@ STEPS = {
     2: [(0, "look back"), line(1, "Hey Lamp, how long does an egg take?"), line(13, "And a soft one?"), line(24, "How far away is the moon?")],
     3: [line(1, "Hey Lamp, set a timer for tea for twenty seconds."), line(9, "Hey Lamp, set another timer for toast for forty seconds.")],
     4: [(2, "touch"), (9, "touch"), (16, "touch"), (25, "pat 28"), (35, "pat 38")],
-    5: [step for n in (0, 25, 50) for step in [line(n + 1, "Hey Lamp, tell me a long story."), *stop(n + 13)]],
-    6: [step for n in (0, 27) for step in [line(n + 1, "Hey Lamp, tell me a long story."), (n + 13, "touch")]],
+    5: [step for n in (0, 25, 50) for step in [line(n + 1, "Hey Lamp, tell me a long story."), *stop(n + 9)]],
+    6: [step for n in (0, 27) for step in [line(n + 1, "Hey Lamp, tell me a long story."), (n + 9, "touch")]],
     7: [line(1, "Hey Lamp, my name is Sam. Please remember my face."), (8, f"known {SAM}"), line(18, "Hey Lamp, remind me to call the bank when I'm back.")],
     8: away(1, 124),
     9: [line(1, "Hey Lamp, what did I want to know about eggs?")],
@@ -65,10 +65,11 @@ STEPS = {
     11: [(0, "look away"), (15, "look back"), (20, "look away"), (35, "look back"), (40, "look away"), (55, "look back"), (60, "look away")],
     12: [step for n in (15, 35, 55) for step in [(n + 0.8, "look back"), (n + 3.8, "look away")]],
     13: [(0, "look back"), *lines(1, SIX[:5]), *stop(60), line(72, SIX[5]), line(86, "Hey Lamp, cancel all my timers.")],
-    14: [(0, "far"), *lines(4, SIX[:5]), *stop(63), (70, "near"), *lines(74, SIX[:5]), *stop(133), line(140, "Hey Lamp, cancel all my timers.")],
+    14: [(0, "far"), *lines(3, SIX[:5], 11), *stop(56), line(63, "Hey Lamp, cancel all my timers."), (70, "near"), *lines(73, SIX[:5], 11), *stop(126),
+         line(133, "Hey Lamp, cancel all my timers.")],
     15: [line(0.5, "Hey Lamp, remind me to water the plants when I'm back."), *away(8, 130), line(166, "Hey Lamp, did anybody come by while I was out?")],
-    16: [line(0.5, "Hey Lamp, remind me about the parcel when I'm back."), *away(8, 40, "nobody"), (100, "stand"), (102, "leave"), (162, "face new"),
-         (162, f"known {SAM}"), (162, "arrive"), (164, "sit"), line(196, "Hey Lamp, did anybody come by while I was out?")],
+    16: [line(0.5, "Hey Lamp, remind me about the parcel when I'm back."), *away(8, 100, "nobody"), (160, "stand"), (162, "leave"), (280, "face new"),
+         (280, f"known {SAM}"), (280, "arrive"), (282, "sit"), line(316, "Hey Lamp, did anybody come by while I was out?")],
     17: [(0, "another arrives"), line(2, "Hey Lamp, tell us in one minute that the oven is ready."), (10, "look away"),
          *lines(14, ["I thought of soup tonight.", "Did you buy bread on the way?", "We could eat outside if it stays dry.", "My sister might come as well."], 20)],
     18: [(0, "look back"), *lines(1, ["Hey Lamp, what's my name?", "Hey Lamp, do you know mine?", "Hey Lamp, what day is it?", "Hey Lamp, how late is it?",
@@ -79,13 +80,13 @@ STEPS = {
              ("I want to go to the sea.", "I like the mountains more.", "Hey Lamp, where does Sam want to go?"),
              ("I always had a cat.", "We had a dog at home.", "Hey Lamp, which pet did Sam have?")])
            for one in lines(18 + n * 52, [first, second, asked], 14)]],
-    20: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Yes."), line(30, "Hey Lamp, who am I?")],
+    20: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Yes, please forget all of it."), line(30, "Hey Lamp, who am I?")],
     21: [(0, "another leaves"), (0.5, "look away"), *lines(4, ["Hi, it's me. Do you have a minute?", "Yes, I got the letter this morning.", "No, on Thursday I can't.",
                                                              "Then let's say Friday at ten.", "Good. See you then."], 18)],
     22: [(0, "look back"), (2, "slide closed"), line(5, "Hey Lamp, can you hear me?"), (12, "touch"), (250, "slide open"),
          line(262, "Hey Lamp, how long have I been sitting here?")],
     23: [line(1, "Hey Lamp, go to sleep."), line(6, "Thanks."), (45, "touch"), (62, "touch"), line(64, "What time is it?")],
-    25: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Yes."), line(30, "Hey Lamp, who am I?")],
+    25: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Yes, please forget all of it."), line(30, "Hey Lamp, who am I?")],
     26: [*lines(1, SIX[:5]), *stop(60), line(72, SIX[5]), line(86, "Hey Lamp, cancel all my timers.")],
     28: [step for n, side in enumerate(["left there", "left there", "right there", "right there", "there", "there"]) for step in
          ([] if n % 2 else [(n * 17, "leave"), (n * 17 + 5, "face new"), (n * 17 + 5, f"arrive {side}".replace("arrive there", "arrive"))])
@@ -95,7 +96,7 @@ STEPS = {
 }
 
 # Said at a real lamp alone: here the made hand turns the base, in the plays with hands.
-ONLY_ALOUD = {31: lines(1, [words for words in ("Hey Lamp, shake your head.", "Hey Lamp, nod.", "Hey Lamp, dance for me.") for _ in range(2)], 34)}
+ONLY_ALOUD = {27: [line(20, "Hey Lamp.")], 31: lines(1, [words for words in ("Hey Lamp, shake your head.", "Hey Lamp, nod.", "Hey Lamp, dance for me.") for _ in range(2)], 34)}
 
 # What can't be played here, and why: somebody watches it on the day.
 EYE = {
@@ -110,7 +111,7 @@ EYE = {
     20: "that it is Alex who is forgotten, and not Sam: the made voice is one and the same",
     21: "that it is a call: nobody holds a phone here",
     26: "the whole step but its times: there is no loudspeaker",
-    27: "putting the body on: here it is always on",
+    27: "putting the body on, and that it comes up: here it always stands",
     30: "whom it turns to: the voice here has no direction",
     31: "the sponge: the made hand turns the base, nothing is in the head's way",
     32: "putting the body off",
@@ -135,7 +136,7 @@ MIND = [
     {"when": "long story", "again": True, "first_ms": 300, "every_ms": 2, "say": STORY.strip()},
     {"when": "how a river gets", "again": True, "first_ms": 300, "every_ms": 2, "say": STORY.strip()},
     {"when": "go to sleep", "calls": [{"name": "go_to_sleep", "arguments": {}}]},
-    {"when": "they said next: \"yes.", "again": True, "say": "yes"},
+    {"when": "they said next: \"yes, please forget all", "again": True, "say": "yes"},
     {"when": "what will be done: ", "again": True, "say": "yes"},
     {"when": "forget me", "again": True, "calls": [FORGET]},
     {"when": "dance for me", "again": True, "say": "[dance_529] Here I go."},
@@ -154,7 +155,7 @@ THOUGHT = [
     {"again": True, "first_ms": 800, "every_ms": 5, "say": QUIET},
 ]
 ASKED = [{"ends": f"said: \"{words}\"", "again": True, "first_ms": 200, "say": "lamp"} for words in
-         ("And a soft one?", "How far away is the moon?", "No, make it twelve. It's the thick kind.", "Thanks.", "What time is it?", "Yes.")]
+         ("And a soft one?", "How far away is the moon?", "No, make it twelve. It's the thick kind.", "Thanks.", "What time is it?", "Yes, please forget all of it.")]
 ASKED += [{"again": True, "first_ms": 200, "say": "person"}]
 
 
@@ -325,8 +326,8 @@ def hands(args, lamp):
                 lay(draw.uniform(0.15, 0.4), draw.choice(HEAD))
                 time.sleep(5)
             for _ in range(2):
-                for name in HEAD:
-                    lay(0.75, name)
+                for name in HEAD + HEAD[::-1]:  # to and fro, as somebody rubs it
+                    lay(0.25, name)
                 time.sleep(5)
         if n in (5, 6):
             for _ in range(3 if n == 5 else 2):

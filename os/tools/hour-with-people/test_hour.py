@@ -14,8 +14,9 @@ MIN = 100_000
 STEPS = range(1, 33)
 
 
-def stop(at):
-    return [(at, "act/request", {"action": {"kind": "stop", "what": "voice"}}), (at + 300, "voice/state", {"state": "resting"})]
+def stop(at, late_ms=0):
+    """Said at `at`; the lamp makes up its mind so much later."""
+    return [(at + late_ms, "act/request", {"action": {"kind": "stop", "what": "said"}, "at_us": 10**9, "said_us": 10**9 - late_ms * 1000}), (at + late_ms + 300, "voice/state", {"state": "resting"})]
 
 
 def act(at, what):
@@ -88,6 +89,13 @@ class AnHour(unittest.TestCase):
         told = self.told(sorted(rows, key=lambda row: row[0]), log)
         self.assertEqual([n for n in (1, 3, 11, 12, 17, 18, 21, 22) if told[n] != "WRONG"], [])
 
+
+    def test_a_stop_counts_from_the_word_and_not_from_the_lamps_mind(self):
+        rows, log = good()
+        for late, how in ((1500, "right"), (2500, "WRONG")):
+            mine = [row for row in rows if not 5 * MIN <= row[0] < 6 * MIN]
+            mine += [row for n in range(3) for row in stop(5 * MIN + 1000 + 20_000 * n, late)]
+            self.assertEqual(self.told(sorted(mine, key=lambda row: row[0]), log)[5], how, late)
 
     def test_again_counts_the_last_time_alone_and_skip_not_at_all(self):
         at = lambda *all_of: [{"step": step, "what": what, "at": at} for step, what, at in all_of]
