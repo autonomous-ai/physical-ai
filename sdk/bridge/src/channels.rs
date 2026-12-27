@@ -386,7 +386,8 @@ pub fn never_offered(topic: &str) -> bool {
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
 /// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
-/// each no program gets ([`never_offered`]) or is offered ([`crate::offered::not_offered`]).
+/// each no program gets ([`never_offered`]) or is offered ([`crate::offered::not_offered`]), and what is
+/// left of a topic nothing says any more ([`crate::offered::left_over`]).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
@@ -414,6 +415,7 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
                     topic: topic.name,
                 },
             })
+            .filter(|found| !crate::offered::left_over(&found.topic, &found.schema_name))
             .collect(),
     )
 }

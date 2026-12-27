@@ -3239,7 +3239,7 @@ async fn a_topic_that_is_not_offered_says_so() {
 }
 
 /// A topic released programs know that nothing on the lamp says: it is listed still, and whoever asks
-/// for it is told so. Where the lamp says it, its word comes.
+/// for it is told so.
 #[tokio::test]
 async fn a_topic_that_is_gone_is_listed_and_says_so() {
     let lamp = Lamp::start(|_, _| {}).await;
@@ -3261,18 +3261,74 @@ async fn a_topic_that_is_gone_is_listed_and_says_so() {
     let why = "peek/monitor is no longer sent: nothing on the robot says it any more, and nothing \
                replaces it.";
     assert_eq!(told["message"], why);
+}
 
-    let lamp = Lamp::start(|bus, _| {
-        let declared = Declaration::new("pai_msgs/PeekMonitor", 1, Kind::Latest);
-        let mut kept = bus
-            .publisher_declared("peek/monitor", &declared, "fixture")
-            .unwrap();
-        kept.publish_json(1, &json!({"on": true})).unwrap();
-    })
-    .await;
-    let mut client = Client::connect(&lamp).await;
-    client.subscribe(1, "peek/monitor").await;
-    assert_eq!(client.data(1).await, json!({"on": true}));
+/// What the next half second brings: the sentence of `topic`, once, and nothing it held before.
+async fn says_only_that_it_is_gone(client: &mut Client, topic: &str, when: &str) {
+    let mut told = Vec::new();
+    let until = Instant::now() + Duration::from_millis(500);
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        match tokio::time::timeout(left, client.next()).await {
+            Ok(Event::Data { payload, .. }) => panic!("{topic}, {when}: {payload}"),
+            Ok(Event::Json(json)) if json["op"] == "status" => {
+                told.push(json["message"].as_str().unwrap().to_owned());
+            }
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    let [told] = &told[..] else {
+        panic!("{topic}, {when}: told {told:?}");
+    };
+    let sentence = format!("{topic} is no longer sent: ");
+    assert!(told.starts_with(&sentence), "{when}: {told}");
+}
+
+/// An update can end without a restart, so what the old writer of a gone topic made stays: its folder,
+/// and the last value of one that keeps it. Neither is taken for the topic, by a program that listened
+/// all along, by one that comes later, or by a bridge begun anew.
+#[tokio::test]
+async fn what_a_gone_topic_left_behind_is_not_taken_for_it() {
+    for (topic, schema, kind) in [
+        ("voice/privacy", "pai_msgs/MicrophonePrivacy", Kind::Latest),
+        ("voice/timing", "pai_msgs/VoiceTiming", Kind::Event),
+    ] {
+        let mut old = None;
+        let lamp = Lamp::start(|bus, _| {
+            let declared = Declaration::new(schema, 1, kind);
+            let mut writer = bus.publisher_declared(topic, &declared, "voice").unwrap();
+            writer.publish_json(1, &json!({"old": true})).unwrap();
+            old = Some(writer);
+        })
+        .await;
+        let mut there = Client::connect(&lamp).await;
+        there.subscribe(1, topic).await;
+        says_only_that_it_is_gone(&mut there, topic, "its writer still there").await;
+        drop(old.take());
+        assert!(
+            lamp.root
+                .join("bus")
+                .join(topic)
+                .join("declaration")
+                .exists()
+        );
+        let mut later = Client::connect(&lamp).await;
+        later.subscribe(1, topic).await;
+        says_only_that_it_is_gone(&mut later, topic, "later").await;
+
+        let mut config = Config::new(lamp.bus.clone(), Sockets::under(&lamp.run));
+        config.kit = lamp_bridge::KitGate::new(|| true);
+        config.gate = lamp_bridge::GateFrom::Simulator;
+        config.apps.root = lamp.root.join("apps-anew");
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let anew = lamp_bridge::serve(listener, config, std::future::pending());
+        let anew = tokio::spawn(anew);
+        let mut after = Client::connect_to(address).await;
+        after.subscribe(1, topic).await;
+        says_only_that_it_is_gone(&mut after, topic, "a bridge begun anew").await;
+        anew.abort();
+    }
 }
 
 /// A released program that waits for a gone topic, or publishes on one, is told once and goes on.

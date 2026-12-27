@@ -263,8 +263,8 @@ pub const NOT_OFFERED: &[&str] = &[
 ];
 
 /// Topics released programs know that nothing on this lamp says any more, each with its type and
-/// what to read instead. While the bus has none, the bridge lists it still, so that a program that
-/// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
+/// what to read instead. The bridge lists it still, so that a program that asks for it goes on without
+/// it and is told in one sentence, whatever the topic's last writer left on the bus ([`left_over`]). sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
 pub const GONE: &[(&str, &str, &str)] = &[
     (
@@ -518,6 +518,14 @@ pub fn gone(topic: &str) -> String {
     format!("{topic} is no longer sent: {instead}.")
 }
 
+/// Whether what the bus has of `topic`, whose declared type is `type_name`, is only left of one of
+/// [`GONE`]: its folder and its last value stay until the lamp restarts, and an update can end without
+/// that. On the virtual lamp a program may say such a topic itself.
+pub fn left_over(topic: &str, type_name: &str) -> bool {
+    let a_programs = pai_bus::sim_units::SIM_PATHS && type_name == CLIENT_TYPE;
+    !a_programs && GONE.iter().any(|(gone, ..)| *gone == topic)
+}
+
 /// Whether `end` is what the bus tells of a service, after its name.
 fn of_an_ask(end: &str) -> bool {
     matches!(end, "/request" | "/reply" | "/done")
@@ -571,7 +579,7 @@ pub fn why_not(topic: &str, type_name: &str, a_clients: bool) -> Option<String> 
 mod tests {
     use super::*;
     use std::{
-        collections::BTreeMap,
+        collections::{BTreeMap, BTreeSet},
         path::{Path, PathBuf},
     };
 
@@ -666,6 +674,190 @@ mod tests {
             }
         }
         names
+    }
+
+    /// One file's code and each name in it: a quoted one, a constant by its bare name and with its type.
+    struct Named {
+        file: String,
+        code: String,
+        names: BTreeSet<String>,
+    }
+
+    /// The lamp's own parts and this bridge, but for its lists.
+    fn named_in_the_code() -> Vec<Named> {
+        let mut code = the_lamps_code();
+        let mut own = Vec::new();
+        sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut own);
+        own.retain(|file| !file.ends_with("offered.rs"));
+        for file in own {
+            let text = std::fs::read_to_string(&file).unwrap();
+            code.push((file, without_tests(&text)));
+        }
+        let of_a_name = |c: char| c.is_ascii_alphanumeric() || "_:/\"".contains(c);
+        (code.into_iter())
+            .filter(|(file, _)| !file.to_str().unwrap().ends_with("_tests.rs"))
+            .map(|(file, code)| {
+                let file = file.to_str().unwrap();
+                let file = (file.rsplit_once("/crates/"))
+                    .or_else(|| file.rsplit_once("/sdk/"))
+                    .map_or(file, |(_, file)| file);
+                let mut names = BTreeSet::new();
+                for line in code
+                    .lines()
+                    .filter(|line| !line.trim_start().starts_with("//"))
+                {
+                    let mut at = 0;
+                    for word in line.split(|c| !of_a_name(c)) {
+                        // One of many has its number: `Speech::TOPICS[0]`.
+                        let number = (line[at + word.len()..].strip_prefix('['))
+                            .and_then(|rest| rest.split_once(']'))
+                            .filter(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                            .map_or(String::new(), |(n, _)| format!("[{n}]"));
+                        let mut parts = word.rsplitn(3, "::");
+                        let (name, of) = (parts.next().unwrap(), parts.next());
+                        names.insert(format!("{name}{number}"));
+                        if let Some(of) = of {
+                            names.insert(format!("{of}::{name}{number}"));
+                        }
+                        at += word.len();
+                        at += line[at..].chars().next().map_or(0, char::len_utf8);
+                    }
+                }
+                let file = file.to_owned();
+                Named { file, code, names }
+            })
+            .collect()
+    }
+
+    /// The names that stand for `topic` in the lamp's code: itself, and each constant that is it, with
+    /// the type it belongs to.
+    fn spelled(topic: &str, code: &[Named]) -> Vec<String> {
+        let literal = format!("\"{topic}\"");
+        let mut names = vec![literal.clone()];
+        for Named { file, code, .. } in code.iter().filter(|in_it| in_it.names.contains(&literal)) {
+            for (at, _) in code.match_indices(&literal) {
+                let Some(from) = code[..at].rfind("const ") else {
+                    continue;
+                };
+                let constant = code[from + 6..at].split_once('=');
+                let Some((name, value)) = constant
+                    .and_then(|(name, value)| Some((name.split_once(':')?.0, value)))
+                    // Its value has no end of a statement before the name.
+                    .filter(|(_, value)| !value.contains([';', '{']))
+                else {
+                    continue;
+                };
+                let of_a_type = code[..from].rsplit('\n').next().unwrap().starts_with(' ');
+                // One that belongs to no type is known by its bare name: in `pai-msgs` alone, as the
+                // quoted name finds any other file already.
+                if !of_a_type && !file.starts_with("msgs/") {
+                    continue;
+                }
+                // The type or the module it stands in.
+                let owner = (["\nimpl ", "\npub mod "].iter())
+                    .filter_map(|opens| Some(code[..from].rfind(opens)? + opens.len()))
+                    .max()
+                    .filter(|_| of_a_type)
+                    .and_then(|at| code[at..].split([' ', '\n']).next())
+                    .map_or(String::new(), |owner| format!("{owner}::"));
+                let number = if value.contains('[') {
+                    format!("[{}]", value.matches(',').count())
+                } else {
+                    String::new()
+                };
+                names.push(format!("{owner}{name}{number}"));
+            }
+        }
+        names
+    }
+
+    /// The files, beside `pai-msgs` where every topic is declared, whose code names `topic`.
+    fn named_by<'a>(topic: &str, code: &'a [Named]) -> Vec<&'a str> {
+        let names = spelled(topic, code);
+        (code.iter())
+            .filter(|in_it| !in_it.file.starts_with("msgs/"))
+            .filter(|in_it| names.iter().any(|name| in_it.names.contains(name)))
+            .map(|in_it| in_it.file.as_str())
+            .collect()
+    }
+
+    /// The parts of the lamp that still name a topic of [`GONE`], and none says it: each was looked at.
+    const NAMED_STILL: [(&str, &[&str]); 11] = [
+        ("chat/out", &["cloud/src/lamp.rs"]),
+        ("devices/ask", &["cloud/src/devices.rs"]),
+        (
+            "voice/activity",
+            &["expression/src/engine.rs", "expression/src/replay.rs"],
+        ),
+        ("voice/decision", &["skills/src/lib.rs"]),
+        ("voice/exchange", &["skills/src/lib.rs"]),
+        ("voice/playout", OLD_VOICES_READER),
+        (
+            "voice/privacy",
+            &[
+                "bus/src/privacy_recording.rs",
+                "bus/src/subscribe.rs",
+                "skills/src/lib.rs",
+            ],
+        ),
+        ("voice/progress", OLD_VOICES_READER),
+        ("voice/sound", OLD_VOICES_READER),
+        ("voice/stt", &["bridge/src/talk_lines.rs"]),
+        ("voice/timing", OLD_VOICES_READER),
+    ];
+    const OLD_VOICES_READER: &[&str] = &[
+        "expression/src/engine.rs",
+        "expression/src/replay.rs",
+        "expression/src/runtime.rs",
+    ];
+
+    /// A name is on [`GONE`] only while no part of the lamp says it: the bridge doesn't look for a writer
+    /// ([`left_over`]), so a row too many would shut a living topic.
+    #[test]
+    fn no_part_of_the_lamp_says_a_topic_that_is_gone() {
+        let code = named_in_the_code();
+        let looked_at: BTreeMap<_, _> = NAMED_STILL.into_iter().collect();
+        let mut found = Vec::new();
+        for (gone, ..) in GONE {
+            let known = looked_at.get(gone).copied().unwrap_or_default();
+            let files = named_by(gone, &code);
+            found.extend(
+                files
+                    .into_iter()
+                    .filter(|file| !known.contains(file))
+                    .map(|file| (gone, file)),
+            );
+        }
+        assert!(
+            found.is_empty(),
+            "a part of the lamp names a topic of GONE. If it says it, the topic isn't gone: put it back on \
+             OFFERED, or no program gets it. If it only reads it, put the file on NAMED_STILL: {found:#?}"
+        );
+        // Whoever says one declares it by its type.
+        for (gone, files) in NAMED_STILL {
+            for name in spelled(gone, &code) {
+                let Some((of, _)) = name.split_once("::") else {
+                    continue;
+                };
+                let declares = format!("{of}::declaration");
+                for in_it in code
+                    .iter()
+                    .filter(|in_it| files.contains(&in_it.file.as_str()))
+                {
+                    let says = in_it.names.contains(&declares);
+                    assert!(!says, "{} says {gone}, a topic of GONE", in_it.file);
+                }
+            }
+        }
+        // What this finds of the living ones: a row moved from OFFERED to GONE is seen here.
+        let unseen: Vec<_> = (OFFERED.iter())
+            .filter(|topic| named_by(topic, &code).is_empty())
+            .collect();
+        assert_eq!(
+            unseen,
+            [&"camera/decoded"],
+            "named by no part of the lamp, but for one that is declared alone"
+        );
     }
 
     fn is_a_service(name: &str) -> bool {
