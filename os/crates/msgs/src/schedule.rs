@@ -69,7 +69,71 @@ impl ScheduleCaller {
     }
 }
 
-/// One pending occurrence, without the person's reminder text. The store keeps
+/// The part of a label that adds to the spoken kind. A caller may supply the
+/// kind itself as the required text. Keep the stored label intact.
+pub fn ring_label<'a>(kind: &str, text: &'a str) -> Option<&'a str> {
+    let label = text.trim();
+    (!label.is_empty() && !label.eq_ignore_ascii_case(kind)).then_some(label)
+}
+
+/// The words of a spoken occurrence. Only on the lamp, with the audience of schedule/next.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleWords {
+    pub kind: ScheduledKind,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+}
+
+impl ScheduleWords {
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.kind == ScheduledKind::Skill
+            || self.text.trim().is_empty()
+            || self.text.len() > 300
+            || self.text.chars().any(char::is_control)
+            || !self
+                .person
+                .as_deref()
+                .is_none_or(crate::known::is_person_id)
+        {
+            return crate::invalid("invalid spoken reminder or timer".into());
+        }
+        Ok(())
+    }
+}
+
+/// A delivery the voice acknowledged, oldest first in the list. Contract 0.430.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleTold {
+    pub id: u64,
+    pub delivery: u64,
+    pub words: ScheduleWords,
+    pub said_unix_ms: i64,
+}
+
+impl ScheduleTold {
+    pub fn check_list(list: &[Self]) -> Result<(), Invalid> {
+        if list.len() > ScheduleNext::MOST {
+            return crate::invalid("too many spoken deliveries".into());
+        }
+        for (i, one) in list.iter().enumerate() {
+            one.words.check()?;
+            if one.id == 0
+                || one.delivery == 0
+                || !(0..=SCHEDULE_MAX_UNIX_MS).contains(&one.said_unix_ms)
+                || list[..i]
+                    .iter()
+                    .any(|earlier| earlier.id == one.id && earlier.delivery == one.delivery)
+            {
+                return crate::invalid("invalid spoken delivery".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// One pending occurrence, without the person's reminder text. On the lamp
+/// alone the oldest spoken one also carries its words. The store keeps
 /// this identity until an explicit durable acknowledgement, cancellation, or
 /// snooze. Renewing a bus heartbeat does not create another delivery.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,10 +147,16 @@ pub struct ScheduleNotice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub late_by_ms: Option<u64>,
     pub late: bool,
+    /// On the lamp only, for the oldest spoken notice. Absent on older publishers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<ScheduleWords>,
 }
 
 impl ScheduleNotice {
     pub fn check(&self) -> Result<(), Invalid> {
+        if let Some(words) = &self.words {
+            words.check()?;
+        }
         if self.id == 0 || self.delivery == 0 {
             return Err(Invalid("schedule id and delivery must be positive".into()));
         }
@@ -120,6 +190,9 @@ pub struct ScheduleDue {
     /// or unavailable owners may still report counts but offer no notice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oldest: Option<ScheduleNotice>,
+    /// On the lamp only. Recent spoken deliveries, including those of a series.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<ScheduleTold>,
     /// First agent skill awaiting a start, independent of the spoken queue.
     /// The skill and the person's words stay on the private service.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -178,6 +251,16 @@ impl ScheduleDue {
         }
         if self.missed_skill && !(self.enabled && self.ready) {
             return Err(Invalid("a missed skill needs a ready schedule".into()));
+        }
+        ScheduleTold::check_list(&self.told)?;
+        if !(self.told.is_empty() || self.enabled && self.ready)
+            || self
+                .skill
+                .iter()
+                .chain(&self.yours)
+                .any(|n| n.words.is_some())
+        {
+            return crate::invalid("spoken deliveries need a ready speech queue".into());
         }
         if let Some(work) = &self.skill {
             if !self.enabled

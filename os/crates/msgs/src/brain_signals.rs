@@ -82,6 +82,9 @@ pub struct WorldSignals {
     /// The reminder that is due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<ScheduleNotice>,
+    /// Spoken deliveries from schedule/due, oldest first (contract 0.430).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<crate::ScheduleTold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<VoiceMute>,
     /// The camera may be open now: only while the gate says so (`gate/senses`).
@@ -331,6 +334,10 @@ pub struct PatNow {
 
 impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
+        crate::ScheduleTold::check_list(&self.told)?;
+        if let Some(due) = &self.due {
+            due.check()?;
+        }
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
         }

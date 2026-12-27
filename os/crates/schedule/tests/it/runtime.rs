@@ -316,7 +316,13 @@ fn bus_recovery_is_from_durable_pending_work_not_just_the_latest_file() {
     assert_eq!(state.oldest.as_ref().unwrap().delivery, 1);
     assert!(state.oldest.as_ref().unwrap().late);
     let bytes = serde_json::to_string(&state).unwrap();
-    assert!(!bytes.contains("Private reminder words"));
+    assert!(bytes.contains("Private reminder words"));
+    let public = pai_msgs::leaving_the_lamp(ScheduleDue::TOPIC, bytes.as_bytes());
+    assert!(
+        !std::str::from_utf8(&public)
+            .unwrap()
+            .contains("Private reminder words")
+    );
     let another = receive_due(&bus, |d| d.pending == 1);
     assert_eq!(another.oldest.unwrap().id, 1);
 }
@@ -964,8 +970,17 @@ fn on_a_scene_s_clock_schedule_due_is_stamped_on_it_for_its_readers() {
     let state: ScheduleDue = message.parse().unwrap();
     state.check().unwrap();
     assert!(state.ready);
-    // Its calls stay on the host's: a reminder is set as on a lamp.
+    // Its calls stay on the host clock. The deed reaches the minds on theirs.
     s.set(60);
+    s.advance(60_000);
+    let due = receive_due(&bus, |d| d.pending == 1).oldest.unwrap();
+    assert_eq!(
+        s.ask(json!({"op":"ack","guard":s.guard(),"id":due.id,"delivery":due.delivery}))["ok"],
+        true
+    );
+    let state = receive_due(&bus, |d| !d.told.is_empty());
+    assert!(state.oldest.is_none());
+    assert!(state.told[0].said_unix_ms.abs_diff(scene_wall_ms as i64) < 60_000);
 }
 
 /// Without the scene's clock (the virtual lamp before this), the schedule's

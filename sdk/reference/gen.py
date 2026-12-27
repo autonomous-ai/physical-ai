@@ -477,6 +477,10 @@ class Rust:
             for fname, rust, fdoc, fattrs in parse_fields(body, private=written):
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
+                # Contract 0.430. leaving_the_lamp strips these from schedule/due
+                # before the bridge sends it. Keep them out of client types and examples.
+                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleDue", "told")}:
+                    continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
                 if any("flatten" in a for a in fattrs):
                     wire = f"(the fields of {rust})"

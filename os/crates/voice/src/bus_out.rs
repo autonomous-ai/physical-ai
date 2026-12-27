@@ -2487,6 +2487,7 @@ mod tests {
                 .publish_json(
                     at_us,
                     &ScheduleDue {
+                        told: Vec::new(),
                         stamp: ClockStamp {
                             clock_id: "schedule".into(),
                             at_us,
@@ -2502,6 +2503,7 @@ mod tests {
                         yours: Vec::new(),
                         missed_skill: false,
                         oldest: (pending > 0).then_some(ScheduleNotice {
+                            words: None,
                             id: 1,
                             delivery: 1,
                             due_unix_ms: 1_792_130_400_000,
