@@ -121,8 +121,10 @@ colour it uses is reported as `outranked` by the other. The sign never
 writes `light/command` or changes the stored setting. See
 [the call and its answer](alive.md) for levels and the return to off.
 
-Each asker has one request, its newest, for 30 s at most. At most 16 askers
-are kept. The whole rule, with why each part is so, is in
+Each asker has one request, its newest valid one, for 30 s at most.
+An expired request releases the light only with the same ID or no ID.
+With another ID it ends as `expired` and leaves the current light alone.
+At most 16 askers are kept. The whole rule, with why each part is so, is in
 [ring-choreography.md](ring-choreography.md), "The lamp's own light".
 
 ## What it says

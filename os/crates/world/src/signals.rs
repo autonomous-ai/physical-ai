@@ -96,6 +96,19 @@ impl Signals {
         self.turn_at = at_us;
     }
 
+    /// The newest line has ended, and the hearing still owes whether it had words.
+    pub fn owes_words(&self) -> bool {
+        let turn = self.now.turn.as_ref();
+        turn.is_some_and(|turn| turn.state == TurnState::Ended && turn.words.is_none())
+    }
+
+    /// The hearing is gone: what it owed never comes, and nobody waits for it.
+    pub fn hearing_gone(&mut self) {
+        if self.owes_words() {
+            self.now.turn = None;
+        }
+    }
+
     /// A line still being said, as it is now, until it is final. An older one's final words can
     /// come once a newer one has begun: they leave that one as it is.
     pub fn line(&mut self, line: &HearingLine) {

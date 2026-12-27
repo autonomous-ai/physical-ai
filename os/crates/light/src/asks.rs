@@ -207,6 +207,10 @@ impl Asks {
             cause: lit.cause,
         };
         self.requests.take(request.clone(), now_us, false);
+        if late {
+            // It ended there. What its asker had before goes on, and is renewed for its own time.
+            return;
+        }
         let source = &request.claim.source;
         self.for_a_while
             .retain(|held| held.request.claim.source != *source);
@@ -1125,6 +1129,63 @@ mod tests {
         assert_eq!(shown(&asks, 4).as_deref(), Some("pink"));
         asks.look(14 * S);
         assert_eq!(shown(&asks, 14).as_deref(), Some("blue"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A light for whoever is there, asked with nobody there, ends at once. The one its asker had before stays for its
+    /// whole time, longer than one claim, and is done only then.
+    #[test]
+    fn a_light_for_no_one_leaves_the_one_before_it_its_whole_time() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-no-one-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut told = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let lit = |colour: &str, seconds, until| Lit {
+            id: colour.into(),
+            source: SOURCE.into(),
+            cause: None,
+            light: Light::new(true, colour, 3).unwrap(),
+            pattern: None,
+            seconds,
+            priority: Priority::Conversation,
+            said_us: Some(S),
+            until,
+        };
+        let green = lit("green", Some(100), None);
+        let light = green.light.clone();
+        asks.light_for(green, S);
+        asks.requests.reached(SOURCE, &light);
+        asks.look(S);
+        let nobody = Here {
+            someone: false,
+            seen_empty: true,
+            in_view: false,
+        };
+        let mut last = 0;
+        for at in 2..=120 {
+            asks.here = Some((nobody, (at + 5) * S));
+            if at == 20 {
+                asks.light_for(lit("blue", None, Some(Until::Nobody)), at * S);
+            }
+            asks.look(at * S);
+            if let Some(shown) = asks.requests.shown(at * S) {
+                assert_eq!(shown.light, light);
+                last = at;
+            }
+        }
+        assert_eq!(last, 100);
+        let mut ends = Vec::new();
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            let end: RobotOutcome = message.parse().unwrap();
+            ends.push((end.ask, end.outcome));
+        }
+        let over = |ask: &str, went| (ask.to_owned(), went);
+        assert_eq!(
+            ends,
+            [over("blue", Went::Dropped), over("green", Went::Did)]
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

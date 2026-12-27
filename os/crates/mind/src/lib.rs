@@ -3735,8 +3735,18 @@ impl Mind {
             }
             // A correction of what they asked of the lamp is a wish from here on.
             let name = call.name.clone();
+            // Match the upcoming view even when the speaker is out of sight
+            // now. A forget since that view drops the identity.
+            let reader = (name == pai_schedule::tools::LIST).then(|| pai_msgs::ScheduleCaller {
+                asker: pai_msgs::ScheduleAsker {
+                    person: self.still_known(answer),
+                    owner: false,
+                },
+                setter: None,
+                everyone: self.senses.private_room(),
+            });
             let done = tokio::task::spawn_blocking(move || {
-                acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
+                acts::act_with_reader(actors.as_ref(), &settings, &call, &ask, &cause, reader)
             })
             .await;
             match done {
