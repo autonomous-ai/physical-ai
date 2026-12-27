@@ -1,6 +1,6 @@
 ---
 name: calendar
-description: Someone asks what is in their calendar, or when something of theirs is, such as the dentist, a flight or a meeting, today, tomorrow or on a date, or wants something put in it, moved or cancelled.
+description: Check Google Calendar for plans and free time, including appointments, times, duration and guests. Add, move or cancel an event. The skill checks the connection. Only its result tells you what is booked or whether you have access.
 ---
 
 # Calendar

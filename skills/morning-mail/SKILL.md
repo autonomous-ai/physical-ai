@@ -1,7 +1,7 @@
 ---
 name: morning-mail
-description: Once a morning, once you have settled at the desk, the lamp tells you who your five newest mails are from and their subjects, never their text. Needs Gmail linked in the app and your face known to the lamp.
-when: Tells the person it lives with who their newest mails are from, once they have settled in for the day.
+description: After you settle in for the morning, read the senders and subjects of your five newest Gmail messages once. Skip security mail and message bodies. Needs a linked account. In private-room mode any one person alone can hear it.
+when: Later in the morning, when the person is alone and settled into work at their desk and there is a quiet break, read their newest mail once.
 ---
 
 # Morning mail
@@ -16,12 +16,13 @@ above (`when`). No timer or trigger starts it.
 
 When it reads:
 
-- Only when you are alone with the lamp, it knows your face as its owner's, and nobody has
-  spoken for a minute. If that doesn't happen within an hour, it lets the day go and says
-  nothing.
+- The lamp waits for one face in view and a minute without speech. In private-room
+  mode it assumes the person alone is you, even if it has never seen that face.
+  Outside that mode it must recognise your face as the owner's. After an hour
+  without a chance to read, it skips that day.
 - Never in the middle of a conversation, or while the lamp is private, paused or muted.
 - Never while another skill reads to you, or in the minute after.
-- Someone coming into view stops it: "I'll tell you the rest later."
+- A second face stops the list after the current line. To hear more, ask again.
 
 It reads only senders and subjects, never a message's text. Security mail and one-time codes
 are left out: they are neither said nor counted. It keeps nothing of what it read; the journal
@@ -31,8 +32,7 @@ The lamp uses fixed words, without sending the read to a language model. Its con
 provider may still receive the exact spoken text including senders and subjects to turn it
 into audio.
 
-An installable skill: its owner puts it on from the Skills Store and takes it off. Not in the
-product.
+You can add this skill from the Skills Store and remove it again.
 
 If asked about it, the lamp says something like: "In the morning, once
 you've been at your desk a while, I'll tell you who your newest mail is

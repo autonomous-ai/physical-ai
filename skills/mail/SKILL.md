@@ -1,6 +1,6 @@
 ---
 name: mail
-description: Someone asks about their mail, such as what is new, whether somebody wrote, or what a mail says, or wants one written, answered or sent, also to themselves, such as a list or a text you made for them.
+description: Check Gmail for correspondence, including who wrote back, what arrived, what a message says and what still needs a reply. Write, answer, draft or send email. The skill checks the connection. Only its result tells you what arrived or whether you have access.
 ---
 
 # Mail

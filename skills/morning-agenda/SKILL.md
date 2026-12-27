@@ -1,13 +1,13 @@
 ---
 name: morning-agenda
-description: Once a morning, as you start your day at the desk, the lamp reads you today's Google Calendar, how many events and then each time and title. Needs Google Calendar linked in the app and your face known to the lamp.
-when: Reads the person it lives with today's Google Calendar, as they start their day at the desk.
+description: At the start of your morning at the desk, read today's Google Calendar once, up to ten events with times and titles. Needs a linked account. In private-room mode any one person alone can hear it.
+when: In the morning, when the person first sits down alone at their desk to begin the day, read today's calendar once before work gets going.
 ---
 
 # Morning agenda
 
-Once a morning, as you have settled at your desk, the lamp tells you what is on your Google
-Calendar today: how many events, then each one's time and title ("You have 3 events today. At
+Once a morning, as you start your day at the desk, the lamp tells you what is on your Google
+Calendar today: up to ten events, with a count and each time and title ("You have 3 events today. At
 9:30, Design review. ..."). It needs Google Calendar linked in the app: open this lamp, then
 Settings, then Linked accounts.
 
@@ -16,12 +16,13 @@ above (`when`). No timer or trigger starts it.
 
 When it reads:
 
-- Only when you are alone with the lamp, it knows your face as its owner's, and nobody has
-  spoken for a minute. If that doesn't happen within an hour, it lets the day go and says
-  nothing.
+- The lamp waits for one face in view and a minute without speech. In private-room
+  mode it assumes the person alone is you, even if it has never seen that face.
+  Outside that mode it must recognise your face as the owner's. After an hour
+  without a chance to read, it skips that day.
 - Never in the middle of a conversation, or while the lamp is private, paused or muted.
 - Never while another skill reads to you, or in the minute after.
-- Someone coming into view stops it: "I'll tell you the rest later."
+- A second face stops the list after the current line. To hear more, ask again.
 
 It reads only today's events' times and titles, never a description, a place's details or who
 is invited. It keeps nothing of what it read; the journal keeps only counts.
@@ -29,8 +30,7 @@ is invited. It keeps nothing of what it read; the journal keeps only counts.
 The lamp uses fixed words, without sending the read to a language model. Its configured speech
 provider may still receive the exact spoken text including event titles to turn it into audio.
 
-An installable skill: its owner puts it on from the Skills Store and takes it off. Not in the
-product.
+You can add this skill from the Skills Store and remove it again.
 
-If asked about it, the lamp says something like: "In the morning, once
-you've settled at your desk, I'll tell you what's on your calendar today."
+If asked about it, the lamp says something like: "In the morning, as
+you finish at your desk, I'll tell you what's on your calendar today."
