@@ -29,9 +29,9 @@ use pai_bus::{
     service::Writer,
 };
 use pai_msgs::{
-    ActRequest, Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, GateMaySay, GateStop,
-    HearingTurn, OwnSound, Priority, RobotOutcome, SaidLine, Speech, TalkPiece, TurnState,
-    VoiceNow, VoicePhrase, Went,
+    ActProgress, ActRequest, ActSort, Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim,
+    GateMaySay, GateStop, HearingTurn, OwnSound, Priority, RobotOutcome, SaidLine, Speech,
+    TalkPiece, TurnState, VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -271,6 +271,8 @@ struct Taken {
     goal: String,
     ask: Option<Ask>,
     asked_us: u64,
+    /// Its beginning was told.
+    started: bool,
     cancel: Arc<AtomicBool>,
     talk: Option<Talk>,
     /// A person set it to sound at its time.
@@ -783,6 +785,22 @@ impl Door {
         }
     }
 
+    /// Tells once that `taken` sounds, as `pai-speak` does (`Tell::Begun`): what goes with a line, a skill's
+    /// move or its light, is made then.
+    fn starts(&mut self, taken: &mut Taken) {
+        let Some(ask) = (taken.ask.as_ref()).filter(|_| !taken.started) else {
+            return;
+        };
+        taken.started = true;
+        let at_us = self.bus.now().monotonic_us;
+        let ids = (ask.id.as_str(), ask.cause.as_deref());
+        let took_ms = at_us.saturating_sub(taken.asked_us) / 1_000;
+        let started = ActProgress::started(ids, ActSort::Speech, WHAT.into(), at_us, took_ms);
+        if self.outcomes.goes_on(&started).is_err() {
+            eprintln!("pai-sim: the stand-in voice's act/progress was not said");
+        }
+    }
+
     fn tell(
         &mut self,
         ask: &Ask,
@@ -1032,12 +1050,22 @@ fn serve_on(
                 taken.let_go(&done, |_| true);
             }
         }
+        for taken in &mut active {
+            let sounds = locked(&voices.state).says(&taken.cancel);
+            if sounds {
+                door.starts(taken);
+            }
+        }
         while let Ok((goal, how)) = ended.try_recv() {
             let Some(at) = active.iter().position(|taken| taken.goal == goal) else {
                 continue;
             };
-            let taken = active.remove(at);
+            let mut taken = active.remove(at);
             let mut how = how;
+            // Said between two looks. A talk of no words was never heard to begin.
+            if how.begun && how.heard != Some(0) {
+                door.starts(&mut taken);
+            }
             how.stopped = (how.stopped).map(|why| taken.ended_by.map_or(why, |(why, _)| why));
             if let Some(talk) = &taken.talk {
                 now.over(&talk.line);
@@ -1190,6 +1218,7 @@ fn take(
             goal: id,
             ask,
             asked_us,
+            started: false,
             cancel,
             talk,
             rings,
@@ -1212,6 +1241,7 @@ fn take(
         goal: id,
         ask,
         asked_us,
+        started: false,
         cancel,
         talk: None,
         rings,

@@ -622,8 +622,8 @@ voice plays (`say::read_sound`): opened with `O_NOFOLLOW | O_NONBLOCK`, so
 that a link is refused and a FIFO never holds the reader; by the open
 file's own metadata (`fstat`) a regular file of at most 148,140 bytes; a WAV
 of 16-bit mono PCM at the speaker path's 24 kHz, 1 frame to 3 s; no 10 ms
-of it louder than -30 dBFS RMS (well under the lamp's speech, about -20
-dBFS) and no sample past -12 dBFS, so that a
+of it louder than -20 dBFS RMS (as loud as the lamp's own sounds, a little under its
+speech) and no sample past -12 dBFS, so that a
 train of clicks is refused too. `pai-skills` checks a skill's sounds at
 load with this same function. Its samples go to the voice, which never
 waits for the lamp to be at rest: at its next pass the sound is refused at

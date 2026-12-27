@@ -74,6 +74,33 @@ pub struct WorldPerson {
     /// no skill is given it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<PhotoAsk>,
+    /// This stay of theirs, by a name of its own (contract 0.481). It stays on the lamp, and no skill or model is given
+    /// it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visit: Option<WorldVisit>,
+}
+
+/// One stay of one person at the lamp: a hello is for that, and for no other.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldVisit {
+    /// `visit-<when they came>-<track>`. The same through a look aside, a face lost and found again under another
+    /// passing id, and once the eyes know who it is; another once they come back after having been away.
+    pub id: String,
+    /// The lamp has said something since they came, and it was heard.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spoken: bool,
+}
+
+impl WorldVisit {
+    /// The visits in `world` in which the lamp has said nothing yet: whoever asks to speak now may be saying hello.
+    pub fn without_a_word(world: &serde_json::Value) -> Vec<String> {
+        let people = world["people"].as_array();
+        (people.into_iter().flatten())
+            .filter(|one| one["visit"]["spoken"] != true)
+            .filter_map(|one| one["visit"]["id"].as_str())
+            .map(str::to_owned)
+            .collect()
+    }
 }
 
 /// One face, for as long as the eyes hold it: by their word alone, never by a guess.
@@ -192,6 +219,35 @@ pub struct Waiting {
     pub since_us: u64,
 }
 
+/// Live facts for the phone and the first conversation. None of these are
+/// saved in the record of what the lamp has met.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstStart {
+    pub hearing: FirstHearing,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<FirstUpdatePhase>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstHearing {
+    Starting,
+    Slide,
+    Muted,
+    Listening,
+}
+
+/// The active phases of `update/status`. A check alone promises no installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstUpdatePhase {
+    Checking,
+    Fetching,
+    Switching,
+    Watching,
+    Restoring,
+}
+
 /// The lamp itself (`self` on the wire).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WorldSelf {
@@ -240,6 +296,21 @@ pub struct WorldSelf {
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meeting: Option<crate::SetupMeeting>,
+    /// It hears, it knows its name, it understands and it speaks, each by a sign of its own (contract 0.442): sound that
+    /// goes on behind an open gate, `pai-name` in `robot/health`, `talk/state` and `voice/state`. False until all are there, and while
+    /// one is missing: the slide shut, a mute, a part that is gone. Not whether it reaches the internet
+    /// (`robot/online`). Absent from an older `pai-world`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready: Option<bool>,
+    /// When it was ready for the first time since its ears were last opened, on this boot's clock. Words that began before
+    /// that were nobody's to answer: a lamp that said "I'm still starting" hasn't said that it hears. A sign that stands
+    /// still for a moment doesn't begin it anew: in the middle of its hello, that would have it say it twice. Absent until it
+    /// was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ready_us: Option<u64>,
+    /// What is true now during setup's first meeting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_start: Option<FirstStart>,
     /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<crate::TaskSignIn>,
@@ -300,19 +371,25 @@ pub enum LightOwner {
 
 impl LightOwner {
     /// Whether a claim's `source` is the light's answer to a call, or that the lamp thinks
-    /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`): a sign over a light, for as
+    /// (`ActRequest::CALLED`), or that it notices someone (`ActRequest::NOTICED`) or starts
+    /// at a sound (`ActRequest::STARTLED`): a sign over a light, for as
     /// long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
         source == crate::LightRequest::CALLED
-            || source.strip_prefix("expression-") == Some(crate::ActRequest::NOTICED)
+            || source.strip_prefix("expression-").is_some_and(|cause| {
+                [crate::ActRequest::NOTICED, crate::ActRequest::STARTLED].contains(&cause)
+            })
     }
 
     /// Whose a request is, by its claim's `source`. The one place that reads
     /// it: every other part takes `self.light`.
     pub fn of(source: &str) -> Self {
         match source {
-            "pai-act" => Self::Lamp,
+            "pai-act"
+            | crate::LightRequest::THEIRS
+            | crate::LightRequest::OWN
+            | crate::LightRequest::SAID => Self::Lamp,
             // The lamp's own agent (`ActRequest::agents`).
             _ if source.starts_with("agent:") => Self::Lamp,
             "cloud" => Self::App,
@@ -723,6 +800,8 @@ impl WorldView {
     /// Whose face somebody added from a photo, and hasn't said whether it may be kept
     /// ([`WorldPerson::photo`]).
     pub const PHOTO: &str = "people.photo";
+    /// This stay of theirs, by its name (contract 0.481), as [`Self::PHOTO`] stays on the lamp.
+    pub const VISIT: &str = "people.visit";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const SIGNALS: &str = "signals";
@@ -750,6 +829,7 @@ impl WorldView {
             Self::PERSON,
             Self::FACE,
             Self::PHOTO,
+            Self::VISIT,
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
@@ -1122,6 +1202,8 @@ impl GateSenses {
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
+    /// `why` while the lamp sleeps because somebody sent it to sleep.
+    pub const PUT_TO_SLEEP: &str = "put_to_sleep";
     /// The one unit a sense takes it from: `pai-gate.service`, run as `pai`
     /// (`deploy/product/pai-gate.service`). Any other part, root in another
     /// unit and a login shell are refused, so nothing but the gate can open

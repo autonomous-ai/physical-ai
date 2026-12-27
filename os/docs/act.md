@@ -312,7 +312,8 @@ before that.
   again under that id, so the ring keeps one ask and cuts nothing: a reflex
   keeping its light or its look while its reason holds.
 - **The light** takes every request, since the ring keeps the newest of each
-  asker by claim. Every light goes to the ring as `pai-act`, but the mood's (`from:
+  asker by claim. Every light goes to the ring as `pai-act`, but one marked in the lamp's words, which goes as
+  `pai-act-said`, so that no idea of the thinking's takes its place, and the mood's (`from:
   expression`): that is `expression-<cause>`, so a feeling renewed twice a second
   ends no light the stream asked. `dim` and `lift` never go from it, a stop leaves
   it, and a feeling's end is told to nobody (`cause: feeling`). Its `args` may carry

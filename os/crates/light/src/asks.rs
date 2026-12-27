@@ -1523,6 +1523,76 @@ mod tests {
         );
     }
 
+    /// Blue for ten minutes, for a person; in its second minute the thinking wants it warm for 30 s, and a while later once
+    /// more. The blue stays, to its own end, and each idea is told that it lay under it.
+    #[test]
+    fn a_light_somebody_asked_for_outlasts_the_lamps_own_ideas() {
+        const S: u64 = 1_000_000;
+        let root = std::path::PathBuf::from(format!("/tmp/pl-whose-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let mut reached = bus
+            .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
+            .unwrap();
+        let mut told = bus.subscribe(ActProgress::TOPIC, "whose_test").unwrap();
+        let lit = |id: &str, source: &str, colour: &str, seconds, priority, said_us| Lit {
+            id: id.into(),
+            source: source.into(),
+            cause: None,
+            light: Light::new(true, colour, 3).unwrap(),
+            pattern: None,
+            seconds: Some(seconds),
+            priority,
+            said_us,
+            until: None,
+        };
+        let blue = (LightRequest::THEIRS, Priority::Conversation);
+        let own = (LightRequest::OWN, Priority::Skill);
+        for name in [blue.0, own.0, LightRequest::SAID] {
+            assert_eq!(pai_msgs::LightOwner::of(name), pai_msgs::LightOwner::Lamp);
+        }
+        for at in 1..=700_u64 {
+            match at {
+                1 => asks.light_for(lit("blue", blue.0, "blue", 600, blue.1, Some(S)), S),
+                61 | 300 => {
+                    let id = format!("own-{at}");
+                    asks.light_for(lit(&id, own.0, "warm", 30, own.1, None), at * S);
+                }
+                _ => {}
+            }
+            asks.look(at * S);
+            let shows = asks.said.clone().unwrap().0.request;
+            let source = shows.as_ref().map(|request| request.claim.source.as_str());
+            // Its ten minutes count from when it is first seen, a look after it was asked.
+            assert_eq!(source, (at <= 601).then_some(blue.0), "{at} s");
+            if let Some(request) = shows {
+                let (source, light) = (request.claim.source, request.light);
+                let drawn = LightReached { source, light };
+                reached.publish_json(at * S, &drawn).unwrap();
+            }
+        }
+        let mut ends = Vec::new();
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            let end = message.parse::<ActProgress>().ok().and_then(|p| p.end());
+            ends.extend(end.map(|end| (end.ask, end.outcome, end.why, end.by)));
+        }
+        let under = |id: &str| {
+            let (why, by) = (Some("outranked".into()), Some(blue.0.to_owned()));
+            (id.to_owned(), Went::Dropped, why, by)
+        };
+        assert_eq!(
+            ends,
+            [
+                under("own-61"),
+                under("own-300"),
+                ("blue".to_owned(), Went::Did, None, None)
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// What the lamp feels breathes in a light it chose by itself, whose colour stays as chosen and whose end is told as
     /// any light's. In one a person asked for, in one that is out or moves by itself, and with no feeling it doesn't.
     #[test]
