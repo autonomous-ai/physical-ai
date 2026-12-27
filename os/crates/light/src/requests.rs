@@ -516,8 +516,8 @@ impl Requests {
         self.shown_at(now_us).map(|at| &self.held[at].request)
     }
 
-    /// The light shown at `now_us` over the person's own, under the lamp's sign that it was called or thinks: the sign
-    /// goes by itself, and nobody means it by the lamp's light ([`LightOwner::is_a_sign`]).
+    /// The light shown at `now_us` over the person's own, under the lamp's signs that it hears, thinks or notices
+    /// someone: a sign goes by itself, and nobody means it by the lamp's light ([`LightOwner::is_a_sign`]).
     pub fn over_theirs(&self, now_us: u64) -> Option<&Light> {
         let light = |request: &LightRequest| !LightOwner::is_a_sign(&request.claim.source);
         let at = self.shown_of(now_us, light)?;
@@ -1130,12 +1130,15 @@ mod tests {
         requests.reached(source, &Light::new(true, colour, 3).unwrap());
     }
 
-    /// The sign that it was called shows over all, and the light under it is the one that is over theirs.
+    /// The sign that it was called shows over all, and the light under it is the one that is over theirs. That it
+    /// noticed them is a sign too, and may lie under the first.
     #[test]
     fn a_sign_is_no_light_over_theirs() {
         let mut requests = Requests::new(BOOT);
         let sign = request("expression-called", Priority::Conversation, 9 * S, "white");
         requests.take(sign, S, false);
+        let noticed = request("expression-notice", Priority::Idle, 9 * S, "warm");
+        requests.take(noticed, S, false);
         assert!(requests.shown(S).is_some());
         assert_eq!(requests.over_theirs(S), None);
         let skill = request("skill:x", Priority::Skill, 9 * S, "red");
