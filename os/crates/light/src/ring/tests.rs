@@ -398,13 +398,18 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
     let mut line = named(HearingTurn::TOPIC, HearingTurn::declaration());
     let mut health = named(Online::TOPIC, Online::declaration());
     let mut told = told(&bus);
-    for (online, state, shows) in [
-        (Some(false), TurnState::Speaking, Some(Mood::Offline)),
-        (Some(false), TurnState::Pausing, Some(Mood::Offline)),
-        (Some(false), TurnState::Ended, None),
-        (Some(false), TurnState::GoesOn, None),
-        (Some(true), TurnState::Speaking, None),
-        (None, TurnState::Speaking, None),
+    let offline = Some(Mood::Offline);
+    for (online, line_id, state, shows) in [
+        (Some(false), "one", TurnState::Speaking, offline),
+        (Some(false), "one", TurnState::Pausing, offline),
+        (Some(false), "one", TurnState::Ended, None),
+        // The next one speaks already as the words of the first are read.
+        (Some(false), "two", TurnState::Speaking, offline),
+        (Some(false), "one", TurnState::Ended, offline),
+        (Some(false), "two", TurnState::Ended, None),
+        (Some(false), "three", TurnState::GoesOn, None),
+        (Some(true), "three", TurnState::Speaking, None),
+        (None, "three", TurnState::Speaking, None),
     ] {
         let now = monotonic_us();
         let said = Online {
@@ -414,7 +419,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         };
         health.publish_json(now, &said).unwrap();
         let turn = HearingTurn {
-            line: "one".into(),
+            line: line_id.into(),
             state,
             since_us: now,
             request: None,
@@ -438,7 +443,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         assert_eq!(
             frame.map(|frame| frame.mood()),
             shows,
-            "{online:?} {state:?}"
+            "{online:?} {line_id} {state:?}"
         );
     }
 }

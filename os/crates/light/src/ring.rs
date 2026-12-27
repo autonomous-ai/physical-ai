@@ -45,8 +45,9 @@ pub struct Told {
     speaks_until_us: u64,
     /// Until when it holds that its answer stands still, as somebody speaks; 0 while it sounds.
     silent_until_us: u64,
-    /// Until when somebody is saying a line, and until when it is known that the internet is out of reach.
-    line_until_us: u64,
+    /// The line somebody is saying, and until when they are if nobody says so again.
+    open: Option<(String, u64)>,
+    /// Until when it is known that the internet is out of reach.
     offline_until_us: u64,
     /// The newest stretch of its voice: how loud, and until when that is how loud it is.
     loud: (f32, u64),
@@ -86,7 +87,7 @@ impl Told {
             online: bus.subscribe_typed(Online::TOPIC, NAME, Online::TYPE)?,
             speaks_until_us: 0,
             silent_until_us: 0,
-            line_until_us: 0,
+            open: None,
             offline_until_us: 0,
             loud: (0.0, 0),
             may_hear: None,
@@ -147,8 +148,15 @@ impl Told {
             }
             HearingTurn::TOPIC => {
                 let turn = message.parse::<HearingTurn>().ok();
-                let open = turn.is_some_and(|turn| turn.check().is_ok() && turn.may_ask());
-                self.line_until_us = if open { lasts(HearingTurn::LASTS) } else { 0 };
+                if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
+                    if turn.may_ask() {
+                        self.open = Some((turn.line, lasts(HearingTurn::LASTS)));
+                    } else {
+                        // Only its own: the end of a line is told again once its words are read, and somebody may be
+                        // saying the next one by then.
+                        self.open.take_if(|(line, _)| *line == turn.line);
+                    }
+                }
             }
             Online::TOPIC => {
                 let said = message.parse::<Online>().ok();
@@ -168,9 +176,10 @@ impl Told {
 
     /// What face it shows over its own light, if any.
     fn face(&self, now_us: u64) -> Option<RingPhase> {
+        let line_until_us = self.open.as_ref().map_or(0, |(_, until_us)| *until_us);
         if now_us < self.speaks_until_us && now_us >= self.silent_until_us {
             Some(RingPhase::Speaking)
-        } else if now_us < self.line_until_us.min(self.offline_until_us) {
+        } else if now_us < line_until_us.min(self.offline_until_us) {
             // The offline breath: they were heard, and it can't answer.
             Some(RingPhase::Listening)
         } else {
