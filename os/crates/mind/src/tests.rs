@@ -21752,12 +21752,11 @@ async fn a_correction_takes_the_old_ones_place() {
         } else {
             assert_eq!(told["why"], "refused");
             assert!(told.get("was").is_none() && told.get("now").is_none());
-            assert!(
-                told["next"]
-                    .as_str()
-                    .unwrap()
-                    .contains("Nothing was changed")
-            );
+            let next = told["next"].as_str().unwrap();
+            assert!(next.contains("Nothing was changed"));
+            assert!(next.contains("correct with the number shown"));
+            assert!(next.contains("recall it first"));
+            assert!(next.contains("remember only for a separate new fact"));
         }
     }
 }

@@ -1246,8 +1246,10 @@ pub fn act(
             // A refusal can mean that this number was never shown. It says
             // nothing about whether the old fact still exists.
             if result["why"] == "refused" {
-                result["next"] =
-                    "Memory refused that correction. Nothing was changed or added.".into();
+                result["next"] = "Memory refused that correction. Nothing was changed or added. \
+                    Use correct with the number shown beside the old fact. If you cannot see it, \
+                    recall it first. Use remember only for a separate new fact."
+                    .into();
             }
             // Corrected since it was told, as in the same breath: which of the two is right, or whether both
             // are, only they said.
