@@ -65,7 +65,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-ask
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
+SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -6875,6 +6875,56 @@ def scene_made_skills(messages, report, args, requests):
         if not ran:
             wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
+    more = [m for m in said if id(m) not in own]
+    report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
+
+
+SMOKE_LINE = "The air reads like smoke. If something's burning, please check it."
+# A rise of a minute at most, held for 30 s, and a reading each 5 s; then the first pause of a second.
+SMOKE_WITHIN_S = 75
+
+
+def scene_made_airs(messages, report, args, requests):
+    """Stuffy, dusty and smoky air, each once, by what the sensor said and nothing else: its line, with its movement and its light as its file has them, and
+    nothing more as long as the air stays so."""
+    said = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "say"]
+    # The scene's own beginning: the first reading of the air is said at its first second.
+    first = next(iter(on(messages, "air/state")), None)
+    zero = first.at_us - 1_000_000 if first else 0
+    cases, own = the_cases(report, args), set()
+    starts = [case["at_s"] for case in cases] + [10**6]
+    for n, case in enumerate(cases):
+        skill, wrong = case["skill"], []
+        since, until = zero + case["at_s"] * 1e6, zero + starts[n + 1] * 1e6
+        here = lambda topic: [m for m in on(messages, topic) if since <= m.at_us < until]
+        its = [m for m in said if since <= m.at_us < until]
+        own.update(id(m) for m in its)
+        ends = [m.payload.get("outcome") for m in its]
+        wrong += [] if ends == ["did"] else [f"its line ended {ends or 'nowhere'}"]
+        words = SMOKE_LINE if skill == "smoky-air" else case["line"]
+        lines = [m for m in here("voice/line") if m.payload.get("by") == "lamp"]
+        texts_said = [m.payload.get("text") for m in lines]
+        wrong += [] if texts_said == [words] else [f"said {texts_said}"]
+        took = (its[0].at_us - since) / 1e6 if its else 0
+        if skill == "smoky-air":
+            talked = case.get("talks_until_s")
+            latest = max(SMOKE_WITHIN_S, (talked or 0) - case["at_s"] + 15)
+            wrong += [f"said only after {took:.0f} s"] if took > latest else []
+            if talked and lines and lines[0].payload.get("start_us", lines[0].at_us) < zero + talked * 1e6:
+                wrong.append("said over him")
+            parts = {"movement": "curious", "light": "warm"}
+        else:
+            picks = [m for m in here("act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"]
+            names = [(m.payload.get("action") or {}).get("what") for m in picks]
+            wrong += [] if names == [skill] else [f"picked: {names}"]
+            wrong += [] if any(case["note"].lower() in t for r in requests or [] for t in texts(r, newest=True)) else ["the talk was never given its note"]
+            parts = {part: "sleepy" if part == "movement" else "" for part in case["parts"]}
+        did = [(str(m.payload.get("what")), m.payload.get("outcome")) for m in here("robot/outcome") if m.payload.get("who") in ("body", "light", "actions")]
+        for part, name in parts.items():
+            verbs = ("move", "act") if part == "movement" else ("light",)
+            found = [end for what, end in did if what.split(".")[0] in verbs and name in what]
+            wrong += [] if "did" in found else [f"its {part} ended {found or 'nowhere'}, of {did}"]
+        one_case(report, skill, wrong, f"said once, {took:.0f} s after the air turned, with {' and '.join(parts) or 'no movement and no light'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 

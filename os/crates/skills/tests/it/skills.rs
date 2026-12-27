@@ -486,10 +486,10 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" => "1.2.0",
+            "quiet-focus" | "dusty-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            "comfort-break" | "dusty-air" | "light-out" | "morning-agenda" | "morning-mail"
+            "comfort-break" | "smoky-air" | "light-out" | "morning-agenda" | "morning-mail"
             | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
             | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
             | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
@@ -10064,6 +10064,41 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
         assert_eq!(engine.turn(&both, 48 * 3_600 * 1_000_000), Err(why));
         assert!(!engine.stopped("sip", 48 * 3_600 * 1_000_000));
     }
+}
+
+/// "Stop that", said after the smoke warning: its page has no way to be stopped by voice, on purpose, and the talk could turn
+/// it off for good (27 Dec). In the app it still goes off, and by voice it comes on again.
+#[test]
+fn a_warning_is_turned_off_by_nobodys_word() {
+    use pai_msgs::{Effect, SkillTurn, SkillsTurnReply, SkillsTurnRequest};
+    let (dir, state) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    let smoke = load(&shipped.join("smoky-air")).unwrap();
+    let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap(), smoke]);
+    engine.keep_off_in(state.path()).unwrap();
+    let mut turn = |skills: &[&str], to: Option<SkillTurn>| {
+        let skills = skills.iter().map(|name| (*name).to_owned()).collect();
+        engine.turn(&SkillsTurnRequest { skills, to }, 1_000_000)
+    };
+    for to in [SkillTurn::Off, SkillTurn::OffUntilTomorrow] {
+        let refused = turn(&["smoky-air"], Some(to));
+        assert_eq!(refused, Err(SkillsTurnReply::ONLY_IN_THE_APP));
+    }
+    // With others: they are turned, and it is told that this one stays.
+    let both = turn(&["sip", "smoky-air"], Some(SkillTurn::Off)).unwrap();
+    assert_eq!(both.skills["sip"], SkillTurn::Off);
+    assert_eq!(both.skills["smoky-air"], SkillTurn::On);
+    assert_eq!(both.effect, Some(Effect::Partly));
+    // Said once more, nothing changes, and it isn't "so already": one of the two is still on.
+    let again = turn(&["sip", "smoky-air"], Some(SkillTurn::Off)).unwrap();
+    assert_eq!(again.skills, both.skills);
+    assert_eq!(again.effect, Some(Effect::Partly));
+    // Off in the app: how it stands is told, and a word turns it on.
+    fs::write(state.path().join(pai_skills::OFF_FILE), "smoky-air\n").unwrap();
+    let now = turn(&["smoky-air"], None).unwrap();
+    assert_eq!(now.skills["smoky-air"], SkillTurn::Off);
+    let on = turn(&["smoky-air"], Some(SkillTurn::On)).unwrap();
+    assert_eq!(on.skills["smoky-air"], SkillTurn::On);
 }
 
 #[test]
