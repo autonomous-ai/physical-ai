@@ -7,7 +7,6 @@ use pai_msgs::{Called, CalledWhy};
 
 const LINE: u64 = 91_000_000;
 const SAID: u64 = LINE + 5_000_000;
-const WISH: &str = "WISHED_BEFORE";
 /// What they said, what the voice answered, and what a step would say on top of it.
 const TALKS: [(&str, &str, &str); 10] = [
     (
@@ -74,61 +73,97 @@ fn room(at_us: u64) -> View {
         "state": "at_desk", "since_us": 1, "sitting_since_us": 1}}});
     let mut view = crate::stream::view(Some(&world), Some(true));
     let zone = pai_local_time::LocalTime::Offset(0);
-    view.time = time_told(1_798_354_800_000 + (at_us - LINE) / 1000, &zone);
+    view.time = time_told(
+        1_798_354_800_000 + (at_us + 10_000_000 - LINE) / 1000,
+        &zone,
+    );
     view
 }
 
-/// The talk as a step is told it: their line, judged the lamp's, and the voice's answer, heard to its end.
-fn answered(they: &str, lamp: &str) -> Fresh {
+/// Their line, judged the lamp's and answered.
+fn line_of(they: &str, why: CalledWhy, became: Became) -> Fresh {
     let line = format!("line-{LINE}");
     let mut fresh = worded(LINE, they);
     let to_lamp = Called {
         open: true,
-        why: Some(CalledWhy::Name),
+        why: Some(why),
     };
     fresh.called.push((line.clone(), to_lamp));
-    fresh.answered.push((line, Became::Answered));
-    fresh.said.push(Said {
-        at_us: SAID,
-        text: lamp.into(),
-        cut: false,
-        heard: None,
-        ask: Some("d-1-s1".into()),
-        own: true,
-    });
+    fresh.answered.push((line, became));
     fresh
 }
 
-fn printed(what: &str, n: usize, step: usize, ask: &pai_mind::model::Asked) {
-    assert_eq!(ask.messages[0]["content"], DEFAULT_OPENING);
-    println!(
-        "TURN {}",
-        json!({"kind": what, "n": n + 1, "step": step, "messages": &ask.messages[1..]})
-    );
+/// Words of the lamp's own voice, said to their end.
+fn voice(at_us: u64, text: &str, ask: &str) -> Fresh {
+    Fresh {
+        said: vec![Said {
+            at_us,
+            text: text.into(),
+            cut: false,
+            heard: None,
+            ask: Some(ask.into()),
+            own: true,
+        }],
+        ..Fresh::default()
+    }
 }
 
-/// Eight steps after the answer, two seconds apart as on the lamp, with a place where the model's own notes go.
+/// `fresh` comes, and the clock goes on until the next step has asked the model.
+async fn next_ask(
+    stream: &mut Stream,
+    model: &Scripted,
+    at: &mut u64,
+    fresh: Fresh,
+    view: &dyn Fn(u64) -> View,
+) -> serde_json::Value {
+    let before = model.asked().len();
+    stream.poll(*at, &view(*at), fresh);
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        if model.asked().len() > before {
+            break;
+        }
+        *at += 500_000;
+        stream.poll(*at, &view(*at), Fresh::default());
+    }
+    let asks = model.asked();
+    assert!(asks.len() > before, "no step was begun");
+    assert_eq!(asks.last().unwrap().messages[0]["content"], DEFAULT_OPENING);
+    json!(asks.last().unwrap().messages[1..])
+}
+
+/// Prints a request, and says what it should have told and didn't.
+fn printed(what: &str, (n, step): (usize, usize), messages: &serde_json::Value, tells: &[&str]) {
+    println!(
+        "TURN {}",
+        json!({"kind": what, "n": n + 1, "step": step, "messages": messages})
+    );
+    let text = messages.to_string();
+    for one in tells {
+        assert!(text.contains(one), "{what} {n} {step} lacks {one}: {text}");
+    }
+}
+
+fn waits() -> Turn {
+    Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"])
+}
+
+/// The steps after the answer, with a place where the model's own notes go. Their line comes first, as on the lamp.
 #[tokio::test]
 async fn whose_turn_after_an_answer() {
-    const STEPS: usize = 8;
     for (n, (they, lamp, _)) in TALKS.into_iter().enumerate() {
-        let wait = Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"]);
-        let model = Scripted::new(vec![wait; STEPS + 1]);
+        let model = Scripted::new(vec![waits(); 12]);
         let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
-        let mut at = SAID + 1_000_000;
-        stream.poll(at, &room(at), answered(they, lamp));
-        for _ in 0..STEPS {
-            at += 2_000_000;
-            until_said(&mut stream, at, &room(at)).await;
-        }
-        let asks = model.asked();
-        assert!(asks.len() >= STEPS, "{}", asks.len());
-        for (step, ask) in asks.iter().take(STEPS).enumerate() {
-            let text = json!(ask.messages).to_string();
-            assert!(text.contains(they) && text.contains(lamp), "{text}");
-            assert_eq!(text.contains("PREVIOUS_NOTES"), step > 0, "{text}");
-            assert!(text.contains("nobody has answered yet"), "{text}");
-            printed("after", n, step + 1, ask);
+        let mut at = LINE;
+        let line = line_of(they, CalledWhy::Name, Became::Answered);
+        next_ask(&mut stream, &model, &mut at, line, &room).await;
+        at = at.max(SAID) + 500_000;
+        let mut fresh = voice(SAID, lamp, "d-1-s1");
+        for step in 1..=8 {
+            let ask = next_ask(&mut stream, &model, &mut at, fresh, &room).await;
+            fresh = Fresh::default();
+            let tells = [they, lamp, "nobody has answered yet", "PREVIOUS_NOTES"];
+            printed("after", (n, step), &ask, &tells);
         }
     }
 }
@@ -137,42 +172,33 @@ async fn whose_turn_after_an_answer() {
 #[tokio::test]
 async fn whose_turn_after_a_wish_that_was_not_said() {
     for (n, (they, lamp, wish)) in TALKS.into_iter().enumerate() {
-        let wished = format!("thought: {WISH}\nmy notes: PREVIOUS_NOTES\nactions:\n- talk: {wish}");
-        let model = Scripted::new(vec![
-            Turn::says(&[wished.as_str()]),
-            Turn::says(&["thought: wait\nactions: none"]),
-        ]);
+        let wished = format!("thought: wish\nmy notes: PREVIOUS_NOTES\nactions:\n- talk: {wish}");
+        let mut turns = vec![waits(), Turn::says(&[wished.as_str()])];
+        turns.extend(vec![waits(); 6]);
+        let model = Scripted::new(turns);
         let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
-        let mut at = SAID + 1_000_000;
-        stream.poll(at, &room(at), answered(they, lamp));
-        // What came of it is here before the next step begins.
-        let asked = until_said(&mut stream, at, &room(at)).await;
-        let id = asked.iter().find_map(|out| match out {
+        let mut at = LINE;
+        let line = line_of(they, CalledWhy::Name, Became::Answered);
+        next_ask(&mut stream, &model, &mut at, line, &room).await;
+        at = at.max(SAID) + 500_000;
+        let answer = voice(SAID, lamp, "d-1-s1");
+        next_ask(&mut stream, &model, &mut at, answer, &room).await;
+        let out = until_said(&mut stream, at, &room(at)).await;
+        let id = out.iter().find_map(|out| match out {
             Out::Step(step, _) => Some(step.id.clone()),
             _ => None,
         });
-        at += 1_000_000;
         let ended = Fresh {
             did: vec![Did {
                 at_us: at,
-                ask: format!("{}-0", id.expect("a step")),
+                ask: format!("{}-0", id.expect("the step with the wish")),
                 what: "talk".into(),
                 went: "not said: they had heard it from you already".into(),
             }],
             ..Fresh::default()
         };
-        stream.poll(at, &room(at), ended);
-        at += 1_000_000;
-        until_said(&mut stream, at, &room(at)).await;
-        let asks = model.asked();
-        let last = asks.last().unwrap();
-        let text = json!(last.messages).to_string();
-        assert!(
-            asks.len() == 2 && text.contains("they had heard it from you already"),
-            "{} {text}",
-            asks.len()
-        );
-        printed("refused", n, 2, last);
+        let ask = next_ask(&mut stream, &model, &mut at, ended, &room).await;
+        printed("refused", (n, 2), &ask, &[lamp, wish, "not said"]);
     }
 }
 
@@ -181,26 +207,20 @@ async fn whose_turn_after_a_wish_that_was_not_said() {
 async fn whose_turn_when_something_cannot_wait() {
     for (n, danger) in DANGER.into_iter().enumerate() {
         let (they, lamp, _) = TALKS[n];
-        let wait = Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"]);
-        let model = Scripted::new(vec![wait; 2]);
+        let model = Scripted::new(vec![waits(); 6]);
         let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
-        let mut at = SAID + 1_000_000;
-        stream.poll(at, &room(at), answered(they, lamp));
-        until_said(&mut stream, at, &room(at)).await;
-        at += 2_000_000;
+        let mut at = LINE;
+        let line = line_of(they, CalledWhy::Name, Became::Answered);
+        next_ask(&mut stream, &model, &mut at, line, &room).await;
+        at = at.max(SAID) + 500_000;
+        let answer = voice(SAID, lamp, "d-1-s1");
+        next_ask(&mut stream, &model, &mut at, answer, &room).await;
         let happens = Fresh {
             events: vec![danger.into()],
             ..Fresh::default()
         };
-        stream.poll(at, &room(at), happens);
-        until_said(&mut stream, at, &room(at)).await;
-        let asks = model.asked();
-        let last = asks.last().unwrap();
-        assert!(
-            json!(last.messages).to_string().contains(danger),
-            "{last:?}"
-        );
-        printed("danger", n, 2, last);
+        let ask = next_ask(&mut stream, &model, &mut at, happens, &room).await;
+        printed("danger", (n, 2), &ask, &[lamp, danger]);
     }
 }
 
@@ -262,46 +282,8 @@ const NEW: &str =
 #[tokio::test]
 async fn whose_turn_after_a_remark_of_its_own() {
     for (n, (remark, they, reply, then)) in REMARKS.into_iter().enumerate() {
-        let wait = Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"]);
-        let model = Scripted::new(vec![wait; 4]);
+        let model = Scripted::new(vec![waits(); 60]);
         let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
-        let own = Said {
-            at_us: LINE - 3_000_000,
-            text: remark.into(),
-            cut: false,
-            heard: None,
-            ask: Some("d-1-s1".into()),
-            own: true,
-        };
-        let mut heard = match they.is_empty() {
-            true => Fresh::default(),
-            false => worded(LINE, they),
-        };
-        if !they.is_empty() {
-            let line = format!("line-{LINE}");
-            let to_lamp = Called {
-                open: true,
-                why: Some(CalledWhy::ForMe),
-            };
-            heard.called.push((line.clone(), to_lamp));
-            let became = if reply.is_empty() {
-                Became::Nothing
-            } else {
-                Became::Answered
-            };
-            heard.answered.push((line, became));
-        }
-        heard.said.push(own);
-        if !reply.is_empty() {
-            heard.said.push(Said {
-                at_us: LINE + 1_500_000,
-                text: reply.into(),
-                cut: false,
-                heard: None,
-                ask: Some("d-2-s1".into()),
-                own: true,
-            });
-        }
         let after = |at: u64| {
             let mut world = json!({"people_in_view": 1, "signals": {"desk": {"state": "at_desk",
                 "since_us": 1, "sitting_since_us": 1}}});
@@ -316,34 +298,43 @@ async fn whose_turn_after_a_remark_of_its_own() {
             }
             let mut view = crate::stream::view(Some(&world), Some(true));
             let zone = pai_local_time::LocalTime::Offset(0);
-            view.time = time_told(1_798_354_800_000 + (at - LINE) / 1000, &zone);
+            view.time = time_told(1_798_354_800_000 + (at + 10_000_000 - LINE) / 1000, &zone);
             view
         };
-        let mut at = LINE + 2_000_000;
-        stream.poll(at, &after(at), heard);
-        until_said(&mut stream, at, &after(at)).await;
-        at += 58_000_000;
+        let mut at = LINE - 3_000_000;
+        let own = voice(at, remark, "d-1-s1");
+        next_ask(&mut stream, &model, &mut at, own, &after).await;
+        at = at.max(LINE);
+        if !they.is_empty() {
+            let became = if reply.is_empty() {
+                Became::Nothing
+            } else {
+                Became::Answered
+            };
+            let line = line_of(they, CalledWhy::ForMe, became);
+            next_ask(&mut stream, &model, &mut at, line, &after).await;
+        }
+        if !reply.is_empty() {
+            let answer = voice(at, reply, "d-2-s1");
+            next_ask(&mut stream, &model, &mut at, answer, &after).await;
+        }
+        while at < LINE + 60_000_000 {
+            next_ask(&mut stream, &model, &mut at, Fresh::default(), &after).await;
+        }
         let new = Fresh {
             events: vec![NEW.into()],
             ..Fresh::default()
         };
-        stream.poll(at, &after(at), new);
-        until_said(&mut stream, at, &after(at)).await;
-        let asks = model.asked();
-        let last = asks.iter().rfind(|ask| {
-            let moment = ask.messages.last().unwrap();
-            moment.to_string().contains("a blue lid")
-        });
-        let last = last.expect("the step told of what is new");
-        assert!(
-            json!(last.messages).to_string().contains(remark),
-            "{last:?}"
-        );
-        assert_eq!(last.messages[0]["content"], DEFAULT_OPENING);
+        let ask = next_ask(&mut stream, &model, &mut at, new, &after).await;
         println!(
             "TURN {}",
-            json!({"kind": "remark", "n": n + 1, "step": 2, "messages": &last.messages[1..],
+            json!({"kind": "remark", "n": n + 1, "step": 2, "messages": ask,
                 "remark": remark, "they": they, "then": then})
+        );
+        let text = ask.to_string();
+        assert!(
+            text.contains(remark) && text.contains("a blue lid"),
+            "{n}: {text}"
         );
     }
 }
