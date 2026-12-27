@@ -8756,7 +8756,7 @@ fn nobody_has_gone_that_a_shut_camera_did_not_see_go() {
 }
 
 /// The one new face within a minute is told as whoever was lost last, by the time alone. Once the eyes read it as plainly
-/// somebody else (contract 0.499) it is told as itself, since it came, and the one who was lost is away from when they were
+/// somebody else (contract 0.502) it is told as itself, since it came, and the one who was lost is away from when they were
 /// lost. What the eyes can't tell changes nothing.
 #[test]
 fn a_face_read_as_another_is_not_whoever_was_lost_last() {

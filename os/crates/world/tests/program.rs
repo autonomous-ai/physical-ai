@@ -258,9 +258,15 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
         eyes.publish_json(pai_bus::monotonic_us(), &Faces { faces: list })
             .unwrap();
         // Listen as record-all does: every topic each look, in the order the
-        // messages were stamped.
-        let until = Instant::now() + Duration::from_millis(1_300);
-        while Instant::now() < until {
+        // messages were stamped. It ends with a moment of pai-world's, whose next
+        // one is a second away: what the eyes said as it was just saying one may
+        // have come before its look or after it, and no recording can tell which.
+        let from = Instant::now();
+        let mut just_said = false;
+        while from.elapsed() < Duration::from_millis(1_300)
+            || !just_said && from.elapsed() < Duration::from_secs(5)
+        {
+            just_said = false;
             let read_us = pai_bus::monotonic_us();
             let mut heard = Vec::new();
             for ear in &mut ears {
@@ -273,6 +279,7 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
                 n += 1;
                 if message.header.topic == WorldState::TOPIC {
                     moments += 1;
+                    just_said = true;
                 }
                 if message.header.topic == Faces::TOPIC && people == 2 {
                     two_at = Some(lines.len());
