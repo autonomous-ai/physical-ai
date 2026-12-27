@@ -298,6 +298,45 @@ fn a_name_by_sound_starts_at_once_and_keeps_its_verdict() {
     }
 }
 
+/// "Hey Lamp" at first, and "Hey, Lynn" or "Kayla" read once more (27 Dec, the sound of the name at 0.87 and 0.88): the call goes with
+/// the better words, and the judge is told what was read before. Not where the name is still there, or never was.
+#[test]
+fn what_the_line_was_read_as_before_is_kept_for_the_judge() {
+    let read = |call: &mut Call, words: &str, r#final: bool| {
+        let heard = HearingLine {
+            r#final,
+            until_us: (!r#final).then_some(101 * S),
+            ..final_line("l-1", words, 100 * S)
+        };
+        call.words(&heard, 102 * S);
+    };
+    for (first, then, read_as) in [
+        (
+            "Hey Lamp. What's new?",
+            "Hey, Lynn. What's new?",
+            Some("Hey Lamp"),
+        ),
+        (
+            "Hi Lamp, what's new?",
+            "Kayla, what's new?",
+            Some("Hi Lamp"),
+        ),
+        ("Hey Lamp. What's new?", "Hey Lamp, what's new?", None),
+        ("Hey Lynn. What's new?", "Hey, Lynn. What's new?", None),
+        ("The lamp is new.", "The lab is new.", None),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        call.heard(0.87, 100 * S + 200 * MS, 0);
+        read(&mut call, first, false);
+        read(&mut call, then, true);
+        assert_eq!(call.sounds("l-1").read_as, read_as, "{first} {then}");
+        let named = |verdict: &CallVerdict| verdict.called.why == Some(CalledWhy::Name);
+        let called = take(&mut call, 103 * S).iter().any(named);
+        assert_eq!(called, then.contains("Lamp"), "{first} {then}");
+    }
+}
+
 /// The judge sees the actual addressee before the talk gets a line.
 #[test]
 fn another_persons_name_is_not_a_call_to_the_lamp() {

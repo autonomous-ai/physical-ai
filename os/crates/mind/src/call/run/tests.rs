@@ -1157,6 +1157,41 @@ async fn a_line_is_answered_once_by_its_second_reading_on_the_line_itself() {
     }
 }
 
+/// Its first words at a pause are "Hey Lamp", and the better ones "Hey, Lynn": whoever is asked whom it was said to is told both.
+#[tokio::test]
+async fn the_judge_is_told_that_a_line_was_read_with_the_lamps_name_before() {
+    for (first, told) in [
+        ("Hey Lamp. What's new?", true),
+        ("Hey Lyn. What's new?", false),
+    ] {
+        let model = Scripted::new((0..4).map(|_| Turn::says(&["lamp"])).collect());
+        let mut lamp = Lamp::new(&format!("read-as-{told}"), Some(model.clone()));
+        lamp.room();
+        let start_us = monotonic_us();
+        for (words, r#final) in [(first, false), ("Hey, Lynn. What's new?", true)] {
+            let mut line = json!({"line": "l-1", "final": r#final, "called": {"open": false, "why": null}, "who": null,
+                "start_us": start_us, "words": words, "sound": {"for_ms": 900, "heard_by": "nova"}});
+            if !r#final {
+                line["until_us"] = (start_us + 900_000).into();
+            }
+            lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        lamp.settled("l-1").await;
+        let asked = model.asked();
+        let last = asked
+            .iter()
+            .rfind(|ask| ask.words.contains("Lynn"))
+            .expect("the better words");
+        assert_eq!(
+            last.words.contains("the same sound was written 'Hey Lamp'"),
+            told,
+            "{}",
+            last.words
+        );
+    }
+}
+
 /// Answers each of the two questions at a pause by its own script, whichever is asked first.
 struct AtAPause {
     to_whom: Arc<Scripted>,

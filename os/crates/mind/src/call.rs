@@ -331,6 +331,8 @@ struct Line {
     over: Option<(HearingLine, u64)>,
     /// How its words open.
     opening: asked::Opening,
+    /// The lamp's name, as one reading of it opened, though a later one writes something else there.
+    read_as: Option<&'static str>,
     /// Who opened it, when its words are read (contract 0.114): typed on the
     /// lamp itself, by a hand or by a paired computer, it is for the lamp.
     opened: Option<OpenedBy>,
@@ -504,6 +506,7 @@ impl Call {
             others: Answered::NotLookedFor,
             over: None,
             opening: asked::Opening::default(),
+            read_as: None,
             opened: None,
             asked: asked.map(|heard| heard.kind),
             unsure: asked.is_some_and(|heard| heard.unsure),
@@ -730,6 +733,7 @@ impl Call {
         let line = self.lines.iter_mut().find(|line| line.id == heard.line);
         if let Some(line) = line.filter(|line| !line.heard) {
             line.opening = opening;
+            line.read_as = line.read_as.or(asked::called_as(words));
         }
     }
 
@@ -1467,6 +1471,7 @@ impl Call {
             return;
         };
         line.over = Some((heard.clone(), until_us));
+        line.read_as = line.read_as.or(asked::called_as(words));
         // Removing the pause also keeps an answer still in flight from settling
         // the final line. A stop already acted on closed its own sound. Compare
         // with that sound present, and keep it as evidence on a retry.
@@ -1873,6 +1878,7 @@ impl Call {
             }),
             over_words: known.is_some_and(|line| line.over_words),
             stop: known.is_some_and(|line| line.sound_open || line.reconsider.is_some()),
+            read_as: known.and_then(|line| line.read_as.filter(|_| !line.opening.names)),
         }
     }
 

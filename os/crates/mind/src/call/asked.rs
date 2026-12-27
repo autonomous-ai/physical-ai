@@ -104,6 +104,23 @@ pub struct Opening {
     pub mention: bool,
 }
 
+/// The call with which `text` opens, as it is written: "Hey Lamp".
+pub(super) fn called_as(text: &str) -> Option<&'static str> {
+    let greeting = plain(text)
+        .into_iter()
+        .find(|word| !SOUNDS.contains(&word.as_str()));
+    let calls = ["Hey Lamp", "Hi Lamp", "Hello Lamp"];
+    let called = |call: &&str| {
+        let first = call.split(' ').next().unwrap_or_default();
+        greeting
+            .as_ref()
+            .is_some_and(|word| first.eq_ignore_ascii_case(word))
+    };
+    opening(text)
+        .names
+        .then(|| calls.into_iter().find(called))?
+}
+
 pub fn opening(text: &str) -> Opening {
     opening_at(text, false)
 }
