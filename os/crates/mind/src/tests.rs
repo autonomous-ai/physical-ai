@@ -9315,35 +9315,37 @@ async fn unconfirmed_work_is_visible_without_a_second_start() {
 async fn the_handoff_says_what_the_first_report_already_knows() {
     use crate::outcomes::Report;
     use pai_msgs::WorkStatus;
-    for (status, why, state) in [
-        (WorkStatus::Failed, Some("folder_missing"), "failed"),
-        (WorkStatus::Failed, None, "failed"),
-        (WorkStatus::Unsure, None, "unsure"),
-        (WorkStatus::Done, None, "done"),
-        (WorkStatus::Stopped, None, "stopped"),
-    ] {
-        let report = Report {
-            status,
-            why: why.map(str::to_owned),
-            owed: true,
-        };
-        let handed = Handed::with_start(Ok(()), Start::Reported(report));
-        let call = || Turn::says(&[]).calling(START_TASK, json!({"task":"write a plan"}));
-        let (mind, model, _) = tasked(vec![call(), Turn::says(&["Okay."])], &handed);
-        let (decision, _) = hear(&mind, said_by("l-21", "Write a plan", Some(1))).await;
-        assert_eq!(decision.acts, [task("run", state)]);
-        let asks = model.asked();
-        let result = &asks[1].messages.last().unwrap()["content"];
-        let result: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
-        assert_eq!(result["state"], state);
-        assert_eq!(result["why"].as_str(), why);
-        assert_eq!(result["begun"].as_bool(), why.map(|_| false));
-        assert_eq!(result["reported_separately"], true);
-        assert_ne!(result["ok"], true);
-        assert_eq!(result["was"], json!({"state":"asked","tell":false}));
-        assert_eq!(result["now"]["state"], state);
-        assert!(result["effect"].is_null());
-        assert!(result["note"].is_null());
+    for owed in [None, Some(false), Some(true)] {
+        for (status, why, state) in [
+            (WorkStatus::Failed, Some("folder_missing"), "failed"),
+            (WorkStatus::Failed, None, "failed"),
+            (WorkStatus::Unsure, None, "unsure"),
+            (WorkStatus::Done, None, "done"),
+            (WorkStatus::Stopped, None, "stopped"),
+        ] {
+            let report = Report {
+                status,
+                why: why.map(str::to_owned),
+                owed,
+            };
+            let handed = Handed::with_start(Ok(()), Start::Reported(report));
+            let call = || Turn::says(&[]).calling(START_TASK, json!({"task":"write a plan"}));
+            let (mind, model, _) = tasked(vec![call(), Turn::says(&["Okay."])], &handed);
+            let (decision, _) = hear(&mind, said_by("l-21", "Write a plan", Some(1))).await;
+            assert_eq!(decision.acts, [task("run", state)]);
+            let asks = model.asked();
+            let result = &asks[1].messages.last().unwrap()["content"];
+            let result: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+            assert_eq!(result["state"], state);
+            assert_eq!(result["why"].as_str(), why);
+            assert_eq!(result["begun"].as_bool(), why.map(|_| false));
+            assert_eq!(result["reported_separately"], json!(owed));
+            assert_ne!(result["ok"], true);
+            assert_eq!(result["was"], json!({"state":"asked","tell":false}));
+            assert_eq!(result["now"]["state"], state);
+            assert!(result["effect"].is_null());
+            assert!(result["note"].is_null());
+        }
     }
 }
 
@@ -9385,7 +9387,7 @@ async fn a_refusal_to_start_corrects_the_same_answer_even_when_news_is_due() {
         let report = Report {
             status,
             why: why.map(str::to_owned),
-            owed: true,
+            owed: Some(true),
         };
         let handed = Handed::with_start(Ok(()), Start::Reported(report));
         let script = vec![
@@ -9791,7 +9793,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     };
     assert_eq!((&asked.id, why.as_str()), (&refused.id, "folder_missing"));
     assert_eq!((late(0).len(), unanswered()), (0, 1));
-    // Lost with the pai-tasks that had it, it is asked again under its number, once for each time.
+    // The new publisher has no row or saved end. Retry under the same number.
     works(lost.at_us + 1, json!([]));
     assert!(late(0).is_empty() && late(0).is_empty());
     let again = seen();
@@ -9900,7 +9902,7 @@ fn a_queued_failure_has_one_teller_in_either_order() {
                     Ok(Start::Reported(crate::outcomes::Report {
                         status: pai_msgs::WorkStatus::Failed,
                         why: None,
-                        owed: true,
+                        owed: None,
                     }))
                 );
             }

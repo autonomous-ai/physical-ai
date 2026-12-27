@@ -860,11 +860,11 @@ impl Tasks for ActTasks {
                     return Ok(Start::Reported(Report {
                         status: pai_msgs::WorkStatus::Failed,
                         why: None,
-                        owed: true,
+                        owed: None,
                     }));
                 }
                 // Under the same number: work that did begin is not begun a second time.
-                Some(Began::Lost) => {}
+                Some(Began::MissingAfterRestart) => {}
                 Some(Began::Blocked(id)) => return Ok(Start::Blocked(id)),
                 None => {
                     let list = pai_ipc::act_ends::held(&self.bus, "tasks").ok().flatten();
@@ -916,13 +916,13 @@ impl Tasks for ActTasks {
                     refused.push((request.clone(), why));
                     return false;
                 }
-                Some(Began::Lost) => {
+                Some(Began::MissingAfterRestart) => {
                     let at_us = crate::clock::now_us().max(1);
                     let again = TasksRequest {
                         at_us,
                         ..request.clone()
                     };
-                    // Nobody there to take it: it stays lost, and is asked at the next look.
+                    // If nobody takes it, try the same request at the next look.
                     if self.send(&again).unwrap_or_default() {
                         *request = again;
                     }
