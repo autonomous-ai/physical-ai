@@ -94,15 +94,6 @@ pub const VOICE_FRESH_US: u64 = 3_000_000;
 pub fn switched_on(value: Option<&str>) -> bool {
     value == Some("on")
 }
-/// Whether `/proc/<pid>/cgroup`'s text puts the process in pai-voice's
-/// unit ([`crate::package::VOICE_LINK`]),
-/// the only peer whose requested-audio contexts and private
-/// audio ops the call socket takes (#6128). Any other peer (pai-tasks'
-/// `skill call`, the lamp's Hermes) has its context dropped, its audio ops
-/// refused, and its calls refused while the lamp is private.
-pub fn from_the_voice(cgroup: &str) -> bool {
-    crate::package::from_one_of(cgroup, &[crate::package::VOICE_LINK])
-}
 /// The answer to an `audio_authorize` or `audio_finish` from a peer that is
 /// not pai-voice's unit (#6128).
 pub const NOT_THE_VOICE: &str = "only the voice may authorize or finish requested audio";
@@ -2243,29 +2234,6 @@ mod tests {
         // The asker still at the desk turns nothing: it is not counting yet.
         let mut watch = on(None);
         assert!(watch.face(NEAR_FACE, 2 * SECOND, None).is_empty());
-    }
-
-    /// #6128: only pai-voice's unit is the voice: not pai-cloud,
-    /// pai-tasks (whose Harness runs the lamp's Hermes), a person's
-    /// session, a unit whose name only begins the same, or nothing read.
-    #[test]
-    fn only_lamp_voices_unit_is_the_voice() {
-        assert!(from_the_voice(
-            "0::/pai.slice/pai-voice.slice/pai-voice.service\n"
-        ));
-        assert!(from_the_voice(
-            "1:name=systemd:/pai.slice/pai-voice.slice/pai-voice.service/sub\n"
-        ));
-        for other in [
-            "0::/pai.slice/pai-parts.slice/pai-cloud.service\n",
-            "0::/pai.slice/pai-parts.slice/pai-tasks.service\n",
-            "0::/pai.slice/pai-voice.slice/pai-voice.service-x\n",
-            "0::/user.slice/user-1000.slice/session-3.scope\n",
-            "4:cpu:/pai.slice/pai-voice.slice/pai-voice.service\n",
-            "",
-        ] {
-            assert!(!from_the_voice(other), "{other}");
-        }
     }
 
     /// #2562: a door on the ears' classes is taken only with the switch on

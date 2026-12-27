@@ -325,7 +325,7 @@ fn a_recording_replayed_gives_the_world_view_pai_world_said() {
     );
 }
 
-/// Brain v3: `hearing/turn` is the voice's (`pai-voice`'s `hearing.rs`), and
+/// Brain v3: `hearing/turn` is from `pai-hear`, and
 /// pai-world only reads it. A turn said under the voice's name that pauses
 /// shows in the world view as it is, wakes a reader of `world/events` with
 /// the view already saying so, and pai-world says no turn or line of

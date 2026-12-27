@@ -237,10 +237,7 @@ impl Baseline {
                             && !name.ends_with(".slice")
                             && !matches!(
                                 *name,
-                                "lampos.target"
-                                    | "lamp-selftest.service"
-                                    | "lamp-records.service"
-                                    | "lamp-region.service"
+                                "lampos.target" | "lamp-selftest.service" | "lamp-region.service"
                             )
                     })
                     .map(str::to_owned),

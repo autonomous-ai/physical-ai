@@ -34,6 +34,7 @@ use std::{
 };
 
 pub const DIR_ENVIRONMENT: &str = "PAI_STALLS_DIR";
+/// Keep the diagnostic folder spelling for historical tools. The act unit sets its own path.
 pub const DEFAULT_DIR: &str = "/run/pai-voice";
 /// A pass or a gap this long is recorded: half the lease during a turn.
 pub const OVER: Duration = Duration::from_millis(50);
@@ -252,7 +253,7 @@ impl<C: Counters> Stalls<C> {
                 }),
             },
             Err(error) => {
-                eprintln!("pai-voice: stalls of {role} not recorded: {error}");
+                eprintln!("stalls of {role} not recorded: {error}");
                 Self { on: None }
             }
         }
@@ -442,10 +443,7 @@ fn record(role: &'static str, path: &Path, records: Receiver<Record>, mut system
             // Said once, so a wrong folder is not silent.
             None if !said_unopened => {
                 said_unopened = true;
-                eprintln!(
-                    "pai-voice: stalls of {role} cannot be written to {}",
-                    path.display()
-                );
+                eprintln!("stalls of {role} cannot be written to {}", path.display());
             }
             None => {}
         }
@@ -808,7 +806,7 @@ impl Read {
 /// `.old.log`) begun within `within_us` before `now_us` (the same clock as
 /// `at_us`, so on the lamp the line was written on): per role, how many
 /// and the longest first, each with what held it. For the first builder's
-/// read after a night like 17 Oct's (#1178): `pai-voice stalls`.
+/// read after a night like 17 Oct's (#1178).
 pub fn summary(dir: &Path, now_us: u64, within_us: u64) -> std::io::Result<String> {
     use std::fmt::Write as _;
     let mut lines: Vec<Read> = Vec::new();

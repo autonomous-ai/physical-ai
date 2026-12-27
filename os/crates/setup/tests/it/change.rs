@@ -1371,12 +1371,11 @@ fn the_products_reset_wipes_the_lamps_name_and_the_unit_runs_the_helper() {
     assert!(wiped(pai_msgs::chosen_voice::CHARACTER_FILE));
     // And the energy kept with the words (#6893).
     assert!(wiped(pai_msgs::chosen_voice::ENERGY_FILE));
-    // The owner's language is kept, as the zone is (#4473), and with it the
-    // voice's record of the language it last announced, so the first start
-    // after a reset announces no change it did not make.
+    // Keep the chosen language and zone (#4473). The retired speaker's
+    // last announcement belonged to the previous setup.
+    assert!(wiped("/var/lib/pai/voice/language-said"));
     for kept in [
         "/etc/pai/setup/language",
-        "/var/lib/pai/voice/language-said",
         "/etc/timezone",
         "/etc/localtime",
         "/etc/pai/zone.env",

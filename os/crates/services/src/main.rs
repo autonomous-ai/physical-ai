@@ -1,6 +1,6 @@
 //! `pai-services [--enable] [--store DIR] [--run DIR] [--run-calls]`: the person's linked
 //! services, on the admin socket (`<run>/admin.sock`, pai-cloud only) and
-//! the voice's tools folder (`<run>/tools/`, pai-voice only). Off unless
+//! the tools folder (`<run>/tools/`, restricted per caller). Off unless
 //! `PAI_SERVICES=on` (a drop-in on its unit, as in pai-cloud's and the
 //! voice's) or `--enable`: off, it opens no socket and exits at once, so its
 //! unit stays inactive. `pai-services --pdf-text` is the service's own

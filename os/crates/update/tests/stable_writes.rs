@@ -594,9 +594,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: the door of an agent at its work.
         // One connection carries all of an agent's work.
         // Contract 0.383: each linked service by its one name.
+        // Retiring the old voice removes the unavailable turns.finished event.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "ad361d99ee5a4d716ca6099a6b4886d2df2fdb995935f6ca18f79793b20087a9",
+            "8d7c2cbe539e840352530c3194de64106908de24b40290ad5ceacce7f7771a96",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
@@ -1279,10 +1280,10 @@ const EDITED: &[(&str, &str, &str)] = &[
     // `pai-light` draws the ring now, and is shown the face's folder as it starts.
     (
         "product/pai-waking.service",
-        "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until the\n\
+        "from power-on until the\n\
          # voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no\n\
          # voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
-        "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until\n\
+        "from power-on until\n\
          # pai-light asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if it\n\
          # hasn't asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
     ),
@@ -1882,7 +1883,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // What a new lamp has met (contract 0.212).
     // The settings program of setup.
     // `pai-peek` retired (#12964).
-    assert_eq!(install::PRODUCT.len(), 79);
+    // Retire the hourly records timer and its worker.
+    assert_eq!(install::PRODUCT.len(), 77);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1924,7 +1926,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup. `pai-peek` retired (#12964).
-    assert_eq!(build.units.len(), 67);
+    // The hourly pai-records timer and service leave with the old voice.
+    assert_eq!(build.units.len(), 65);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

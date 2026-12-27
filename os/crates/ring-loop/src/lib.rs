@@ -1,7 +1,7 @@
 //! The ring of light: the faces it shows for a turn, the light at rest, and
 //! the loop that draws them (`docs/ring-choreography.md`).
 //!
-//! `pai-voice` runs [`ring_worker`]'s loop as its ring worker and tells it the
+//! `pai-light` runs [`ring_worker`]'s loop as its ring worker and tells it the
 //! turn over [`ring_worker::RingLink`]. Nothing here names the voice's own
 //! code: a loop gets its authority, its frames and its stop from the link
 //! alone, so another program can run it.
@@ -32,12 +32,12 @@ pub(crate) fn loud(published: std::io::Result<pai_bus::Published>, topic: &str) 
     match published {
         Ok(_) => {
             if !failing.is_empty() && failing.remove(topic) {
-                eprintln!("pai-voice: {topic} is published on the bus again");
+                eprintln!("pai-light: {topic} is published on the bus again");
             }
         }
         Err(error) => {
             if failing.insert(topic.to_owned()) {
-                eprintln!("pai-voice: {topic} is not published on the bus: {error}");
+                eprintln!("pai-light: {topic} is not published on the bus: {error}");
             }
         }
     }

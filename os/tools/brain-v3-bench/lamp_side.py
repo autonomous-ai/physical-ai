@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Brain v3's A/B bench, the part that runs on the lamp.
+"""Historical input: voice/privacy has no writer on a split lamp. Missing samples are not a zero count.
+
+Brain v3's A/B bench, the part that runs on the lamp.
 
 It is sent over ssh and run as root with `python3 -I - COMMAND ...`. Everything
 it reads stays on the lamp: the bus recording, what was heard and what was

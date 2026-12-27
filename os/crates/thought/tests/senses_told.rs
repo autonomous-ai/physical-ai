@@ -458,7 +458,6 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::Camera => Err("gate/senses, read a second time"),
         Input::VoiceState
         | Input::Line
-        | Input::Playout
         | Input::Played
         | Input::Answers
         | Input::Mind

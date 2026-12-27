@@ -32,18 +32,18 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 | `gate/muted` | kept | – |
 | `stop/heard` | event | `pai-hear`, `pai-stop` |
 | `stop/settled` | kept | `pai-mind` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
-| `gate/hold` | kept | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-voice`, `pai-world` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world`; by the design, not seen in the code: `pai-voice` |
+| `gate/hold` | kept | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world` |
 | `gate/may_say` | kept | `pai-act`, `pai-mind`, `pai-speak` |
 | `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
-| `gate/senses` | kept | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-voice`, `pai-world` |
-| `voice/say` (the design's; not seen in the code) | – | `pai-voice`; by the design, not seen in the code: `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
+| `gate/senses` | kept | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world`; by the design, not seen in the code: `pai-voice` |
+| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-expression`, `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
 
 ## Asks
 

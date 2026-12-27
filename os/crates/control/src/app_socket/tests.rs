@@ -420,7 +420,12 @@ fn off_an_app_holding_turns_or_report_does_not_connect() {
     let apps = folder("doctor-off");
     install_with_net(&apps, "doctor", json!(["turns", "report"]), false);
     let why = peer_for(&apps, "doctor", false).unwrap_err();
-    assert!(why.contains("does not know"), "{why}");
+    assert!(why.contains("turns.finished"), "{why}");
+    install_with_net(&apps, "reader", json!(["turns"]), false);
+    assert_eq!(
+        peer_for(&apps, "reader", false).unwrap_err(),
+        "turns.finished is no longer available on this lamp"
+    );
     pai_skills::app_package::with_doctor_turns(true, || {
         assert!(peer_for(&apps, "doctor", false).is_err());
     });

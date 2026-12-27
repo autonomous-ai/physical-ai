@@ -70,7 +70,7 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 16] = [
+const NOT_TOLD: &[(&str, &str)] = &[
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
@@ -87,8 +87,9 @@ const NOT_TOLD: [(&str, &str); 16] = [
     (WorldState::TOPIC, "self.light.asked_by"),
     // The light as the lamp chose it stays on the lamp.
     (LightShow::TOPIC, "chosen"),
-    // Which models the lamp asks is its own matter.
+    // Which models the lamp asks is its own matter, and so is how it came to an act.
     (MindDecision::TOPIC, "models"),
+    (MindDecision::TOPIC, "acts.looked_back"),
 ];
 /// `world/state`'s field for what the lamp's last words were, told as any other words.
 const SPOKE_KIND: &str = "lamp_last_spoke_kind";
@@ -264,19 +265,26 @@ fn part(
     }
 }
 
-/// Takes the field at the dotted `path` out of `body`, and each object that is left empty by it.
+/// Takes the field at the dotted `path` out of `body`, from every item of a list on the way, and each
+/// object that is left empty by it. An item of a list stays: how many there are is told.
 fn remove(body: &mut Map<String, Value>, path: &str) -> bool {
     let Some((head, rest)) = path.split_once('.') else {
         return body.remove(path).is_some();
     };
-    let Some(Value::Object(inner)) = body.get_mut(head) else {
-        return false;
-    };
-    let took = remove(inner, rest);
-    if took && inner.is_empty() {
-        body.remove(head);
+    match body.get_mut(head) {
+        Some(Value::Object(inner)) => {
+            let took = remove(inner, rest);
+            if took && inner.is_empty() {
+                body.remove(head);
+            }
+            took
+        }
+        Some(Value::Array(items)) => items
+            .iter_mut()
+            .filter_map(Value::as_object_mut)
+            .fold(false, |took, item| remove(item, rest) | took),
+        _ => false,
     }
-    took
 }
 
 /// Whether messages of `topic` may tell of a line: the lamp's own do, a program's own never. Asked
@@ -802,6 +810,62 @@ mod tests {
         json!({"text": text, "finished": true, "request": request("l1")})
     }
 
+    /// Whether `api.d.ts` has `path` in the message of `topic`, through its lists and shared types.
+    fn typed(types: &str, topic: &str, path: &str) -> bool {
+        let of = |text: &str| {
+            let name = text.trim_start_matches("Array<");
+            let end = name.find(|c: char| !c.is_alphanumeric() && c != '_');
+            name[..end.unwrap_or(name.len())].to_owned()
+        };
+        let Some((_, message)) = types.split_once(&format!("Topic<\"{topic}\", ")) else {
+            return false;
+        };
+        let mut name = of(message);
+        path.split('.').all(|field| {
+            let declared = types.split_once(&format!("export type {name} = "));
+            let body = declared.and_then(|(_, body)| body.lines().next());
+            let found = body.and_then(|body| {
+                [": ", "?: "].iter().find_map(|is| {
+                    let (_, kind) = body.split_once(&format!(" {field}{is}"))?;
+                    Some(of(kind))
+                })
+            });
+            name = found.clone().unwrap_or_default();
+            found.is_some()
+        })
+    }
+
+    /// The pages a program's author reads list what a program really gets: both catalogues and the
+    /// types, which are made with `topics.md` from one source (`gen.py`, `LEFT_OUT`).
+    #[test]
+    fn the_pages_list_what_a_program_really_gets() {
+        let python = include_str!("../../python/src/pai/catalog.json");
+        let types = include_str!("../../js/src/api.d.ts");
+        assert_eq!(python, include_str!("../../js/src/catalog.json"));
+        let catalog: Value = serde_json::from_str(python).unwrap();
+        let shown = |topic: &str, path: &str| {
+            let said = &catalog["topics"][topic];
+            let row = (said["fields"].as_array().into_iter().flatten())
+                .any(|row| row["name"].as_str() == Some(path));
+            let mut at = &said["example"];
+            let example = path.split('.').all(|field| {
+                at = at.get(0).unwrap_or(at).get(field).unwrap_or(&Value::Null);
+                !at.is_null()
+            });
+            row || example || typed(types, topic, path)
+        };
+        // The way to look finds what is there.
+        assert!(shown(MindDecision::TOPIC, "said") && shown(MindDecision::TOPIC, "acts.verb"));
+        assert!(typed(types, MindDecision::TOPIC, "acts.verb"));
+        let named: Vec<_> = [(MindDecision::TOPIC, "withheld")]
+            .iter()
+            .chain(NOT_TOLD)
+            .chain(pai_msgs::FIELDS_STAY_ON_THE_LAMP)
+            .filter(|(topic, path)| shown(topic, path))
+            .collect();
+        assert!(named.is_empty(), "on the pages, and not sent: {named:?}");
+    }
+
     #[test]
     fn somebody_talks_as_long_as_pai_world_says() {
         let its_own = (pai_world::TALKING_US, pai_world::VOICES_US);
@@ -1241,6 +1305,21 @@ mod tests {
         assert_eq!(
             told(kept),
             Some(json!({"id": "d3", "cause_id": "l4", "cause": "moment", "said": true}))
+        );
+        // Nor how it came to an act, of each of them; the acts are told.
+        let acts = json!([
+            {"actor": "light", "verb": "set", "setting": "red", "looked_back": true},
+            {"actor": "body", "verb": "nod"},
+            {"actor": "voice", "verb": "say", "looked_back": true},
+        ]);
+        let acts = told(json!({"cause_id": "l5", "cause": "moment", "acts": acts}));
+        assert_eq!(
+            acts.unwrap()["acts"],
+            json!([
+                {"actor": "light", "verb": "set", "setting": "red"},
+                {"actor": "body", "verb": "nod"},
+                {"actor": "voice", "verb": "say"},
+            ])
         );
         drop((reads, decides, hearing, marks));
         let _ = std::fs::remove_dir_all(root);

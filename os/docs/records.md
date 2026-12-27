@@ -1,4 +1,9 @@
-# Records within a bound
+# Records within a bound (previous builds)
+
+> This page documents the old cleaner for rollback. Current builds retire
+> the hourly timer and its service with the old voice. An upgrade leaves
+> `/var/lib/pai/voice/sessions` intact. Keep those diagnostics unless the
+> owner explicitly agrees to their deletion. No reply means keep them.
 
 > The updater `lamp-update` keeps its original program name, paths and settings.
 
