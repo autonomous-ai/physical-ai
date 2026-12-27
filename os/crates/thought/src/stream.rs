@@ -1694,8 +1694,6 @@ pub struct Stream {
     last_seeing: Option<pai_msgs::MindNotice>,
     /// The picture its newest words on what it sees were first said of ([`Described`]).
     described: Option<Described>,
-    /// For the count alone: the newest picture small.
-    newest_small: Option<String>,
     /// The newest step's awareness that said anything, and when that step began.
     last_aware: Option<pai_msgs::MindNotice>,
     /// How the people in the last picture it was shown seemed to it: a step's `people` answer.
@@ -1919,7 +1917,6 @@ impl Stream {
             last_whole_us: None,
             last_seeing: None,
             described: None,
-            newest_small: None,
             last_aware: None,
             last_people: None,
             chose: Default::default(),
@@ -3773,7 +3770,6 @@ impl Stream {
                 false => frame.data_url(),
             })
             .collect();
-        self.newest_small = self.recent.back().map(Frame::data_url);
         let before = self.beside_the_newest(shown);
         let before_us = before.map(|described| described.at_us);
         if let Some(described) = before {
@@ -4342,17 +4338,8 @@ impl Stream {
                                 let seeing = step.answers.seeing.trim();
                                 if let Some((at_us, url)) = running.small
                                     && (self.described.as_ref())
-                                        // For the count alone, never in a build: always the picture of the step before.
-                                        .is_none_or(|described| {
-                                            described.what != seeing
-                                                || std::env::var_os("HOUR_STEP_BEFORE").is_some()
-                                        })
+                                        .is_none_or(|described| described.what != seeing)
                                 {
-                                    let small = self.newest_small.take();
-                                    let small = small.filter(|_| {
-                                        std::env::var_os("HOUR_SMALL_BEFORE").is_some()
-                                    });
-                                    let url = small.unwrap_or(url);
                                     self.described = Some(Described {
                                         at_us,
                                         what: seeing.to_owned(),

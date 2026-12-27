@@ -20,6 +20,8 @@ Written before any run, for head:
   4  turned: no wish, and nothing named that isn't there
 Beside each way: how many bytes and tokens a step was, and how long it took, with one picture and with two.
 
+The ways are switches of the count at 87d4262d39 and in no build: this tree has the head alone, for two_looks_more.py.
+
   two_looks.py dry                   makes the pictures, sends nothing
   HOUR_BIN=FILE two_looks.py [OUT]   some 380 calls, one at a time, twelve minutes or so; the environment as in sixty.py. STORIES=hour,put for fewer"""
 import json, os, pathlib, re, statistics, subprocess, sys, tempfile
@@ -31,8 +33,7 @@ import pictures_drawn
 
 PLAN = [("hour", "head"), ("put", "head"), ("put", "step"), ("put", "small"), ("gone", "head"), ("gone", "small"), ("turned", "head"), ("turned", "small"), ("hour", "small"),
         ("put", "step"), ("put", "head"), ("gone", "head"), ("turned", "head"), ("hour", "head")]
-ASK = re.compile(r"an ask: a step, told (\d+) bytes.*?headers")
-TOKENS = re.compile(r"(\d+) tokens")
+KINDS = "hour,put,gone,turned"
 
 
 def story(kind):
@@ -50,7 +51,7 @@ def story(kind):
 def main(argv):
     folder = sixty.prepared(pathlib.Path(tempfile.mkdtemp(prefix="looks-")))
     shown = pictures_drawn.made(folder)
-    kinds = (os.environ.get("STORIES") or "hour,put,gone,turned").split(",")
+    kinds = (os.environ.get("STORIES") or KINDS).split(",")
     for kind in kinds:
         (folder / f"{kind}.json").write_text(json.dumps({"pictures": shown, "steps": story(kind)}))
     plan = [one for one in PLAN if one[0] in kinds]

@@ -126,6 +126,8 @@ struct Moment {
     at_us: u64,
     /// The picture, small and large.
     picture: Option<(Vec<u8>, Vec<u8>)>,
+    /// The pictures of the seconds before it, where something moves: small, a third of a second apart.
+    moving: Vec<Vec<u8>>,
     /// Another picture than the one before.
     changed: bool,
     /// Since when somebody is there.
@@ -278,9 +280,13 @@ fn told(file: &[u8]) -> Result<Vec<Moment>, String> {
         };
         here_us = (step["here"] == true).then(|| here_us.unwrap_or(at_us));
         let events = step["events"].as_array().into_iter().flatten();
+        let moving = step["moving"].as_array().into_iter().flatten();
+        let moving =
+            moving.map(|name| read(&file["pictures"][name.as_str().unwrap_or_default()][0]));
         story.push(Moment {
             at_us,
             picture,
+            moving: moving.collect::<Result<_, _>>()?,
             changed: before.is_some_and(|before| before != name),
             here_us,
             events: events
@@ -335,6 +341,7 @@ async fn run() -> Result<(), String> {
                 } else {
                     after.clone()
                 }),
+                moving: Vec::new(),
                 changed: n == steps / 3,
                 here_us: Some(BEGAN - 60_000_000),
                 events: Vec::new(),
@@ -380,6 +387,15 @@ async fn run() -> Result<(), String> {
             changed_pct: Some(if moment.changed { 8 } else { 0 }),
             large: Some(large.clone()),
         });
+        let before = moment.moving.len() as u64;
+        fresh
+            .frames
+            .extend((0..).zip(&moment.moving).map(|(n, small)| Frame {
+                at_us: now_us - (before - n) * 333_000,
+                jpeg: small.clone(),
+                changed_pct: Some(8),
+                large: None,
+            }));
         fresh.frames.extend(frame);
         fresh.events.extend(moment.events.iter().cloned());
         if let Some(words) = &moment.heard {
