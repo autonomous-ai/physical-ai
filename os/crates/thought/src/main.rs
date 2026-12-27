@@ -997,6 +997,7 @@ fn run(args: Args) -> Result<(), String> {
     // Whether the talk's model answered a line: after failed steps, the way is open again (0.246).
     // And which of the lamp's words no record may have, told before they are heard (0.235).
     let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
+    let mut remarks = pai_thought::curious::Remarks::default();
     let mut secrets = std::collections::VecDeque::<String>::new();
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
@@ -1195,6 +1196,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(decision) = message.parse::<MindDecision>()
                     && decision.check().is_ok()
                 {
+                    if let Some(again) = remarks.decided(&decision) {
+                        eprintln!("pai-thought: {again}");
+                    }
                     // Told again as its words are over, the model gave it long before.
                     fresh.model_answered |= decision.model_answered() && decision.over.is_none();
                     if decision.cause == MindCause::Line {
@@ -2257,6 +2261,13 @@ mod tests {
             let acts = fresh.did.len();
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.len(), acts);
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
+        }
+        // "…" comes to its end without a sound.
+        for (heard, over) in [(Some(0), false), (Some(12), true), (None, true)] {
+            let mut talk = ended("run-5-3", "voice", "talk", "did", None);
+            talk.heard = heard;
+            outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
