@@ -530,7 +530,7 @@ impl TasksProgress {
 /// A skill on the robot, asked for by either mind (`tasks/request`, contract
 /// 0.217): `pai-tasks` starts it at once, with no offer before it. That it
 /// began is on `tasks/progress`, by this ask's id ([`TaskWork::ask`]); that
-/// it didn't is on `robot/outcome`, `dropped` and why. It says a person's
+/// it didn't is on `act/progress`, `dropped` and why. It says a person's
 /// words, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TasksRequest {

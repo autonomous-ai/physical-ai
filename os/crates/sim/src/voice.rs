@@ -61,6 +61,8 @@ struct State {
     saying: Vec<Saying>,
     /// They stopped it by beginning to speak, with a line of theirs that is open since.
     spoken_over: bool,
+    /// When a person last said or pressed stop, on the bus's time, till `voice/say` has ended what it had yet to begin.
+    stopped_us: Option<u64>,
     /// One line is spoken at a time by this voice, whichever door asked for it. Each voice its
     /// own, so two in one process (the tests) never wait for each other.
     turn: Arc<Mutex<()>>,
@@ -89,6 +91,7 @@ impl State {
             said_us: None,
             saying: Vec::new(),
             spoken_over: false,
+            stopped_us: None,
             turn: Arc::default(),
         }
     }
@@ -140,6 +143,9 @@ impl State {
 
     /// A person said stop: cuts what is being spoken, whoever asked for it. False with nothing.
     fn stop(&mut self, spoken_over: bool) -> bool {
+        if !spoken_over {
+            self.stopped_us = Some(self.bus.now().monotonic_us);
+        }
         if self.saying.is_empty() {
             return false;
         }

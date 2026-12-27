@@ -85,18 +85,18 @@ is one string, so the target is not in it ([the contract](../../docs/brain-v3-co
 
 Every act is an `act/request` on `act/ask`: its id (`<decision>-a<n>`), and the line's id as `cause`
 and `asked_by`, so `pai-act` gives it a person's turn and claim. One that `waits` its turn is taken,
-and its `robot/outcome` says when it is done. An act refused, or whose actor isn't there or doesn't
+and its end on `act/progress` says when it is done. An act refused, or whose actor isn't there or doesn't
 answer within 1.5 s, is told to the model as a short
 code (`not_there`, `no_answer`, `not_allowed`, its own `why`); a function outside the list, a move
 not on it or a skill argument that is free text is refused before any ask.
 
-An act its actor took is told as done only when its `robot/outcome` says `did` (`src/outcomes.rs`,
+An act its actor took is told as done only when its end on `act/progress` is `done` (`src/outcomes.rs`,
 checklist test 35). A round's acts wait for their outcomes together, at most `OUTCOME_WAIT`
 (1.5 s); each result then carries `state`: `done`, `failed`/`dropped`/`cut` (with `ok: false` and
 the actor's `why`), or `started` when none has come yet.
 
 The line after a cut-in is told of it (`src/repair.rs`, checklist test 161): the voice's
-`robot/outcome` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
+`act/progress` ending the mind's own words `cut` by the person (a say, `by: person`, or pai-world's
 `reply`) marks that decision, and the next line within `CUT_HEARD` (20 s) gets `CUT_NOTE`, once.
 
 A cut that no words came of (a last `hearing/line` with none, contract 0.110) is the

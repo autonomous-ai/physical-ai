@@ -170,7 +170,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// the same reason: what the person at the desk is doing, as the lamp's own
 /// eyes read it, stays on the lamp. `world/doing` is the seventeenth, the same
 /// kind as Brain v3's world passes it to the mind alone (contract 0.5).
-/// `robot/outcome` is the eighteenth, for `robot/did`'s reason: each run ends
+/// `act/progress` is the eighteenth, for `robot/did`'s reason: each run ends
 /// with one, so a skill triggered by it would be triggered by its own runs.
 /// `voice/level` is the nineteenth (contract 0.23): how loud the person is,
 /// drawn from their microphone, for the ring of light alone. `thought/step`
@@ -191,7 +191,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
-pub const NEVER_READ: [&str; 30] = [
+pub const NEVER_READ: [&str; 29] = [
     pai_msgs::ActLibrary::TOPIC,
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
@@ -204,7 +204,6 @@ pub const NEVER_READ: [&str; 30] = [
     "humans/seems",
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
-    pai_msgs::RobotOutcome::TOPIC,
     pai_msgs::ActProgress::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
@@ -7852,6 +7851,9 @@ pub struct Engine {
     done_until: HashMap<String, u64>,
     /// The skills turned off, by name, until they are asked for again.
     off: BTreeSet<String>,
+    /// The last values verified on disk. A difference from `off` is a
+    /// person's unsaved choice in this process, in either direction.
+    saved_off: BTreeSet<String>,
     /// Where `off` is kept across a restart ([`OFF_FILE`]), if anywhere.
     off_file: Option<PathBuf>,
     /// Set at this start's [`Engine::keep_off_in`] when the
@@ -8187,6 +8189,7 @@ impl Engine {
             snoozed: HashMap::new(),
             done_until: HashMap::new(),
             off: BTreeSet::new(),
+            saved_off: BTreeSet::new(),
             off_file: None,
             posture_carry: false,
             visits: visits::Visits::default(),
@@ -8637,6 +8640,7 @@ impl Engine {
     pub fn keep_off_in(&mut self, dir: &Path) -> Result<Vec<String>, String> {
         let file = dir.join(OFF_FILE);
         self.off = read_names(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+        self.saved_off.clone_from(&self.off);
         self.off_file = Some(file);
         // The owner's seen_more yeses beside it, kept across a restart: one
         // that can't be read gives none.
@@ -8680,7 +8684,7 @@ impl Engine {
             eprintln!(
                 "pai-skills: posture is off as sit-back was, carried once from before posture was its own skill"
             );
-            kept = self.keep_off();
+            kept = self.keep_off([CARRIED_POSTURE]);
         }
         self.posture_carry = true;
         self.carry_posture_snooze();
@@ -8827,9 +8831,19 @@ impl Engine {
     fn refresh_off(&mut self) -> Option<bool> {
         let file = self.off_file.as_ref()?;
         match read_names(file) {
-            Ok(off) if off != self.off => {
-                self.off = off;
-                Some(true)
+            Ok(off) if off != self.saved_off => {
+                // Apply just the app's changes. A stale value for an unrelated
+                // switch must not undo a failed save. Once the app matches our
+                // temporary choice, a later change there wins as usual.
+                let mut changed = false;
+                for name in off.difference(&self.saved_off) {
+                    changed |= self.off.insert(name.clone());
+                }
+                for name in self.saved_off.difference(&off) {
+                    changed |= self.off.remove(name);
+                }
+                self.saved_off = off;
+                Some(changed)
             }
             Ok(_) => Some(false),
             Err(error) => {
@@ -8842,13 +8856,27 @@ impl Engine {
         }
     }
 
-    /// The skills turned off, written whole where they are kept
-    /// ([`keep_names`]). False when they are not kept, or could not be.
-    fn keep_off(&self) -> bool {
+    /// Save only the named switches. A later write for another skill
+    /// must not make an until-restart change permanent by accident.
+    fn keep_off<'a>(&mut self, names: impl IntoIterator<Item = &'a str>) -> bool {
         let Some(file) = &self.off_file else {
             return false;
         };
-        let kept = keep_names(file, &self.off);
+        let mut next = self.saved_off.clone();
+        for name in names {
+            if self.off.contains(name) {
+                next.insert(name.to_owned());
+            } else {
+                next.remove(name);
+            }
+        }
+        if next == self.saved_off {
+            return true;
+        }
+        let kept = keep_names(file, &next);
+        if kept.is_ok() {
+            self.saved_off = next;
+        }
         if let Err(error) = &kept {
             eprintln!(
                 "pai-skills: the skills off not kept in {}: {error}",
@@ -8920,7 +8948,15 @@ impl Engine {
                 }
             }
         }
-        let until_restart = write && !self.keep_off();
+        // A second explicit request retries that switch even if its
+        // effective state already matches. Never overwrite an unreadable file.
+        let retry = verified
+            && to != SkillTurn::OffUntilTomorrow
+            && was
+                .keys()
+                .any(|name| self.saved_off.contains(name) != self.off.contains(name));
+        let until_restart =
+            (write || retry) && (!verified || !self.keep_off(was.keys().map(String::as_str)));
         let skills = states(self);
         let effect = if until_restart {
             None
@@ -8939,10 +8975,12 @@ impl Engine {
                 // neighbour may still be safely on disk, as read before the ask.
                 let kept = if now == SkillTurn::OffUntilTomorrow {
                     None
+                } else if verified {
+                    Some(self.saved_off.contains(&name) == (now == SkillTurn::Off))
                 } else if (was == SkillTurn::Off) != (now == SkillTurn::Off) {
-                    Some(!until_restart)
+                    Some(false)
                 } else {
-                    (verified || (write && !until_restart)).then_some(true)
+                    None
                 };
                 SkillSwitch {
                     thing: format!("{name} skill"),
@@ -9233,9 +9271,7 @@ impl Engine {
             ""
         };
         // What the app turned since is kept: read again before writing.
-        if matches!(how, Some("off" | "on")) {
-            self.reread_off();
-        }
+        let verified = matches!(how, Some("off" | "on")) && self.refresh_off().is_some();
         let note = match how {
             Some("snooze") => {
                 let until = next_morning_us(self.clock, now_us);
@@ -9253,7 +9289,7 @@ impl Engine {
                     self.done_until.remove(skill);
                     self.off.insert(skill.clone());
                 }
-                if self.keep_off() {
+                if verified && self.keep_off(targets.iter().map(String::as_str)) {
                     format!(
                         "Done: none of {these} until they ask for them again.{only} Tell them so in a few words."
                     )
@@ -9270,11 +9306,16 @@ impl Engine {
                     self.done_until.remove(skill);
                     changed |= self.off.remove(skill);
                 }
-                if changed {
-                    self.keep_off();
-                }
+                let kept = if verified {
+                    self.keep_off(targets.iter().map(String::as_str))
+                } else {
+                    !changed
+                };
                 let these = if shared { these } else { "these".to_owned() };
-                format!("Done: {these} come again as before.{only} Tell them so in a few words.")
+                let until = if kept { "" } else { " until the lamp restarts" };
+                format!(
+                    "Done: {these} come again as before{until}.{only} Tell them so in a few words."
+                )
             }
             _ => return Err(HOW.into()),
         };

@@ -66,6 +66,23 @@ class Count(unittest.TestCase):
         self.assertEqual(body["messages"][-1], {"role": "user", "content": QUESTIONS[0]["ask"]})
         self.assertIn("see", [tool["function"]["name"] for tool in body["tools"]])
 
+    def test_a_plays_own_requests_are_asked_from_its_first_look(self):
+        row = next(row for row in ASKS if "tools" in row.get("second", {}))
+        first, second = row["first"], row["second"]
+        # Before it a call of the light, and a look with the camera shut: neither shows how a picture is told.
+        light, shut = json.loads(json.dumps([second, second]))
+        light["messages"][2]["tool_calls"][0]["function"]["name"] = "light"
+        shut["messages"][-1]["content"] = count.SHUT
+        lines = [json.dumps({"scene_us": at * 300_000, "body": body}) for at, body in enumerate((light, shut, first, second))]
+        pair = count.of_play(lines)
+        self.assertEqual(pair["first"], first)
+        beside = json.loads(pair["second"]["messages"][-1]["content"][0].pop("text"))
+        self.assertEqual(beside["taken"], "0.3 s after they said it", "by the play's own two requests")
+        second["messages"][-1]["content"][0].pop("text")
+        self.assertEqual(pair["second"], second)
+        with self.assertRaises(ValueError):
+            count.of_play(lines[:3])
+
     def test_a_right_answer_a_wrong_one_and_one_to_read(self):
         question = {"right": ["red", "can't see"], "wrong": ["blue"]}
         for said, mark in [("It's Red!", "right"), ("I can’t see it.", "right"), ("Blue.", "wrong"),

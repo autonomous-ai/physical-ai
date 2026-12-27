@@ -191,6 +191,16 @@ pub enum Repeat {
 }
 
 impl Deadline {
+    /// The scheduled date in its own zone, even if the job starts late
+    /// or the lamp has since moved to another zone.
+    pub(crate) fn scheduled_for(&self) -> Option<String> {
+        let (_, zone) = self.local.strip_suffix(']')?.rsplit_once('[')?;
+        let at = timestamp(self.unix_ms)
+            .ok()?
+            .to_zoned(named_zone(zone).ok()?);
+        Some(format!("{} ({zone})", at.strftime("%A %F at %T")))
+    }
+
     /// Validate a persisted descriptor before using it, without consulting the
     /// current time. Serialization itself does not establish this invariant.
     pub fn check(&self) -> Result<(), TimeError> {

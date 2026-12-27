@@ -28,6 +28,10 @@ In both cases the departure time stays in the task.
 
 `schedule/due` carries separate notices for speech and work. A skill can start while the lamp waits for a chance to say a reminder.
 Only `pai-tasks` can ask for `get_skill` with the store, id and delivery. It gets the instruction only while that occurrence is pending.
+The private reply includes `work.because`, a sentence saying whether a person
+or the skill scheduled this run. When the clock is trusted it gives the due
+occurrence's weekday, date, time and zone, even if work begins late. It
+contains no name or copy of the instruction. Older replies omit it.
 It sends `ack_skill` after saving the task. If the answer is lost, the same occurrence keeps its task id on retry.
 The normal task result goes to the talker. No part says the instruction as a reminder.
 
@@ -95,14 +99,14 @@ Until 25 December 2026 `pai-actions` did.
 
 | Asked | Way | Answered |
 |---|---|---|
-| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder`, `change_timer`, `skip_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
+| A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder`, `change_timer`, `skip_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one end on `act/progress` from `pai-schedule` (`who: "schedule"`) |
 | A developer's program's own line of a change (`set`, `cancel`, `snooze`, …), through `pai-bridge` | `act/ask` as `schedule_change`, the line whole | the same, with the schedule's own reply |
 | A developer's program, through `pai-bridge`: a change | `act/ask`, as an app asks, for nobody by name | the same |
-| A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one `robot/outcome` named `schedule_change` |
+| A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one end on `act/progress` named `schedule_change` |
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
-- A successful named change ends with `did`. The private result and `robot/outcome`
+- A successful named change ends with `did`. The private result and the end on `act/progress`
   report the same `effect`. A confirmed change gives `changed`. A duplicate timer gives
   `already`. A request with no single match or no occurrence to change gives `nothing`.
   A replacement that might leave the old timer or reminder running too gives `partly`.
@@ -1098,6 +1102,16 @@ weekday or a date in `YYYY-MM-DD` for a whole day in the reminder's zone.
 An optional `time` in `HH:MM` picks one occurrence that day. A range starts
 on `day` and includes the last day in `through`. “Back on Friday” therefore
 ends the break on Thursday. `this_week` runs from today through Sunday.
+
+When the lamp confirms a pause, it names the last day off. The tool gives
+`last_silent_day` as a weekday and local date from the break just saved.
+For “I'm back on Friday” that day is Thursday. For “through Friday” it is
+Friday. A pause can start after the next ring, so the next due time alone
+cannot answer this. Skipping one occurrence gives its date and time instead.
+
+Restoring a day brings back the series at its existing times. Days can be
+put back in any order, even across a restart. The original series keeps
+its id and the other skipped days stay quiet.
 
 The reply, `get` and the list show `skipped` while the series carries exceptions.
 Each entry has `from` and `through` as local dates and an optional `time`.

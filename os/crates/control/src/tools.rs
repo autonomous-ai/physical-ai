@@ -6,7 +6,7 @@
 //!
 //! An act goes to `pai-act` (`act/ask`), which gives it its turn, and an
 //! agent is always answered at the end: when the act has ended
-//! (`robot/outcome`, by the ask's id). While `pai-act` says itself alive
+//! (`act/progress`, by the ask's id). While `pai-act` says itself alive
 //! (`act/now`) an act is waited for as long as it takes; once it no longer
 //! does, the act is `failed`, `away`.
 use crate::acts::{self, Acts, LOOK, SOURCE, new_id};
@@ -869,7 +869,7 @@ impl Tools {
         let mut ends = match self.acts.ends() {
             Ok(ends) => ends,
             Err(error) => {
-                eprintln!("pai-control: robot/outcome not read: {error}");
+                eprintln!("pai-control: act/progress not read: {error}");
                 return not("away");
             }
         };

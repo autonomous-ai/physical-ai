@@ -957,7 +957,9 @@ impl Days {
     /// What somebody asked of the lamp from then on (`crate::asked`), `text` in their list `person`:
     /// one there in these words already is that one ([`Self::remember_once_from`]), its id and `true`.
     /// The one whose place it `takes`, in whosever list it stands, goes in the same write as this one
-    /// comes: failed, neither has changed. When it says that one again it stays.
+    /// comes: failed, neither has changed. When it says that one again it stays. One that isn't there
+    /// any more was changed since they were told of it, and then nothing is
+    /// ([`pai_msgs::memory_asked::CHANGED_SINCE`]).
     pub(crate) fn asked(
         &mut self,
         person: &Person,
@@ -977,6 +979,14 @@ impl Days {
                 self.forget_linked(whose, old, false)?;
             }
             return Ok(kept);
+        }
+        if let Some((whose, old)) = takes
+            && self.record(whose, old)?.is_none()
+        {
+            return Err(Error::new(
+                pai_msgs::memory_asked::CHANGED_SINCE,
+                "what it takes the place of isn't there any more",
+            ));
         }
         let said = Said {
             takes,

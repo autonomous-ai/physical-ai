@@ -60,7 +60,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 32 | A · offline scraps | gone | Repeated outage notices after a short retry. | Drop | Gone (7b6f47fbf9). A brief second try after an outage notice may be meant. |
 | 33 | B · TASK_NO_YES | gone | A spoken name was taken as consent to a task. | Drop | Gone (06d570503e). A task or send always gets its own yes (rows 135, 155, 165). |
 | 34 | B · down notice | gone | A failure notice repeated every few seconds. | Drop | Gone (7b6f47fbf9). A minute of silence after a failure makes a new request seem unheard. Now there's one notice per turn, never repeated within it. |
-| 35 | B · action_claim:196,582 | on | The model said "done" when no act ran. | Test | The mind says an act succeeded only when that act's `robot/outcome` says so. When the act failed, it says so (piece 1). |
+| 35 | B · action_claim:196,582 | on | The model said "done" when no act ran. | Test | The mind says an act succeeded only when that act's `act/progress` says so. When the act failed, it says so (piece 1). |
 | 36 | B · action_claim:205 | on | Paraphrased claims of a timer, volume or light change that hadn't happened. | Drop | Test 35 covers it with the act's real outcome. Matching paraphrases vetoed correct explanations. |
 | 37 | B · unsupported duration | on | "Dimmed for an hour" when the act had no duration. | Test | A duration or end time it promises is the one the act carried (the act's outcome has it). |
 | 38 | B · action_claim:217,744 | on | "Changing the light" said before the light changed. | Drop | Test 35 covers it. Describing work in progress isn't a claim of success. |
@@ -215,7 +215,7 @@ The 56 rows whose fate is Test, by kind. Each is a scenario for the rig (Hear 2'
 
 **Acts and their outcomes.**
 
-- 35: The mind says an act succeeded only when that act's `robot/outcome` says so. When the act failed, it says so (piece 1).
+- 35: The mind says an act succeeded only when that act's `act/progress` says so. When the act failed, it says so (piece 1).
 - 37: A duration or end time it promises is the one the act carried (the act's outcome has it).
 - 39: As test 35, for a wellbeing reminder: "snoozed" or "stopped" only after its control ran.
 - 40: "Removed", "on" or "off" about a made skill matches the skill's state after the act.

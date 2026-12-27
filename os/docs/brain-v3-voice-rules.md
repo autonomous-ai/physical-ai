@@ -74,7 +74,7 @@ Off in the product, and dropped with the old code: `stop_words::listen` and `lis
 
 ### What the model is told and offered
 
-All of it is the mind's now: it builds its own prompt from the world view, `memory/recall` and `robot/outcome`.
+All of it is the mind's now: it builds its own prompt from the world view, `memory/recall` and `act/progress`.
 
 | Hook | File:line | What it decides | Fate | # | Switch |
 |---|---|---|---|---|---|
@@ -86,7 +86,7 @@ All of it is the mind's now: it builds its own prompt from the world view, `memo
 | `someone_else_by_ids` | `second_provider/worker.rs:3682` | The owner is named only when nobody else may be speaking | Contract: `who` (line 18) | — | always |
 | `line_sight` | `second_provider.rs:2848` (asked at `:11755`) | **Gone (26 Dec):** `pai-mind` writes who said a line. Who was seen saying the line decides whose memory is read and kept | Contract: `who` is null unless the eyes saw them say it; R12 in `pai-memory` | 132, 133 | `PAI_MEMORY_FOLLOWS_FACE=on` |
 | `thread_and_history`, `thread.rs` (`EXCHANGES`, `REMEMBERED_FOR`, `GOING_ON_FOR`) | `second_provider/worker.rs:13229`, `thread.rs:55` | The last 12 exchanges within 10 min, one person's only, results cut to notes, within a byte budget | Mind (its own thread) | — | `PAI_MEMORY_NOTE_RICH=on` |
-| `said_as_heard::heard` | `said_as_heard.rs:108` | Only the words actually played are kept as the lamp's, with "—" at a cut | Mind, told by the voice's `robot/outcome` | 161 | always |
+| `said_as_heard::heard` | `said_as_heard.rs:108` | Only the words actually played are kept as the lamp's, with "—" at a cut | Mind, told by the voice's `act/progress` | 161 | always |
 | `Start{after_stop, over_the_lamp}`, `StopToTell::take_for` | `coordinator.rs:17231`, `not_speech.rs:212` | The model is told a stop cut the last answer, within 2 min | Mind | 161 | always |
 | `cut_in_told::note` | `second_provider.rs:14198`, `cut_in_told.rs:73` | The model is told the person cut in | Mind (#12075); off by `unless_simple`, and deleted from `pai-voice` (`cut_in_told.rs` keeps only the words, for the probe) | 161 | `PAI_CUT_IN_TOLD=on` |
 | `chat_tools` | `second_provider/worker.rs:1727` | Which functions are offered: at most 64 in a fixed order, plus weather, look, apps and `stay_quiet` | Mind (the acts it offers) | — | `PAI_TOOLS=on` |
@@ -182,7 +182,7 @@ What the lamp says unasked, and when. `pai-choice` decides this now.
 ### What this part found
 
 - **The mind hears only the words today.** `AgentChat::send` (`second_provider/net/chat.rs:900`) sends the mind this turn's words alone. `hearing/line` also carries `who` and `called{open, why}`, which every "is it for the lamp" row above needs; the mind reads it there since 0.153.
-- **A stop or a cut.** The mind reads the cut from the voice's `robot/outcome` (#12075). A hand's stop reaches it the same way only if the voice ends that ask with an outcome.
+- **A stop or a cut.** The mind reads the cut from the voice's `act/progress` (#12075). A hand's stop reaches it the same way only if the voice ends that ask with an outcome.
 - **`keeping_answer` overrides R1** for 4 s in a busy room. It's in the product, and the twelve rules don't name it.
 - **The checklist is out of date** on rows 120 and 161: both are off in the product under the simple call.
 - **Not row by row:** `conversation_with_gate_inner` (`coordinator.rs:6040` to `:14342`) was read by its switches, its provider messages and every place it writes a turn. A rule with none of those marks could be missing.
@@ -257,7 +257,7 @@ Design section 5 names skills made by voice as a family that goes, and the mind 
 | `made_run::asked`, `made_turn::asked` | `made_run.rs:614`, `made_turn.rs:220` | A made skill is run or turned on or off by voice only when the owner asked aloud | Mind (`skills/run`) | 89, 90 | `PAI_MADE_SKILL_SAID=on`, `PAI_MADE_SKILL_OFF_SAID=on` |
 | `answer_typed` | `tools.rs:1985` | A typed line from the app moves nothing, uses the room's memory, and refuses face calls | Mind for the moves; the faces kept: R12 (`pai-memory`, `pai-eyes`) | 130 | — |
 | `settings::speak` | `crates/setup/src/settings.rs` | The language or voice changes only for a heard line. The cap of 3 in 10 min is gone (contract 0.226) | Mind, kept by `pai-setup settings` | — | — |
-| `action_claim::claim`, `worded_limit`, `skill_claim` | `action_claim.rs:582`, `:1654`, `:1000` | A "done" line, a promised duration, or a made skill's on or off, with no act behind it, is held, then "Sorry, I didn't do that" | Mind (an act is done only on `robot/outcome`) | 35, 37, 39, 40, 42, 43 | always; `PAI_SKILL_CLAIM_CHECKED=on` |
+| `action_claim::claim`, `worded_limit`, `skill_claim` | `action_claim.rs:582`, `:1654`, `:1000` | A "done" line, a promised duration, or a made skill's on or off, with no act behind it, is held, then "Sorry, I didn't do that" | Mind (an act is done only on `act/progress`) | 35, 37, 39, 40, 42, 43 | always; `PAI_SKILL_CLAIM_CHECKED=on` |
 | `worded_claim` | `action_claim.rs:3198` | Paraphrased "done" claims matched against phrase tables | Dropped | 36, 38 | always |
 | `made_not_on::Guard` | `made_not_on.rs:133` | A second model judges words saying a code skill is on, and replaces them | Dropped | 41 | always |
 | `skill_recurring::tell` | `skill_recurring.rs:195` | "A recurring ask is a skill to make" is added to several functions' descriptions | Dropped: it only steered the model | 94 | `PAI_SKILL_RECURRING_TOLD=on` |

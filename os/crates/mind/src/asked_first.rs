@@ -4,7 +4,7 @@
 //! folding up to turn itself off does, contract 0.320); and what their agent asks at its work ("Shall I
 //! send it?", contract 0.312).
 //!
-//! - **A question of the lamp's own** is open once it was said and any of it was heard, until they answered
+//! - **A question of the lamp's own** is open once any of it was heard, until they answered
 //!   it or the talk it was asked in is over ([`crate::Mind::talk_over`]): an hour later a yes is to something
 //!   else. **An agent's** is open once they were asked it, for as long as its work waits, and is theirs
 //!   alone to answer who gave the work ([`crate::owed::may_answer`]).
@@ -69,8 +69,11 @@ pub struct Asked {
     pub first_us: u64,
     /// The lamp said something after it was told to ask: until then nobody was.
     pub said: bool,
-    /// The words it asked with. An agent's are asked of `pai-tasks` as they are needed.
+    /// The words delivered in chat or confirmed by the voice. Empty for
+    /// questions that only the voice's own lines can attest to.
     pub question: String,
+    /// Some words played, but a yes would be too soon. A refusal still counts.
+    pub partial: bool,
 }
 
 /// Whose answer counts.
@@ -135,6 +138,7 @@ impl Asked {
             at_us: word,
             first_us: word,
             said: true,
+            partial: false,
             question: String::new(),
         }
     }
@@ -185,9 +189,23 @@ impl Asked {
         ago.map_or(self.at_us, |ago| now_us.saturating_sub(ago))
     }
 
-    /// Whether they heard any of it, by `own`, the lamp's last lines. None since then, and the voice hasn't
-    /// told of them yet.
+    pub fn interrupted(&self, own: &[crate::Own]) -> bool {
+        !matches!(self.of, For::Work { .. })
+            && own
+                .iter()
+                .any(|part| part.lamps() && part.cut && self.asked_in(part))
+    }
+
+    /// A cut with no known boundary is no evidence. An agent's separate readback
+    /// tracks which parts of its request have been heard.
     pub fn stands(&self, own: &[crate::Own], now_us: u64) -> bool {
+        if !matches!(self.of, For::Work { .. })
+            && own
+                .iter()
+                .any(|part| part.lamps() && !known(part) && self.asked_in(part))
+        {
+            return false;
+        }
         if self.while_last
             && let Some(last) = self.since(own, now_us).min_by_key(|own| own.ago)
         {
@@ -210,7 +228,7 @@ impl Asked {
     pub fn told(&self, own: &[crate::Own], now_us: u64) -> String {
         let first = Duration::from_micros(now_us.saturating_sub(self.first_us));
         let mut told = surely_heard(own, first);
-        // The voice hasn't told of the question yet.
+        // A receipt for the words heard can precede the voice's line.
         if self.since(own, now_us).next().is_none() {
             told = format!("{told}\n{}", self.question);
         }
@@ -336,6 +354,7 @@ fn recipients(words: &str) -> impl Iterator<Item = &str> {
 /// The model was asked what a line is to a question.
 pub struct Judging {
     pub pieces: mpsc::Receiver<Piece>,
+    pub partial: bool,
     /// What of the question they have to have heard to the letter for a yes, and haven't
     /// ([`Readbacks::heard`]).
     pub missing: Vec<String>,
@@ -977,6 +996,7 @@ mod tests {
             at_us: now_us - 60_000_000,
             first_us: now_us - 60_000_000,
             said: true,
+            partial: false,
             question: "Shall I turn off?".into(),
         };
         let told =
@@ -984,7 +1004,14 @@ mod tests {
         let before = own(90, "Good morning.", "m-1");
         let question = own(50, "Shall I turn off?", "l-1");
         let since = own(10, "Shall I dim the light?", "l-2");
-        // The voice hasn't told of it yet.
+        // A complete receipt already arrived, the line hasn't.
+        let mut part = own(50, "Shall I", "l-1");
+        part.cut = true;
+        assert!(!asked.stands(std::slice::from_ref(&part), now_us));
+        part.unheard = "turn off?".into();
+        assert!(asked.stands(std::slice::from_ref(&part), now_us));
+        let judged = told(&[part]).to_string();
+        assert!(judged.contains("Shall I") && !judged.contains("Shall I turn off?"));
         assert!(asked.stands(std::slice::from_ref(&before), now_us));
         assert!(told(&[before]).to_string().contains("Shall I turn off?"));
         let mut both = [question, since];

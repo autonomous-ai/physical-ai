@@ -887,7 +887,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
     let tasks_on = tasks_stand_in || agent_on || pai_sim::tasks::outside(args);
     if tasks_stand_in {
         let (folder, tasks_bus) = (pai_sim::tasks::folder(dir), bus.clone());
-        // The mind's runs end on `robot/outcome`, on the scene's time when the lamp runs on its clock, as the other actors'.
+        // The mind's runs end on `act/progress`, on the scene's time when the lamp runs on its clock, as the other actors'.
         let outcomes_bus = match &scene_clock {
             Some(clock) => pai_sim::scene::Clock::attach(clock)?.bus(&bus_root)?,
             None => bus.clone(),
@@ -1434,7 +1434,7 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Err(line) => eprintln!("pai-sim: {line}"),
     }
     // The real pai-light, as every lamp runs it: it settles the person's light and the lights asked for on `light/show`, which
-    // the stand-in ring draws (kit_parts.rs `light`). In a scene only its `robot/outcome` is on the scene's clock.
+    // the stand-in ring draws (kit_parts.rs `light`). In a scene only its `act/progress` is on the scene's clock.
     match pai_sim::kit_parts::light(&bin, &bus_root) {
         Ok(part) => {
             let mut args = part.args;
@@ -2025,7 +2025,7 @@ fn body_command(
     // The mood socket and `body/request` let in this user's own programs: a virtual lamp has no lamp user or units. The body
     // refuses it as root or as the lamp's user, so a product unit cannot carry it.
     command.args(["--accept-own-user", "on"]);
-    // On a scene's clock its `robot/outcome` is the scene's (`brain::SCENE_CLOCK_PARTS`); its pose and joints stay the host's.
+    // On a scene's clock its `act/progress` is the scene's (`brain::SCENE_CLOCK_PARTS`); its pose and joints stay the host's.
     let mut clock = Vec::new();
     pai_sim::brain::on_scene_clock("pai-body", &mut clock, scene_clock);
     command.args(clock);
@@ -2402,7 +2402,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// On a scene's clock the body is given it, for its `robot/outcome` alone (`brain::SCENE_CLOCK_PARTS`); with none, nothing.
+    /// On a scene's clock the body is given it, for its `act/progress` alone (`brain::SCENE_CLOCK_PARTS`); with none, nothing.
     /// A scene's faces are the product camera's, so there the body isn't told of another.
     #[test]
     fn on_a_scene_clock_the_body_is_given_it() {

@@ -934,14 +934,21 @@ impl People {
     /// Their yes (`true`) or no to being named to others, saved; whether
     /// they are someone the lamp remembers.
     pub fn tell_visits(&mut self, name: &str, yes: bool) -> Result<bool> {
+        Ok(self.set_visits(name, yes)?.is_some())
+    }
+
+    /// Save their answer and return the previous permission of that same
+    /// person. No remembered person means no change and no previous value.
+    pub fn set_visits(&mut self, name: &str, yes: bool) -> Result<Option<bool>> {
         let mut next = self.people.clone();
         let Some(person) = next.iter_mut().find(|person| same_name(&person.name, name)) else {
-            return Ok(false);
+            return Ok(None);
         };
+        let was = person.tell_visits == Some(true);
         person.tell_visits = yes.then_some(true);
         self.save(&next)?;
         self.people = next;
-        Ok(true)
+        Ok(Some(was))
     }
 
     /// How alike this print is to the nearest of anyone's kept prints,
@@ -5798,6 +5805,23 @@ mod tests {
             people.listed(false),
             serde_json::json!({"people": ["Gamma"]})
         );
+    }
+
+    #[test]
+    fn the_previous_visit_permission_belongs_to_the_person_who_asked() {
+        let path = file("visit-change");
+        let mut people = People::open(path.clone()).unwrap();
+        people.remember("Alpha", vec![print(0.1)], 1).unwrap();
+        people.remember("Beta", vec![print(0.7)], 2).unwrap();
+        assert_eq!(people.set_visits("Alpha", true).unwrap(), Some(false));
+        assert_eq!(people.set_visits("Beta", false).unwrap(), Some(false));
+        assert_eq!(people.set_visits("Gamma", true).unwrap(), None);
+        let mut again = People::open(path.clone()).unwrap();
+        assert_eq!(again.set_visits("Alpha", true).unwrap(), Some(true));
+        assert_eq!(again.set_visits("Alpha", false).unwrap(), Some(true));
+        assert_eq!(again.set_visits("Alpha", false).unwrap(), Some(false));
+        assert!(again.tellable().is_empty());
+        let _ = std::fs::remove_file(path);
     }
 
     /// #1997, the lead's yes: a remembered person's yes to being named to

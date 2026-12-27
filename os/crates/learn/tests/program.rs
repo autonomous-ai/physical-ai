@@ -1,8 +1,10 @@
 //! pai-learn as the lamp runs it: its names on the bus, and the program
 //! itself started on a bus of its own, told of a heard line as pai-world
 //! says it, and stopped as systemd stops it.
+mod common;
+
 use pai_bus::{Bus, monotonic_us};
-use pai_msgs::{Diagnostic, Happened, WorldEventKind, WorldHappened, WorldView};
+use pai_msgs::{Diagnostic, WorldView};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -43,30 +45,6 @@ fn every_name_pai_learn_takes_on_the_bus_is_one_the_bus_takes() {
     }
 }
 
-/// `world/state` with `lines` lines heard so far.
-fn world(lines: u64) -> serde_json::Value {
-    let entries = (1..=lines).map(|n| Happened {
-        n,
-        kind: WorldEventKind::Heard,
-        at_us: 1,
-        since_us: 1,
-        r#ref: Some(format!("line-{n}")),
-        face: None,
-        heard: None,
-        judged: None,
-        said: None,
-        went: None,
-    });
-    let happened = WorldHappened {
-        task_faces: Default::default(),
-        picture: None,
-        n: lines,
-        entries: entries.collect(),
-        forgot_us: None,
-    };
-    serde_json::json!({ "happened": happened })
-}
-
 /// The running program, ended if a test fails before it stops it.
 struct Running(Child);
 
@@ -100,7 +78,10 @@ fn it_reads_the_world_reports_and_stops_cleanly() {
     let mut lines = bus
         .publisher_declared(WorldView::TOPIC, &WorldView::declaration(), "lamp_world")
         .unwrap();
-    lines.publish_json(monotonic_us(), &world(0)).unwrap();
+    let now = monotonic_us();
+    lines
+        .publish_json(now, &common::world(now, 1, true))
+        .unwrap();
     let mut learn = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-learn"))
             .env_clear()

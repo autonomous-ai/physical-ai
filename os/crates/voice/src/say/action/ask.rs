@@ -246,6 +246,7 @@ impl Ask {
             what: WHAT.into(),
             outcome,
             effect: None,
+            changes: Vec::new(),
             why,
             by: by.filter(|_| outcome != Went::Did),
             by_ask: None,
