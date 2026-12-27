@@ -7872,6 +7872,9 @@ Example values (made up from the type, not from a lamp):
   "chose": [
     {
       "step": "example",
+      "after": [
+        "arrived"
+      ],
       "at_us": 1,
       "what": "example",
       "forgot_us": 1
@@ -9227,11 +9230,12 @@ Something the thinking wrote in a step, and when it was so.
 
 ### `MindReason`
 
-Why a step asked for the acts it asked for: what it thought, and why it chose them.
+Why a step asked for the acts it asked for: what had happened, what it thought, and why it chose them.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `step` | string | — | The step's id: the `cause` of each of its acts, and of a feeling's. |
+| `after` | list of string, see [`WorldEventKind`](#type-worldeventkind) (may be absent) | — | What the world told since the step before, of the kinds that start one (`WorldEventKind::starts_a_step`), each once, the oldest first. |
 | `(the fields of MindNotice)` | object, see [`MindNotice`](#type-mindnotice) | — | — |
 
 <a id="type-mindtalk"></a>

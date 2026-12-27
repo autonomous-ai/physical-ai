@@ -36,7 +36,7 @@ use pai_mind::model::{Ask, Model, Piece};
 pub use pai_mind::now::{Chosen, Now, Posture, Waiting, for_how_long};
 pub use pai_msgs::StepCause as Cause;
 use pai_msgs::memory_record::Withheld;
-use pai_msgs::{ActionKind, ThoughtStep};
+use pai_msgs::{ActionKind, ThoughtStep, WorldEventKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -522,6 +522,8 @@ pub struct Fresh {
     /// The world's changes: each starts a step at once, or the next one as soon as the running
     /// one ends.
     pub events: Vec<String>,
+    /// The kinds of those.
+    pub came: Vec<WorldEventKind>,
     /// Events told in the next moment that are never a change (all but the eleven kinds that
     /// [`pai_msgs::WorldEventKind::starts_a_step`]): the lamp's own (how its act went), so a
     /// step's own nod doesn't start the next step, and the many a busy room's talk brings.
@@ -1419,6 +1421,8 @@ struct Running {
     when: String,
     /// How many of each buffer the moment took: the events and the lines.
     took: (usize, usize),
+    /// What had happened, as the moment told it ([`Stream::came`]).
+    came: Vec<WorldEventKind>,
     /// The second readings it was told of.
     again: Vec<(u64, String, Option<String>)>,
     /// Whether the ask carried a picture.
@@ -1604,6 +1608,8 @@ pub struct Stream {
     summary_failed_at: Option<usize>,
     /// Since the last whole step, each with when it came.
     events: Vec<(u64, String)>,
+    /// The kinds of what the world told since then.
+    came: Vec<WorldEventKind>,
     lines: Vec<(u64, String)>,
     line_ids: Vec<String>,
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
@@ -1748,6 +1754,7 @@ impl Stream {
             before_waking_cause: None,
             summary_failed_at: None,
             events: Vec::new(),
+            came: Vec::new(),
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
@@ -1887,6 +1894,7 @@ impl Stream {
         self.past
             .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_) | What::Found(_)));
         self.events.clear();
+        self.came.clear();
         self.lines.clear();
         self.line_ids.clear();
         self.again.clear();
@@ -1924,6 +1932,7 @@ impl Stream {
         self.summary_failed_at = None;
         self.pending = false;
         self.events.clear();
+        self.came.clear();
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
         self.past.retain(|past| match &past.what {
@@ -3208,6 +3217,7 @@ impl Stream {
             began: Instant::now(),
             when: view.time.clone(),
             took: (self.events.len(), self.lines.len()),
+            came: self.came.clone(),
             again: self.again.clone(),
             seeing,
             seen_at_us,
@@ -3363,6 +3373,7 @@ impl Stream {
             self.cause_id = fresh.cause_id;
         }
         self.events.append(&mut before);
+        self.came.append(&mut fresh.came);
         self.events
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
@@ -3419,6 +3430,7 @@ impl Stream {
             keep_newest(&mut self.lines, MOST_KEPT),
         );
         keep_newest(&mut self.line_ids, MOST_KEPT);
+        keep_newest(&mut self.came, MOST_KEPT);
         self.let_go += let_go.0 + let_go.1;
         if let Some(running) = self.running.as_mut() {
             running.took.0 = running.took.0.saturating_sub(let_go.0);
@@ -3449,7 +3461,7 @@ impl Stream {
             match said {
                 Ok(text) => {
                     self.again.retain(|again| !running.again.contains(again));
-                    self.taken(running.took);
+                    self.taken(running.took, running.came.len());
                     let record = record::parse(&text).and_then(|record| {
                         // Its better words are a line's too. Only by itself, so that the numbers of the
                         // new lines stay as they were told ([`ForMe`]).
@@ -3654,8 +3666,15 @@ impl Stream {
                                 if self.chose.len() == pai_msgs::WorldSelf::LAST_MOST {
                                     self.chose.pop_front();
                                 }
+                                let mut after: Vec<WorldEventKind> = Vec::new();
+                                for kind in running.came {
+                                    if !after.contains(&kind) {
+                                        after.push(kind);
+                                    }
+                                }
                                 self.chose.push_back(pai_msgs::MindReason {
                                     step: step.id.clone(),
+                                    after,
                                     notice: notice(step.at_us, &why),
                                 });
                             }
@@ -3741,7 +3760,7 @@ impl Stream {
                     // a 5xx) keeps its moment for the next. Neither touches the history.
                     if refused(&why) {
                         self.again.retain(|again| !running.again.contains(again));
-                        self.taken(running.took);
+                        self.taken(running.took, running.came.len());
                     }
                     // A step that carried a picture tells its failure without the service's own
                     // words: they may speak of the picture (blue's privacy read on #12668).
@@ -3783,7 +3802,8 @@ impl Stream {
 
     /// Lets go of what a moment took (`took`: its events, lines and frames), once it was
     /// answered or refused.
-    fn taken(&mut self, took: (usize, usize)) {
+    fn taken(&mut self, took: (usize, usize), came: usize) {
+        self.came.drain(..came.min(self.came.len()));
         let (events, lines) = took;
         let told: Vec<_> = (self.events)
             .drain(..events.min(self.events.len()))

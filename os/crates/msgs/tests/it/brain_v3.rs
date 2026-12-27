@@ -3505,6 +3505,23 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
         ..read.clone()
     };
     assert_eq!(off(Some("offline")).check(), Ok(()));
+    // Why it chose an act says after what: each kind once, and of those that start a step.
+    let after = |kinds: &[WorldEventKind]| MindState {
+        chose: vec![pai_msgs::MindReason {
+            step: "r1-7".into(),
+            after: kinds.to_vec(),
+            notice: pai_msgs::MindNotice {
+                at_us: 5,
+                what: "That was lovely.".into(),
+                forgot_us: None,
+            },
+        }],
+        ..read.clone()
+    };
+    let laughed = after(&[WorldEventKind::Laughed, WorldEventKind::Facing]);
+    assert_eq!(laughed.check(), Ok(()));
+    let said = serde_json::to_value(&laughed).unwrap();
+    assert_eq!(said["chose"][0]["after"], json!(["laughed", "facing"]));
     let wrong = [
         off(None),
         off(Some("tired")),
@@ -3546,6 +3563,7 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             chose: vec![
                 pai_msgs::MindReason {
                     step: "r1-7".into(),
+                    after: Vec::new(),
                     notice: pai_msgs::MindNotice {
                         at_us: 5,
                         what: "Somebody came.".into(),
@@ -3556,6 +3574,8 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             ],
             ..read.clone()
         },
+        after(&[WorldEventKind::Laughed, WorldEventKind::Laughed]),
+        after(&[WorldEventKind::Heard]),
         MindState {
             withheld: Some(pai_msgs::MindWithheld {
                 at_us: read.at_us + 1,

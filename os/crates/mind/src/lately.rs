@@ -695,8 +695,8 @@ fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
     };
     Some(if act.asked_by.is_some() {
         format!("{went}, which a person had asked for")
-    } else if let Some(why) = own_reason(act, told) {
-        format!("{went}, by yourself, as you thought: \"{why}\"")
+    } else if let Some((after, why)) = own_reason(act, told) {
+        format!("{went}, by yourself{after}, as you thought: \"{why}\"")
     } else {
         went
     })
@@ -707,8 +707,8 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
     use pai_msgs::ActRequest;
     let cause = act.cause.as_deref().filter(|_| act.who == Actor::Light)?;
     let sign = match cause {
-        ActRequest::CALLED => "your ring got brighter, as somebody called you",
-        ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
+        ActRequest::CALLED => "your ring got brighter for a moment, as somebody called you",
+        ActRequest::NOTICED => "your ring got brighter for a moment, as you noticed somebody",
         ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
         _ => return None,
     };
@@ -718,11 +718,20 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
     })
 }
 
-/// Why the thinking asked for `act`, in the words of the very step that did ([`pai_msgs::MindState::chose`]).
-fn own_reason(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
+/// Why the thinking asked for `act`: after what, in the world's words, and what the very step that did thought
+/// ([`pai_msgs::MindState::chose`]).
+fn own_reason(act: &HappenedAct, told: &Told<'_>) -> Option<(String, String)> {
     let mind = crate::mind_in(told.world?)?;
     let why = (mind.chose.iter()).find(|why| Some(&why.step) == act.cause.as_ref())?;
-    (why.notice.forgot_us.unwrap_or(0) >= told.forgot_us).then(|| in_a_row(&why.notice.what))
+    let came: Vec<&str> = (why.after.iter())
+        .filter_map(|kind| kind.in_words())
+        .collect();
+    let after = match came.is_empty() {
+        true => String::new(),
+        false => format!(", after {}", came.join(" and ")),
+    };
+    (why.notice.forgot_us.unwrap_or(0) >= told.forgot_us)
+        .then(|| (after, in_a_row(&why.notice.what)))
 }
 
 /// Whether what a call of `name` was asked is theirs who asked it: their wishes, what they had it keep, their jobs.
@@ -871,7 +880,8 @@ mod tests {
     fn a_sign_and_a_move_of_its_own_are_told_with_what_they_were_for() {
         use pai_msgs::ActRequest;
         let world = json!({"signals": {"mind": {"at_us": 9, "thinking": true, "since_us": 1, "chose": [
-            {"step": "r1-4", "at_us": 5, "what": "his hand on my head, warm; I lean in"}]}}});
+            {"step": "r1-4", "at_us": 5, "what": "his hand on my head, warm; I lean in"},
+            {"step": "r1-5", "at_us": 6, "what": "lovely", "after": ["laughed", "facing"]}]}}});
         let words = |act: Value, forgot_us: u64| {
             let told = Told {
                 world: Some(&world),
@@ -889,11 +899,11 @@ mod tests {
         for (cause, told) in [
             (
                 ActRequest::CALLED,
-                "your ring got brighter, as somebody called you",
+                "your ring got brighter for a moment, as somebody called you",
             ),
             (
                 ActRequest::NOTICED,
-                "your ring got brighter, as you noticed somebody",
+                "your ring got brighter for a moment, as you noticed somebody",
             ),
             (
                 ActRequest::THINKS,
@@ -911,6 +921,11 @@ mod tests {
             "you did move.lean_in, by yourself, as you thought: \"his hand on my head, warm; I lean in\""
         );
         assert_eq!(words(lean.clone(), 6), "you did move.lean_in");
+        let sway = json!({"who": "body", "what": "act.sway", "outcome": "did", "cause": "r1-5"});
+        assert_eq!(
+            words(sway, 0),
+            "you did sway, by yourself, after someone laughed and someone turned to you, as you thought: \"lovely\""
+        );
         let mut asked = lean;
         asked["asked_by"] = json!("l-1");
         assert_eq!(

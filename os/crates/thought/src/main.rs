@@ -1087,6 +1087,7 @@ fn run(args: Args) -> Result<(), String> {
                             fresh.cause_id = Some(reference.clone());
                         }
                         fresh.events.push(event_told(&event));
+                        fresh.came.push(event.kind);
                     }
                 }
             }

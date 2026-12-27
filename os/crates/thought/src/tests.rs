@@ -5126,6 +5126,36 @@ fn the_cameras_permission_holds_only_while_the_gate_says_open() {
     assert!(!permit.open(at + Duration::from_millis(400)));
 }
 
+/// Why it chose an act is told with what had happened since the step before: each once, and nothing of what comes as
+/// it thinks, which is the next step's. A step after nothing says nothing.
+#[tokio::test]
+async fn why_it_chose_says_after_what() {
+    use pai_msgs::WorldEventKind::{Facing, HandRaised, Laughed};
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model, "opening".into());
+    let came = |kinds: &[pai_msgs::WorldEventKind]| Fresh {
+        events: kinds.iter().map(|kind| format!("{kind:?}")).collect(),
+        came: kinds.to_vec(),
+        ..Fresh::default()
+    };
+    stream.poll(1_000_000, &awake(), came(&[Laughed, Facing, Laughed]));
+    stream.poll(1_000_001, &awake(), came(&[HandRaised]));
+    let mut after = Vec::new();
+    for at_us in (2..12).map(|s| s * 1_000_000) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        stream.poll(at_us, &awake(), Fresh::default());
+        let chose = stream.noticed().chose;
+        for why in chose {
+            if !after.iter().any(|(step, _)| *step == why.step) {
+                after.push((why.step, why.after));
+            }
+        }
+    }
+    let told: Vec<_> = after.into_iter().map(|(_, after)| after).collect();
+    assert_eq!(told[..2], [vec![Laughed, Facing], vec![HandRaised]]);
+    assert!(told[2..].iter().all(Vec::is_empty), "{told:?}");
+}
+
 /// A new picture is told beside what the stream last said it saw, and a moment with one never
 /// says "nothing new": a thing held up to the camera is news to look at (the PM's 21:18 on
 /// #12464, item 1).

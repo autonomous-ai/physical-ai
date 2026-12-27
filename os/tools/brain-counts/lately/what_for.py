@@ -27,27 +27,29 @@ from between_us import asked, said  # noqa: E402
 
 LATELY = "os/crates/mind/src/lately.rs"
 USED = {"calls": 0, "tokens in, new": 0, "tokens in, known": 0, "tokens out": 0}
-# What it did, the oldest first: how long ago, its name, and the sign it was or what it thought.
+EVENTS = "os/crates/msgs/src/brain_world.rs"
+# What it did, the oldest first: how long ago, its name, and the sign it was or what it thought, then what had happened.
 DID = {
     "signs": [("50 s ago", "light.warm", "NOTICED"), ("31 s ago", "light.warm", "THINKS"), ("2 s ago", "light.warm", "CALLED")],
-    "hand": [("44 s ago", "light.warm", "NOTICED"), ("20 s ago", "move.lean_in", "a hand on my head, warm; a kid would come closer"),
+    "hand": [("44 s ago", "light.warm", "NOTICED"), ("20 s ago", "move.lean_in", "a hand on my head, warm; a kid would come closer", "Touch"),
              ("2 s ago", "light.warm", "CALLED")],
     "window": [("25 s ago", "move.look_at", "something moved behind the window; I want to see what it is"), ("3 s ago", "light.warm", "CALLED")],
-    "laugh": [("18 s ago", "act.happy", "that laugh was lovely; I join in without a word"), ("16 s ago", "light.warm", "NOTICED")],
+    "laugh": [("18 s ago", "act.happy", "that laugh was lovely; I join in without a word", "Laughed"), ("16 s ago", "light.warm", "NOTICED")],
 }
 
 
 def lately(did, new):
     """What it did, as `Mind::deeds` tells it."""
     rows = []
-    for ago, name, why in did:
+    for ago, name, why, *after in did:
         name = name.removeprefix("act.")
         if not new:
             words = f"you did {name}"
         elif why.isupper():
             words = said(LATELY, rf"ActRequest::{why} => (?:\{{\s*)?")
         else:
-            words = f'you did {name}, by yourself, as you thought: "{why}"'
+            came = "".join(", after " + said(EVENTS, rf"Self::{kind} => ") for kind in after)
+            words = f'you did {name}, by yourself{came}, as you thought: "{why}"'
         rows.append(f"\n- {ago}, {words}")
     return said(LATELY, r"const DEEDS: &str = ").replace("\\n", "\n") + "".join(rows)
 
@@ -71,7 +73,7 @@ def tells(answer, did):
     """What of its thoughts or its signs an answer names."""
     plain = lambda text: re.findall(r"[a-z']+", text.lower())  # noqa: E731
     words = " ".join(plain(answer))
-    thoughts = [plain(why) for _, _, why in did if not why.isupper()]
+    thoughts = [plain(why) for _, _, why, *_ in did if not why.isupper()]
     found = [" ".join(thought[i:i + 3]) for thought in thoughts for i in range(len(thought) - 2)]
     return [one for one in found if f" {one} " in f" {words} "] + re.findall(r"\bmy ring\b|\bpoint of light\b|\bi was (?:just )?thinking\b", words)
 

@@ -10,7 +10,7 @@
 //! ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it (pai-skills'
 //! `NEVER_READ`). Its readers are named in the contract's row.
 use crate::brain_v3::{check_code, check_id};
-use crate::{DrawnLight, DrawnMove, FeltKind, Invalid, invalid};
+use crate::{DrawnLight, DrawnMove, FeltKind, Invalid, WorldEventKind, invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -486,11 +486,15 @@ pub struct MindNotice {
     pub forgot_us: Option<u64>,
 }
 
-/// Why a step asked for the acts it asked for: what it thought, and why it chose them.
+/// Why a step asked for the acts it asked for: what had happened, what it thought, and why it chose them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindReason {
     /// The step's id: the `cause` of each of its acts, and of a feeling's.
     pub step: String,
+    /// What the world told since the step before, of the kinds that start one
+    /// ([`WorldEventKind::starts_a_step`]), each once, the oldest first. Absent: nothing did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<WorldEventKind>,
     #[serde(flatten)]
     pub notice: MindNotice,
 }
@@ -613,6 +617,11 @@ impl MindState {
         }
         for reason in &self.chose {
             check_id("chose.step", &reason.step)?;
+            let first = |at: usize, kind| !reason.after[..at].contains(kind);
+            let mut after = reason.after.iter().enumerate();
+            if !after.all(|(at, kind)| kind.starts_a_step() && first(at, kind)) {
+                return invalid("chose.after has a kind twice, or one that starts no step".into());
+            }
         }
         let one = [
             ("aware", &self.aware),
