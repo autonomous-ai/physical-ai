@@ -303,6 +303,8 @@ pub(crate) struct Grown {
     spoke_at: Option<u64>,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
+    /// The same without what was only heard: a radio talks and laughs too.
+    seen_to_stir: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -394,6 +396,9 @@ impl Grown {
                 | Event::Laughed
         ) {
             self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
+            if !matches!(kind, Event::Talking | Event::Called | Event::Laughed) {
+                self.seen_to_stir = self.seen_to_stir.max(Some(since_us.min(at_us)));
+            }
         }
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
@@ -1694,6 +1699,7 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
+        signals.stirred_us = self.grown.seen_to_stir;
         let last = self.grown.stirred_at.max(self.grown.spoke_at);
         signals.rang = signals
             .rang
