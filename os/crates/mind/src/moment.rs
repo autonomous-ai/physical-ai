@@ -1569,7 +1569,10 @@ impl Mind {
         let (checking, their_turn) = if to == SaidFor::Own && !in_need && !ahead {
             // What somebody asked to be told is owed to them, whatever they still mean to answer.
             let remark = wish.filter(|_| asked.is_none());
-            (self.check_talk(world, wish), self.check_their_turn(remark))
+            (
+                self.check_talk(world, wish),
+                self.check_their_turn(remark, world),
+            )
         } else {
             (None, None)
         };

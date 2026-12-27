@@ -24358,6 +24358,43 @@ async fn something_new_waits_while_it_is_their_turn() {
     }
 }
 
+/// While the lamp still listens after its question, nobody asks whether they mean to answer it: it is their turn.
+#[tokio::test]
+async fn while_the_talk_is_open_it_is_still_their_turn() {
+    for (open, still) in [(true, false), (false, true)] {
+        let word = |word: &str| Turn::says(&[word]);
+        let turns = ["What kind of soup is it?", "no", "no"].map(word);
+        let more = if still {
+            vec!["yes", "no", "no"]
+        } else {
+            vec!["no", "no"]
+        };
+        let turns = turns
+            .into_iter()
+            .chain(more.into_iter().map(word))
+            .collect();
+        let (mind, model, room, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"conversation_open": open}));
+        let waits = Scripted::new(vec![word("their answer to the riddle")]);
+        let (they, lamp) = ("Ask me a riddle.", "What has keys and opens no door?");
+        (mind.waits_for.clone())
+            .answered(waits, Sayer::default(), they.into(), lamp.into())
+            .await;
+        let talk = json!({"id": "s-7-1", "what": "ask what soup it is"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| ()).await;
+        assert_eq!(
+            decision.quiet.as_deref(),
+            Some(moment::quiet::THEIR_TURN),
+            "{open}"
+        );
+        let question = include_str!("turn-still.md").trim_end();
+        let asked = model.asked().iter().any(|ask| ask.system == question);
+        assert_eq!(asked, still, "{open}");
+    }
+}
+
 /// They asked to be told once the rain begins, and then for a riddle: the rain waits for no answer to it.
 #[tokio::test]
 async fn what_somebody_asked_to_be_told_waits_for_no_answer_of_theirs() {

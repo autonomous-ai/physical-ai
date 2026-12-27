@@ -7,7 +7,8 @@
 //! - Does it belong to what is open: a hint, the question once more, whether they still want to?
 //! - Must it be said now?
 //! - Do they still mean to answer? What it waits for ends with an answer alone, and who shrugs a riddle off would have a
-//!   lamp that says nothing of its own any more.
+//!   lamp that says nothing of its own any more. Asked only once the talk is over (`conversation_open`): while the lamp still
+//!   listens for them it is their turn, and asked then, the model gave up on 12 of 20 after some ten seconds (28 Dec).
 //!
 //! Any of them that lets it out does so, and a danger waits for none of them. With one unanswered and no other that lets it
 //! out it waits, as beside others' talk ([`crate::guest`]). Its finished words are asked about
@@ -17,6 +18,7 @@ use crate::asked_before::Warning;
 use crate::clock;
 use crate::guest::Answer;
 use crate::moment::{MARGIN, quiet};
+use serde_json::Value;
 use std::time::Instant;
 
 /// Is it about the matter that is open?
@@ -33,20 +35,26 @@ pub(crate) struct Asked {
     wish: String,
     belongs: Answer,
     now: Answer,
-    still: Answer,
+    /// None while the talk is open: then they do.
+    still: Option<Answer>,
 }
 
 impl Mind {
     /// Asks them of `wish`. None when it waits for nobody's answer, or for that of somebody who isn't here.
-    pub(crate) fn check_their_turn(&self, wish: Option<&str>) -> Option<Asked> {
+    pub(crate) fn check_their_turn(
+        &self,
+        wish: Option<&str>,
+        world: Option<&Value>,
+    ) -> Option<Asked> {
         let wish = wish?;
         let open = self.waits_for.open_since(clock::now_us())?;
         let wish = wish.split_whitespace().collect::<Vec<_>>().join(" ");
         let means = format!("{open}\nIt means to say: {wish}");
+        let listens = world.is_some_and(|world| world["conversation_open"] == true);
         Some(Asked {
             belongs: self.guest_ask(BELONGS, means.clone()),
             now: self.guest_ask(NOW, means),
-            still: self.guest_ask(STILL, open.clone()),
+            still: (!listens).then(|| self.guest_ask(STILL, open.clone())),
             open,
             wish,
         })
@@ -74,7 +82,12 @@ impl Mind {
             Ok(tokio::join!(
                 Self::guest_word(belongs, until),
                 Self::guest_word(now, until),
-                Self::guest_word(still, until)
+                async {
+                    match still {
+                        Some(still) => Self::guest_word(still, until).await,
+                        None => Some("yes".to_owned()),
+                    }
+                }
             ))
         };
         // Beside the three and not behind them: one of them that is late took the time of this one with it, and "The pan is on
