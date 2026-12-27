@@ -24402,6 +24402,73 @@ async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
     }
 }
 
+/// The thinking chose a remark, and they ended a line to the lamp after that step began: behind the answer to it the
+/// remark is one from before, and is left out. A danger is said all the same, whether the wish names it or only the
+/// finished words do. What they said before the step takes nothing from it, nor does a line whose end nobody told, and
+/// one like that behind another doesn't hide the other.
+#[tokio::test]
+async fn a_remark_from_before_their_words_is_left_out_and_a_danger_is_not() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    let says = |word| Turn::says(&[word]);
+    // When they ended, in seconds after the step began; whether somebody may be hurt, by the wish and by the words;
+    // whether it is said, and as a warning.
+    for (ends, hurt, said, warns) in [
+        (vec![Some(5)], vec![says("no"), says("no")], false, false),
+        (vec![Some(5)], vec![says("no"), hangs()], false, false),
+        (
+            vec![Some(5), None],
+            vec![says("no"), says("no")],
+            false,
+            false,
+        ),
+        (vec![Some(5)], vec![says("no"), says("yes")], true, true),
+        (vec![Some(5)], vec![says("yes")], true, true),
+        (vec![Some(-5)], vec![says("no")], true, false),
+        (vec![None], vec![says("no")], true, false),
+        (vec![], vec![says("no")], true, false),
+    ] {
+        let case = format!("{ends:?}, {hurt:?}");
+        let asked = 1 + hurt.len();
+        let turns = [vec![says("The pan is on fire!")], hurt].concat();
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let now_us = crate::clock::now_us();
+        let chosen_us = now_us - 20_000_000;
+        for (n, end) in ends.iter().enumerate() {
+            mind.lines.lock().unwrap().push_back(LineKept {
+                id: format!("l-{n}"),
+                words: "Is it going to rain?".into(),
+                by: Sayer::default(),
+                care: false,
+                ended_us: end.map(|s: i64| chosen_us.saturating_add_signed(s * 1_000_000)),
+                at_us: now_us - 10_000_000,
+            });
+        }
+        let talk = json!({"id": "s-7-1", "what": "mention the pan",
+            "args": {(pai_msgs::MindTalk::CHOSEN_US): chosen_us}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let decision = mind.talk_by(talk, by, move |taken| tx.send(taken).unwrap());
+        let decision = decision.await;
+        assert_eq!(decision.said, said, "{case}: {:?}", decision.quiet);
+        let warned = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warned, vec![warns; usize::from(said)], "{case}");
+        // Taken either way: `pai-act` asks for it no more, and the thinking is told why.
+        let taken = rx.recv().unwrap();
+        assert_eq!(taken.taken, ["s-7-1"], "{case}");
+        let why = (!said).then_some(moment::quiet::SUPERSEDED);
+        assert_eq!(decision.quiet.as_deref(), why, "{case}");
+        let hurt = include_str!("may_be_hurt.md").trim_end();
+        let asks = model.asked();
+        assert_eq!(asks.len(), asked, "{case}");
+        assert!(asks[1..].iter().all(|ask| ask.system == hurt), "{case}");
+        if let Some(words) = asks.get(2) {
+            assert!(words.words.contains("The pan is on fire!"), "{case}");
+        }
+    }
+}
+
 /// "Mention the pan" gives away no danger. The words about to be spoken do.
 #[tokio::test]
 async fn a_warning_may_first_appear_in_the_draft() {
