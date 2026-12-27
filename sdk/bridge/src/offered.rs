@@ -257,6 +257,7 @@ pub const NOT_OFFERED: &[&str] = &[
     "tasks/ask_person",
     "tasks/asked",
     "tasks/read",
+    "voice/talk",
     "voices/whose",
 ];
 
