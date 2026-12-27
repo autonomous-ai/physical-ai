@@ -23247,10 +23247,13 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             "{what}"
         );
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
-        // Let in because it can't wait, it is a warning to the voice too, which goes on when somebody talks into it.
+        // Let in because it can't wait, it is a warning to the voice too, which goes on when somebody talks into it. With no
+        // talk to break into the first answer here says that somebody may be hurt.
         let warns = [
             "a talk, and it can't wait",
             "a talk, and the warning cannot wait",
+            "a line to the lamp",
+            "a line nobody has judged",
         ]
         .contains(&what);
         let told = stage.said_warns.lock().unwrap().clone();
@@ -23286,6 +23289,8 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
     let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
     for (hurt, warns) in [
         (Turn::says(&["yes"]), true),
+        // It comes a little after the words.
+        (Turn::says(&["yes"]).every(Duration::from_millis(300)), true),
         (Turn::says(&["no"]), false),
         (hangs(), false),
     ] {

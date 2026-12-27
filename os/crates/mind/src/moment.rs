@@ -644,8 +644,8 @@ impl Mind {
 /// What is asked of its own words while they are being worded ([`crate::asked_before`]).
 struct Checked {
     answer: oneshot::Receiver<Result<Option<Open>, Warning>>,
-    /// They wait for it: there is something they may repeat, or a talk they may break into. Else only what is known as the
-    /// words are there counts.
+    /// They wait for it: there is something they may repeat, or a talk they may break into. Else only for a moment, and
+    /// without it they are a remark.
     waits: bool,
 }
 
@@ -1663,7 +1663,7 @@ impl Mind {
         let own_words = marks::split(&first, &library).0;
         // Its own words bring up nothing twice that somebody left open ([`crate::asked_before`]).
         let left_open = async {
-            let Some(mut check) = left_open else {
+            let Some(check) = left_open else {
                 return Ok(None);
             };
             if let Some(draft) = draft {
@@ -1672,7 +1672,9 @@ impl Mind {
             let known = if check.waits {
                 check.answer.await.ok()
             } else {
-                check.answer.try_recv().ok()
+                // As long as for the rest of its words, and no hello waits for a model that hangs.
+                let soon = tokio::time::timeout(WHOLE_WITHIN, check.answer).await;
+                soon.ok().and_then(Result::ok)
             };
             let Some(mut open) = known.unwrap_or(Ok(None))? else {
                 return Ok(None);
