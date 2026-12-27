@@ -230,6 +230,7 @@ impl TalkPiece {
 /// it words every line.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindMomentRequest {
+    /// What the stream wants said (contract 0.33): the mind words it, as it words every line.
     pub talk: MindTalk,
     pub opening: Opening,
     /// How long the mind has, in milliseconds.

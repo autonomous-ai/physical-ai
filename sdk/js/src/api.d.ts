@@ -221,9 +221,9 @@ export declare const topics: {
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
   readonly mind_decision: Topic<"mind/decision", MindDecision>;
-  /** `taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;… */
+  /** `taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words; with… */
   readonly mind_moment_reply: Topic<"mind/moment/reply", MindMomentReply>;
-  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own… */
+  /** The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-act`: a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own bound, `answers` a line or none; contract 0.33; `args`, it… */
   readonly mind_moment_request: Topic<"mind/moment/request", MindMomentRequest>;
   /** Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w… */
   readonly name_heard: Topic<"name/heard", NameHeard>;
@@ -1062,10 +1062,10 @@ export type MindDecision = { id: string; cause: MindCause; cause_id: string; als
 /** What the mind took of a moment, and whether it said anything. */
 export type MindMomentReply = { taken: Array<string>; said: boolean; why?: string | null; say?: string | null };
 
-/** Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`, served by `pai-mind`). */
-export type MindMomentRequest = { impulses: Array<string>; opening: Opening; deadline_ms: number; talk?: MindTalk | null };
+/** What the lamp's stream of thought wants said (`mind/moment`, contract 0.33), asked by `pai-act` in its turn, served by `pai-mind`: the mind words it, as it words every line. */
+export type MindMomentRequest = { talk: MindTalk; opening: Opening; deadline_ms: number };
 
-/** A step's `talk` (contract 0.33): what to say, never the words, from `pai-choice`, which asks it only while speech is open, one at a time. */
+/** A step's `talk` (contract 0.33): what to say, never the words, from `pai-act`, which asks it only while speech is open, one at a time. */
 export type MindTalk = { id: string; what: string; answers?: string | null; args?: Record<string, unknown>; task?: string | null; withheld?: Withheld | null; forgot_us?: number | null };
 
 /** What the lamp feels and how it breathes, as `pai-expression` holds it: `expression/state`'s `mood`, which `pai-world` passes on whole as `world/state`'s `self.mood`. */
