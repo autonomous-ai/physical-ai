@@ -2,7 +2,7 @@
 //! the ring took the frame, and each reason comes from the place that chose the frame, never from its colour.
 use crate::{ring_light::RingLight, ring_update::Look};
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{LightSign, SignLooks, SignMoves, SignWhat};
+use pai_msgs::{Light, LightRequest, LightSign, PatternKind, SignLooks, SignMoves, SignWhat};
 use std::{io, path::Path};
 
 /// Said again this often while nothing changes, so that a reader knows a sign from one whose ring has gone.
@@ -28,6 +28,36 @@ impl Sign {
             },
             of: None,
         }
+    }
+
+    /// The sign `ask` is with its `light`, over the light `under` it: by its `cause`, and of the lamp's expression alone.
+    pub fn asked(ask: &LightRequest, light: &Light, under: &Light) -> Option<Self> {
+        let its = ask.claim.source.starts_with("expression-");
+        let what = SignWhat::asked(ask.cause.as_deref().filter(|_| its)?)?;
+        let moves = match ask.pattern.map(|pattern| pattern.kind) {
+            Some(PatternKind::Circle | PatternKind::Pulse) => SignMoves::Round,
+            Some(PatternKind::Breathe) => SignMoves::Breathes,
+            Some(PatternKind::Candle) => SignMoves::Still,
+            None if under.on && light.level < under.level => SignMoves::Darker,
+            None => SignMoves::Brighter,
+        };
+        let other = !under.on || light.colour != under.colour;
+        let colour = other.then_some(light.colour.as_str());
+        let sign = Self::of(what, colour, moves);
+        Some(Self {
+            of: ask.id.clone(),
+            ..sign
+        })
+    }
+
+    /// The sign of a lamp whose senses are shut, by the gate's own `why`, where its ring shows nothing else.
+    pub fn shut(why: &str) -> Option<Self> {
+        Some(match why {
+            "slide" => Self::of(SignWhat::Slide, Some("red"), SignMoves::Breathes),
+            "put_to_sleep" => Self::of(SignWhat::Asleep, Some("warm"), SignMoves::Breathes),
+            "muted" => Self::of(SignWhat::Muted, None, SignMoves::Dark),
+            _ => return None,
+        })
     }
 }
 

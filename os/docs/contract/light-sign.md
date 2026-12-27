@@ -63,4 +63,4 @@ Our Qwen, the talk as it is against the talk with these lines, the same question
 | "Make it blue", with a sign some seconds before | blue, and no word about the sign, 10 of 10 |
 | the same first question with no sign at all | "I don't know of any", never one made up, 10 of 10 |
 
-**Order.** Any. An older `pai-world` doesn't read `light/sign`. Without it `self.sign` is absent, and the talk is told the light as today. The virtual lamp draws its own ring, and says it too.
+**Order.** Any. An older `pai-world` doesn't read `light/sign`. Without it `self.sign` is absent, and the talk is told the light as today. The virtual lamp draws its own ring and says it too: the signs that are asked for, its voice, the slide, a mute and sleep. The others need a button, a hand or an update, which it has none of, or are not drawn there (`offline`).
