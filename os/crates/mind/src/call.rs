@@ -186,7 +186,11 @@ struct Pause {
     /// When the model was asked, each time it said that they were in the middle of it, at the pauses before this one too
     /// while the words are the same: a sound without a word is no answer to what they were waited for. Counted anew at each,
     /// the model read "0.46 s" up to 55 times, and nobody closed the line for 41 s (the PM on #12992, 27 Dec).
+    /// Only what was said of the words as they are read now: with others for the same sound, a garbled line that was put
+    /// right was told as judged already, and stayed open for 7 s (core-loop-m2 on #13006, 27 Dec).
     waited_us: Vec<u64>,
+    /// The line as it stood when the model was asked last.
+    asked_of: Option<HearingLine>,
     /// It said so of this pause.
     middle: bool,
     /// Somebody has spoken since, in the same line.
@@ -607,6 +611,7 @@ impl Call {
             }
             let first = !pause.middle && !pause.asked;
             pause.asked = true;
+            pause.asked_of = Some(pause.heard.clone());
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
@@ -664,6 +669,7 @@ impl Call {
                 // With another word than at the pause before, the silence is this one's alone.
                 if !pause.says_the_same(heard) {
                     pause.since_us = until_us;
+                    pause.waited_us.clear();
                     pause.done = false;
                 }
                 pause.better_comes = false;
@@ -708,6 +714,7 @@ impl Call {
             readings,
             since_us,
             waited_us,
+            asked_of: None,
             middle: false,
             over: false,
             asked: false,
@@ -813,7 +820,10 @@ impl Call {
             said => said,
         };
         if finished == Finished::No {
-            pause.waited_us.push(asked_us);
+            let of_these = |asked: &HearingLine| no_word_since(asked, &pause.heard);
+            if pause.asked_of.as_ref().is_none_or(of_these) {
+                pause.waited_us.push(asked_us);
+            }
             pause.middle = true;
             if !pause.over {
                 to_ask_at(&mut self.pauses, &line.id);

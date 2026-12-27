@@ -606,7 +606,9 @@ def settles(bus, heard, until):
     past = bus.on("hearing/heard", heard[0].at_us, until, lambda b: (b.get("until_us") or 0) >= word)
     known = bus.on("stop/settled", heard[0].at_us, until, lambda b: (b.get("until_us") or 0) >= word)
     maybe = bus.on("gate/hold", heard[0].at_us - S // 10, until, lambda b: b.get("why") == "maybe_stop")
-    free = bus.on("gate/hold", maybe[-1].at_us, until, lambda b: b.get("why") != "maybe_stop") if maybe else []
+    # By their order: the gate may have told that it holds nothing in the very moment before.
+    holds = bus.of["gate/hold"]
+    free = [m for m in holds[holds.index(maybe[-1]) + 1:] if m.at_us <= until and m.body.get("why") != "maybe_stop"] if maybe else []
     steps = [by_whom(past[:1], "hearing/heard") if past else (WRONG, "never")]
     if not known:
         steps.append((WRONG, "never settled"))

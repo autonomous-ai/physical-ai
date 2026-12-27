@@ -335,14 +335,19 @@ impl Fitting {
             Some(result) => result,
         };
         if let Some(mut pick) = self.job.take() {
-            if let Ok(text) = &result {
-                pick.job = serde_json::from_str(text.trim()).unwrap_or_default();
-                pick.why = pick.job["because"]
-                    .as_str()
-                    .and_then(crate::handover::brief)
-                    .map(str::to_owned);
+            // No answer isn't a yes: work nobody could word doesn't begin.
+            let text = match result {
+                Err(why) => return Fits::Ended(None, Err(why)),
+                Ok(text) => text,
+            };
+            pick.job = crate::find::object(&text).unwrap_or_default();
+            let said = |key: &str| pick.job[key].as_str().and_then(crate::handover::brief);
+            if said("goal").is_none() {
+                let why = format!("no job for {} in the answer", pick.skill.name);
+                return Fits::Ended(None, Err(why));
             }
-            return Fits::Ended(Some(pick), result);
+            pick.why = said("because").map(str::to_owned);
+            return Fits::Ended(Some(pick), Ok(text));
         }
         let text = match result {
             Err(why) => return Fits::Ended(None, Err(why)),

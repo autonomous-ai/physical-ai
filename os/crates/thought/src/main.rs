@@ -386,6 +386,13 @@ fn named(value: &impl serde::Serialize) -> String {
 
 fn event_told(event: &WorldEvent) -> String {
     let kind = named(&event.kind);
+    // Told a minute and more after it (contract 0.115), and read as just now.
+    if event.kind == WorldEventKind::Left
+        && let Some(since_us) = event.since_us
+    {
+        let long = pai_mind::now::for_how_long(event.at_us.saturating_sub(since_us));
+        return format!("{kind}: the last sign of anybody was {long} before that");
+    }
     match &event.r#ref {
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,
@@ -1209,7 +1216,12 @@ fn run(args: Args) -> Result<(), String> {
                             false => stream::Became::Nothing,
                         };
                         let lines = decision.also.iter().chain([&decision.cause_id]);
-                        fresh.answered.extend(lines.map(|line| (line.clone(), answered)));
+                        fresh
+                            .answered
+                            .extend(lines.clone().map(|line| (line.clone(), answered)));
+                        if !decision.also.is_empty() {
+                            fresh.together.push(lines.cloned().collect());
+                        }
                     }
                     secret_told(decision, &mut secrets);
                 }
@@ -1668,7 +1680,7 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
                     Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by going offline"),
                     Out::Dropped(id, n) => eprintln!(
-                        "pai-thought: step {id}: {n} action(s) left out: no such move, or a timer without seconds"
+                        "pai-thought: step {id}: {n} action(s) left out: no such move or light, or a time that is none"
                     ),
                     Out::TheTalkers(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} action(s) left to the talker: they answer what was \
@@ -1757,6 +1769,26 @@ mod tests {
         ));
         assert!(!ready_for_jobs && asking.is_none());
         assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    /// That they left is told late, and says so: read as just now, the lamp looked after somebody long gone.
+    #[test]
+    fn a_leaving_says_how_long_before_it_was() {
+        let event = |kind, since_us| WorldEvent {
+            kind,
+            at_us: 180_000_000,
+            r#ref: None,
+            since_us,
+        };
+        assert_eq!(
+            event_told(&event(WorldEventKind::Left, Some(100_000_000))),
+            "left: the last sign of anybody was 1 min before that"
+        );
+        assert_eq!(event_told(&event(WorldEventKind::Left, None)), "left");
+        assert_eq!(
+            event_told(&event(WorldEventKind::Arrived, Some(100_000_000))),
+            "arrived"
+        );
     }
 
     #[test]

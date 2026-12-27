@@ -756,7 +756,10 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   WARNING`, vì ở mức `INFO` file `agent.log` của Hermes giữ phần đầu lời của
   mỗi lượt; và `auxiliary.title_generation: {enabled: false}`, vì Hermes hỏi
   mô hình thêm một lần để đặt tên cho mỗi phiên mới và ghi tên đó muộn, làm
-  phiên đã xóa hiện lại; một `memory:`, `auxiliary:` hay `logging:` không gộp được thì để nguyên và ghi
+  phiên đã xóa hiện lại; và `cronjob` trong `agent.disabled_toolsets`, giữ
+  những gì người dùng đã tắt: giờ giấc thuộc về `pai-schedule`, vì việc
+  agent tự hẹn trong danh sách riêng thì không ai khác thấy và câu trả lời
+  không có đường về với người đã hỏi; một `memory:`, `auxiliary:` hay `logging:` không gộp được thì để nguyên và ghi
   journal), quy tắc chạy
   script đúng như nó là, không bao giờ sửa, chép hay viết lại file của kỹ
   năng, và đường duy nhất tới đèn (`SkillRun::prompt`), qua trait `Runner`, trait này chờ lần chạy kết thúc.
@@ -5661,6 +5664,10 @@ là phần của một coder khác trong #6226; thiết kế:
     bản đã sửa, và bước tự xem lại để học skill trong nền cũng tắt
     (`tools/self-learning.md`: chặn `skill_workshop` là đưa agent ra khỏi
     việc tự học). Các skill nó đã học trước đó vẫn để nguyên;
+  - `tools.deny`: thêm `automations` (`cron` là tên khác của nó), các việc
+    hẹn giờ riêng của OpenClaw: giờ giấc thuộc về `pai-schedule`. Mọi agent,
+    kể cả trên máy tính của người dùng, được bảo cùng với công việc rằng nó
+    làm một lần, ngay bây giờ, còn phần để sau là của đèn;
   - `tools.deny`: thêm `ask_user`, `secrets` và `suggest_task` (#7906), giữ
     các mục riêng của người dùng, so khớp không phân biệt hoa thường như
     OpenClaw. Đây là các công cụ mà khi model gọi sẽ hiện một lời hỏi trong

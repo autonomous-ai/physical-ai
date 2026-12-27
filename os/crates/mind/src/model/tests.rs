@@ -787,6 +787,14 @@ async fn the_count_of_tokens_after_the_answer_leaves_the_answer_as_it_is() {
     let (port, _, _) = door_that_never_ends(COUNTED, THINKS).await;
     let pieces = all(ask(&over_http2(port), HALF)).await;
     assert_eq!(pieces, [Piece::Text("yes".into()), Piece::Done]);
+    // Nor does it make an answer that is as long as it can be a longer one.
+    let (port, _, _) = door_that_never_ends(COUNTED, THINKS).await;
+    let asked = Ask {
+        most: Some(3),
+        ..Ask::line("s", HALF, Vec::new())
+    };
+    let pieces = all(over_http2(port).ask(asked)).await;
+    assert_eq!(pieces, [Piece::Text("yes".into()), Piece::Done]);
 }
 
 /// The lamp's own service is told the most; a person's own is held to it here alone, as services differ in the name.

@@ -47,6 +47,7 @@ pub mod photo;
 mod record;
 pub mod remembered;
 pub mod repair;
+mod rest;
 pub mod route;
 pub mod rules;
 mod said;
@@ -57,6 +58,7 @@ pub mod set_up;
 pub mod sign_in;
 mod skill_yes;
 pub mod status;
+mod stays;
 pub mod tasks;
 pub mod time;
 pub mod timers;
@@ -1481,7 +1483,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 32] = [
+const NOT_TOLD: [&str; 35] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1499,6 +1501,10 @@ const NOT_TOLD: [&str; 32] = [
     "/air/since_us",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",
+    "/self/first_start",
+    // For the ring. That it hears is what the talk goes by, or it wouldn't be asked.
+    "/self/ready",
+    "/self/ready_us",
     "/self/sign_in",
     // For the programs: with it out no model of the lamp's account answers.
     "/self/signed_out_since_us",
@@ -1544,7 +1550,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             // How long they had been away is the thinking's, in words (contract 0.245).
-            for field in ["ids", "face", "person", "away_s", "photo"] {
+            for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
             }
         }
@@ -2035,6 +2041,10 @@ impl Mind {
                 state.in_need_us = None;
             }
             state.waits_for = self.waits_for.now();
+            let cut = self.actors.cut(&self.spoken.recent());
+            let judged = self.senses.judged();
+            state.keeps =
+                (self.held).keeps(cut.as_deref(), judged.as_ref(), self.senses.stopped_us());
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {
@@ -2326,6 +2336,7 @@ impl Mind {
             context_forgot_us: forgot_us,
             work_privacy: Default::default(),
             wish_changes: Default::default(),
+            rest: None,
             work_read: None,
             places: Vec::new(),
             heard: false,
@@ -2334,7 +2345,6 @@ impl Mind {
             back_at: None,
             marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
-            goes_on: false,
             feeling: None,
             held: None,
             feels: 0,
@@ -2343,6 +2353,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            forgotten: None,
             heeded: false,
             chose_quiet: false,
             lookup_started: false,
@@ -2360,7 +2371,7 @@ impl Mind {
         // Nobody talks with it in a program's note.
         let _at_it = (!line.is_note()).then(|| self.talk_begins(&line.line));
         // A person who called the lamp, and whose words didn't come, is answered as any line is.
-        let ended = if !line.worded() && line.why.is_none() {
+        let mut ended = if !line.worded() && line.why.is_none() {
             quiet::NO_WORDS
         } else {
             self.answer(turn, &line, &mut answer).await
@@ -2368,6 +2379,18 @@ impl Mind {
         if let Some((asking, wishes)) = answer.let_off.take() {
             self.take_back_let_off(turn, &line, asking, wishes);
         }
+        if let Some(rest) = answer.rest.take()
+            && ended == ended::WHOLE
+            && answer.stopped.is_none()
+            && answer.asks_first.is_none()
+            && answer.which.is_none()
+            && !answer.forgot
+            && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
+        {
+            ended = code;
+        }
+        // A sign-in's code went on with this line, or not at all: after it only its own tool gives it again.
+        (self.held).no_more_of(|decision| self.untold([decision]).is_some());
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
             self.held.whole(&answer.id);
@@ -2584,6 +2607,14 @@ impl Mind {
                 None => begun = Some(pieces),
             }
         }
+        // With a yes to that, it is done first and the rest waits.
+        let only_the_rest = match with_yes {
+            Some(_) => {
+                asking.rest = None;
+                None
+            }
+            None => (self.rest_first((turn, line), &mut asking, &mut begun, answer)).await,
+        };
         if begun.is_some() {
             answer.telling.begun_by(asking.by);
         }
@@ -2607,6 +2638,14 @@ impl Mind {
         answer.work_read = first.work_read;
         answer.places = first.places;
         let mut ask = first.ask;
+        if let Some(rest) = only_the_rest {
+            // Let go of meanwhile, the talk's answer is there.
+            match self.say_rest(turn, &rest, answer).await {
+                Ok(true) => return ended::WHOLE,
+                Ok(false) => {}
+                Err(code) => return code,
+            }
+        }
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
         let mut correction_of = None;
@@ -2851,7 +2890,11 @@ impl Mind {
                 "content": (!said.is_empty()).then_some(said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
-                    "function": {"name": call.name, "arguments": call.args.to_string()},
+                    "function": {"name": call.name, "arguments": match call.args.is_null() {
+                        // As the wire takes it; its result says that it couldn't be read.
+                        true => "{}".to_owned(),
+                        false => call.args.to_string(),
+                    }},
                 })).collect::<Vec<_>>(),
             }));
             for (call, result) in calls.iter().zip(&results) {
@@ -3145,32 +3188,14 @@ impl Mind {
     }
 
     /// The model's words sent on, each mark among them kept until the words it stands before.
-    ///
-    /// Where it goes on with what a "wait" cut, that rest is said in place of all it writes from there: taught to
-    /// write nothing after the mark, the model wrote the rest itself too, 23 times of 79.
     async fn send_bits(&self, answer: &mut Answer, bits: Vec<marks::Bit>) -> bool {
-        if answer.goes_on {
-            return true;
-        }
-        let mut bits = std::collections::VecDeque::from(bits);
-        while let Some(bit) = bits.pop_front() {
+        for bit in bits {
             // What it writes after a call that is none tells of a deed nobody did ("There. Better?").
             if !answer.written.is_empty() && !matches!(bit, marks::Bit::Call(_)) {
                 continue;
             }
             match bit {
-                marks::Bit::Mark(marks::Marked::GoOn) => {
-                    match self.held.go_on() {
-                        Some(held::GoOn::Words(rest)) => {
-                            answer.goes_on = true;
-                            // "Okay!" and the rest are two words, however the model wrote its mark.
-                            answer.after_acts |= answer.said;
-                            bits = rest.into();
-                        }
-                        Some(held::GoOn::Act(act)) => answer.waiting.push(act),
-                        None => {}
-                    }
-                }
+                marks::Bit::Mark(marks::Marked::GoOn) => answer.waiting.extend(self.held.go_on()),
                 marks::Bit::Text(text) => {
                     if !self.send(answer, text).await {
                         return false;
@@ -3180,9 +3205,6 @@ impl Mind {
                 marks::Bit::Mark(mark) => answer.waiting.push(mark),
                 marks::Bit::Call(call) => answer.written.push(call),
             }
-        }
-        if answer.goes_on {
-            self.held.whole(&answer.id);
         }
         true
     }
@@ -3572,6 +3594,10 @@ impl Mind {
                 results.push(acts::not_taken(why));
                 continue;
             }
+            if call.args.is_null() {
+                results.push(acts::unreadable());
+                continue;
+            }
             if answer.whose_yes(call).is_none()
                 && let Err(which) = answer.several.asked(call)
             {
@@ -3590,11 +3616,7 @@ impl Mind {
                     continue;
                 }
                 if let Ok(mut to_sleep) = self.to_sleep.lock() {
-                    *to_sleep = Some(aloud::ToSleep {
-                        line: cause.to_owned(),
-                        call: call.id.clone(),
-                        ask: answer.ask_id(at),
-                    });
+                    *to_sleep = Some(aloud::ToSleep::asked(cause, &call.id, answer.ask_id(at)));
                 }
                 let mut sleeps = serde_json::json!({
                     "ok": true,
@@ -3776,9 +3798,10 @@ impl Mind {
                 continue;
             }
             let actors = self.actors.clone();
+            let cut = line.cut.as_ref().map(|cut| cut.line.as_str());
             let (ask, cause, settings, call) = (
                 answer.ask_id(at),
-                cause.to_owned(),
+                self.held.first_asked_in(cause, &call.id, cut),
                 settings.to_vec(),
                 yours::without(call.clone()),
             );
@@ -3800,6 +3823,19 @@ impl Mind {
                 },
                 setter: None,
                 everyone: self.senses.private_room(),
+            });
+            // Their face beside everything else: the line that says who asked went with that.
+            let reader = reader.or_else(|| {
+                let person = (answer.forgotten.as_ref()).filter(|_| name == acts::FORGET_FACE)?;
+                (answer.several)
+                    .all_by(person)
+                    .then(|| pai_msgs::ScheduleCaller {
+                        asker: pai_msgs::ScheduleAsker {
+                            person: Some(person.clone()),
+                            owner: false,
+                        },
+                        ..pai_msgs::ScheduleCaller::default()
+                    })
             });
             let done = tokio::task::spawn_blocking(move || {
                 acts::act_with_reader(actors.as_ref(), &settings, &call, &ask, &cause, reader)
@@ -3953,6 +3989,9 @@ impl Mind {
     /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
     /// correction, the numbers this answer was told: never the model's word for either.
     async fn kept_for(&self, call: Call, answer: &Answer) -> Call {
+        if call.args.is_null() {
+            return call;
+        }
         let corrects = call.name == remembered::CORRECT;
         let mut call = acts::as_a_wish(call);
         let forgets = call.name == acts::FORGET;
@@ -4054,13 +4093,15 @@ impl Mind {
                 return answer.asks_of(&yes, forget_me::will(owner, monitored), ask);
             }
         }
-        let actors = self.actors.clone();
+        let (actors, whose) = (self.actors.clone(), Some(person.clone()));
         let told =
             tokio::task::spawn_blocking(move || forget_me::forget(actors.as_ref(), &person, &ask))
                 .await
                 .unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"}));
         // The yes and what is said to it are kept no more than what went.
-        answer.forgot |= told.get("gone").is_some();
+        let went = told.get("gone").is_some();
+        answer.forgot |= went;
+        answer.forgotten = whose.filter(|_| went);
         // As anything else asked of memory, it is no actor's act (contract's `mind/decision`).
         told
     }
@@ -5381,6 +5422,8 @@ struct Answer {
     context_forgot_us: u64,
     work_privacy: tasks::WorkPrivacy,
     wish_changes: tasks::WishChanges,
+    /// The rest of what was cut, to say behind it ([`rest`]).
+    rest: Option<rest::Rest>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The places it was offered for work ([`tasks::choice_of`]).
@@ -5399,8 +5442,6 @@ struct Answer {
     marks: marks::Marks,
     /// The marks whose phrase has not come yet.
     waiting: Vec<marks::Marked>,
-    /// It has said the rest of what a "wait" cut.
-    goes_on: bool,
     /// One feeling for the whole line. Its movement depends on what the line already asked.
     feeling: Option<marks::Marked>,
     /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.
@@ -5424,6 +5465,8 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// Memory's id of whoever this answer has forgotten everything about, for their face, if they asked for that too.
+    forgotten: Option<String>,
     /// What the person asks from then on was kept, or taken back, at this line's ask
     /// ([`acts::is_a_wish`]): the line has its answer, words or none.
     heeded: bool,
@@ -5536,13 +5579,14 @@ fn has_outcome(name: &str) -> bool {
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
-const READS: [&str; 6] = [
+const READS: [&str; 7] = [
     "world",
     "time",
     "memory",
     "settings",
     "own lines",
     "learned",
+    "names",
 ];
 
 /// What `read` gave, and how long it took.
@@ -5596,7 +5640,6 @@ pub const MOST_ROUNDS: usize = 8;
 /// (`private_words`): [`undone::counts_on`] sends them to another model.
 fn looks_back(line: &Line, ask: &Ask, answer: &Answer) -> bool {
     answer.stopped.is_none()
-        && !answer.goes_on
         && answer.was_asked.is_none()
         && answer.asks_first.is_none()
         && !answer.private_words

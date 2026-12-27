@@ -1016,7 +1016,7 @@ impl Turns {
 
     /// Whether `request` was asked before the newest stop: by its line's end, or, when that isn't
     /// known, by when the request was made and the stop taken.
-    fn stopped_before(&self, request: &ActRequest) -> bool {
+    pub fn stopped_before(&self, request: &ActRequest) -> bool {
         self.stopped
             .is_some_and(|stopped| match self.line_us(request) {
                 Some(asked) => asked < stopped.said_us,
@@ -2382,7 +2382,11 @@ impl Turns {
                         .filter(|_| whose.is_some())
                         .cloned(),
                     drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).cloned(),
-                    source: whose,
+                    // What is marked in the lamp's words is the talk's, and no idea of the thinking's takes its place.
+                    source: whose.or_else(|| {
+                        let said = request.phrase().is_some();
+                        said.then(|| pai_msgs::LightRequest::SAID.to_owned())
+                    }),
                     cause,
                     light,
                     pattern: action.args.get("pattern").cloned(),
@@ -7341,6 +7345,31 @@ mod tests {
         assert!(turns.has_head("s2"));
         let its = claim_of(&step("s3", "light", "warm"));
         assert!(claim_of(&marked("m3", "light", "warm")) > its);
+    }
+
+    /// The ring keeps one light for each name: what the lamp marks in its words is under one of its own, so no idea of the
+    /// thinking's takes its place. A skill's keeps the skill's.
+    #[test]
+    fn a_light_marked_in_the_words_has_a_name_of_its_own() {
+        let mut marked = req("a1", "l-7", "talk", "light", "warm");
+        marked.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+            of: "l-7".into(),
+            mark: "m1".into(),
+        }));
+        let own = req("s1-0", "s1", "thought", "light", "blue");
+        let mut skills = req("t1", "t1", "skill", "light", "blue");
+        (skills.action.args).insert("source".into(), json!("skill:tea"));
+        for (request, name) in [
+            (marked, Some(pai_msgs::LightRequest::SAID)),
+            (own, None),
+            (skills, Some("skill:tea")),
+        ] {
+            let taken = Turns::new().request(&request, &open(), &unjudged, 0);
+            let Taken::Given(Ask::Light { source, .. }) = taken else {
+                panic!("{taken:?}");
+            };
+            assert_eq!(source.as_deref(), name, "{}", request.id);
+        }
     }
 
     /// A light marked in the lamp's words is still there when they end: the speaking face covers it until then.

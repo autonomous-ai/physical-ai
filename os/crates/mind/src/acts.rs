@@ -1257,6 +1257,14 @@ pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
 }
 
+/// What the model is told of a call whose arguments nobody can read. Taken as none, "ten minutes" was whatever the
+/// function does by itself.
+pub(crate) fn unreadable() -> Value {
+    let mut told = not_taken("arguments_unreadable");
+    told["next"] = "Nothing was done: what you wrote for it was cut off or no object. Call it once more, whole.".into();
+    told
+}
+
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
 /// told with others in the room too.
 fn between_us(result: &mut Value, call: &Call) {
@@ -1436,7 +1444,7 @@ pub(crate) fn act_with_reader(
             drawn: None,
             piece: None,
             said_us: None,
-            caller: None,
+            caller: reader.clone().filter(|_| what == FORGET_FACE),
             task: None,
         }))
     };
@@ -1688,7 +1696,7 @@ pub(crate) fn act_with_reader(
             let act = Act::new(who, name, set);
             if name == pai_schedule::tools::LIST {
                 let mut body = json!({"op": "call", "name": name, "args": args});
-                if let Some(reader) = reader {
+                if let Some(reader) = &reader {
                     body["caller"] = json!(reader);
                 }
                 return (Some(act), told(actors.ask(SCHEDULE_CALL, ask, &body)));
