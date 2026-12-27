@@ -137,7 +137,7 @@ pub struct HappenedLine {
 /// What the lamp said, as `voice/line` said it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HappenedSaid {
-    /// Empty only for the voice's own care line, whose words are never told.
+    /// Empty for care and for private reads. Neither leaves its words here.
     pub text: String,
     /// The line it answers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -352,8 +352,12 @@ impl Happened {
             if said.ended.is_some() && !said.cut {
                 return invalid("ended says how it was cut".into());
             }
-            if said.text.trim().is_empty() && said.own != Some(OwnLine::Care) {
-                return invalid("only the care line has no text".into());
+            if said.withheld == Some(crate::memory_record::Withheld::PrivateRead) {
+                if !said.text.is_empty() || said.by != LineBy::Skill || said.app.is_none() {
+                    return invalid("a private read names its skill and has no text".into());
+                }
+            } else if said.text.trim().is_empty() && said.own != Some(OwnLine::Care) {
+                return invalid("only care and private reads have no text".into());
             }
             if let Some(line) = &said.answers {
                 check_id("said.answers", line)?;

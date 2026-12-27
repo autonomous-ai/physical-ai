@@ -179,6 +179,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
             skill => (LineBy::Skill, skill),
         };
         SaidLine {
+            private_read,
             // The speech engine gets the intact piece. The shared line only
             // tells that the skill spoke, with the id that closes its ask.
             text: if is_talk || private_read {
@@ -277,6 +278,7 @@ mod tests {
         assert_eq!(piece.text, "Tea with Sam.");
         let line = ask.line.unwrap();
         assert!(line.text.is_empty());
+        assert!(line.private_read);
         assert_eq!(line.ask.as_deref(), Some("read-1"));
         assert_eq!(line.app.as_deref(), Some("agenda"));
         body.as_object_mut().unwrap().remove("private_read");

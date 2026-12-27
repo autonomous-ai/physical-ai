@@ -1381,6 +1381,7 @@ fn tell_sound(
 /// request, the line `of` it answers, and `cut` when it was not spoken to its end.
 pub fn reply_line(of: &str, words: &str, request: u64, cut: bool) -> SaidLine {
     SaidLine {
+        private_read: false,
         text: words.to_owned(),
         by: LineBy::Lamp,
         source: LineSource::Reply,

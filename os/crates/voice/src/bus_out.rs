@@ -1838,6 +1838,7 @@ impl BusOut {
     pub fn own_line_played(&mut self, own: OwnLine, text: &str, request: u64, now_us: u64) {
         self.flush_reply(true, now_us);
         let line = SaidLine {
+            private_read: false,
             text: text.trim().to_owned(),
             by: LineBy::Lamp,
             source: LineSource::Recording,
@@ -1909,6 +1910,7 @@ impl BusOut {
             .and_then(|line| self.phrases.ask_of(line));
         let answers = answers.filter(|line| !self.phrases.is_remark(line));
         let line = SaidLine {
+            private_read: false,
             text: words.to_owned(),
             by: LineBy::Lamp,
             source: LineSource::Reply,
@@ -1924,6 +1926,7 @@ impl BusOut {
         // That it was said, never its words (contract 0.121).
         if care {
             let line = SaidLine {
+                private_read: false,
                 text: String::new(),
                 by: LineBy::Lamp,
                 source: LineSource::Cached,
@@ -3342,6 +3345,7 @@ mod tests {
             .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
         let line = |text: &str, by, source, app: Option<&str>| SaidLine {
+            private_read: false,
             text: text.to_owned(),
             by,
             source,

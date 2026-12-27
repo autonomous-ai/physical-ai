@@ -1649,6 +1649,9 @@ pub enum LineSource {
 /// words a computer or a skill had it say, never a person's.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaidLine {
+    /// The skill read from a private account. Its words are absent from this line (0.500).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private_read: bool,
     pub text: String,
     pub by: LineBy,
     pub source: LineSource,
@@ -4840,6 +4843,7 @@ mod tests {
     fn a_line_the_lamp_says_names_who_had_it_say_them() {
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Good morning.".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Reply,
@@ -4855,6 +4859,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "It is a long".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Reply,
@@ -4870,6 +4875,7 @@ mod tests {
         );
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Build passed.".into(),
                 by: LineBy::Computer,
                 source: LineSource::Exact,
@@ -4886,6 +4892,7 @@ mod tests {
         // A line that says a Brain v3 ask names it (#11909).
         round_trip(
             &SaidLine {
+                private_read: false,
                 text: "Tea's ready.".into(),
                 by: LineBy::Lamp,
                 source: LineSource::Exact,
@@ -4902,6 +4909,7 @@ mod tests {
         // One of the voice's own lines names itself and the line it answers
         // (contract 0.124); a name a later build says is read as another.
         let own = SaidLine {
+            private_read: false,
             text: "Yes?".into(),
             by: LineBy::Lamp,
             source: LineSource::Reply,
@@ -4926,6 +4934,7 @@ mod tests {
         ] {
             round_trip(
                 &SaidLine {
+                    private_read: false,
                     text: "x".into(),
                     by: LineBy::Skill,
                     source,
