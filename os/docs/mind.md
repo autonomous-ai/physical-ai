@@ -721,6 +721,8 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   same, nothing is searched (`no_place`) and it asks them which place ([owner-place.md](owner-place.md)).
 - **The day is in the query:** the search doesn't know what day it is, and the model is told so. Asked for
   "right now" with no date, it gave pages of October and November.
+- **A time on a page is that of its own place:** the turn that tells a find has `the_time` too, which takes a time there
+  (`at`) and says when that is here. The find then has its words made once more, with the clock's answer beside the pages.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there, or nobody is: who
   fetches a coffee is told as they are back in view, in words made then. In a private room it is told to whoever is there.
 - **Said meanwhile:** another line for the lamp is answered first, and is told what is being looked up. Its words only
