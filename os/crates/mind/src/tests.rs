@@ -27042,6 +27042,109 @@ async fn what_they_ask_from_now_on_is_kept_as_theirs() {
     }
 }
 
+/// "I mostly stay quiet", as another lamp answered what this one was asked (28 Dec): nobody asked that of it. Nothing is
+/// kept, and they are asked. With a yes, no answer or another word it is kept as ever, and so is what nobody could mishear.
+#[tokio::test]
+async fn a_wish_is_kept_for_good_once_somebody_asked_for_it() {
+    let told = "Just now, while you yourself were saying \"I look around, and\", your microphone heard: \"Mostly stay quiet.\"";
+    for (heard, says, kept) in [
+        (true, Some("No."), false),
+        (true, Some("yes"), true),
+        (true, Some("perhaps"), true),
+        (true, None, true),
+        (false, Some("no"), true),
+    ] {
+        let stage =
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})));
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, json!({"text": "Stay quiet."})),
+                Turn::says(&["Well."]),
+            ],
+            stage,
+        );
+        let judge = Scripted::new(says.map(|word| Turn::says(&[word])).into_iter().collect());
+        mind.thinks_first_with(judge.clone());
+        if heard {
+            mind.heard_so("l-1", told.into());
+        }
+        hear(&mind, from("7", "Mostly stay quiet.")).await;
+        assert_eq!(stage.asked().len(), usize::from(kept), "{heard} {says:?}");
+        let came = model.asked()[1].messages.last().unwrap()["content"].to_string();
+        assert_eq!(came.contains("ask_them_first"), !kept, "{came}");
+        assert_eq!(judge.asked().len(), usize::from(heard));
+        if let Some(asked) = judge.asked().first() {
+            let asked = json!(asked.messages).to_string();
+            for words in [
+                "while you yourself were saying",
+                "You are about to keep: \\\"Stay quiet.\\\"",
+            ] {
+                assert!(asked.contains(words), "{asked}");
+            }
+        }
+    }
+}
+
+/// Asked whether they meant it, their yes keeps it, and nobody asks a second time whether they had.
+#[tokio::test]
+async fn a_wish_nobody_had_made_is_kept_with_their_yes() {
+    for (word, kept) in [("yes", 1), ("no", 0), ("other", 0)] {
+        let stage =
+            Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 9})));
+        let (mind, _, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FROM_NOW_ON, json!({"text": "Stay quiet."})),
+                Turn::says(&["Did you mean me, from now on?"]),
+                Turn::says(&["Okay."]),
+                Turn::says(&[word]),
+                Turn::says(&["Quiet it is."]),
+            ],
+            stage,
+        );
+        let judge = Scripted::new(vec![Turn::says(&["no"])]);
+        mind.thinks_first_with(judge.clone());
+        for (n, words) in ["Mostly stay quiet.", "What they say."]
+            .into_iter()
+            .enumerate()
+        {
+            let id = format!("l-{n}");
+            mind.heard_so(&id, format!("Just now, voice A said: \"{words}\""));
+            hear(
+                &mind,
+                Line {
+                    line: id,
+                    ..from("7", words)
+                },
+            )
+            .await;
+        }
+        let asked = stage.asked();
+        assert_eq!(asked.len(), kept, "{word}: {asked:?}");
+        assert_eq!(judge.asked().len(), 1, "{word}");
+        if let Some((_, _, body)) = asked.first() {
+            assert_eq!(body["text"], "Stay quiet.");
+        }
+    }
+}
+
+/// What was heard before a forget is asked about no more.
+#[tokio::test]
+async fn how_a_line_was_heard_goes_with_a_forget() {
+    let senses = Arc::new(Seen::default());
+    let mind = Mind::new(
+        Scripted::new(Vec::new()),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    mind.heard_so("l-1", "Just now, somebody said: \"Hello.\"".into());
+    assert!(mind.how_heard("l-1").is_some());
+    senses.1.store(7, Ordering::SeqCst);
+    assert!(mind.how_heard("l-1").is_none());
+    mind.heard_so("l-2", "Just now, somebody said: \"Hello again.\"".into());
+    assert!(mind.how_heard("l-2").is_some() && mind.how_heard("l-1").is_none());
+}
+
 /// A wish that memory would hold without its end is not kept, and the model is told why: without its
 /// end it can say the opposite.
 #[tokio::test]

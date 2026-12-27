@@ -416,6 +416,18 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
     (line.start_us, until_us)
 }
 
+/// `line`, over, as the judge is told it, whether it is asked about it or not.
+fn as_judged(bus: &Bus, line: &HearingLine, own: &Saying, now_us: u64) -> Option<String> {
+    let (line, world) = (as_seen(bus, line.clone()), room_now(bus)?);
+    let (from_us, until_us) = said_from(&line, now_us);
+    let heard = Heard {
+        saying: own.between(from_us, until_us),
+        so_far: own.so_far(world.happened.as_ref(), now_us, line.start_us),
+        ..Heard::of(&line, now_us, &world)?
+    };
+    Some(for_me::told(&heard))
+}
+
 /// How a line nothing called is asked about: the model, and the runtime its answers come on.
 pub struct Asking {
     pub model: Arc<dyn Model>,
@@ -1040,6 +1052,12 @@ pub fn serve(
                         heard.sounds = sounds;
                         Some(heard.room(&world))
                     });
+                    if line.r#final
+                        && let Some((mind, _)) = answering
+                        && let Some(told) = as_judged(bus, &line, &own, now_us)
+                    {
+                        mind.heard_so(&line.line, told);
+                    }
                     // Why a near hearing called or didn't: how its words open, by
                     // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
                     // 0.843 didn't, and nothing told why).

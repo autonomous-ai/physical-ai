@@ -17,6 +17,7 @@ pub mod app_phrases;
 pub mod app_tools;
 mod asked_before;
 pub mod asked_first;
+mod asked_for;
 mod begun;
 pub mod bus_door;
 pub mod call;
@@ -1314,6 +1315,8 @@ pub struct Mind {
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
     /// The model for a question that may think first ([`Self::thinks_first_with`]).
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
+    /// The lines heard lately, as the judge is told them ([`asked_for`]).
+    heard: asked_for::Heard,
     /// The one outstanding question about context for a worker.
     job_question: Arc<tokio::sync::Mutex<()>>,
     jobs: std::sync::Mutex<tasks::Reservations>,
@@ -1894,6 +1897,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
+            heard: asked_for::Heard::default(),
             job_question: Default::default(),
             jobs: Default::default(),
             withheld_us: std::sync::Mutex::default(),
@@ -3731,6 +3735,11 @@ impl Mind {
                 && call.args["keep"] == true
                 && let Some(told) = self.photo_yes(call, turn, answer).await
             {
+                results.push(told);
+                continue;
+            }
+            // What lasts until they take it back is kept once somebody asked for it.
+            if let Some(told) = self.wish_may(line, call, turn, answer).await {
                 results.push(told);
                 continue;
             }
