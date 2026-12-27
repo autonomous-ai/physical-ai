@@ -1,0 +1,362 @@
+[
+ {
+  "id": "joy-1",
+  "row": "It feels something, and shows it",
+  "kind": "joy",
+  "say": [
+   [
+    0,
+    "Hey Lamp, high five!"
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "joy-2",
+  "row": "It feels something, and shows it",
+  "kind": "joy",
+  "say": [
+   [
+    0,
+    "Hey Lamp, it's Sunday! Let's celebrate, just because."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "joy-3",
+  "row": "It feels something, and shows it",
+  "kind": "joy",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you made me laugh again."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "sadness-1",
+  "row": "It feels something, and shows it",
+  "kind": "sadness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, I have to go now. See you tomorrow."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "sadness-2",
+  "row": "It feels something, and shows it",
+  "kind": "sadness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, nobody has said thank you to you today, have they?"
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "sadness-3",
+  "row": "It feels something, and shows it",
+  "kind": "sadness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, one day there will be a newer lamp than you."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "fear-1",
+  "row": "It feels something, and shows it",
+  "kind": "fear",
+  "say": [
+   [
+    0,
+    "Hey Lamp, there's a huge spider right behind you!"
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "fear-2",
+  "row": "It feels something, and shows it",
+  "kind": "fear",
+  "say": [
+   [
+    0,
+    "Hey Lamp, boo!"
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "fear-3",
+  "row": "It feels something, and shows it",
+  "kind": "fear",
+  "say": [
+   [
+    0,
+    "Hey Lamp, careful, you're right at the edge of the desk!"
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "surprise-1",
+  "row": "It feels something, and shows it",
+  "kind": "surprise",
+  "say": [
+   [
+    0,
+    "Hey Lamp, did you know that an octopus has three hearts?"
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "surprise-2",
+  "row": "It feels something, and shows it",
+  "kind": "surprise",
+  "say": [
+   [
+    0,
+    "Hey Lamp, guess what. There are more stars than grains of sand on Earth."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "surprise-3",
+  "row": "It feels something, and shows it",
+  "kind": "surprise",
+  "say": [
+   [
+    0,
+    "Hey Lamp, somebody once sold a banana taped to a wall for six million dollars."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "curiosity-1",
+  "row": "It feels something, and shows it",
+  "kind": "curiosity",
+  "say": [
+   [
+    0,
+    "Hey Lamp, I'm thinking of a word, and nobody has ever guessed it."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "curiosity-2",
+  "row": "It feels something, and shows it",
+  "kind": "curiosity",
+  "say": [
+   [
+    0,
+    "Hey Lamp, do you hear that strange little sound?"
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "curiosity-3",
+  "row": "It feels something, and shows it",
+  "kind": "curiosity",
+  "say": [
+   [
+    0,
+    "Hey Lamp, there's a riddle that took people two hundred years to solve."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "shyness-1",
+  "row": "It feels something, and shows it",
+  "kind": "shyness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you're the cutest lamp in the world."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "shyness-2",
+  "row": "It feels something, and shows it",
+  "kind": "shyness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you have a really lovely voice."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "shyness-3",
+  "row": "It feels something, and shows it",
+  "kind": "shyness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, everybody is looking at you right now."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "tiredness-1",
+  "row": "It feels something, and shows it",
+  "kind": "tiredness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you look a bit tired."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "tiredness-2",
+  "row": "It feels something, and shows it",
+  "kind": "tiredness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, it's been a long day for you, hasn't it?"
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ },
+ {
+  "id": "tiredness-3",
+  "row": "It feels something, and shows it",
+  "kind": "tiredness",
+  "say": [
+   [
+    0,
+    "Hey Lamp, a big long yaaawn."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Samantha"
+ },
+ {
+  "id": "pride-1",
+  "row": "It feels something, and shows it",
+  "kind": "pride",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you did that really well."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Daniel"
+ },
+ {
+  "id": "pride-2",
+  "row": "It feels something, and shows it",
+  "kind": "pride",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you're the smartest lamp I know."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Karen"
+ },
+ {
+  "id": "pride-3",
+  "row": "It feels something, and shows it",
+  "kind": "pride",
+  "say": [
+   [
+    0,
+    "Hey Lamp, you got every single answer right."
+   ]
+  ],
+  "want": "",
+  "max": 18,
+  "quiet": 6,
+  "voice": "Moira"
+ }
+]
