@@ -25305,7 +25305,6 @@ async fn a_yes_to_a_skill_that_waited_starts_nothing() {
         let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
         asked.question = "The skill photo-booth uses the camera. May it?".into();
         mind.asked_first.lock().unwrap().push(asked);
-        mind.skill_files("photo-booth", Some(files.clone()));
         hear(&mind, from("7", "Fine by me.")).await;
         let asked = stage.asked();
         let said: Vec<_> = (asked.iter().map(|(_, _, body)| body))
@@ -25349,7 +25348,6 @@ async fn a_skill_put_off_or_given_a_condition_gets_neither_a_grant_nor_a_refusal
         let mut asked = crate::skill_yes::asked("photo-booth", &of, ANA, "t-9");
         asked.question = "The skill photo-booth uses the camera. May it?".into();
         mind.asked_first.lock().unwrap().push(asked);
-        mind.skill_files("photo-booth", Some(files.clone()));
         hear(&mind, from("7", words)).await;
         assert!(mind.asked_first.lock().unwrap().is_empty(), "{words}");
         hear(&mind, from("8", "Yes.")).await;
@@ -25974,6 +25972,7 @@ async fn a_yes_is_to_the_question_they_were_asked_last() {
             while_last: false,
             line: "l-0".into(),
             at_us: ago(30),
+            skill_files: None,
             first_us: ago(30),
             said: true,
             partial: false,

@@ -1297,8 +1297,6 @@ pub struct Mind {
     asked_first: std::sync::Mutex<Vec<Asked>>,
     /// What the talk waits for from somebody, for the thinking ([`asked_first::Waits`]).
     pub waits_for: Arc<asked_first::Waits>,
-    /// The files a skill had as its owner was asked whether it may run, by its name ([`skill_yes`]).
-    skill_files: std::sync::Mutex<std::collections::BTreeMap<String, String>>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// Which decisions and answers carried each open read-back. IDs only.
@@ -1855,7 +1853,6 @@ impl Mind {
             which: std::sync::Mutex::default(),
             asked_first: std::sync::Mutex::default(),
             waits_for: Arc::default(),
-            skill_files: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
@@ -2393,28 +2390,17 @@ impl Mind {
         // Only a delivered question can be answered. At the chat door the text
         // is the answer. Aloud, wait for the receipt for this very turn, even
         // if the next line is already being considered beside it.
-        if let Some(mut asked) = answer.asks_first.take()
+        if let Some(asked) = answer.asks_first.take()
             && ended == ended::WHOLE
             && asked.said
             && let Ok(mut open) = self.asked_first.lock()
         {
-            // A repeat replaces the previous occurrence even if the repeat
-            // was cut. A later yes must not fall back to the older question.
-            let same = |one: &Asked| (&one.whether, &one.whose) == (&asked.whether, &asked.whose);
-            let before = open.iter().position(same);
-            if let Some(at) = before {
-                asked.first_us = open.remove(at).first_us;
-            }
             let receipt = if to_be_said {
                 played
             } else {
                 Some(aloud::Said::Whole)
             };
-            if let Some(heard) = receipt.and_then(|said| said.heard(&answer.text)) {
-                asked.partial = heard != answer.text.trim();
-                asked.question = heard.to_owned();
-                open.push(asked);
-            }
+            asked.delivered(&mut open, receipt, &answer.text);
         }
         let over = played.and_then(aloud::Said::over);
         let unheard = to_be_said && over.is_none();
@@ -4013,6 +3999,7 @@ impl Mind {
             while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL].contains(&function),
             line: answer.cause_id.clone(),
             at_us: now_us,
+            skill_files: None,
             first_us: now_us,
             said: false,
             partial: false,
@@ -4155,7 +4142,7 @@ impl Mind {
     /// What they were `asked` waits for nobody any more.
     fn answered_first(&self, asked: &Asked) {
         if let Ok(mut open) = self.asked_first.lock() {
-            open.retain(|open| open != asked);
+            open.retain(|one| one.at_us > asked.at_us || !one.same_request(asked));
         }
     }
 
