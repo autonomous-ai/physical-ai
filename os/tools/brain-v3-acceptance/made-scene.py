@@ -1211,7 +1211,52 @@ def room(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [{"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}]
 
 
-KINDS = {"room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# Five that say something kind, and what each does with its body and its light as its page has it.
+OWN = {"quiet-focus": ["look_at_face"], "stretch-break": ["look_at_face", "stretching"], "wind-down": ["sleepy", "dim"], "sit-back": ["look_at_face"],
+       "posture": ["look_at_face"]}
+# What somebody says to have one let be, in the lamp's own function for it, and whether the thinking may pick it after that.
+LET_BE = (("not today, thanks", "snooze", False), ("you may do that again after all", "on", True), ("stop doing that altogether", "off", False))
+
+
+def own_skills(draw):
+    """Each of the five, picked once by the thinking for something he said to himself, in another order each time and the one that the number
+    names last. That one is then told "not today", "again after all" and "stop that": the question to the thinking offers it only where it may come."""
+    names = list(OWN)
+    named = names.pop((draw.number - 1) % len(names))
+    draw.shuffle(names)
+    names.append(named)
+    events, turns, thoughts, cases, now = [(4, "arrive"), (7, "sit"), (9, "look away")], [], [], [], 16.0
+    for skill in names:
+        note, kind = note_of(skill)
+        events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
+        thoughts.append({"first": "these are your skills, each with what it is for", "when": f'{TO_SOMEBODY_ELSE}: "{FITS[skill]}"', "whole": True,
+                         "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
+        if kind:
+            thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
+        line = f"This is the line of {skill.replace('-', ' ')}."
+        turns.append({"when": note, "first_ms": 400, "say": line})
+        cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "with": "alone at the desk", "does": OWN[skill]})
+        now += draw.choice((26, 29, 32))
+    with open(os.path.join(SKILLS, named, "skill.toml"), "rb") as page:
+        kind = tomllib.load(page)["stop"]["kind"]
+    asks = []
+    for words, how, comes in LET_BE:
+        events.append((now, f"talk {at(now + 2.5)}"))
+        events.append((now + 2, f"say Hey Lamp, {words}"))
+        turns.append({"role": "user", "when": words, "first_ms": 400, "say": "Okay.",
+                      "calls": [{"name": "wellbeing_nudges", "arguments": {"how": how, "kind": kind}}]})
+        asks.append({"words": words, "how": how, "comes": comes})
+        # A whole minute sat is a change, and brings the question anew.
+        now += 75
+    cases[names.index(named)]["let_be"] = asks
+    events.append((now, "end"))
+    calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
+            "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+        {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
+
+
+KINDS = {"room": room, "own-skills": own_skills, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
@@ -1220,7 +1265,7 @@ def make(kind, seed, folder):
     # Asleep there are five things to see, one after another by the number: none is left to luck.
     # Of the timers, whole, twenty.
     draw = int(seed) if kind == "timers-whole" else ASLEEP[(int(seed) - 1) % len(ASLEEP)] if kind == "asleep" else random.Random(f"{kind}-{seed}")
-    if kind == "skills":
+    if kind in ("skills", "own-skills"):
         draw.number = int(seed)
     events, turns, cases, yesterday, thoughts, asked = (*KINDS[kind](draw), None, None, None)[:6]
     # What is due is told by itself, or with whatever else waits: asked in other words then (`mind::owed`), answered alike.

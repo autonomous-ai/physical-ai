@@ -65,7 +65,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-ask
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
+SCENES += ("made-skills", "made-own-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -6877,6 +6877,32 @@ def scene_made_skills(messages, report, args, requests):
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
+
+
+def scene_made_own_skills(messages, report, args, requests):
+    """As `made-skills`, and beside its line each did what its page says, once, and what it dimmed is as it was. One of them is told to let it be, to
+    do it again and to stop for good: the question to the thinking offers it only where it may come."""
+    scene_made_skills(messages, report, args, requests)
+    asks = [" ".join(texts(r)) for r in args.thought_requests or [] if any(SKILLS_QUESTION in t for t in texts(r))]
+    for case in the_cases(report, args):
+        skill = case["skill"]
+        picks = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_kind(m) == "skill"
+                 and (m.payload.get("action") or {}).get("what") == skill}
+        its = [m for m in on(messages, "robot/outcome") if m.payload.get("cause") in picks or m.payload.get("ask") in picks]
+        did = [f"{m.payload.get('who')} {m.payload.get('what')} {m.payload.get('outcome')}" for m in its]
+        wrong = []
+        for part in case["does"]:
+            found = [one for one in did if part in one or part == "dim" and one.startswith("light ")]
+            wrong += [] if len(found) == 1 and found[0].endswith(" did") else [f"{part}: {found or 'never'}"]
+        one_case(report, f"{skill}, what it does", wrong + ([] if not wrong else [f"all of it: {did}"]), ", ".join(case["does"]) + " once, and done")
+        for ask in case.get("let_be", ()):
+            after = [text for text in asks if ask["words"] in text]
+            later = [other["words"] for other in case["let_be"][case["let_be"].index(ask) + 1:]]
+            after = [text for text in after if not any(words in text for words in later)]
+            offered = bool(after) and f"- {skill}:" in after[-1]
+            wrong = [] if after else ["the thinking was never asked after it: nothing is shown"]
+            wrong += [] if not after or offered == ask["comes"] else [f"the thinking is {'still' if offered else 'not'} offered it"]
+            one_case(report, f"{skill}, told \"{ask['words']}\"", wrong, "may come again" if ask["comes"] else "stays away")
 
 
 def scene_made_skill_lines(messages, report, args, requests):

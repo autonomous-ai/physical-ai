@@ -378,6 +378,7 @@ SCENES = {
     "made-room": dict(made="room", at="10:00", speed=1, run=LOOP),
     "made-room-night": dict(made="room", at="02:10", speed=1, run=LOOP),
     "made-skills": dict(made="skills", at="10:00", speed=1, installs=True, run=LOOP),
+    "made-own-skills": dict(made="own-skills", at="10:00", speed=1, installs=True, run=LOOP),
     "made-skill-lines": dict(made="skill-lines", at="10:00", speed=1, skill=("short-break", "pan-watch", "tea-time"), run=LOOP),
     "made-touches": dict(made="touches", at="10:00", speed=1, run=LOOP),
     "made-slide": dict(made="slides", at="10:00", speed=1, run=LOOP),
