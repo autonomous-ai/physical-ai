@@ -100,8 +100,9 @@ pairs; two voices' 0.20 in the middle, 0.44 or less in 95 of 100. 600 made-up ta
 | all lines, 0.40 | 10% | 4%, 0 | 27% |
 | **all lines, 0.30 and 0.45** | **5%** | **4%, 13%** | **7%** |
 
-Why a line got its number, or none, stands in the program's `diagnostics`: `voices`, how many are held, and `likest`, how like the
-last line was to the likest of those held then, in hundredths. Neither a print nor a voice's number is in it.
+Why a line got its number, or none, stands in the program's journal, once for each ask and with the line's id: how many voices were
+held, and how like the likest of them it was, in hundredths; or that there was no print of it. No voice's number is in it. It isn't
+in the `diagnostics`, which an installed program may be given: how many people were heard is nothing for it.
 
 **Not measured:** people's own voices, another lamp, and lines the bars weren't chosen on.
 

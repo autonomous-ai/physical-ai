@@ -57,12 +57,15 @@ impl Lately {
         Some(voice)
     }
 
-    /// How many voices are held, and how like the last print was to the likest of those held then, in hundredths; none when
-    /// there was nobody to hold it against.
-    pub fn told_by(&self) -> (usize, Option<i32>) {
+    /// How many voices are held.
+    pub fn voices(&self) -> usize {
         let voices: BTreeSet<u64> = self.prints.iter().map(|(voice, _)| *voice).collect();
-        let likest = self.likest.map(|like| (like * 100.0).round() as i32);
-        (voices.len(), likest)
+        voices.len()
+    }
+
+    /// How like the last print was to the likest voice held then, in hundredths; none when there was none to hold it against.
+    pub fn likest(&self) -> Option<i32> {
+        self.likest.map(|like| (like * 100.0).round() as i32)
     }
 
     /// Every voice heard so far is let go: nobody heard after it is told to be one heard before.
@@ -96,14 +99,18 @@ mod tests {
     fn a_print_neither_plainly_the_voice_nor_plainly_another_has_no_number() {
         let mut lately = Lately::default();
         assert_eq!(lately.number(at(0.0), 100), Some(100));
-        assert_eq!(lately.told_by(), (1, None), "nobody to hold it against");
+        assert_eq!(
+            (lately.voices(), lately.likest()),
+            (1, None),
+            "nobody to hold it against"
+        );
         assert_eq!(lately.number(at(68.0), 200), None);
-        assert_eq!(lately.told_by(), (1, Some(37)));
+        assert_eq!((lately.voices(), lately.likest()), (1, Some(37)));
         assert_eq!(lately.number(at(62.0), 300), Some(100));
         assert_eq!(lately.number(at(-75.0), 400), Some(400));
-        assert_eq!(lately.told_by().0, 2);
+        assert_eq!(lately.voices(), 2);
         lately.forget();
-        assert_eq!(lately.told_by(), (0, None));
+        assert_eq!((lately.voices(), lately.likest()), (0, None));
     }
 
     #[test]

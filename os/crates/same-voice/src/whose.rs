@@ -71,10 +71,16 @@ pub fn serve(
         }
         if let Some(mut request) = request {
             asked += 1;
+            let held = lately.voices();
             let whose = whose(&mut request, &mut print);
+            let mut likest = None;
             // A mute while the print was made lets go of it, too.
             let voice = match whose {
-                Some(print) if senses.open()? => lately.number(print, monotonic_us()),
+                Some(print) if senses.open()? => {
+                    let voice = lately.number(print, monotonic_us());
+                    likest = Some(lately.likest());
+                    voice
+                }
                 Some(_) => {
                     lately.forget();
                     None
@@ -82,6 +88,13 @@ pub fn serve(
                 None => None,
             };
             told += u64::from(voice.is_some());
+            // In the journal and not in the diagnostics, which an installed program may be given: how many people were
+            // heard is for nobody but whoever looks after the lamp.
+            eprintln!(
+                "pai-same-voice: {}: {}",
+                request.call_id,
+                why(voice.is_some(), held, likest)
+            );
             let answer = serde_json::json!(WhoseVoice { voice });
             // Whoever asked may be gone.
             if let Err(error) = asks.reply(request, Ok(answer)) {
@@ -90,14 +103,9 @@ pub fn serve(
         }
         if reported.is_none_or(|at| at.elapsed() >= REPORT) {
             reported = Some(Instant::now());
-            let (voices, likest) = lately.told_by();
-            let mut how = (Diagnostic::new(Level::Ok, NAME, ""))
+            let how = (Diagnostic::new(Level::Ok, NAME, ""))
                 .with("asked", asked)
-                .with("told", told)
-                .with("voices", voices);
-            if let Some(likest) = likest {
-                how = how.with("likest", likest);
-            }
+                .with("told", told);
             let _ = health.publish_json(monotonic_us(), &how);
         }
     }
@@ -107,6 +115,19 @@ pub fn serve(
 
 fn said(error: &io::Error) {
     eprintln!("pai-same-voice: {}: {error}", WhoseVoice::SERVICE);
+}
+
+/// Why a sound got a number, or none: with how many voices `held`, and how like the `likest` of them it was, in hundredths. No
+/// number of a voice is in it.
+fn why(told: bool, held: usize, likest: Option<Option<i32>>) -> String {
+    let number = if told { "a number" } else { "no number" };
+    match likest {
+        None => format!("{number}, too short, or shut by then ({held} voices held)"),
+        Some(None) => format!("{number}, nobody to hold it against ({held} voices held)"),
+        Some(Some(like)) => {
+            format!("{number}, {like} of 100 like the likest of {held} voices held")
+        }
+    }
 }
 
 /// The print of the sound that came with `request`, if it is long enough to tell voices apart.
@@ -138,6 +159,23 @@ mod tests {
             .to_radians()
             .sin_cos();
         Ok(vec![cos, sin])
+    }
+
+    #[test]
+    fn the_journal_says_why_and_whose_never() {
+        let not_placed = why(false, 6, Some(Some(37)));
+        assert_eq!(
+            not_placed,
+            "no number, 37 of 100 like the likest of 6 voices held"
+        );
+        assert_eq!(
+            why(false, 6, None),
+            "no number, too short, or shut by then (6 voices held)"
+        );
+        assert_eq!(
+            why(true, 0, Some(None)),
+            "a number, nobody to hold it against (0 voices held)"
+        );
     }
 
     #[test]
