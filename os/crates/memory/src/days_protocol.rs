@@ -2404,6 +2404,68 @@ mod tests {
     }
 
     #[test]
+    fn the_same_search_reuses_only_its_own_words_once_and_never_across_a_write() {
+        let (_dir, mut store) = Scratch::new("reuse");
+        let send = |store: &mut Days, request: Value| {
+            let response = answer(store, request.to_string().as_bytes(), NOW);
+            let told: Value = serde_json::from_str(&response.line).unwrap();
+            assert_eq!(told["ok"], true, "{told}");
+            told
+        };
+        let add = |store: &mut Days, who, text| {
+            send(
+                store,
+                json!({"op":"append","at_unix_ms":NOW,"person":who,"heard":text,"said":"ok"}),
+            );
+        };
+        let sam = "p-0123456789abcdef";
+        add(&mut store, sam, "violin under the chair");
+        add(&mut store, "everyone", "violin by the door");
+        let ask = |first| {
+            json!({"op":"recall","person":sam,"query":"violin","with_room":true,
+            "fused":true,"words_first":first,"limit":200,"max_bytes":32768,
+            "recall_v2":true,"stem":true,"told_first":true})
+        };
+        let first = send(&mut store, ask(true));
+        assert_eq!(first["entries"].as_array().unwrap().len(), 2);
+        assert_eq!(send(&mut store, ask(false)), first);
+        assert_eq!(store.reused_scopes, 2);
+        assert_eq!(send(&mut store, ask(false)), first);
+        assert_eq!(store.reused_scopes, 0);
+
+        for (field, value) in [
+            ("query", json!("chair")),
+            ("told_first", json!(false)),
+            ("not_ids", json!([1])),
+            ("guest", json!(true)),
+            ("limit", json!(1)),
+            ("person", json!("p-fedcba9876543210")),
+        ] {
+            let mut changed = ask(false);
+            changed[field] = value;
+            let fresh = send(&mut store, changed.clone());
+            send(&mut store, ask(true));
+            assert_eq!(send(&mut store, changed), fresh, "{field}");
+            // A different person may share only the same room search.
+            assert!(store.reused_scopes < 2, "{field}");
+        }
+        send(&mut store, ask(true));
+        add(&mut store, sam, "violin in the case");
+        let after = send(&mut store, ask(false));
+        assert_eq!(store.reused_scopes, 0);
+        assert_eq!(after["entries"].as_array().unwrap().len(), 3);
+        send(&mut store, ask(true));
+        send(
+            &mut store,
+            json!({"op":"forget_about","about":[["violin"]]}),
+        );
+        let after = send(&mut store, ask(false));
+        assert_eq!(store.reused_scopes, 0);
+        assert!(!after.to_string().contains("door"));
+        assert_eq!(after, send(&mut store, ask(false)));
+    }
+
+    #[test]
     fn five_long_stories_leave_the_forty_short_lines_behind_them_in_reach() {
         let (_dir, mut store) = Scratch::new("stories");
         let send = |store: &mut Days, request: Value| -> Value {

@@ -336,6 +336,19 @@ const PULL_WITHIN_MS: u64 = 30 * DAY_MS;
 /// prefilter on the cue words if a store's month outgrows it.
 const PULL_SCAN_MOST: usize = 200;
 
+/// The words pass of one automatic recall, at most one ranked list per
+/// scope. No question or answer text. The second pass consumes it, and
+/// still reads the lines themselves and ranks with meaning as before.
+struct WordHits {
+    key: [u8; 32],
+    rows: Vec<(u64, String)>,
+}
+
+enum WordPass<'a> {
+    Save(&'a mut Vec<WordHits>),
+    Use(&'a mut Vec<WordHits>),
+}
+
 /// No service thread or network client belongs to this store; a model only
 /// with `PAI_MEMORY_SEMANTIC=on` ([`crate::semantic`]).
 pub struct Days {
@@ -355,6 +368,9 @@ pub struct Days {
     said_pending: std::collections::VecDeque<(i64, u64)>,
     /// Fused recall (#9681): off unless [`Self::enable_recall_fused`].
     recall_fused: bool,
+    word_hits: Vec<WordHits>,
+    #[cfg(test)]
+    pub(crate) reused_scopes: usize,
     /// Later changes pulled in: off unless
     /// [`Self::enable_correction_pull`].
     correction_pull: bool,
@@ -496,6 +512,9 @@ impl Days {
             about_me_threads: false,
             epoch: String::new(),
             recall_fused: false,
+            word_hits: Vec::new(),
+            #[cfg(test)]
+            reused_scopes: 0,
             semantic: None,
             correction_pull: false,
             _held: held,
@@ -1577,10 +1596,23 @@ impl Days {
         let mut ranked = Vec::new();
         let mut all = BTreeMap::new();
         let mut besides = Vec::new();
+        let mut hits = std::mem::take(&mut self.word_hits);
+        if words_first {
+            hits.clear();
+        }
+        #[cfg(test)]
+        let before = hits.len();
         for (scope, meant) in scopes.into_iter().zip(&meant) {
+            let pass = if words_first {
+                Some(WordPass::Save(&mut hits))
+            } else if hits.is_empty() {
+                None
+            } else {
+                Some(WordPass::Use(&mut hits))
+            };
             let meant = wider.fused.then_some(meant.as_slice());
             let (found, more, _) =
-                self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
+                self.find_more_fused(scope, ask, &[], false, false, wider, meant, pass)?;
             any_more |= more;
             let lines = self.numbered_lines(scope, found)?;
             for list in [lines, self.kept_on(scope, ask, wider)?] {
@@ -1589,10 +1621,17 @@ impl Days {
             }
             if let Some(days) = &days_alone {
                 let (said, more, _) =
-                    self.find_more_fused(scope, days, &[], false, false, wider, None)?;
+                    self.find_more_fused(scope, days, &[], false, false, wider, None, None)?;
                 any_more |= more;
                 besides.extend(self.numbered_lines(scope, said)?);
             }
+        }
+        #[cfg(test)]
+        {
+            self.reused_scopes = before.saturating_sub(hits.len());
+        }
+        if words_first {
+            self.word_hits = hits;
         }
         let order = if query.is_some() {
             let lists: Vec<&[u64]> = ranked.iter().map(Vec::as_slice).collect();
@@ -1877,8 +1916,16 @@ impl Days {
                 Err(_) => Some(Vec::new()),
             }
         };
-        let (records, more, meant_only) =
-            self.find_more_fused(person, ask, also, true, history, wider, meant.as_deref())?;
+        let (records, more, meant_only) = self.find_more_fused(
+            person,
+            ask,
+            also,
+            true,
+            history,
+            wider,
+            meant.as_deref(),
+            None,
+        )?;
         let used: Vec<u64> = records
             .iter()
             .filter(|record| record.kind == "observation")
@@ -2127,7 +2174,7 @@ impl Days {
         wider: Wider,
     ) -> Result<(Vec<Record>, bool)> {
         let (records, more, _) =
-            self.find_more_fused(person, ask, also, observations, history, wider, None)?;
+            self.find_more_fused(person, ask, also, observations, history, wider, None, None)?;
         Ok((records, more))
     }
 
@@ -2149,6 +2196,7 @@ impl Days {
         history: bool,
         wider: Wider,
         meant: Option<&[u64]>,
+        pass: Option<WordPass<'_>>,
     ) -> Result<(Vec<Record>, bool, Vec<u64>)> {
         // A query's words as searched, and its expression.
         // `read`: the names given for it (`Wider::aliases`), or none read yet.
@@ -2309,7 +2357,47 @@ impl Days {
                 }
                 Ok(found)
             };
-        let mut found = keyword(query, &expression)?;
+        // The bus uses a fresh id on each half. Match the SQL inputs,
+        // including the expanded names and prefix fallback, instead.
+        // The store has one writer. Even a rollback increments total_changes,
+        // so a write, expiry or forget between calls forces a fresh search.
+        let mut found = if let Some(pass) = pass.filter(|_| fused.is_some()) {
+            use sha2::{Digest, Sha256};
+            let inputs = serde_json::to_vec(&(
+                self.db.total_changes(),
+                person.as_str(),
+                guest,
+                day.as_deref(),
+                last.as_deref(),
+                query,
+                &expression,
+                wider.stem,
+                wider.second,
+                wider.told_first,
+                wider.not_ids,
+                asked(),
+                observations,
+                history,
+            ))
+            .expect("keyword inputs are JSON");
+            let key: [u8; 32] = Sha256::digest(inputs).into();
+            match pass {
+                WordPass::Save(list) => {
+                    let rows = keyword(query, &expression)?;
+                    list.push(WordHits {
+                        key,
+                        rows: rows.clone(),
+                    });
+                    rows
+                }
+                WordPass::Use(list) => match list.iter().position(|hits| hits.key == key) {
+                    Some(i) => list.swap_remove(i).rows,
+                    None => keyword(query, &expression)?,
+                },
+            }
+        } else {
+            keyword(query, &expression)?
+        };
         if !others.is_empty() {
             // #9773: each id at the best rank any word gave it; a tie to
             // one the query itself found, then to the newer id, so an
