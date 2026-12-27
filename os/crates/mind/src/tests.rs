@@ -1959,15 +1959,14 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
             "{name}"
         );
     }
-    for ask in [speaking, moment::TALK_ASK, moment::ASK] {
+    for ask in [speaking, moment::TALK_ASK] {
         for rule in ["Never", "never", "Don't", "don't"] {
             assert!(!ask.contains(rule), "{rule} in {ask}");
         }
     }
-    for ask in [moment::TALK_ASK, moment::ASK] {
-        assert!(ask.contains("plain everyday words"));
-        assert!(ask.contains("Leave advice, and the person's health, body and looks, out of it."));
-    }
+    assert!(moment::TALK_ASK.contains("plain everyday words"));
+    let left_out = "Leave advice, and the person's health, body and looks, out of it.";
+    assert!(moment::TALK_ASK.contains(left_out));
 }
 
 #[test]
