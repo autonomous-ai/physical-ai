@@ -7368,6 +7368,8 @@ def scene_skill_point_light(messages, report, args, requests):
     report.check(lit == "white at level 4 of 5" and not lost, "white", f"their light: {lit}" + (f"; not done: {lost}" if lost else ""))
     report.check(len(runs) == 2 and ahead.get("why") == "superseded" and left.get("why") != "under_way", "turns-once",
                  f"ahead ended {ahead.get('status')} {ahead.get('why')}, left {left.get('status')} {left.get('why') or ''}, {len(runs)} runs")
+    pictured = [sum("image_url" in json.dumps(m.get("content")) for m in r.get("body", r)["messages"]) for r in requests or []]
+    report.check(max(pictured, default=0) >= 2, "sees-it", f"the talk's model had {max(pictured, default=0)} pictures, one for each look")
     took = left.get("took_ms", 0) / 1000
     report.check(left.get("status") == "done" and 118 < took < 125, "head-comes-up", f"the turn lasted {took:.0f} s")
 
