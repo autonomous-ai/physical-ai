@@ -2,7 +2,7 @@ use super::*;
 use pai_bus::caller::Caller;
 use pai_bus::{Publisher, Writer};
 use pai_msgs::TurnState;
-use pai_ring::{EncodedFrame, FrameSink, GuardedRing, PrivacyLook};
+use pai_ring::{ChannelCeiling, EncodedFrame, FrameSink, GuardedRing, PrivacyLook};
 use pai_ring_loop::ring_worker::{Senses, run_with_sink_senses};
 use std::sync::Mutex;
 use std::time::Instant;
@@ -386,6 +386,102 @@ fn the_gates_word_says_which_face_shows() {
     }
     let later = monotonic_us() + GateSenses::LASTS.as_micros() as u64 + 1;
     assert_eq!(told.hears(later), Hears::No, "the gate fell silent");
+}
+
+/// A night: they send the lamp to sleep with a bright light on, under the night's limit. Later they turn the light off in
+/// the app, then want a little of it again, and in the morning the lamp may hear.
+#[test]
+fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let mut app = bus
+        .publisher_declared(
+            pai_msgs::Light::TOPICS[1],
+            &pai_msgs::Light::declaration(),
+            ring_light::SOURCE,
+        )
+        .unwrap();
+    let mut sets = |on, level| {
+        let light = pai_msgs::Light {
+            on,
+            ..pai_msgs::Light::new(true, "white", level).unwrap()
+        };
+        app.publish_json(monotonic_us(), &light).unwrap();
+        Instant::now()
+    };
+    let mut says = |open: bool| {
+        let why = (!open).then(|| "put_to_sleep".to_owned());
+        let senses = GateSenses { open, why };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+    };
+    says(false);
+    let begun = sets(true, 5);
+    let (film, stop) = (Film::default(), Arc::new(AtomicBool::new(false)));
+    let mut told = told(&bus);
+    let night = {
+        let (bus, film, stop) = (bus.clone(), film.clone(), Arc::clone(&stop));
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                told.look();
+                if told.hears(monotonic_us()) != Hears::Asleep {
+                    std::thread::sleep(LOOK);
+                    continue;
+                }
+                dim(&bus, &mut told, Hears::Asleep, &stop, None, |(off, lit)| {
+                    let film = film.clone();
+                    let ring = move || pai_ring::asleep::AsleepRing::new(film);
+                    let lit = lit.filter(|_| !off)?;
+                    let ceiling = ChannelCeiling::new(30).unwrap();
+                    Some(ring_asleep::Asleep::light_within(
+                        ring,
+                        ceiling,
+                        Box::new(|_| 24),
+                        lit,
+                    ))
+                });
+            }
+        })
+    };
+    // The gate says its own again each second.
+    let mut sleeps = |ms: u64| {
+        for _ in 0..ms / 100 {
+            says(false);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    let peaks = |from: Instant| -> Vec<u8> {
+        let film = film.0.lock().unwrap();
+        film.iter()
+            .filter(|(at, _)| *at >= from)
+            .map(|(_, peak)| *peak)
+            .collect()
+    };
+    sleeps(4_500);
+    let bright = peaks(begun);
+    let most = bright.iter().max().unwrap();
+    assert!((20..=24).contains(most), "{bright:?}");
+    let off = sets(false, 5);
+    sleeps(1_000);
+    let dark = peaks(off + Duration::from_millis(300));
+    assert!(dark.iter().all(|peak| *peak == 0), "{dark:?}");
+    assert_eq!(film.0.lock().unwrap().last().unwrap().1, 0, "it ends dark");
+    let little = sets(true, 1);
+    sleeps(1_000);
+    let little = peaks(little);
+    assert!(little.iter().any(|peak| *peak > 0), "{little:?}");
+    assert!(little.iter().all(|peak| *peak < 12), "{little:?}");
+    says(true);
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(
+        film.0.lock().unwrap().last().unwrap().1,
+        0,
+        "let go in the morning"
+    );
+    stop.store(true, Ordering::Relaxed);
+    night.join().unwrap();
 }
 
 /// The button as Controls has it: a finger on it for so long, or none.
