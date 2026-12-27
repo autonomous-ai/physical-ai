@@ -1127,11 +1127,12 @@ impl Turns {
         {
             self.passed_over.push((older, "withdrawn"));
         }
-        if own_move(request)
-            && (self.idea.front()).is_some_and(|older| older.cause != request.cause)
-        {
-            let older = self.idea.drain(..).map(|older| (older, "withdrawn"));
-            self.passed_over.extend(older);
+        if own_move(request) {
+            let older = |waits: &ActRequest| own_move(waits) && waits.cause != request.cause;
+            let (over, kept) = self.idea.drain(..).partition::<Vec<_>, _>(older);
+            self.idea = kept.into();
+            self.passed_over
+                .extend(over.into_iter().map(|older| (older, "withdrawn")));
         }
         // The body's look to someone who called has the head: what a person
         // asks waits for its end, as "Hey Lamp, do a dance" does, and so does
@@ -1139,7 +1140,7 @@ impl Turns {
         if device == Device::Head && gate.head_reflex && !reflex(request) {
             return self
                 .mark_follows(request)
-                .unwrap_or_else(|| self.wait_or_pass(request));
+                .unwrap_or_else(|| self.wait_out_a_look(request));
         }
         if device == Device::Voice && self.voice_answers(request) {
             return self.wait_or_pass(request);
@@ -1207,10 +1208,14 @@ impl Turns {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost, and a second look too: a call asks for two. A gesture marked
                 // before it is finished first as well. The answer's next mark takes its place in the wait.
+                let a_look = device == Device::Head && turn.rank == rank(ActFrom::Attention);
                 let waits =
                     turn.rank == rank(ActFrom::Attention) || self.next_mark(request, turn, device);
                 let follows = waits.then(|| self.mark_follows(request)).flatten();
-                return follows.unwrap_or_else(|| self.wait_or_pass(request));
+                return follows.unwrap_or_else(|| match a_look {
+                    true => self.wait_out_a_look(request),
+                    false => self.wait_or_pass(request),
+                });
             }
             // A higher rank: what waited behind the turn it cuts goes too.
             if device == Device::Head {
@@ -1551,6 +1556,16 @@ impl Turns {
         Taken::Passed("busy")
     }
 
+    /// A request that finds the head turned to somebody. That look is over in two seconds, and a skill's move goes
+    /// with the line it has begun to say: it waits, where "stretch" was said and nothing stretched.
+    fn wait_out_a_look(&mut self, request: &ActRequest) -> Taken {
+        if skills_move(request) {
+            self.idea.push_back(request.clone());
+            return Taken::Waits;
+        }
+        self.wait_or_pass(request)
+    }
+
     /// Whether nobody is spoken to, and nothing a person asked for waits for the voice.
     fn voice_is_free(&self) -> bool {
         let voice = |act: &ActRequest| device_of(act.action.kind) == Some(Device::Voice);
@@ -1670,19 +1685,24 @@ impl Turns {
         Some((Some(request), taken))
     }
 
-    /// The thinking's own moves, once the head is free and nothing else waits for it: the first is
-    /// given, and the rest of its step follow it. Passed over if a hold keeps them now.
+    /// The lamp's own moves, once the head is free and nothing else waits for it. A skill's that waited out a look
+    /// goes first, also amid its own run. Of the thinking's the first is given, and the rest of its step follow it.
+    /// Passed over if a hold keeps them now.
     fn idea_next(&mut self, gate: &Gate, now_us: u64) -> Vec<(Option<ActRequest>, Taken)> {
         let head = |act: &ActRequest| device_of(act.action.kind) == Some(Device::Head);
         if gate.head_reflex
             || self.held.contains_key(&Device::Head)
             || self.following.iter().chain(&self.asked).any(head)
-            || self.a_skill_moves()
         {
             return Vec::new();
         }
+        let next = match self.idea.iter().position(skills_move) {
+            Some(at) => self.idea.remove(at).into_iter().collect(),
+            None if self.a_skill_moves() => return Vec::new(),
+            None => std::mem::take(&mut self.idea),
+        };
         let mut done = Vec::new();
-        for request in std::mem::take(&mut self.idea) {
+        for request in next {
             let taken = match held(&request, gate) {
                 Some(why) => Taken::Passed(why),
                 None if gate.head_leased => Taken::Passed("leased"),
@@ -2964,6 +2984,15 @@ fn begins_by_us(request: &ActRequest) -> Option<u64> {
 /// A move the thinking makes by itself, asked for by nobody and marked in no words.
 fn own_move(request: &ActRequest) -> bool {
     request.from == ActFrom::Thought
+        && device_of(request.action.kind) == Some(Device::Head)
+        && request.phrase().is_none()
+        && request.pose().is_none()
+        && !by_a_person(request)
+}
+
+/// A move of a skill's own run, asked for by nobody.
+fn skills_move(request: &ActRequest) -> bool {
+    request.from == ActFrom::Skill
         && device_of(request.action.kind) == Some(Device::Head)
         && request.phrase().is_none()
         && request.pose().is_none()
@@ -4683,6 +4712,61 @@ mod tests {
     /// the stream's move (5) under way, with a look at attention's claim, and
     /// what waited behind it is passed over as `busy`. Through the turn the
     /// stream's moves are busy; a person's app goes over it.
+    /// "Stretch" was said and nothing stretched (Welcome's ten plays, 27 Dec): the head had just turned to somebody.
+    #[test]
+    fn a_skills_move_waits_out_a_look_and_no_dance() {
+        let stretch = |id: &str| req(id, "run-1", "skill", "body", "look_up");
+        let idea = |id: &str| req(id, id, "thought", "body", "glance");
+        let ids = |done: &[(Option<ActRequest>, Taken)]| -> Vec<String> {
+            let ids = done.iter().filter_map(|(act, _)| act.as_ref());
+            ids.map(|act| act.id.clone()).collect()
+        };
+        // A look given here, and one the body makes by itself.
+        for by_the_body in [false, true] {
+            let mut turns = Turns::new();
+            let mut gate = open();
+            gate.head_reflex = by_the_body;
+            if !by_the_body {
+                given(&turns.request(&turn_to("a1", Some("called")), &gate, &unjudged, 0));
+            }
+            // The thinking's idea waits too, and a newer one takes the place of that alone.
+            for (act, at) in [(idea("s1"), 1), (stretch("k1"), 2), (idea("s2"), 3)] {
+                assert_eq!(turns.request(&act, &gate, &judged, at), Taken::Waits);
+            }
+            let over = turns.passed_over();
+            assert!(matches!(&over[..], [(old, "withdrawn")] if old.id == "s1"));
+            assert!(turns.poll(&gate, &judged, 4).is_empty());
+            if !by_the_body {
+                turns.outcome("a1", &Went::Did, &gate, 5);
+            }
+            // The skill's first, as its words are being said; the idea once that is done.
+            let first = turns.poll(&open(), &judged, 6);
+            assert_eq!(ids(&first), ["k1"], "{first:?}");
+            assert!(matches!(&first[0].1, Taken::Given(_)));
+            assert!(turns.poll(&open(), &judged, 7).is_empty());
+            turns.outcome("k1", &Went::Did, &open(), 8);
+            assert_eq!(ids(&turns.poll(&open(), &judged, 9)), ["s2"]);
+        }
+        // Behind a dance somebody asked for it would come long after its words.
+        let mut turns = Turns::new();
+        let mut dance = req("a1", "line-1", "talk", "body", "aim_desk");
+        dance.asked_by = Some("line-1".into());
+        given(&turns.request(&dance, &open(), &judged, 0));
+        let taken = turns.request(&stretch("k1"), &open(), &judged, 1);
+        assert_eq!(taken, Taken::Passed("busy"));
+        // A stop ends what waits.
+        let mut turns = Turns::new();
+        given(&turns.request(&turn_to("a1", Some("called")), &open(), &unjudged, 0));
+        let taken = turns.request(&stretch("k1"), &open(), &judged, 1);
+        assert_eq!(taken, Taken::Waits);
+        assert!(turns.has("k1"));
+        assert!(matches!(
+            turns.withdraw("k1", ActFrom::Skill),
+            Withdrawn::Waited(_)
+        ));
+        assert!(!turns.has("k1"));
+    }
+
     #[test]
     fn a_turn_to_someone_takes_the_head_from_the_lamps_own_moves() {
         let mut turns = Turns::new();
