@@ -1287,11 +1287,12 @@ pub struct Mind {
     /// The one outstanding question about context for a worker.
     job_question: Arc<tokio::sync::Mutex<()>>,
     jobs: std::sync::Mutex<tasks::Reservations>,
-    /// The model asked what a newer line does to the answer under way ([`more_said`]), that answer, and the newest
-    /// lines that let it go on.
+    /// The model asked what a newer line does to the answer under way ([`more_said`]), that answer, the newest lines that
+    /// let it go on, and what each was said to do to which.
     more_said: std::sync::OnceLock<Arc<dyn Model>>,
     under_way: tokio::sync::watch::Sender<Option<more_said::UnderWay>>,
     let_go_on: std::sync::Mutex<std::collections::VecDeque<String>>,
+    judged: std::sync::Mutex<std::collections::VecDeque<more_said::Judged>>,
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
@@ -1861,6 +1862,7 @@ impl Mind {
             more_said: std::sync::OnceLock::new(),
             under_way: tokio::sync::watch::Sender::new(None),
             let_go_on: std::sync::Mutex::default(),
+            judged: std::sync::Mutex::default(),
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),

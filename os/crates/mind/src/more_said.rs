@@ -54,6 +54,13 @@ impl Does {
     }
 }
 
+/// What the line `newer` was said to do to the one before it.
+pub(crate) struct Judged {
+    before: String,
+    newer: String,
+    does: Does,
+}
+
 /// The answer being made or said.
 pub(crate) struct UnderWay {
     turn: u64,
@@ -73,6 +80,8 @@ pub(crate) struct UnderWay {
 pub(crate) struct Beside<'a> {
     under_way: &'a watch::Sender<Option<UnderWay>>,
     turn: u64,
+    /// The line it answers.
+    answers: String,
     ask: Ask,
     /// The model had given nothing of that answer yet.
     pub(crate) silent: bool,
@@ -163,13 +172,15 @@ impl Mind {
             asked = one.map(|one| {
                 one.beside += 1;
                 let saying = self.says_so_far(one);
-                (ask(&one.asked, saying.as_deref(), &line.words), !one.came)
+                let ask = ask(&one.asked, saying.as_deref(), &line.words);
+                (one.line.clone(), ask, !one.came)
             });
             asked.is_some()
         });
-        asked.map(|(ask, silent)| Beside {
+        asked.map(|(answers, ask, silent)| Beside {
             under_way: &self.under_way,
             turn: newest,
+            answers,
             ask,
             silent,
         })
@@ -177,8 +188,9 @@ impl Mind {
 
     /// Whether a line after the one `asked`, by its id and when it was said, takes back what that one asked, so that nothing
     /// more is done for it: `turn` is its answer's, and `said` the words of it that were heard. The same question as beside
-    /// the answer, of each line that came since and wasn't asked about yet. A list of words decided it before: "I can't hear
-    /// the film." took back "Be quiet." (Reviewer 5 on #12992, 27 Dec). None when nobody can tell in time.
+    /// the answer, of each line that came since and has no word on it yet, also one that comes while it is asked. A list of
+    /// words decided it before: "I can't hear the film." took back "Be quiet." (Reviewer 5 on #12992, 27 Dec). None when
+    /// nobody can tell in time.
     pub(crate) async fn is_taken_back(
         &self,
         turn: u64,
@@ -191,31 +203,37 @@ impl Mind {
         let Some(model) = self.more_said.get() else {
             return Some(false);
         };
-        let (theirs, since) = self.said_after(asked)?;
-        // Over by a line that isn't here yet.
-        if since.is_empty() {
-            return None;
-        }
         let said = said.map(str::trim).filter(|said| !said.is_empty());
         let judged = async {
-            for (id, words) in since {
-                if self.has_let_it_go_on(&id) {
-                    continue;
+            let mut leave_it = Vec::new();
+            loop {
+                let (theirs, since) = self.said_after(asked)?;
+                // Over by a line that isn't here yet.
+                if since.is_empty() {
+                    return None;
                 }
-                let word = one_word(model.as_ref(), ask(&theirs, said, &words)).await;
-                match word.map(|word| Does::of(&word)) {
-                    Ok(Does::Changes) => return Some(true),
-                    Ok(Does::More | Does::Nothing) => {}
-                    Err(why) => {
-                        eprintln!(
-                            "pai-mind: line {id}: whether it takes the one before back isn't known: {}",
-                            why.0
-                        );
-                        return None;
-                    }
+                let next = since.into_iter().find(|(id, _)| !leave_it.contains(id));
+                let Some((id, words)) = next else {
+                    return Some(false);
+                };
+                let does = match self.known_to_do(&asked.0, &id) {
+                    Some(does) => does,
+                    None => match one_word(model.as_ref(), ask(&theirs, said, &words)).await {
+                        Ok(word) => self.keep_what_it_does(&asked.0, &id, Does::of(&word)),
+                        Err(why) => {
+                            eprintln!(
+                                "pai-mind: line {id}: whether it takes the one before back isn't known: {}",
+                                why.0
+                            );
+                            return None;
+                        }
+                    },
+                };
+                if does == Does::Changes {
+                    return Some(true);
                 }
+                leave_it.push(id);
             }
-            Some(false)
         };
         let judged = tokio::time::timeout(crate::PROMISED_WITHIN, judged).await;
         judged.ok().flatten()
@@ -263,7 +281,7 @@ impl Mind {
             why = self.waiting_costs(id, beside.turn) => Err(why.to_owned()),
         };
         let does = match said {
-            Ok(word) => Does::of(&word),
+            Ok(word) => self.keep_what_it_does(&beside.answers, id, Does::of(&word)),
             Err(why) => {
                 eprintln!(
                     "pai-mind: line {id}: what it does to the answer before it isn't known: {why}"
@@ -296,6 +314,27 @@ impl Mind {
                 }
             }
         }
+    }
+
+    /// Keeps what `newer` does to the line `before`, so that nobody is asked it twice.
+    fn keep_what_it_does(&self, before: &str, newer: &str, does: Does) -> Does {
+        if let Ok(mut judged) = self.judged.lock() {
+            judged.push_back(Judged {
+                before: before.to_owned(),
+                newer: newer.to_owned(),
+                does,
+            });
+            while judged.len() > LINES_KEPT {
+                judged.pop_front();
+            }
+        }
+        does
+    }
+
+    fn known_to_do(&self, before: &str, newer: &str) -> Option<Does> {
+        let judged = self.judged.lock().ok()?;
+        let of = |one: &&Judged| one.before == before && one.newer == newer;
+        judged.iter().rev().find(of).map(|one| one.does)
     }
 
     /// `line` leaves the answer before it as it was: nothing of that one waits for it.

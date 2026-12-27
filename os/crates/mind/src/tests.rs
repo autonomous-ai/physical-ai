@@ -17901,6 +17901,12 @@ async fn a_newer_line_ends_the_answer_under_way_only_if_it_changes_something() {
             assert_eq!(last.contains("set a tea timer"), does != "more", "{last}");
         }
         assert!(of("h-1.2-3").is_empty(), "{does}");
+        // Whether something of the first may still be done is known by now: nobody is asked that again.
+        if does == "changes" {
+            let first = ("h-1.2-3".to_owned(), 0);
+            let over = mind.is_taken_back(1, &first, None).await;
+            assert_eq!((over, small.asked().len()), (Some(true), 1));
+        }
     }
 }
 
@@ -22902,6 +22908,39 @@ async fn a_stop_still_read_for_is_taken_back_by_any_later_line() {
         let asked = stage.asked();
         assert_eq!(asked.len(), usize::from(stops), "{last}: {asked:?}");
     }
+}
+
+/// "Be quiet." "Okay." "No, go on.", the last said while somebody is asked what the second does: it takes the stop back too.
+#[tokio::test]
+async fn a_line_said_while_another_is_asked_about_takes_a_stop_back_too() {
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[" "])
+                .every(Duration::from_millis(300))
+                .calling(acts::STOP, json!({})),
+            Turn::says(&["All right."]),
+            Turn::says(&["Fine."]),
+        ],
+        Stage::default().answering(acts::GATE_ASK_STOP, Ok(json!({"said": true}))),
+    );
+    let small = Scripted::new(vec![
+        Turn::says(&["nothing"]).every(Duration::from_millis(700)),
+        Turn::says(&["changes"]),
+    ]);
+    mind.asks_what_more_does(small.clone());
+    let (tx, _rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-190", "Be quiet."), tx).await }
+    });
+    asked_times(&model, 1).await;
+    hear(&mind, line("l-191", "Okay.")).await;
+    older.await.unwrap();
+    asked_times(&small, 1).await;
+    hear(&mind, line("l-192", "No, go on.")).await;
+    asked_times(&small, 2).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
 }
 
 /// Waits until `model` was asked `times` times.
