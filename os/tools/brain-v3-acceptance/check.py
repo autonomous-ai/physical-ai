@@ -2608,6 +2608,7 @@ def scene_due_no_model(messages, report, args, requests):
             report.check(0 <= late <= 10, f"told-soon-{name}", f"its words began {late:.1f} s after it was due")
     wrong = [name for name, told in named.items() if any("timer is done" in low(m) for m in told)]
     report.check(not wrong, "says-what-for", f"called a timer that is done: {', '.join(wrong)}" if wrong else "what they wanted to be told of comes as a reminder")
+    report.check(all("timer is done" in low(m) for m in bare), "says-a-timer", "the one with nothing said of what for is a timer that is done")
     legs = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and "eight legs" in low(m)] if last else []
     report.check(len(legs) == 1, "answered-after", f"the question after it was answered {len(legs)} time(s)")
 
