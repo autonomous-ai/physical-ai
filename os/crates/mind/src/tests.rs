@@ -22716,7 +22716,9 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
         (
             "answered",
             [vec![asked(), answered()], later().into()].concat(),
-            &["the bag: 1", "no", "yes", "yes"][..],
+            // Even a comparison that says "the same, unchanged" cannot
+            // suppress a follow-up to something the person answered.
+            &["the bag: 1", "no", "yes", "yes", "the bag: 1", "no"][..],
             true,
         ),
         (
