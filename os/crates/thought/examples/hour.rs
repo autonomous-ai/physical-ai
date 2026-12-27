@@ -3,7 +3,8 @@
 //! For `os/tools/brain-counts/hour/sixty.py`, which gives it the pictures and reads what it wrote.
 //!
 //! `hour --opening FILE --before JPG,JPG --after JPG,JPG --out FILE [--steps 60]`: each picture small, then large, as the eyes
-//! give them. LOOK_READ_URL and LOOK_READ_KEY from the environment, HOUR_MODEL for its name. One ask at a time.
+//! give them. Or `--story FILE` in place of the two: `{"pictures": {NAME: [JPG, JPG]}, "steps": [{"at_s": 0, "picture": NAME,
+//! "here": true, "events": ["arrived"]}]}`, one entry a step, for what comes and goes. LOOK_READ_URL and LOOK_READ_KEY from the environment, HOUR_MODEL for its name. One ask at a time.
 use pai_mind::model::{Ask, ChatModel, Model, Piece, Route};
 use pai_thought::stream::{Did, Frame, Fresh, Out, Said, Stream, View, act_requests, view};
 use serde_json::{Value, json};
@@ -65,31 +66,57 @@ impl Model for OneAtATime {
     }
 }
 
-fn world(now_us: u64) -> Value {
+/// One step of what goes on in the room.
+struct Moment {
+    at_us: u64,
+    /// The picture, small and large.
+    picture: Option<(Vec<u8>, Vec<u8>)>,
+    /// Another picture than the one before.
+    changed: bool,
+    /// Since when somebody is there.
+    here_us: Option<u64>,
+    events: Vec<String>,
+}
+
+fn world(now_us: u64, here_us: Option<u64>) -> Value {
+    let Some(since_us) = here_us else {
+        return json!({
+            "at_ms": now_us / 1_000, "muted": false, "quiet_hours": false, "privacy": "open", "hold": [], "people": [],
+            "people_in_view": 0, "facing_lamp": 0, "known_in_view": 0, "conversation_open": false, "someone_talking": false,
+            "here": {"someone": false},
+            "self": {"posture": {"stand": "standing", "share": 70, "since_us": BEGAN - 40_000_000}},
+            "signals": {"camera": true},
+        });
+    };
     json!({
         "at_ms": now_us / 1_000, "muted": false, "quiet_hours": false, "privacy": "open", "hold": [],
-        "people": [{"track": "scene0", "here_s": (now_us - BEGAN) / 1_000_000 + 60, "near": true, "facing": false,
+        "people": [{"track": "scene0", "here_s": now_us.saturating_sub(since_us) / 1_000_000, "near": true, "facing": false,
             "speaking": false, "known": false}],
         "people_in_view": 1, "facing_lamp": 0, "known_in_view": 0, "conversation_open": false, "someone_talking": false,
-        "here": {"someone": true, "since_us": BEGAN - 60_000_000},
+        "here": {"someone": true, "since_us": since_us},
         "self": {"posture": {"stand": "standing", "share": 70, "since_us": BEGAN - 40_000_000}},
-        "signals": {"camera": true, "desk": {"sitting_since_us": BEGAN - 60_000_000}},
+        "signals": {"camera": true, "desk": {"sitting_since_us": since_us}},
     })
 }
 
-fn sees(now_us: u64) -> View {
+fn sees(moment: &Moment) -> View {
+    let now_us = moment.at_us;
     let minute = 10 * 60 + (now_us - BEGAN) / 60_000_000;
-    let here = (now_us - BEGAN) / 60_000_000 + 1;
+    let who = moment.here_us.map(|since| {
+        let here = match now_us.saturating_sub(since) / 1_000_000 {
+            seconds @ 0..60 => format!("{seconds} s"),
+            seconds => format!("{} min", seconds / 60),
+        };
+        format!("In view (scene0): somebody; who it is isn't known just now, for {here}.")
+    });
     View {
         time: format!(
             "{:02}:{:02} on Sunday 27 December 2026",
             minute / 60,
             minute % 60
         ),
-        who: vec![format!(
-            "In view (scene0): somebody; who it is isn't known just now, for {here} min."
-        )],
-        ..view(Some(&world(now_us)), Some(true))
+        who: who.into_iter().collect(),
+        ..view(Some(&world(now_us, moment.here_us)), Some(true))
     }
 }
 
@@ -167,6 +194,41 @@ async fn comes_of(
     (fresh, said)
 }
 
+/// `--story`'s file.
+fn told(file: &[u8]) -> Result<Vec<Moment>, String> {
+    let file: Value = serde_json::from_slice(file).map_err(|why| why.to_string())?;
+    let read = |path: &Value| {
+        let path = path.as_str().unwrap_or_default();
+        std::fs::read(path).map_err(|why| format!("{path}: {why}"))
+    };
+    let (mut story, mut before, mut here_us) = (Vec::new(), None, None);
+    for step in file["steps"].as_array().into_iter().flatten() {
+        let at_us = BEGAN + step["at_s"].as_u64().unwrap_or(0) * 1_000_000;
+        let name = step["picture"].as_str();
+        let picture = match name {
+            Some(name) => {
+                let both = &file["pictures"][name];
+                Some((read(&both[0])?, read(&both[1])?))
+            }
+            None => None,
+        };
+        here_us = (step["here"] == true).then(|| here_us.unwrap_or(at_us));
+        let events = step["events"].as_array().into_iter().flatten();
+        story.push(Moment {
+            at_us,
+            picture,
+            changed: before.is_some_and(|before| before != name),
+            here_us,
+            events: events
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+        });
+        before = Some(name);
+    }
+    Ok(story)
+}
+
 async fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let given = |name: &str| {
@@ -183,11 +245,29 @@ async fn run() -> Result<(), String> {
             .ok_or("two pictures, a comma between")?;
         Ok((read(small)?, read(large)?))
     };
-    let (before, after) = (picture("--before")?, picture("--after")?);
     let opening = String::from_utf8(read(&need("--opening")?)?).map_err(|why| why.to_string())?;
-    let steps: u64 = given("--steps")
-        .map_or(Ok(60), |n| n.parse())
-        .map_err(|_| "--steps")?;
+    let story: Vec<Moment> = match given("--story") {
+        Some(file) => told(&read(&file)?)?,
+        None => {
+            let (before, after) = (picture("--before")?, picture("--after")?);
+            let steps: u64 = given("--steps")
+                .map_or(Ok(60), |n| n.parse())
+                .map_err(|_| "--steps")?;
+            let moment = |n| Moment {
+                at_us: BEGAN + n * 60_000_000,
+                picture: Some(if n < steps / 3 {
+                    before.clone()
+                } else {
+                    after.clone()
+                }),
+                changed: n == steps / 3,
+                here_us: Some(BEGAN - 60_000_000),
+                events: Vec::new(),
+            };
+            (0..steps).map(moment).collect()
+        }
+    };
+    let new_from = (story.iter().find(|moment| moment.changed)).map(|moment| moment.at_us);
     let mut out = std::fs::File::create(need("--out")?).map_err(|why| why.to_string())?;
     let route = Route {
         url: env("LOOK_READ_URL")?,
@@ -207,23 +287,25 @@ async fn run() -> Result<(), String> {
     let (mut fresh, mut failed) = (Fresh::default(), 0);
     // The last thing heard, so that the quiet since is told.
     fresh.worded = true;
-    for n in 0..steps {
-        let now_us = BEGAN + n * 60_000_000;
-        let (small, large) = if n < steps / 3 { &before } else { &after };
-        fresh.frames = vec![Frame {
+    for (n, moment) in story.iter().enumerate() {
+        let now_us = moment.at_us;
+        let seen = sees(moment);
+        let frame = moment.picture.iter().map(|(small, large)| Frame {
             at_us: now_us,
             jpeg: small.clone(),
-            changed_pct: Some(if n == steps / 3 { 8 } else { 0 }),
+            changed_pct: Some(if moment.changed { 8 } else { 0 }),
             large: Some(large.clone()),
-        }];
-        let mut came = stream.poll(now_us, &sees(now_us), std::mem::take(&mut fresh));
+        });
+        fresh.frames.extend(frame);
+        fresh.events.extend(moment.events.iter().cloned());
+        let mut came = stream.poll(now_us, &seen, std::mem::take(&mut fresh));
         // The step's own deadline is the stream's (`STEP_WITHIN`): this only ends a wait for a step that never began.
         for _ in 0..3_000 {
             if !came.is_empty() {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
-            came = stream.poll(now_us, &sees(now_us), Fresh::default());
+            came = stream.poll(now_us, &seen, Fresh::default());
         }
         let mut row = json!({"n": n});
         for one in came {
@@ -233,7 +315,7 @@ async fn run() -> Result<(), String> {
                     fresh = next;
                     // A step begins as the one before it ends, with the picture of then.
                     let seen_us = step.seen_at_us.unwrap_or(BEGAN);
-                    row["new_thing"] = json!(seen_us >= BEGAN + steps / 3 * 60_000_000);
+                    row["new_thing"] = json!(new_from.is_some_and(|from| seen_us >= from));
                     row["step"] = json!(step);
                     row["said"] = json!(said);
                 }
