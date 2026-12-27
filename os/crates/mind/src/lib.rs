@@ -2794,8 +2794,10 @@ impl Mind {
                 Some(said) => said,
                 None => answer.text[told..].trim().to_owned(),
             };
-            // Old words said again tell nothing of what was done beside them: an old promise is no new one.
-            let worded = !said.is_empty() && !repeats;
+            // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
+            // them is seen, and needs no word.
+            let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
+            let worded = !said.is_empty() && (!repeats || seen);
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)

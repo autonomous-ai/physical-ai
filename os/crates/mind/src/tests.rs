@@ -9868,6 +9868,25 @@ async fn what_was_done_beside_the_old_words_is_told_and_they_are_said_once() {
     assert_eq!(told, say_again::nothing(), "a second time there are none");
 }
 
+/// A nod beside the old words is seen: nothing is to be told of it, and nobody hears one word more (the count of 27 Dec:
+/// 1 of 28 calls had one).
+#[tokio::test]
+async fn a_move_beside_the_old_words_brings_no_new_ones() {
+    let (mind, model, stage) = having_said(
+        "It rained.",
+        vec![
+            Turn::says(&[])
+                .calling(acts::ACT, json!({"name": "nod"}))
+                .calling(say_again::NAME, json!({})),
+            Turn::says(&["There you go."]),
+        ],
+    );
+    let (decision, said) = hear(&mind, line("l-1", "once more, please")).await;
+    assert_eq!(said.concat().trim(), "It rained.");
+    assert_eq!((model.asked().len(), stage.asked().len()), (1, 1));
+    assert_eq!(decision.acts.len(), 1);
+}
+
 /// Somebody speaks while "Sure, a nod." is said: the old words stay unsaid, and the nod comes as it was promised.
 #[tokio::test]
 async fn old_words_are_not_said_to_whoever_has_spoken_since() {
