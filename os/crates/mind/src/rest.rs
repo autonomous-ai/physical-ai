@@ -138,11 +138,6 @@ impl Drop for Asking {
 }
 
 impl Asking {
-    /// `line` asks the same in better words: what is asked for the first ones holds for these.
-    pub(crate) fn holds_for(&mut self, line: &Line) {
-        self.words = line.said().theirs().words();
-    }
-
     /// Its answer. What `came` meanwhile of the talk's own, in `pieces`, is kept.
     async fn answered(
         &mut self,
@@ -348,6 +343,17 @@ impl Mind {
         said.trim().to_owned()
     }
 
+    /// The question of the rest for `line` and what is kept now: `asked` already, or asked now. The same words about the same
+    /// rests are asked of once.
+    pub(crate) fn rest_asked(&self, asked: Option<Asking>, line: &Line) -> Option<Asking> {
+        let rests = self.held.rests();
+        let same = asked.filter(|asked| {
+            asked.rests == rests
+                && crate::aloud::same_words(&asked.words, &line.said().theirs().words())
+        });
+        same.or_else(|| self.ask_rest(line, rests))
+    }
+
     /// Before anything is said to `line`, in `turn`: whether they want the rest of what was cut, as asked at a pause or
     /// asked now. Given is the one that is all they want. One that follows the talk's answer is in `answer`: then the talk
     /// is asked anew, without its words, and `begun` is let go.
@@ -358,14 +364,7 @@ impl Mind {
         begun: &mut Option<mpsc::Receiver<Piece>>,
         answer: &mut Answer,
     ) -> Option<Rest> {
-        let asked = first.rest.take();
-        let rests = self.held.rests();
-        // The same words about the same rests are asked of once.
-        let same = asked.filter(|asked| {
-            asked.rests == rests
-                && crate::aloud::same_words(&asked.words, &line.said().theirs().words())
-        });
-        let mut asking = same.or_else(|| self.ask_rest(line, rests))?;
+        let mut asking = self.rest_asked(first.rest.take(), line)?;
         let mut pieces = begun
             .take()
             .unwrap_or_else(|| (self.model).ask_telling(first.first.ask.clone(), first.by.taken()));

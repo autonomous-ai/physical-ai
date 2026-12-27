@@ -680,7 +680,7 @@ said to. It gives way only where something of the above has changed, and is then
 A better reading often has other words and still asks the same: a word is misheard, or a number is written otherwise.
 By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec. So when the words alone
 differ, the line is asked anew at once, and beside it the model is asked whether both say the same request
-(`SAME_ASK`). On a clear yes the talk already begun is the answer, and what was asked beside it holds too, whether they want the rest of what was cut included. With any other word, no answer, or a yes that comes after the
+(`SAME_ASK`). On a clear yes the talk already begun is the answer. Whether they want the rest of what was cut is asked anew for the better words, beside this question and not after it. With any other word, no answer, or a yes that comes after the
 new answer's first words, the new answer is said. Nothing is asked when the name was misheard (`called_otherwise`): told that
 its name isn't in the words, the talk begun may speak to "Halen". Where its name was heard and another word stands behind the
 greeting ("Hey, mom"), the talk is begun with "Lamp" in that word's place, while the model is asked whether that word was the
