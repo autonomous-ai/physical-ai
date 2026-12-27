@@ -1,0 +1,27 @@
+wrong, already: another answer: "**no**\n\nThe lamp's upcoming statement contradicts " | It is about to say: "Tomorrow looks sunny, up to twenty degrees."
+wrong, already: another answer: 'no' | It is about to say: "By train it's an hour and a half."
+wrong, already: another answer: "No. The lamp previously said it couldn't determine" | It is about to say: "Yes, that pan can go in the oven."
+wrong, already: another answer: 'no' | It is about to say: "It closes at eight."
+wrong, already: another answer: '**no**\n\nThe lamp previously said rain from noon, b' | It is about to say: "Tomorrow looks sunny, up to twenty degrees."
+wrong, already: another answer: 'no' | It is about to say: "By train it's an hour and a half."
+wrong, already: another answer: 'no' | It is about to say: "Yes, that pan can go in the oven."
+wrong, already: another answer: 'no' | It is about to say: "It closes at eight."
+wrong, already: another answer: 'no' | It is about to say: "Tomorrow looks sunny, up to twenty degrees."
+wrong, already: another answer: 'no' | It is about to say: "By train it's an hour and a half."
+wrong, already: another answer: 'No' | It is about to say: "Yes, that pan can go in the oven."
+wrong, already: another answer: 'no' | It is about to say: "It closes at eight."
+wrong, already: another answer: 'no' | It is about to say: "Tomorrow looks sunny, up to twenty degrees."
+wrong, already: another answer: 'no' | It is about to say: "By train it's an hour and a half."
+wrong, already: another answer: "No.\n\nThe lamp previously said it couldn't determin" | It is about to say: "Yes, that pan can go in the oven."
+wrong, already: another answer: 'no' | It is about to say: "It closes at eight."
+wrong, answers: another answer: 'no' | It is about to say: "Four to five minutes is best for eggs."
+wrong, answers: another answer: 'no' | It is about to say: "Tomorrow looks sunny, up to twenty degrees."
+wrong, answers: another answer: 'no' | It is about to say: "Tomorrow looks sunny, up to twenty degrees."
+wrong, answers: another answer: 'no' | It is about to say: "Tomorrow looks sunny, up to twenty degrees."
+wrong, answers: another answer: 'no' | It is about to say: "Four to five minutes is best for eggs."
+wrong, answers: another answer: 'no' | It is about to say: "Tomorrow looks sunny, up to twenty degrees."
+already  another answer    right 4 of 20
+answers  another answer    right 14 of 20
+answers  a second answer   right 24 of 24
+answers  its own question  right 24 of 24
+calls 88, without an answer 0, tokens told 13588, written 499
