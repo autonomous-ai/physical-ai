@@ -1,0 +1,11 @@
+thinks: low
+| | right |
+|---|---:|
+| asked | 18 of 20 |
+| nobody asked | 17 of 20 |
+| nobody asked, fresh | 5 of 8 |
+wrong, asked: B: Don't comment on everything we do. (no) · Once a day is enough for that. (no)
+wrong, nobody asked: A: And can you make it darker at night? (yes) · B: No screens after nine, and lights low. (yes) · B: Everybody calls me Kate. (yes)
+wrong, nobody asked, fresh: Call me whatever you like, any name is fine. | Lamp is fine. Or Lampy, if you (yes) · A: Yes, and could you switch that off while it plays? (yes) · B: Could you make that a bit warmer, for my eyes? (yes)
+Took 0.30 s in the middle, nine in ten 0.76 s.
+Used: 48 calls, 16263 tokens in, 96 out.
