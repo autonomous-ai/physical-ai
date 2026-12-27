@@ -1258,8 +1258,10 @@ impl Entry {
         }
     }
 
-    /// Its first line: when it was, and how many steps like it there were.
-    fn words(&self) -> String {
+    /// Its first line: when it was, and of one in which `nothing` happened how many steps like it there were. What
+    /// happened did so once, however many quiet steps stand behind it: told "65 moments alike" over one knock, the
+    /// next one was no news (27 Dec).
+    fn words(&self, nothing: bool) -> String {
         let (from, to) = (&self.when.0, &self.when.1);
         let at = match from.is_empty() {
             true => "Earlier".to_owned(),
@@ -1267,9 +1269,27 @@ impl Entry {
         };
         match self.times {
             1 => format!("{at}:"),
+            // An act done over and over went on until its last.
+            _ if !nothing && !self.actions.is_empty() && from != to => format!("{at}, until {to}:"),
+            _ if !nothing => format!("{at}:"),
             times if from == to => format!("{at}, {times} moments alike:"),
             times => format!("{at}, {times} moments alike, the last at {to}:"),
         }
+    }
+}
+
+impl Entry {
+    /// The steps after its first, to which nothing new came but what the lamp's own acts came to.
+    fn quiet(&self) -> String {
+        let moments = match self.times - 1 {
+            1 => "1 moment".to_owned(),
+            times => format!("{times} moments"),
+        };
+        let last = match self.when.0 == self.when.1 {
+            true => String::new(),
+            false => format!(", the last at {}", self.when.1),
+        };
+        format!("then nothing new for {moments}{last}")
     }
 }
 
@@ -2654,8 +2674,11 @@ impl Stream {
         let mut after_us = None;
         let mut told = Vec::new();
         for entry in &self.conversation.history {
-            let mut text = entry.words();
             let happened = self.happened(after_us, entry.until_us, "answered them", &self.line_ids);
+            let mut text = entry.words(happened.is_empty());
+            // An act it did over and over is counted in the list itself.
+            let still = !happened.is_empty() && entry.actions.is_empty() && entry.times > 1;
+            let quiet = still.then(|| entry.quiet());
             if happened.is_empty() && entry.actions.is_empty() {
                 text.push_str(" nothing new, and you did nothing.");
             } else if happened.is_empty() {
@@ -2663,6 +2686,9 @@ impl Stream {
             }
             for (_, what) in happened {
                 text.push_str(&format!("\n  - {what}"));
+            }
+            if let Some(quiet) = quiet {
+                text.push_str(&format!("\n  - {quiet}"));
             }
             told.push((text, entry.answer.clone()));
             after_us = Some(entry.until_us);
