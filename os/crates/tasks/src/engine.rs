@@ -10374,6 +10374,82 @@ mod tests {
         assert_eq!(recovered.summary()["speech_uncertain"], 1);
     }
 
+    #[test]
+    fn a_full_store_with_every_result_owed_to_an_absent_visitor() {
+        let (mut engine, memory) = opened();
+        for n in 1..=MAX_TASKS as u64 {
+            let now = clock(10 * n);
+            let ask = start(
+                &engine,
+                &format!("a-{n}"),
+                &format!("Write list {n}"),
+                Some("computer 1"),
+            );
+            engine.handle(&ask, &now, true).unwrap();
+            let id = engine.begin_launch(&now).unwrap().unwrap().task_id;
+            let agent_id = format!("11111111-1111-4111-8111-{n:012}");
+            engine
+                .finish_launch(
+                    id,
+                    LaunchOutcome::Created {
+                        agent_id: agent_id.clone(),
+                    },
+                    &now,
+                )
+                .unwrap();
+            let read = request_read(&mut engine, id, now.monotonic_ms);
+            engine
+                .finish_observation(
+                    &read,
+                    Observation {
+                        agent_id,
+                        ..data("The list is ready.")
+                    },
+                    &now,
+                )
+                .unwrap();
+        }
+        let other = |engine: &Engine<Memory>| {
+            let mut ask = start(engine, "a-17", "Review my book", Some("computer 1"));
+            let Request::Start { person, .. } = &mut ask else {
+                unreachable!()
+            };
+            *person = Some("p-fedcba9876543210".into());
+            ask
+        };
+        let check = |engine: &mut Engine<Memory>, now: &Clock| {
+            let progress = engine.progress(now, &BTreeSet::new(), None);
+            assert_eq!(
+                progress
+                    .tasks
+                    .iter()
+                    .filter(|work| work.untold.is_some())
+                    .count(),
+                MAX_TASKS
+            );
+            let error = engine.handle(&other(engine), now, true).unwrap_err();
+            println!(
+                "boot={} owed={} refused={} {}",
+                now.boot_id,
+                progress.tasks.len(),
+                error.code,
+                error.message
+            );
+            assert_eq!(error.code, "full");
+        };
+        check(&mut engine, &clock(200));
+        let next = Clock {
+            boot_id: "next-boot".into(),
+            monotonic_ms: 10,
+        };
+        let mut engine = Engine::open(memory, targets(), STORE, RESTART, &next).unwrap();
+        check(&mut engine, &next);
+        let mark = engine.forget_mark();
+        engine
+            .handle_with(&other(&engine), &next, true, Some(&mark))
+            .unwrap();
+    }
+
     fn hand_over_list(engine: &mut Engine<Memory>, outcome: LaunchOutcome) -> u64 {
         let ask = start(engine, "a-1", "Write a list", Some("computer 1"));
         engine.handle(&ask, &clock(1), true).unwrap();
