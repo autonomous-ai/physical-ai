@@ -738,15 +738,19 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
     call
 }
 
+/// What `set_reminder` is told of [`REMIND_WHEN`].
+const AN_OCCASION: &str = "What is for when something happens (\"when I'm back\", \"when it gets dark\") is `remind_when`, never this. ";
+/// The schedule's own sentence on words without a time.
+const NO_TIME: &str = "If the person's words give no time,";
+
 /// `set_reminder`, told that what waits for something to happen has a function of its own. With one function for both,
-/// a time and an occasion, the talk asked for the time in one of four, or made one up (Qwen, 27 Dec). It is a sentence
-/// of its own, after whatever the schedule says of its function.
+/// a time and an occasion, the talk asked for the time in one of four, or made one up (Qwen, 27 Dec). It stands before
+/// what the schedule says of words without a time, so that this comes last: of lines with neither, a time was made up in
+/// 0 of 60, and in 11 of 80 with it at the end (6 of 100 without it).
 fn or_for_an_occasion(mut reminder: Value) -> Value {
     if let Some(Value::String(described)) = reminder.get_mut("description") {
-        described.push_str(
-            " What is for when something happens (\"when I'm back\", \"when it gets dark\") is `remind_when`, never \
-             this. With neither a time nor something that happens in their words, call neither: ask them when.",
-        );
+        let at = described.find(NO_TIME).unwrap_or(described.len());
+        described.insert_str(at, AN_OCCASION);
     }
     reminder
 }

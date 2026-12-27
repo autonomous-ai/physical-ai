@@ -5002,6 +5002,33 @@ async fn a_newer_line_between_two_steps_ends_them() {
     assert!(stage.asked().is_empty());
 }
 
+/// What waits for something to happen is told of before words without a time are: that one comes last, and is still there
+/// as the schedule wrote it.
+#[test]
+fn a_reminder_without_a_time_is_what_its_function_ends_on() {
+    let settings = acts::settings();
+    let reminder = (settings.iter())
+        .find(|one| one["name"] == "set_reminder")
+        .unwrap();
+    let told = reminder["description"].as_str().unwrap();
+    let schedules = pai_schedule::tools::catalog();
+    let own = (schedules.iter())
+        .find(|one| one.name == "set_reminder")
+        .unwrap();
+    let [before, after] = told
+        .split("What is for when something happens")
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("{told}");
+    };
+    let after = after.split_once("never this. ").unwrap().1;
+    assert!(
+        after.starts_with("If the person's words give no time"),
+        "{told}"
+    );
+    assert_eq!(format!("{before}{after}"), own.description);
+}
+
 #[test]
 fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
     let names = |tools: Vec<Value>| -> Vec<String> {
