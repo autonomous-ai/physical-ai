@@ -4457,7 +4457,9 @@ impl<P: Persistence> Engine<P> {
             _ => None,
         };
         let then = asked.occasion.as_ref().and_then(|a| a.context.then);
-        let wants_news = match then {
+        // Delivery describes a successful answer. A failure or a question
+        // still goes to the person who asked, even for a silent result.
+        let wants_news = match then.filter(|_| status == WorkStatus::Done) {
             Some(pai_msgs::TaskAnswer::Silent) => false,
             Some(pai_msgs::TaskAnswer::Summary | pai_msgs::TaskAnswer::Verbatim) => true,
             None => asked.cause.is_some(),
@@ -5958,11 +5960,13 @@ mod tests {
     #[test]
     fn a_skill_chosen_by_the_lamp_keeps_the_answer_it_owes_through_completion() {
         use pai_msgs::TaskAnswer::{Silent, Summary, Verbatim};
-        for mode in [Summary, Verbatim, Silent] {
+        for mode in [Some(Summary), Some(Verbatim), Some(Silent), None] {
+            let spoken = matches!(mode, Some(Summary | Verbatim));
             let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
-            let request:pai_msgs::TasksRequest = serde_json::from_value(json!({
+            let request: pai_msgs::TasksRequest = serde_json::from_value(json!({
                 "id":"a-1","at_us":1,"from":"thought","skill":"break",
-                "words":"Suggest a stretch", "because":"A call ended.", "then":mode, "for_person": (mode!=Silent).then_some("p-1234567890abcdef")
+                "words":"Suggest a stretch", "because":"A call ended.", "then":mode,
+                "for_person": spoken.then_some("p-1234567890abcdef")
             }))
             .unwrap();
             request.check().unwrap();
@@ -5995,10 +5999,10 @@ mod tests {
             work.check().unwrap();
             let done = &work.tasks[0];
             assert_eq!(done.status, pai_msgs::WorkStatus::Done);
-            assert_eq!(done.then, Some(mode));
+            assert_eq!(done.then, mode);
             assert_eq!(done.for_person, request.handover.for_person);
             assert_eq!(done.person, None);
-            assert_eq!(done.untold.is_some(), mode != Silent);
+            assert_eq!(done.untold.is_some(), spoken);
             assert_eq!(done.cause, None);
         }
     }
@@ -6217,49 +6221,74 @@ mod tests {
     }
 
     #[test]
-    fn an_autonomous_skill_owes_news_only_if_the_answer_is_for_someone() {
-        for then in [None, Some("summary"), Some("verbatim"), Some("silent")] {
-            let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
-            let request = serde_json::from_value(json!({
-                "id":"a-1","at_us":1,"from":"thought","skill":"break",
-                "words":"Suggest a stretch", "because":"A call ended.", "then":then
-            }))
-            .unwrap();
-            let ask = Request::Start {
-                occasion: Some(Box::new(crate::handover::Occasion::new(&request, false))),
-                guard: guard(&engine, "a-1"),
-                skill: Some("break".into()),
-                on: None,
-                words: "Suggest a stretch".into(),
-                cause: None,
-                line_us: None,
-                person: None,
-                tell: false,
-            };
-            engine.handle(&ask, &clock(2), true).unwrap();
-            let job = engine.begin_launch(&clock(3)).unwrap().unwrap();
-            assert!(job.launch.prompt.contains("A call ended."));
-            engine
-                .finish_launch(
-                    job.task_id,
-                    LaunchOutcome::NotSent {
-                        code: "away".into(),
-                    },
-                    &clock(4),
-                )
+    fn a_delivery_choice_only_applies_to_an_answer() {
+        for (then, cause) in [("silent", Some("line-1")), ("summary", None)] {
+            for question in [true, false] {
+                let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+                let request: pai_msgs::TasksRequest = serde_json::from_value(json!({
+                    "id":"a-1", "at_us":1, "from":"thought", "skill":"break",
+                    "words":"Suggest a stretch", "because":"A call ended.",
+                    "then":then, "cause":cause
+                }))
                 .unwrap();
-            let report = engine.progress(&clock(5), &BTreeSet::new(), None);
-            report.check().unwrap();
-            assert_eq!(json!(report.tasks[0].then), json!(then));
-            assert_eq!(
-                report.tasks[0].untold.is_some(),
-                matches!(then, Some("summary" | "verbatim"))
-            );
+                request.check().unwrap();
+                let ask = Request::Start {
+                    occasion: Some(Box::new(crate::handover::Occasion::new(&request, false))),
+                    guard: guard(&engine, "a-1"),
+                    skill: Some("break".into()),
+                    on: None,
+                    words: "Suggest a stretch".into(),
+                    cause: request.cause.clone(),
+                    line_us: None,
+                    person: None,
+                    tell: false,
+                };
+                engine.handle(&ask, &clock(2), true).unwrap();
+                let job = engine.begin_launch(&clock(3)).unwrap().unwrap();
+                assert!(job.launch.prompt.contains("A call ended."));
+                if question {
+                    engine
+                        .finish_launch(
+                            job.task_id,
+                            LaunchOutcome::Created {
+                                agent_id: AGENT.into(),
+                            },
+                            &clock(4),
+                        )
+                        .unwrap();
+                    let read = request_read(&mut engine, job.task_id, 20);
+                    let mut question = data("Which time?");
+                    question.state = "needs-input".into();
+                    engine
+                        .finish_observation(&read, question, &clock(20))
+                        .unwrap();
+                } else {
+                    engine
+                        .finish_launch(
+                            job.task_id,
+                            LaunchOutcome::NotSent {
+                                code: "away".into(),
+                            },
+                            &clock(4),
+                        )
+                        .unwrap();
+                }
+                let report = engine.progress(&clock(21), &BTreeSet::new(), None);
+                report.check().unwrap();
+                let work = &report.tasks[0];
+                assert_eq!(
+                    work.status,
+                    if question {
+                        pai_msgs::WorkStatus::Started
+                    } else {
+                        pai_msgs::WorkStatus::Failed
+                    }
+                );
+                assert_eq!(work.untold.is_some(), cause.is_some(), "{then} {question}");
+            }
         }
     }
 
-    /// A skill begins at once, whatever the store's revision was when it was
-    /// asked for, and the same ask again is the same run.
     #[test]
     fn a_skill_is_begun_once_with_no_offer() {
         let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);

@@ -187,13 +187,19 @@ impl Work {
         self.stands.load(Ordering::Acquire) == GOING
     }
 
-    /// An explicit delivery overrides whether a person's line began the work.
+    /// Only a successful answer takes the delivery mode. Failures go
+    /// to the caller even when no spoken answer was requested.
     fn owed(&self) -> bool {
-        [ENDED, FAILED].contains(&self.stands.load(Ordering::Acquire))
-            && self.then.map_or(self.cause.is_some(), |mode| {
+        if self.heard.load(Ordering::Acquire) {
+            return false;
+        }
+        match self.stands.load(Ordering::Acquire) {
+            ENDED => self.then.map_or(self.cause.is_some(), |mode| {
                 mode != pai_msgs::TaskAnswer::Silent
-            })
-            && !self.heard.load(Ordering::Acquire)
+            }),
+            FAILED => self.cause.is_some(),
+            _ => false,
+        }
     }
 
     /// Its agent's answer, whole, once it ended by itself.
@@ -834,6 +840,11 @@ mod tests {
         chosen.for_person = None;
         chosen.cause = Some("l-3".into());
         chosen.then = Some(pai_msgs::TaskAnswer::Silent);
+        assert_eq!(chosen.told(own.id).untold, None);
+        chosen.stands.store(FAILED, Ordering::Release);
+        assert_eq!(chosen.told(own.id).untold, Some(LAST_WORD));
+        chosen.cause = None;
+        chosen.then = Some(pai_msgs::TaskAnswer::Summary);
         assert_eq!(chosen.told(own.id).untold, None);
         // Nothing changed: nothing said again.
         store.tell_work();
