@@ -104,7 +104,15 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. Quiet of that voice
    counts only from the lamp's own last sound on: the canceller takes a softer one out with the lamp's.
 
-A voice that begins only after the name is not in this yet.
+**A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause
+the mind says whether they have finished, and also when somebody else has spoken on after them (`others_follow`, contract
+[0.446](contract/0.446.md)). From then on it goes as above, also when the voice has spoken on before that answer came. Where
+one person speaks alone, nothing more is heard or asked.
+
+**Called more than once in one line,** each call is cut out in its turn, the first one first. If by words that reach past the
+next call the first one asked for nothing whole, the next one is asked about.
+
+What somebody asks after that without the name, while the other voice talks on, stands in that voice's line.
 
 ## The lamp's own voice
 

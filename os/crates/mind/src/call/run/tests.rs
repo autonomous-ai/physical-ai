@@ -1515,6 +1515,30 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
     assert_eq!(questions, [yours, longer, longer].map(str::trim_end));
 }
 
+/// The radio has spoken on after them. The hearing is told so with the `no`, and has their words cut out.
+#[tokio::test]
+async fn at_a_pause_the_voice_is_told_that_others_spoke_on() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![Turn::says(&["another"]), Turn::says(&["done"])]),
+    });
+    let mut lamp = Lamp::new("pause-others-follow", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!((said.finished, said.others_follow), (Finished::No, true));
+    let over = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let Some(said) = answer(&mut pauses) {
+                break said;
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    });
+    // Everybody is quiet now: it is over all the same.
+    let over = over.await.unwrap();
+    assert_eq!((over.finished, over.others_follow), (Finished::Yes, false));
+}
+
 /// The model takes longer than a pause may last by its sound: until its answer is there the mind says that it is asking,
 /// so often that one lost message cuts nobody off.
 #[tokio::test]

@@ -1469,6 +1469,10 @@ pub struct CallPause {
     /// somebody else answers it. Never of what no person may have said at all. Absent: nothing new of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_others: Option<bool>,
+    /// By the words, somebody else has spoken on after whoever called the lamp, so the last of them aren't theirs (contract
+    /// 0.446): `pai-hear` then has the caller's words cut out of the line. Only with a `no`, and good after they spoke on too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub others_follow: bool,
     pub at_us: u64,
 }
 
@@ -1497,6 +1501,9 @@ impl CallPause {
         }
         if (self.theirs).is_some_and(|(from, to)| from >= to || self.finished != Finished::Yes) {
             return invalid("theirs are some words, of somebody who has finished".into());
+        }
+        if self.others_follow && self.finished != Finished::No {
+            return invalid("where others follow, the line isn't over there".into());
         }
         Ok(())
     }

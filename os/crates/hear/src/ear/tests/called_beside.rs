@@ -136,6 +136,7 @@ impl WithRadio {
             finished,
             theirs,
             to_others: None,
+            others_follow: false,
             // The room's clock runs ahead of the real one.
             at_us: self.room.clock.unwrap(),
         };
@@ -381,6 +382,116 @@ fn a_request_before_the_name_stays_with_the_caller_when_radio_follows() {
     assert_eq!(count(&answer), "call 12");
     assert!(answer.words_before_name);
     with.radio_after(&[&answer]);
+}
+
+impl WithRadio {
+    /// Everybody pauses, and by the words others have spoken on after whoever called.
+    fn others_follow(&mut self) -> HearingLine {
+        self.room.hears(300, false);
+        let paused = self.pause();
+        self.answers(&paused, Finished::No, true);
+        paused
+    }
+
+    /// The words at the pause they are in.
+    fn pause(&mut self) -> HearingLine {
+        for _ in 0..200 {
+            while let Some(message) = self.room.lines.recv(Duration::ZERO).unwrap() {
+                let line: HearingLine = message.parse().unwrap();
+                assert!(!line.since_name, "nobody has said yet that others speak");
+                if line.until_us.is_some() {
+                    return line;
+                }
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        panic!("no words at the pause");
+    }
+
+    fn answers(&mut self, line: &HearingLine, finished: Finished, others_follow: bool) {
+        let answer = CallPause {
+            line: line.line.clone(),
+            until_us: line.until_us.unwrap(),
+            finished,
+            theirs: None,
+            to_others: None,
+            others_follow,
+            at_us: self.room.clock.unwrap(),
+        };
+        answer.check().unwrap();
+        (self.room.pauses.publish_json(monotonic_us(), &answer)).unwrap();
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    /// The mind reads the call it is asked about until others follow it, and its words are cut out.
+    fn cut(&mut self) -> HearingLine {
+        loop {
+            let asked = self.asked();
+            let words = asked.words.as_deref().unwrap();
+            let words: Vec<&str> = words.split(' ').collect();
+            let name = usize::from(asked.name_in_line.unwrap().word);
+            assert_eq!(words[name], "call");
+            let others = |word: &&str| *word != "call";
+            let from = words[..name].iter().rposition(others).map_or(0, |n| n + 1);
+            let to = words[name..].iter().position(others).map(|n| name + n);
+            let theirs = to.map(|to| (from as u16, to as u16));
+            let finished = theirs.map_or(Finished::No, |_| Finished::Yes);
+            self.says(&asked, finished, theirs);
+            if theirs.is_some() {
+                break;
+            }
+        }
+        self.told(|line| line.r#final && count(line).starts_with("call"))
+    }
+}
+
+/// They call in a quiet room, and only then a radio begins, which never leaves the line quiet for long. By the words at one of
+/// its pauses others have spoken on: theirs are cut out, and the radio's line goes on beside them.
+#[test]
+fn who_called_first_has_finished_though_a_radio_began_after() {
+    let mut with = WithRadio::new("beside-later");
+    with.calls(CALLER, 3_000);
+    with.speaks(RADIO, 3_000);
+    let line = with.others_follow();
+    let theirs = with.cut();
+    assert_eq!(theirs.line, line.line);
+    assert_eq!(count(&theirs), "call 6");
+    assert!(!theirs.words_before_name);
+    with.radio_after(&[&theirs]);
+}
+
+/// A pause at which they are in the middle of it says nothing of others: nobody is asked whose the words are.
+#[test]
+fn who_goes_on_after_a_pause_alone_is_asked_nothing_more() {
+    let mut with = WithRadio::new("beside-alone");
+    with.calls(CALLER, 2_000);
+    for _ in 0..2 {
+        with.room.hears(300, false);
+        let paused = with.pause();
+        with.answers(&paused, Finished::No, false);
+        with.speaks(CALLER, 1_000);
+    }
+    with.room.hears(300, false);
+    let paused = with.pause();
+    with.answers(&paused, Finished::Yes, false);
+    let over = with.room.over_in_quiet();
+    assert_eq!(over.line, paused.line);
+}
+
+/// They call twice in the radio's one line: each call is cut out in its turn, the first one first.
+#[test]
+fn each_call_in_a_line_is_cut_out_in_its_turn() {
+    let mut with = WithRadio::new("beside-twice");
+    with.calls(CALLER, 3_000);
+    with.speaks(RADIO, 3_000);
+    // The second call says by itself that the line holds more than one.
+    with.calls(CALLER, 2_000);
+    with.speaks(RADIO, 1_000);
+    let first = with.cut();
+    assert_eq!(count(&first), "call 6");
+    let second = with.cut();
+    assert_ne!(second.line, first.line);
+    assert_eq!(count(&second), "call 4");
 }
 
 /// Words of self-harm beside a radio wait for nobody: no mind says a word here.

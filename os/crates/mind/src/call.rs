@@ -692,6 +692,7 @@ impl Call {
         Some(CallPause {
             theirs: None,
             to_others: None,
+            others_follow: false,
             line: line.id.clone(),
             until_us,
             finished,
@@ -725,6 +726,7 @@ impl Call {
         Some(CallPause {
             theirs: None,
             to_others: None,
+            others_follow: false,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,
@@ -766,6 +768,7 @@ impl Call {
             finished,
             theirs: None,
             to_others: Some(others),
+            others_follow: false,
             at_us: now_us,
         };
         self.is_to_others(index, others, now_us);
@@ -818,6 +821,7 @@ impl Call {
             Some(CallPause {
                 theirs: None,
                 to_others: None,
+                others_follow: false,
                 line: line.id.clone(),
                 until_us: pause.until_us,
                 finished: Finished::Asked,
@@ -836,6 +840,7 @@ impl Call {
         (!line.heard && line.ended_us.is_none()).then(|| CallPause {
             theirs: None,
             to_others: None,
+            others_follow: false,
             line: line.id.clone(),
             until_us,
             finished: Finished::NotKnown,
@@ -991,6 +996,7 @@ impl Call {
                 finished: Finished::NotKnown,
                 theirs: None,
                 to_others: Some(true),
+                others_follow: false,
                 at_us: now_us,
             });
         }

@@ -264,6 +264,8 @@ enum Told {
         until_us: u64,
         quiet: Duration,
         finished: Finished,
+        /// By its words, somebody else has spoken on after whoever called.
+        others_follow: bool,
         /// The line as it was asked about, where the model said that they are done with it.
         done: Option<Box<HearingLine>>,
         /// Whether the model answered at all.
@@ -625,9 +627,10 @@ impl Asking {
             let took = began.elapsed().as_millis();
             let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);
             let done = matches!(said, Ok(AtPause::Finished)).then(|| Box::new(asked));
+            let others_follow = matches!(said, Ok(AtPause::OthersFollow));
             let finished = match said {
                 Ok(AtPause::Finished | AtPause::SaySomething) => Finished::Yes,
-                Ok(AtPause::Middle) => Finished::No,
+                Ok(AtPause::Middle | AtPause::OthersFollow) => Finished::No,
                 Err(why) => {
                     eprintln!("pai-call: line {line} at a pause: no answer ({})", why.0);
                     Finished::NotKnown
@@ -642,6 +645,7 @@ impl Asking {
                 until_us,
                 quiet,
                 finished,
+                others_follow,
                 done,
                 in_reach,
             });
@@ -676,6 +680,7 @@ fn whose(
         },
         theirs: said.unwrap_or_default(),
         to_others: None,
+        others_follow: false,
         at_us: now_us,
     }
 }
@@ -1042,6 +1047,7 @@ pub fn serve(
                     until_us,
                     quiet,
                     finished,
+                    others_follow,
                     done,
                     in_reach,
                 } => {
@@ -1055,7 +1061,8 @@ pub fn serve(
                         call.done_with(&asked, until_us);
                     }
                     let said = call.finished(&line, until_us, quiet, finished, now_us);
-                    if let Some(said) = said {
+                    if let Some(mut said) = said {
+                        said.others_follow = others_follow && said.finished == Finished::No;
                         let _ = pauses.publish_json(now_us, &said);
                     }
                 }
