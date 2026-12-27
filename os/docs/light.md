@@ -41,7 +41,7 @@ What it draws (`crates/light/src/ring.rs`):
 | is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
 | speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
-| was put to sleep | the person's light, else the asleep face. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state` |
+| was put to sleep | a light that a person asks for over their own (`light/show`'s `request`, `priority` person: a hand's little light), at once and for as long as it holds; else the person's light, else the asleep face. What the lamp itself, a skill or an agent wants isn't drawn. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state`; `light/show` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
 
 - **The gate's word lasts as long as it says** (`GateSenses::LASTS`). Without a
