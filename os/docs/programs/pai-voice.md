@@ -94,7 +94,7 @@ From the hardware: microphone 2.
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
-| `hearing/turn` | kept | `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
+| `hearing/turn` | kept | `pai-gate`, `pai-light`, `pai-mind`, `pai-speak`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` (the design's; not seen in the code) | – | no program |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name`, `pai-sound` |

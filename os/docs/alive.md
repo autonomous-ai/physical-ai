@@ -415,7 +415,7 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
   lost" is a name heard in the sleep that a voice event (a new session, a
   lost input, a turn's end) left without its speech to count it: the sleep
   is kept, only that name is let go (#6028).
-- **A tap**, or a hand kept a second, wakes it when asleep (#3747). Awake, a tap is "are you there?" (First,
+- **A tap** on a lamp put to sleep opens its ears and lights it low, and it sleeps on unless somebody speaks to it (#13006); a hand kept a second wakes it (#3747), without a sound; the button wakes it with one. Awake, a tap is "are you there?" (First,
   #711, 05:05). It looks up: the head lifts (`LOOK_UP`, pitch -0.06 rad,
   made plain by #8635 from 0.035, under the wake's 0.065), and toward a face
   the eyes saw in the last second, more for one high in the picture and

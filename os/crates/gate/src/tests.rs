@@ -1139,3 +1139,120 @@ fn a_tap_on_a_sleeping_lamp_ends_the_alarm_that_sounds() {
     gate.voice(VoiceState::of(Voice::Speaking), 9 * S);
     assert!(gate.controls(&pressed(2, true), 9 * S).is_some());
 }
+
+/// `call/open` as `pai-mind` says it: the ear open to a hand until `until_us`, or closed.
+fn ear(until_us: Option<u64>) -> CallOpen {
+    CallOpen {
+        open: until_us.map(|until_us| pai_msgs::EarOpen {
+            why: CalledWhy::Touch,
+            since_us: 1,
+            until_us,
+        }),
+    }
+}
+
+fn turn(line: &str, state: &str, words: Option<bool>) -> HearingTurn {
+    serde_json::from_value(
+        serde_json::json!({"line": line, "state": state, "since_us": 1, "words": words}),
+    )
+    .unwrap()
+}
+
+/// A lamp put to sleep, and a short touch at 10 s that the mind has opened its ear for.
+fn touched_asleep() -> Gate {
+    let mut gate = read_unmuted();
+    gate.controls(&pressed(1, true), 9 * S);
+    gate.muted(Mute::PutToSleep);
+    assert_eq!(shut_why(&gate, 9 * S).as_deref(), Some("put_to_sleep"));
+    gate.ear(&ear(Some(18 * S)), 9 * S);
+    assert!(!gate.senses(9 * S).open, "nobody has touched it");
+    // Read before the touch it is for.
+    gate.touched(&touch(9 * S, 9 * S + 60_000, true), 9 * S + 70_000);
+    assert!(gate.senses(9 * S + 70_000).open);
+    gate.ear(&ear(None), 9 * S + 80_000);
+    assert!(!gate.senses(9 * S + 80_000).open);
+    gate.controls(&pressed(1, true), 10 * S);
+    gate.touched(&touch(10 * S, 10 * S + 60_000, true), 10 * S + 70_000);
+    assert!(
+        !gate.senses(10 * S + 70_000).open,
+        "the mind hasn't opened its ear"
+    );
+    gate.ear(&ear(Some(18 * S)), 10 * S + 80_000);
+    let senses = gate.senses(10 * S + 80_000);
+    assert_eq!(
+        (senses.open, senses.why.as_deref()),
+        (true, Some(GateSenses::TOUCHED))
+    );
+    assert!(!senses.may_see(), "its eyes stay shut");
+    let may = gate.may_say(10 * S + 80_000).unwrap();
+    assert_eq!(may.may, MaySay::Set, "the sleep still stands");
+    gate
+}
+
+/// Nobody speaks: once the ear closes, or nobody says any more that it is open, it sleeps on.
+#[test]
+fn a_short_touch_opens_the_ears_of_a_sleeping_lamp_and_it_sleeps_on() {
+    let mut gate = touched_asleep();
+    gate.controls(&pressed(1, true), 12 * S);
+    gate.ear(&ear(None), 12 * S);
+    assert_eq!(shut_why(&gate, 12 * S).as_deref(), Some("put_to_sleep"));
+    gate.ear(&ear(Some(18 * S)), 12 * S + 1);
+    assert!(!gate.senses(12 * S + 1).open, "a new touch, or none");
+    assert!(!gate.spoken_awake());
+    let mut gate = touched_asleep();
+    gate.controls(&pressed(1, true), 14 * S);
+    assert!(!gate.senses(14 * S).open, "the mind is silent");
+    // Before anybody speaks nobody tells of a line. One that is told of no more is over.
+    let mut gate = touched_asleep();
+    gate.deaf();
+    assert!(gate.senses(10 * S + 90_000).open, "a line may still begin");
+    gate.turn(&turn("l-1", "speaking", None), 10 * S + 90_000);
+    gate.ear(&ear(None), 11 * S);
+    gate.deaf();
+    gate.controls(&pressed(1, true), 11 * S);
+    assert!(!gate.senses(11 * S).open, "the ear for it is gone");
+    // A cough is a line without words, and somebody else's line isn't for the lamp.
+    for ends in [true, false] {
+        let mut gate = touched_asleep();
+        gate.turn(&turn("l-1", "speaking", None), 11 * S);
+        gate.ear(&ear(None), 12 * S);
+        gate.controls(&pressed(1, true), 12 * S);
+        assert!(gate.senses(12 * S).open, "somebody is speaking");
+        if ends {
+            gate.turn(&turn("l-1", "ended", Some(false)), 12 * S);
+        } else {
+            let mut others = judged("l-1", None, 12 * S);
+            (others.called.open, others.settled) = (false, true);
+            gate.verdict(&others, 12 * S);
+        }
+        assert!(!gate.senses(12 * S).open && !gate.spoken_awake());
+    }
+}
+
+/// Somebody speaks to it after the touch: it wakes. "Stop" is for the alarm, and it sleeps on.
+#[test]
+fn a_word_after_the_touch_wakes_it_and_a_stop_does_not() {
+    for (kind, wakes) in [(None, true), (Some(CallKind::Stop), false)] {
+        let mut gate = touched_asleep();
+        gate.turn(&turn("l-1", "speaking", None), 11 * S);
+        let mut verdict = judged("l-1", kind, 12 * S);
+        verdict.called.open = true;
+        gate.verdict(&verdict, 12 * S);
+        assert_eq!(gate.spoken_awake(), wakes, "{kind:?}");
+        assert!(!gate.spoken_awake(), "told once");
+    }
+    // A line from before the touch, and one with the slide closed, wake nobody.
+    let mut gate = touched_asleep();
+    let mut verdict = judged("l-0", None, 12 * S);
+    verdict.called.open = true;
+    gate.verdict(&verdict, 12 * S);
+    assert!(!gate.spoken_awake());
+    gate.controls(&controls(Some(switch(Some(true))), false), 12 * S);
+    assert_eq!(shut_why(&gate, 12 * S).as_deref(), Some("slide"));
+    let mut plain = read_unmuted();
+    plain.controls(&pressed(1, true), 10 * S);
+    plain.muted(Mute::Muted);
+    plain.touched(&touch(10 * S, 10 * S, true), 10 * S);
+    plain.ear(&ear(Some(18 * S)), 10 * S);
+    assert_eq!(shut_why(&plain, 10 * S).as_deref(), Some("muted"));
+}

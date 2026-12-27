@@ -24,12 +24,14 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `call/open` | kept | `pai-mind` |
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/hold` | kept | – |
 | `gate/may_say` | kept | – |
 | `gate/muted` | kept | – |
+| `hearing/turn` | kept | `pai-voice` |
 | `stop/heard` | event | `pai-hear`, `pai-stop` |
 | `stop/settled` | kept | `pai-mind` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
