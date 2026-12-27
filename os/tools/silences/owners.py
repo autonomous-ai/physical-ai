@@ -46,6 +46,14 @@ def owner(r, of, a, b, heard_all):
         turn = [(at, p) for at, _, p in r["hearing/turn"] if lo - 2_000_000 <= at <= hi + 500_000]
         said = {p.get("words") for _, p in turn}
         return "lets somebody talk", "words" if True in said else "no word" if False in said else "not known"
+    # In the middle of a sentence: its end was told, so all its sound had come (`to`). A remark that lets somebody talk isn't told on
+    # `voice/now`, which is of answers alone.
+    there = [at for at, _, p in r["voice/saying"] if p["of"] == of and p["from"] + 480 < b[2] <= (p.get("to") or 0) + 480]
+    if there and min(there) <= lo and b[2] - a[2] >= 0:
+        turn = [(at, p) for at, _, p in r["hearing/turn"] if lo - 2_000_000 <= at <= hi + 500_000]
+        said = {p.get("words") for _, p in turn}
+        if turn: return "lets somebody talk", "words" if True in said else "no word" if False in said else "not known"
+        return "pai-speak or pai-sound: its sound was there", ""
     begins = [at for at, _, p in r["voice/saying"] if p["of"] == of and abs(p["from"] - b[2]) <= 480]
     begins = min(begins) if begins else None
     if begins is not None and begins <= lo:

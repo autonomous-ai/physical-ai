@@ -20,6 +20,7 @@ base=play("a",S,100,0)+play("a",6*S,100,48000)+[say(S-50000,0),goal(S-900000),as
 now=lambda at,s:(at,"voice/now",{"answers":"l","silent":s} if s else {"answers":"l"})
 base+=[now(500000,False)]
 T=lambda at,w:(at,"hearing/turn",{"line":"m","state":"ended","words":w})
+whole=lambda at:(at,"voice/saying",{"of":"a","at":0,"from":0,"to":96000,"words":"One two. "})
 cases={
  "model":[goal(5*S+500000),ask(5*S+500100,1000),say(6*S-100000,48000)],
  "pai-act":[goal(5*S+500000),ask(5*S+500100,2*S),say(6*S-100000,48000)],
@@ -27,6 +28,10 @@ cases={
  "maker":[goal(2*S),ask(2*S,1000),say(6*S-100000,48000)],
  "pai-speak":[goal(2*S),ask(2*S,1000),say(2*S,48000)],
  "somebody":[goal(2*S),ask(2*S,1000),say(2*S,48000),now(3*S,True),now(5*S+900000,False),T(5*S+800000,False)],
+ # In the middle of a sentence, of a remark: `voice/now` says nothing of it. All its sound had come, or it hadn't.
+ "lets somebody talk":[goal(2*S),whole(2*S),T(3*S,True)],
+ "pai-speak or":[goal(2*S),whole(2*S)],
+ "the voice's maker: words there":[goal(2*S),whole(6*S-100000)],
  "another":[goal(2*S),say(2*S,48000)]+[(at,t,{**p,"of":"b"}) for at,t,p in play("b",4*S,50,0)],
 }
 bad=0
@@ -34,7 +39,7 @@ for want,more in cases.items():
     for write,at in ((rec,CASE),(lamp,CASE+"-run")):
         write(at,base+more); out=subprocess.run([sys.executable,"-I",os.path.join(HERE,"owners.py"),at],capture_output=True,text=True)
         rows=[l for l in out.stdout.splitlines() if l.startswith("    3.0 s")]
-        ok=len(rows)==2 and all(want in l for l in rows) and "a whole sentence" in rows[1] and "One" not in out.stdout; bad+=not ok
+        ok=len(rows)==2 and all(want in l for l in rows) and ("BROKEN OFF" if whole(0)[2] in [p for _,_,p in more] else "a whole sentence") in rows[1] and "One" not in out.stdout; bad+=not ok
         print("ok " if ok else "BAD",want,write.__name__,"|",rows[1].strip() if len(rows)==2 else (out.stdout+out.stderr)[-300:])
 lamp(CASE+"-short",[e for e in base if e[1]!="voice/now"]); out=subprocess.run([sys.executable,"-I",os.path.join(HERE,"owners.py"),CASE+"-short"],capture_output=True,text=True)
 ok="left out, it has no voice/now" in out.stdout; bad+=not ok; print("ok " if ok else "BAD","a topic is missing")
