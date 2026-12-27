@@ -6316,7 +6316,10 @@ như trên. Sau 25 phút không ai trả lời thì là `no_answer`.
 **Điều một agent trên máy tính hỏi khi kết thúc lượt** ("Xoá hai tệp này nhé?", hợp đồng [0.485](../contract/0.485.md)):
 lượt kết thúc không cho biết lời cuối có hỏi gì không. `pai-mind` đọc lời đó rồi báo lại (`tasks/work_asks`, giữ cùng lời
 đó). Nếu có hỏi, việc chờ người dùng như trên cho đến khi họ trả lời hoặc dừng việc, và agent được giữ mở để chờ. Nếu
-không, việc đã xong.
+không, việc đã xong. Lời giao việc cho agent biết cách này: nếu không thể làm tiếp khi thiếu người dùng, nó kết thúc lượt bằng câu hỏi.
+
+**Điều chính máy tính hỏi trên màn hình** (xin quyền hay chọn) không có số trong `asks`: câu trả lời nói với đèn không tới được.
+Đèn nói rằng việc đang chờ họ ở máy tính đó (`TaskWork::asks_there`), không hỏi như một câu trả lời được tại đây.
 
 ## Đóng harness của chính đèn khi việc xong, chờ kể tin tối đa một phút (#6530)
 
