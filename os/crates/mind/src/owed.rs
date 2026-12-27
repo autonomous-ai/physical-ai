@@ -551,7 +551,7 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
 pub(crate) struct Speaks<'a> {
     pub(crate) person: Option<&'a str>,
     pub(crate) face: Option<u64>,
-    /// The number the ears gave their voice (contract 0.501).
+    /// The number the ears gave their voice (contract 0.505).
     pub(crate) voice: Option<u64>,
 }
 
