@@ -1,0 +1,134 @@
+[
+ {
+  "id": "timer",
+  "kind": "kept by itself",
+  "says": "Hey Lamp, set a timer for eight minutes.",
+  "faced": true
+ },
+ {
+  "id": "cancel",
+  "kind": "kept by itself",
+  "says": "Cancel the timer, please.",
+  "faced": true
+ },
+ {
+  "id": "light",
+  "kind": "kept by itself",
+  "says": "Make your light a bit warmer.",
+  "faced": true
+ },
+ {
+  "id": "weather",
+  "kind": "kept by itself",
+  "says": "What's the weather like in Porto tomorrow?",
+  "faced": true
+ },
+ {
+  "id": "joke",
+  "kind": "kept by itself",
+  "says": "Tell me a joke.",
+  "faced": true
+ },
+ {
+  "id": "talk-about",
+  "kind": "kept by itself",
+  "says": "Tell me for a minute how cheese is made.",
+  "faced": true
+ },
+ {
+  "id": "again",
+  "kind": "kept by itself",
+  "says": "Tell me again how cheese is made.",
+  "faced": true
+ },
+ {
+  "id": "how-are-you",
+  "kind": "kept by itself",
+  "says": "How are you today?",
+  "faced": true
+ },
+ {
+  "id": "job",
+  "kind": "kept by itself",
+  "says": "Ask your agent for three quiet hotels in Hue.",
+  "faced": true
+ },
+ {
+  "id": "volume",
+  "kind": "kept by itself",
+  "says": "Speak a little louder, please.",
+  "faced": true
+ },
+ {
+  "id": "sum",
+  "kind": "kept by itself",
+  "says": "What's seventeen times six?",
+  "faced": true
+ },
+ {
+  "id": "what-can-you",
+  "kind": "kept by itself",
+  "says": "What can you do, actually?",
+  "faced": true
+ },
+ {
+  "id": "wedding",
+  "kind": "to be told in the evening",
+  "says": "My sister is getting married on the fourteenth of May!",
+  "faced": true
+ },
+ {
+  "id": "moving",
+  "kind": "to be told in the evening",
+  "says": "We're moving to Porto in March, it's decided.",
+  "faced": true
+ },
+ {
+  "id": "quit",
+  "kind": "to be told in the evening",
+  "says": "I handed in my notice this morning.",
+  "faced": true
+ },
+ {
+  "id": "mug",
+  "kind": "to be told in the evening",
+  "says": "This mug was my grandmother's. She drank from it every day.",
+  "faced": true
+ },
+ {
+  "id": "bike",
+  "kind": "to be told in the evening",
+  "says": "I finally fixed the old bike, it took me all of Sunday.",
+  "faced": true
+ },
+ {
+  "id": "fight",
+  "kind": "to be told in the evening",
+  "says": "Ben and I had a bad fight last night.",
+  "faced": true
+ },
+ {
+  "id": "cat",
+  "kind": "to be told in the evening",
+  "says": "My cat is very sick.",
+  "faced": true
+ },
+ {
+  "id": "exam",
+  "kind": "to be told in the evening",
+  "says": "I passed the exam! After three years!",
+  "faced": true
+ },
+ {
+  "id": "baby",
+  "kind": "to be told in the evening",
+  "says": "It's a girl, she was born at four this morning.",
+  "faced": true
+ },
+ {
+  "id": "lost",
+  "kind": "to be told in the evening",
+  "says": "I lost my wallet somewhere on the way here.",
+  "faced": true
+ }
+]
