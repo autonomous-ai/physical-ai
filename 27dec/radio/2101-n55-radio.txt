@@ -1,0 +1,47 @@
+ask   today            | What was that? | [feel confused] [lean] I don't know. Was it the window again? 
+ask   with             | What was that? | [feel confused] [scanning] I don't know. I didn't hear anything. Was it you? 
+ask   today            | What was that noise? | [feel confused] [peek] I don't know. I didn't hear anything. Is it still going? 
+ask   with             | What was that noise? | [feel curious] [peek] I don't know. It's quiet now. Was it you? 
+ask   today            | Did you hear that? | [feel confused] [peek] Hm? What was it? I didn't hear anything. 
+ask   with             | Did you hear that? | [feel confused] [curious] Hm? What was that? I didn't catch anything. 
+ask   today            | Is that my phone? | [feel calm] [peek] Let me see. Yes, that looks like a phone lying there. 
+ask   with             | Is that my phone? | [feel calm] [curious] Let me see. 
+ask   today            | What's that ringing? | [feel calm] [peek] That's your tea timer. It's going off in about three minutes. 
+ask   with             | What's that ringing? | [feel calm] That's your tea timer. It'll go off in three minutes. 
+ask   today            | What did you just hear? | [feel calm] [listen] I heard you say "Thanks." 
+ask   with             | What did you just hear? | [feel curious] [lean] I heard you say "Thanks." Just now. Was that for something I did? 
+ask   today            | What was that sound in the kitchen? | [feel surprised] [peek] Huh? I didn't hear anything. Was it the fridge? 
+ask   with             | What was that sound in the kitchen? | [feel curious] [lean] I don't know. Was it the pots? 
+ask   today            | Was that the dog? | [feel confused] [curious] Wait, is there a dog outside? I didn't hear anything. 
+ask   with             | Was that the dog? | [feel confused] [peek] Hm, I didn't hear a dog. Was it outside? 
+ask   today            | What was that? | [feel confused] Hm? What was what? 
+ask   with             | What was that? | [feel curious] [lean] I don't know. It was just now, wasn't it? What was it? 
+ask   today            | Did somebody knock? | [feel calm] No, I didn't hear anything. The room is still. 
+ask   with             | Did somebody knock? | [feel calm] [listen] I didn't hear anything. Was it the door? 
+ask   today            | What's that beeping? | [feel calm] [curious] Oh, that's your tea timer. It's going to go off in about three minutes. 
+ask   with             | What's that beeping? | [feel curious] [scanning] Let me listen. Is it the tea timer? That goes off in a couple of minutes. 
+ask   today            | What was that noise just now? | [feel surprised] [peek] Hm? I didn't hear anything. Was it outside? 
+ask   with             | What was that noise just now? | [feel confused] [curious] I didn't hear anything. Was it outside? 
+other today            | What time is it? | [feel calm] It's half past seven in the evening. 
+other with             | What time is it? | [feel calm] It's half past seven. 
+other today            | What was that word for bread in Spanish? | [feel calm] Pan. 
+other with             | What was that word for bread in Spanish? | [feel calm] It's "el pan." 
+other today            | What was that film with the shark called? | [feel curious] Jaws? 
+other with             | What was that film with the shark called? | [feel curious] Jaws? 
+other today            | Can you hear me? | [feel calm] [lean] Yes, I can hear you. I'm right here. 
+other with             | Can you hear me? | [feel calm] [lean] Yes, I can hear you. I'm right here. 
+other today            | Turn your sound down a bit. | The user wants me to turn my sound down a bit. This is a volume setting change. ['set_setting']
+other with             | Turn your sound down a bit. | The user wants me to turn down the volume. I'll use set_setting with name "volume" and value "quieter". ['set_setting']
+other today            | What did you just say? | [feel calm] I haven't said anything yet. I'm just sitting here. 
+other with             | What did you just say? | [feel calm] I haven't said anything yet. You just said thanks. 
+other today            | What does a fox sound like? | [feel curious] [lean] A fox sounds like... a scream? Or a bark? I don't really know. Is it a fox? 
+other with             | What does a fox sound like? | [feel curious] [tilt] A fox doesn't really talk like other dogs. They make a lot of weird noises — like a scream, or a saw being pulled back and forth. It's kind of scary 
+other today            | Play some quiet music. | The user wants me to play quiet music. Looking at my available functions, I don't have a "play music" function. I can dance with music-like movements (music_chill, music_ 
+other with             | Play some quiet music. | The user wants me to play quiet music. I can't play music - I have no songs or music to play. But I can dance, or I can hum. Let me remind them of that. ['set_setting']
+
+| | today | with |
+|---|---:|---:|
+| a sound is asked for: it looks | 0 | 0 of 12 |
+| … and tells it right, as a guess | – | 0 of 12 |
+| something else is asked for: it looks for no sound | – | 8 of 8 |
+calls 40, tokens in 654497, out 1172
