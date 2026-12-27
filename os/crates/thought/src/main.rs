@@ -481,6 +481,14 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     if let Some(why) = (outcome.why.as_deref().filter(|_| of_its_voice)).and_then(why_not_said) {
         went = why.to_owned();
     }
+    // What a skill keeps for them alone. Its code read as over and done: with them alone again, none of 24
+    // picked it once more, 10 of 16 told so, and none of 8 with the other one still there (Qwen, 27 Dec).
+    let for_them_alone = own
+        && (outcome.who, outcome.outcome) == (Actor::Skills, Went::Dropped)
+        && outcome.why.as_deref() == Some("not_alone");
+    if for_them_alone {
+        went = "not done: somebody else was with them. Nobody noticed anything of it, so it is still to come".to_owned();
+    }
     fresh.did.push(stream::Did {
         at_us: now_us,
         ask: outcome.ask.clone(),
@@ -2203,6 +2211,22 @@ mod tests {
         ] {
             let talk = ended("run-5-3", "voice", "talk", "dropped", Some(why));
             outcome_told(&talk, "run", 9, &mut fresh);
+            assert_eq!(fresh.did.pop().unwrap().went, told);
+        }
+        // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.
+        for (ask, how, why, told) in [
+            (
+                "run-5-4",
+                "dropped",
+                "not_alone",
+                "not done: somebody else was with them. Nobody noticed anything of it, so it is still to come",
+            ),
+            ("run-5-5", "cut", "not_alone", "cut, not_alone, your ask"),
+            ("run-5-6", "dropped", "busy", "dropped, busy, your ask"),
+            ("other-5", "dropped", "not_alone", "dropped, not_alone"),
+        ] {
+            let skill = ended(ask, "skills", "run.morning-agenda", how, Some(why));
+            outcome_told(&skill, "run", 9, &mut fresh);
             assert_eq!(fresh.did.pop().unwrap().went, told);
         }
         // None is among those that start a step.

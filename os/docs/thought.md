@@ -792,6 +792,10 @@ already`, `they spoke first, so it wasn't said, and they haven't heard it` (also
 a burning pan again in 13 of 20, so in 19 (core-loop-m2, 26 December). As the code `unsaid` it read as a voice that had failed: a reminder that the voice
 had just told was wished again and said twice (26 December).
 
+**A skill of its own dropped as they weren't alone** (`not_alone`) is told as `not done: somebody else was with them. Nobody noticed
+anything of it, so it is still to come`. Its code read as over: with them alone again, none of 24 picked it once more, 10 of 16 told so,
+and none of 8 with the other one still there (Qwen, 27 Dec). One that was `cut` there had begun, and keeps its code.
+
 **Somebody is in need** (`signals.in_need_us`, contract 0.339): `Somebody is in need: 4 min ago they said words that may mean
 they might harm themselves. Your body keeps still beside them.` Told with each moment as long as `pai-mind`'s care hold holds, and the
 rows of such a step have no words (`withheld`: `care`).
