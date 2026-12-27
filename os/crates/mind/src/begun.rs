@@ -1208,8 +1208,10 @@ impl Mind {
         let (lately, deeds) =
             self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
         system.push_str(&lately);
+        // The kept things that what it thought back to for the last line told.
+        let mut told_then = Vec::new();
         let as_talk = match spoke {
-            true => self.as_talk(&own, &now, world),
+            true => self.as_talk(&own, &now, world, &line.line, &mut told_then),
             false => Vec::new(),
         };
         let last = spoke.then(|| self.last_words(&own, &now, world));
@@ -1380,7 +1382,7 @@ impl Mind {
             person,
             several,
             forgot_us: read.forgot_us,
-            kept: read.recalled.kept,
+            kept: [read.recalled.kept, told_then].concat(),
             unwritten: hard,
             took: read.took,
         }

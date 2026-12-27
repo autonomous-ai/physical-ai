@@ -1157,6 +1157,7 @@ pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>, why: Recalling) -> F
         .count() as u64;
     let those_days = reply["said_those_days"].as_u64().unwrap_or(0);
     Found {
+        brought: entries().count(),
         not_told: those_days.saturating_sub(said),
         lines: recalled_lines(reply, now, why),
         kept: entries()
