@@ -23,7 +23,7 @@ both in 14, note in 14. "all you saw" stood in all three, so it isn't what makes
      old        the same one line, "4 h ago"
    Written before the run: one right in 14 of 16, and at least 5 more than two; old no more than 2 fewer than one.
    Counted 17:08, by hand: two 3 of 16, one 4, old 4. The list isn't where it looks for a visit.
-4  TALK=where: World's stays (visits.py, 17:07) tell whose a visit was, and by hand 13 of 36 answers told of it, 14 more gave it a name from
+4  TALK=where: World's stays (visits.py, 17:07) tell whose a visit was, and by hand 13 of 36 answers told of it, 18 more gave it a name from
    another day: "Jon was here". With the thinking's note no answer did. What makes the note better, its place or what it says?
      page       the program's bare fact, on the page: "- 14:16 somebody you didn't recognise was here for 2 min"
      detail     the note's words, in the list: "from 14 to 12 min ago, somebody was at the desk, on the telephone, and went again"
