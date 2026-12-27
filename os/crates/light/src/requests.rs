@@ -35,7 +35,9 @@
 //! An ask with an `id` ends once, however it goes ([`Requests::ends`]): the
 //! contract's one end on `act/progress` for each (`docs/light.md`, "How an ask
 //! ends"). Another `id` from an asker is a new ask, and a new claim.
-use pai_msgs::{Light, LightOutranked, LightOwner, LightRequest, Priority, Went, is_id};
+use pai_msgs::{
+    Light, LightOutranked, LightOwner, LightPattern, LightRequest, Priority, Went, is_id,
+};
 use std::collections::VecDeque;
 
 /// At most this many askers are kept at once, given way or not; another is
@@ -536,11 +538,21 @@ impl Requests {
     /// Keep the light itself untouched. Settle only the sign's colour here,
     /// so a new command or a mark during the line can change it, and the
     /// confirmation from the ring matches the light it was actually given.
-    pub(crate) fn answer_over(&mut self, now_us: u64, person: Option<&Light>) {
+    /// `breathes`: a request's light where it is drawn otherwise than asked for, as what the lamp feels breathes in it.
+    pub(crate) fn answer_over(
+        &mut self,
+        now_us: u64,
+        person: Option<&Light>,
+        breathes: impl Fn(&LightRequest) -> Option<Light>,
+    ) {
         let (base, Some(sign)) = self.layers(now_us) else {
             return;
         };
-        let standing = base.map(|i| &self.held[i].request.light).or(person);
+        let asked = base.map(|i| &self.held[i].request);
+        let drawn = asked.and_then(breathes);
+        let standing = (drawn.as_ref())
+            .or(asked.map(|asked| &asked.light))
+            .or(person);
         let held = &self.held[sign];
         let answer = standing.map(|light| light.answering_call(held.request.pattern.is_some()));
         if let Some(light) = answer.or_else(|| held.call.clone()) {
@@ -678,6 +690,21 @@ impl Requests {
             }
             self.held[at].told = by;
         }
+    }
+
+    /// The breath of what the lamp feels, while it holds: none over a light a person works by, where a feeling
+    /// lifts the light once and doesn't breathe.
+    pub fn feels(&self, now_us: u64) -> Option<(Light, LightPattern)> {
+        let its = |held: &&Held| {
+            let claim = &held.request.claim;
+            claim.source == LightRequest::FEELING && claim.holds_at(&self.clock_id, now_us)
+        };
+        let held = self
+            .held
+            .iter()
+            .find(its)
+            .filter(|held| !self.given_way(held))?;
+        Some((held.request.light.clone(), held.request.pattern?))
     }
 
     /// The light shown at `now_us`, if a request holds.
@@ -1200,11 +1227,11 @@ mod tests {
         let green = Light::new(true, "green", 1).unwrap();
         let blue = Light::new(true, "blue", 2).unwrap();
         requests.take(sign.clone(), S, false);
-        requests.answer_over(S, Some(&green));
+        requests.answer_over(S, Some(&green), |_| None);
         assert_eq!(requests.light(S), Some(&green.answering_call(false)));
         requests.person_asked(2 * S);
         requests.ends(2 * S, |_| panic!("the sign still holds"));
-        requests.answer_over(2 * S, Some(&blue));
+        requests.answer_over(2 * S, Some(&blue), |_| None);
         assert_eq!(requests.light(2 * S), Some(&blue.answering_call(false)));
         // A late acknowledgement of the previous drawing cannot begin this one.
         requests.reached(LightRequest::CALLED, &green.answering_call(false));
@@ -1212,7 +1239,7 @@ mod tests {
         requests.reached(LightRequest::CALLED, &blue.answering_call(false));
         assert_eq!(requests.begun().len(), 1);
         requests.take(sign, 3 * S, false);
-        requests.answer_over(3 * S, Some(&blue));
+        requests.answer_over(3 * S, Some(&blue), |_| None);
         assert_eq!(requests.light(3 * S), Some(&blue.answering_call(false)));
         let mut ends = Vec::new();
         requests.ends(5 * S, |end| ends.push(end));

@@ -1010,6 +1010,7 @@ mod tests {
                 person_at_ms: None,
                 request: Some(claim_of("skill:b", "blue", 20_000, &clock)),
                 taken_at_us: Some(1),
+                chosen: None,
             },
         )
         .unwrap();
