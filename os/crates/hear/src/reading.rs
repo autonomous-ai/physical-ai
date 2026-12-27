@@ -163,7 +163,11 @@ pub async fn read(
     let mut ahead_of = None;
     // Since when they pause, and up to where they had spoken, until the whole reading of a called line has begun there.
     let (mut called, mut unread) = (false, None);
-    let mut along: Option<Along> = None;
+    // Who listens along in it, and the one that does; it is over at each pause, and another begins as they go on.
+    let (mut listens, mut along) = (None, None::<Along>);
+    let begins = |by: &Service, sound: &[i16]| {
+        Along::begins(by.clone(), sound.to_vec(), whole.address.clone())
+    };
     if live.is_none() {
         told(Told::Broke("no live connection as it began".into()));
     }
@@ -232,8 +236,9 @@ pub async fn read(
                         true
                     }
                     Some(Sound::Called { along: by }) => {
-                        if !called && let Some(by) = by {
-                            along = Some(Along::begins(by, sound.clone(), whole.address.clone()));
+                        if !called {
+                            along = by.as_ref().map(|by| begins(by, &sound));
+                            listens = by;
                         }
                         called = true;
                         true
@@ -243,6 +248,10 @@ pub async fn read(
                         in_pieces |= std::mem::take(&mut settles);
                         (pause, said_all) = (None, false);
                         (ahead, ahead_of) = (Ahead::new(), None);
+                        // "Hey Lamp", a breath, and then what they want: most calls pause there.
+                        if along.is_none() {
+                            along = listens.as_ref().map(|by| begins(by, &sound));
+                        }
                         true
                     }
                     Some(Sound::Pause { since_us, spoke }) => {
@@ -911,6 +920,79 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// "Hey Lamp", a breath, "what is this?": whoever listened along is over with the breath, and another has the rest.
+    #[tokio::test]
+    async fn after_a_breath_behind_the_name_another_listens_along() {
+        // The upload takes the sound and never answers.
+        let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = format!("http://{}/listen", silent.local_addr().unwrap());
+        let whole = Whole::new(&service(at)).unwrap();
+        // Each connection tells how much sound it had, in tenths of a second.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = format!("ws://{}/listen", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+                let mut samples = 0_u32;
+                while let Some(Ok(message)) = socket.next().await {
+                    match message {
+                        Message::Binary(sound) => {
+                            samples += u32::try_from(sound.len()).unwrap() / 2
+                        }
+                        Message::Text(text) if text.contains("CloseStream") => break,
+                        _ => {}
+                    }
+                }
+                let result = serde_json::json!({"type": "Results", "is_final": true, "start": 0.0,
+                    "duration": f64::from(samples) / 16_000.0,
+                    "channel": {"alternatives": [{"transcript": format!("{} tenths", samples / 1_600)}]}});
+                let _ = socket.send(Message::text(result.to_string())).await;
+            }
+        });
+        let live = live(&["Lamp", "what"], Then::Stays).await;
+        let (says, sounds) = mpsc::unbounded_channel();
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let reads = read(Some(live).into(), &whole, sounds, |one| {
+            drop(tells.send(one))
+        });
+        let speaks = async move {
+            let mut better = Vec::new();
+            says.send(Sound::Heard(vec![9; 8_000])).unwrap();
+            says.send(Sound::Called {
+                along: Some(service(at)),
+            })
+            .unwrap();
+            for (since_us, spoke) in [(7, 1.0), (8, 2.2)] {
+                says.send(Sound::Heard(vec![
+                    9;
+                    if since_us == 7 { 8_000 } else { 16_000 }
+                ]))
+                .unwrap();
+                says.send(Sound::Heard(vec![0; 3_200])).unwrap();
+                says.send(Sound::Pause { since_us, spoke }).unwrap();
+                loop {
+                    if let Some(Told::Better(of, words)) = told.recv().await {
+                        better.push((of, words));
+                        break;
+                    }
+                }
+                if since_us == 7 {
+                    says.send(Sound::Speaks).unwrap();
+                }
+            }
+            says.send(Sound::Over { spoke: 2.2 }).unwrap();
+            (better, told)
+        };
+        let both = async { tokio::join!(speaks, reads) };
+        let ((better, _told), _) = tokio::time::timeout(LAST_WORDS * 4, both)
+            .await
+            .expect("in time");
+        assert_eq!(
+            better,
+            [(7, "12 tenths".into()), (8, "24 tenths".to_owned())]
+        );
     }
 
     /// It hadn't heard all of it when it was asked: "Hey" for "Hey Lamp." (hear-m2, 24 Dec). Asked again, it has. One

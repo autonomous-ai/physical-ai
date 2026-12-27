@@ -203,8 +203,9 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   out in one request as well. On 72 called lines of the lamp's the whole line took 1.3 s from the pause in the middle, the
   other way 0.9 s, the first of both 0.8 (hear-m2, 27 Dec). A line under 2.5 s has nothing of it, as the live service reads
   sound that comes late only 1.2 times as fast as it was spoken. Asked (`Finalize`) and not closed, it cut words in two: 17
-  of 68 lines right, closed 38, whole 41. So it serves one pause; after that the whole reading is alone. It costs a connection
-  more for each such line, and the same sound is read twice.
+  of 68 lines right, closed 38, whole 41. So each serves one
+  pause, and as they go on another begins with the sound so far: most callers pause behind "Hey Lamp". It costs a connection more
+  for each piece of such a line, and the same sound is read twice.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
 - **The mind reads both ways:** `mind/hear` from the old voice, and `again` on `hearing/line`, which nobody says there
   before the change-over. It says `had` once the line is settled and how it went is handed to who answers. A mind that

@@ -262,8 +262,9 @@ impl Stream {
     }
 
     /// This is all: the service reads what it still has to its end, and ends. Of a stream of its own, not of a talk's.
-    pub fn ends(&mut self) {
-        let _ = self.out.try_send(Out::Ends);
+    /// False when it takes no more: then it is never told.
+    pub fn ends(&mut self) -> bool {
+        self.out.try_send(Out::Ends).is_ok()
     }
 
     /// All of the line has gone in. Its words end here, before those of the talk's next line begin.

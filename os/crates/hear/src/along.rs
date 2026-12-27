@@ -7,8 +7,8 @@
 //! as fast as it was spoken, so a line under 2.5 s it has no sooner.
 //!
 //! It is closed and not asked (`Finalize`), as it is still behind there: asked, it ended its words wherever it was, in the middle of
-//! one too, and had 17 of 68 lines right; closed 38, the whole reading 41. So it is of use for one pause. If they go on after it,
-//! the next one has the whole reading alone.
+//! one too, and had 17 of 68 lines right; closed 38, the whole reading 41. So each is of use for one pause, and as they go on another
+//! begins with all of the sound so far: 14 of 25 callers paused behind "Hey Lamp" (Builder 4 on #13006, 27 Dec).
 use crate::{
     address::Address,
     line::Read,
@@ -94,7 +94,9 @@ async fn listens(
                         return None;
                     }
                 }
-                live.ends();
+                if !live.ends() {
+                    return None;
+                }
             }
             said = live.said() => match said? {
                 Said::Heard(heard) => {
