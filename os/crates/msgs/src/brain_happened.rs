@@ -63,7 +63,7 @@ pub struct Happened {
     /// (contract 0.284).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<HappenedFace>,
-    /// Beside `face`, of what is told of one in view: whose face it was then, by memory's id (contract 0.477). Absent
+    /// Beside `face`, of what is told of one in view: whose face it was then, by memory's id (contract 0.478). Absent
     /// when the eyes didn't know them, and once memory forgot. A line heard has its own (`heard.person`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
