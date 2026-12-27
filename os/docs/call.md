@@ -278,7 +278,8 @@ The voice says the words so far of a line still open when whoever began it pause
 and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
 answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
+again while they stay quiet, and told how often it has waited and how long that has been. A sound without a word is no
+answer to that: at the pause after it the silence still counts from their last word, and it is told how long ago the sound was. From then on it has a third
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
 and whoever looks for a word mostly finds it when they are left alone. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
@@ -292,7 +293,8 @@ for that one; but not for the second look at a line nobody has answered, of whic
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 Each question belongs to what it is about, and is closed with it, at the model too: the two of a pause as soon as the line pauses
-again or is over with other words, whether they have finished once the line is over, what its words so far seem once it is judged. So
+again or is over with other words, whether they have finished once the line is over (a sound without a word leaves that one
+open, as it was asked of the words), what its words so far seem once it is judged. So
 no question that nobody waits for keeps a model busy beside the ones somebody does. Two run on to their end: whom a line that is over
 was said to, which the talk remembers, and whether they have finished where the model has not taken the question or gave no answer
 the last time, as only that tells whether it is in reach. The journal says "is asked no longer".
