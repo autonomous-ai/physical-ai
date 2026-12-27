@@ -188,7 +188,11 @@ impl Turn {
         };
         let blocks = open.sound.chunks_exact(BLOCK).zip(&open.speaks);
         let speech = blocks.filter_map(|(block, speaks)| speaks.then_some(block));
-        speech.take(most.div_ceil(BLOCK)).flatten().copied().collect()
+        speech
+            .take(most.div_ceil(BLOCK))
+            .flatten()
+            .copied()
+            .collect()
     }
 
     /// The open line's sound so far.
