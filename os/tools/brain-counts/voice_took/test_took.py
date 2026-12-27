@@ -28,6 +28,14 @@ class Took(unittest.TestCase):
                      "up to 15 letters: all of it is here 50 ms after", "more than 15 letters: all of it is here 50 ms after"):
             self.assertIn(part, told)
 
+    def test_where_the_second_was(self):
+        lines = [line(10, 0, 150, 20), line(20, 0, 150, 20), line(30, 0, 450, 20), line(100, 0, 1150, 20), line(99.9, 0, 150, 20), line(200, 0, 1150, 20),
+                 line(204, 0, 1160, 20)]
+        told = "\n".join(T.told(T.read(lines)))
+        for part in ("in seconds: 0.3: 1, 1.0: 3", "another sentence was asked at the same door and answered: 1 of 3", "of another late one: 0; within 10 s of one: 2 of 3",
+                     "16 to 40: all of it here within 20 ms of its first sound: the late 0 of 3, the others 0 of 4"):
+            self.assertIn(part, told)
+
     def test_without_times_too(self):
         bare = [one.split(": ", 1)[1] for one in (line(1, 0, 150, 20), line(2, 0, 1000, 20))]
         self.assertIn("late by `answered`: 1", "\n".join(T.told(T.read(bare))))

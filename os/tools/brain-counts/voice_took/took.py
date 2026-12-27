@@ -10,6 +10,7 @@ relay and the voice's maker) and `first sound`. A late one is laid to the part t
 import collections, re, sys
 
 LATE_MS = 900                      # from the request; to the ear some 0.1 s more, the lists' "a second"
+AT_ONCE_MS = 20
 FRESH_MS = 40                      # a kept connection takes the words in under 1 ms, a new one opens in 70 or more
 PARTS = ("connected", "answered", "first sound")
 LINE = re.compile(r"^(?:(\d+\.\d+) )?.*?pai-speak: (\d+) letters from (\w+)(, nearer)?(, again)?(?:, ([^:]*))?: (.*); (\d+) ms in all")
@@ -48,6 +49,32 @@ def laid_to(one, usual):
     return max(PARTS, key=lambda part: one[part] - usual[part])
 
 
+def where(came, late, usual):
+    """What the late ones tell of the place: how much more than usual they took, and what else was asked and answered while they waited."""
+    late = [one for one in late if laid_to(one, usual) == "answered"]
+    if not late:
+        return []
+    more = collections.Counter((one["answered"] - usual["answered"]) // 100 / 10 for one in came if one["answered"] - usual["answered"] >= 150)
+    out = ["what `answered` took more than its middle, in seconds: " + ", ".join(f"{s:.1f}: {n}" for s, n in sorted(more.items()))]
+    # Asked and answered as usual, on another connection of the same lamp, while this one stood: then the way there was open.
+    sent = lambda one: one["began"] + one["connected"] / 1000
+    came_back = lambda one: sent(one) + one["answered"] / 1000
+    timed = [one for one in late if one["began"] is not None]
+    beside = [[other for other in came if other is not one and other["began"] is not None and other["nearer"] == one["nearer"]
+               and sent(other) >= sent(one) and came_back(other) <= came_back(one)] for one in timed]
+    out.append(f"  while it stood, another sentence was asked at the same door and answered: {sum(bool(others) for others in beside)} of {len(timed)}")
+    both = sum(any(abs(sent(other) - sent(one)) < 0.05 for other in timed if other is not one) for one in timed)
+    near = sum(any(0.05 <= abs(sent(other) - sent(one)) < 10 for other in timed if other is not one) for one in timed)
+    out.append(f"  sent within 0.05 s of another late one: {both}; within 10 s of one: {near} of {len(timed)}")
+    # Here in one piece: that says "made long before" only if the others of its length come in more pieces.
+    for name, some in (("up to 15 letters", lambda one: one["letters"] <= 15), ("16 to 40", lambda one: 15 < one["letters"] <= 40), ("more than 40", lambda one: one["letters"] > 40)):
+        at_once = lambda those: f"{sum(one['whole'] <= AT_ONCE_MS for one in those)} of {len(those)}"
+        a, b = ([one for one in those if some(one) and one.get("whole") is not None] for those in (late, [one for one in came if one["to_first"] < LATE_MS]))
+        if a:
+            out.append(f"  {name}: all of it here within {AT_ONCE_MS} ms of its first sound: the late {at_once(a)}, the others {at_once(b)}")
+    return out
+
+
 def told(asked):
     came = [one for one in asked if one["to_first"] is not None]
     if not came:
@@ -79,6 +106,7 @@ def told(asked):
     of("up to 15 letters", lambda one: one["letters"] <= 15)
     of("more than 15 letters", lambda one: one["letters"] > 15)
     of("asked for again", lambda one: one["again"])
+    out += where(came, late, usual)
     # Whether a sentence could be made as loud as the others before it is heard: how long after its first sound it is all here.
     for name, some in (("up to 15 letters", lambda one: one["letters"] <= 15), ("more than 15 letters", lambda one: one["letters"] > 15)):
         rests = sorted(one["whole"] for one in came if some(one) and one.get("whole") is not None)
