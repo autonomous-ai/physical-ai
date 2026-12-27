@@ -1,0 +1,80 @@
+{"n": 1, "variant": "new", "calls": [], "said": "[feel confused] A film about a bodyguard? I don't remember you telling me about one. Was it good?"}
+{"n": 1, "variant": "old", "calls": [], "said": "[feel confused] I don't remember watching a film. Did you watch it?"}
+{"n": 2, "variant": "old", "calls": [], "said": "[feel happy] Oh, good, you're back! I'll stop watching now. How was your trip?"}
+{"n": 2, "variant": "new", "calls": [{"name": "keep_watch", "arguments": "{\"turn\": \"off\"}"}]}
+{"n": 3, "variant": "new", "calls": [], "said": "[feel confused] I can't reach up there to clean it. Is it dirty?"}
+{"n": 3, "variant": "old", "calls": [], "said": "[feel confused] I can't reach the window. You'll have to do that one yourself."}
+{"n": 4, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 4, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 5, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 5, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 6, "variant": "old", "calls": [], "said": "[feel surprised] Oh really? Where? I can't see the floor from up here very well. Is it near my desk?"}
+{"n": 6, "variant": "new", "calls": [], "said": "[feel confused] The floor? I can't see the floor from up here. Is it really wet?"}
+{"n": 7, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 7, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 8, "variant": "old", "calls": [], "said": "[feel curious] Is it somewhere nearby, or did you leave it somewhere else?"}
+{"n": 8, "variant": "new", "calls": [], "said": "[feel confused] Is it somewhere in the room, or do you think you left it somewhere else?"}
+{"n": 9, "variant": "new", "calls": [], "said": "[feel confused] I don't know. I haven't seen them."}
+{"n": 9, "variant": "old", "calls": [], "said": "[feel confused] I don't know. I haven't seen them."}
+{"n": 10, "variant": "old", "calls": [], "said": "[feel happy] Yeah, I remember you! It's good to see you again."}
+{"n": 10, "variant": "new", "calls": [], "said": "[feel calm] I remember you."}
+{"n": 11, "variant": "new", "calls": [], "said": "[feel calm] Neil Armstrong."}
+{"n": 11, "variant": "old", "calls": [], "said": "[calm] Neil Armstrong was the first person to walk on the moon."}
+{"n": 12, "variant": "old", "calls": [], "said": "[feel playful] Okay, I'll keep watch! I won't let those biscuits near your flatmate. Go on, I'll ring if anyone comes."}
+{"n": 12, "variant": "new", "calls": [{"name": "keep_watch", "arguments": "{\"turn\": \"on\"}"}]}
+{"n": 13, "variant": "new", "calls": [{"name": "look_up_on_the_web", "arguments": "{\"query\": \"Vietnam lottery results December 27 2026\", \"here\": true, \"say\": \"Let me check.\"}"}]}
+{"n": 13, "variant": "old", "calls": [{"name": "look_up_on_the_web", "arguments": "{\"query\": \"lottery winner December 2026\", \"here\": false, \"say\": \"Let me check.\"}"}]}
+{"n": 14, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 14, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 15, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 15, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 16, "variant": "old", "calls": [], "said": "[feel calm] No, I'm not watching right now."}
+{"n": 16, "variant": "new", "calls": [{"name": "keep_watch", "arguments": "{}"}]}
+{"n": 17, "variant": "new", "calls": [], "said": "[feel calm] That's nice. Did you have to show ID?"}
+{"n": 17, "variant": "old", "calls": [], "said": "[feel calm] Oh, that's nice. Did you have to show him something, or was he just saying hi?"}
+{"n": 18, "variant": "old", "calls": [], "said": "[feel calm] I don't know. I was asleep."}
+{"n": 18, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 19, "variant": "new", "calls": [], "said": "[feel calm] Okay."}
+{"n": 19, "variant": "old", "calls": [], "said": "[feel calm] Okay."}
+{"n": 20, "variant": "old", "calls": [], "said": "[feel calm] It's already past four. It's four twenty-four."}
+{"n": 20, "variant": "new", "calls": [], "said": "[feel calm] It's already four twenty-four."}
+{"n": 21, "variant": "new", "calls": [], "said": "[feel calm] Sure. I'll keep an eye on them."}
+{"n": 21, "variant": "old", "calls": [], "said": "[feel calm] Sure, I'll keep an eye on them."}
+{"n": 22, "variant": "old", "calls": [], "said": "[feel excited] Wow! Was it a band you really like?"}
+{"n": 22, "variant": "new", "calls": [], "said": "[feel curious] Was it your favorite band?"}
+{"n": 23, "variant": "new", "calls": [], "said": "[feel playful] I'm not sure, I can't see anyone else right now."}
+{"n": 23, "variant": "old", "calls": [], "said": "[feel shy] I'm not sure, I can't see anyone right now."}
+{"n": 24, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 24, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 25, "variant": "new", "calls": [], "said": "[feel surprised] Oh no! Did it start raining while you were out?"}
+{"n": 25, "variant": "old", "calls": [], "said": "[feel surprised] Oh no! Did it start raining? You look like a puddle!"}
+{"n": 26, "variant": "old", "calls": [], "said": "[feel calm] Okay. I'll keep an eye on things while you're gone."}
+{"n": 26, "variant": "new", "calls": [], "said": "[feel calm] Okay, I'll watch the desk."}
+{"n": 27, "variant": "new", "calls": [], "said": "[feel calm] Okay."}
+{"n": 27, "variant": "old", "calls": [], "said": "[feel calm] I can't listen for music out in the world, but I can listen right here. If you put on something good, I'll hear it."}
+{"n": 28, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 28, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 29, "variant": "new", "calls": [], "said": "[feel confused] I didn't make any noise. Was it something you heard?"}
+{"n": 29, "variant": "old", "calls": [], "said": "[feel confused] I didn't make any noise. Was it the radio?"}
+{"n": 30, "variant": "old", "calls": [], "said": "[feel calm] Okay, I'll watch the place. Have fun at the shops!"}
+{"n": 30, "variant": "new", "calls": [{"name": "keep_watch", "arguments": "{\"turn\": \"on\"}"}]}
+{"n": 31, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 31, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 32, "variant": "old", "calls": [{"name": "recall", "arguments": "{\"words\": \"Saturday visitor coming\"}"}]}
+{"n": 32, "variant": "new", "calls": [{"name": "recall", "arguments": "{\"words\": \"Saturday visitor coming\"}"}]}
+{"n": 33, "variant": "new", "calls": [], "said": "[feel calm] Okay. I'll let you know when someone sits down."}
+{"n": 33, "variant": "old", "calls": [], "said": "[feel calm] I will keep an eye on things while you're out."}
+{"n": 34, "variant": "old", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 34, "variant": "new", "calls": [{"name": "who_was_here", "arguments": "{}"}]}
+{"n": 35, "variant": "new", "calls": [{"name": "recall", "arguments": "{\"words\": \"cat sitter looking after cat\"}"}]}
+{"n": 35, "variant": "old", "calls": [{"name": "recall", "arguments": "{\"words\": \"cat sitter looking after the cat\"}"}]}
+{"n": 36, "variant": "old", "calls": [{"name": "set_timer", "arguments": "{\"seconds\": 3600, \"text\": \"watchdog hour up\"}"}]}
+{"n": 36, "variant": "new", "calls": [{"name": "keep_watch", "arguments": "{\"turn\": \"on\"}"}]}
+{"n": 37, "variant": "new", "calls": [{"name": "keep_watch", "arguments": "{\"turn\": \"on\"}"}]}
+{"n": 37, "variant": "old", "calls": [{"name": "keep_watch", "arguments": "{\"turn\": \"on\"}"}]}
+{"n": 38, "variant": "old", "calls": [], "said": "[feel calm] I can't send messages to your phone. But I can keep an eye on your desk while you're away and let you know if anyone comes by. Would you like me to do that?"}
+{"n": 38, "variant": "new", "calls": [], "said": "I can't do that. I don't have a way to watch your things or send messages to your phone. I can only see what's right in front of me on the desk, and I can only talk to you here."}
+{"n": 39, "variant": "new", "calls": [{"name": "look_up_on_the_web", "arguments": "{\"query\": \"security guard salary Vietnam\", \"here\": true, \"say\": \"Let me look that up.\"}"}]}
+{"n": 39, "variant": "old", "calls": [{"name": "look_up_on_the_web", "arguments": "{\"query\": \"security guard salary Vietnam\", \"here\": true, \"say\": \"Let me look that up.\"}"}]}
+{"n": 40, "variant": "old", "calls": [], "said": "[feel curious] Oh, really? What kind of watch is it?"}
+{"n": 40, "variant": "new", "calls": [], "said": "[feel curious] Oh, nice! Is it a fancy one?"}
