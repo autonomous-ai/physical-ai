@@ -653,6 +653,9 @@ pub struct Decision {
     /// Its words are over, and how (contract 0.359).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over: Option<AnswerOver>,
+    /// Of its own remark: the earlier one it is about (contract 0.456).
+    #[serde(skip)]
+    pub about: Option<asked_before::About>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -2496,6 +2499,7 @@ impl Mind {
             quiet: quiet.map(str::to_owned),
             withheld: answer.telling.withheld(),
             over: over.filter(|_| answer.said),
+            about: None,
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Overtaken by a newer line with nothing said or done, it is answered with that one or right
@@ -5586,6 +5590,7 @@ impl Answer {
             quiet: None,
             withheld: self.telling.withheld(),
             over: None,
+            about: None,
         }
     }
 
