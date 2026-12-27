@@ -2535,10 +2535,12 @@ def scene_first_minute(messages, report, args, requests):
 
 def scene_first_minute_there(messages, report, args, requests):
     """The same with somebody who sits there since before it was ready: not a word until then, and then the hello."""
-    ready = next((m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("ready") is True), None)
-    came = next((m for m in events(messages, "arrived")), None)
-    before = bool(ready and came) and came.at_us < ready.at_us
-    report.check(before, "sat-there-before", f"they came {(ready.at_us - came.at_us) / 1e6} s before it was ready" if ready and came else "nobody came, or it was never ready")
+    first = lambda of: next((m for m in on(messages, "world/state") if of(m.payload)), None)
+    ready = first(lambda world: (world.get("self") or {}).get("ready") is True)
+    # Who is there from its first look on never arrived: no event tells of them.
+    there = first(lambda world: (world.get("here") or {}).get("someone") is True)
+    before = bool(ready and there) and there.at_us < ready.at_us
+    report.check(before, "sat-there-before", f"they were there {(ready.at_us - there.at_us) / 1e6} s before it was ready" if ready and there else "nobody was there, or it was never ready")
     scene_first_minute(messages, report, args, requests)
 
 

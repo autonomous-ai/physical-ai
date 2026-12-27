@@ -1546,7 +1546,8 @@ def first_minute_test():
         r = Recording()
         r.add(3.0, "world/events", {"kind": "arrived", "at_us": int(3.0 * S), "ref": None})
         if hears_s:
-            r.add(hears_s, "world/state", {"people": [], "self": {"ready": True}})
+            r.add(hears_s, "world/state", {"people": [], "here": {"someone": hears_s > 3.0}, "self": {"ready": True}})
+        r.add(3.0, "world/state", {"people": [], "here": {"someone": True, "since_us": int(3.0 * S)}, "self": {"ready": False}})
         for at in said_s:
             r.add(at, "voice/state", {"state": "speaking"}).add(at + 1, "voice/state", {"state": "resting"})
             r.add(at, "voice/line", {"text": "Hi! I can hear you.", "by": "skill", "app": "mind", "source": "exact"})
