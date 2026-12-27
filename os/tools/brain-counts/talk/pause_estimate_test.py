@@ -12,7 +12,7 @@ def final(at, line, **extra):
 
 
 def test():
-    counts, times = measure([
+    counts, times, pairs = measure([
         pause(10, "a", 1), pause(12, "a", 1, again="better"),
         pause(14, "a", 1, False, since_name=True),
         pause(20, "a", 1, False, person_sure=0), final(22, "a"),
@@ -24,11 +24,26 @@ def test():
         final(57, "e"), pause(58, "f", 7), pause(60, "g", 8, False),
         pause(62, "h", 9, False, person_sure=100), (None, None, None),
     ])
+    assert pairs == []
     assert times == {"estimate": [10], "no estimate": [4],
                      "final with score": [5], "final without score": [9]}
     assert counts == {"pending": 7, "resumed": 1, "superseded": 1, "incomplete": 1,
                       "no score or flag": 1, "available at pause": 1, "malformed": 1}
     assert not measure([pause(1, "i", 1, False), final(8, "i", person_sure=98)])[1]
+
+
+def test_pairing():
+    def answer(at, line, until, finished="yes", **extra):
+        return at, "call/pause", dict(line=line, until_us=until, finished=finished, **extra)
+
+    _, _, pairs = measure([
+        pause(10, "a", 1), answer(11, "a", 1, "asked"), answer(12, "a", 1, to_others=False),
+        answer(13, "a", 1, theirs=[0, 1]), answer(14, "a", 2), answer(15, "b", 1),
+        answer(20, "a", 1, "no"), answer(25, "a", 1), pause(30, "a", 1, False),
+        pause(40, "b", 2), pause(45, "b", 2, False), answer(68, "b", 2),
+        pause(70, "c", 3), answer(74, "c", 3, "not_known"), final(75, "c"),
+    ])
+    assert pairs == [(20, 10), (5, 28)]
 
 
 def test_playback():
@@ -60,4 +75,5 @@ def test_playback():
 
 if __name__ == "__main__":
     test()
+    test_pairing()
     test_playback()
