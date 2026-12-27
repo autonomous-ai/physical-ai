@@ -445,6 +445,8 @@ struct Turn {
     /// The act that holds it, as `act/now` says it.
     act: ActHeld,
     unbroken: bool,
+    /// Somebody set it to sound at its time ([`ActRequest::rings`]).
+    rings: bool,
     /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
     source: Option<String>,
     /// The speech it is marked in ([`speech_of`]).
@@ -1237,6 +1239,7 @@ impl Turns {
                 speech: speech_of(request).map(str::to_owned),
                 act: act_of(request, now_us),
                 unbroken: request.piece.as_ref().is_some_and(|p| p.unbroken),
+                rings: request.rings(),
                 rank: rank_of(request),
                 asked: by_a_person(request) || reflex(request),
                 until_us: now_us.saturating_add(turn_us(request)),
@@ -1343,6 +1346,7 @@ impl Turns {
                 speech: speech_of(act).map(str::to_owned),
                 act: act_of(act, now_us),
                 unbroken: false,
+                rings: false,
                 rank: rank_of(act),
                 asked: by_a_person(act),
                 until_us: now_us.saturating_add(MOVE_HOLDS_US),
@@ -1454,9 +1458,19 @@ impl Turns {
         }
     }
 
-    /// Keep the answer's grant while a part or a line somebody asked for is prepared.
+    /// Keep the grant of what is being said while what goes between two of its sentences is prepared: an answer lets in
+    /// a part and what somebody asked for, anything else what somebody set to sound at its time.
     /// Only the speaker knows which sentence can finish before it sounds.
     fn turn_for(&self, request: &ActRequest) -> Option<Device> {
+        let says = self.held.get(&Device::Voice);
+        if request.from == ActFrom::Talk
+            && request.rings()
+            && !self.answer_owed
+            && self.answer.is_none()
+            && says.is_some_and(|turn| !turn.unbroken && !turn.rings)
+        {
+            return Some(Device::BetweenSentences);
+        }
         if request.action.kind == ActionKind::Talk
             && request.action.answers.is_none()
             && !self.answer_owed
@@ -2275,6 +2289,7 @@ impl Turns {
                         speech: speech_of(&request).map(str::to_owned),
                         act: act_of(&request, now_us),
                         unbroken: false,
+                        rings: false,
                         rank: rank_of(&request),
                         asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
@@ -6459,6 +6474,45 @@ mod tests {
             matches!(&done[..], [(None, Taken::Given(Ask::Fits { id, .. }))] if id == "rest"),
             "{done:?}"
         );
+    }
+
+    /// The news of a job and a remark let in what somebody set to sound at its time, and keep the voice meanwhile. A
+    /// timer lets in no other, nor does news let in other news.
+    #[test]
+    fn what_was_set_goes_between_the_sentences_of_whatever_is_said() {
+        let owed = |id: &str, rings: bool| {
+            let mut due = req(id, id, "talk", "talk", "tea");
+            due.asked_by = Some(id.to_owned());
+            if rings {
+                (due.action.args).insert(ActRequest::RINGS.to_owned(), json!(true));
+            }
+            due
+        };
+        let remark = req("says", "says", "thought", "talk", "nice plant");
+        for (says, comes, goes) in [
+            (owed("says", false), owed("comes", true), true),
+            (remark.clone(), owed("comes", true), true),
+            (owed("says", true), owed("comes", true), false),
+            (owed("says", false), owed("comes", false), false),
+        ] {
+            let mut turns = Turns::new();
+            let said = turns.request(&says, &open(), &unjudged, 1);
+            assert!(matches!(said, Taken::Given(_)));
+            let taken = turns.request(&comes, &open(), &unjudged, 2);
+            assert_eq!(matches!(taken, Taken::Given(_)), goes, "{taken:?}");
+            assert!(turns.has("says"), "it keeps its turn");
+            // One that waited has the voice once that is over.
+            let over = if goes { "comes" } else { "says" };
+            turns.outcome(over, &Went::Did, &open(), 3);
+            turns.poll(&open(), &unjudged, 4);
+            assert_eq!((turns.has("says"), turns.has("comes")), (goes, !goes));
+        }
+        // It breaks into no answer that is still to come.
+        let mut turns = Turns::new();
+        turns.answering(Some(("answer", 1)));
+        turns.answer_owed = true;
+        let taken = turns.request(&owed("comes", true), &open(), &unjudged, 1);
+        assert_eq!(taken, Taken::Waits);
     }
 
     #[test]

@@ -536,12 +536,16 @@ pub(crate) struct Asked {
     pub ask: String,
     pub at: Instant,
     pub chars: usize,
+    /// What sounds before them may take this long.
+    pub rings_s: u64,
 }
 
 impl Asked {
     /// When they are over at the latest, if their end is never told.
     fn over_by(&self) -> Instant {
-        self.at + Duration::from_secs(self.chars as u64 / SPOKEN_CHARS) + BEGINS_WITHIN
+        self.at
+            + Duration::from_secs(self.rings_s + self.chars as u64 / SPOKEN_CHARS)
+            + BEGINS_WITHIN
     }
 }
 
