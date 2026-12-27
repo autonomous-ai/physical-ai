@@ -7,7 +7,7 @@ evening or morning cannot start a glow or hum from this skill. Welcome back
 handles its usual greeting independently. Mood says
 when the lamp sleeps and wakes ([One sleep rule](alive.md#one-sleep-rule)).
 
-**Their newest word wins** (contract 0.499). Asked for the most light there is inside the window, the lamp lets the limit on the
+**Their newest word wins** (contract 0.504). Asked for the most light there is inside the window, the lamp lets the limit on the
 light go until the window is over. The one on the volume stays, and the next evening both are back.
 
 The earlier presentation rules below document historical behavior and

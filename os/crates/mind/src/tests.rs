@@ -29477,7 +29477,7 @@ async fn a_skill_that_looks_answers_with_the_picture() {
             skills: json!({
                 "tools": [{"name": CHECK, "description": "Someone asks you to check their work on paper."}],
                 "skills": {CHECK: "desk-tutor"},
-                "looks": [CHECK],
+                "looks": {CHECK: null},
             }),
             ..Stage::default()
         };
@@ -29530,6 +29530,67 @@ async fn a_skill_that_looks_answers_with_the_picture() {
                 "{text}"
             );
         }
+    }
+}
+
+/// Where the skill has its picture checked first, that question stands alone with the picture, before a word is said of it, and
+/// the talk is told its one sentence. With no answer it judges nothing: with its first word it called wrong sums right.
+#[tokio::test]
+async fn a_picture_to_be_checked_is_checked_before_a_word_is_said_of_it() {
+    const CHECK: &str = "check_my_work";
+    const FIRST: &str = "Check each line for yourself.";
+    let whole = r#"{"lines": [{"reads": "7 x 8 = 54", "right": false}], "tell": "The first line should be 56."}"#;
+    for (answer, found) in [
+        (whole, Some("The first line should be 56.")),
+        ("It looks good.", None),
+        (r#"{"lines": []}"#, None),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": CHECK, "description": "Someone asks you to check their work on paper."}],
+                "skills": {CHECK: "desk-tutor"},
+                "looks": {CHECK: FIRST},
+            }),
+            ..Stage::default()
+        };
+        let stage = stage.answering(
+            SKILLS_RUN,
+            Ok(json!({"accepted": true, "next": "Say what is right."})),
+        );
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
+            Turn::says(&[answer]),
+            Turn::says(&["Look at the first line again."]),
+        ]);
+        let given = Given {
+            world: Some(json!({"conversation_open": true})),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let eyed = Eyed(given, Ok(&b"the page"[..]), AtomicU64::new(0));
+        let senses = Arc::new(OverThePage(eyed, Mutex::new(vec![None])));
+        let stage = Arc::new(stage);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, stage.clone());
+        let (_, out) = hear(&mind, line("l-work", "can you check my work?")).await;
+        assert_eq!(out.concat(), "Let me look. Look at the first line again. ");
+        assert!(!stage.asked().remove(0).2.to_string().contains(FIRST));
+        let asked = model.asked();
+        let (check, talk) = (&asked[1], &asked[2]);
+        assert_eq!(check.messages[0]["content"], FIRST);
+        let shown = &check.messages[1]["content"];
+        assert!(shown[0]["image_url"]["url"].is_string(), "{shown}");
+        assert_eq!((check.messages.len(), check.tools.len()), (2, 0));
+        let told = &talk.messages.last().unwrap()["content"];
+        assert!(told[1]["image_url"]["url"].is_string(), "{told}");
+        let told: Value = serde_json::from_str(told[0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(told["found"].as_str(), found, "{answer}: {told}");
+        let next = if found.is_some() {
+            "Say what is right."
+        } else {
+            see::UNCHECKED
+        };
+        assert_eq!(told["next"], next, "{answer}");
     }
 }
 
