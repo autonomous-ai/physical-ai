@@ -142,7 +142,7 @@ pub(crate) fn job_change(
 }
 
 /// Whether there is more to read of any of `work` that is theirs.
-fn to_read(work: &[TaskWork], to: To<'_>, sole_speaker: Option<&str>) -> bool {
+pub(crate) fn to_read(work: &[TaskWork], to: To<'_>, sole_speaker: Option<&str>) -> bool {
     work.iter()
         .any(|one| one.goes_on() && is_theirs(one, to, sole_speaker))
 }
@@ -151,18 +151,14 @@ fn to_read(work: &[TaskWork], to: To<'_>, sole_speaker: Option<&str>) -> bool {
 /// the offer even if the guest leaves before the model calls it.
 pub(crate) fn offer(
     mut report: Arc<pai_msgs::TasksProgress>,
-    shown: &[TaskWork],
     to: To<'_>,
     sole_speaker: Option<&str>,
-) -> Option<Arc<pai_msgs::TasksProgress>> {
-    if !to_read(shown, to, sole_speaker) {
-        return None;
-    }
+) -> Arc<pai_msgs::TasksProgress> {
     let allowed = |job: &TaskWork| is_theirs(job, to, sole_speaker);
     if report.tasks.iter().any(|job| !allowed(job)) {
         Arc::make_mut(&mut report).tasks.retain(allowed);
     }
-    Some(report)
+    report
 }
 
 /// The whole words of `work`, of `pai-tasks`' store `store_id`. Blocking.

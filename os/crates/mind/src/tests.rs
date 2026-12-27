@@ -5880,6 +5880,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         wishes: Vec::new(),
         let_off: None,
         work_read: None,
+        work_shown: None,
         places: Vec::new(),
         names_it: false,
         telling: crate::record::Telling::default(),
@@ -9390,7 +9391,16 @@ async fn a_talk_begun_early_leaves_the_work_going_for_the_line_that_says_which()
 
 #[tokio::test]
 async fn adding_a_link_uses_the_speakers_job_or_sends_nothing() {
-    struct Desk(Arc<Handed>);
+    struct Desk(Arc<Handed>, Arc<Scripted>, &'static str);
+    fn report(store: &str) -> pai_msgs::TasksProgress {
+        let work: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id":store.repeat(32),
+            "tasks":[{"id":7,"status":"started","on":"desk","person":"p-00000000000000aa",
+                "line_us":1,"goal":format!("Project {store}.")}]}))
+        .unwrap();
+        work.check().unwrap();
+        work
+    }
     impl Tasks for Desk {
         fn stop(&self, _: &TaskAsk, _: Option<u64>) -> Result<Value, NotStopped> {
             unreachable!()
@@ -9402,17 +9412,18 @@ async fn adding_a_link_uses_the_speakers_job_or_sends_nothing() {
             unreachable!()
         }
         fn progress(&self) -> Option<Arc<pai_msgs::TasksProgress>> {
-            let work:pai_msgs::TasksProgress=serde_json::from_value(json!({
-                "store_id":"a".repeat(32),
-                "tasks":[{"id":7, "status":"started", "on":"desk", "person":"p-00000000000000aa", "line_us":1}]})).unwrap();
-            work.check().unwrap();
-            Some(Arc::new(work))
+            let store = if self.1.asked().is_empty() {
+                "a"
+            } else {
+                self.2
+            };
+            Some(Arc::new(report(store)))
         }
         fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
             self.0.start(ask, skill, task)
         }
     }
-    for (who, args, ok) in [
+    for (who, args, expected) in [
         (Some(1), json!({"continues":7}), true),
         (Some(1), json!({"continues":7,"on":tasks::NOT_SAID}), true),
         (Some(1), json!({"continues":7,"on":false}), false),
@@ -9423,52 +9434,65 @@ async fn adding_a_link_uses_the_speakers_job_or_sends_nothing() {
         (Some(1), json!({"continues":7,"on":"office"}), false),
         (Some(1), json!({"continues":7,"beside":true}), false),
     ] {
-        let mut call = args.clone();
-        call["task"] = "Also fix the password-reset link.".into();
-        let model = Scripted::new(vec![
-            Turn::says(&[]).calling(START_TASK, call),
-            Turn::says(&["Okay."]),
-        ]);
-        let mut world = standing();
-        world["people"] = json!([{"track":"f2","ids":["f2"],"person":"p-00000000000000aa","face":{"n":2,"ids":["f2"]}},
+        for (shown, latest) in [(true, "a"), (true, "b"), (false, "a")] {
+            let ok = expected && shown && latest == "a";
+            let mut call = args.clone();
+            call["task"] = "Also fix the password-reset link.".into();
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(START_TASK, call),
+                Turn::says(&["Okay."]),
+            ]);
+            let mut world = standing();
+            if shown {
+                world["self"]["tasks"] = json!(report("a").tasks);
+            }
+            world["people"] = json!([{"track":"f2","ids":["f2"],"person":"p-00000000000000aa","face":{"n":2,"ids":["f2"]}},
                                {"track":"f3","ids":["f3"],"person":"p-00000000000000bb","face":{"n":3,"ids":["f3"]}}]);
-        let handed = Handed::with_start(Ok(()), Start::Asked);
-        let mind = Mind::with_tasks(
-            model.clone(),
-            Arc::new(Given {
-                world: Some(world),
-                recalled: vec![],
-                recall_wait: Duration::ZERO,
-            }),
-            Arc::new(Kept::default()),
-            Stage::none(),
-            Arc::new(Desk(handed.clone())),
-        );
-        let mut line = said_by("add-link", "Fix the other link too.", who);
-        line.was = Some(LineWas {
-            ended_us: Some(500),
-            ..Default::default()
-        });
-        hear(&mind, line).await;
-        let requests = handed.asks();
-        assert_eq!(requests.len(), usize::from(ok), "{who:?} {args}");
-        if ok {
-            let address = json!({"continues":7,"on":tasks::NOT_SAID});
-            let desk = Desk(handed.clone());
-            assert!(
-                requests[0]
-                    .1
-                    .address(&address, &["Not said".into()], desk.progress().as_deref())
-                    .is_none()
+            let handed = Handed::with_start(Ok(()), Start::Asked);
+            let mind = Mind::with_tasks(
+                model.clone(),
+                Arc::new(Given {
+                    world: Some(world),
+                    recalled: vec![],
+                    recall_wait: Duration::ZERO,
+                }),
+                Arc::new(Kept::default()),
+                Stage::none(),
+                Arc::new(Desk(handed.clone(), model.clone(), latest)),
             );
-            let wire = requests[0].1.request(None, &requests[0].2);
-            wire.check().unwrap();
-            assert_eq!(json!(wire)["on"], json!({"id":7,"store_id":"a".repeat(32)}));
-            assert!(
-                model.asked()[1].messages.last().unwrap()["content"]
-                    .to_string()
-                    .contains("waiting")
+            let mut line = said_by("add-link", "Fix the other link too.", who);
+            line.was = Some(LineWas {
+                ended_us: Some(500),
+                ..Default::default()
+            });
+            hear(&mind, line).await;
+            if shown && who == Some(1) {
+                assert!(model.asked()[0].system.contains("Project a"));
+            }
+            let requests = handed.asks();
+            assert_eq!(
+                requests.len(),
+                usize::from(ok),
+                "{who:?} {args} shown={shown} latest={latest}"
             );
+            if ok {
+                let address = json!({"continues":7,"on":tasks::NOT_SAID});
+                let desk = Desk(handed.clone(), model.clone(), latest);
+                assert!(
+                    requests[0]
+                        .1
+                        .address(&address, &["Not said".into()], desk.progress().as_deref())
+                        .is_none()
+                );
+                let wire = requests[0].1.request(None, &requests[0].2);
+                wire.check().unwrap();
+                assert_eq!(json!(wire)["on"], json!({"id":7,"store_id":"a".repeat(32)}));
+                assert!(
+                    model.asked()[1].messages.last().unwrap()["content"]
+                        .to_string()
+                        .contains("waiting")
+                );
+            }
         }
     }
 }

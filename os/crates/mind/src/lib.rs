@@ -2306,6 +2306,7 @@ impl Mind {
             work_privacy: Default::default(),
             wish_changes: Default::default(),
             work_read: None,
+            work_shown: None,
             places: Vec::new(),
             heard: false,
             stopped: None,
@@ -2583,6 +2584,7 @@ impl Mind {
         answer.before = first.before;
         answer.context_forgot_us = first.forgot_us;
         answer.work_read = first.work_read;
+        answer.work_shown = first.work_shown;
         answer.places = first.places;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
@@ -4548,8 +4550,15 @@ impl Mind {
         }
         if call.args.get("continues").is_some() {
             if !is_skill && !line.is_note() {
-                ask.continues =
-                    ask.address(&call.args, &answer.places, tasks_of.progress().as_deref());
+                // A number can belong to another store by the time the model replies.
+                // Check eligibility in both reports and keep only the original address.
+                ask.continues = ask
+                    .address(&call.args, &answer.places, answer.work_shown.as_deref())
+                    .filter(|shown| {
+                        tasks_of
+                            .progress()
+                            .is_some_and(|now| ask.follow(shown.id, &now).as_ref() == Some(shown))
+                    });
             }
             if ask.continues.is_none() {
                 return (
@@ -5339,6 +5348,8 @@ struct Answer {
     wish_changes: tasks::WishChanges,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    /// The report matching the jobs in the question, before the model was asked.
+    work_shown: Option<Arc<pai_msgs::TasksProgress>>,
     /// The places it was offered for work ([`tasks::choice_of`]).
     places: Vec<String>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.

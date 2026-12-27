@@ -865,7 +865,11 @@ struct Preparing {
 }
 
 impl TaskAsk {
-    fn follow(&self, id: u64, progress: &pai_msgs::TasksProgress) -> Option<pai_msgs::ContinueJob> {
+    pub(super) fn follow(
+        &self,
+        id: u64,
+        progress: &pai_msgs::TasksProgress,
+    ) -> Option<pai_msgs::ContinueJob> {
         let person = self.person.as_deref()?;
         let job = progress.tasks.iter().find(|one| one.id == id)?;
         (job.person.as_deref() == Some(person)

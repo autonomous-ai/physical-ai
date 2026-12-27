@@ -62,6 +62,7 @@ pub(crate) struct First {
     pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
     pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    pub work_shown: Option<Arc<pai_msgs::TasksProgress>>,
     /// The places its work can go to, as they are offered.
     pub places: Vec<String>,
     /// Who said the line ([`Answer::person`]).
@@ -991,6 +992,7 @@ impl Mind {
             system.push_str(&looked);
         }
         let mut work_read = None;
+        let mut work_shown = None;
         let shown = world.and_then(work::of);
         let now_us = clock::now_us();
         let preparing = self.queued_beside(shown.as_deref().unwrap_or_default());
@@ -1040,7 +1042,12 @@ impl Mind {
                 }
             }
             let listener = crate::owed::sole_speaker(person.as_deref(), world);
-            work_read = report.and_then(|report| work::offer(report, &work, to, listener));
+            // A running job can take another turn even if it has no long answer to read.
+            work_shown = report.map(|report| work::offer(report, to, listener));
+            work_read = work_shown
+                .as_ref()
+                .filter(|_| work::to_read(&work, to, listener))
+                .cloned();
             if !work.is_empty() || pending.is_empty() {
                 system.push_str("\n\n");
                 system.push_str(&work::told_with_read(
@@ -1270,6 +1277,7 @@ impl Mind {
             },
             world: read.world,
             work_read,
+            work_shown,
             places: read.places,
             wishes: read.remembered.takes_back(person.as_deref()),
             person,
