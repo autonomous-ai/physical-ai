@@ -123,10 +123,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited, medium");
     assert!(crate::feeling::named(&example.answers.mood).is_some());
-    assert_eq!(
-        example.answers.notes,
-        "(what is new here, what you still want to know, how they seem)"
-    );
+    assert_eq!(example.answers.notes, "(what is new here, how they seem)");
     // What its eyes go to: a thing, a person, and a hint that is no answer.
     let attending = |n: usize| record::parse(examples[n]).unwrap().attending;
     assert!(matches!(
@@ -8806,4 +8803,61 @@ async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
     let begun = picked(&mut stream, 121_000_000, &view(over), Fresh::default()).await;
     assert_eq!(begun[0].step.as_deref(), Some("back"));
     assert_eq!(model.asked().len(), 2);
+}
+
+/// A question of its own stands in the next moments with what they said right after it, by the name the step gave the thing.
+/// The name goes to no other program.
+#[tokio::test]
+async fn what_it_asked_about_is_told_with_what_they_said() {
+    let model = Scripted::new(vec![
+        Turn::says(&[
+            "attending: thing, the red bag\nactions:\n- talk: ask what is in it {\"about\": \"the red bag\"}\n",
+        ]),
+        Turn::says(&["actions: none\n"]),
+        Turn::says(&["learning: the red bag: their lunch\nactions: none\n"]),
+        Turn::says(&["actions: none\n"]),
+        Turn::says(&["actions: none\n"]),
+    ]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+    let (step, _) = step_of(&outs);
+    assert!(
+        step.actions[0].args.is_empty(),
+        "{:?}",
+        step.actions[0].args
+    );
+    let wish = format!("{}-0", step.id);
+    let decision =
+        json!({"id": "d-1", "cause": "moment", "cause_id": wish, "said": true, "says": ["d-1-s1"]});
+    stream.decided(&serde_json::from_value(decision).unwrap());
+    let said = json!({"text": "What's in the red bag?", "by": "skill", "app": "mind", "source": "exact", "ask": "d-1-s1"});
+    let said: pai_msgs::SaidLine = serde_json::from_value(said).unwrap();
+    let mut answer = heard("My lunch.");
+    answer.heard = vec![crate::stream::Heard {
+        at_us: 5_000_000,
+        line: "l-1".into(),
+        text: "My lunch.".into(),
+        read: "My lunch.".into(),
+        to_lamp: Some(true),
+    }];
+    answer.said = vec![crate::stream::Said::told(&said, 3_000_000)];
+    stream.poll(6_000_000, &awake(), answer);
+    until_said(&mut stream, 6_000_001, &awake()).await;
+    for at_us in [9_000_000, 12_000_000] {
+        stream.poll(at_us, &awake(), Fresh::default());
+        until_said(&mut stream, at_us + 1, &awake()).await;
+    }
+    let moments: Vec<String> = (model.asked().iter())
+        .map(|ask| ask.words.clone())
+        .collect();
+    let told = "What you have been curious about today:\n  - the red bag:";
+    assert!(!moments[0].contains(told), "{}", moments[0]);
+    let asked = "you said: \"What's in the red bag?\" Right after, they said: \"My lunch.\"";
+    let all = moments.join("\n=====\n");
+    let at = |words: &str| moments.iter().position(|moment| moment.contains(words));
+    let first = at(asked).unwrap_or_else(|| panic!("{all}"));
+    assert!(moments[first].contains(told), "{all}");
+    let found = at("\"My lunch.\" You found out: their lunch.\n");
+    assert!(found.is_some_and(|at| at > first), "{all}");
 }

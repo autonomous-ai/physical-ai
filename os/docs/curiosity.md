@@ -1,4 +1,4 @@
-# The life of a curiosity (a design, not built)
+# The life of a curiosity (a design; the list is built and waits for its counts)
 
 A child sees a red bag, asks whose it is, hears "Mum's", and is done with it. Our lamp sees the red bag anew each time it looks: 35 of 77 remarks in
 an hour and a half were about that one bag, and since then the voice has had to stop it at the last moment, every time (contract 0.380).
@@ -27,7 +27,7 @@ already. Nothing asks a model a new question.
 
 | It is | because | who says so |
 |---|---|---|
-| **new** | a step attends to a thing it has no curiosity about | the step itself |
+| **new** | a step wishes to speak of a thing by a name that isn't in the list. A thing it only looks at isn't in it: that would be most of what it sees, and "you haven't asked" invites the question | the step itself |
 | **asked** | its words were heard, by these people, up to here | `mind/decision` and the voice's end, by the wish's id: they are there today. Cut before the question or not heard at all, it hasn't been asked |
 | **what came after** | the first thing they said once it was heard, in their words, or that nobody has said anything | the lines heard, kept with each remark already (`right_after`). No verdict of ours: whether that was an answer the thinking reads for itself |
 | **found out** | a look-up came back, or it saw it for itself: an apple comes out of the bag | the step that attends to the thing and writes what it learned |
@@ -66,9 +66,27 @@ Open is only *what it wanted to know* ("what is in the box"), in the words of it
     What you have been curious about today:
     - the red bag: you asked whose it is at 12:20. Nobody has said anything since.
     - the photo on the wall: you asked who is in it at 11:05. Right after, Ana said: "That's my sister."
-    - the plant: something new, you haven't asked.
+    - the box: You found out: a model boat.
 
 No clock, no "at most", no "don't ask again". What to do with it is the model's.
+
+## Two notes, not one
+
+Today one line, `my notes`, holds what it wonders *and* what it wants to say to somebody. Each step reads the last one's and writes it anew
+(`stream.rs`, `ask` and `keep`), so a wish is renewed by having been read, not by anything that happened. An unanswered question about a bag becomes one more occasion
+to speak to a person.
+
+| | what it wonders | what it has asked |
+|---|---|---|
+| **is** | "the red bag: what is in it" | "at 12:20, whose it is; Ana heard it; nobody has said anything since" |
+| **written by** | the step, once, as something catches it; again only as it has found something out | the program, from what the voice really said and what was heard after it. **The step can't write it, nor renew it** |
+| **ends** | as it found out (said, or seen) | never: it happened. It is told as long as somebody is there who heard it |
+| **asks for** | looking, thinking, looking it up. All day if it likes | nothing |
+| **told** | with the thing, in the list | behind it, in the same line |
+
+- **`my notes` stays, for the next moment alone:** what it is in the middle of. "What you still want to know" and "want to bring up" go out of its text in `record.md`, as the list has
+  them. *That line alone was counted with others on 27 December and the lamp did less (Quiet 2), so it goes in only beside the list, and is counted with it.*
+- **Wondering is free, asking is an act.** To want to know isn't yet a reason to speak: that needs a person, and their moment.
 
 **What gets simpler:** the judge in `pai-mind` stays, as the last look, and should seldom find anything. `my notes` go back to being notes.
 

@@ -1714,6 +1714,8 @@ pub struct Stream {
     said_to: Vec<(String, pai_msgs::SaidTo)>,
     /// Last world entry read for an addressee. Numbers grow across world restarts.
     said_to_through: Option<u64>,
+    /// What it has asked about today, and found out ([`crate::curious`]).
+    curious: crate::curious::Curiosities,
     /// The person's own light as it last showed: the lamp's glow may lie over it now.
     persons_light: Option<pai_msgs::WorldLight>,
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
@@ -1903,6 +1905,7 @@ impl Stream {
             called: Vec::new(),
             said_to: Vec::new(),
             said_to_through: None,
+            curious: Default::default(),
             persons_light: None,
             named: Vec::new(),
             answered: Vec::new(),
@@ -2190,6 +2193,7 @@ impl Stream {
         // What people said most of all, its acts, what the world said, and what people did after.
         self.past.clear();
         self.spoke_us = None;
+        self.curious.forget();
         self.asked.clear();
         self.asked_skill.clear();
         self.taken.forget();
@@ -2199,6 +2203,11 @@ impl Stream {
         self.notes.clear();
         self.withheld = None;
         self.last_withheld = None;
+    }
+
+    /// `mind/decision` on a wish of its own.
+    pub fn decided(&mut self, decision: &pai_msgs::MindDecision) {
+        self.curious.decided(decision);
     }
 
     /// When each line was said that came by `until_us` and is still told.
@@ -2975,6 +2984,7 @@ impl Stream {
             let when = ago(now_us.saturating_sub(at_us));
             text.push_str(&format!("  - {when}, {what}\n"));
         }
+        text.push_str(&self.curious.told(now_us));
         if let Some(kept) = &self.to_say {
             text.push_str(&format!(
                 "You keep this to say when they turn to you: \"{}\".\n",
@@ -3842,7 +3852,13 @@ impl Stream {
                 self.spoke_us = Some(said.at_us);
                 self.spoke_own = said.own;
             }
+            if let Some(ask) = said.ask.as_ref().filter(|_| self.withheld.is_none()) {
+                self.curious.said(ask, said.at_us, &said.text);
+            }
             self.happens(now_us, said.at_us, What::Said(said));
+        }
+        for (ask, _) in fresh.cut.iter().filter(|(_, heard)| *heard == 0) {
+            self.curious.unheard(ask);
         }
         self.cut.extend(std::mem::take(&mut fresh.cut));
         while self.cut.len() > pai_mind::LINES_KEPT {
@@ -4007,6 +4023,11 @@ impl Stream {
         self.events
             .extend(fresh.own.into_iter().map(|event| (now_us, event)));
         for heard in fresh.heard {
+            // A line with a word that no record may have is in none of its lists.
+            if self.withheld.is_none() && heard.to_lamp != Some(false) {
+                let words = heard.text.trim();
+                self.curious.heard(&heard.line, heard.at_us, words);
+            }
             self.happens(now_us, heard.at_us, What::Heard(heard));
         }
         self.keep_to_room();
@@ -4032,6 +4053,9 @@ impl Stream {
                 && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
             {
                 heard.to_lamp = Some(called.open);
+                if !called.open {
+                    self.curious.for_somebody_else(&heard.line);
+                }
                 // A name confirmed in the first words is none in others, whenever that word comes.
                 let named =
                     self.named.contains(&heard.line) && !self.reworded.contains(&heard.line);
@@ -4173,7 +4197,7 @@ impl Stream {
                     // Its history shows none of them either, or it writes them again.
                     let text = record::without(&text, &theirs);
                     match record {
-                        Ok(record) => {
+                        Ok(mut record) => {
                             if !record.dropped.is_empty() {
                                 out.push(Out::Dropped(running.id, record.dropped.len()));
                             }
@@ -4248,6 +4272,14 @@ impl Stream {
                                 };
                                 self.keep_act(now_us, dropped);
                             }
+                            // Which of its curiosities a talk is about is the stream's own to know.
+                            let about: Vec<Option<String>> = (record.actions.iter_mut())
+                                .map(|action| match action.kind {
+                                    record::Kind::Talk => action.args.remove(crate::curious::ABOUT),
+                                    _ => None,
+                                })
+                                .map(|about| about?.as_str().map(str::to_owned))
+                                .collect();
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
@@ -4320,6 +4352,16 @@ impl Stream {
                                 while self.notes.len() > NOTES_MOST {
                                     self.notes.pop_front();
                                 }
+                            }
+                            if step.withheld.is_none() && step.check().is_ok() {
+                                for (n, name) in about.iter().enumerate() {
+                                    if let Some(name) = name {
+                                        self.curious.wished(&format!("{}-{n}", step.id), name);
+                                    }
+                                }
+                                let looks_at = self.attends.as_ref();
+                                let looks_at = looks_at.and_then(|(_, which)| which.as_deref());
+                                self.curious.learned(&step.answers.learning, looks_at);
                             }
                             let jobs = skill_requests(&step, now_us, &running.seen, view);
                             for (n, action) in step.actions.iter().enumerate() {
