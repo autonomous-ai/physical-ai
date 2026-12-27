@@ -209,6 +209,14 @@ fn take(
     }
 }
 
+/// The line whose answer is under way and stays as `heard`, all of its words here, comes ([`crate::behind`]). Blocking.
+pub(crate) fn leaves(mind: &Mind, heard: HearingLine) -> Option<String> {
+    let world = mind.senses.world();
+    let line = line_with(cared(mind, heard), None, None);
+    mind.a_voice(line.voice, world.as_ref());
+    mind.leaves(&line, world.as_ref())
+}
+
 /// The lines [`serve_harm`] reads, from here on. Begun before the mind shows itself (`mind/decision`):
 /// `pai-act` takes a line that comes after that for this mind's, and nobody else answers it.
 pub fn harm_lines(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
@@ -673,9 +681,10 @@ impl Mind {
         self.no_moment.load(Ordering::SeqCst)
     }
 
-    /// Answers `line` as [`Self::hear`] does, its words said as they are written. One begun after
-    /// the line answered now ends that answer, and is told of what then still has none; an older one
-    /// waits until the newer has been answered, and never cuts it. None when the line has its answer
+    /// Answers `line` as [`Self::hear`] does, its words said as they are written. One more of whoever
+    /// is answered now ends that answer, and is told of what then still has none; one of somebody else
+    /// is answered behind it ([`crate::behind`]). An older one waits until the newer has been answered,
+    /// and never cuts it. None when the line has its answer
     /// already, went beside a newer one, or was ended by a stop.
     pub async fn hear_aloud(&self, line: Line) -> Option<Heard> {
         if self.has_begun(&line.line) {
@@ -694,13 +703,19 @@ impl Mind {
         self.said_before_sleep(&line);
         self.line_is(&id, LineEnd::Answering);
         self.wait_for_an_answer([Waiting {
-            line,
+            line: line.clone(),
             at_us: clock::now_us(),
             decided: false,
         }]);
         // A program's note is nobody's word: it waits for the end of what is being said.
         if !note && start_us > self.newest_start_us() {
-            self.supersede(takes_back);
+            let world = match self.answers_somebody() {
+                true => self.world().await,
+                false => None,
+            };
+            if self.leaves(&line, world.as_ref()).is_none() {
+                self.supersede(takes_back);
+            }
         }
         loop {
             let turn = self.aloud_turn.lock().await;
@@ -1035,12 +1050,14 @@ impl Mind {
     /// [`Self::answer_aloud`] of `line`, the last of `lines`, of which `oldest` is the first.
     async fn answer_as(&self, line: Line, lines: &[String], oldest: &Line) -> (Heard, bool) {
         let _speaking = Counted::begin(&self.aloud);
+        let _answers = self.answers_to(&line);
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         let id = new_id("d");
         let answers = line.line.clone();
         let said_us = line.said_us();
         let called = line.why != Some(CalledWhy::ForMe);
         let care = line.care && !line.is_note();
+        let spoken = !line.is_note() && !self.at_its_time(&answers);
         let start_us = line.start_us;
         let (out, words) = mpsc::channel(16);
         let (over_tx, over) = oneshot::channel();
@@ -1057,7 +1074,7 @@ impl Mind {
             answers: &answers,
             called,
             // A scheduled job runs as a line too, but nobody just asked it.
-            asked: called && !line.is_note() && !self.at_its_time(&answers),
+            asked: called && spoken,
             care: line.care,
             to_them: care,
             lines,
@@ -1082,7 +1099,7 @@ impl Mind {
                 } else if newest() {
                     self.answered(talk.lines);
                 }
-                self.owed_answered(&answers, self.heard_of(&answers, said));
+                self.owed_answered(&answers, spoken, self.heard_of(&answers, said));
                 self.looked_answered(&answers);
                 // What it was waiting for is over: not only at the next look for it.
                 self.find_soon();

@@ -440,6 +440,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
             Some("not said: it was taken back meanwhile, or somebody else had come in")
         }
         "others_are_talking" => Some("not said: they are talking with each other"),
+        "their_turn" => {
+            Some("not said: you had asked them something, and it was still theirs to answer")
+        }
         quiet::ASKED_BEFORE => {
             Some("not said: you have brought this up before, and they left it open")
         }
@@ -981,7 +984,13 @@ fn run(args: Args) -> Result<(), String> {
     let mut learned = pai_thought::people::Learned::new(&asks);
     let mut ready_for_jobs = false;
     let mut asking: Option<ReadingPages> = None;
-    let mut last_forget = None;
+    let mut last_forget: Option<String> = None;
+    // Already applied private revisions, never their subjects. A burst can
+    // overtake its own page count or its notice on the other subscription.
+    let mut earlier_marks = std::collections::VecDeque::<String>::new();
+    let private_forgets = pai_thought::forget::listen(&asks, SOURCE, MOST_AT_ONCE)
+        .inspect_err(|_| eprintln!("pai-thought: private forget unavailable, using full resets"))
+        .ok();
     // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
     // `pai-memory` alone): the pages are asked again, which now finds none of what was forgotten, and
     // the conversation starts afresh.
@@ -1279,20 +1288,74 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.said.push(stream::Said::told(&line, at));
                 }
             }
-            // One thing's forget is as everything's here: the conversation may hold it anywhere, so
-            // it all goes (the PM's yes, #12831, 24 Dec 14:47).
+            // Take public evidence first. Memory hands over the private
+            // revision before announcing either the mark or the event.
+            use pai_thought::forget::Forget;
+            let heard = take(&mut pages_said)
+                .into_iter()
+                .rev()
+                .find_map(|said| said.parse::<MemoryPages>().ok())
+                .filter(|p| !earlier_marks.contains(&p.forgot));
             let (one, all) = (take(&mut forgets_one), take(&mut forgets));
-            let (one_forgotten, all_forgotten) = (!one.is_empty(), !all.is_empty());
+            let notices = one
+                .iter()
+                .map(|msg| {
+                    msg.parse::<pai_msgs::MemoryForgotOne>()
+                        .ok()
+                        .and_then(|m| m.forgot)
+                })
+                .filter(|m| !m.as_ref().is_some_and(|m| earlier_marks.contains(m)))
+                .collect::<Vec<_>>();
+            let changes = private_forgets
+                .iter()
+                .flat_map(|rx| rx.try_iter().take(MOST_AT_ONCE))
+                .collect::<Vec<_>>();
+            for change in &changes {
+                if earlier_marks.len() == MOST_AT_ONCE {
+                    earlier_marks.pop_front();
+                }
+                earlier_marks.push_back(change.before.clone());
+            }
+            let forget = pai_thought::forget::resolve(
+                last_forget.as_deref(),
+                heard.as_ref().map(|p| p.forgot.as_str()),
+                &notices,
+                !all.is_empty(),
+                changes,
+            );
+            if matches!(forget, Forget::All) {
+                earlier_marks.clear();
+            }
+            let scope = match &forget {
+                Forget::About(c) => Some(c),
+                _ => None,
+            };
+            let mark = scope
+                .map(|c| c.after.as_str())
+                .or_else(|| heard.as_ref().map(|p| p.forgot.as_str()));
+            let memory_pages = heard
+                .as_ref()
+                .filter(|pages| Some(pages.forgot.as_str()) == mark);
+            if let Some(mark) = mark {
+                people.after_forget_mark(mark);
+                room_after_mark(&mut last_forget, mark, &mut ready_for_jobs, &mut asking);
+            }
             if let Some(told_us) = one.iter().chain(&all).map(|told| told.header.at_us).max() {
                 knows_us = knows_us.max(told_us);
                 memory_forgot_us = memory_forgot_us.max(told_us);
-                eprintln!("pai-thought: memory forgot: the conversation starts afresh");
-                // What was said before the forget goes: this look's, and what is queued now,
-                // before memory is asked again (up to a second). What comes during that ask
+            }
+            let reset = !matches!(forget, Forget::None);
+            if reset {
+                knows_us = knows_us.max(now);
+                if scope.is_some() {
+                    eprintln!("pai-thought: memory forgot: reading the opening again");
+                } else {
+                    eprintln!("pai-thought: memory forgot: the conversation starts afresh");
+                }
+                // Set aside the unverified queue before reading clean pages,
+                // which may take up to a second. What comes during that ask
                 // came after the forget, and is told (it was let go too, 4 in 25 runs on Mac 2:
                 // Hearing c7980080532, Reviewer 4's P3 on #12525).
-                fresh = Fresh::default();
-                lookups.forget();
                 while !take(&mut events).is_empty() {}
                 loop {
                     let queued = take(&mut lines);
@@ -1305,7 +1368,16 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 lines_heard.forget();
                 while !take(&mut said).is_empty() {}
-                let (opening, day) = opening_with_day(&asks, &base_opening);
+                // For a known change the ordinary background page reader below
+                // will fill in the new opening. Drop pending work before any I/O.
+                let (opening, day) = if scope.is_some() {
+                    (base_opening.clone(), pai_thought::day::Day {
+                        today: newest_day.today,
+                        ..Default::default()
+                    })
+                } else {
+                    opening_with_day(&asks, &base_opening)
+                };
                 told_now = pai_thought::day::Told::new(&day);
                 pages_had = pai_thought::day::Follow::new();
                 day_told = day.told();
@@ -1315,43 +1387,43 @@ fn run(args: Args) -> Result<(), String> {
                 if let Some((_, old)) = asking.take() {
                     old.abort();
                 }
-                if let Some(Out::Cut(id)) = stream.afresh(opening) {
+                let cut = if let Some(change) = scope {
+                    let gone = lookups.forget_about(change);
+                    stream.forget_about(opening, change, &mut fresh, now, &gone)
+                } else {
+                    lookups.forget();
+                    let cut = stream.afresh(opening);
+                    stream.forget_said();
+                    cut
+                };
+                fresh = Fresh::default();
+                if let Some(Out::Cut(id)) = cut {
                     eprintln!("pai-thought: step {id}: cut by a forget");
                 }
-                stream.forget_said();
                 mood = None;
             }
-            let heard = take(&mut pages_said).into_iter().rev();
-            let heard = heard.filter_map(|said| said.parse::<MemoryPages>().ok()).next();
-            // What it saw goes with any forget, one thing's too (`memory/forgot_one`, 0.108): it
-            // can't tell which description or picture shows what was forgotten. A forget this program
-            // was down for shows in memory's mark (`memory/pages`' `forgot`); its conversation began
-            // after that one.
-            let missed = heard
-                .as_ref()
-                .map(|pages| &pages.forgot)
-                .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
-            let memory_pages = heard.as_ref();
-            let changed = memory_pages.is_some_and(|pages| {
-                people.after_forget_mark(&pages.forgot);
-                room_after_mark(&mut last_forget, &pages.forgot, &mut ready_for_jobs, &mut asking)
-            });
-            if all_forgotten || one_forgotten || changed || missed.is_some() {
+            let missed = mark.filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
+            if reset || missed.is_some() {
                 people.forget();
                 ready_for_jobs = false;
                 learned.forget();
                 glimpses.forget();
                 describer.let_go();
-                moments.forget();
-                // The mark after the wipe: with neither written it is all done again.
-                let wiped = seen.as_mut().map(|seen| {
-                    seen.forget()?;
-                    missed.map_or(Ok(()), |mark| seen.forgotten(mark))
-                });
-                if let Some(Err(error)) = wiped {
-                    eprintln!("pai-thought: the day's descriptions not wiped: {error}");
-                } else if seen.is_some() {
-                    eprintln!("pai-thought: memory forgot: the day's descriptions go");
+                if let Some(change) = scope {
+                    moments.forget_about(change);
+                } else {
+                    moments.forget();
+                }
+                if let Some(day) = seen.as_mut() {
+                    let wiped = if let Some(change) = scope {
+                        day.forget_about(change)
+                    } else {
+                        day.forget()
+                            .and_then(|()| missed.map_or(Ok(()), |mark| day.forgotten(mark)))
+                    };
+                    if let Err(error) = wiped {
+                        eprintln!("pai-thought: the day's descriptions not updated: {error}");
+                    }
                 }
             }
             // The newest count heard: one that isn't had is asked for now, and so is a list of which
@@ -1678,7 +1750,7 @@ fn run(args: Args) -> Result<(), String> {
                     }
                     Out::Refused(id, why) => eprintln!("pai-thought: step {id}: refused: {why}"),
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
-                    Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by going offline"),
+                    Out::Cut(id) => eprintln!("pai-thought: step {id}: let go"),
                     Out::Dropped(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} action(s) left out: no such move or light, or a time that is none"
                     ),
@@ -2284,6 +2356,10 @@ mod tests {
             (
                 "others_are_talking",
                 "not said: they are talking with each other",
+            ),
+            (
+                "their_turn",
+                "not said: you had asked them something, and it was still theirs to answer",
             ),
             (
                 "asked_before",

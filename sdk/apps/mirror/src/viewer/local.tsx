@@ -152,7 +152,7 @@ export function mount(id: string) {
       load: async () => ({
         async build(ctx) {
           const path = '/local-room-' + local.content + '.js?v=' + encodeURIComponent(local.dataset.revision!);
-          if (compiled && !bundled) throw new Error('Rebuild Mirror with the environment folder');
+          if (compiled && !bundled) throw new Error('Rebuild the viewer with the environment folder');
           const room = bundled ? await bundled() : await import(/* @vite-ignore */ path);
           if (typeof room.build !== 'function') throw new Error('Expected export function build(ctx)');
           const canvas = ctx.renderer.domElement;
@@ -196,7 +196,7 @@ export function mount(id: string) {
     });
   }
   const environment = roomOf(id);
-  document.title = environment ? environment.label + ' · Mirror' : 'Mirror';
+  document.title = environment ? environment.label + ' · Environments' : 'Environments';
   const root = document.body.appendChild(document.createElement('main'));
   createRoot(root).render(environment ? replay ? <LocalReplay room={id} label={environment.label} token={replay} /> : <Viewer environment={environment} /> :
     <p className="viewer-error" role="alert">Open the room again with pai env open from the same terminal. For a moved or copied source, inspect it first and use pai env open &lt;source-folder&gt; --trust only if you trust its code.</p>);

@@ -145,6 +145,20 @@ class AgentTools(Server):
             # What was done before it ended is part of the answer: two moves of three, say.
             done = f" (so far: {json.dumps(came['result'], ensure_ascii=False)})" if came.get("result") else ""
             why = came.get("why") or "the robot gave no reason"
+            if name in ("account", "account_change") or (name == "status" and args.get("of") == "accounts"):
+                # The lamp can lose the job or its connection to services before asking the provider.
+                if why == "away":
+                    why = (
+                        "The lamp couldn't get an answer from its account tool. "
+                        "I don't know whether the account is linked or the provider is reachable."
+                    )
+                elif why == "not_agreed":
+                    why = (
+                        "This version of the skill has no permission to use the account. "
+                        "Check its permissions in the app."
+                    )
+                elif why == "not_in_skill":
+                    why = "This action isn't covered by the skill's account permissions."
             if came.get("unsure") is True:
                 return f"{name} may have gone through. Check before trying again. {why}{done}"
             # ServicesLinkedReply.NOT_THE_OWNER leaves the link state unknown.

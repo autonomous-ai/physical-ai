@@ -14,12 +14,12 @@ use pai_bus::{
     action::{Goal, Outcome as Result_, Server},
     monotonic_us, ready_or,
 };
-use pai_ipc::{act_ends::ActEnds, near::Near};
+use pai_ipc::{act_ends::ActEnds, act_in::ActIn, near::Near};
 use pai_msgs::{
     ActHeldAsk, ActProgress, ActRequest, ActSort, Actor, Audio, CallPause, CallVerdict, Diagnostic,
-    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, RobotOutcome,
-    SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase, VoiceSaying,
-    VoiceState, Went,
+    GateHold, GateMaySay, GateStop, HearingTurn, Level, MindDecision, PhrasesEnd, Ring,
+    RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, TurnState, VoiceNow, VoicePhrase,
+    VoiceSaying, VoiceState, Went,
 };
 use serde_json::json;
 use std::{
@@ -204,6 +204,8 @@ pub struct Serve {
     turn_until: Option<u64>,
     /// The line somebody is saying, or said last.
     line: Option<String>,
+    /// Whether `pai-act` is there, which brings the pieces of a talk.
+    act: ActIn,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
 }
@@ -276,6 +278,7 @@ impl Serve {
             hold_until: None,
             turn_until: None,
             line: None,
+            act: ActIn::on(bus.clone(), None),
             passed: None,
             recordings: Vec::new(),
             kept: None,
@@ -367,6 +370,13 @@ impl Serve {
         )?;
         self.is_told();
         self.asked()?;
+        if self.act.left() {
+            eprintln!(
+                "pai-speak: pai-act is gone ({}): no more of a talk comes",
+                self.act.why()
+            );
+            self.desk.act_gone();
+        }
         for News { ask, nth, made } in self.news.1.try_iter() {
             let Some(talk) = self.desk.words(&ask) else {
                 continue;
@@ -489,24 +499,32 @@ impl Serve {
                     }
                 }
                 Ok(Read::Own(ask, sound)) => {
-                    let id = ask.id.clone();
-                    let taken = writes_down(&self.ends, &ask, goal.deadline);
-                    match taken.and_then(|()| self.desk.play(*ask)) {
-                        Ok(()) => {
-                            let Some(goal) = self.accepts(goal, &id) else {
-                                continue;
-                            };
-                            if let Some(talk) = self.desk.words(&id) {
-                                talk.sound(0, &own_sound::samples(sound));
-                                talk.sounded(0);
-                            }
-                            self.takes(id, goal, None);
-                        }
-                        Err(why) => self.says_no(goal, why)?,
-                    }
+                    let samples = own_sound::samples(sound, &ask.id);
+                    self.sounds(goal, ask, &samples)?;
+                }
+                Ok(Read::Ring(ask)) => {
+                    self.sounds(goal, ask, &own_sound::ring(Ring::Timer).samples)?;
                 }
             }
         }
+        Ok(())
+    }
+
+    /// `goal` is a sound made here, with no words.
+    fn sounds(&mut self, goal: Goal, ask: Box<Ask>, samples: &[i16]) -> io::Result<()> {
+        let id = ask.id.clone();
+        let taken = writes_down(&self.ends, &ask, goal.deadline);
+        if let Err(why) = taken.and_then(|()| self.desk.play(*ask)) {
+            return self.says_no(goal, why);
+        }
+        let Some(goal) = self.accepts(goal, &id) else {
+            return Ok(());
+        };
+        if let Some(talk) = self.desk.words(&id) {
+            talk.sound(0, samples);
+            talk.sounded(0);
+        }
+        self.takes(id, goal, None);
         Ok(())
     }
 
@@ -764,13 +782,20 @@ impl Serve {
         if lapsed || self.doors.turns.notices().contains(&Notice::SourceGone) {
             self.desk.talks(None);
         }
+        // Read before the pauses and gone by after them: what the mind says of a line on `call/pause` before its verdict is
+        // here by then, and isn't missed between the two.
+        let verdicts: Vec<_> = waiting(&mut self.doors.verdicts).collect();
         for message in waiting(&mut self.doors.pauses) {
             let said = message.parse::<CallPause>().ok();
             if let Some(said) = said.filter(|said| said.check().is_ok()) {
                 self.desk.so_far(&said);
             }
         }
-        for message in waiting(&mut self.doors.verdicts) {
+        for message in verdicts {
+            // Another mind than before counts anew: what the last one had still to say nobody says.
+            if message.gap > 0 || message.publisher_restarted {
+                self.desk.missed_a_verdict();
+            }
             let verdict = message.parse::<CallVerdict>().ok();
             if let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) {
                 self.desk.judged(&verdict);

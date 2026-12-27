@@ -1,8 +1,8 @@
-# `pai-search`: quick web lookups
+# `pai-search`: answers short web searches
 
 ## What it owns
 
-Quick web lookups, for `pai-mind`, `pai-voice`, `pai-thought` and an agent at its work (through `pai-control`), on the private service `search/ask`.
+Quick web lookups, for `pai-mind`, `pai-thought` and an agent at its work (through `pai-control`), on the private service `search/ask`.
 
 - **The answer's shape:** at most three results, each a title, a link, a short text and the page's date when it has one, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
 - **How long:** until the proxy in `pai-cloud` answers, which ends a slow one by itself, or until its asker no longer waits (`late`). No limit of its own.
@@ -21,24 +21,26 @@ It keeps nothing between questions. Its journal has one line for each: who asked
 
 ## What it reads
 
-No topic.
+No fixed topic.
 
 ## What it writes
 
-No topic.
+No fixed topic.
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
-| `search/ask` | `pai-control`, `pai-mind`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
+| `search/ask` | `pai-control`, `pai-mind`, `pai-thought` |
+
+No fixed bus service or action called.
 
 ## Its code and tests
 
-- **Code:** `os/crates/search`
+- Start in [`os/crates/search/src/main.rs`](../../../os/crates/search/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-search.service`
 - **Tests:** beside the code
-- **Run them,** from `os/`: `cargo test --locked -p pai-search`
+- From `os/` run `cargo test --locked -p pai-search`.
 - **Scenes that check a topic it writes:** none
 
 <!-- /facts -->
