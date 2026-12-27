@@ -1741,9 +1741,6 @@ pub struct ObservationJob {
 }
 
 pub struct Engine<P: Persistence> {
-    /// Read only if no ordinary slot can give way. None means absence
-    /// cannot be established. No identities are cached in the store.
-    pub(crate) company: Box<dyn Fn() -> Option<BTreeSet<String>> + Send + Sync>,
     writing: Option<crate::skill_make::pages::Ticket>,
     persistence: P,
     /// The name a newer build's store was set aside under as this opened.
@@ -2209,7 +2206,6 @@ impl<P: Persistence> Engine<P> {
             writing: None,
             close_told: false,
             answer_ended: false,
-            company: Box::new(|| None),
             keep_untold: false,
             hermes_on_lamp: false,
             starting: false,
@@ -2882,7 +2878,6 @@ impl<P: Persistence> Engine<P> {
         }
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
-        let mut displaced = None;
         match request {
             Request::Prepare {
                 text,
@@ -2917,7 +2912,7 @@ impl<P: Persistence> Engine<P> {
                     no_news: *no_news,
                     person: person.as_deref(),
                 };
-                displaced = self.add(&mut next, &new, now, &at, forgotten)?.1;
+                self.add(&mut next, &new, now, &at, forgotten)?;
             }
             Request::Start {
                 occasion,
@@ -2959,8 +2954,7 @@ impl<P: Persistence> Engine<P> {
                         "That very work of the lamp's own is under way.",
                     ));
                 }
-                let (task, lost) = self.add(&mut next, &new, now, &at, forgotten)?;
-                displaced = lost;
+                let task = self.add(&mut next, &new, now, &at, forgotten)?;
                 task.skill.clone_from(skill);
                 task.dispatch.state = DispatchState::Queued;
                 task.dispatch.confirmed = Some(at.clone());
@@ -3132,18 +3126,8 @@ impl<P: Persistence> Engine<P> {
             response: response.clone(),
             at,
         });
-        self.save_admission(next, displaced)?;
-        Ok(response)
-    }
-
-    fn save_admission(&mut self, next: State, displaced: Option<u64>) -> Result<(), Error> {
         self.save(next)?;
-        if let Some(id) = displaced {
-            eprintln!(
-                "tasks: full store, untold result of task {id} gave way while its person was away"
-            );
-        }
-        Ok(())
+        Ok(response)
     }
 
     /// The stop picker uses tasks_now and then get_task. Include the
@@ -3368,7 +3352,7 @@ impl<P: Persistence> Engine<P> {
         now: &Clock,
         at: &Audit,
         forgotten: Option<&crate::works::Forgotten>,
-    ) -> Result<(&'a mut Task, Option<u64>), Error> {
+    ) -> Result<&'a mut Task, Error> {
         // Targets written for a newer build: nothing is handed over
         // until they match this one (#1505).
         if self.targets_newer.is_some() {
@@ -3383,7 +3367,6 @@ impl<P: Persistence> Engine<P> {
                 "Harness is not installed on this lamp; hand-overs are off until it is.",
             ));
         }
-        let mut displaced = None;
         // Use the same delivery decision as tasks/progress. A finished job
         // can still owe a result, including a refusal with no observation.
         // Unread records also occupy a slot and are never discarded here.
@@ -3403,32 +3386,14 @@ impl<P: Persistence> Engine<P> {
                     Some(_) => said(task),
                 }
             };
-            if let Some(oldest) = next.tasks.iter().position(available) {
-                next.tasks.remove(oldest);
-            } else {
-                // Only now may a result still due give way. Protect the
-                // speaker too, even if the eyes haven't seen them yet.
-                let here = (self.company)().ok_or_else(exhausted)?;
-                let away = |task: &Task| {
-                    if !spent(task) {
-                        return false;
-                    }
-                    let Some(work) = self.work(task, now, &stops, forgotten, |_| None) else {
-                        return false;
-                    };
-                    work.status != WorkStatus::Started
-                        && work.untold.is_some()
-                        && work
-                            .for_person
-                            .as_deref()
-                            .or(work.person.as_deref())
-                            .is_some_and(|person| {
-                                Some(person) != new.person && !here.contains(person)
-                            })
-                };
-                let oldest = next.tasks.iter().position(away).ok_or_else(exhausted)?;
-                displaced = Some(next.tasks.remove(oldest).id);
-            }
+            // Leaving the room does not withdraw a result. If all slots are
+            // owed or in use, refuse the new request before handing it over.
+            let oldest = next
+                .tasks
+                .iter()
+                .position(available)
+                .ok_or_else(exhausted)?;
+            next.tasks.remove(oldest);
         }
         if next
             .tasks
@@ -3539,7 +3504,7 @@ impl<P: Persistence> Engine<P> {
             closable: self.close_told,
             gone: None,
         });
-        Ok((next.tasks.last_mut().expect("just put in"), displaced))
+        Ok(next.tasks.last_mut().expect("just put in"))
     }
 
     /// What the person said, in a line that ended at `line_us`, to `word`, the last word of ended work
@@ -3585,13 +3550,13 @@ impl<P: Persistence> Engine<P> {
         };
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
-        let (task, displaced) = self.add(&mut next, &new, now, &at, forgotten)?;
+        let task = self.add(&mut next, &new, now, &at, forgotten)?;
         task.dispatch.state = DispatchState::Queued;
         task.dispatch.confirmed = Some(at);
         task.asked = Some(asked);
         // It may tell of work that gave way to this.
         next.last_receipt = None;
-        self.save_admission(next, displaced)?;
+        self.save(next)?;
         self.reply(json!({"id": id, "word": word, "answered": true}))
     }
 
@@ -10636,7 +10601,7 @@ mod tests {
     }
 
     #[test]
-    fn a_full_store_with_every_result_owed_to_an_absent_visitor() {
+    fn a_full_store_keeps_sixteen_results_across_restart_until_one_is_heard() {
         let (mut engine, memory) = opened();
         for n in 1..=MAX_TASKS as u64 {
             let now = clock(10 * n);
@@ -10679,12 +10644,6 @@ mod tests {
             ask
         };
         let now = clock(200);
-        // No fresh view, or the visitor still in the room.
-        assert_eq!(
-            engine.handle(&other(&engine), &now, true).unwrap_err().code,
-            "full"
-        );
-        engine.company = Box::new(|| Some(BTreeSet::from(["p-0123456789abcdef".into()])));
         assert_eq!(
             engine.handle(&other(&engine), &now, true).unwrap_err().code,
             "full"
@@ -10704,21 +10663,70 @@ mod tests {
                 .count(),
             MAX_TASKS
         );
-        engine.company = Box::new(|| Some(BTreeSet::from(["p-fedcba9876543210".into()])));
-        // A speaker not yet seen is still here.
+        engine.close_told(true);
         let same = start(&engine, "a-17", "Review my book", Some("computer 1"));
         assert_eq!(engine.handle(&same, &next, true).unwrap_err().code, "full");
-        engine.handle(&other(&engine), &next, true).unwrap();
+        // Job 17 belongs to another person. Nobody has heard any of the sixteen.
+        let full = engine.handle(&other(&engine), &next, true);
+        assert_eq!(
+            engine
+                .progress(&next, &BTreeSet::new(), None)
+                .tasks
+                .iter()
+                .filter(|w| w.untold.is_some())
+                .count(),
+            MAX_TASKS
+        );
+        assert_eq!(full.unwrap_err().code, "full");
+        assert_eq!(engine.progress(&next, &BTreeSet::new(), None), progress);
+        assert!(engine.begin_launch(&next).unwrap().is_none());
+
+        // Release only the result that was actually heard, even out of order.
+        let heard = &progress.tasks[7];
+        engine
+            .work_told(STORE, heard.id, heard.untold.unwrap(), &next)
+            .unwrap();
+        let accepted = engine.handle(&other(&engine), &next, true).unwrap();
+        assert_eq!(accepted["id"], 17);
         assert_eq!(engine.state.tasks.len(), MAX_TASKS);
-        assert_eq!(engine.state.tasks[0].id, 2);
-        assert_eq!(engine.state.tasks.last().unwrap().id, 17);
+        assert_eq!(engine.begin_launch(&next).unwrap().unwrap().task_id, 17);
+        engine
+            .finish_launch(
+                17,
+                LaunchOutcome::Created {
+                    agent_id: AGENT.into(),
+                },
+                &next,
+            )
+            .unwrap();
+        let request = Request::Observe {
+            guard: guard(&engine, "observe-17"),
+            id: 17,
+        };
+        engine.handle(&request, &next, false).unwrap();
+        let read = engine.begin_observation(&next).unwrap().unwrap();
+        engine
+            .finish_observation(&read, data("The review is ready."), &next)
+            .unwrap();
+        let after = engine.progress(&next, &BTreeSet::new(), None);
+        assert_eq!(after.tasks.len(), MAX_TASKS);
+        for job in &progress.tasks {
+            let kept = after.tasks.iter().find(|t| t.id == job.id);
+            if job.id == heard.id {
+                assert!(kept.is_none());
+            } else {
+                assert_eq!(kept, Some(job));
+            }
+        }
+        assert!(after.tasks.iter().any(|w| w.id == 17 && w.untold.is_some()));
+        assert!(engine.state.check().is_ok());
     }
 
     #[test]
-    fn a_full_store_keeps_the_first_result_when_its_person_is_here() {
+    fn a_full_store_keeps_one_persons_result_and_anothers_unsent_job() {
         let (mut engine, first, _) = full_with_one_result();
         let second = engine.state.tasks[1].id;
-        // Turn a prepared slot into a second, absent person's failed handover.
+        // A different person's failed handover is still owed to them.
         let mut confirm = confirmation(&engine, second);
         let Request::Confirm { person, cause, .. } = &mut confirm else {
             unreachable!()
@@ -10736,12 +10744,10 @@ mod tests {
                 &clock(7),
             )
             .unwrap();
-        engine.company = Box::new(|| Some(BTreeSet::from(["p-0123456789abcdef".into()])));
-        engine
-            .handle(&preparation(&engine, "another"), &clock(8), false)
-            .unwrap();
+        let response = engine.handle(&preparation(&engine, "another"), &clock(8), false);
+        assert_eq!(response.unwrap_err().code, "full");
         assert_eq!(engine.state.tasks[0].id, first);
-        assert!(!engine.state.tasks.iter().any(|task| task.id == second));
+        assert!(engine.state.tasks.iter().any(|task| task.id == second));
     }
 
     fn hand_over_list(engine: &mut Engine<Memory>, outcome: LaunchOutcome) -> u64 {
