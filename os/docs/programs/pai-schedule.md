@@ -30,7 +30,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-mind`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-skills` |
+| `schedule/due` | – | `pai-act`, `pai-mind`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-skills` |
 | `schedule/next` | – | `pai-world` |
 
 ## Asks
@@ -50,7 +50,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 - **On a lamp:** `os/deploy/product/pai-schedule.service`
 - **Tests:** beside the code and in `os/crates/schedule/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-schedule`
-- **Scenes that check a topic it writes:** `act-two-marks`, `due-no-model`, `light-at-its-lowest`, `power-gone`, `reminder`, `reminder-asked`, `sleeps-and-rings`, `story-due`, `thought-gave-way`, `yours-later`
+- **Scenes that check a topic it writes:** `act-two-marks`, `due-no-model`, `light-at-its-lowest`, `power-gone`, `reminder`, `reminder-asked`, `sleeps-and-rings`, `story-due`, `task-long-talk`, `thought-gave-way`, `yours-later`
 
 <!-- /facts -->
 

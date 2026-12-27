@@ -1591,6 +1591,35 @@ def first_minute_test():
     holds("new-lamp: one that ends in the next talk fails", new_lamp(ended_s=61.0), "FAIL talk-ended")
     holds("new-lamp: still told it is new at the next talk fails", new_lamp(second="You are new here. You have not yet learned."),
           "FAIL told-what-is-left-words")
+    def first_minute(said_s=(8.0,), hears_s=4.0, kept_s=9.0, told=(5.0, 7.0), last_told=False, scene="first-minute"):
+        cue = "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you."
+        r = Recording()
+        r.add(3.0, "world/events", {"kind": "arrived", "at_us": int(3.0 * S), "ref": None})
+        if hears_s:
+            r.add(hears_s, "world/state", {"people": [], "self": {"ready": True}})
+        for at in said_s:
+            r.add(at, "voice/state", {"state": "speaking"}).add(at + 1, "voice/state", {"state": "resting"})
+            r.add(at, "voice/line", {"text": "Hi! I can hear you.", "by": "skill", "app": "mind", "source": "exact"})
+        if kept_s:
+            r.add(kept_s, "setup/meeting", {"greeted_ms": 1, "updating": False}, source="setup")
+        r.add(50.0, "voice/heard", {"text": "Hey Lamp, can you hear me?", "finished": True}, source="voice")
+        r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
+        for n, row in enumerate(r.rows[1:], 1):
+            row["n"] = n
+        r.files = {"thought.jsonl": stream_asked([ask(at, cue) for at in told] + [ask(60.0, cue if last_told else "Nothing new.")])}
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")[1]
+    for wanted in ("hears", "one-hello", "within-ten-seconds", "kept", "told-and-then-no-more"):
+        holds(f"first-minute: {wanted} passes", first_minute(), f"PASS {wanted}")
+    holds("first-minute: a lamp that never knows that it hears fails", first_minute(hears_s=None), "FAIL hears")
+    holds("first-minute: no hello fails", first_minute(said_s=()), "FAIL one-hello")
+    holds("first-minute: a second hello fails", first_minute(said_s=(8.0, 20.0)), "FAIL one-hello")
+    holds("first-minute: a hello before it hears fails", first_minute(said_s=(3.5,)), "FAIL within-ten-seconds")
+    holds("first-minute: a hello after twenty seconds fails", first_minute(said_s=(24.0,)), "FAIL within-ten-seconds")
+    holds("first-minute: one that isn't kept fails", first_minute(kept_s=None), "FAIL kept")
+    holds("first-minute: one kept while it is still speaking fails", first_minute(kept_s=8.5), "FAIL kept")
+    holds("first-minute-there: somebody there before it is ready passes", first_minute(scene="first-minute-there"), "PASS sat-there-before")
+    holds("first-minute-there: somebody who comes later fails", first_minute(hears_s=2.0, scene="first-minute-there"), "FAIL sat-there-before")
+    holds("first-minute: told to the end fails", first_minute(last_told=True), "FAIL told-and-then-no-more")
     def restarted(ended_s=4.5, lose=None, told="You have not yet learned anybody's face or had your head touched."):
         r = Recording().world(4.0)
         met = {"began_ms": 1000, "seen_ms": 1000, "called_ms": 1000, "updating": False}
@@ -4559,7 +4588,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True):
+    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True, remark=False):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -4584,12 +4613,20 @@ def happened_test():
         if reminder:
             r.add(24.4, "voice/line", {"text": "You have a reminder.", "by": "lamp", "source": "reply", "own": "reminder"}, source="voice")
             r.outcome(24.5, "remind-1", "remind", who="skills", what="say.reminders", outcome="did")
+        if remark:   # a talk its own thinking chose: the talk ends under its wish, the words under their own ask
+            r.add(23.7, "voice/line", {"ask": "r1-s1", "text": "Hi!", "by": "skill", "source": "exact", "app": "mind"}, source="voice")
+            r.add(23.7, "mind/decision", {"id": "r1", "cause": "moment", "cause_id": "t2-0", "says": ["r1-s1"], "said": True, "acts": []}, source="mind")
+            for ask, what, cause in (("t2-0", "talk", "t2"), ("r1-s1", "say", "r1")):
+                r.add(24.6, "robot/outcome", {"ask": ask, "cause": cause, "who": "voice", "what": what, "outcome": "did", "at_us": int(24.6 * S), "took_ms": 900}, source="act")
         for k, entries in enumerate(lists):
             tell(25.0 + 5 * k, {"n": 20, "entries": entries})
         _, printed = r.world(60.0).run("thought-step")   # any scene: this check runs in all of them
         return int("FAIL happened-" in printed), printed
     expect("happened: a line, the answer and a nod, each once, passes", run([line, said, nod], [said, nod], [nod]), 0, "PASS happened-once")
     expect("happened: the same list inside `world/state` passes", run([line, said, nod], [nod], in_state=True), 0, "PASS happened-once")
+    hi = {"n": 14, "kind": "said", "at_us": int(23.7 * S) - 11, "ref": "r1-s1", "said": {"text": "Hi!", "by": "skill", "app": "mind"}}
+    expect("happened: a remark of its own, told by its words alone, passes", run([line, said, nod, hi], [nod, hi], remark=True), 0, "PASS happened-once")
+    expect("happened: a remark of its own that is on no list fails", run([line, said, nod], [nod], remark=True), 1, "FAIL happened-once")
     expect("happened: an answer with no words is no entry", run([line, said, nod], [nod], more_heard=0), 0, "PASS happened-once")
     expect("happened: an answer with words that is on no list fails", run([line, said, nod], [nod], more_heard=5), 1, "FAIL happened-once: voice say did is there 0")
     ended = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut"}}

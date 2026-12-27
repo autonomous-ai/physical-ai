@@ -218,6 +218,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::PHOTO),
+    (WorldView::TOPIC, WorldView::VISIT),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -1128,6 +1129,32 @@ impl OwnSound {
     pub const ARG: &str = "sound";
     /// How long [`Self::Breath`] sounds.
     pub const BREATH_MS: u32 = 900;
+    /// How loud a sound with no words is, as RMS: the lamp's own, and at most a skill's or a paired computer's clip. On a
+    /// lamp -30 was heard only with an ear at it, -25 faintly and -20 clearly (#849). Its speech is about 4 dB louder.
+    pub const DBFS: f64 = -20.0;
+}
+
+/// The sound that goes before the words of what a person set to be told of at its time, in the same talk: they look up
+/// first, and hear the words then. The mind names it as it hands on the words ([`Ring::ARG`] of `speak/say`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ring {
+    /// Once: a timer, a reminder.
+    Timer,
+    /// A wake-up call: softly at first, louder and closer together, until somebody speaks or it has grown to the full.
+    WakeUp,
+}
+
+impl Ring {
+    pub const ARG: &str = "ring";
+
+    /// How long it sounds before the words at the most, whoever may stir.
+    pub const fn at_most_s(self) -> u64 {
+        match self {
+            Self::Timer => 1,
+            Self::WakeUp => 34,
+        }
+    }
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -4162,6 +4189,7 @@ mod tests {
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),
                 ("world/state", "people.photo"),
+                ("world/state", "people.visit"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),

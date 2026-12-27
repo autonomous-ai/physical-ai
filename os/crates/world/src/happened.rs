@@ -29,6 +29,9 @@ struct Line {
 /// The list, and what came since it was last told.
 #[derive(Debug, Default)]
 pub(crate) struct List {
+    /// When the lamp's newest words were told, and those before: an announcement is told as it starts, and one cut before a
+    /// sound of it was never said.
+    said_us: [u64; 2],
     pub(crate) task_faces: std::collections::BTreeMap<String, u64>,
     n: u64,
     entries: VecDeque<Happened>,
@@ -59,6 +62,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         since_us: since_us.min(at_us),
         r#ref: reference,
         face: None,
+        person: None,
         heard: None,
         said_to: None,
         judged: None,
@@ -143,10 +147,11 @@ impl List {
         at_us: u64,
         reference: Option<String>,
         since_us: u64,
-        face: Option<HappenedFace>,
+        (face, person): (Option<HappenedFace>, Option<String>),
     ) {
         self.new.push(Happened {
             face,
+            person,
             ..entry(kind, at_us, since_us, reference)
         });
     }
@@ -332,7 +337,20 @@ impl List {
             }
             self.told_with_its_words(ask);
         }
+        self.said_us = [at_us, self.said_us[0]];
         self.new.push(told);
+    }
+
+    /// The words told at `at_us` were cut before a sound of them.
+    fn unsaid(&mut self, at_us: u64) {
+        if self.said_us[0] == at_us {
+            self.said_us[0] = self.said_us[1];
+        }
+    }
+
+    /// The lamp has said something after `at_us` that was heard.
+    pub(crate) fn said_since(&self, at_us: u64) -> bool {
+        self.said_us[0] > at_us
     }
 
     fn told_with_its_words(&mut self, ask: String) {
@@ -358,15 +376,19 @@ impl List {
         let its =
             |told: &Happened| told.r#ref.as_ref() == Some(&outcome.ask) && told.said.is_some();
         if let Some(at) = self.new.iter().position(its) {
+            let said_us = self.new[at].at_us;
             if apply_cut(&mut self.new[at], outcome.at_us, ended) {
                 self.told_with_its_words(outcome.ask.clone());
             } else {
+                self.unsaid(said_us);
                 self.new.remove(at);
             }
             return;
         }
         if let Some(at) = self.entries.iter().position(its) {
+            let said_us = self.entries[at].at_us;
             if !apply_cut(&mut self.entries[at], outcome.at_us, ended) {
+                self.unsaid(said_us);
                 self.entries.remove(at);
             }
             return;
@@ -447,6 +469,9 @@ impl List {
     pub(crate) fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
         self.task_faces.clear();
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            told.person = None;
+        }
     }
 
     /// The forget told at `told_us` is one of those let go for.

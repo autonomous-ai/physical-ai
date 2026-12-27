@@ -657,10 +657,10 @@ fn a_timer_that_runs_is_given_another_end() {
     let mom = call("set_reminder", json!({"text":"Call Mom","time":"09:00"}));
     *schedule.clock.0.lock().unwrap() = sample(60_000);
     let mut id = set["result"]["id"].clone();
-    for (how, due_ms) in [
-        (json!({"more_seconds": 60}), 360_000),
-        (json!({"more_seconds": -120}), 240_000),
-        (json!({"left_seconds": 600}), 660_000),
+    for (how, due_ms, told) in [
+        (json!({"more_seconds": 60}), 360_000, "1 minute longer"),
+        (json!({"more_seconds": -120}), 240_000, "2 minutes shorter"),
+        (json!({"left_seconds": 600}), 660_000, "how long it runs"),
     ] {
         let mut args = how.clone();
         args["id"] = id;
@@ -669,6 +669,8 @@ fn a_timer_that_runs_is_given_another_end() {
         assert_eq!(result["changed"], true, "{how}: {changed}");
         assert_eq!(result["status"], "committed", "{changed}");
         assert_eq!(result["due_unix_ms"], WALL + due_ms, "{how}: {changed}");
+        let message = result["message"].as_str().unwrap();
+        assert!(message.contains(told), "{how}: {changed}");
         id = result["id"].clone();
         let list = call("list_reminders", json!({}));
         assert_eq!(list["result"]["items"][1]["first_set_unix_ms"], WALL);
@@ -2016,6 +2018,31 @@ fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
     assert_eq!(later["result"]["status"], "committed", "{later}");
 }
 
+/// A reminder by a time is known again as a timer is. Another line's is its own, as is another time.
+#[test]
+fn a_reminder_asked_twice_in_one_line_is_set_once() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let ask = |line: &str, act: &str, time: &str| {
+        actions.raw(json!({
+            "op":"call","name":"set_reminder","cause":line,"caller":ann,"id":act,
+            "args":{"text":"Call Ana","time":time}
+        }))
+    };
+    let first = ask("l-1", "a-1", "09:00");
+    assert_eq!(first["result"]["status"], "committed", "{first}");
+    let again = ask("l-1", "a-2", "09:00");
+    assert_eq!(again["result"]["status"], "already_set", "{again}");
+    assert_eq!(again["result"]["id"], first["result"]["id"]);
+    assert_eq!(again["result"]["clock"], first["result"]["clock"]);
+    assert_eq!(again["result"]["say"], tools::SAY_CLOCK);
+    for (line, act, time) in [("l-1", "a-3", "10:00"), ("l-2", "a-4", "09:00")] {
+        let other = ask(line, act, time);
+        assert_eq!(other["result"]["status"], "committed", "{other}");
+    }
+}
+
 #[test]
 fn a_retried_timer_can_be_beyond_the_first_page() {
     let schedule = Schedule::new();
@@ -2138,8 +2165,10 @@ fn a_reminder_just_said_is_snoozed_and_set_again_n_minutes_later() {
         snoozed["result"]["now"]
             .as_str()
             .unwrap()
-            .contains("snoozed to")
+            .contains("snoozed, 10 min left")
     );
+    assert_eq!(snoozed["result"]["again_in"], "10 minutes");
+    assert!(snoozed["result"].get("say").is_none(), "{snoozed}");
     assert_eq!(snoozed["result"]["clock"], "08:25");
     let list = actions.call_as("list_reminders", json!({}), ann.clone());
     assert_eq!(texts(&list), ["Call the plumber"], "{list}");

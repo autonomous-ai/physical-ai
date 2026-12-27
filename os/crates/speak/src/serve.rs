@@ -404,6 +404,7 @@ impl Serve {
                 self.desk.played(&played);
             }
         }
+        self.desk.rings_out();
         self.make();
         // Asked again: what came since the first look may have taken a while (a file read, an ask written down).
         self.holds();
