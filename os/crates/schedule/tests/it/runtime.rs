@@ -316,7 +316,13 @@ fn bus_recovery_is_from_durable_pending_work_not_just_the_latest_file() {
     assert_eq!(state.oldest.as_ref().unwrap().delivery, 1);
     assert!(state.oldest.as_ref().unwrap().late);
     let bytes = serde_json::to_string(&state).unwrap();
-    assert!(!bytes.contains("Private reminder words"));
+    assert!(bytes.contains("Private reminder words"));
+    let public = pai_msgs::leaving_the_lamp(ScheduleDue::TOPIC, bytes.as_bytes());
+    assert!(
+        !std::str::from_utf8(&public)
+            .unwrap()
+            .contains("Private reminder words")
+    );
     let another = receive_due(&bus, |d| d.pending == 1);
     assert_eq!(another.oldest.unwrap().id, 1);
 }
@@ -943,13 +949,16 @@ fn on_a_scene_s_clock_schedule_due_is_stamped_on_it_for_its_readers() {
     let start = Instant::now();
     let message = loop {
         if let Some(message) = subscriber.recv(Duration::from_millis(50)).unwrap()
+            // A slow store startup can first publish a withdrawn report.
+            // Exercise a fresh offer once the store can serve it.
+            && message.parse::<ScheduleDue>().unwrap().ready
             && !message.expired
         {
             break message;
         }
         assert!(
             start.elapsed() < Duration::from_secs(4),
-            "no fresh schedule/due on the scene's clock"
+            "no ready, fresh schedule/due on the scene's clock"
         );
     };
     // Judged by the scene's wall clock, as the schedule stamps no monotonic
@@ -964,8 +973,35 @@ fn on_a_scene_s_clock_schedule_due_is_stamped_on_it_for_its_readers() {
     let state: ScheduleDue = message.parse().unwrap();
     state.check().unwrap();
     assert!(state.ready);
-    // Its calls stay on the host's: a reminder is set as on a lamp.
+    // Its calls stay on the host clock. The deed reaches the minds on theirs.
     s.set(60);
+    s.advance(60_000);
+    let due = receive_due(&bus, |d| d.pending == 1).oldest.unwrap();
+    assert_eq!(
+        s.ask(json!({"op":"ack","guard":s.guard(),"id":due.id,"delivery":due.delivery}))["ok"],
+        true
+    );
+    let state = receive_due(&bus, |d| !d.told.is_empty());
+    assert!(state.oldest.is_none());
+    let first = &state.told[0];
+    assert!(first.said_unix_ms.abs_diff(scene_wall_ms as i64) < 60_000);
+
+    // One ordinary second, then a night in the scene alone. Wait for the
+    // new heartbeat, not a retained snapshot from before the clock change.
+    let (start_us, start_ms) = s.config.topics_clock.as_ref().unwrap().now();
+    let mut seq = state.stamp.sequence;
+    for (host, elapsed) in [(1_000, 1_000), (2_000, 2_000 + SCENE_WALL_AHEAD_MS)] {
+        let wall = start_ms + elapsed;
+        let at = start_us + elapsed * 1_000;
+        let new = file.with_extension("new");
+        fs::write(&new, format!("{at} {wall}\n")).unwrap();
+        fs::rename(new, &file).unwrap();
+        s.advance(60_000 + host);
+        let next = receive_due(&bus, |d| d.ready && d.stamp.sequence > seq + 1);
+        seq = next.stamp.sequence;
+        assert_eq!(next.told, state.told);
+        assert_eq!(wall - next.told[0].said_unix_ms as u64, elapsed);
+    }
 }
 
 /// Without the scene's clock (the virtual lamp before this), the schedule's
