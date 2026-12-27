@@ -2411,8 +2411,8 @@ impl ImpulseSide {
     }
 
     /// Whether `ask` waits a moment for the skill's run under way to end: a person's, and that run
-    /// is one the lamp started itself, which gives way as its first line still waited. The ask is
-    /// then a run of its own, with its own choices and note.
+    /// is one the lamp started itself, which gives way as its first line still waited, or one that holds the head down
+    /// ([`Holding`]). The ask is then a run of its own, with its own choices and note.
     fn waits(&self, ask: &RunAsk, runs: &Runs) -> bool {
         let Some(skill) = ask.body["skill"].as_str() else {
             return false;
@@ -2426,7 +2426,7 @@ impl ImpulseSide {
                 pai_ipc::monotonic_us(),
             )
             .is_none()
-            && WaitingLine::gives_way(skill)
+            && (WaitingLine::gives_way(skill) || Holding::gives_way(skill))
     }
 
     /// One `skills/run` ask: `{id, cause, claim, skill, impulse, args: {plain,
@@ -6299,6 +6299,7 @@ fn perform(
         )
     };
     let mut said = RunSaid::default();
+    let holding = Holding::of(skill, calls);
     let lit_as = if hides { pai_skills::UNNAMED } else { skill };
     let owed = pai_skills::gate::warning(skill);
     let glow = || Glow::new(glows, lit_as, before).caused_by(asked);
@@ -6488,7 +6489,7 @@ fn perform(
                 skill,
                 calls,
                 (sockets, bus),
-                changed.lasting_us,
+                (changed.lasting_us, holding.as_ref()),
                 stops,
                 &mut said,
             );
@@ -6715,12 +6716,12 @@ const SHOW_LOOKS: Duration = Duration::from_millis(200);
 /// speaks, #1685) ends within a fifth of a second of the voice listening to
 /// someone: its pose is let go, and the light then given back.
 ///
-/// Any run's ends as soon on a person's stop.
+/// Any run's ends as soon on a person's stop, and one that holds a pose as they ask for the skill again ([`Holding`]).
 fn wait_out(
     skill: &str,
     calls: &[Call],
     (sockets, bus): (&Sockets, &Bus),
-    lasting_us: u64,
+    (lasting_us, holding): (u64, Option<&Holding>),
     stops: Stops,
     said: &mut RunSaid,
 ) {
@@ -6735,10 +6736,15 @@ fn wait_out(
     });
     let until = clock::now() + Duration::from_micros(lasting_us);
     if !until_spoken {
-        if rest_until(until, stops) {
+        let gave_way = || holding.is_some_and(Holding::gave_way);
+        if rest_until(until, || stops.came() || gave_way()) {
             end_hold(skill, sockets);
-            let stop = Stopped::by_a_stop();
-            said.cut(&stop, format!("{stop}: its while ended"));
+            let why = if gave_way() {
+                Stopped::by_a_person("asked for it again", "superseded")
+            } else {
+                Stopped::by_a_stop()
+            };
+            said.cut(&why, format!("{why}: its while ended"));
         }
         return;
     }
@@ -6768,10 +6774,10 @@ fn trigger_ended(end: &mpsc::Receiver<()>, stops: Stops) -> Option<Stopped> {
     }
 }
 
-/// Sleeps until `until`, or until a person's stop: whether one came.
-fn rest_until(until: Instant, stops: Stops) -> bool {
+/// Sleeps until `until`, or until it `ends` before, as by a person's stop: whether it did.
+fn rest_until(until: Instant, ends: impl Fn() -> bool) -> bool {
     while clock::now() < until {
-        if stops.came() {
+        if ends() {
             return true;
         }
         clock::sleep(SHOW_LOOKS.min(until.saturating_duration_since(clock::now())));
@@ -8585,6 +8591,54 @@ impl WaitingLine {
     }
 }
 
+/// A run that holds the head in a pose for a while, as reading light does for a minute. Whoever asks for the skill again
+/// meanwhile wants the other scene now, or the light on another thing: the run gives way, its pose is let go, and their ask is a
+/// run of its own ([`ImpulseSide::waits`]). Refused as under way, "movie light" came to nothing for a minute after "reading light".
+struct Holding(String);
+
+/// By skill, its run that holds a pose, and whether a person asked for the skill meanwhile.
+static HOLDING: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
+
+impl Holding {
+    /// From the beginning of the run of `calls`, for as long as this is kept. None for one that holds no pose, or holds it until
+    /// somebody speaks.
+    fn of(skill: &str, calls: &[Call]) -> Option<Self> {
+        let holds = |call: &Call| {
+            matches!(
+                call,
+                Call::Mood {
+                    until_spoken: false,
+                    ..
+                }
+            )
+        };
+        calls.iter().any(holds).then(|| {
+            Self::all(|all| all.insert(skill.to_owned(), false));
+            Self(skill.to_owned())
+        })
+    }
+
+    fn all<T>(of: impl FnOnce(&mut HashMap<String, bool>) -> T) -> T {
+        let mut all = HOLDING.lock().unwrap_or_else(|poison| poison.into_inner());
+        of(all.get_or_insert_with(HashMap::new))
+    }
+
+    /// A person asked for `skill`: whether its run holds a pose, and so ends for them.
+    fn gives_way(skill: &str) -> bool {
+        Self::all(|all| all.get_mut(skill).map(|asked| *asked = true).is_some())
+    }
+
+    fn gave_way(&self) -> bool {
+        Self::all(|all| all.get(&self.0) == Some(&true))
+    }
+}
+
+impl Drop for Holding {
+    fn drop(&mut self) {
+        Self::all(|all| all.remove(&self.0));
+    }
+}
+
 /// [`hand_over_telling`], and once more without the getting-ready ask when
 /// an earlier pai-tasks refused the line for it (Twelve's HOLD on #8237):
 /// a round restarts the two in no fixed order, so for a while a new
@@ -9368,14 +9422,14 @@ mod tests {
         static COUNT: AtomicU64 = AtomicU64::new(0);
         let stops = Stops::counted(&COUNT, false);
         let began = Instant::now();
-        assert!(!rest_until(began + Duration::from_millis(300), stops));
+        assert!(!rest_until(began + Duration::from_millis(300), || stops.came()));
         assert!(began.elapsed() >= Duration::from_millis(300));
         let (ends, end) = mpsc::channel();
         ends.send(()).unwrap();
         assert_eq!(trigger_ended(&end, stops), None);
         COUNT.fetch_add(1, Ordering::Release);
         let began = Instant::now();
-        assert!(rest_until(began + Duration::from_secs(60), stops));
+        assert!(rest_until(began + Duration::from_secs(60), || stops.came()));
         assert_eq!(
             trigger_ended(&end, stops),
             Some(Stopped::by_a_stop()),
