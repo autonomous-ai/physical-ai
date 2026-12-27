@@ -216,6 +216,9 @@ pub(crate) struct Grown {
     update: Option<(u64, pai_msgs::FirstUpdatePhase)>,
     /// The first open gate report, last progress and whether input advanced.
     gate_since: Option<u64>,
+    /// The ear for its name is at work, by the last `robot/health`: it says its first word once its model is loaded, and is
+    /// the last to be up after a start.
+    knows_its_name: bool,
     heard_through: Option<(u64, bool)>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
@@ -1235,6 +1238,8 @@ impl World {
             _ => level.into(),
         };
         self.grown.health = Some((at_us, code));
+        self.grown.knows_its_name = (health.items.iter())
+            .any(|item| item.name == "name" && matches!(item.level, Level::Ok | Level::Warn));
         let before = std::mem::take(&mut self.grown.unwell);
         let one = |name: &str, level: Level, says: &str, heard_us: u64| {
             let part = to_code(name)?;
@@ -2111,7 +2116,8 @@ impl World {
                     moving && fresh(at, us(pai_msgs::HearingHeard::LASTS))
                 }));
         let speaks = (self.voice).is_some_and(|(at, _)| fresh(at, crate::VOICE_STATE_US));
-        let ready = hears && speaks && self.signals.talk_is_there(now_us);
+        let knows_its_name = health.is_some() && grown.knows_its_name;
+        let ready = hears && knows_its_name && speaks && self.signals.talk_is_there(now_us);
         let meeting = grown.meeting.filter(pai_msgs::SetupMeeting::open);
         let mut view = WorldView {
             state,

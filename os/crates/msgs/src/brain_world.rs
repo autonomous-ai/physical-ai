@@ -269,8 +269,8 @@ pub struct WorldSelf {
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meeting: Option<crate::SetupMeeting>,
-    /// It hears, it understands and it speaks, each by a sign of its own (contract 0.442): sound that goes on
-    /// behind an open gate, `talk/state` and `voice/state`. False from the start until all three are there, and while
+    /// It hears, it knows its name, it understands and it speaks, each by a sign of its own (contract 0.442): sound that
+    /// goes on behind an open gate, `pai-name` in `robot/health`, `talk/state` and `voice/state`. False until all are there, and while
     /// one is missing: the slide shut, a mute, a part that is gone. Not whether it reaches the internet
     /// (`robot/online`). Absent from an older `pai-world`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

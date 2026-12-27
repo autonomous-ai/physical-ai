@@ -8091,8 +8091,19 @@ fn a_stay_nobody_looked_at_is_not_told_as_seen() {
     }
 }
 
-/// Ready is that it hears, understands and speaks, all three by a sign of their own, from its start on and not only
-/// while it is new. A microphone that stands still, a mind that isn't there yet, a voice that went: not ready.
+/// `robot/health` with the ear for its name as it is: at work, or never heard of.
+fn its_name(at_work: bool) -> Value {
+    let items = at_work.then(|| json!({"name": "name", "level": "ok", "message": "", "age_ms": 0}));
+    let missing: &[&str] = if at_work { &[] } else { &["name"] };
+    json!({
+        "level": if at_work { "ok" } else { "stale" }, "message": "",
+        "items": Vec::from_iter(items), "missing": missing,
+    })
+}
+
+/// Ready is that it hears, its name too, understands and speaks, all by a sign of their own, from its start on and not only
+/// while it is new. A microphone that stands still, a mind that isn't there yet, an ear for its name that never came, a voice
+/// that went: not ready.
 #[test]
 fn it_is_ready_once_it_hears_understands_and_speaks() {
     let voice = json!({"state": "resting"});
@@ -8116,6 +8127,11 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
             if tenth >= 80 && tenth % 10 == 0 && missing != "mind" {
                 run.feed(Input::Talk, "mind", at, json!({"at_us": at}));
             }
+            // The ear for its name is the last, as on the lamp: its model takes a second longer.
+            if tenth % 50 == 0 || tenth == 90 {
+                let at_work = tenth >= 90 && missing != "name";
+                run.feed(Input::Health, "health", at, its_name(at_work));
+            }
             if tenth >= 50 && tenth % 10 == 0 && !(missing == "voice" && tenth > 120) {
                 run.feed(Input::VoiceState, "speak", at, voice.clone());
             }
@@ -8127,15 +8143,15 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
     let all = play("");
     assert_eq!(
         all.iter().position(|ready| *ready),
-        Some(80),
+        Some(90),
         "with the last of them"
     );
-    assert!(all[80..].iter().all(|ready| *ready), "and from then on");
-    for missing in ["sound", "mind"] {
+    assert!(all[90..].iter().all(|ready| *ready), "and from then on");
+    for missing in ["sound", "mind", "name"] {
         assert!(play(missing).iter().all(|ready| !ready), "{missing}");
     }
     let went = play("voice");
-    assert!(went[80..=150].iter().all(|ready| *ready));
+    assert!(went[90..=150].iter().all(|ready| *ready));
     assert!(went[151..].iter().all(|ready| !ready), "the voice is gone");
 }
 
@@ -8156,6 +8172,7 @@ fn a_line_from_before_the_gate_opened_is_no_hearing() {
             };
             run.feed(Input::Meeting, "setup", T0, json!({}));
             run.feed(Input::Camera, "gate", T0, json!({"open": true}));
+            run.feed(Input::Health, "health", T0, its_name(true));
             run.feed(Input::Talk, "mind", T0, json!({"at_us": T0}));
             run.feed(Input::VoiceState, "speak", T0, json!({"state": "resting"}));
             let line = json!({"line": "l-1", "state": "speaking", "since_us": T0 + 100 * MS});
