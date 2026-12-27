@@ -419,7 +419,8 @@ const FOLD_PAUSE: f32 = 0.3;
 
 /// While a hand has left the head and base limp, the arm still holds the lamp up.
 /// A held arm joint at the trip load for 1.5 s releases all five for `OVERLOAD_REST`.
-/// A second trip within `OVERLOAD_AGAIN` ends the run with torque left off.
+/// A second trip within `OVERLOAD_AGAIN` ends the run with torque left off,
+/// but on the shoulder while the elbow is not seen down.
 ///
 /// A joint held to a force limit (`--force-limit`) cannot read much more
 /// than that limit, so 800 would never trip on it: V1 says so of itself
@@ -14279,6 +14280,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // A hand's rest that strains the held arm past its cut-off ends
             // as an overload: all five let go, and its rest and its second
             // time within ten minutes are an overload's.
+            // Whether the shoulder was let go too (`arm_may_go`): the end of the
+            // run says so, or says it still holds.
+            let mut shoulder_off = false;
             let (again, template, slumped_at) = loop {
                 let now = bus.runtime.now();
                 let again = !by_hand
@@ -14324,6 +14328,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     (false, true) => HAND_REST,
                     (false, false) => OVERLOAD_REST,
                 };
+                shoulder_off |= released.contains(&Joint::BasePitch);
                 match let_go(
                     bus,
                     &mut report,
@@ -14355,7 +14360,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 break Stop::Overload {
                     joint: joint.id(),
                     load,
-                    detail: "let go a second time within ten minutes; torque left off".into(),
+                    detail: if shoulder_off {
+                        "let go a second time within ten minutes; torque left off".into()
+                    } else {
+                        "let go a second time within ten minutes; the elbow was not seen to \
+                         come down, so the shoulder still holds, its torque on"
+                            .into()
+                    },
                 };
             }
             // Taken up again: every joint let go held where it is, as

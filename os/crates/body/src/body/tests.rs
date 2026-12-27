@@ -12698,6 +12698,76 @@ fn a_hand_lets_go_of_the_head_and_base_only_and_a_standing_lamp_stays_up() {
     assert!(after.iter().all(|g| g.stand > 0.9), "{report:?}");
 }
 
+/// The elbow is not seen to come down, so the shoulder keeps its torque
+/// (`arm_may_go`): after the second overload within ten minutes the end of the
+/// run says which motor still holds, not that the torque is off.
+#[test]
+fn a_second_overload_with_the_shoulder_still_holding_says_so() {
+    let secs = Duration::from_secs_f32;
+    let (mut lamp, mut clock) = folded(secs(215.0));
+    lamp.may_take_hold = true;
+    lamp.arm_moves = true;
+    // A limp elbow stays where it is: held up by something.
+    for (index, at) in [
+        (YAW, 2_035.0),
+        (1, 2_657.0),
+        (2, 2_602.0),
+        (ROLL, 2_035.0),
+        (PITCH, 1_772.0),
+    ] {
+        let servo = &mut lamp.servos[index];
+        (servo.position, servo.goal, servo.status) = (at, at as u16, 0);
+    }
+    // Twice a hand on the base, and in its rest the shoulder strained.
+    lamp.hand = Some((secs(1.5), secs(3.0), YAW, 2_065.0));
+    lamp.hands = vec![(secs(140.0), secs(141.5), YAW, 2_065.0)];
+    lamp.strains = vec![
+        (secs(1.5), secs(3.0), YAW, 600),
+        (secs(3.5), secs(7.5), 1, 700),
+        (secs(140.0), secs(141.5), YAW, 600),
+        (secs(142.0), secs(146.0), 1, 700),
+    ];
+    let limits = Limits {
+        force: Some(600),
+        give_way: Some(GiveWay::Return),
+        limp: true,
+        ..Limits::folded_with(Tuning {
+            reach: [150, 15, 1, 250],
+            speed: 120,
+            servo_speed: 1_000,
+            servo_acceleration: 60,
+        })
+        .unwrap()
+    };
+    let up = Standing::new(
+        [2_053, 2_069],
+        [1_772, 2_035, 2_035, 2_657, 2_602],
+        100,
+        5,
+        90,
+        [560, 560],
+    )
+    .unwrap();
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        limits,
+        Some([1_771, 2_035, 2_035]),
+        Some(up),
+        || Some((Mood::Resting, 0)),
+        |_| {},
+    );
+    let Stop::Overload { detail, .. } = &report.stop else {
+        panic!("{report:?}");
+    };
+    assert_eq!(lamp.servos[1].torque, 1, "{report:?}");
+    assert!(!report.kept_holding, "{report:?}");
+    assert!(
+        detail.contains("the shoulder still holds") && !detail.contains("torque left off"),
+        "{detail}"
+    );
+}
+
 /// #3702 review: during a hand's rest the arm is still held, and keeps the
 /// overload rule. A person pressing the limp head down into a standing lamp
 /// strains the shoulder (700, over the 480 cut-off) from 3.5 s to 7.5 s,

@@ -552,7 +552,7 @@ pub fn stopped(stop: &Stop) -> Diagnostic {
         } => (
             Level::Error,
             format!(
-                "stopped with its torque off: {} was overloaded (load {load}); {detail}",
+                "stopped: {} was overloaded (load {load}); {detail}",
                 joint_word(*joint)
             ),
         ),
