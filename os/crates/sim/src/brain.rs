@@ -1870,6 +1870,19 @@ mod tests {
             }
         };
         assert!(!told.called.open);
+        // Its turn ends by saying that it had words, as the real hearing's does once a line is read: whoever waits for that
+        // waited until the next line.
+        let until = Instant::now() + Duration::from_secs(5);
+        let over = loop {
+            assert!(Instant::now() < until, "not over");
+            let turn = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+            let turn = turn.parse::<HearingTurn>().unwrap();
+            if turn.line == told.line && turn.state == TurnState::Ended {
+                break turn;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(over.words, Some(true));
         // A line that begins before its words is open under its id until they come, and keeps it.
         let begins = Speech {
             text: String::new(),
