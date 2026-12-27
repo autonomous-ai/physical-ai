@@ -271,6 +271,20 @@ pub(crate) fn told(list: &WorldHappened, told: &Told<'_>) -> Vec<(u64, String)> 
                 theirs = Some(*until);
                 format!("{THEM} {is} here{again}")
             }
+            // While the lamp doesn't know who speaks, it may be their own stay. Two it knows are told apart.
+            Whose::Known(id) if !told.now.is_some_and(|now| knows(now, told)) => {
+                let mut known = (all.iter()).filter_map(|(whose, ..)| match whose {
+                    Whose::Known(id) => Some(id),
+                    _ => None,
+                });
+                let first = known.next() == Some(id);
+                let who = if first {
+                    "somebody you know"
+                } else {
+                    "somebody else you know"
+                };
+                format!("{who} {is} here; you can't tell whether it was {THEM}")
+            }
             Whose::Known(id) => format!("{} {is} here", named(id, told)),
             Whose::Another => format!("somebody else, a stranger to you, {is} here"),
             Whose::Unseen => format!("somebody {is} here, whose face you didn't see"),
@@ -498,6 +512,26 @@ mod tests {
         );
     }
 
+    /// Nobody was seen saying it, or the lamp hasn't recognised them yet: a stay may be their own, so no visitor is made
+    /// of it. Two whom it knows are two.
+    #[test]
+    fn who_asks_unseen_is_made_no_visitor_of() {
+        let cannot = "; you can't tell whether it was the one speaking to you now";
+        let unseen = |visitor| day(1_800, "", while_away(Some(ANA), visitor), nothing);
+        let first = format!("from 29 to 25 min ago, somebody you know was here{cannot}");
+        let now = format!("since 59 s ago, somebody you know is here{cannot}");
+        assert_eq!(unseen(None), [first.clone(), now.clone()]);
+        let ben = format!("from 14 to 13 min ago, somebody else you know was here{cannot}");
+        assert_eq!(unseen(Some(("f5", Some(BEN)))), [first.clone(), ben, now]);
+        let late = |s: u64| match s {
+            5..300 => vec![("f1", Some(ANA))],
+            1_740.. => vec![("f9", None)],
+            _ => vec![],
+        };
+        let known_later = day(1_800, "f9", late, nothing);
+        assert_eq!(known_later[0], first);
+    }
+
     /// Somebody the lamp doesn't know asks: it gives them no name, in a private room neither.
     #[test]
     fn a_stranger_is_told_no_name() {
@@ -508,7 +542,10 @@ mod tests {
         };
         for private in [false, true] {
             let told = day_told(1_000, "f9", in_view, nothing, private, 0);
-            assert_eq!(told[0], "from 16 to 11 min ago, somebody you know was here");
+            assert_eq!(
+                told[0],
+                "from 16 to 11 min ago, somebody you know was here; you can't tell whether it was the one speaking to you now"
+            );
         }
     }
 
