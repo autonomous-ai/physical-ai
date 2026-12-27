@@ -429,6 +429,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
         }
         quiet::ON_A_CALL => Some("not said: they are on the phone"),
         // The guest's question at the wording (core-loop-m2): nothing is said into others' talk.
+        quiet::NOT_NOW => {
+            Some("not said: it was taken back meanwhile, or somebody else had come in")
+        }
         "others_are_talking" => Some("not said: they are talking with each other"),
         quiet::ASKED_BEFORE => {
             Some("not said: you have brought this up before, and they left it open")
@@ -442,10 +445,8 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 /// `run` marks this start's own steps, so an ask that was the model's own is told as that. Of any
 /// other nothing is said: a talk of its own that was said ends under the voice's id.
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
-    // What the lamp had said to them already is over too, though this ask wasn't said.
-    let said = outcome.why.as_deref() == Some(pai_mind::moment::quiet::ALREADY_SAID);
-    let over = said || pai_mind::looked::is_over(outcome);
-    fresh.ended.push((outcome.ask.clone(), over));
+    let told = pai_mind::looked::was_told(outcome);
+    fresh.ended.push((outcome.ask.clone(), told));
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
@@ -2224,6 +2225,10 @@ mod tests {
                 "they spoke first, so it wasn't said, and they haven't heard it",
             ),
             (
+                "not_now",
+                "not said: it was taken back meanwhile, or somebody else had come in",
+            ),
+            (
                 "others_are_talking",
                 "not said: they are talking with each other",
             ),
@@ -2241,9 +2246,13 @@ mod tests {
             let over = why == "already_said";
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
-        // Nor is one cut before a word of it was heard. Words are told by themselves, so it is no act.
-        for (heard, over) in [(0, false), (12, true)] {
-            let mut talk = ended("run-5-3", "voice", "talk", "cut", Some("user_interrupted"));
+        // Nor is one cut before its end, unless a person stopped it. Words are told by themselves, so it is no act.
+        for (why, heard, over) in [
+            ("user_interrupted", 0, false),
+            ("user_interrupted", 12, false),
+            ("spoken_stop", 12, true),
+        ] {
+            let mut talk = ended("run-5-3", "voice", "talk", "cut", Some(why));
             talk.heard = Some(heard);
             let acts = fresh.did.len();
             outcome_told(&talk, "run", 9, &mut fresh);

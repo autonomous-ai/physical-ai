@@ -93,9 +93,11 @@ there, what they do, what was said or how long they have sat has changed. It is 
 and when, and whether it has seen them all the time since, which is a sum of three numbers and so the program's. A step that
 judged it beside all else said it too early in 8 to 17 of 80 moments; the question in 1 of 100, and in 46 of 50 at the
 right one (Qwen, 27 Dec). Somebody its eyes lost for 10 s was still taken for back in 11 of 42. What has happened goes out as a `talk` on `act/request`, as any other line of the lamp's
-own. It isn't asked about again while that is on its way. At its end (`act/progress`), however late, `pai-thought` has memory take it
-back if somebody heard it (`memory/forget`, `asked_back`), and again for as long as memory still has it; if nobody heard it, it is
-asked about again. The day's record has the question with the cause `once`.
+own, and names the wish it does (`args.asked`). It isn't asked about again while that is on its way. At its end (`act/progress`),
+however late, `pai-thought` has memory take it back if they were told it (`memory/forget`, `asked_back`), and again for as long as
+memory still has it. They were told it when it was heard to its end, a person stopped it, or they had heard it from the lamp
+already. Cut before that, or left unsaid, it is asked about again. So is a question that got no answer, once a step has one; and what
+the last step saw counts as a change too, as it may be what they wait for. The day's record has the question with the cause `once`.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads

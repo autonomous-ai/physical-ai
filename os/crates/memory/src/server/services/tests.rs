@@ -625,6 +625,19 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
     let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
     assert_eq!(all.text.matches(hidden).count(), 2, "{}", all.text);
     assert!(!all.text.contains("party"));
+    // Nor is a visitor's lost: it has its words and what it waits for, beside a line that hides them.
+    let once = Keep::once(Some(PERSON), NOW, "when I'm back", "call the bank").unwrap();
+    let once = serde_json::to_value(once.secret(true)).unwrap();
+    let id = ask(&mut store, Operation::Remember, once)["id"]
+        .as_u64()
+        .unwrap();
+    let all = crate::asked::page_of_all(&mut store, None, &names, NOW).unwrap();
+    assert!(!all.text.contains("bank"), "{}", all.text);
+    let waits: Vec<_> = (all.each.iter())
+        .filter_map(|one| Some((one.person.as_deref(), one.when.as_deref()?, one.id)))
+        .collect();
+    assert_eq!(waits, [(Some(PERSON), "when I'm back", Some(id))]);
+    ask(&mut store, Operation::Forget, back(Some(PERSON), id));
     // Taken back by its number, as any other: by whoever's line said so, or by the stream once somebody heard it.
     for (person, unit) in [(Some(PERSON), MIND.unit), (None, THOUGHT.unit)] {
         let list = crate::asked::list(&mut store, person, NOW).unwrap();
