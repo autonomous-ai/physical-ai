@@ -1095,7 +1095,8 @@ def skills(draw):
         if kind:
             thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
-        turns.append({"when": note, "first_ms": 400, "say": line})
+        # For the talk alone: the questions before its words tell the note too, and one of them may come first.
+        turns.append({"first": "You are Lamp: a desk lamp", "when": note, "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line,
                       "with": "somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk"})
         now += draw.choice((26, 29, 32))
