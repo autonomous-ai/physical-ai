@@ -143,7 +143,7 @@ def count(rows, began):
         if n in of:
             stops = of[n].stops()
             took = [of[n].quiet_after(at) for at in stops]
-            wanted = 3 if n == 13 else 2
+            wanted = 5 if n == 13 else 2
             if n == 13:
                 right = len(stops) == wanted and all(ms is not None and ms < 1000 for ms in took)
                 told = ", ".join("talked on" if ms is None else f"{ms:.0f} ms" for ms in took)

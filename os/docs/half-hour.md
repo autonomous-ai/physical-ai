@@ -39,7 +39,7 @@ If the lamp gets something wrong, don't repeat it and don't help it. Go on. A wr
 | 10 | 12:15 | you | Look at the lamp. | "Hey Lamp, and who am I?" | Two people |
 | 11 | 12:45 | you | Friend moves back. Tap its head once, wait five seconds; three times. Then stroke it for three seconds, wait five; three times. Then lay both hands on it for one second; twice. | nothing | You touch it |
 | 12 | 14:15 | you | Hands in your lap. Then lay one hand on its head for two seconds as you ask. Twice each. | "Hey Lamp, can you feel my hand?" | You touch it |
-| 13 | 15:45 | you | As it tells the story, touch its head once. Three times. | "Hey Lamp, tell me a long story." | A hand stops it |
+| 13 | 15:45 | you | As it tells the story, touch its head once. Five times. | "Hey Lamp, tell me a long story." | A hand stops it |
 | 14 | 18:30 | operator | **Everybody back, a metre away.** Put the body on and wait until the lamp stands still. | nothing | – |
 | 15 | 20:30 | you | From the left, from the right and from the middle, two metres away. Look at it. | each time: "Hey Lamp, look at me." | You call it, and it turns to you |
 | 16 | 22:30 | you | Stay two metres away. Say "stop" in the middle of the dance. Twice. | "Hey Lamp, dance for me." … "Stop!" | A move stops |
