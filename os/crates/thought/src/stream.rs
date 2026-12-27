@@ -1679,6 +1679,8 @@ struct Asking {
     fitting: crate::fits::Fitting,
     began: Instant,
     asked_us: u64,
+    /// When what happened in the room happened, of all it was told.
+    events: Vec<u64>,
     /// The moment it was asked for ([`Stream::changed`]).
     moment: String,
     withheld: Option<Withheld>,
@@ -3078,7 +3080,10 @@ impl Stream {
             crate::day_rows::given(&about, now_us, &given, &ask);
             about
         });
+        let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
+        let events = events.map(|past| past.at_us).collect();
         self.fitting = Some(Asking {
+            events,
             seen,
             fitting,
             began: Instant::now(),
@@ -3091,16 +3096,20 @@ impl Stream {
     }
 
     /// Lets the question go once the moment it was asked for is over: something [changed](Self::changed),
-    /// or somebody spoke ("stop", "no more of that"). It is asked anew at once, with that. Time that passed
+    /// somebody spoke ("stop", "no more of that"), or something happened in the room: a skill for a pat or
+    /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. Time that passed
     /// changes nothing, so an answer that takes long still counts while all is as it was.
     fn fit_passed(&mut self, view: &View) {
         let Some(asking) = &self.fitting else {
             return;
         };
-        let spoke = |past: &Happening| {
-            matches!(past.what, What::Heard(_)) && past.came_us > asking.asked_us
+        let happened = |past: &Happening| match past.what {
+            What::Heard(_) => past.came_us > asking.asked_us,
+            // It is on the list only once a step has taken it, with the time it happened at.
+            What::World(_) => !asking.events.contains(&past.at_us),
+            _ => false,
         };
-        if self.past.iter().any(spoke) || self.changed(view, asking.asked_us) != asking.moment {
+        if self.past.iter().any(happened) || self.changed(view, asking.asked_us) != asking.moment {
             self.let_fitting_go("moment_over");
         }
     }
