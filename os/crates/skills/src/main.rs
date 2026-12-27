@@ -2571,13 +2571,15 @@ impl ImpulseSide {
         leave_out_the_say(body, &mut calls);
         let mut note = None;
         if by_function && act == ActFor::Person {
+            let looks = calls.contains(&Call::Look);
             note = leave_out_the_note(&mut calls)
                 // One that comes with the lamp makes what was asked, and its note is only a cue
                 // for a line beside it, which the mind says itself; an installed one's is what
-                // its developer wrote to be said. One made here is untrusted words.
-                .filter(|_| {
-                    !engine.comes_with_the_lamp(skill) && !runner.made.borrow().contains(skill)
-                })
+                // its developer wrote to be said. One made here is untrusted words. The note of one
+                // that looks is what to do with the picture, whoever's it is: without it, point light
+                // never turned to a book off to the side.
+                .filter(|_| looks || !engine.comes_with_the_lamp(skill))
+                .filter(|_| !runner.made.borrow().contains(skill))
                 // What is started is always said, so a person can stop it.
                 .or_else(|| (!tasks.is_empty()).then(|| WORK_STARTED.to_owned()));
         }
