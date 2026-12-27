@@ -4577,7 +4577,7 @@ async fn a_quiet_moment_says_nothing_new_and_tells_its_own_notes() {
     );
     assert!(
         words.contains(
-            "Notes you wrote in the last 10 minutes:\n  - 0 s ago: \"he likes green tea\"\n"
+            "Notes you asked to be kept in the last 10 minutes:\n  - 0 s ago: \"he likes green tea\"\n"
         ),
         "{words}"
     );
@@ -4597,7 +4597,7 @@ async fn a_quiet_moment_says_nothing_new_and_tells_its_own_notes() {
     stream.poll(10_000_000, &awake(), Fresh::default());
     until_said(&mut stream, 10_000_001, &awake()).await;
     let words = model.asked().last().unwrap().words.clone();
-    assert!(!words.contains("Notes you wrote"), "{words}");
+    assert!(!words.contains("Notes you asked to be kept"), "{words}");
 }
 
 /// Steps to which nothing new came and which do the same fold into one entry, with their count, their
@@ -5502,6 +5502,110 @@ async fn the_lamp_is_told_it_spoke_last() {
     );
     assert_eq!(told(30_000_000, heard("nearly")).await, None);
     assert_eq!(told(40_000_000, Fresh::default()).await, None);
+}
+
+/// It asked something, and the radio went on: words were heard, and nobody has answered. A line `pai-call` hasn't
+/// judged may be the answer, and one said to the lamp is.
+#[tokio::test]
+async fn what_the_radio_says_is_nobodys_answer() {
+    use crate::stream::Said;
+    let line = |id: &str, at_us: u64| Fresh {
+        heard: vec![crate::stream::Heard {
+            at_us,
+            line: id.into(),
+            text: "and now the weather".into(),
+            read: "and now the weather".into(),
+            to_lamp: None,
+        }],
+        worded: true,
+        lines: vec!["and now the weather".into()],
+        line_ids: vec![id.into()],
+        ..Fresh::default()
+    };
+    let judged = |id: &str, open: bool| Fresh {
+        called: vec![(
+            id.into(),
+            serde_json::from_value(json!({"open": open})).unwrap(),
+        )],
+        ..Fresh::default()
+    };
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let words = model.asked().last().unwrap().words.clone();
+        let line = words
+            .lines()
+            .find(|line| line.contains("nobody has answered"));
+        line.map(str::to_owned)
+    };
+    let said = Fresh {
+        said: vec![Said {
+            at_us: 1_000_000,
+            text: "Is it nearly done?".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: true,
+        }],
+        ..Fresh::default()
+    };
+    assert!(told(4_000_000, said).await.is_some());
+    assert_eq!(told(10_000_000, line("l-1", 9_000_000)).await, None);
+    assert_eq!(
+        told(20_000_000, judged("l-1", false)).await.as_deref(),
+        Some(
+            "You spoke 19 s ago, and nobody has answered yet: what you heard since wasn't said to you."
+        )
+    );
+    assert_eq!(told(30_000_000, line("l-2", 29_000_000)).await, None);
+    assert_eq!(told(40_000_000, judged("l-2", true)).await, None);
+}
+
+/// "Shall I tell you more?" "Stop." is an answer, though it opens nothing, and so is a "wait": nobody owes it another.
+#[tokio::test]
+async fn a_stop_or_a_wait_is_an_answer() {
+    use crate::stream::Said;
+    for kind in ["stop", "pause"] {
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut told = async |now_us: u64, fresh: Fresh| {
+            stream.poll(now_us, &awake(), fresh);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let asked = model.asked();
+            asked.last().unwrap().words.contains("nobody has answered")
+        };
+        let said = Fresh {
+            said: vec![Said {
+                at_us: 1_000_000,
+                text: "Shall I tell you more?".into(),
+                cut: false,
+                heard: None,
+                ask: None,
+                own: true,
+            }],
+            ..Fresh::default()
+        };
+        assert!(told(4_000_000, said).await);
+        let mut quiet = Fresh {
+            heard: vec![crate::stream::Heard {
+                at_us: 9_000_000,
+                line: "l-1".into(),
+                text: "Not now.".into(),
+                read: "Not now.".into(),
+                to_lamp: None,
+            }],
+            worded: true,
+            lines: vec!["Not now.".into()],
+            line_ids: vec!["l-1".into()],
+            ..Fresh::default()
+        };
+        let verdict = json!({"line": "l-1", "called": {"open": false}, "waited_ms": 500, "at_us": 9_500_000,
+            "settled": true, "kind": kind});
+        quiet.judged(serde_json::from_value(verdict).unwrap());
+        assert!(!told(20_000_000, quiet).await, "{kind}");
+    }
 }
 
 /// A forget drops what the stream said it saw: the first picture after it comes with no "What
@@ -6988,6 +7092,91 @@ async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
     until_said(&mut stream, 6_000_000, &awake()).await;
     let newest = model.asked().last().unwrap().words.clone();
     assert!(!newest.contains("looked up"), "{newest}");
+}
+
+/// A look-up asked for is told until something comes of it, and beside it, or beside its lamp's voice or a move
+/// that failed, no moment says that nothing happened. A timer's line is nobody's to answer.
+#[tokio::test]
+async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
+    use crate::lookup::{Ask, Found};
+    use crate::stream::{Did, Said};
+    let head = RECORD.split("actions:").next().unwrap();
+    let asks = format!("{head}actions:\n- web_search: small blue bird\n");
+    let rests = format!("{head}actions: none\n");
+    let mut turns = vec![Turn::says(&[&asks])];
+    turns.extend((0..4).map(|_| Turn::says(&[&rests])));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    stream.poll(1_000_000, &awake(), Fresh::default());
+    let out = until_said(&mut stream, 2_000_000, &awake()).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}");
+    };
+    let ask = Ask {
+        id: format!("{}-0", step.id),
+        words: "small blue bird".into(),
+        withheld: false,
+    };
+    // Each step as it starts, the last one's answer in.
+    let mut told = async |now_us: u64, fresh: Fresh| {
+        stream.poll(now_us, &awake(), fresh);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        model.asked().last().unwrap().words.clone()
+    };
+    let looks = "you are looking up \"small blue bird\" on the web (nothing has come back yet)";
+    let words = told(10_000_000, Fresh::default()).await;
+    assert!(
+        words.contains(looks) && !words.contains("Nothing new"),
+        "{words}"
+    );
+    assert!(words.contains("No picture from your camera comes with this moment.\n"));
+    let came = Fresh {
+        found: vec![Found {
+            at_us: 19_000_000,
+            ask,
+            came: Err(crate::lookup::why::NOTHING),
+        }],
+        ..Fresh::default()
+    };
+    let words = told(20_000_000, came).await;
+    assert!(
+        words.contains("you looked up \"small blue bird\" on the web: nothing found")
+            && !words.contains(looks)
+            && !words.contains("since your last step"),
+        "{words}"
+    );
+    let failed = Fresh {
+        did: vec![Did {
+            at_us: 29_000_000,
+            ask: "s1-0".into(),
+            what: "move.nod".into(),
+            went: "failed".into(),
+        }],
+        ..Fresh::default()
+    };
+    let words = told(30_000_000, failed).await;
+    assert!(
+        words.contains("move.nod (failed)") && !words.contains("since your last step"),
+        "{words}"
+    );
+    let rang = Fresh {
+        said: vec![Said {
+            at_us: 39_000_000,
+            text: "Your tea is ready.".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: false,
+        }],
+        ..Fresh::default()
+    };
+    let words = told(40_000_000, rang).await;
+    assert!(
+        words.contains("Your tea is ready.")
+            && !words.contains("nobody has answered yet")
+            && words.contains("The last words here, 1 s ago, were said in your voice for a timer"),
+        "{words}"
+    );
 }
 
 /// A talk that tells a look-up names it by its words, and goes out with its id: the voice reads the pages

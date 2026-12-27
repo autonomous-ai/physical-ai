@@ -816,7 +816,7 @@ fn what_it_asks_to_know_is_told_to_a_later_step() {
         (standin.asked().iter()).any(|asked| asked.body["messages"].to_string().contains(words))
     };
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !told("you looked up \\\"small blue bird\\\" on the web: it can't be asked now") {
+    while !told("you wanted to look up \\\"small blue bird\\\" on the web: it can't be asked now") {
         assert!(Instant::now() < deadline, "never told: {}", {
             let _ = program.0.kill();
             program.stderr()
