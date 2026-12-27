@@ -76,7 +76,7 @@ pub struct Line {
     pub theirs: bool,
     /// As the list tells it: whose words, and the words.
     pub told: String,
-    /// The words alone.
+    /// The words alone, whole: whether a thing was said already may lie in the last of them.
     pub words: String,
 }
 
@@ -317,7 +317,7 @@ impl Mind {
                 ago: line.ago,
                 theirs: line.theirs,
                 told: own_line(line, &told, Some(self)),
-                words: quoted(&line.text),
+                words: in_a_row(&line.text),
             })
             .collect();
         lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
