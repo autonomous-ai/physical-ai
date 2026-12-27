@@ -607,7 +607,7 @@ async fn how_near_its_name_was_heard_is_told_with_the_question() {
     assert_eq!(called.why, Some(CalledWhy::ForMe));
     lamp.says("l-2", "Can you pass me that?");
     lamp.settled("l-2").await;
-    let near = "much like your name: 59 of 100";
+    let near = "\"Calen [the reader's word; the sound here was like your name, 59 of 100], how";
     let told: Vec<bool> = (model.asked().iter())
         .map(|ask| ask.words.contains(near))
         .collect();

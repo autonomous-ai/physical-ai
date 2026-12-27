@@ -154,6 +154,22 @@ impl Sounds {
     fn name_heard(self) -> Option<(i64, f32)> {
         self.name.map(|(at, score)| (at, (score * 100.0).round()))
     }
+
+    /// `words`, with what was heard told at the very word it is about: where the sound began with the line, and the line opens
+    /// as a call does. Told in a sentence of its own, the word as it was written won: "Hey, Lynn" was somebody else's (12 of 24
+    /// such calls were taken for the lamp's, and 22 with it at the word; Bench M2 on #13006, 27 Dec). None anywhere else.
+    fn at_its_word(self, words: &str) -> Option<String> {
+        let (at, score) = self.name_heard()?;
+        // "Hey" may come before the name, as it does for whoever cuts a call out of a line.
+        if at > i64::try_from(pai_msgs::NameHeard::SAID_BEFORE_US / 1_000).ok()? {
+            return None;
+        }
+        let end = called_word(words)?.end;
+        let (before, after) = words.split_at(end);
+        Some(format!(
+            "{before} [the reader's word; the sound here was like your name, {score} of 100]{after}"
+        ))
+    }
 }
 
 impl Room {
@@ -471,6 +487,27 @@ impl Voices {
     }
 }
 
+/// The word that somebody may be called by at the opening of `text`: after a greeting, or one that stands by itself there. None
+/// where the lamp's own name was written, as nothing about that word is in doubt.
+fn called_word(text: &str) -> Option<std::ops::Range<usize>> {
+    use pai_msgs::address::{GREETINGS, SOUNDS, address};
+    if let Some(greeted) = address(text) {
+        return Some(greeted);
+    }
+    let plain = |word: &str| {
+        word.trim_matches(|c: char| !c.is_alphanumeric())
+            .to_lowercase()
+    };
+    let word = (text.split_whitespace())
+        .find(|word| !SOUNDS.contains(&plain(word).as_str()) && !plain(word).is_empty())?;
+    let bare = word.trim_end_matches([',', '.', '!', '?', '，', '。', '！', '？']);
+    let called = bare.len() < word.len()
+        && plain(word) != "lamp"
+        && !GREETINGS.contains(&plain(word).as_str());
+    let from = word.as_ptr() as usize - text.as_ptr() as usize;
+    called.then_some(from..from + bare.len())
+}
+
 /// Somebody's words on one line, so that nothing said can look like a line of ours.
 pub(crate) fn quoted(words: &str) -> String {
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -507,7 +544,8 @@ pub fn told(heard: &Heard) -> String {
     } else if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    if let Some((at, score)) = heard.sounds.name_heard() {
+    let at_its_word = heard.sounds.at_its_word(&heard.words);
+    if let Some((at, score)) = heard.sounds.name_heard().filter(|_| at_its_word.is_none()) {
         let sure = crate::call::LEAST_SCORE * 100.0;
         let when = if at < 0 { "before" } else { "after" };
         let _ = writeln!(
@@ -540,7 +578,7 @@ pub fn told(heard: &Heard) -> String {
         let _ = writeln!(text, "{fact}");
     }
     let who = voices.told(&heard.who);
-    let words = quoted(&heard.words);
+    let words = quoted(at_its_word.as_deref().unwrap_or(&heard.words));
     // Right beside the line: further up it brought little (hear-m2's count on #12964, 26 Dec).
     let _ = match (&heard.saying, &heard.who) {
         (None, _) => write!(text, "Just now, {who} said: {words}"),
@@ -1311,6 +1349,56 @@ mod tests {
         assert!(
             told(&first).starts_with("In view: nobody.\nSaid before, oldest first:\n- nothing\n")
         );
+    }
+
+    /// Where the name's sound began with the line and the line opens as a call does, it is told at that word and nowhere else.
+    #[test]
+    fn a_sound_like_its_name_is_told_at_the_word_it_was_written_as() {
+        let line = |words: &str, name| Heard {
+            words: words.to_owned(),
+            sounds: Sounds {
+                name,
+                ..Sounds::default()
+            },
+            ..logo()
+        };
+        let here = " [the reader's word; the sound here was like your name, 87 of 100]";
+        for (words, at_ms, marked) in [
+            (
+                "Hey, Lynn. What's new?",
+                40,
+                Some("Hey, Lynn#. What's new?"),
+            ),
+            (
+                "Hey, ma'am! Where's my phone?",
+                480,
+                Some("Hey, ma'am#! Where's my phone?"),
+            ),
+            (
+                "Um, hi Kayla, what's new?",
+                -120,
+                Some("Um, hi Kayla#, what's new?"),
+            ),
+            ("Kayla. What's new?", 0, Some("Kayla#. What's new?")),
+            // It came later in the line: at none of these words.
+            ("Hey, Sam, your mum is on the phone.", 900, None),
+            // No call there, or the name itself.
+            ("The land is new.", 0, None),
+            ("Hey what's new?", 0, None),
+            ("Hey, Lamp. What's new?", 0, None),
+            ("Lamp, what's new?", 0, None),
+            ("Hello?", 0, None),
+        ] {
+            let with = told(&line(words, Some((at_ms, 0.87))));
+            let sentence =
+                with.contains("the start of this line you heard something much like your name");
+            assert_eq!(sentence, marked.is_none(), "{words}");
+            let asked = marked.map_or(words.to_owned(), |marked| marked.replace('#', here));
+            assert!(with.ends_with(&quoted(&asked)), "{words}: {with}");
+            if marked.is_some() {
+                assert_eq!(with.replace(here, ""), told(&line(words, None)), "{words}");
+            }
+        }
     }
 
     /// "Calen, what's the population of India now?" on the test lamp, 25 Dec: the name's sound was
