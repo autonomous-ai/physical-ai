@@ -8478,3 +8478,69 @@ fn what_the_ring_showed_over_its_light_is_told_now_and_afterwards() {
             .all(|one| one.kind != WorldEventKind::Sign)
     );
 }
+
+/// A program that reads `world/events` is told a turn by `facing`, as the state has it: eyes that can't tell are "not to the lamp"
+/// there (the laptop team). The lamp itself is told only what was seen, in `news` and `happened`.
+#[test]
+fn a_turn_nobody_saw_is_told_to_programs_and_not_to_the_lamp() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let mut told = Vec::new();
+    // Already turned to it as it begins, which is no turn. Then not to be told, to it again, not to be told, away; then doubt, and "away" twice for a moment.
+    let turns = [
+        (0, 4, Some(true)),
+        (4, 9, None),
+        (9, 13, Some(true)),
+        (13, 18, None),
+        (18, 22, Some(false)),
+        (22, 26, Some(true)),
+        (26, 27, None),
+    ];
+    for (from, to, turned) in turns {
+        for tick in from * 4..to * 4 {
+            let mut face = face_json("f1", 0.3, true, None);
+            match turned {
+                Some(to) => face["facing"] = json!(to),
+                None => drop(face.as_object_mut().unwrap().remove("facing")),
+            }
+            for (kind, _) in seen(&mut run, T0 + tick * 250 * MS, &[face]) {
+                told.push((tick / 4, kind));
+            }
+        }
+    }
+    told.retain(|(_, kind)| matches!(kind, Kind::Facing | Kind::FacingAway));
+    let (to, away) = (Kind::Facing, Kind::FacingAway);
+    assert_eq!(told, [(4, away), (9, to), (13, away), (22, to), (26, away)]);
+    let kept = |run: &mut Replay| -> Vec<Kind> {
+        let entries = run.world.happened().entries;
+        entries
+            .iter()
+            .map(|one| one.kind)
+            .filter(|kind| [to, away].contains(kind))
+            .collect()
+    };
+    assert_eq!(kept(&mut run), [away, to]);
+    // "Away" for a moment, a long doubt, "away" for a moment again: nothing held, so nothing is told.
+    let one = |facing: Option<bool>| {
+        let mut face = face_json("f1", 0.3, true, None);
+        match facing {
+            Some(to) => face["facing"] = json!(to),
+            None => drop(face.as_object_mut().unwrap().remove("facing")),
+        }
+        [face]
+    };
+    seen(&mut run, T0 + 27 * S, &one(Some(false)));
+    for s in 28..88 {
+        seen(&mut run, T0 + s * S, &one(None));
+    }
+    seen(&mut run, T0 + 88 * S, &one(Some(false)));
+    assert_eq!(kept(&mut run), [away, to]);
+    seen(&mut run, T0 + 88 * S + 600 * MS, &one(Some(false)));
+    assert_eq!(kept(&mut run), [away, to, away]);
+    let last = run.world.happened().entries.pop().unwrap();
+    assert_eq!(
+        last.since_us,
+        T0 + 88 * S,
+        "since it was seen, not since before the doubt"
+    );
+}

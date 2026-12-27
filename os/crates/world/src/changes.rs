@@ -27,7 +27,10 @@ pub const SLOW_US: u64 = 5_000_000;
 enum Fact {
     Face,
     Known,
+    /// As `people[].facing` has it: what `world/events` tells, for the programs that read it.
     Facing,
+    /// As it was seen (`people[].turned`): what the lamp itself goes by.
+    Turned,
     Near,
     Talking,
     Conversation,
@@ -39,6 +42,18 @@ enum Fact {
     QuietHours,
     Health,
 }
+
+/// Who is told of a change. A turn alone has two answers: by `facing`, eyes that can't tell are "not to the lamp",
+/// and the programs that read `world/events` go by that; the lamp itself goes by what was seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Told {
+    Everywhere,
+    EventsAlone,
+    LampAlone,
+}
+
+/// A change: what, of which face, since when, and who is told.
+pub(crate) type Changed = (WorldEventKind, Option<String>, u64, Told);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Value {
@@ -68,12 +83,7 @@ impl Changes {
     /// called, or a line of theirs is open. The lamp's own words open the
     /// window too, and that alone is its doing, no conversation yet. With each
     /// change comes when its new value was first read.
-    pub(crate) fn take(
-        &mut self,
-        view: &WorldView,
-        person_in: bool,
-        now_us: u64,
-    ) -> Vec<(WorldEventKind, Option<String>, u64)> {
+    pub(crate) fn take(&mut self, view: &WorldView, person_in: bool, now_us: u64) -> Vec<Changed> {
         let mut now = facts(view);
         let conversation = (Fact::Conversation, None);
         let going = self.told.get(&conversation) == Some(&Value::Is(true));
@@ -135,7 +145,12 @@ impl Changes {
             }
             self.waiting.remove(&key);
             if let Some(kind) = kind(key.0, &was, &value) {
-                events.push((kind, key.1.clone(), since));
+                let told = match key.0 {
+                    Fact::Facing => Told::EventsAlone,
+                    Fact::Turned => Told::LampAlone,
+                    _ => Told::Everywhere,
+                };
+                events.push((kind, key.1.clone(), since, told));
             }
             if key.0 == Fact::Face && value == Value::Is(false) {
                 self.told.retain(|(_, track), _| *track != key.1);
@@ -183,10 +198,11 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
         // Each of them, not the nearest alone: by the face the eyes matched.
         let known = person.known || person.person.is_some();
         facts.insert((Fact::Known, track.clone()), Value::Is(known));
+        facts.insert((Fact::Facing, track.clone()), Value::Is(person.facing));
         // Which way the eyes can't tell is no turn, and what was told of them stands till they can.
         if let Some(turned) = person.turned {
             let to = turned == pai_msgs::SeenTurned::To;
-            facts.insert((Fact::Facing, track.clone()), Value::Is(to));
+            facts.insert((Fact::Turned, track.clone()), Value::Is(to));
         }
         facts.insert((Fact::Near, track), Value::Is(person.near));
     }
@@ -211,7 +227,7 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
 fn holds(fact: Fact, value: &Value) -> u64 {
     match fact {
         Fact::Face if *value == Value::Is(false) => GONE_US,
-        Fact::Face | Fact::Known | Fact::Facing | Fact::Near => HELD_US,
+        Fact::Face | Fact::Known | Fact::Facing | Fact::Turned | Fact::Near => HELD_US,
         Fact::Air | Fact::Health => SLOW_US,
         _ => 0,
     }
@@ -226,7 +242,7 @@ fn kind(fact: Fact, was: &Value, now: &Value) -> Option<WorldEventKind> {
         Fact::Face => either(Kind::FaceCame, Kind::FaceGone),
         // Who it is being lost is the eyes' doubt, not news of the person.
         Fact::Known => yes.then_some(Kind::Known),
-        Fact::Facing => either(Kind::Facing, Kind::FacingAway),
+        Fact::Facing | Fact::Turned => either(Kind::Facing, Kind::FacingAway),
         Fact::Near => either(Kind::Near, Kind::MovedBack),
         Fact::Talking => either(Kind::Talking, Kind::TalkingOver),
         Fact::Conversation => either(Kind::Conversation, Kind::ConversationOver),

@@ -153,36 +153,23 @@ fn what_the_eyes_lost_is_no_turning_away() {
 }
 
 /// The one in view has spoken before with this voice. Now somebody much alike speaks: seen to be them, seen not to be, or not to be
-/// told. A mouth that was read late puts it right.
+/// told. Each stands on the line, stays there once they have left, and a mouth that was read late puts it right.
 #[test]
 fn who_said_it() {
-    let told = |lips: Option<f32>| {
-        let mut room = Room::default();
-        room.looks(0, 16, Some(true), Some(1.0));
-        room.says("l-1", 10, 12, 1);
-        room.looks(16, 24, Some(true), lips);
-        let line = room.says("l-2", 20, 22, 1);
-        room.looks(24, 25, Some(true), lips);
-        room.judged(&line, 25)
+    /// What stands on the line itself: who said it by the eyes, and how many in view didn't.
+    fn stands(room: &mut Room, line: &str, at: u64) -> (Value, usize) {
+        let view = serde_json::to_value(room.world.view(T0 + at * S, false)).unwrap();
+        let entries = view["happened"]["entries"].as_array().unwrap();
+        let of_it = |one: &&Value| one["ref"] == line && one["kind"] == "heard";
+        let heard = &entries.iter().find(of_it).unwrap()["heard"];
+        let how_many = heard["not_by"].as_array().map_or(0, Vec::len);
+        (heard["seen_by"].clone(), how_many)
+    }
+    let expected = |lips: Option<f32>| match lips {
+        None => (Value::Null, 0),
+        Some(fit) if fit > 0.0 => (json!("face"), 0),
+        Some(_) => (json!("nobody_in_view"), 1),
     };
-    let nobody = "You saw that nobody in view said it.";
-    let who = |told: &str| told.split("Now ").nth(1).unwrap_or(told).to_owned();
-    let theirs = told(Some(1.0));
-    assert!(
-        theirs.contains("voice A") && !theirs.contains(nobody),
-        "{theirs}"
-    );
-    let anothers = told(Some(-3.0));
-    assert!(anothers.contains(nobody), "{anothers}");
-    assert!(anothers.contains("voice B"), "one and the same: {anothers}");
-    let cannot = told(None);
-    assert!(
-        !cannot.contains(nobody) && !cannot.contains("voice B"),
-        "{cannot}"
-    );
-    assert_ne!(who(&anothers), who(&cannot));
-
-    // Told again at the next line, it is said by whom it was (Rooms A), and still once the guest has left.
     for lips in [Some(1.0), None, Some(-3.0)] {
         let mut room = Room::default();
         room.looks(0, 16, Some(true), Some(1.0));
@@ -191,21 +178,18 @@ fn who_said_it() {
         room.says("l-2", 20, 22, 1);
         room.looks(24, 31, Some(true), Some(1.0));
         let line = room.says("l-3", 27, 29, 1);
-        let theirs = if lips == Some(-3.0) {
-            "voice B"
-        } else {
-            "voice A"
-        };
+        assert_eq!(stands(&mut room, "l-2", 31), expected(lips));
         let judged = room.judged(&line, 31);
         room.nobody(31, 45);
-        let gone = room.judged(&line, 45);
-        for told in [judged, gone] {
+        assert_eq!(stands(&mut room, "l-2", 45), expected(lips), "they left");
+        // The judge goes by whose voice it is, whatever the eyes denied, until that is counted.
+        for told in [judged, room.judged(&line, 45)] {
             for said in [
-                "voice A said: \"The words of l-1.\"".to_owned(),
-                format!("{theirs} said: \"The words of l-2.\""),
-                "Just now, voice A said: \"The words of l-3.\"".to_owned(),
+                "voice A said: \"The words of l-1.\"",
+                "voice A said: \"The words of l-2.\"",
+                "Just now, voice A said: \"The words of l-3.\"",
             ] {
-                assert!(told.contains(&said), "{lips:?}: {said}\n{told}");
+                assert!(told.contains(said), "{lips:?}: {said}\n{told}");
             }
         }
     }
@@ -213,12 +197,10 @@ fn who_said_it() {
     // The lips of its last second are read after its words are told.
     let mut room = Room::default();
     room.looks(0, 22, Some(true), None);
-    let line = room.says("l-1", 20, 22, 1);
-    let before = room.judged(&line, 22);
-    assert!(!before.contains(nobody), "{before}");
+    room.says("l-1", 20, 22, 1);
+    assert_eq!(stands(&mut room, "l-1", 22), expected(None));
     room.looks(22, 25, Some(true), Some(-3.0));
-    let after = room.judged(&line, 25);
-    assert!(after.contains(nobody), "{after}");
+    assert_eq!(stands(&mut room, "l-1", 25), expected(Some(-3.0)));
 }
 
 /// They were seen drinking, or not though its eyes were on them, or not while they hardly were (`watched_s`, contract 0.465).

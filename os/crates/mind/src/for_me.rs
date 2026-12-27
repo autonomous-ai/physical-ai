@@ -115,8 +115,6 @@ pub struct Heard {
     pub who: Who,
     /// None when that wasn't seen.
     pub turned: Option<Turned>,
-    /// The eyes looked all through it, and nobody in view said it.
-    pub unseen: bool,
     pub view: View,
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
@@ -142,7 +140,6 @@ pub struct Heard {
 pub(crate) struct Room {
     who: Who,
     turned: Option<Turned>,
-    unseen: bool,
     view: View,
     sounds: Sounds,
     before: Vec<(u64, Who)>,
@@ -178,7 +175,6 @@ impl Room {
             && self.overlap == now.overlap
             && self.saying == now.saying
             && self.turned == now.turned
-            && self.unseen == now.unseen
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
             && self.sounds.name_heard() == now.sounds.name_heard()
@@ -245,7 +241,6 @@ impl Heard {
             overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
-            unseen: self.unseen,
             view: self.view,
             sounds: self.sounds,
             before: self
@@ -270,7 +265,7 @@ impl Heard {
             let (who, words) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
                     let voice = heard.sound.and_then(|sound| sound.voice);
-                    let who = who_said(heard.said_by(), &heard.not_by, voice, world);
+                    let who = who_said(heard.said_by(), voice, world);
                     (who, heard.words.clone()?)
                 }
                 // The voice's own line of care is in the list without its words.
@@ -287,8 +282,7 @@ impl Heard {
             })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
-        let unseen = line.said_by() == SaidBy::NobodyInView;
-        let who = who_said(line.said_by(), &line.not_by, voice, world);
+        let who = who_said(line.said_by(), voice, world);
         let turned = || {
             // Of the face seen saying this very line: a voice alone can be another's, much alike.
             line.face.as_ref()?;
@@ -325,7 +319,6 @@ impl Heard {
         let faces = signals.and_then(|signals| signals.faces.as_ref());
         Some(Self {
             turned: turned(),
-            unseen,
             words,
             view: match (signals.map(|signals| signals.camera), faces) {
                 (Some(false), _) => View::Shut,
@@ -348,15 +341,13 @@ impl Heard {
 /// lost and found again another id.
 ///
 /// With no face seen saying it, whose voice it was: the face that voice was seen with on another
-/// line, so one person is never told as two, or else its number. Not the face of somebody who was in view
-/// and was seen not to say it (`not_by`): then it is another's voice, much alike. That is of the line itself,
-/// so the same is told of it at every later line.
-fn who_said(by: SaidBy<'_>, not_by: &[u64], voice: Option<u64>, world: &WorldView) -> Who {
+/// line, so one person is never told as two, or else its number. Also where that face was in view and was
+/// seen not to say it (`not_by`): told as another voice then, it lost 2 of 10 calls from behind the lamp and
+/// won 3 of 8 lines from the hall (core-loop-m2, 27 Dec), too few to go by.
+fn who_said(by: SaidBy<'_>, voice: Option<u64>, world: &WorldView) -> Who {
     let face = match by {
         SaidBy::Somebody { face, .. } => Some(face),
-        SaidBy::NobodyInView | SaidBy::CantTell => (voice.and_then(|voice| face_of(voice, world)))
-            .filter(|(_, n)| n.is_none_or(|n| !not_by.contains(&n)))
-            .map(|(face, _)| face),
+        SaidBy::NobodyInView | SaidBy::CantTell => voice.and_then(|voice| face_of(voice, world)),
     };
     let Some(face) = face else {
         return voice.map_or(Who::Somebody, |voice| Who::Voice(format!("voice {voice}")));
@@ -368,8 +359,8 @@ fn who_said(by: SaidBy<'_>, not_by: &[u64], voice: Option<u64>, world: &WorldVie
     Who::Voice(them.map_or(face, |person| &person.track).to_owned())
 }
 
-/// The face the voice of that number was last seen with, and that face's number.
-fn face_of(voice: u64, world: &WorldView) -> Option<(&str, Option<u64>)> {
+/// The face the voice of that number was last seen with.
+fn face_of(voice: u64, world: &WorldView) -> Option<&str> {
     let mut entries = world.happened.iter().flat_map(|list| &list.entries).rev();
     entries.find_map(|entry| {
         let heard = entry.heard.as_ref()?;
@@ -377,7 +368,7 @@ fn face_of(voice: u64, world: &WorldView) -> Option<(&str, Option<u64>)> {
         let SaidBy::Somebody { face, .. } = heard.said_by() else {
             return None;
         };
-        (said_by == Some(voice)).then_some((face, entry.face.map(|face| face.n)))
+        (said_by == Some(voice)).then_some(face)
     })
 }
 
@@ -516,9 +507,6 @@ pub fn told(heard: &Heard) -> String {
         Some(Turned::Already) => "The one who spoke was facing you before they spoke too.\n",
         Some(Turned::Away) => "The one who spoke is turned away from you.\n",
     });
-    if heard.unseen && matches!(heard.view, View::Faces(1..)) {
-        text.push_str("You saw that nobody in view said it.\n");
-    }
     text.push_str("Said before, oldest first:\n");
     let mut before: Vec<&Before> = heard.before.iter().collect();
     before.sort_by_key(|said| std::cmp::Reverse(said.ago_s));
@@ -904,7 +892,6 @@ mod tests {
             words: "The one on the box.".into(),
             who: voice("v7"),
             turned: Some(Turned::Already),
-            unseen: false,
             view: View::Faces(2),
             before: vec![
                 before(4, voice("v2"), "Which one?"),
@@ -1313,7 +1300,6 @@ mod tests {
             words: "Yes, please.".into(),
             who: Who::Somebody,
             turned: None,
-            unseen: false,
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
