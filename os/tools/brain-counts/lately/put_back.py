@@ -19,15 +19,21 @@ TOOL = {
     "function": {
         "name": "put_back",
         "description": (
-            "Restore exactly how one setting was before the person changed it. "
-            "Use last for 'put it back'. If they name the setting, choose that setting even if "
-            "another changed later. Volume is loudness, pace is speaking speed, voice is whose voice. "
-            "Wait for the result before saying it is back."
+            "Restore a previous setting. Use the setting the person is talking about, "
+            "even when another changed later. The program knows the old value. "
+            "Wait for confirmation before saying it is back."
         ),
         "parameters": {
             "type": "object",
             "properties": {
-                "setting": {"type": "string", "enum": ["last", "volume", "light", "pace", "voice"]}
+                "setting": {
+                    "type": "string",
+                    "enum": ["volume", "light", "pace", "voice", "last"],
+                    "description": (
+                        "volume changes loudness, light changes the ring, pace changes how fast you speak, "
+                        "voice changes whose voice you speak in. Only use last if they leave the setting unnamed."
+                    ),
+                }
             },
             "required": ["setting"],
             "additionalProperties": False,
@@ -95,9 +101,14 @@ def request(case):
     text = f"\nYour speaking volume now: 60 of 100. Your speaking pace now: {pace_now}."
     text += "\nYour light now: warm at level 4 of 5, the light a person asked you for."
     text += said(LATELY, r"const DEEDS: &str = ").replace("\\n", "\n")
+    # Use the setting of each synthetic action, independently of the question.
+    settings = {V: "volume", L: "light", OFF: "light", P: "pace", S: "voice",
+                SAME: "light", FAILED: "volume", V.replace("Speak at sixty.", BOTH): "volume",
+                L.replace("Light at four.", BOTH): "light"}
     for i, deed in enumerate(history, 1):
         age = 2 if BOTH in deed else 2 + (len(history) - i) * 5
-        text += f"\n- {age} s ago, {deed}"
+        subject = f"[setting: {settings[deed]}] " if deed in settings else ""
+        text += f"\n- {age} s ago, {subject}{deed}"
     body["messages"][0]["content"] += text
     body.update(json.loads(os.environ.get("EXTRA", "{}")))
     return body
