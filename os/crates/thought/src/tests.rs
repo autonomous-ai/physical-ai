@@ -3343,6 +3343,50 @@ async fn whether_a_skill_fits_is_asked_once_for_each_change() {
     );
 }
 
+/// Somebody who looks up after a time head down is a change at once, and not with the next whole minute they
+/// sit. Going down again is none, nor is a second glance up within the same minute of it.
+#[tokio::test]
+async fn looking_up_asks_whether_a_skill_fits_at_once() {
+    let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[quiet]);
+    const S: u64 = 1_000_000;
+    // They sat down and put their head down a minute into the clock. All four steps lie within one whole minute.
+    let (since, now) = (60 * S, 780 * S);
+    let down = |until: Option<u64>| {
+        let mut head = json!({"since_us": since});
+        if let Some(until) = until {
+            head["until_us"] = json!(until);
+        }
+        let state = if until.is_some() {
+            "at_desk"
+        } else {
+            "head_down"
+        };
+        let world = json!({"signals": {"desk": {"state": state, "since_us": until.unwrap_or(since),
+            "sitting_since_us": since, "head_down": head}}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let steps = [
+        ("down", now + S, down(None), 1),
+        ("up", now + 5 * S, down(Some(now + 4 * S)), 2),
+        ("down again", now + 9 * S, down(None), 2),
+        ("a second glance", now + 13 * S, down(Some(now + 12 * S)), 2),
+    ];
+    for (what, at_us, view, asks) in steps {
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "{what}: {:?}", model.asked());
+    }
+    let told = model.asked().pop().unwrap();
+    assert!(
+        told.contains("before that it was down for 12 min"),
+        "{told}"
+    );
+}
+
 /// The lamp's own doing is told, but is no change: its body rising, a move under way, its own light.
 /// Somebody who comes is one, and so is the air.
 #[tokio::test]
@@ -4604,6 +4648,38 @@ async fn a_picked_page_has_a_job_and_no_invented_caller() {
     for secret in ["No word on how I sit.", "the private reason", "coffee"] {
         assert!(!prompts[2].contains(secret));
         assert!(!wire.to_string().contains(secret));
+    }
+}
+
+/// No answer isn't a yes: a page whose job nobody could word doesn't begin, and it is said why. A code fence
+/// around the job changes nothing.
+#[tokio::test]
+async fn a_page_without_a_job_does_not_begin() {
+    for (job, starts) in [
+        ("none", false),
+        (r#"{"because":"the call just ended"}"#, false),
+        (r#"{"goal":""}"#, false),
+        ("```json\n{\"goal\":\"Read the plan\"}\n```", true),
+    ] {
+        let page = skill("desk-plan", "Their plan.", &[], true);
+        let (model, mut stream) = Picks::stream(&["desk-plan", job], &[page]);
+        let (mut fits, mut unknown) = (0, Vec::new());
+        for _ in 0..20 {
+            for out in stream.poll(60_000_000, &awake(), Fresh::default()) {
+                match out {
+                    Out::Fits(_) => fits += 1,
+                    Out::FitUnknown(why) => unknown.push(why),
+                    _ => {}
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(model.asked().len(), 2, "{job}: {:?}", model.asked());
+        assert_eq!(
+            (fits == 1, unknown.is_empty()),
+            (starts, starts),
+            "{job}: {unknown:?}"
+        );
     }
 }
 
@@ -8844,7 +8920,7 @@ async fn the_skill_question_separates_a_request_from_a_start_and_an_end() {
 #[tokio::test]
 async fn a_refused_page_request_is_still_told_with_the_next_choice() {
     let page = skill("desk-plan", "Their plan.", &[], true);
-    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    let (model, mut stream) = Picks::stream(&["desk-plan", r#"{"goal":"Read the plan"}"#], &[page]);
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     let ask = picks[0].skill_request().unwrap().id;
     let fresh = Fresh {
@@ -8872,7 +8948,7 @@ async fn a_refused_page_request_is_still_told_with_the_next_choice() {
 #[tokio::test]
 async fn an_earlier_completed_job_is_not_the_end_of_the_new_request() {
     let page = skill("desk-plan", "Their plan.", &[], true);
-    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    let (model, mut stream) = Picks::stream(&["desk-plan", r#"{"goal":"Read the plan"}"#], &[page]);
     picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     let view = View {
         works: serde_json::from_value(json!({"store_id":"5".repeat(32),"tasks":[
