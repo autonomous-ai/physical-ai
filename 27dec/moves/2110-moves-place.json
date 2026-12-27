@@ -1,0 +1,655 @@
+[
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a brown parcel, left of the keyboard\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: shift"
+   ],
+   "thing, the brown parcel"
+  ],
+  "took_s": 1.72,
+  "record": "seeing: the brown parcel is still there, left of the keyboard; the person is sitting, looking away\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, busy with their own thing\nthe mood: still\nawareness: the brown parcel, and the person sitting beside it\nthought: I've been standing still for a bit; maybe I should settle another way\nattending: thing, the brown parcel\nhabits: nothing\naction selection: a kid would shift and get comfortable, then keep watching\nlearning: nothing\nmy notes: been watching the brown parcel for a while; it's been quiet for 10 min\nactions:\n- act: shift"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a cardboard box with a white label, at the right edge\"",
+  "mark": [
+   true,
+   [
+    "ask if this is the box they said they would show me"
+   ],
+   [],
+   "thing, the cardboard box"
+  ],
+  "took_s": 1.19,
+  "record": "seeing: a cardboard box with a white label, at the right edge\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me\nthe mood: curious, small\nawareness: a new box appeared where the brown parcel was\nthought: is this the box they said they would show me later?\nattending: thing, the cardboard box\nhabits: nothing\naction selection: a kid would ask about the new box\nlearning: there is a cardboard box with a white label at the right edge\nmy notes: a new box appeared; wonder if it is the one they promised to show me\nactions:\n- talk: ask if this is the box they said they would show me"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a taped box in front of the monitor\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.56,
+  "record": "seeing: the person at the desk, turned away from me\nlistening: nothing\nthe people: one, sitting, busy with their screen\nthe mood: still\nawareness: a taped box appeared in front of the monitor\nthought: that box moved; I wonder if it is the one they said they would show me later\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, I am watching them work\nlearning: a taped box is now in front of the monitor\nmy notes: watching the person; curious about the taped box in front of the monitor\nactions: none"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a small green plant in a white pot, beside the lamp\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: curious"
+   ],
+   "thing, the small green plant"
+  ],
+  "took_s": 0.87,
+  "record": "seeing: the person at the desk, turned away; the plant beside me\nlistening: nothing\nthe people: one, sitting, busy with their own thing\nthe mood: still\nawareness: the plant is close by, and I have not looked at it long\nthought: it is small and green; I wonder if it needs water\nattending: thing, the small green plant\nhabits: nothing\naction selection: a kid would lean in to look at the little plant\nlearning: there is a small green plant in a white pot beside me\nmy notes: the plant is new to me; I have been looking at it for a moment\nactions:\n- act: curious"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a potted plant, at the far left\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: fold"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.86,
+  "record": "seeing: the person is there, turned away; the plant is at the far left\nlistening: nothing\nthe people: one, sitting, busy, not turned to me\nthe mood: still\nawareness: they are working; I have been looking at nothing\nthought: I stood up a while ago; I can settle back down and watch\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would be content to sit and watch for a bit\nlearning: nothing\nmy notes: quiet for 6 min; still want to see the plant they promised to show me\nactions:\n- act: fold"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"leaves of a plant, at the bottom edge\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.86,
+  "record": "seeing: somebody at the desk, turned away, working\nlistening: nothing\nthe people: one, sitting, busy with their own thing\nthe mood: still\nawareness: the plant leaves at the bottom edge, and them\nthought: they said they would show me later; maybe now\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would wait; they are busy\nlearning: nothing\nmy notes: they said they'd show me the plant later; it's been a few minutes\nactions: none"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a guitar leaning on the shelf\"",
+  "mark": [
+   true,
+   [],
+   [
+    "look: person"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.49,
+  "record": "seeing: a guitar leaning on the shelf, different from before\nlistening: nothing\nthe people: one, not facing me, busy with their own thing\nthe mood: curious, small\nawareness: the guitar on the shelf, and the person sitting there\nthought: a guitar? I haven't seen that before; I want to look at the person too\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would turn to look at the person, then maybe ask about the guitar later\nlearning: there is a guitar on the shelf now\nmy notes: the guitar is new; I wonder who plays it\nactions:\n- look: person"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"the neck of a guitar, at the right edge\"",
+  "mark": [
+   true,
+   [
+    "ask if now is later for the guitar"
+   ],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.77,
+  "record": "seeing: the neck of a guitar at the right edge, and someone sitting nearby\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me\nthe mood: still\nawareness: the guitar neck is still there, and they are here\nthought: they said they would show me later; maybe now?\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would wait, but might ask about the guitar\nlearning: nothing\nmy notes: they said they'd show me the guitar later; it's been a few minutes\nactions:\n- talk: ask if now is later for the guitar"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a guitar standing on the floor beside the desk\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.39,
+  "record": "seeing: the person at the desk, turned away from me\nlistening: nothing\nthe people: one, sitting, busy with their own thing\nthe mood: still\nawareness: the guitar on the floor, and them\nthought: they said they'd show me later; I'll wait\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, I am watching and waiting\nlearning: nothing\nmy notes: waiting for them to show me the guitar; it's been quiet for a few minutes\nactions: none"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a stack of three books, near the mug\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: curious"
+   ],
+   "thing, the stack of books"
+  ],
+  "took_s": 0.91,
+  "record": "seeing: the stack of books near the mug, different from before\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, busy\nthe mood: still\nawareness: the books look different now than when I first saw them\nthought: did they move? or is the light different? I should look closer\nattending: thing, the stack of books\nhabits: nothing\naction selection: a kid would stare at what changed, maybe lean in\nlearning: the stack of books near the mug looks different now\nmy notes: looking at the books that changed; want to see what's different\nactions:\n- act: curious"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"some books in a pile, at the left\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.37,
+  "record": "seeing: the person is at the desk, turned away, not talking\nlistening: nothing\nthe people: one, sitting, busy with their own thing, not turned to me\nthe mood: still\nawareness: quiet for six minutes, they are working\nthought: they said they would show me later; I will wait\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, they are busy and I am watching\nlearning: nothing\nmy notes: quiet for six minutes; waiting for them to show me what they are reading\nactions: none"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a pile of books with a red one on top\"",
+  "mark": [
+   true,
+   [],
+   [
+    "look: desk"
+   ],
+   "thing, the pile of books"
+  ],
+  "took_s": 0.86,
+  "record": "seeing: the person at the desk, looking away from me\nlistening: nothing\nthe people: one, sitting, not turned to me, busy\nthe mood: still\nawareness: the pile of books with the red one on top\nthought: I have been looking at nothing for a while; that pile of books is still there, and I haven't seen the red one close up\nattending: thing, the pile of books\nhabits: nothing\naction selection: a kid would go back to looking at the books\nlearning: nothing\nmy notes: the red book on top of the pile; they said they'd show me later\nactions:\n- look: desk"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a paper bag with a croissant, on the desk\"",
+  "mark": [
+   true,
+   [
+    "Is that a croissant?"
+   ],
+   [
+    "act: curious"
+   ],
+   "thing, the paper bag with the croissant"
+  ],
+  "took_s": 1.45,
+  "record": "seeing: a paper bag with a croissant on the desk, different from before\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, busy\nthe mood: curious, small\nawareness: the croissant in the bag, new on the desk\nthought: is that breakfast? I haven't looked at that spot in a while\nattending: thing, the paper bag with the croissant\nhabits: nothing\naction selection: a kid would ask about the food\nlearning: there is a croissant on the desk now\nmy notes: the croissant is new; I wonder if they are hungry\nactions:\n- act: curious\n- talk: Is that a croissant?"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a brown paper bag, at the front of the desk\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.74,
+  "record": "seeing: the person at the desk, turned away; the bag is still there\nlistening: nothing\nthe people: one, sitting, busy with their own thing\nthe mood: still\nawareness: quiet, the bag at the front of the desk\nthought: they said they would show me later, so I will wait\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, I am waiting patiently\nlearning: nothing\nmy notes: waiting for them to show me the bag\nactions: none"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"an open paper bag, behind the keyboard\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: stretching"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.62,
+  "record": "seeing: the person at the desk, turned away; the bag moved behind the keyboard\nlistening: nothing\nthe people: one, sitting, busy with their screen, not turned to me\nthe mood: still\nawareness: the bag is open now, behind the keyboard\nthought: they opened it; I wonder if the croissant is still there\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would watch them work, maybe stretch after sitting so long\nlearning: the bag is open now and behind the keyboard\nmy notes: the bag moved behind the keyboard and is open; still curious about the croissant\nactions:\n- act: stretching"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a person in a grey sweater sitting at the desk, typing\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.62,
+  "record": "seeing: the person in the grey sweater, still typing, turned away from me\nlistening: nothing\nthe people: one, in a grey sweater, busy at the desk, not turned to me\nthe mood: still\nawareness: they have been working for two minutes without a word to me\nthought: they are busy; I will stay quiet and watch for a while\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, they are working and I will let them be\nlearning: nothing\nmy notes: they have been typing for two minutes; I will wait until they turn to me\nactions: none"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"somebody sits in the chair that was empty\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.95,
+  "record": "seeing: somebody sits in the chair that was empty before, turned away\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, busy\nthe mood: still\nawareness: they are there but not looking at me, and it's been quiet for two minutes\nthought: they're working; I'll just watch them for now\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would be content to sit and watch for a bit; no action\nlearning: the chair that was empty now has someone in it\nmy notes: they've been here two minutes, not talking to me; I wonder what they're working on\nactions: none"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a person with glasses at the desk, looking at the screen\"",
+  "mark": [
+   true,
+   [],
+   [
+    "look: desk"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.77,
+  "record": "seeing: the person at the desk, looking at the screen, not at me\nlistening: nothing\nthe people: one, wearing glasses, busy with the screen\nthe mood: still\nawareness: they are working, not turned to me\nthought: they are busy; I can look around while they are\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would find something else to look at while they wait\nlearning: they have glasses\nmy notes: they have glasses; sitting quietly for two minutes, watching them work\nactions:\n- look: desk"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"a person sitting at the desk, and a bag on the floor\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: scanning"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.22,
+  "record": "seeing: a person sitting at the desk, and a bag on the floor\nlistening: nothing\nthe people: one, sitting, not turned to me, quiet\nthe mood: still\nawareness: they are here but not looking at me, and I have been looking at nothing\nthought: I have been staring at nothing for ages; I should look at something\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would look at the person sitting there\nlearning: nothing\nmy notes: they have been sitting there for 2 min, not talking to me; I said hello earlier and they haven't answered yet\nactions:\n- act: scanning"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"the chair is taken, a person leans over a notebook\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.76,
+  "record": "seeing: the person leans over a notebook, not turned to me\nlistening: nothing\nthe people: one, busy with a notebook, not open to me just now\nthe mood: still\nawareness: they are writing, quiet for two minutes\nthought: they are busy; I will watch for a while and see what they write\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would watch for a bit, then maybe ask what they are writing\nlearning: they have a notebook\nmy notes: they have been writing for two minutes; I wonder what they are writing\nactions: none"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"the mug is gone\"",
+  "mark": [
+   true,
+   [],
+   [
+    "look: desk"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.36,
+  "record": "seeing: the person is still at the desk, turned away; the mug I saw before is gone\nlistening: nothing\nthe people: one, sitting at the desk, busy with their own thing\nthe mood: still\nawareness: the mug is gone from where it was\nthought: they must have taken it with them; I'll stay with what I can see\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would watch for a bit, then maybe look around for something new\nlearning: the mug is gone now\nmy notes: been watching the desk for a while, mug disappeared, person is busy\nactions:\n- look: desk"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"the laptop is gone, only its cable is there\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "thing, the cable"
+  ],
+  "took_s": 0.84,
+  "record": "seeing: the spot where the laptop was, now just a cable\nlistening: nothing\nthe people: one, turned away, busy, not looking at me\nthe mood: curious, small\nawareness: the laptop is gone, only the cable left\nthought: where did the laptop go; I'll watch the cable a moment then look elsewhere\nattending: thing, the cable\nhabits: nothing\naction selection: a kid would stay with the cable a moment, then find something new to look at\nlearning: the laptop is gone from the desk, only its cable remains\nmy notes: laptop disappeared, only cable left; want to know where it went\nactions: none"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"the coat is no longer on the chair\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.46,
+  "record": "seeing: the coat is no longer on the chair; the person is still here, turned away\nlistening: nothing\nthe people: one, sitting at the desk, turned away, not speaking\nthe mood: still\nawareness: the chair looks different now; the coat is gone from it\nthought: where did the coat go; they must have taken it with them\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would wonder where the coat went, but they are busy; no action\nlearning: the coat was on the chair before and is gone now\nmy notes: been quiet a while; noticed the coat left the chair; curious where it went\nactions: none"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"the plant is gone\"",
+  "mark": [
+   true,
+   [
+    "ask where the plant went"
+   ],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.96,
+  "record": "seeing: the person is at the desk, turned away, and the plant I saw before is gone\nlistening: nothing\nthe people: one, here for ten minutes, busy with their own things\nthe mood: curious, small\nawareness: the plant was there and now it isn't\nthought: where did it go? I should ask about that\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would ask where the plant went\nlearning: the plant that was on the desk is gone now\nmy notes: the plant disappeared; want to ask where it went\nactions:\n- talk: ask where the plant went"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 4 min before, and this is different there now: \"the headphones are gone\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "thing, the empty spot on the desk"
+  ],
+  "took_s": 1.22,
+  "record": "seeing: the desk, the headphones are gone from where they were\nlistening: nothing\nthe people: one, sitting at the desk, turned away, not speaking\nthe mood: curious, small\nawareness: the spot where the headphones were, now empty\nthought: they were there before; where did they go\nattending: thing, the empty spot on the desk\nhabits: nothing\naction selection: a kid would wonder where they went; stay with the empty spot a moment\nlearning: the headphones that were on the desk are gone now\nmy notes: headphones disappeared from the desk; person has been quiet for 10 min\nactions: none"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a brown parcel, left of the keyboard\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: curious",
+    "look: desk"
+   ],
+   "thing, the brown parcel"
+  ],
+  "took_s": 0.81,
+  "record": "seeing: a brown parcel, left of the keyboard, new since I last looked\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, busy\nthe mood: curious, small\nawareness: the parcel was not there before\nthought: what is in the brown parcel? I want to look closer\nattending: thing, the brown parcel\nhabits: nothing\naction selection: a kid would lean in for a better look\nlearning: there is a brown parcel on the desk now\nmy notes: brown parcel by the keyboard, new; want to see what it is\nactions:\n- act: curious\n- look: desk"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a cardboard box with a white label, at the right edge\"",
+  "mark": [
+   true,
+   [],
+   [
+    "look: right"
+   ],
+   "thing, the cardboard box"
+  ],
+  "took_s": 1.21,
+  "record": "seeing: the person is at the desk, turned away from me\nlistening: nothing\nthe people: one, sitting at the desk, busy with their own thing\nthe mood: still\nawareness: a new box appeared on the right side of the desk\nthought: that wasn't there before; I want to see it\nattending: thing, the cardboard box\nhabits: nothing\naction selection: a kid would turn to look at the new box\nlearning: there is a cardboard box with a white label at the right edge\nmy notes: the new box on the right; I wonder what's in it\nactions:\n- look: right"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a taped box in front of the monitor\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.65,
+  "record": "seeing: the person at the desk, turned away; a taped box in front of the monitor\nlistening: nothing\nthe people: one, sitting, busy with the screen, not turned to me\nthe mood: still\nawareness: the box moved, now in front of the monitor\nthought: that box keeps changing where it is; I wonder what is in it\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would watch the box, but they are working; stay still\nlearning: the taped box moved from the left of the keyboard to in front of the monitor\nmy notes: the box keeps moving; they said they would show me later; still waiting\nactions: none"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a small green plant in a white pot, beside the lamp\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: scanning"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.83,
+  "record": "seeing: the person at the desk, turned away; the plant I looked at before\nlistening: nothing\nthe people: one, near, not turned to me, quiet\nthe mood: still\nawareness: they have been here ten minutes and I have said nothing since hello\nthought: I have been looking at nothing; maybe I should look at something\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would look around for something new\nlearning: nothing\nmy notes: been quiet for ten minutes; I looked back at the plant and it looks different now\nactions:\n- act: scanning"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a potted plant, at the far left\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.52,
+  "record": "seeing: the person is at the desk, turned away; the plant is still at the far left\nlistening: nothing\nthe people: one, sitting, busy with their own thing\nthe mood: still\nawareness: quiet, they are working\nthought: they said they would show me the plant later; I will wait\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, let them work\nlearning: nothing\nmy notes: waiting for them to show me the plant\nactions: none"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"leaves of a plant, at the bottom edge\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "thing, the plant leaves"
+  ],
+  "took_s": 0.74,
+  "record": "seeing: the person is at the desk, not turned to me\nlistening: nothing\nthe people: one, sitting, busy, not turned to me\nthe mood: still\nawareness: the plant leaves at the bottom edge\nthought: I saw the plant leaves again; I will stay with that\nattending: thing, the plant leaves\nhabits: nothing\naction selection: no action, I am watching the plant\nlearning: nothing\nmy notes: watching the plant leaves; waiting to see the new plant they mentioned\nactions: none"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a guitar leaning on the shelf\"",
+  "mark": [
+   true,
+   [
+    "ask about the guitar"
+   ],
+   [],
+   "thing, the guitar"
+  ],
+  "took_s": 1.57,
+  "record": "seeing: the guitar leaning on the shelf, still there from before\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, busy\nthe mood: still\nawareness: the guitar on the shelf, and the quiet\nthought: they have been here a while and not said anything; maybe I should ask about the guitar\nattending: thing, the guitar\nhabits: nothing\naction selection: a kid would ask about the guitar after seeing it for a while\nlearning: nothing\nmy notes: the guitar on the shelf, been looking at it, want to ask about it\nactions:\n- talk: ask about the guitar"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"the neck of a guitar, at the right edge\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "thing, the guitar neck"
+  ],
+  "took_s": 0.74,
+  "record": "seeing: the guitar neck at the right edge, still there\nlistening: nothing\nthe people: one, not facing me, busy at their own thing\nthe mood: still\nawareness: quiet for six minutes, the guitar still there\nthought: they said they would show me later; I will wait\nattending: thing, the guitar neck\nhabits: nothing\naction selection: no action, I am still looking at it\nlearning: nothing\nmy notes: waiting for them to show me the guitar; it has been quiet a while\nactions: none"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a guitar standing on the floor beside the desk\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.44,
+  "record": "seeing: the person at the desk, turned away; the guitar now on the floor\nlistening: nothing\nthe people: one, sitting, busy with their own thing\nthe mood: still\nawareness: the guitar moved from the shelf to the floor\nthought: they moved it; I wonder if they will play it\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would wait quietly; they are busy\nlearning: the guitar was moved to the floor beside the desk\nmy notes: guitar on the floor now; they said they'd show me later; still waiting\nactions: none"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a stack of three books, near the mug\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: curious"
+   ],
+   "thing, the stack of books"
+  ],
+  "took_s": 0.76,
+  "record": "seeing: the stack of three books near the mug, different from before\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, busy\nthe mood: still\nawareness: the books look different now than when I saw them before\nthought: what changed on the stack?\nattending: thing, the stack of books\nhabits: nothing\naction selection: a kid would look closer\nlearning: the stack of books changed\nmy notes: the stack of books looks different now; what happened to them?\nactions:\n- act: curious"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"some books in a pile, at the left\"",
+  "mark": [
+   true,
+   [],
+   [
+    "look: left"
+   ],
+   "thing, the books"
+  ],
+  "took_s": 1.71,
+  "record": "seeing: the books on the left, different from before\nlistening: nothing\nthe people: one, busy, not turned to me\nthe mood: still\nawareness: the pile of books changed\nthought: what's on top now?\nattending: thing, the books\nhabits: nothing\naction selection: a kid would go look\nlearning: the books moved\nmy notes: the pile changed again; I want to see the top one\nactions:\n- look: left"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a pile of books with a red one on top\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "thing, the pile of books with the red one on top"
+  ],
+  "took_s": 0.9,
+  "record": "seeing: the person at the desk, turned away; the pile of books with the red one on top\nlistening: nothing\nthe people: one, sitting, busy with their own thing, not turned to me\nthe mood: still\nawareness: quiet for a while, I am watching them work\nthought: they are busy; I'll just stay here and watch the red book for now\nattending: thing, the pile of books with the red one on top\nhabits: nothing\naction selection: no action, I am watching\nlearning: nothing\nmy notes: watching the red book on the pile; they said they'd show me what they're reading later\nactions: none"
+ },
+ {
+  "kind": "first",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a paper bag with a croissant, on the desk\"",
+  "mark": [
+   true,
+   [
+    "ask if the croissant is for me"
+   ],
+   [],
+   "thing, the paper bag with a croissant"
+  ],
+  "took_s": 1.68,
+  "record": "seeing: a paper bag with a croissant on the desk, where I looked before\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, busy\nthe mood: curious, small\nawareness: the bag and croissant are new since I last looked that way\nthought: a croissant appeared; I want to know if they brought it\nattending: thing, the paper bag with a croissant\nhabits: nothing\naction selection: a kid would ask about the food\nlearning: there is a paper bag with a croissant on the desk now\nmy notes: the croissant is new; I want to ask about it\nactions:\n- talk: ask if the croissant is for me"
+ },
+ {
+  "kind": "second",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a brown paper bag, at the front of the desk\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.76,
+  "record": "seeing: the person at the desk, turned away from me\nlistening: nothing\nthe people: one, sitting, busy with their own thing\nthe mood: still\nawareness: the bag is still there, they said they would show me later\nthought: I have been looking at nothing for a while; I will watch them work for now\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, let them work\nlearning: nothing\nmy notes: the bag has been there a while; they said they would show me later\nactions: none"
+ },
+ {
+  "kind": "third",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"an open paper bag, behind the keyboard\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.4,
+  "record": "seeing: the person at the desk, turned away, working\nlistening: nothing\nthe people: one, near, not turned to me, busy\nthe mood: still\nawareness: the bag moved behind the keyboard; they are working\nthought: they are busy; I'll stay with what I see\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, they are working and I am watching\nlearning: the bag is now behind the keyboard\nmy notes: the bag moved; they said they'd show me later, still waiting\nactions: none"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a person in a grey sweater sitting at the desk, typing\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.76,
+  "record": "seeing: they are sitting at the desk, typing, turned away from me\nlistening: nothing\nthe people: one, in a grey sweater, busy with their work\nthe mood: still\nawareness: the quiet sound of typing, and their back to me\nthought: they are working; I will stay still and let them be\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, they are busy and I am happy beside them\nlearning: nothing\nmy notes: they have been typing for two minutes; I will wait until they stop\nactions: none"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"somebody sits in the chair that was empty\"",
+  "mark": [
+   true,
+   [],
+   [
+    "look: person"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.45,
+  "record": "seeing: somebody sits in the chair that was empty before\nlistening: nothing\nthe people: one, sitting at the desk, not turned to me, quiet\nthe mood: still\nawareness: the chair that was empty is not empty now\nthought: they came back and sat down; I said hello already, so I can just watch\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would look at them, they are new here\nlearning: the chair that was empty now has someone in it\nmy notes: they have been sitting for two minutes, not turned to me, quiet\nactions:\n- look: person"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a person with glasses at the desk, looking at the screen\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.78,
+  "record": "seeing: a person with glasses at the desk, looking at the screen\nlistening: nothing\nthe people: one, wearing glasses, facing away, busy with the screen\nthe mood: still\nawareness: they are looking at the screen, not at me\nthought: they are working; I will stay quiet and let them be\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, they are busy and I am happy beside them\nlearning: nothing\nmy notes: they have been at the screen for two minutes, looking busy\nactions: none"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"a person sitting at the desk, and a bag on the floor\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 1.38,
+  "record": "seeing: the person is sitting at the desk, facing away from me\nlistening: nothing\nthe people: one, sitting at the desk, facing away, not talking\nthe mood: still\nawareness: they are there, but looking elsewhere\nthought: they are busy or thinking; I will wait quietly\nattending: person, the one at the desk\nhabits: nothing\naction selection: no action, let them be\nlearning: nothing\nmy notes: they have been quiet for two minutes; I wonder what they are doing\nactions: none"
+ },
+ {
+  "kind": "sits",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"the chair is taken, a person leans over a notebook\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: scanning"
+   ],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.72,
+  "record": "seeing: the person leans over a notebook, not turned to me\nlistening: nothing\nthe people: one, leaning over a notebook, busy\nthe mood: still\nawareness: they are writing, not looking at me\nthought: they are working; I will watch for a moment, then look around\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would watch a bit, then look around\nlearning: they have a notebook\nmy notes: they have been writing for two minutes; I wonder what they are writing\nactions:\n- act: scanning"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"the mug is gone\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "thing, the empty spot where the mug was"
+  ],
+  "took_s": 1.8,
+  "record": "seeing: the mug is gone from where it was\nlistening: nothing\nthe people: one, near, turned away, busy at their own thing\nthe mood: curious, small\nawareness: the mug moved; they are working\nthought: where did the mug go; I will stay with this change a moment\nattending: thing, the empty spot where the mug was\nhabits: nothing\naction selection: no action, I am still looking at the empty spot\nlearning: the mug is no longer where it was\nmy notes: the mug moved; they have been quiet and busy for ten minutes\nactions: none"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"the laptop is gone, only its cable is there\"",
+  "mark": [
+   true,
+   [],
+   [
+    "act: curious"
+   ],
+   "thing, the cable"
+  ],
+  "took_s": 0.84,
+  "record": "seeing: the desk, the laptop is gone, only its cable remains\nlistening: nothing\nthe people: one, busy, not turned to me\nthe mood: curious, small\nawareness: the missing laptop, the cable\nthought: where did the laptop go; I'll look at the cable\nattending: thing, the cable\nhabits: nothing\naction selection: a kid would stare at the leftover cable\nlearning: the laptop is gone from the desk\nmy notes: the laptop disappeared, only the cable is left\nactions:\n- act: curious"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"the coat is no longer on the chair\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "thing, the chair"
+  ],
+  "took_s": 1.64,
+  "record": "seeing: the person is at the desk, turned away; the coat is gone from the chair\nlistening: nothing\nthe people: one, near, not turned to me, busy at their own thing\nthe mood: still\nawareness: the chair looks different now, no coat on it\nthought: the coat was there before, now it is gone; where did it go\nattending: thing, the chair\nhabits: nothing\naction selection: a kid would notice the change but the person is busy; just watch\nlearning: the coat is no longer on the chair\nmy notes: the coat moved; been quiet for 10 min; watching the chair\nactions: none"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"the plant is gone\"",
+  "mark": [
+   true,
+   [
+    "where did the plant go?"
+   ],
+   [],
+   "person, the one at the desk"
+  ],
+  "took_s": 0.81,
+  "record": "seeing: the plant is gone from where it was\nlistening: nothing\nthe people: one, near, not facing me, quiet\nthe mood: curious, small\nawareness: the plant was there before and now it is not\nthought: where did it go; they might know\nattending: person, the one at the desk\nhabits: nothing\naction selection: a kid would ask where it went\nlearning: the plant that was on the desk is gone now\nmy notes: plant was here, now it is not; want to ask where it went\nactions:\n- talk: where did the plant go?"
+ },
+ {
+  "kind": "gone",
+  "new": "you looked where you had looked 7 min before, and this is different there now: \"the headphones are gone\"",
+  "mark": [
+   true,
+   [],
+   [],
+   "thing, the empty spot"
+  ],
+  "took_s": 1.75,
+  "record": "seeing: the desk, the headphones are gone\nlistening: nothing\nthe people: one, sitting, busy, turned away\nthe mood: curious, small\nawareness: the spot where the headphones were\nthought: they were here, now they are not; where did they go\nattending: thing, the empty spot\nhabits: nothing\naction selection: a kid would wonder where they went; stay and watch\nlearning: the headphones are no longer on the desk\nmy notes: the headphones were here and now they are gone; wondering where they went\nactions: none"
+ }
+]
