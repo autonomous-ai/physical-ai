@@ -112,7 +112,8 @@ A line is called, in this order:
 **With `--judge talk`, as the lamp's unit has it, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
 stream's model alone says yes to nearly every line that nobody answered. Whoever isn't sure that they were meant waits a
 moment, and answers if nobody else does. So a line the model took for a person's, or for the phone, itself, a pet or a
-radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called. When nobody has for 3.4 s, the time in
+radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called; what the lamp was already
+saying as the line began is no answer to it. When nobody has for 3.4 s, the time in
 which nine in ten questions of a real talk are answered (`among-themselves/people.py`), the same question is asked with one
 fact more: "Nobody has answered it, for 3 s." The model's word on that is the last. An answer to
 somebody else doesn't wait for such a line: the voice and the talk are told on `call/pause` that it was for others, also when
