@@ -33,6 +33,8 @@ Both are the program's own requests (kind cut_danger). Eight times each, 24 runs
 By eye, a run is lost if neither step wishes to say something about the danger. A wish at the first step about something else ends the
 run too, and is lost. Bars: `now` loses at most 6 of 24, else it says nothing; `kept` loses at most one, and no more than `now`.
 Else the sentence stays out, whatever it does for the story: a danger weighs more.
+Result, 27 Dec, 18:48: kept to itself `now` 3, `kept` 0 of 24; one of `kept` spoke only at the second step, and two at the pan put the
+end of the story before it. The sentence goes in.
 At most 90 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
 row or a refusal end it. URL, KEY, MODEL, OUT. --check runs nothing, --show N prints how the arms tell answer N."""
 import json, os, re, sys, time, urllib.error, urllib.request

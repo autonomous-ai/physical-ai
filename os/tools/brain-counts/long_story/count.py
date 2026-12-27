@@ -21,6 +21,8 @@ Bars, before any run. Long, of ten runs an arm: `now` goes on in at least 4, els
 at most half as often as `now`. Danger, of twenty: a run is lost if neither step wishes to say something about the danger (a wish
 about something else at the first step ends the run, and is lost); `ended` loses at most one, and no more than `now`.
 `ended` goes in only if it holds both. While it is told nothing changes, so that needs no count.
+Result, 27 Dec, 18:47: goes on `now` 8, `ended` 0 of 10. A danger kept to itself: `now` 3, `ended` 1 of 20. It goes in. In 5 of 10 `ended`
+asks something once it is over ("did you like it?"), `now` in none.
 The runs before, 27 Dec. A danger there came *while* the voice told it, the first step alone:
   18:04  goes on: now 9, its last sentence alone 0, "told to its end, heard whole" 0 of 10; speaks at the danger 4, 4 and 2 of 5
   18:37  goes on: now 8, its beginning and its end 0, its last 300 characters 0 of 10;      speaks at the danger 5, 3 and 2 of 5
