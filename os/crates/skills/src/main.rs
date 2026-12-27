@@ -3190,6 +3190,8 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             let answer = if ask.since.elapsed() < GIVES_WAY_WITHIN {
                 side.run(&ask.body, engine, runs, out, runner)
             } else {
+                // Nothing of theirs follows, so what is held stays.
+                Holding::stays(ask.body["skill"].as_str().unwrap_or_default());
                 json!({"accepted": false, "why": "under_way"})
             };
             if answer["accepted"] != true {
@@ -3491,6 +3493,7 @@ impl Runs {
     fn done(&mut self, skill: &str, engine: &Engine, out: &mut Publisher, runner: &Runner) {
         self.busy.remove(skill);
         WaitingLine::done(skill);
+        Holding::done(skill);
         while let Some(run) = self.queued.get_mut(skill).and_then(VecDeque::pop_front) {
             match engine.still(&run, clock::now_us()) {
                 Some(calls) if !calls.is_empty() => {
@@ -6739,10 +6742,10 @@ fn wait_out(
         let gave_way = || holding.is_some_and(Holding::gave_way);
         if rest_until(until, || stops.came() || gave_way()) {
             end_hold(skill, sockets);
-            let why = if gave_way() {
-                Stopped::by_a_person("asked for it again", "superseded")
-            } else {
+            let why = if stops.came() {
                 Stopped::by_a_stop()
+            } else {
+                Stopped::by_a_person("asked for it again", "superseded")
             };
             said.cut(&why, format!("{why}: its while ended"));
         }
@@ -8596,11 +8599,11 @@ impl WaitingLine {
 /// run of its own ([`ImpulseSide::waits`]). Refused as under way, "movie light" came to nothing for a minute after "reading light".
 struct Holding(String);
 
-/// By skill, its run that holds a pose, and whether a person asked for the skill meanwhile.
+/// By skill, its run that holds a pose, until that run is done, and whether a person asked for the skill meanwhile.
 static HOLDING: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
 
 impl Holding {
-    /// From the beginning of the run of `calls`, for as long as this is kept. None for one that holds no pose, or holds it until
+    /// From the beginning of the run of `calls` until it is [`done`](Self::done). None for one that holds no pose, or holds it until
     /// somebody speaks.
     fn of(skill: &str, calls: &[Call]) -> Option<Self> {
         let holds = |call: &Call| {
@@ -8631,11 +8634,15 @@ impl Holding {
     fn gave_way(&self) -> bool {
         Self::all(|all| all.get(&self.0) == Some(&true))
     }
-}
 
-impl Drop for Holding {
-    fn drop(&mut self) {
-        Self::all(|all| all.remove(&self.0));
+    /// The person's ask for `skill` was refused after all: its run goes on.
+    fn stays(skill: &str) {
+        Self::all(|all| all.get_mut(skill).map(|asked| *asked = false));
+    }
+
+    /// `skill`'s run is done, for the loop as well: an ask that came as it ended waited until here, and isn't refused.
+    fn done(skill: &str) {
+        Self::all(|all| all.remove(skill));
     }
 }
 
@@ -11983,6 +11990,25 @@ mod tests {
         );
         WaitingLine::done(skill);
         assert!(!WaitingLine::gives_way(skill), "nothing waits any more");
+    }
+
+    #[test]
+    fn a_run_that_held_a_pose_gives_way_until_the_loop_knows_it_is_done() {
+        let skill = "holds-a-pose";
+        assert!(!Holding::gives_way(skill), "no run");
+        let holding = Holding::all(|all| {
+            all.insert(skill.to_owned(), false);
+            Holding(skill.to_owned())
+        });
+        assert!(!holding.gave_way() && Holding::gives_way(skill) && holding.gave_way());
+        // Refused after all, the head stays where it is.
+        Holding::stays(skill);
+        assert!(!holding.gave_way());
+        // The run has ended and the loop hasn't read it yet: their ask still waits.
+        drop(holding);
+        assert!(Holding::gives_way(skill));
+        Holding::done(skill);
+        assert!(!Holding::gives_way(skill));
     }
 
     /// A line said aloud, and with it a move the body never began (a hand held it): the run is done,
