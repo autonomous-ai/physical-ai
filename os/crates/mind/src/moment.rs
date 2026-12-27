@@ -1646,10 +1646,12 @@ impl Mind {
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered. A missing answer is never a warning.
+            // But "somebody may be hurt" is judged of all that was said lately, and whether it can wait of these very
+            // words: where their talk goes on and the words can wait, an old pain is no way in.
             let guest = self.guest_quiet(&own_words, deadline, checking);
-            match tokio::try_join!(left_open, async { Ok(guest.await) }) {
-                Err(Warning) => None,
-                Ok((repeat, guest)) => guest.or(repeat),
+            match tokio::join!(left_open, guest) {
+                (Err(Warning), guest) => guest.filter(|why| *why == quiet::OTHERS_TALK),
+                (Ok(repeat), guest) => guest.or(repeat),
             }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.

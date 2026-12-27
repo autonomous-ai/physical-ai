@@ -22918,6 +22918,36 @@ async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
     }
 }
 
+/// "May somebody be hurt?" is judged of all that was said lately. Where their talk goes on, the words themselves decide.
+#[tokio::test]
+async fn an_old_pain_is_no_way_into_their_talk() {
+    for (goes_on, cant_wait, said) in [
+        ("yes", "no", false),
+        ("yes", "yes", true),
+        ("yes", "", true),
+        ("", "no", true),
+        ("no", "no", true),
+    ] {
+        // The words, whether their talk goes on, "hurt?", and whether the words can't wait.
+        let turns = ["What's in the red bag?", goes_on, "yes", cant_wait];
+        let turns = turns.map(|word| Turn::says(&[word]));
+        let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
+            "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+        }]}}));
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id":"s-7-1", "what":"ask about the bag"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert_eq!(decision.said, said, "{goes_on:?} {cant_wait:?}");
+        assert_eq!(stage.said.lock().unwrap().len(), usize::from(said));
+        let quiet = (!said).then_some(moment::quiet::OTHERS_TALK);
+        assert_eq!(decision.quiet.as_deref(), quiet);
+    }
+}
+
 /// A second line can have the very same words. The verdict on the first cannot clear the second.
 #[tokio::test]
 async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
