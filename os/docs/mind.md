@@ -132,7 +132,7 @@ no stop: the person may want the rest.
   written, its gestures with it, from the phrase it was cut in, and nothing of the talk's own answer. The rest and something
   else, also where only the second question has no answer: the talk is asked anew, without the words of the rest and told that it
   follows, and the mind says it behind that answer. So the rest has one teller: the talk, given its words, told them as well in 14 of 39
-  lines. "No", no answer, or a
+  lines. Where they want to hear it again, `say_again` has what they heard, and the rest follows: all of it, each word once. "No", no answer, or a
   question of the lamp's own that waits for their yes: the rest stays for the next line. Only the line right after the cut is given
   the words; each one after it is told that a rest is still kept. All that are kept are asked of at once and the newest with a yes is said, so a line waits no longer for seven than for one. A
   newer line ends the question. The rest of a sign-in's code is never asked of nor said: its tool gives the code again.

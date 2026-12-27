@@ -1184,7 +1184,9 @@ impl Mind {
             false => Vec::new(),
         };
         let last = spoke.then(|| self.last_words(&own, &now, world));
-        let last = last.flatten();
+        // Behind this answer its rest is said by itself: once more is what they heard of it.
+        let of_cut = || self.heard_of(left.follows.as_ref()?, &own);
+        let last = last.flatten().or_else(of_cut);
         let last = (last.as_ref()).map(|(words, pictured)| (words.as_str(), *pictured));
         (self.held).may_say_again(&line.line, last, now_us);
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));

@@ -13545,6 +13545,12 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
             ["yes", ""],
             "Okay, quieter! Then a ship came.",
         ),
+        // What they heard is said once more, and then the rest: all of it, each word once.
+        (
+            vec![begun(), Turn::says(&[]).calling(say_again::NAME, json!({}))],
+            ["yes", "yes"],
+            "Once upon a time. Then a ship came.",
+        ),
         (vec![setting()], ["no", "no"], "Okay, quieter!"),
         (vec![setting()], ["", "yes"], "Okay, quieter!"),
         (

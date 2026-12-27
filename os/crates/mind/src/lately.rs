@@ -297,6 +297,16 @@ impl Mind {
         (self.untold(&said.of).is_none()).then_some((words, pictured))
     }
 
+    /// What they heard of the answer that `rest` is of, to hear once more before that follows, and whether it came from a
+    /// picture. So "What did you say?" over a story brings all of it, each word once.
+    pub(crate) fn heard_of(&self, rest: &crate::rest::Rest, own: &[Own]) -> Option<(String, bool)> {
+        let squeezed = crate::held::squeezed;
+        let heard = squeezed(&rest.heard);
+        let its = |one: &&Own| !one.theirs && one.cut && squeezed(&one.text) == heard;
+        let cut = own.iter().rev().find(its).filter(|_| !heard.is_empty())?;
+        Some((rest.heard.clone(), self.held.from_a_picture(&cut.of)))
+    }
+
     /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a
     /// message of its own, before the line that is answered. With what it did then. In the list alone
     /// "No thanks, I'll watch it myself", right after "Four minutes, starting now", was no word on that timer:
