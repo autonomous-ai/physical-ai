@@ -82,8 +82,8 @@ const noteText = (text) => {
 const noteKey = (ctx, key) => (ctx.mode === 'real' ? `${NOTE_PREFIX}.${noteText(key)}` : key);
 // The names this app gives its own test clips: the only ones a row removes.
 const TRY_CLIP = /^try-[0-9a-f]{6}$/;
-// A quiet tone as the lamp takes a clip: 16-bit mono PCM at 24 kHz, peak 1000 (-30 dBFS, under the voice's -12 dBFS cap and
-// its -30 dBFS RMS per 10 ms), made here, never read from a file.
+// A quiet tone as the lamp takes a clip: 16-bit mono PCM at 24 kHz, peak 1000 (-30 dBFS, well under the lamp's -12 dBFS peak
+// and -20 dBFS RMS per 10 ms, and what a lamp from before that number takes too), made here, never read from a file.
 export function quietTone(ms) {
   const frames = Math.round((24_000 * ms) / 1000);
   const wav = Buffer.alloc(44 + frames * 2);

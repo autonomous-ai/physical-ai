@@ -50,11 +50,15 @@ impl Finding {
     }
 }
 
-/// The place in an answer, in thousandths of the picture: a JSON object with both numbers within
-/// it. Words or a code fence around it change nothing.
-fn read(answer: &str) -> Option<Place> {
+/// The JSON object in an answer. Words or a code fence around it change nothing.
+pub(crate) fn object(answer: &str) -> Option<Value> {
     let object = answer.get(answer.find('{')?..=answer.rfind('}')?)?;
-    let object: Value = serde_json::from_str(object).ok()?;
+    serde_json::from_str(object).ok()
+}
+
+/// The place in an answer, in thousandths of the picture: a JSON object with both numbers within it.
+fn read(answer: &str) -> Option<Place> {
+    let object = object(answer)?;
     let part = |name: &str| {
         let thousandths = object.get(name)?.as_f64()?;
         (0.0..=1_000.0)

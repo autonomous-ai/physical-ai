@@ -386,6 +386,13 @@ fn named(value: &impl serde::Serialize) -> String {
 
 fn event_told(event: &WorldEvent) -> String {
     let kind = named(&event.kind);
+    // Told a minute and more after it (contract 0.115), and read as just now.
+    if event.kind == WorldEventKind::Left
+        && let Some(since_us) = event.since_us
+    {
+        let long = pai_mind::now::for_how_long(event.at_us.saturating_sub(since_us));
+        return format!("{kind}: the last sign of anybody was {long} before that");
+    }
     match &event.r#ref {
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,
@@ -984,6 +991,8 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgotOne::TOPIC))?;
     // The newest forget it has let go for, for the day's record: it holds nothing from before now.
     let mut knows_us = pai_mind::clock::now_us();
+    // Starting the process is not a forget of the schedule's recent deeds.
+    let mut memory_forgot_us = 0;
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -1271,6 +1280,7 @@ fn run(args: Args) -> Result<(), String> {
             let (one_forgotten, all_forgotten) = (!one.is_empty(), !all.is_empty());
             if let Some(told_us) = one.iter().chain(&all).map(|told| told.header.at_us).max() {
                 knows_us = knows_us.max(told_us);
+                memory_forgot_us = memory_forgot_us.max(told_us);
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -1462,6 +1472,7 @@ fn run(args: Args) -> Result<(), String> {
             eyes_were_open = eyes_open;
             let wall_ms = pai_mind::clock::wall_ms();
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
+            view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
             match glimpses.taken() {
                 Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
                     let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
@@ -1529,7 +1540,7 @@ fn run(args: Args) -> Result<(), String> {
             if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
                 view.scheduled_call(zone);
-                view.timers = pai_thought::stream::timers_told(&view.world, private_room(), wall);
+                view.timers = pai_thought::stream::timers_told_since(&view.world, private_room(), wall, now, memory_forgot_us);
                 clock = Some((wall, zone));
                 if let Some((minute, weekday, day)) = pai_thought::stream::clock(wall, zone) {
                     today = Some(day);
@@ -1664,7 +1675,7 @@ fn run(args: Args) -> Result<(), String> {
                     Out::Failed(id, why) => eprintln!("pai-thought: step {id}: failed: {why}"),
                     Out::Cut(id) => eprintln!("pai-thought: step {id}: cut by going offline"),
                     Out::Dropped(id, n) => eprintln!(
-                        "pai-thought: step {id}: {n} action(s) left out: no such move, or a timer without seconds"
+                        "pai-thought: step {id}: {n} action(s) left out: no such move or light, or a time that is none"
                     ),
                     Out::TheTalkers(id, n) => eprintln!(
                         "pai-thought: step {id}: {n} action(s) left to the talker: they answer what was \
@@ -1753,6 +1764,26 @@ mod tests {
         ));
         assert!(!ready_for_jobs && asking.is_none());
         assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    /// That they left is told late, and says so: read as just now, the lamp looked after somebody long gone.
+    #[test]
+    fn a_leaving_says_how_long_before_it_was() {
+        let event = |kind, since_us| WorldEvent {
+            kind,
+            at_us: 180_000_000,
+            r#ref: None,
+            since_us,
+        };
+        assert_eq!(
+            event_told(&event(WorldEventKind::Left, Some(100_000_000))),
+            "left: the last sign of anybody was 1 min before that"
+        );
+        assert_eq!(event_told(&event(WorldEventKind::Left, None)), "left");
+        assert_eq!(
+            event_told(&event(WorldEventKind::Arrived, Some(100_000_000))),
+            "arrived"
+        );
     }
 
     #[test]

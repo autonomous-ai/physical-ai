@@ -121,6 +121,8 @@ pub(crate) struct Looked {
     knew: Vec<String>,
     /// Who was in view then ([`in_view`]).
     before_whom: Vec<String>,
+    /// What came is kept for whoever asked, who is out of view ([`Mind::out_of_view`]).
+    kept: bool,
 }
 
 /// What the next turn that tells it does.
@@ -383,6 +385,7 @@ impl Mind {
                     line: one.asked.line.clone(),
                     since_us: one.asked.looks_us,
                     what: Vec::new(),
+                    kept: true,
                     ask: one.request.as_ref().map(|request| request.id.clone()),
                 });
                 looking.len() - 1
@@ -390,6 +393,8 @@ impl Mind {
             // One the message can't carry would keep all of `talk/state` from being said.
             let what = pai_msgs::memory_note::one_line(&one.words);
             looking[at].what.extend(what.filter(|_| !one.asked.care));
+            // While one of a line's looks isn't kept, something goes on for that line.
+            looking[at].kept &= one.kept;
         }
         let told = |talk: &pai_msgs::TalkState| talk.looking == looking;
         if !self.talk.lock().is_ok_and(|talk| told(&talk)) {
@@ -468,6 +473,7 @@ impl Mind {
                 said: String::new(),
                 knew: Vec::new(),
                 before_whom: Vec::new(),
+                kept: false,
             });
         }
         self.tell_looking(looked);
@@ -494,6 +500,7 @@ impl Mind {
             said: String::new(),
             knew: Vec::new(),
             before_whom: Vec::new(),
+            kept: false,
         };
         let Ok(mut looked) = self.looked.lock() else {
             return false;
@@ -705,6 +712,7 @@ impl Mind {
             if one.found.is_none() {
                 return true;
             }
+            one.kept = self.out_of_view(one, &world);
             if let Some(ask) = one.request.as_ref().map(|request| request.id.clone()) {
                 let end = self.actors.outcome(&ask, Instant::now());
                 if let Some(end) = end.or_else(|| end_of(&world, &one.begins, &ask))
@@ -1068,7 +1076,11 @@ mod tests {
             _: Duration,
         ) -> Result<String, String> {
             if text != REMARK {
-                let due = acts::SaidFor::Due { rings: false };
+                let due = acts::SaidFor::Due {
+                    rings: false,
+                    ring: None,
+                    asks: false,
+                };
                 assert_eq!(to, due, "a person asked for it, and set no time for it");
             }
             self.0.said.lock().unwrap().push(text.to_owned());
@@ -1620,6 +1632,48 @@ mod tests {
         }
     }
 
+    /// Whoever asked has gone and somebody else is there: what came is kept for them, and the world is told so, until they
+    /// are back and hear it. Not before it came, and not of somebody who still sits there.
+    #[tokio::test]
+    async fn the_world_is_told_that_what_came_is_kept_for_who_has_gone() {
+        let (room, web, mind, _) = lamp(vec![
+            looks(),
+            Turn::says(&["Let me look."]),
+            Turn::says(&["Rain until six."]),
+        ]);
+        let there = |person: &str| {
+            json!({"here": {"someone": true}, "people": [
+                {"track": "t-1", "person": person, "face": {"n": 2, "ids": ["t-1"]}}]})
+        };
+        let hers = room.world.lock().unwrap().clone();
+        let kept = || {
+            mind.tell_found();
+            let talk = mind.talk.lock().unwrap();
+            talk.looking
+                .iter()
+                .map(|look| look.kept)
+                .collect::<Vec<_>>()
+        };
+        asked(&mind).await;
+        *room.world.lock().unwrap() = there("p-fedcba9876543210");
+        assert_eq!(kept(), [false], "nothing came yet");
+        web.send(Ok(rain())).unwrap();
+        for _ in 0..200 {
+            if kept() == [true] {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(kept(), [true]);
+        assert!(
+            room.asked.lock().unwrap().is_empty(),
+            "told to somebody else"
+        );
+        *room.world.lock().unwrap() = hers;
+        assert_eq!(kept(), [false], "they are back");
+        turn_asked(&room, 1).await;
+    }
+
     /// Two questions in one line are two looks (contract 0.417): the world is told what each is for, and the turn that
     /// tells the one knows of the other.
     #[tokio::test]
@@ -1891,6 +1945,8 @@ mod tests {
                 looks(),
                 Turn::says(&["Let me look."]),
                 Turn::says(&[REMARK]),
+                // Whether that is a warning.
+                Turn::says(&["no"]),
                 Turn::says(&[last]),
             ]);
             asked(&mind).await;
@@ -1925,7 +1981,8 @@ mod tests {
             }
             let asks = room.asked.lock().unwrap().len();
             assert_eq!(asks, usize::from(turn_first), "it waits");
-            assert_eq!(model.asked().len(), 3);
+            // And whether its remark is a warning.
+            assert_eq!(model.asked().len(), 4);
             if heard {
                 room.own.lock().unwrap().push(own(REMARK, &say));
             }
@@ -1936,7 +1993,7 @@ mod tests {
             mind.tell_found();
             let ask = turn_asked(&room, asks + 1).await;
             assert_eq!(worded(&mind, &ask).await.said, !heard);
-            let told = model.asked()[3].messages.last().unwrap().to_string();
+            let told = model.asked()[4].messages.last().unwrap().to_string();
             assert_eq!(told.contains(REMARK), heard, "{told}");
         }
     }

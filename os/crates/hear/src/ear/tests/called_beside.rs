@@ -370,6 +370,38 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
     assert!(u64::from(over.sound.unwrap().for_ms) >= 6_000);
 }
 
+/// "Hey … Lamp, …", said slowly: the ear is sure of the name only 0.8 s after its first sign, and the reader has a first word
+/// by then. That word is the call itself, and nobody spoke before it.
+#[test]
+fn a_name_that_grows_sure_slowly_has_no_words_before_it() {
+    let mut with = WithRadio::new("beside-slow");
+    let start_us = with.room.clock.unwrap();
+    with.speaks(CALLER, 1_300);
+    let sent_us = with.room.clock.unwrap();
+    let name = NameHeard {
+        hearing: start_us + 500_000,
+        score: 0.95,
+        ago_ms: 0,
+        rising: true,
+    };
+    with.names.publish_json(sent_us, &name).unwrap();
+    with.speaks(CALLER, 1_700);
+    let mut over = None;
+    while over.is_none() {
+        with.room.hears(100, false);
+        thread::sleep(Duration::from_millis(10));
+        while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(!line.words_before_name && !line.since_name);
+            if line.until_us.is_some() {
+                with.says(&line, Finished::Yes, None);
+            }
+            over = line.r#final.then_some(line);
+        }
+    }
+    assert_eq!(over.unwrap().start_us, start_us);
+}
+
 /// A question first, the name at its end, and a radio taking over. Even with
 /// no voice matches, the judge can return the caller from the very first word.
 #[test]

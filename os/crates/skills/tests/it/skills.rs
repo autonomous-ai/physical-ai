@@ -1606,7 +1606,7 @@ fn a_short_sound_loads_and_a_long_loud_or_other_one_is_refused_with_why() {
             ),
             "not 16-bit mono PCM at 24000 Hz",
         ),
-        ((MONO, 4_800, 1_100), "louder than -30 dBFS RMS over 10 ms"),
+        ((MONO, 4_800, 3_500), "louder than -20 dBFS RMS over 10 ms"),
         ((MONO, 4_800, 9_000), "a peak past -12 dBFS"),
     ] {
         let ((spec, frames, level), path) = (made, &ding);
@@ -14302,6 +14302,7 @@ say = "Something is waiting."
 
     fn report(pending: u32, ready: bool, enabled: bool) -> ScheduleDue {
         ScheduleDue {
+            told: Vec::new(),
             stamp: ClockStamp {
                 clock_id: "schedule".into(),
                 at_us: 0,
@@ -14317,6 +14318,7 @@ say = "Something is waiting."
             yours: Vec::new(),
             missed_skill: false,
             oldest: (pending > 0 && ready && enabled).then_some(ScheduleNotice {
+                words: None,
                 id: 188,
                 delivery: 1,
                 due_unix_ms: 1_792_130_400_000,

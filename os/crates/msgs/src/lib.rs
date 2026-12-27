@@ -205,6 +205,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "skill.words"),
+    (ScheduleDue::TOPIC, "yours.words"),
+    (ScheduleDue::TOPIC, "told"),
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
@@ -214,6 +218,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::PHOTO),
+    (WorldView::TOPIC, WorldView::VISIT),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -1124,6 +1129,32 @@ impl OwnSound {
     pub const ARG: &str = "sound";
     /// How long [`Self::Breath`] sounds.
     pub const BREATH_MS: u32 = 900;
+    /// How loud a sound with no words is, as RMS: the lamp's own, and at most a skill's or a paired computer's clip. On a
+    /// lamp -30 was heard only with an ear at it, -25 faintly and -20 clearly (#849). Its speech is about 4 dB louder.
+    pub const DBFS: f64 = -20.0;
+}
+
+/// The sound that goes before the words of what a person set to be told of at its time, in the same talk: they look up
+/// first, and hear the words then. The mind names it as it hands on the words ([`Ring::ARG`] of `speak/say`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ring {
+    /// Once: a timer, a reminder.
+    Timer,
+    /// A wake-up call: softly at first, louder and closer together, until somebody speaks or it has grown to the full.
+    WakeUp,
+}
+
+impl Ring {
+    pub const ARG: &str = "ring";
+
+    /// How long it sounds before the words at the most, whoever may stir.
+    pub const fn at_most_s(self) -> u64 {
+        match self {
+            Self::Timer => 1,
+            Self::WakeUp => 34,
+        }
+    }
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -2446,6 +2477,16 @@ impl NameHeard {
     /// must not move it into the next person's line.
     pub fn began_us(&self, sent_us: u64) -> u64 {
         sent_us.saturating_sub(u64::from(self.ago_ms) * 1_000)
+    }
+
+    /// When its first sign was. [`Self::began_us`] of a later report is where the listener was surer, and that is
+    /// later the more slowly the name was said.
+    pub fn first_us(&self, sent_us: u64) -> u64 {
+        let began_us = self.began_us(sent_us);
+        match self.hearing {
+            0 => began_us,
+            first_us => first_us.min(began_us),
+        }
     }
 
     /// Whether a name begun at `began_us` can belong to a line begun at `start_us`.
@@ -4135,6 +4176,10 @@ mod tests {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
+                ("schedule/due", "oldest.words"),
+                ("schedule/due", "skill.words"),
+                ("schedule/due", "yours.words"),
+                ("schedule/due", "told"),
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
@@ -4144,6 +4189,7 @@ mod tests {
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),
                 ("world/state", "people.photo"),
+                ("world/state", "people.visit"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
@@ -5422,6 +5468,12 @@ mod tests {
             rising: true,
             ..heard
         };
+        // Surer 640 ms before it was sent, and its first sign was before that. One that doesn't say is dated as it was.
+        assert_eq!(
+            (first.began_us(1_640_000), first.first_us(1_640_000)),
+            (1_000_000, 7)
+        );
+        assert_eq!(heard.first_us(1_640_000), 1_000_000);
         let text = "{\"hearing\":7,\"score\":0.75,\"ago_ms\":640,\"rising\":true}";
         round_trip(&first, text);
     }

@@ -235,6 +235,7 @@ fn an_import_takes_touch_and_reminders_and_can_be_told_the_time_of_day() {
         enabled: true,
     };
     let due = ScheduleDue {
+        told: Vec::new(),
         stamp: inner,
         store_id: "0123456789abcdef0123456789abcdef".into(),
         revision: 1,
@@ -246,6 +247,7 @@ fn an_import_takes_touch_and_reminders_and_can_be_told_the_time_of_day() {
         yours: Vec::new(),
         missed_skill: false,
         oldest: Some(ScheduleNotice {
+            words: None,
             id: 4,
             delivery: 1,
             due_unix_ms: 0,

@@ -444,7 +444,9 @@ impl Asking {
         let heard = Heard {
             sounds: beside.sounds,
             saying: beside.saying,
-            so_far: beside.own.so_far(world.happened.as_ref(), line.start_us),
+            so_far: beside
+                .own
+                .so_far(world.happened.as_ref(), now_us, line.start_us),
             unanswered: beside.unanswered,
             ..heard
         };

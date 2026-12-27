@@ -13,6 +13,7 @@ use pai_msgs::{
 #[derive(Debug, Default)]
 pub struct Signals {
     now: WorldSignals,
+    due_at: u64,
     turn_at: u64,
     /// The last forget, or the voice gone or begun again: a line begun by then is told no more.
     lines_over_us: u64,
@@ -261,7 +262,13 @@ impl Signals {
         self.now.sudden = Some(SaidAt { at_us, it: *sound });
     }
 
-    pub fn due(&mut self, due: &ScheduleDue) {
+    pub fn due(&mut self, due: &ScheduleDue, at_us: u64) {
+        self.due_at = at_us;
+        if due.enabled && due.ready {
+            self.now.told.clone_from(&due.told);
+        } else {
+            self.now.told.clear();
+        }
         let oldest = due.oldest.as_ref();
         // How late it is by now is the reader's to work out: it is no change.
         self.now.due =
@@ -282,6 +289,10 @@ impl Signals {
     pub fn hold(&mut self, hold: &GateHold, at_us: u64) {
         self.hold_at = at_us;
         self.now.told_to_wait.clone_from(&hold.told_to_wait);
+    }
+
+    pub(crate) fn gate_open(&self, now: u64) -> bool {
+        self.now.camera && now.saturating_sub(self.camera_at) <= us(GateSenses::LASTS)
     }
 
     /// The gate's word: whether the lamp's senses, so its camera too, may be open.
@@ -400,6 +411,7 @@ impl Signals {
         let when = |seen: bool, ago_s, was| seen.then(|| seen_at(ago_s, was, at_us));
         let now = LastSeen {
             since_us: seen_at(seen.looked_s, was.map(|was| was.since_us), at_us),
+            watched_s: seen.watched_s,
             drank_us: when(
                 seen.drank,
                 doing.drank_s_ago,
@@ -508,6 +520,11 @@ impl Signals {
         });
     }
 
+    /// Whether the talk says anything at `now_us`, as it does each second from its start.
+    pub(crate) fn talk_is_there(&self, now_us: u64) -> bool {
+        self.talk_at > 0 && now_us.saturating_sub(self.talk_at) <= us(TalkState::LASTS)
+    }
+
     /// The line being answered at `now_us`: the talk's while it is at it, else the voice's.
     fn talk_at(&self, now_us: u64) -> Option<WorldTalk> {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
@@ -547,6 +564,10 @@ impl Signals {
     pub fn at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let mut now = self.now.clone();
+        if !holds(self.due_at, lasts(&ScheduleDue::declaration())) {
+            now.due = None;
+            now.told.clear();
+        }
         now.faces = now.faces.filter(|look| holds(look.at_us, crate::SEEN_US));
         now.body = now.body.filter(|body| holds(body.at_us, us(Bodies::LASTS)));
         now.turn = now.turn.filter(|turn| {
@@ -644,6 +665,7 @@ impl Signals {
                 }
             }
             now.waits_for.clone_from(&self.talk.waits_for);
+            now.keeps.clone_from(&self.talk.keeps);
             now.rang = self.talk.rang;
         }
         // The talk's last word of it stands until it says another, or the time is over: a mind that begins
@@ -651,5 +673,43 @@ impl Signals {
         let in_need = self.talk.in_need_us;
         now.in_need_us = in_need.filter(|said_us| pai_care::still_in_need(*said_us, now_us));
         now
+    }
+}
+
+#[cfg(test)]
+mod schedule_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_due_timer_becomes_a_deed_then_goes_with_the_schedule() {
+        let words = json!({"kind":"timer", "text":"eggs"});
+        let mut state: ScheduleDue = serde_json::from_value(json!({
+            "stamp":{"clock_id":"test-boot","at_us":100,"sequence":1},
+            "store_id":"a".repeat(32),"revision":2,"enabled":true,"ready":true,
+            "pending":1,"waiting_for_clock":0,
+            "oldest":{"id":1,"delivery":1,"late":false,"due_unix_ms":1000,"words":words}
+        }))
+        .unwrap();
+        let mut signals = Signals::default();
+        signals.due(&state, 100);
+        let first = signals.at(110, 0);
+        assert_eq!(first.due, state.oldest);
+        assert!(first.told.is_empty());
+        state.oldest = None;
+        state.pending = 0;
+        state.told = serde_json::from_value(json!([{
+            "id":1,"delivery":1,"words":words,"said_unix_ms":2000
+        }]))
+        .unwrap();
+        signals.due(&state, 200);
+        signals.due(&state, 300);
+        let after = signals.at(310, 0);
+        assert!(after.due.is_none());
+        assert_eq!(after.told, state.told);
+        assert!(signals.at(4_000_000, 0).told.is_empty());
+        state.ready = false;
+        signals.due(&state, 4_000_001);
+        assert!(signals.at(4_000_002, 0).told.is_empty());
     }
 }
