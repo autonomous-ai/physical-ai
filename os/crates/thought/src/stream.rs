@@ -3830,7 +3830,7 @@ impl Stream {
         for said in std::mem::take(&mut fresh.said) {
             if self.spoke_us <= Some(said.at_us) {
                 self.spoke_us = Some(said.at_us);
-                self.spoke_own = said.own;
+                self.spoke_own = said.own && !said.due;
             }
             self.happens(now_us, said.at_us, What::Said(said));
         }

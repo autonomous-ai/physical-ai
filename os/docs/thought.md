@@ -741,6 +741,10 @@ step's own `listening` answer (`stream::listened`) serves the step alone:
 #12464 c7991606740). It takes no step only with no fresh `world/state`, or offline. A person
 can still put it to sleep, which is the gate's and the voice's.
 
+**A timer or a reminder that sounded to its end** stands in its list with the fact that they have been told (`Said::due`,
+from `voice/line`'s `own: reminder`), and nobody owes it an answer. As a line like any other it left the thinking with half of it:
+"oven timer rang" went on in its notes, and 39 s later it told them once more, in the middle of a story (#13006, 27 Dec).
+
 **The feeling** is the one a step's `mood` answer names, the whole answer, with how strong it is after a
 comma (`small`, `medium` or `big`; none is `small`): `curious`, `excited`,
 `happy`, `amused`, `playful`, `surprised`, `scared`, `shy`, `sad`, `sleepy` or `confused`

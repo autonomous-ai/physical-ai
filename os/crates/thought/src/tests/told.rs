@@ -178,5 +178,8 @@ async fn only_a_reminder_that_sounded_to_its_end_has_been_told() {
             told,
             "{cut} {due}"
         );
+        // Nobody owes a reminder an answer.
+        let owed = "nobody has answered yet";
+        assert_eq!(model.asked()[0].words.contains(owed), !due, "{cut} {due}");
     }
 }
