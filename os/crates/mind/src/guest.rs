@@ -39,7 +39,7 @@ fn whom(to: Option<To>) -> Option<&'static str> {
     })
 }
 
-type Answer = tokio::sync::mpsc::Receiver<Piece>;
+pub(crate) type Answer = tokio::sync::mpsc::Receiver<Piece>;
 
 /// Compare the time of the sound, not its changing age in the question.
 #[derive(PartialEq)]
@@ -277,14 +277,14 @@ impl Mind {
         fits
     }
 
-    fn guest_ask(&self, question: &str, asked: String) -> Answer {
+    pub(crate) fn guest_ask(&self, question: &str, asked: String) -> Answer {
         let ask =
             Ask::line(question.trim_end(), &asked, Vec::new()).of("whether a guest may", A_WORD);
         self.model.ask(ask)
     }
 
     /// The model's yes or no to one of a guest's two questions, or none by `until`.
-    async fn guest_word(answer: Answer, until: Instant) -> Option<String> {
+    pub(crate) async fn guest_word(answer: Answer, until: Instant) -> Option<String> {
         let word = tokio::time::timeout_at(until.into(), first_word_of(answer)).await;
         match word {
             Ok(Ok(word)) => ["yes", "no"]

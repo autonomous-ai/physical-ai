@@ -28,8 +28,9 @@
 //! or it has to know something for what they asked. Nothing is done with their answer but by the talk itself,
 //! which has all that was said, so it is no question of the kinds above. The thinking hasn't: it broke into
 //! 17 of 70 such moments, 13 of them as it was their turn (Brain Loop's count, 26 Dec), and is told now.
+use crate::for_me::quoted;
 use crate::model::{A_WORD, Ask, Call, Model, Piece};
-use crate::{Sayer, clock};
+use crate::{Sayer, ago, clock};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
@@ -673,8 +674,11 @@ pub struct Waits {
 #[derive(Clone)]
 struct Wait {
     told: pai_msgs::TalkWait,
-    /// The words it asked for it with.
+    /// What they said, and the words it asked for it with then.
+    said: String,
     asked: String,
+    /// When they last said something to the lamp and it was still open after that.
+    last_us: u64,
     /// What was said to each other as it began, theirs and the lamp's. By the last words alone "Is it a
     /// bird?", "Yes!" was the game won: "think of an animal and I'll guess it" says what isn't found yet.
     began: (String, String),
@@ -711,6 +715,18 @@ impl Waits {
         let open = self.open.lock().ok()?;
         let told = open.now.as_ref().filter(|_| !open.without_them);
         told.map(|wait| wait.told.clone())
+    }
+
+    /// The same with the lines it came of, as a question about it is told them: none while it isn't told either.
+    pub(crate) fn open_since(&self, now_us: u64) -> Option<String> {
+        let open = self.open.lock().ok()?;
+        let wait = open.now.as_ref().filter(|_| !open.without_them)?;
+        let since = ago(Duration::from_micros(now_us.saturating_sub(wait.last_us)));
+        let (said, asked) = (quoted(&wait.said), quoted(&wait.asked));
+        let (what, long) = (&wait.told.what, since.trim_end_matches(" ago"));
+        Some(format!(
+            "- {since}, they said: {said}\n- {since}, you said: {asked}\nThe lamp still waits for {what}, for {long} now."
+        ))
     }
 
     /// Who is here now. While nobody is, or somebody else is known to be here without the one it waits for, it isn't
@@ -852,12 +868,17 @@ async fn waits_after(
     }
     match before {
         // The same still, whatever was said in between, and by whom.
-        Some(same) if on && same.told.what == what => Some(Wait { left, ..same }),
+        Some(same) if on && same.told.what == what => Some(Wait {
+            left,
+            last_us: clock::now_us().max(1),
+            ..same
+        }),
         before => {
             let since_us = clock::now_us().max(1);
             let told = pai_msgs::TalkWait { what, since_us };
             // The next thing in the same game goes on from how that one began, and is theirs who left it.
             let left = on && left;
+            let said = they.clone();
             let (began, from) = match before.filter(|_| on) {
                 Some(wait) if left => (wait.began, wait.from),
                 Some(wait) => (wait.began, from),
@@ -866,7 +887,9 @@ async fn waits_after(
             // Too long for `talk/state`, it would keep all of that from being said.
             told.check().is_ok().then_some(Wait {
                 told,
+                said,
                 asked: lamp,
+                last_us: since_us,
                 began,
                 from,
                 left,
@@ -920,6 +943,13 @@ mod tests {
         assert_eq!(first.what, "their first guess");
         said("What time is it?", "Ten past four.").await;
         assert_eq!(now(), Some(first), "since then, not since the time");
+        // Asked about it, one is told the lines it came of, and for how long nobody has said anything.
+        let open = |later_s: u64| waits.open_since(clock::now_us() + later_s * 1_000_000);
+        let told = open(600).unwrap();
+        assert!(told.starts_with(
+            "- 10 min ago, they said: \"Think of an animal.\"\n- 10 min ago, you said: \"Got one!\"\n"
+        ));
+        assert!(told.ends_with("The lamp still waits for their first guess, for 10 min now."));
         let asked = model.asked();
         assert_eq!((asked[1].system.as_str(), asked.len()), (OVER, 3));
         // What it was waiting for is told by the words it was asked with, not by those in between.
@@ -929,7 +959,7 @@ mod tests {
                 .starts_with("It began so:\nThey said: \"Think of an animal.\"\nLamp said: \"Got one!\"\n\nNow:\nSo it was")
         );
         said("A penguin?", "Yes! You got it!").await;
-        assert_eq!(now(), None);
+        assert_eq!((now(), open(0)), (None, None));
         // Both answers were given before the forget, and neither question was asked yet.
         let (one, two) = (said("Another!", "Okay!"), said("Come on!", "Got one!"));
         waits.let_go();

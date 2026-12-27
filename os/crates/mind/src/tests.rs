@@ -24325,6 +24325,170 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
     }
 }
 
+/// It has asked them something and waits, and something else has come to its mind. Asked beside the wording whether that
+/// belongs to it, can't wait, or they have let the question be: any of these lets it out, and so does a danger, whatever the
+/// three say. Else it is kept back. While it waits for nobody, none of them is asked.
+#[tokio::test]
+async fn something_new_waits_while_it_is_their_turn() {
+    let word = |word: &str| Turn::says(&[word]);
+    let hangs = || word("").ending(crate::model::End::Hang);
+    let (theirs, unknown) = (Some(moment::quiet::THEIR_TURN), Some(moment::quiet::MODEL));
+    // `hurt`: whether somebody may be hurt, asked of the wish, and of the finished words where they say something else.
+    for (what, asked, hurt, quiet) in [
+        ("something new", Some(["no", "no", "yes"]), "no no", theirs),
+        (
+            "a danger in its words alone",
+            Some(["no", "no", "yes"]),
+            "no yes",
+            None,
+        ),
+        ("a hint", Some(["yes", "no", "yes"]), "no no", None),
+        (
+            "somebody comes in",
+            Some(["no", "yes", "yes"]),
+            "no no",
+            None,
+        ),
+        ("they let it be", Some(["no", "no", "no"]), "no no", None),
+        // The three let it out already: it is a warning all the same, and without an answer none is made of it.
+        (
+            "let out, a danger",
+            Some(["no", "yes", "yes"]),
+            "no yes",
+            None,
+        ),
+        (
+            "let out, not known",
+            Some(["no", "yes", "yes"]),
+            "no ",
+            None,
+        ),
+        ("a danger", Some(["no", "no", "yes"]), "yes", None),
+        ("one is late", Some(["no", "", "yes"]), "no no", unknown),
+        // A danger in the words waits for none of the three.
+        ("late, a danger", Some(["", "no", "yes"]), "no yes", None),
+        (
+            "late too, a danger",
+            Some(["no", "", "yes"]),
+            "no yes",
+            None,
+        ),
+        (
+            "the last late, a danger",
+            Some(["no", "no", ""]),
+            "no yes",
+            None,
+        ),
+        ("nothing is open", None, "no", None),
+    ] {
+        let mut turns = vec![word("What kind of soup is it?")];
+        for answer in asked.iter().flatten() {
+            turns.push(match *answer {
+                "" => hangs(),
+                answer => word(answer),
+            });
+        }
+        turns.extend(hurt.split(' ').map(|answer| match answer {
+            "" => hangs(),
+            answer => word(answer),
+        }));
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        if asked.is_some() {
+            let waits = Scripted::new(vec![word("their answer to the riddle")]);
+            let (they, lamp) = ("Ask me a riddle.", "What has keys and opens no door?");
+            (mind.waits_for.clone())
+                .answered(waits, Sayer::default(), they.into(), lamp.into())
+                .await;
+        }
+        let talk = json!({"id": "s-7-1", "what": "ask what soup it is"});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| ()).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        assert_eq!(decision.said, quiet.is_none(), "{what}");
+        let warns = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warns.contains(&true), hurt.ends_with("yes"), "{what}");
+        let asks = model.asked();
+        if asked.is_none() {
+            assert_eq!(asks.len(), 2, "{what}");
+            continue;
+        }
+        let questions = [
+            include_str!("turn-belongs.md"),
+            include_str!("turn-now.md"),
+            include_str!("turn-still.md"),
+        ];
+        for (n, question) in questions.into_iter().enumerate() {
+            let ask = &asks[1 + n];
+            assert_eq!(ask.system, question.trim_end(), "{what}");
+            assert!(ask.words.contains("you said: \"What has keys and opens no door?\"\nThe lamp still waits for their answer to the riddle, for "));
+            // Whether they still mean to answer is no matter of what it has in mind.
+            let wish = ask
+                .words
+                .ends_with("\nIt means to say: ask what soup it is");
+            assert_eq!(wish, n < 2, "{what}: {}", ask.words);
+        }
+    }
+}
+
+/// While the lamp still listens after its question, nobody asks whether they mean to answer it: it is their turn.
+#[tokio::test]
+async fn while_the_talk_is_open_it_is_still_their_turn() {
+    for (open, still) in [(true, false), (false, true)] {
+        let word = |word: &str| Turn::says(&[word]);
+        let turns = ["What kind of soup is it?", "no", "no"].map(word);
+        let more = if still {
+            vec!["yes", "no", "no"]
+        } else {
+            vec!["no", "no"]
+        };
+        let turns = turns
+            .into_iter()
+            .chain(more.into_iter().map(word))
+            .collect();
+        let (mind, model, room, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"conversation_open": open}));
+        let waits = Scripted::new(vec![word("their answer to the riddle")]);
+        let (they, lamp) = ("Ask me a riddle.", "What has keys and opens no door?");
+        (mind.waits_for.clone())
+            .answered(waits, Sayer::default(), they.into(), lamp.into())
+            .await;
+        let talk = json!({"id": "s-7-1", "what": "ask what soup it is"});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(talk, by, |_| ()).await;
+        assert_eq!(
+            decision.quiet.as_deref(),
+            Some(moment::quiet::THEIR_TURN),
+            "{open}"
+        );
+        let question = include_str!("turn-still.md").trim_end();
+        let asked = model.asked().iter().any(|ask| ask.system == question);
+        assert_eq!(asked, still, "{open}");
+    }
+}
+
+/// They asked to be told once the rain begins, and then for a riddle: the rain waits for no answer to it.
+#[tokio::test]
+async fn what_somebody_asked_to_be_told_waits_for_no_answer_of_theirs() {
+    let turns = vec![Turn::says(&["The rain begins."]), Turn::says(&["no"])];
+    let (mind, model, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let waits = Scripted::new(vec![Turn::says(&["their answer to the riddle"])]);
+    let (they, lamp) = ("Ask me a riddle.", "What has keys and opens no door?");
+    (mind.waits_for.clone())
+        .answered(waits, Sayer::default(), they.into(), lamp.into())
+        .await;
+    let back = pai_msgs::memory_asked::TakeBack::of(None, 7);
+    let talk = json!({"id": "s-7-1", "what": "the rain begins", "args": {"asked": back}});
+    let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+    assert!(talk.asked.is_some());
+    let by = std::time::Instant::now() + Duration::from_secs(1);
+    let decision = mind.talk_by(talk, by, |_| ()).await;
+    assert!(decision.said, "{:?}", decision.quiet);
+    let still = include_str!("turn-still.md").trim_end();
+    assert!(model.asked().iter().all(|ask| ask.system != still));
+}
+
 /// The very first words of a visit, and nobody talks: a warning is told as one. Its hello doesn't wait for a model that hangs.
 #[tokio::test]
 async fn the_first_words_of_a_visit_can_be_a_warning() {
