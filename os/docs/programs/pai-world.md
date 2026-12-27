@@ -50,6 +50,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
+| `hearing/heard` | kept | `pai-hear` |
 | `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
@@ -86,6 +87,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-control`, `pai-tasks` |
+| `update/status` | – | – |
 | `voice/line` | – | `pai-speak`, `pai-voice` |
 | `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/playout` | – | `pai-voice` |

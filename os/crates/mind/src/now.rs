@@ -267,10 +267,10 @@ impl Now {
             // Whoever has heard it, or talked with it, knows.
             if met.began_ms.is_none() && met.greeted_ms.is_none() {
                 text.push_str(match start.hearing {
-                    FirstHearing::Listening if open => "You have been set up, and you hear by now. Whoever set you up can't see that: until you tell them, they don't know that they can talk to you.\n",
-                    FirstHearing::Slide => "You have been set up, but your microphone slide is shut: you hear nobody until they open it.\n",
-                    FirstHearing::Muted => "You have been set up, but your microphone is muted: you hear nobody until they unmute it.\n",
-                    _ => "You have been set up, and you are still starting: you don't hear anybody yet.\n",
+                    FirstHearing::Listening if open => "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you.\n",
+                    FirstHearing::Slide => "You have been set up, but your microphone slide is shut, so you hear nobody.\n",
+                    FirstHearing::Muted => "You have been set up, but your microphone is muted, so you hear nobody.\n",
+                    _ => "You have been set up, and you are still starting: your hearing isn't there yet.\n",
                 });
             }
             if met.updating
