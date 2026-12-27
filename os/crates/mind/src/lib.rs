@@ -3496,10 +3496,7 @@ impl Mind {
                 stop(self.actors.clone(), asked, answer.ask_id(at)).await
             }
         };
-        if calls
-            .iter()
-            .any(|call| !acts::is_harmless_twice(&call.name))
-        {
+        if calls.iter().any(|call| !acts::is_harmless_twice(call)) {
             self.wait_on_newer_lines(turn, line, answer).await;
         }
         let mut results = Vec::new();

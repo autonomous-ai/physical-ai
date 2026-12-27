@@ -186,6 +186,9 @@ mod tests {
             let call = call(crate::acts::TURN_SKILLS, args);
             assert_eq!(is_done(&call, &json!({"ok": true})), changes, "{call:?}");
         }
+        // One that only asked is kept like one that turned something: by it the next line knows its end in the world's list
+        // for no act ([`crate::lately`]).
+        assert!(lasts(crate::acts::TURN_SKILLS));
         assert!(!may_follow("stop") && !may_follow("act"));
     }
 

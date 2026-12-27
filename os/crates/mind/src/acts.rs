@@ -1191,10 +1191,11 @@ fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
 /// a stop, a sleep, a look at what is there or a read of what is known.
-pub fn is_harmless_twice(name: &str) -> bool {
-    is_a_move(name)
+pub(crate) fn is_harmless_twice(call: &Call) -> bool {
+    is_a_move(&call.name)
+        || only_asks(call)
         || matches!(
-            name,
+            call.name.as_str(),
             STOP | GO_TO_SLEEP
                 | crate::see::NAME
                 | crate::say_again::NAME

@@ -17779,6 +17779,18 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
     let wiggle = json!({"name": "happy_wiggle"});
     for (name, args, done, went) in [
         ("list_reminders", json!({}), false, Went::Did),
+        (
+            acts::TURN_SKILLS,
+            json!({"skills": ["sit-back"]}),
+            false,
+            Went::Did,
+        ),
+        (
+            acts::TURN_SKILLS,
+            json!({"skills": ["sit-back"], "to": "off"}),
+            true,
+            Went::Did,
+        ),
         ("act", wiggle.clone(), false, Went::Did),
         ("act", wiggle, false, Went::Dropped),
         ("set_timer", timer, true, Went::Did),
@@ -30535,22 +30547,33 @@ async fn what_it_read_of_its_skills_is_told_after_its_let_me_look() {
             false,
         ),
     ] {
+        let changed = case == "turned off";
         let stage = Stage::default()
             .answering(
                 ACT_CALL,
                 Ok(json!({"ok": true, "result": {"skills": {"sit-back": "off"}}})),
             )
             .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+        let stage = Arc::new(stage);
         let model = Scripted::new(turns);
         let mind = Mind::new(
             model.clone(),
             Arc::new(Skilled),
             Arc::new(Kept::default()),
-            Arc::new(stage),
+            stage.clone(),
         );
         let (_, out) = hear(&mind, line("l-1", "Which of your skills are off?")).await;
         assert_eq!(out.concat().contains(off), told, "{case}: {out:?}");
         assert!(!out.concat().contains("nothing"), "{case}: {out:?}");
+        // The world's list has its end like an act's: the next line is told of it only where something was turned.
+        let kept = mind.held.deeds();
+        assert_eq!(kept.len(), 1, "{case}");
+        let now = clock::now_us();
+        let world = json!({"happened": {"n": 1, "entries": [
+            {"n": 1, "kind": "outcome", "at_us": now, "since_us": now, "ref": stage.asked()[0].1,
+             "went": {"who": "skills", "what": acts::TURN_SKILLS, "outcome": "did"}}]}});
+        let list = mind.deeds(&kept[0].by, Some(&world));
+        assert_eq!(list.contains(acts::TURN_SKILLS), changed, "{case}: {list}");
     }
 }
 
