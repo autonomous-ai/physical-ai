@@ -3580,18 +3580,12 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
-                } else if let Request::Read { store_id, id } = &work.request {
+                } else if let Request::Read(reading) = &work.request {
                     // What a person had forgotten and what they stopped are known here.
                     let answer = if work.route == Route::Voice {
                         engine
-                            .read(
-                                store_id,
-                                *id,
-                                &clock.sample()?,
-                                &stop_asked,
-                                forgotten.as_ref(),
-                            )
-                            .and_then(|words| engine.identified(json!(words)))
+                            .read_words(reading, &clock.sample()?, &stop_asked, forgotten.as_ref())
+                            .and_then(|words| engine.identified(words))
                     } else {
                         Err(EngineError {
                             code: "untrusted",
@@ -9799,7 +9793,13 @@ mod tests {
         // skill of the agent's own written or patched.
         assert_eq!(
             config["tools"]["deny"],
-            json!(["ask_user", "secrets", "suggest_task", "skill_workshop"])
+            json!([
+                "ask_user",
+                "secrets",
+                "suggest_task",
+                "skill_workshop",
+                "automations"
+            ])
         );
         // pai-cloud's search token there: `web_search` through it, the
         // token never in the file, only its variable.

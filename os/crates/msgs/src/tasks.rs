@@ -464,9 +464,9 @@ impl TaskWork {
     }
 }
 
-/// The words of one piece of work, uncut: what `tasks/read` answers to `{store_id, id}`. They are
-/// what [`TaskWork`] has, by the same rules: none once they were forgotten, or when it is no longer
-/// there.
+/// The words of one piece of work. A read by number follows [`TaskWork`].
+/// A scheduled comparison may read the retained finding of its own
+/// first job across a restart. Neither read returns forgotten words.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskWords {
     pub id: u64,
@@ -480,6 +480,16 @@ pub struct TaskWords {
 }
 
 impl TaskWords {
+    /// Two calls the talk made in one answer. The lamp generates a new
+    /// answer id across restarts and gives each call a numeric suffix.
+    pub fn same_answer(left: &str, right: &str) -> bool {
+        fn answer(ask: &str) -> Option<&str> {
+            let (id, number) = ask.rsplit_once("-a")?;
+            (!id.is_empty() && number.parse::<usize>().ok()? > 0).then_some(id)
+        }
+        left != right && answer(left).zip(answer(right)).is_some_and(|(a, b)| a == b)
+    }
+
     /// Serves it, to the talk alone.
     pub const SERVICE: &str = "tasks/read";
     pub const TYPE: &str = "pai_msgs/TasksRead";

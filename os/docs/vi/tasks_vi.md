@@ -70,7 +70,9 @@ lý do nó không bắt đầu, có trên `act/progress` như của một yêu c
 
 pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
-pai-mind chỉ được đọc hai thứ: `tasks/targets` cho `status` của nó, và `tasks/get_observation` để có trọn lời cuối của việc một người đã nhờ, khi `tasks/progress` chỉ có phần đầu ([0.312](../contract/0.312.md)).
+pai-mind đọc `tasks/targets` để biết nơi có thể giao việc và `tasks/get_observation` để lấy nguyên văn câu hỏi của trợ lý ([0.312](../contract/0.312.md)). Riêng pai-mind được dùng `tasks/read` để đọc trọn kết quả theo số việc ([0.184](../contract/0.184.md)).
+
+Khi có lời nhờ “xem bây giờ rồi xem lại sau 50 phút”, lần xem đầu có thể đã được báo trước khi đèn khởi động lại. Đến giờ xem lại, nếu chỉ có người đã nhờ ở đó, pai-mind gửi `{store_id, beside, person}` qua `tasks/read`. `beside` là mã yêu cầu đã đặt lịch. Hai lời gọi có số thứ tự riêng trong cùng lượt trả lời. Mỗi việc còn lưu của người đó trong cùng lượt có số và trạng thái riêng trong `findings`. Chỉ việc đã hoàn tất mới có kết quả để so sánh. Việc đã quên không còn trong danh sách. Khi có yêu cầu dừng, cả nội dung yêu cầu lẫn kết quả đều được giữ kín.
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
 luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
 tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act
@@ -756,7 +758,10 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   WARNING`, vì ở mức `INFO` file `agent.log` của Hermes giữ phần đầu lời của
   mỗi lượt; và `auxiliary.title_generation: {enabled: false}`, vì Hermes hỏi
   mô hình thêm một lần để đặt tên cho mỗi phiên mới và ghi tên đó muộn, làm
-  phiên đã xóa hiện lại; một `memory:`, `auxiliary:` hay `logging:` không gộp được thì để nguyên và ghi
+  phiên đã xóa hiện lại; và `cronjob` trong `agent.disabled_toolsets`, giữ
+  những gì người dùng đã tắt: giờ giấc thuộc về `pai-schedule`, vì việc
+  agent tự hẹn trong danh sách riêng thì không ai khác thấy và câu trả lời
+  không có đường về với người đã hỏi; một `memory:`, `auxiliary:` hay `logging:` không gộp được thì để nguyên và ghi
   journal), quy tắc chạy
   script đúng như nó là, không bao giờ sửa, chép hay viết lại file của kỹ
   năng, và đường duy nhất tới đèn (`SkillRun::prompt`), qua trait `Runner`, trait này chờ lần chạy kết thúc.
@@ -5661,6 +5666,10 @@ là phần của một coder khác trong #6226; thiết kế:
     bản đã sửa, và bước tự xem lại để học skill trong nền cũng tắt
     (`tools/self-learning.md`: chặn `skill_workshop` là đưa agent ra khỏi
     việc tự học). Các skill nó đã học trước đó vẫn để nguyên;
+  - `tools.deny`: thêm `automations` (`cron` là tên khác của nó), các việc
+    hẹn giờ riêng của OpenClaw: giờ giấc thuộc về `pai-schedule`. Mọi agent,
+    kể cả trên máy tính của người dùng, được bảo cùng với công việc rằng nó
+    làm một lần, ngay bây giờ, còn phần để sau là của đèn;
   - `tools.deny`: thêm `ask_user`, `secrets` và `suggest_task` (#7906), giữ
     các mục riêng của người dùng, so khớp không phân biệt hoa thường như
     OpenClaw. Đây là các công cụ mà khi model gọi sẽ hiện một lời hỏi trong

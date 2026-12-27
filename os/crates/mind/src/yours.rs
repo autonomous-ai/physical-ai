@@ -9,11 +9,13 @@
 //!   way to whatever they say meanwhile, and what came of it is told as any answer is.
 //! - It begins only while nobody speaks and nothing is being said. `pai-schedule` lets it go once its
 //!   answer is over and what it looked up was told. Before that it is still due, also over a restart.
+//! - "Look it up now and once more in fifty minutes" is work for now and one of these. Come due, the talk is
+//!   told which of its work was for the same wish ([`before`]): that is what the new finding is held against.
 //! - When nothing came of the attempt, the person is told what was left undone.
 use crate::acts::{Actors, SCHEDULE_CALL};
 use crate::model::Call;
-use crate::{Act, Line, Mind, clock, quiet, time};
-use pai_msgs::{ScheduleDue, ScheduleNotice};
+use crate::{Act, Line, Mind, clock, quiet, time, work};
+use pai_msgs::{ScheduleDue, ScheduleNotice, TaskWords, TaskWork};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -135,11 +137,17 @@ pub(crate) struct Doing {
 }
 
 /// `text` as the line of theirs it is, with what is so by now: when they asked and for when, the time now
-/// (`times`), and whether whoever asked is `away`. `missed`: the lamp was shut or off at that time. Told to
-/// do it if it still made sense, the talk's model dimmed the light "at ten tonight" at eight the next
+/// (`times`), which work was for the same wish (`before`), and whether whoever asked is `away`. `missed`:
+/// the lamp was shut or off at that time. Told to do it if it still made sense, the talk's model dimmed the light "at ten tonight" at eight the next
 /// morning, 12 of 12 (Bench M2 (b)'s count, 26 Dec): so then it does nothing, says so, and they say
 /// whether they still want it.
-fn words(text: &Value, times: Option<[String; 3]>, away: bool, missed: bool) -> String {
+fn words(
+    text: &Value,
+    times: Option<[String; 3]>,
+    before: &[u64],
+    away: bool,
+    missed: bool,
+) -> String {
     let asked = times.map_or_else(
         || "Before, they asked you to do this about now".to_owned(),
         |[asked, due, now]| format!("It is {now}. At {asked} they asked you to do this at {due}"),
@@ -149,6 +157,11 @@ fn words(text: &Value, times: Option<[String; 3]>, away: bool, missed: bool) -> 
     } else {
         ""
     };
+    let before: Vec<_> = before.iter().map(|id| format!("number {id}")).collect();
+    let before = match before.as_slice() {
+        [] => String::new(),
+        some => format!(" Your work for the same wish before: {}.", some.join(", ")),
+    };
     let then = if missed {
         "You were shut or off then, so it hasn't been done, and its time has gone by. Do nothing of it now: \
          tell them in a few words that you missed it, and ask whether they still want it, if that can \
@@ -157,7 +170,67 @@ fn words(text: &Value, times: Option<[String; 3]>, away: bool, missed: bool) -> 
         "Do it now as they asked it. Then tell them what came of it, if they asked to be told or would want \
          to know; else write only [quiet]."
     };
-    format!("{asked}: {text}.{away} {then} They have said nothing just now.")
+    format!("{asked}: {text}.{before}{away} {then} They have said nothing just now.")
+}
+
+/// The numbers of the work handed over for the same wish as `got`, `pai-schedule`'s item of the occurrence
+/// `of`: in the answer that set it, or when it was due before. Both stores keep these ids over a restart.
+fn before(of: &str, got: &Value, work: &[TaskWork]) -> Vec<u64> {
+    // An ask's id is its answer's and which call it was; an occurrence's ends in which delivery it is.
+    let answer = got["item"]["request_id"].as_str();
+    let item = of.trim_end_matches('-').rsplit_once('-');
+    let same = |one: &&TaskWork| {
+        let set = answer
+            .zip(one.ask.as_deref())
+            .is_some_and(|(set, ask)| TaskWords::same_answer(set, ask));
+        let cause = one.cause.as_deref();
+        let line = item
+            .zip(cause)
+            .and_then(|((item, _), cause)| cause.strip_prefix(item));
+        set || line.is_some_and(|rest| rest.starts_with('-'))
+    };
+    work.iter().filter(same).map(|one| one.id).collect()
+}
+
+/// One retained job of this same answer. Keep returned text quoted as
+/// data, as in the live list, even when the agent writes an instruction.
+#[derive(serde::Deserialize)]
+struct Finding {
+    #[serde(flatten)]
+    words: TaskWords,
+    status: pai_msgs::WorkStatus,
+    #[serde(default)]
+    stop_requested: bool,
+}
+
+impl Finding {
+    fn fact(&self) -> String {
+        use pai_msgs::WorkStatus;
+        let number = self.words.id;
+        let mut text = format!("Earlier work number {number} for this same wish");
+        if let Some(goal) = &self.words.goal {
+            text.push_str(&format!(" ({})", json!(goal)));
+        }
+        text.push_str(match self.status {
+            _ if self.stop_requested => " was asked to stop.",
+            WorkStatus::Failed => " failed.",
+            WorkStatus::Stopped => " was stopped.",
+            WorkStatus::Started => " has not finished.",
+            WorkStatus::Unsure => " has an unconfirmed start.",
+            WorkStatus::Done => {
+                if let Some(found) = &self.words.note {
+                    let part = if self.words.cut {
+                        " (only the beginning)"
+                    } else {
+                        ""
+                    };
+                    return format!("{text} found{part}: {}", json!(found));
+                }
+                " has no available result."
+            }
+        });
+        text
+    }
 }
 
 /// The eyes' own id of the face of `person`, by memory's id, while they are in view.
@@ -295,6 +368,45 @@ impl Mind {
         }
     }
 
+    /// A finished job already heard before the lamp restarted has left
+    /// the work list. Its answer belongs only to this scheduled turn,
+    /// never in the person's words or in the public schedule.
+    pub(crate) async fn first_finding(
+        &self,
+        line: &str,
+        person: Option<&str>,
+        world: Option<&Value>,
+    ) -> Option<String> {
+        let world = world?;
+        let listener = crate::owed::sole_speaker(person, world)?;
+        let beside = {
+            let doing = self.doing.lock().ok()?;
+            let one = doing.iter().find(|one| one.line == line && !one.missed)?;
+            if one.got["person"].as_str()? != listener {
+                return None;
+            }
+            one.got["item"]["request_id"].as_str()?.to_owned()
+        };
+        let shown = work::of(world).unwrap_or_default();
+        let report = self.report_for(&shown)?;
+        let body = json!({"store_id":report.store_id,"beside":beside,"person":listener});
+        let actors = self.actors.clone();
+        let reply = tokio::task::spawn_blocking(move || {
+            actors.ask(crate::acts::WORK_READ, &crate::new_id("first"), &body)
+        })
+        .await
+        .ok()?;
+        let value = reply.ok()?;
+        let findings: Vec<Finding> = serde_json::from_value(value["findings"].clone()).ok()?;
+        let mut facts = Vec::new();
+        for finding in findings {
+            if !shown.iter().any(|one| one.id == finding.words.id) {
+                facts.push(finding.fact());
+            }
+        }
+        (!facts.is_empty()).then(|| facts.join("\n"))
+    }
+
     /// Memory's id of who asked for what the lamp does itself as `line`, though they may not be there.
     pub(crate) fn asked_before(&self, line: &str) -> Option<String> {
         let doing = self.doing.lock().ok()?;
@@ -328,6 +440,7 @@ impl Mind {
             words: words(
                 &doing.got["item"]["text"],
                 times,
+                &before(&doing.of, &doing.got, &work::of(&world).unwrap_or_default()),
                 person.is_some() && face.is_none(),
                 doing.missed,
             ),
@@ -383,6 +496,27 @@ impl Mind {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The work of the answer that set it, and of the times it was due before: never of another wish, though
+    /// one's number begins with the other's.
+    #[test]
+    fn the_work_for_the_same_wish_is_known_by_its_ids() {
+        let one = |id: u64, ask: &str, cause: &str| json!({"id": id, "status": "done", "line_us": 0, "ask": ask, "cause": cause});
+        let world = json!({"self": {"tasks": [
+            one(12, "d-19a.7-3-a1", "l-7"),
+            one(13, "d-19a.7-31-a1", "l-8"),
+            one(14, "d-19b.9-2-a1", "own-0a1b2c3d-4-1-77"),
+            one(15, "d-19b.9-5-a1", "own-0a1b2c3d-41-1-99"),
+            {"id": 16, "status": "done", "line_us": 0},
+        ]}});
+        let work = work::of(&world).unwrap();
+        let got = json!({"item": {"request_id": "d-19a.7-3-a2"}});
+        assert_eq!(before("own-0a1b2c3d-4-2-", &got, &work), [12, 14]);
+        assert!(before("own-0a1b2c3d-9-1-", &json!({"item": {}}), &work).is_empty());
+        let told = words(&json!("look again"), None, &[12, 14], false, false);
+        assert!(told.contains("\"look again\". Your work for the same wish before: number 12, number 14. Do it now"), "{told}");
+        assert!(!words(&json!("look again"), None, &[], false, false).contains("same wish"));
+    }
 
     /// Muted before anything came of it, it is still to be done; begun and cut, it isn't done twice.
     #[test]

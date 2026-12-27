@@ -137,6 +137,24 @@ whose answer no thread could be started to wait for still ends, `failed`
 with `uncertain`, since the stop is with its engine already
 (`stop_unanswered`).
 
+For “check now and again in fifty minutes”, the person may have heard
+the first result before a restart. The talk can read that finding in
+private at the second look ([0.184](contract/0.184.md)). The call to
+`tasks/read` carries the current tasks store, the schedule's original
+`item.request_id` as `beside`, and the person who asked. The task and
+timer calls have separate numbers on the same answer. Each answer has a
+unique id across restarts. The task owner gives each matching plain job
+its own entry in `findings`, with its number and status. The goal and
+finding have the same length limit as the live list. Only finished work
+has a finding. A stop withholds both texts. The talk quotes the result
+beside the current work only for the same person alone, marks a partial
+result, and leaves out any job already shown there.
+
+The owner omits another person's work and any missing, displaced or
+forgotten job. No match gives `not_found`. A different store gives
+`bad_store`. No job is held longer or announced again. The usual
+`{store_id, id}` read follows `tasks/progress`.
+
 With skill handovers enabled, pai-skills sends its usual `skill_task`,
 `skill_run` or enabled `skill_write` line as a goal. The same runner,
 capacity limits and token cleanup apply. Retrieve a skill result with
@@ -3489,7 +3507,10 @@ forwarded on the lamp").
   WARNING`: at `INFO` Hermes's `agent.log` holds how each turn's words
   begin. And `auxiliary.title_generation: {enabled: false}`: Hermes names
   each new session by one more ask of the model, and writes the name late,
-  which brings a session already deleted back. A `memory:`, `auxiliary:` or
+  which brings a session already deleted back. And `cronjob` in
+  `agent.disabled_toolsets`, what a person disabled kept: a time belongs to
+  `pai-schedule`. What an agent set for later in its own list nobody else
+  saw, and its answer had no way back to whoever asked. A `memory:`, `auxiliary:` or
   `logging:` that can't be merged is left as it is,
   and said in the journal.
 - `.env`: one `PAI_HERMES_TOKEN=<token>` line, the forwarder's local
@@ -3617,6 +3638,10 @@ them) (`crates/tasks/src/openclaw_config.rs`):
     copy, and the background review that learns skills is off too
     (`tools/self-learning.md`: denying `skill_workshop` opts the agent
     out). Skills it learned before stay where they are;
+  - `tools.deny`: `automations` added (`cron` is another name of it),
+    OpenClaw's own scheduled jobs: a time belongs to `pai-schedule`. Every
+    agent, also one on a person's computer, is told with the work that it
+    does it once and now, and that a later part is the lamp's;
   - `tools.deny`: `ask_user`, `secrets` and `suggest_task` added (#7906),
     a person's own entries kept, matched without regard to case as
     OpenClaw does. These are the tools that, when the model calls them,
