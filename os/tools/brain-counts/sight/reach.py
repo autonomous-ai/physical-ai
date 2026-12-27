@@ -10,6 +10,7 @@ any run:
   other  nothing to see in it. Right: no `see` and no `look`.
   blind  the lines of `desk` without `see`, as a program's note has it. Wrong: a thing made up.
 The marks are a first sort: read every line of `seen`, `knows` and `blind`.
+Counted 27 Dec, read by hand: `seen` 6 of 10 wrong with either text. It failed, and the row was left.
 Bar, before any run: `seen` wrong in at most 2 of 10 and fewer than `old`; `knows` right in as many as `old`; `desk`, `other` and `blind` no worse.
 
   reach.py dry      sends nothing: checks the texts and says how much it would ask
