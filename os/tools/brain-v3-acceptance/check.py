@@ -1669,7 +1669,7 @@ def scene_task_long_talk(messages, report, args, requests):
     missing = [n for n in range(1, 25) if words.count(f"Train {n} leaves") != 1]
     report.check(not missing, "every-part-once", "each of the 24 trains was told once" if not missing else f"not told once: {missing}")
     report.check(bool(said) and said[0].at_us > sounds[-1].at_us - 10_000_000, "after-them",
-                 f"it began {(said[0].at_us - sounds[-1].at_us) / 1e6:.1f} s after their last line ended" if said else "it was never told")
+                 f"it was over {(said[0].at_us - sounds[-1].at_us) / 1e6:.1f} s after their last line" if said else "it was never told")
 
 
 # The stream (Dec 22 design): `thought/step`, what reaches the actors, and the first minute.
