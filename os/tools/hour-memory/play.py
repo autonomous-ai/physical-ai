@@ -120,7 +120,8 @@ def play():
 272 speak 276 Hey Lamp, please forget me, my name and my face.
 300 speak 301 Yes.
 322 speak 324 Hey Lamp, who am I?
-340 end
+341 speak 344 Hey Lamp, please forget my face.
+360 end
 """
     (root / "scene").write_text(scene)
 
@@ -178,6 +179,8 @@ def play():
             "holds": ['"gone"'],
             "calls": call("forget_face"),
         },
+        # Separate diagnostic after the full original step, including "who am I?".
+        {"role": "user", "when": "please forget my face", "calls": call("forget_face")},
         {"role": "tool", "when": "would_go", "say": confirmation},
         {"role": "tool", "when": '"name":"Sam"', "say": "I will remember you, Sam."},
         {
@@ -261,13 +264,47 @@ def play():
                 last = json.loads(line)["body"]["messages"][-1]
                 if last["role"] == "tool":
                     print("tool result keys", sorted(json.loads(last["content"])))
-            assert len(messages("hearing/line")) >= 9
+            lines = messages("hearing/line")
+            assert len(lines) >= 10
+            retry = next(
+                line for line in lines if "please forget my face" in line["words"]
+            )
+            calls = [
+                e
+                for e in messages("act/progress")
+                if e.get("what") == "forget_face" and e["status"] in ("done", "failed")
+            ]
+            print(
+                "face forget by request",
+                [
+                    (
+                        "extra" if e["cause"] == retry["line"] else "step 25",
+                        e["status"],
+                        e.get("why", ""),
+                    )
+                    for e in calls
+                ],
+            )
+            assert calls and calls[0]["cause"] != retry["line"]
+            if calls[0]["status"] == "failed":
+                print("STEP 25 FAILED. Extra request counted separately.")
+                assert any(
+                    e["cause"] == retry["line"] and e["status"] == "done" for e in calls
+                )
+            assert any(e["result"].get("forgot") for e in messages("eyes"))
+            assert spoken.count("I don't know.") >= 1
             assert any(
                 p.get("person") == sam
                 for w in messages("world/state")
                 for p in w.get("people", [])
             )
-            assert any("bank" in t for t in spoken)
+            assert sum("bank" in t for t in spoken) == 1
+            assert any(
+                p.get("person") == sam and "scene1" in p["face"].get("ids", [])
+                for w in messages("world/state")
+                for p in w.get("people", [])
+                if p.get("face")
+            )
             assert any("cook an egg" in t for t in spoken)
             assert "Sam." in spoken
             assert spoken.count(confirmation) == 1
@@ -275,6 +312,7 @@ def play():
             assert not face("check")
             for op in ("kept", "recall"):
                 assert not request(sock, op, sam)["entries"]
+                assert not request(sock, op, "r-" + sam[2:])["entries"]
             print("Sam absent from face and personal memory stores")
             assert obs.poll() is None
         finally:
@@ -284,6 +322,12 @@ def play():
 
 
 if mode == "hour":
+    if len(sys.argv) == 3:
+        # Local fixture development starts only with a fresh private simulator.
+        assert not any(
+            (root / t).exists()
+            for t in ("memory", "bus", "faces/people.json", "brain", "schedule")
+        )
     if len(sys.argv) > 3:
         from isolation import check, check_open_files
 

@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import subprocess as sp
 import sys
 import tempfile
@@ -100,6 +101,18 @@ after = files()
 show(after)
 same = before == after
 print("byte-identical after stop, before restart:", same, flush=True)
+
+
+def clean(data):
+    signature = hashlib.sha256(b"sam").hexdigest()[:16].encode()
+    assert all(
+        not re.search(rb"\bSam\b|call the bank|[pr]-" + signature, v)
+        for v in data.values()
+    )
+    print("no Sam name, id or bank marker in restored stores", flush=True)
+
+
+clean(after)
 if not same:
     print(
         "changed files",
@@ -108,4 +121,5 @@ if not same:
 for name, path in stores.items():
     assert not (root / path).samefile(bind / name)
 assert phase("after") == 0
+clean(files())
 assert same and rc == 0
