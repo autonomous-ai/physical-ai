@@ -1603,7 +1603,7 @@ impl Mind {
                     let are = self.words_are(&open, &own_words, by).await;
                     // Judged of the wish: words about something else aren't about that earlier one.
                     if are != Words::Another
-                        && let Some(earlier) = open.about
+                        && let Some(earlier) = open.about(&own_words)
                     {
                         let _ = about.set(earlier);
                     }
