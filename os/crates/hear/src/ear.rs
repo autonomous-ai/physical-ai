@@ -605,7 +605,8 @@ impl Ear {
                 Heard::Sound(sound, ahead) => {
                     self.readings.retain(|reading| reading.line != line);
                     if let Some(at) = self.over.iter().position(|over| over.line == line) {
-                        let line = self.over.swap_remove(at);
+                        // In their order: the first is told as the oldest that waits (`hearing/heard`).
+                        let line = self.over.remove(at);
                         let coming = self.again.over(line, sound);
                         if coming.sound.is_empty() {
                             self.say_line(&coming.line);
