@@ -348,6 +348,21 @@ pub enum To {
 }
 
 impl To {
+    /// Keep the judge's answer beside the call, without changing what opens one.
+    pub(crate) fn said_to(self) -> Option<pai_msgs::SaidTo> {
+        use pai_msgs::SaidTo;
+        Some(match self {
+            Self::Person => SaidTo::Person,
+            Self::Phone => SaidTo::Phone,
+            Self::Themselves => SaidTo::Themselves,
+            Self::Pet => SaidTo::Pet,
+            Self::Radio => SaidTo::Radio,
+            Self::Own => SaidTo::Own,
+            Self::Nobody => SaidTo::Nobody,
+            Self::Lamp | Self::Stop | Self::Wait => return None,
+        })
+    }
+
     fn of(word: &str) -> Option<Self> {
         Some(match word.to_ascii_lowercase().as_str() {
             "lamp" => Self::Lamp,

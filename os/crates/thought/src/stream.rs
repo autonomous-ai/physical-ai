@@ -538,6 +538,8 @@ pub struct Fresh {
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
+    /// Where a settled line went (0.425). No words come on this wire.
+    pub said_to: Vec<(String, pai_msgs::SaidTo)>,
     /// The lines among them that open with the lamp's own name, whatever word was written for it.
     pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
@@ -602,6 +604,9 @@ impl Fresh {
         {
             self.named
                 .extend(verdict.name_confirmed.then(|| verdict.line.clone()));
+            if let Some(to) = verdict.said_to {
+                self.said_to.push((verdict.line.clone(), to));
+            }
             self.called.push((verdict.line, verdict.called));
         }
     }
@@ -1606,6 +1611,7 @@ pub struct Stream {
     /// `pai-call`'s newest word on each line, of the newest [`MOST_KEPT`]: it may come before the line
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
+    said_to: Vec<(String, pai_msgs::SaidTo)>,
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
     /// its words: told in the next moment.
     again: Vec<(u64, String, Option<String>)>,
@@ -1747,6 +1753,7 @@ impl Stream {
             lines: Vec::new(),
             line_ids: Vec::new(),
             called: Vec::new(),
+            said_to: Vec::new(),
             named: Vec::new(),
             answered: Vec::new(),
             again: Vec::new(),
@@ -1762,6 +1769,22 @@ impl Stream {
             carried_us: None,
             polled_us: 0,
         }
+    }
+
+    /// The judgment stays with the line, even if its words are read again.
+    fn addressed_to(&self, id: &str) -> Option<&'static str> {
+        use pai_msgs::SaidTo;
+        let (_, to) = self.said_to.iter().find(|(line, _)| line == id)?;
+        Some(match to {
+            SaidTo::Person => "said to somebody else",
+            SaidTo::Phone => "said on the phone",
+            SaidTo::Themselves => "they spoke to themselves",
+            SaidTo::Pet => "said to a pet",
+            SaidTo::Radio => "heard from a radio",
+            SaidTo::Own => "your own voice",
+            SaidTo::Nobody => "nobody spoke",
+            SaidTo::NotKnown => "not addressed to you, addressee unknown",
+        })
     }
 
     /// The lines waiting, each with whether it called the lamp as `pai-call` last said it. One
@@ -1807,6 +1830,8 @@ impl Stream {
                             .is_some_and(|called| called["open"] == true)
                         {
                             fields.insert(VOICE_ANSWERS.to_owned(), true.into());
+                        } else if let Some(who) = id.and_then(|id| self.addressed_to(id)) {
+                            fields.insert("said_to".into(), who.into());
                         }
                         Value::Object(fields).to_string()
                     }
@@ -1870,7 +1895,10 @@ impl Stream {
                     "they said to you, and that is your voice's to answer: \"{}\"",
                     quoted(words)
                 ),
-                Some(words) => format!("they said: \"{}\"", quoted(words)),
+                Some(words) => {
+                    let who = self.addressed_to(line).unwrap_or("they said");
+                    format!("{who}: \"{}\"", quoted(words))
+                }
                 None => "it was a sound, and nobody said a word".to_owned(),
             };
             (*at_us, what)
@@ -1885,6 +1913,7 @@ impl Stream {
         self.events.clear();
         self.lines.clear();
         self.line_ids.clear();
+        self.said_to.clear();
         self.again.clear();
         self.recent.clear();
         self.to_say = None;
@@ -2344,8 +2373,13 @@ impl Stream {
                     // `pai-call`'s word on it stands, whenever it came.
                     let who = match heard.to_lamp {
                         Some(true) => "they said to you",
-                        Some(false) => "heard in the room",
-                        None => "they said",
+                        _ => self
+                            .addressed_to(&heard.line)
+                            .unwrap_or(if heard.to_lamp.is_some() {
+                                "heard in the room"
+                            } else {
+                                "they said"
+                            }),
                     };
                     line(format!("{who}: \"{}\"", quoted(&heard.text)))
                 }
@@ -2859,6 +2893,11 @@ impl Stream {
                 What::Heard(heard) => heard.to_lamp,
                 _ => None,
             };
+            if let What::Heard(heard) = &past.what
+                && let Some(who) = self.addressed_to(&heard.line)
+            {
+                fits.push_str(who);
+            }
             fits.push_str(&format!("{} {to_lamp:?}\n", past.at_us));
         }
         if fits == self.fitted.0 {
@@ -3220,6 +3259,27 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
+        // call/verdict keeps only its latest line. Recover earlier judgments from
+        // the world's numbered history, never the words or any new lines.
+        for entry in view.world["happened"]["entries"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            if let Some(id) = entry["ref"].as_str()
+                && let Some(word) = entry["said_to"].as_str()
+                && (entry["heard"]["called"]["open"] == false || entry["judged"]["open"] == false)
+                && !self.said_to.iter().any(|(line, _)| line == id)
+                && let Ok(to) = serde_json::from_value(Value::from(word))
+            {
+                self.said_to.push((id.to_owned(), to));
+            }
+        }
+        for (id, to) in std::mem::take(&mut fresh.said_to) {
+            self.said_to.retain(|(line, _)| *line != id);
+            self.said_to.push((id, to));
+        }
+        keep_newest(&mut self.said_to, MOST_KEPT);
         self.named.append(&mut fresh.named);
         keep_newest(&mut self.named, MOST_KEPT);
         for (line, answered) in std::mem::take(&mut fresh.answered) {

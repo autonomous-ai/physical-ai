@@ -53,6 +53,7 @@ fn world(lines: u64) -> serde_json::Value {
         r#ref: Some(format!("line-{n}")),
         face: None,
         heard: None,
+        said_to: None,
         judged: None,
         said: None,
         went: None,

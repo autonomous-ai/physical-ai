@@ -65,6 +65,9 @@ pub struct Happened {
     /// Given exactly with `judged`: `pai-mind`'s last word on a line told before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub judged: Option<Called>,
+    /// Beside heard.called or its later judged entry, from the same verdict (0.425).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_to: Option<crate::SaidTo>,
     /// Given exactly with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<HappenedSaid>,
@@ -296,6 +299,14 @@ impl Happened {
             }) {
                 return invalid("words: some, and no more than a line's".into());
             }
+        }
+        if self.said_to.is_some()
+            && self
+                .judged
+                .or_else(|| self.heard.as_ref()?.called)
+                .is_none_or(|called| called.open)
+        {
+            return invalid("said_to needs the judgment that the line was not for the lamp".into());
         }
         if let Some(called) = &self.judged {
             called.check()?;

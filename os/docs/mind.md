@@ -188,6 +188,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
 
 ## A line, step by step
 
+When the judge settles a line for someone else, `call/verdict.said_to` carries its answer ([0.425](contract/0.425.md)). An answer at a pause belongs to the final words only if that pause still applies. A call, stop or wait has no such field.
+
 1. The line comes on either door. A newer line from either door stops an older answer at its next
    piece. One whose words were already heard reads the rest of its model's round, at most 3 s
    (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says

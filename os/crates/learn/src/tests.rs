@@ -11,6 +11,7 @@ fn world(n: u64, entries: &[(u64, WorldEventKind)]) -> World {
         r#ref: None,
         face: None,
         heard: None,
+        said_to: None,
         judged: None,
         said: None,
         went: None,

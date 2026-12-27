@@ -1960,6 +1960,7 @@ mod tests {
                         over: Vec::new(),
                         stop_sound: false,
                         ended_us: None,
+                        said_to: None,
                         name_confirmed: false,
                         seems_for_it: false,
                         again: None,
