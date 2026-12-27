@@ -21413,8 +21413,9 @@ async fn a_short_answer_starts_without_waiting_for_a_name() {
             ("hey lamp", true),
             ("HEY LAMP!", true),
             ("hi LaMp, call Lynn.", true),
-            ("Hey Lynn!", false),
-            ("Hey, no, the other one.", false),
+            // May be somebody's real name: begun only where the lamp heard its own.
+            ("Hey Lynn!", matches!(why, Name)),
+            ("Hey, no, the other one.", matches!(why, Name)),
         ] {
             let first = Line {
                 why: Some(why),
