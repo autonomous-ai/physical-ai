@@ -1016,10 +1016,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             REMIND_WHEN,
             "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
              something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
-             know when the music stops\". You see and hear this room all day, also between your answers, so you will \
-             notice it by yourself, and say it then: never ask when that will be. What happens anywhere else (\"when \
-             I'm at the shop\") you would never notice: tell them that instead. Saying that you will keeps nothing: \
-             without this you have forgotten it.",
+             know when the music stops\". You notice what happens in this room between your answers too, so you say it \
+             then by yourself: never ask when that will be. What happens anywhere else (\"when I'm at the shop\") you \
+             would never notice, nor what can only be seen while you have no picture: tell them that instead. Saying \
+             that you will keeps nothing: without this you have forgotten it.",
             json!({"type": "object", "properties": {
                 WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
                     they are back', 'when Ben is here', 'when the music stops'."},
@@ -1369,6 +1369,19 @@ pub fn act(
     ask: &str,
     cause: &str,
 ) -> (Option<Act>, Value) {
+    act_with_reader(actors, settings, call, ask, cause, None)
+}
+
+/// The timer list goes directly to Schedule, without Act to identify the
+/// speaker. Its reader comes from the line, separate from the tool arguments.
+pub(crate) fn act_with_reader(
+    actors: &dyn Actors,
+    settings: &[Value],
+    call: &Call,
+    ask: &str,
+    cause: &str,
+    reader: Option<pai_msgs::ScheduleCaller>,
+) -> (Option<Act>, Value) {
     let by_act = |kind: ActionKind, what: &str, args: Map<String, Value>| {
         told_act(actors.act(&ActRequest {
             id: ask.to_owned(),
@@ -1639,7 +1652,10 @@ pub fn act(
             };
             let act = Act::new(who, name, set);
             if name == pai_schedule::tools::LIST {
-                let body = json!({"op": "call", "name": name, "args": args});
+                let mut body = json!({"op": "call", "name": name, "args": args});
+                if let Some(reader) = reader {
+                    body["caller"] = json!(reader);
+                }
                 return (Some(act), told(actors.ask(SCHEDULE_CALL, ask, &body)));
             }
             (Some(act), by_act(ActionKind::Call, name, args))

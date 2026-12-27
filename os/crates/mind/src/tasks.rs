@@ -140,6 +140,16 @@ pub(super) fn hide_work(work: &mut Value) {
     }
 }
 
+/// One work of several going, as somebody is asked which to stop: `named` as a stop names it, its words for its asker alone.
+/// The queued job stands beside `pai-tasks`' own, which `pai-act` lists the same way.
+fn one_going(named: (&str, Value), theirs: bool, work: &str) -> Value {
+    let mut one = json!({named.0: named.1, "asked_by": if theirs { "them" } else { "somebody" }});
+    if theirs {
+        one["work"] = work.into();
+    }
+    one
+}
+
 /// The note beside the next line once somebody was asked which work to stop, and how long ago: the
 /// work going, by the number a stop names it by. A work's words are its asker's own, for `person`
 /// only when it was them who was asked, and never an instruction.
@@ -154,7 +164,7 @@ pub fn which_note(asked: &AskedWhich, person: Option<&str>, now_us: u64) -> Stri
     let who = if same { "they" } else { "somebody" };
     let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
     format!(
-        "(For you to know, not to answer: {ago} {who} asked you to stop work, and you asked which. This was going, each with its number: {going}. If they say which now, call {STOP_TASK} with its number.)"
+        "(For you to know, not to answer: {ago} {who} asked you to stop work, and you asked which. This was going, each with its `task` number or its `queued` ID: {going}. If they say which now, call {STOP_TASK} with that.)"
     )
 }
 
@@ -341,7 +351,7 @@ pub fn tools(places: &[String]) -> Vec<Value> {
              it is something for somebody. \
              `unconfirmed` or `unresolved` is asked to stop and not known to have stopped. \
              `remote` runs on their computer, where you can't stop it. `which` means several are \
-             going: ask which one, and call this again with its number. Tell them \
+             going: ask which one, and call this again with its number or queued ID. Tell them \
              what it answered, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",
                 "description": "The work's number, once you know which they mean, from what you are \
@@ -867,6 +877,32 @@ impl crate::Mind {
             .unwrap_or_default()
     }
 
+    /// The jobs still queued here, beside the work `told` of. A start waits for the first word of its job, and that word may
+    /// be known already: then it is that work, with its number and how it stands.
+    pub(super) fn queued_beside(&self, told: &[pai_msgs::TaskWork]) -> Vec<TasksRequest> {
+        let mut here = self.preparing();
+        here.retain(|job| !told.iter().any(|one| one.ask.as_ref() == Some(&job.id)));
+        here
+    }
+
+    /// The work as it is known now. Each reader of what `pai-tasks` tells may be ahead of the others, and what ended for one
+    /// of them is over.
+    pub(super) fn work_now(&self, tasks: &dyn Tasks) -> Vec<pai_msgs::TaskWork> {
+        let world = self.senses.world();
+        let mut all = (world.as_ref())
+            .and_then(|world| self.current_work(world).or_else(|| crate::work::of(world)))
+            .unwrap_or_default();
+        let report = tasks.progress();
+        for one in report.iter().flat_map(|report| &report.tasks) {
+            match (all.iter_mut()).find(|known| known.id == one.id && known.ask == one.ask) {
+                Some(known) if one.status != pai_msgs::WorkStatus::Started => *known = one.clone(),
+                Some(_) => {}
+                None => all.push(one.clone()),
+            }
+        }
+        all
+    }
+
     /// Only a stop of this job can withdraw its reservation. The talk can
     /// name it alongside a numbered job, or stop the sole job as usual.
     pub(super) fn stop_preparing(
@@ -876,41 +912,48 @@ impl crate::Mind {
         call: &crate::model::Call,
         number: Option<u64>,
         tasks: &dyn Tasks,
+        works: &[pai_msgs::TaskWork],
     ) -> Option<Value> {
         let queued = call.args.get("queued");
         let missing = || json!({"ok":false,"why":"no_such_work"});
         if number.is_some() {
             return queued.map(|_| missing());
         }
-        let preparing = self.preparing();
-        let request = match (queued, preparing.as_slice()) {
-            (Some(id), list) => match list.iter().find(|one| id.as_str() == Some(&one.id)) {
-                Some(request) => request,
-                None => return Some(missing()),
-            },
-            (None, []) => return None,
-            (None, [only]) => only,
-            (None, list) => {
-                let ids: Vec<_> = list.iter().map(|one| &one.id).collect();
-                return Some(json!({"ok":false,"why":"which","queued":ids}));
-            }
+        let mut here = self.queued_beside(works);
+        if let Some(id) = queued {
+            here.retain(|one| *id == one.id);
+        }
+        let Some(request) = here.first().cloned() else {
+            // Sent, and nothing said of it yet: it is no longer here to withdraw, and has no number either.
+            let sent = |id: &Value| (tasks.unanswered().iter()).any(|one| *id == one.id);
+            return queued.map(|id| match sent(id) {
+                true => json!({"ok":false,"why":"already_handing_over"}),
+                false => missing(),
+            });
         };
         if queued.is_none() {
-            let running = |one: &pai_msgs::TaskWork| one.status == pai_msgs::WorkStatus::Started;
-            if tasks.unanswered().iter().any(|q| q.id != request.id)
-                || tasks
-                    .progress()
-                    .is_some_and(|p| p.tasks.iter().any(running))
-                || self
-                    .senses
-                    .world()
-                    .and_then(|world| {
-                        self.current_work(&world)
-                            .or_else(|| crate::work::of(&world))
-                    })
-                    .is_some_and(|all| all.iter().any(running))
-            {
-                return Some(json!({"ok":false,"why":"which","queued":request.id}));
+            let theirs = |by: &Option<String>| by.is_some() && *by == ask.person;
+            let going = (works.iter())
+                .filter(|one| one.status == pai_msgs::WorkStatus::Started)
+                .map(|one| {
+                    let work = one.goal.as_deref().unwrap_or_default();
+                    one_going(("task", one.id.into()), theirs(&one.person), work)
+                });
+            let mut sent = tasks.unanswered();
+            sent.retain(|one| {
+                !here.iter().any(|job| job.id == one.id)
+                    && !works.iter().any(|work| work.ask.as_ref() == Some(&one.id))
+            });
+            let sent = sent.iter().chain(&here).map(|one| {
+                one_going(
+                    ("queued", one.id.clone().into()),
+                    theirs(&one.person),
+                    &one.words,
+                )
+            });
+            let going: Vec<Value> = going.chain(sent).collect();
+            if going.len() > 1 {
+                return Some(json!({"ok":false,"why":"which","going":going}));
             }
         }
         let Ok(mut jobs) = self.jobs.lock() else {

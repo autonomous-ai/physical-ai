@@ -883,7 +883,10 @@ impl Owed {
         // the hearing check knows whether those words conveyed the answer. A question
         // has its own readback, and an exact reading already carries the result.
         let complete = end.outcome == Went::Did && !half && !silent;
+        // A completed correction settles the result, even when it had to be
+        // summarised. Another failed check must not keep the same job talking.
         self.check_result = complete
+            && !self.check_result
             && matches!(self.of, Of::Work { .. })
             && !self.asks
             && !self.sent_plain
@@ -4180,12 +4183,19 @@ mod tests {
         use pai_msgs::TaskAnswer::{Summary, Verbatim};
         let report = "The night train is cheapest. It leaves at ten. It arrives at six. There is a cafe. Take a jacket.";
         let short = "The cheapest train leaves at ten.";
-        for mode in [Summary, Verbatim] {
+        for (mode, failed) in [(Summary, false), (Summary, true), (Verbatim, false)] {
+            let missed = || {
+                if failed {
+                    Turn::says(&[]).ending(End::Failed)
+                } else {
+                    Turn::says(&["no"])
+                }
+            };
             let (room, mind, model) = lamp(vec![
                 Turn::says(&["Okay."]),
-                Turn::says(&["no"]),
+                missed(),
                 Turn::says(&[short]),
-                Turn::says(&["yes"]),
+                missed(),
             ]);
             ana_there(&room);
             let mut now = works(Some(3));
@@ -4204,15 +4214,9 @@ mod tests {
             assert!(room.told.lock().unwrap().is_empty());
             *room.end.lock().unwrap() = Some((Went::Did, None));
             mind.work(&now);
-            if mode == Summary {
-                assert!(room.told.lock().unwrap().is_empty());
-                let review = room.asked.lock().unwrap().last().unwrap().clone();
-                assert!(!worded(&mind, &review).await.said);
-                assert_eq!(model.asked()[3].system, HAD);
-                *room.end.lock().unwrap() =
-                    Some((Went::Dropped, Some(crate::moment::quiet::ALREADY_SAID)));
-                mind.work(&now);
-            }
+            assert_eq!(room.asked.lock().unwrap().len(), 2);
+            assert_eq!(room.said.lock().unwrap().len(), 2);
+            assert_eq!(model.asked().iter().filter(|a| a.system == HAD).count(), 1);
             assert_eq!(room.told.lock().unwrap().len(), 1);
         }
     }

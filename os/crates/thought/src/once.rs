@@ -79,9 +79,10 @@ pub(crate) fn ask(waits: &[Once], moment: &str) -> Ask {
     Ask {
         messages: vec![json!({"role": "user",
             "content": format!("{}\n\n{moment}", PROMPT.trim().replacen("WAITS", &each, 1))})],
-        what: "whether what it waits for has come",
         ..Ask::default()
     }
+    // It says first what it goes by, for each of them.
+    .of("whether what they wait for is so", 200 * waits.len() as u32)
 }
 
 /// Which of the `waits` things asked about have happened, by `answer`: the last word on each number counts, as the model

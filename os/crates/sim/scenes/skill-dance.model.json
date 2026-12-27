@@ -3,6 +3,8 @@
   "turns": [
     {"when": "little dance", "calls": [{"name": "start_agent_task", "arguments": {"task": "do a little dance"}}]},
     {"role": "tool", "say": "Here I go."},
+    {"when": "There is news of a job", "again": true, "say": "That was my little dance, all of it."},
+    {"when": "Heard of the lamp's words", "again": true, "say": "yes"},
     {"again": true, "say": "Okay."}
   ]
 }

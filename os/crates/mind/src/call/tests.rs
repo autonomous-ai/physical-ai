@@ -2229,6 +2229,14 @@ fn a_question_ends_with_what_it_is_about() {
     assert_eq!(asked_at_pauses(&mut call, 106 * S), [(106 * S, true)]);
     assert!(!first.iter().any(|&one| call.still_asks("l-1", one)));
     assert!(second.iter().all(|&one| call.still_asks("l-1", one)));
+    // A sound without a word: whether they have finished was asked of these words, and whom they were said to is asked anew.
+    at_a_pause(
+        &mut call,
+        "l-1",
+        "Can you set a timer for ten minutes?",
+        107 * S,
+    );
+    assert!(!call.still_asks("l-1", second[0]) && call.still_asks("l-1", second[1]));
     // It is over with other words than at its pause: it is asked about as a whole.
     words(
         &mut call,
@@ -2347,7 +2355,21 @@ fn that_they_have_finished_holds_for_the_words_it_was_said_of() {
         call.words(&then, 104 * S + 200 * MS);
         let asked = call.pauses_to_ask();
         assert_eq!((asked.len(), asked[0].until_us), (1, 104 * S), "{what}");
-        assert_eq!(asked[0].finished, holds, "{what}");
+        // The better reader has told the line before: what was said holds once it has the same words here, and is told then.
+        let Some(heard) = &after else {
+            assert_eq!(asked[0].finished, holds, "{what}");
+            continue;
+        };
+        assert!(!asked[0].finished, "{what}");
+        let heard = HearingLine {
+            until_us: Some(104 * S),
+            ..heard.clone()
+        };
+        call.words(&heard, 104 * S + 600 * MS);
+        let asked = call.pauses_to_ask();
+        assert_eq!(asked.iter().any(|ask| ask.finished), holds, "{what}");
+        assert!(!asked.iter().any(|ask| ask.first), "its answer is begun");
+        assert_eq!(asked.len(), usize::from(holds), "{what}");
     }
 }
 
@@ -2516,6 +2538,10 @@ fn a_radio_that_goes_on_is_not_the_one_who_paused() {
     assert_eq!(again.len(), 1);
     assert_eq!(again[0].waited, [QUIET], "it is told that it waited");
     assert!(!again[0].to_whom);
+    // Nor is the second question put twice.
+    call.turn("l-1", TurnState::Resumed, 105 * S);
+    pause(&mut call);
+    assert!(call.pauses_to_ask().is_empty());
 }
 
 /// Beside a radio the line's own pause is asked about first, and then what the asker said alone: they

@@ -1534,7 +1534,7 @@ started once its answer is told:
 
 | Resource | Bound / behavior |
 |---|---|
-| Retained tasks | 16. When full, the oldest task that is over (never sent, expired, cancelled, or its agent finished, stopped or failed) gives way to the new one; only when all 16 are still going (waiting for a yes, being handed over, working, or asking the person) is preparation refused. Until 2026-10-15 a full store refused every new task for good: lamp-4ace stopped handing work over at its sixteenth |
+| Retained tasks | 16. When full, the oldest finished task with nothing left to tell gives way. If none can give way, the oldest untold result for a person known to be absent gives way and the journal records its task number. A result owed to anyone here stays. Without a safe slot the new request gets `full`. Until 2026-10-15 a full store refused every new task for good: lamp-4ace stopped handing work over at its sixteenth |
 | Observations | 4 distinct records per task; no silent eviction of delivery evidence |
 | Text | Task: 3,000 bytes (2,000 before #7245, 18 Nov, the user's call: room for the make's reading list); selected speech: 1,000 bytes; observed ask: 4 KiB; answer: 16 KiB |
 | Local transport | 8 KiB request; 128 KiB response, enough for escaped bounded observation text |
@@ -6153,8 +6153,8 @@ typed into it (`crates/tasks/src/one_session.rs`).
   it and tells it once, as any newest settled answer (pai-voice
   `task_news::read_once`, key `<store>:<task>:<observation>`). Once told, the
   next join drops it as before; one from an earlier boot is dropped too.
-  It counts toward the store's 16 tasks, and a full store lets the oldest
-  spent task give way, as before. Journaled `tasks: task <B> joins the session of <n>
+  It counts toward the store's 16 tasks. A full store keeps it ahead of
+  finished work with nothing left to tell. Journaled `tasks: task <B> joins the session of <n>
   earlier one(s) whose answer is still untold: kept for the voice`. A
   store holding one is written as schema 8, which a build before sets
   aside. Off (a session a task), nothing changes.
@@ -10109,9 +10109,9 @@ at once.
    voice goes to `office` as before.
 3. **Room in the store.** `printf '%s\n' '{"op":"status"}' | pai-tasks
    request --socket /run/pai-tasks/request.sock`: `summary.retained` must
-   be 13 or less. The store keeps 16 tasks, every prepared one included; a full
-   store lets its oldest finished task go, and refuses only when all 16 are
-   still going; this run prepares three.
+   be 13 or less. The store keeps 16 tasks, every prepared one included; this
+   run prepares three. A full store first releases finished work with
+   nothing left to tell, then the oldest result for someone absent.
 4. **Two targets.** Keep the old file, write the new one with the id it holds,
    and restart the tasks part (its watch is on unless `--no-watch`, so the
    news comes unasked):

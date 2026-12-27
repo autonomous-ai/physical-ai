@@ -3738,8 +3738,18 @@ impl Mind {
             }
             // A correction of what they asked of the lamp is a wish from here on.
             let name = call.name.clone();
+            // Match the upcoming view even when the speaker is out of sight
+            // now. A forget since that view drops the identity.
+            let reader = (name == pai_schedule::tools::LIST).then(|| pai_msgs::ScheduleCaller {
+                asker: pai_msgs::ScheduleAsker {
+                    person: self.still_known(answer),
+                    owner: false,
+                },
+                setter: None,
+                everyone: self.senses.private_room(),
+            });
             let done = tokio::task::spawn_blocking(move || {
-                acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
+                acts::act_with_reader(actors.as_ref(), &settings, &call, &ask, &cause, reader)
             })
             .await;
             match done {
@@ -4431,7 +4441,31 @@ impl Mind {
             };
             // A job still choosing its facts has no service number yet.
             // A numbered stop must always go to the service.
-            if let Some(told) = self.stop_preparing(line, &ask, call, task, tasks.as_ref()) {
+            let works = self.work_now(tasks.as_ref());
+            // Named by its queued ID, it is the same job once it has a number.
+            let named = (call.args["queued"].as_str()).filter(|_| task.is_none());
+            let sent = named.and_then(|id| works.iter().find(|one| one.ask.as_deref() == Some(id)));
+            if let Some(over) = sent.filter(|one| one.status != pai_msgs::WorkStatus::Started) {
+                let told = serde_json::json!({"ok": false, "why": "ended", "state": over.status});
+                return (
+                    Some(Act::new("tasks", "stop", Some("ended".to_owned()))),
+                    told,
+                );
+            }
+            let task = task.or(sent.map(|one| one.id));
+            let told = match sent {
+                Some(_) => None,
+                None => self.stop_preparing(line, &ask, call, task, tasks.as_ref(), &works),
+            };
+            if let Some(told) = told {
+                if told["why"] == "which" {
+                    answer.which = Some(tasks::AskedWhich {
+                        going: told["going"].clone(),
+                        person,
+                        at_us: clock::now_us(),
+                        said: false,
+                    });
+                }
                 let setting = told["why"].as_str().unwrap_or("accepted");
                 return (
                     Some(Act::new("tasks", "stop", Some(setting.to_owned()))),
@@ -4659,6 +4693,7 @@ impl Mind {
             .world()
             .and_then(|world| self.current_work(&world).or_else(|| work::of(&world)))
             .unwrap_or_default();
+        let preparing = self.queued_beside(&works);
         works.retain(|one| {
             !answer
                 .work_stopped
@@ -4679,7 +4714,6 @@ impl Mind {
                 work::each(one, to, now_us)
             })
             .collect();
-        let preparing = self.preparing();
         let unanswered = tasks.unanswered();
         let pending = preparing
             .into_iter()

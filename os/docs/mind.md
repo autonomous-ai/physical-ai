@@ -28,7 +28,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | What the lamp remembers (contract [0.239](contract/0.239.md)) | `memory/week`, `memory/people/<person>`, `memory/today`, followed as memory says each change; what they are at the start from `memory/page`, `told` (private), in one reply (`pages.rs`) | each line, moment and talk, from what is held: nobody waits. Memory is asked, at most 350 ms, only at the first, for a person not asked for before, and after a forget, so a forget is gone from the next line. The person's page only for whoever's face said the line; for the lamp's own words, only for one who is alone in view and known | yes, right after who the lamp is and before anything that moves from line to line, what changes least first, so the model keeps what it read (`remembered.rs`): the last seven days, the one who speaks with what they asked of the lamp, and today with what the room asked |
 | Which of its own parts isn't well (0.321) | `world/state`'s `self.unwell` | each line and each moment | yes, in words (`now.rs`), as the thinking is: those that don't work, then those that do with something off, each with the part's own sentence and since when, and that no move plays while the body is gone; nothing while all are well |
 | How far signing a person's computer in is (0.235) | `world/state`'s `self.sign_in` | each line, never a moment | yes, in words (`sign_in.rs`), with what to do next; nothing when there is none. The code and the account are given by the tool alone, as they are to be said |
-| What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words and by meaning, the room's and those of whoever speaks (0.239), and each moment, by its taken impulses' skills and state facts (`recall_words`); common words ("what", "my") find nothing on their own, a word finds its other forms, and what was told comes before what was asked (`recall_ask`); one request for words, names and any meaning already ready after the index search (`Senses::find`), within the same 400 ms outer deadline | yes, at most 200 entries, 32 KiB, each day told once with its entries under it, a kept one with memory's number for a correction, said to be from everyone who has talked with the lamp, each saying whose it is when memory's `speaker` does (`this`: the person here now, `other`: somebody else; `unknown` or none says nothing), since a name in one that isn't this person's may be somebody else's; each exchange with the day it was said, the day before it and the day after it (none for a line said today), in the lamp's zone (`time::said_day`), so "yesterday" or "tomorrow" in it reads from that day, and without the lamp's own side: with it in every question, 29 of 36 everyday answers were an old one word for word, and 4 of 30 look-ups were promised and not made (26 Dec). It comes, as "you answered then", when the lamp thinks back; the line says that `recall` has it, unless what was found stands there. What it looked up for a line comes with that line each time (`found`, 0.239) |
+| What memory recalls for the line's words, or a moment's | `memory/recall` (private) | each line, by its words and by meaning, the room's and those of whoever speaks (0.239), and each moment, by its taken impulses' skills and state facts (`recall_words`); common words ("what", "my") find nothing on their own, a word finds its other forms, and what was told comes before what was asked (`recall_ask`); at most 400 ms, then answered with what the words had found by then, mostly after some 10 ms, and without what only the meaning finds (`Senses::find`) | yes, at most 200 entries, 32 KiB, each day told once with its entries under it, a kept one with memory's number for a correction, said to be from everyone who has talked with the lamp, each saying whose it is when memory's `speaker` does (`this`: the person here now, `other`: somebody else; `unknown` or none says nothing), since a name in one that isn't this person's may be somebody else's; each exchange with the day it was said, the day before it and the day after it (none for a line said today), in the lamp's zone (`time::said_day`), so "yesterday" or "tomorrow" in it reads from that day, and without the lamp's own side: with it in every question, 29 of 36 everyday answers were an old one word for word, and 4 of 30 look-ups were promised and not made (26 Dec). It comes, as "you answered then", when the lamp thinks back; the line says that `recall` has it, unless what was found stands there. What it looked up for a line comes with that line each time (`found`, 0.239) |
 | What memory recalled ahead of the turn (`memory/ahead`) | `pai-memory` (#11841) | asked by the line's own id, `memory/recall {ahead: LINE}`, never the newest line's | **not yet**: left out of the call (`AHEAD_IN_THE_CALL`) until memory confirms at hand-over that the line is its person's; the words recall goes in as before |
 | That a line is for the lamp (`call/verdict`, kept) | `pai-mind` | each settled verdict, which starts the answer | no |
 | A note the lamp or one of its programs wrote for it to word (`mind/hear`, private) | the voice | each note: an app's words to be worded, a task's news | yes: the user message, said to be no person's |
@@ -157,7 +157,7 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   When it can't have its port, or fails later, the journal says so and the program goes on without it.
 - **A call whose arguments can't be read** runs as one with none, and the journal says so with the function's name alone
   (`pai-mind: cancel_timer was called with arguments that can't be read, taken as none`). None has been seen (27 Dec 2026).
-- **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before; headers at 690 ms, begun at 1310 ms`. The tokens are the service's own count (`usage`); what it still had from an ask before is read sooner. Never a word of the ask.
+- **What an ask weighed, in the journal:** `pai-mind: an ask: told 21034 bytes, functions 61200, lines 4100; 26210 tokens, 24832 known from before, 41 in the answer; headers at 690 ms, begun at 1310 ms`. The tokens are the service's own count (`usage`), for which the lamp's own services are asked (`stream_options`), as our Qwen tells it only then; what it still had from an ask before is read sooner. Never a word of the ask.
 - **A line's answer** goes out by **`act/ask`** in pieces, one talk for each answer (contract 0.153, 0.160; "Every
   line said to the lamp" below). Nobody hands a line over and nobody asks for the words.
 - **Words of self-harm** (`care.rs`, the crate `pai-care`): each final `hearing/line`'s words are checked here, whether or not
@@ -496,14 +496,9 @@ A second journal line, `reads for <the line's id>`, says how long each read befo
 the world view, the time, memory's recall, the settings, the lamp's own lines and what was learned about whoever speaks. They run at once,
 so the slowest one is the wait. It holds times only, never what was read.
 
-`memory for <the line's id>` reports the duration of the one request.
-Alongside a line or a moment, memory starts embedding the question while
-it searches words and names. It checks once for the result. A late or
-failed vector leaves the word and name matches intact. A deliberate look
-back still asks for full fusion within its own deadline. The journal reports
-timing and `recall=ready` (automatic with a vector), `words` (automatic without
-one), `deliberate` (a look back) or `failed` (no usable answer). No words from
-the request or reply go into this measurement.
+`memory for <the line's id>` parts memory's own: when what the line's words find was there, and when
+the second answer was, which has what its meaning finds too, or that it wasn't in time and the talk went on
+without it. It doesn't tell whether memory looked by meaning: one that can't answers all the same.
 
 ## The model
 
@@ -698,6 +693,9 @@ the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a remi
 (`asked_by`, id `found-…`). That nothing was found is told
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
 
+- **Asked for once more meanwhile**, by the same person and with the same query, it is one look: no second search, and
+  what comes is told once, as the answer to their newer line. Another person's question, another query, one after a stop,
+  and one asked while they hear the answer or after it are each a look of their own.
 - **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
   don't hold the answer, the model may look with other words, and the next turn is told every look before it
   and what came of each. Each page comes with its date, when it has one. The turn knows how long ago it was
