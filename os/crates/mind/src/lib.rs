@@ -1415,11 +1415,12 @@ pub fn now_note(world: &Value) -> String {
     // The talk is told more of the touch below.
     let now = now::Now::of(world).without_the_touch(world);
     let words = now.words(now_us);
-    // Only the talk is told these three. The thinking shares Now::words, never this addition.
+    // Only the talk is told these four. The thinking shares Now::words, never this addition.
     let words: String = words
         .lines()
         .chain(now::head(world, now_us).as_deref())
         .chain(now::touched(world).as_deref())
+        .chain(now::air(world, now_us).as_deref())
         .chain(feeling(world, now_us).as_deref())
         .map(|line| format!("\n{line}"))
         .collect();
@@ -1497,7 +1498,7 @@ const NOT_TOLD: [&str; 34] = [
     "/self/timers",
     // Told in words, and what it is about to whoever asked for it alone ([`work`]).
     "/self/tasks",
-    // Told in words ([`now::Now::air`]).
+    // Told in words ([`now::air`]).
     "/air/since_us",
     // Told in words ([`now::Now::meeting`]).
     "/self/meeting",

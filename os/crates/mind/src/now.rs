@@ -56,6 +56,36 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
     }
 }
 
+/// How stuffy it is, and for how long where somebody heard it turn: for the talk and for the skill question, in the same
+/// words. None with no reading of it.
+pub fn stuffiness(air: &pai_msgs::WorldAir, now_us: u64) -> Option<String> {
+    use pai_msgs::AirFeel;
+    let feel = match air.feel {
+        AirFeel::Fresh => "not stuffy",
+        AirFeel::Fine => "fine",
+        AirFeel::Stuffy => "stuffy",
+        AirFeel::VeryStuffy => "very stuffy",
+        AirFeel::Unknown => return None,
+    };
+    let long = (air.since_us).map_or_else(String::new, |since| {
+        format!(" for {}", for_how_long(now_us.saturating_sub(since)))
+    });
+    Some(format!("Stuffiness from CO₂: {feel}{long}"))
+}
+
+/// [`stuffiness`] as the talk is told it: "has it been stuffy for long?" is asked there. That nobody heard it turn is said,
+/// or its silence would be read as "just now". With no reading `air_unavailable` says why.
+pub(crate) fn air(world: &Value, now_us: u64) -> Option<String> {
+    let air: pai_msgs::WorldAir = serde_json::from_value(world["air"].clone()).ok()?;
+    let told = stuffiness(&air, now_us)?;
+    Some(match air.since_us {
+        Some(_) => format!("{told}."),
+        None => format!(
+            "{told}. It was so already when you began to read the air, so for how long isn't known."
+        ),
+    })
+}
+
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
 /// someone is here (`here`, held 20 s so a turn away is no leaving) and since when, the person's
 /// line (`turn`) and since when, and what the lamp is doing (`self.doing`) and since when. Each

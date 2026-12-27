@@ -992,23 +992,9 @@ fn what_a_skill_needs(view: &View) -> String {
 
 /// These are independent judgments by the sensor. Only the CO₂ band has a duration.
 fn how_the_air_is(air: &pai_msgs::WorldAir, now_us: u64) -> String {
-    use pai_msgs::{AirDust, AirFeel};
-    let feel = match air.feel {
-        AirFeel::Fresh => Some("not stuffy"),
-        AirFeel::Fine => Some("fine"),
-        AirFeel::Stuffy => Some("stuffy"),
-        AirFeel::VeryStuffy => Some("very stuffy"),
-        AirFeel::Unknown => None,
-    };
-    let mut text = String::new();
-    if let Some(feel) = feel {
-        text.push_str(&format!("Stuffiness from CO₂: {feel}"));
-        if let Some(since) = air.since_us {
-            let long = pai_mind::now::for_how_long(now_us.saturating_sub(since));
-            text.push_str(&format!(" for {long}"));
-        }
-        text.push_str(".\n");
-    }
+    use pai_msgs::AirDust;
+    let mut text = pai_mind::now::stuffiness(air, now_us)
+        .map_or_else(String::new, |told| format!("{told}.\n"));
     match air.dust {
         Some(AirDust::Dusty) => text.push_str("The air is dusty.\n"),
         Some(AirDust::NotElevated) => text.push_str("Fine dust is not elevated.\n"),
