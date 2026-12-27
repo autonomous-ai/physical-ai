@@ -494,10 +494,16 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
 /// The judge says "in the middle" of two words that only the pieces of the line have. In one piece it has none, and that reading
 /// has listened as far, so nobody waits for the rest: the line is over as it sounded, with no words. Of somebody whose words
 /// are there in one piece too, a "middle" holds the line as ever (the lamp, 27 Dec, 17:56:03: thirteen times in seven seconds).
+/// So it does in a line that is called, before the "middle" or after it: its words are the whole reading's (Hear 2, 27 Dec).
 #[test]
 fn a_line_without_a_word_in_one_piece_is_not_held_by_the_judge() {
-    for chair in [true, false] {
-        let mut room = Room::new(if chair { "chair" } else { "speech" });
+    for (name, chair, called) in [
+        ("chair", true, None),
+        ("speech", false, None),
+        ("called", true, Some(false)),
+        ("called-late", true, Some(true)),
+    ] {
+        let mut room = Room::new(name);
         let bus = Bus::new(&room.root).unwrap();
         let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
         room.senses(true);
@@ -517,26 +523,42 @@ fn a_line_without_a_word_in_one_piece_is_not_held_by_the_judge() {
         });
         world.publish_json(monotonic_us(), &talk).unwrap();
         thread::sleep(Duration::from_millis(300));
-        for _ in 0..2 {
+        for pause in 0..2 {
             room.hears(1_000, true);
-            room.hears(1_000, false);
+            // Called after the "middle", it is still short of where the quiet alone would end it.
+            let late = pause == 1 && called == Some(true);
+            room.hears(if late { 300 } else { 1_000 }, false);
             let line = loop {
                 let line = room.line().expect("the words at the pause");
-                assert!(!line.r#final, "{chair}: {line:?}");
+                assert!(!line.r#final, "{name}: {line:?}");
                 if line.until_us.is_some() {
                     break line;
                 }
             };
             assert!(line.words.is_some());
+            if pause == 1 && called == Some(false) {
+                room.called(&line.line);
+                thread::sleep(Duration::from_millis(50));
+            }
             let answer = serde_json::json!({"line": line.line, "until_us": line.until_us,
                 "finished": "no", "at_us": monotonic_us()});
             room.pauses.publish_json(monotonic_us(), &answer).unwrap();
             thread::sleep(Duration::from_millis(50));
+            if late {
+                room.called(&line.line);
+                thread::sleep(Duration::from_millis(50));
+            }
         }
         room.hears(1_000, false);
-        let last = room.lines.recv(Duration::from_millis(600)).unwrap();
-        let last = last.map(|message| message.parse::<HearingLine>().unwrap());
-        assert_eq!(last.is_some(), chair, "{last:?}");
+        // A called line comes once more with its better words while it is open.
+        let last = std::iter::from_fn(|| room.lines.recv(Duration::from_millis(600)).unwrap())
+            .map(|message| message.parse::<HearingLine>().unwrap())
+            .find(|line| line.r#final);
+        assert_eq!(
+            last.is_some(),
+            chair && called.is_none(),
+            "{name}: {last:?}"
+        );
         if let Some(line) = last {
             assert!(line.r#final && line.words.is_none(), "{line:?}");
         }

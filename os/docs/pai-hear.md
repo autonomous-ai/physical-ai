@@ -113,7 +113,7 @@ pause. A noise can have a word in the pieces and none in one piece. Then the jud
 words that will be gone (13 times in 7 s on the lamp, 27 Dec, and an answer stood still for it). So after its "no" the line is
 held no longer once the reading in one piece has listened up to their last speech and never had a word, not even one that went
 again: how it sounded decides, as where there are no words. A reader that isn't there yet says nothing of it, and the line is held
-as before. A room's lines are heard once, so there it is as it was.
+as before. So is a line that is called, also if the call is known only after that: its words are the whole reading's. A room's lines are heard once, so there it is as it was.
 
 **A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause
 the mind says whether they have finished, and also when somebody else has spoken on after them (`others_follow`, contract

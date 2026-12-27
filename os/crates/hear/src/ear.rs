@@ -588,7 +588,7 @@ impl Ear {
                 Heard::First(Told::NoWord(until_us)) => {
                     if self.lines.open() == Some(line.as_str()) {
                         self.no_word_us = Some(until_us);
-                        self.ends_without_a_word();
+                        self.holds_by_its_words();
                     }
                 }
                 Heard::First(Told::Better(until_us, words)) => {
@@ -701,13 +701,21 @@ impl Ear {
 
     /// The judge says that they are in the middle of it, by words that the line won't have: how it sounded decides, as where
     /// there are none ([`Told::NoWord`]). Asked again and again about two such words, it had said so thirteen times in seven
-    /// seconds, and an answer stood still for it (the lamp, 27 Dec, 17:56:03).
-    fn ends_without_a_word(&mut self) {
-        if let Some(until_us) = self
+    /// seconds, and an answer stood still for it (the lamp, 27 Dec, 17:56:03). A called line has the words of its whole
+    /// reading, whatever the one piece has: there the judge's word holds, also when the call is known only after it.
+    fn holds_by_its_words(&mut self) {
+        let Some(until_us) = self
             .no_word_us
             .filter(|_| self.no_word_us == self.middle_us)
-        {
-            let line = self.lines.open().unwrap_or_default();
+        else {
+            return;
+        };
+        let Some(line) = self.lines.open() else {
+            return;
+        };
+        if self.again.comes(line) {
+            self.turn.judged(until_us, Finished::No);
+        } else {
             log(&format!(
                 "line {line}: no word in one piece: it isn't held any longer for words that only its pieces have"
             ));
@@ -747,6 +755,7 @@ impl Ear {
         if verdict.called.open && self.lines.open() == Some(verdict.line.as_str()) {
             self.begins_better();
             self.tells_better();
+            self.holds_by_its_words();
         }
         let again = &self.again;
         self.ahead.retain(|(line, _)| again.keeps(line));
@@ -1093,9 +1102,10 @@ pub fn serve(
                     ear.others_follow();
                 }
                 ear.turn.judged(answer.until_us, answer.finished);
-                if answer.finished == Finished::No {
-                    ear.middle_us = Some(answer.until_us);
-                    ear.ends_without_a_word();
+                if answer.finished != Finished::Asked {
+                    let middle = answer.finished == Finished::No;
+                    ear.middle_us = middle.then_some(answer.until_us);
+                    ear.holds_by_its_words();
                 }
             }
         }
