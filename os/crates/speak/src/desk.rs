@@ -6,8 +6,8 @@
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
-    LineSource, MindCause, MindDecision, Output, SaidLine, SpeakerPlayed, StopBy, TalkPiece,
-    TurnState, Voice, VoiceNow, VoiceSaying, Went,
+    LineSource, MindCause, MindDecision, Output, RobotOutcome, SaidLine, SpeakerPlayed, StopBy,
+    TalkPiece, TurnState, Voice, VoiceNow, VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
@@ -239,8 +239,8 @@ impl Desk {
     /// A person's stop: all that was asked before they said it ends.
     pub fn stop(&mut self, stop: &GateStop) {
         let why = match stop.by {
-            StopBy::Said => "stopped",
-            StopBy::Touch => "touched",
+            StopBy::Said => RobotOutcome::STOPPED,
+            StopBy::Touch => RobotOutcome::TOUCHED,
             // They may want the rest: `pai-mind` keeps it.
             StopBy::Wait => "user_interrupted",
         };
