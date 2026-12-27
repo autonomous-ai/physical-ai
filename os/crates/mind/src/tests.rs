@@ -21241,11 +21241,40 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
         // Said or not, whoever hears of the decision hears which remark it is about, and what became of that.
-        eprintln!(
-            "bl {what}: {:?}",
-            decision.about.as_ref().map(|a| a.taken_up)
-        );
-        let about = decision.about.as_ref().map(|a| a.taken_up);
+        let about = match what {
+            "they took it up" | "somebody quotes the lamp" => Some(Some(true)),
+            "left open"
+            | "nobody said a word"
+            | "something has changed"
+            | "no last answers"
+            | "no answer about a change"
+            | "no answer about the subject"
+            | "a change alone is enough"
+            | "the change check hangs"
+            | "identical with nothing in between" => Some(Some(false)),
+            // Its words are about something else than the wish was, though that one was left open.
+            "its words are about something else"
+            | "a new subject alone is enough"
+            | "a new subject when the change check hangs"
+            // About none of them, or nobody could tell in time.
+            | "something new"
+            | "no such line"
+            | "a number in its name"
+            | "a wrong line"
+            | "somebody may be hurt"
+            | "identical after no first answer"
+            | "identical after failure"
+            | "identical despite a new wish"
+            | "identical with both answers missing"
+            | "identical but somebody may be hurt"
+            | "identical after they spoke"
+            | "identical with danger while the subject hangs"
+            | "identical with danger despite a new wish"
+            | "it failed"
+            | "it hangs"
+            | "an answer to a line" => None,
+            _ => panic!("what is {what} about?"),
+        };
         let told = decision.about.as_ref();
         assert_eq!(told.map(|about| about.taken_up), about, "{what}");
         assert!(told.is_none_or(|about| about.ask == "t-240"), "{what}");
