@@ -217,7 +217,7 @@ mod tests {
             ms(said, "answered") >= 90 && ms(said, "whole") < 90,
             "{said}"
         );
-        assert!(refused.starts_with("4 letters from elevenlabs, again, Refused(429): connected "));
+        assert!(refused.starts_with("4 letters from elevenlabs, again, Busy(None): connected "));
         assert!(refused.contains(", first sound never, whole never; "));
         assert!(silent.starts_with("4 letters from elevenlabs, given up: connected "));
         assert!(silent.contains(", answered never, "), "{silent}");

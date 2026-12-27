@@ -18,7 +18,7 @@ use pai_msgs::{
 };
 use serde_json::{Value, json};
 use std::{fmt, path::Path, sync::Arc, time::Duration};
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::sync::{Mutex, OwnedMutexGuard, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
 /// Whose service speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +63,8 @@ pub enum Fault {
     Setting,
     /// The service said no, with this HTTP status.
     Refused(u16),
+    /// It is asked too much at once (429), and says in how many seconds it isn't, if it does.
+    Busy(Option<u64>),
     /// Nothing came in time.
     Slow,
     /// The connection failed or broke.
@@ -237,6 +239,8 @@ pub struct Service {
     anew: reqwest::Client,
     /// Held by the sentence that is being made, where the service makes one at a time.
     one: Arc<Mutex<()>>,
+    /// The sentences it makes now, each with a place, so that one it was too much for can wait for the others.
+    places: Arc<RwLock<()>>,
     /// It is the relay's nearer server, and who names it: the same voice stands behind it, at the
     /// relay's own address.
     near: Option<Near>,
@@ -270,6 +274,7 @@ impl Service {
             client: client().build().map_err(|_| Fault::Setting)?,
             anew: anew.build().map_err(|_| Fault::Setting)?,
             one: Arc::default(),
+            places: Arc::default(),
             near: None,
             setting,
         })
@@ -310,7 +315,11 @@ impl Service {
     /// It couldn't begin a sentence, or not end one: the nearer server is then left alone until the
     /// relay has been asked again, unless what it said is the service's word on the sentence.
     pub fn failed(&self, why: Fault) {
-        let word = matches!(why, Fault::Refused(status) if !near::fails(status));
+        let word = match why {
+            Fault::Refused(status) => !near::fails(status),
+            Fault::Busy(_) => true,
+            _ => false,
+        };
         if let Some(near) = self.near.as_ref().filter(|_| !word) {
             near.failed(&self.setting.base_url, &format!("{why:?}"));
         }
@@ -336,6 +345,27 @@ impl Service {
             Provider::Phonon => Some(self.one.clone().lock_owned().await),
             _ => None,
         }
+    }
+
+    /// A place among the sentences it makes: the [`Sound`] keeps it.
+    pub async fn place(&self) -> Place {
+        Place::Beside(self.places.clone().read_owned().await)
+    }
+
+    /// Until it may be asked again, after it was asked too much at once: as long as it said, and without that until the
+    /// other sentences here are made. That was too much for it, so this one is then made alone. None if that is longer
+    /// than it may take for a first sound.
+    pub async fn free(&self, after_s: Option<u64>) -> Option<Place> {
+        let most = self.first_sound();
+        let Some(after) = after_s.map(Duration::from_secs) else {
+            let others = tokio::time::timeout(most, self.places.clone().write_owned());
+            return others.await.ok().map(Place::Alone);
+        };
+        if after > most {
+            return None;
+        }
+        tokio::time::sleep(after).await;
+        Some(self.place().await)
     }
 
     /// Opens the connection that the next sentence is asked on, as a new one is a part of the wait for its first sound.
@@ -397,8 +427,14 @@ impl Service {
             .await;
         let answer = sent.map_err(why).and_then(|response| {
             took.answered();
-            if !response.status().is_success() {
-                return Err(Fault::Refused(response.status().as_u16()));
+            match response.status().as_u16() {
+                200..=299 => {}
+                429 => {
+                    let after = response.headers().get("retry-after");
+                    let after = after.and_then(|after| after.to_str().ok()?.trim().parse().ok());
+                    return Err(Fault::Busy(after));
+                }
+                status => return Err(Fault::Refused(status)),
             }
             if !is_sound(&response, provider == Provider::Gemini) {
                 return Err(Fault::NoSound);
@@ -425,6 +461,13 @@ fn why(error: reqwest::Error) -> Fault {
     }
 }
 
+/// A sentence's place at its service, for as long as it is made there.
+#[derive(Debug)]
+pub enum Place {
+    Beside(OwnedRwLockReadGuard<()>),
+    Alone(OwnedRwLockWriteGuard<()>),
+}
+
 /// A piece's sound, as it comes.
 #[derive(Debug, Default)]
 pub struct Sound {
@@ -438,13 +481,15 @@ pub struct Sound {
     /// Where it is made on the lamp.
     frames: Option<Frames>,
     turn: Option<OwnedMutexGuard<()>>,
+    place: Option<Place>,
     took: Option<Took>,
 }
 
 impl Sound {
-    /// The next sentence waits until this one is made, or dropped.
-    pub fn holds(&mut self, turn: Option<OwnedMutexGuard<()>>) {
+    /// The next sentence waits until this one is made, or dropped; so does one that was too much beside it.
+    pub fn holds(&mut self, turn: Option<OwnedMutexGuard<()>>, place: Place) {
         self.turn = turn;
+        self.place = Some(place);
     }
 
     /// The next of it; none at its end.
