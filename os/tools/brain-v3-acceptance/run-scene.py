@@ -925,6 +925,9 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
             print(line)
     passed, failed, warned = count(report)
     say(f"{scene}: {passed} PASS, {failed} FAIL, {warned} WARN")
+    for line in read(folder, "check.log").splitlines():
+        if line.startswith(("INFO times", "PASS danced", "FAIL", "PASS one-at")):
+            say(line[:900])
     # What the body's balance guard, and its feeling for hands, did meanwhile, in its own words.
     for line in read(folder, "sim.log").splitlines():
         if line.startswith("pai-body: step") and any(word in line for word in ("anti-tip", "dropped", "resistance", "of its arm")):
