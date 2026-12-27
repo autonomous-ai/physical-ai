@@ -1702,6 +1702,8 @@ impl Tasks for ActTasks {
     ) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
         let mut request = ask.request(skill, task);
+        // Whether one send of it was taken: then it may have begun, whoever is there for a later one.
+        let mut was_sent = false;
         loop {
             request.at_us = crate::clock::now_us().max(1);
             // Register before sending, without blocking a stop that needs
@@ -1722,6 +1724,7 @@ impl Tasks for ActTasks {
                 if let Some(one) = pending.iter_mut().find(|one| one.request.id == ask.id) {
                     if matches!(delivery, Ok(true)) {
                         one.sent = true;
+                        was_sent = true;
                     } else {
                         pending.retain(|one| one.request.id != ask.id);
                         return Err(match delivery {
@@ -1729,6 +1732,7 @@ impl Tasks for ActTasks {
                                 eprintln!("pai-mind: {}: {error}", TasksRequest::TOPIC);
                                 "bad_request".into()
                             }
+                            _ if was_sent => crate::outcomes::NO_ANSWER.into(),
                             _ => "not_there".into(),
                         });
                     }

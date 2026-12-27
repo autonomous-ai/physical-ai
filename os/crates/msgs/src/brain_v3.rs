@@ -733,6 +733,18 @@ impl RobotOutcome {
     /// By a touch on the head, in `pai-speak`'s word.
     pub const TOUCHED: &str = "touched";
 
+    /// The part that had it went away without a word of how it ended, and the one after it told that.
+    pub const NOT_KNOWN: &str = "not_known";
+    /// The part itself can't tell: a store or the sound card gave no answer it could read.
+    pub const UNCERTAIN: &str = "uncertain";
+
+    /// Whether nobody knows if it was done: it may have been. A `failed` for one of these two is that and no failure, so
+    /// an end has five meanings with four names. A fifth name would be one that no older reader can read, and an end it
+    /// can't read is lost to it.
+    pub fn is_not_known(outcome: Went, why: Option<&str>) -> bool {
+        outcome == Went::Failed && matches!(why, Some(Self::NOT_KNOWN | Self::UNCERTAIN))
+    }
+
     /// Whether a person stopped it, told so by the voice.
     pub fn stopped_by_a_person(&self) -> bool {
         let why = self.why.as_deref();

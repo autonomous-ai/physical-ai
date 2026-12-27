@@ -2918,6 +2918,7 @@ impl Mind {
             }
             let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
+                let result = outcomes::in_words(&result);
                 let content = match pictures.remove(&call.id) {
                     Some(jpeg) => see::content(&result, &jpeg),
                     None => result.to_string().into(),
@@ -3641,7 +3642,7 @@ impl Mind {
             if call.name == acts::GO_TO_SLEEP {
                 // Only an answer said here is known to be over.
                 if !self.speaking_aloud() {
-                    results.push(acts::not_taken("not_there"));
+                    results.push(acts::not_aloud());
                     continue;
                 }
                 if let Ok(mut to_sleep) = self.to_sleep.lock() {
@@ -3907,7 +3908,8 @@ impl Mind {
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
-                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at]) {
+                    let taken = result["ok"] == true || outcomes::is_open(&result);
+                    if act.is_some() && taken && has_outcome(&calls[at]) {
                         // With nothing heard yet, the end of a motion, or of a skill whose note
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
@@ -3968,7 +3970,14 @@ impl Mind {
             return results;
         }
         let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
+        let open = (results.iter().map(outcomes::is_open)).collect::<Vec<_>>();
         self.came_to(awaited, &mut results).await;
+        // Kept as not done above, for want of an answer: it was done, or goes on.
+        for (at, _) in
+            (open.iter().enumerate()).filter(|(at, open)| **open && results[*at]["ok"] == true)
+        {
+            self.held.done(cause, &calls[at].id);
+        }
         if changed {
             answer.view_us = clock::now_us();
         }
