@@ -3131,6 +3131,26 @@ impl<P: Persistence> Engine<P> {
         recent
     }
 
+    /// Share the spoken receipt and its acknowledgement with skill creation.
+    pub(crate) fn skill_receipt(&mut self, work: TaskWork, now: &Clock) -> Result<(), Error> {
+        self.clock(now)?;
+        let mut next = self.state.clone();
+        next_audit(&mut next, now)?;
+        next.pages.push(work);
+        self.save(next)
+    }
+
+    /// Give a script's approval question its own work number, even across
+    /// restarts. The question and answer themselves stay in memory.
+    pub(crate) fn question_id(&mut self, now: &Clock) -> Result<u64, Error> {
+        self.clock(now)?;
+        let mut next = self.state.clone();
+        next_audit(&mut next, now)?;
+        let id = take(&mut next.next_task_id)?;
+        self.save(next)?;
+        Ok(id)
+    }
+
     /// The agent writes outside the owner loop. Store the start before
     /// returning its work number, so even a restart has an answer to give.
     pub(crate) fn page_update(
@@ -3149,7 +3169,8 @@ impl<P: Persistence> Engine<P> {
                 saved,
             } => {
                 let id = take(&mut next.next_task_id)?;
-                next.pages.retain(|p| p.status != WorkStatus::Stopped);
+                next.pages
+                    .retain(|p| p.status != WorkStatus::Stopped || p.untold.is_some());
                 next.pages.push(TaskWork {
                     id,
                     status: WorkStatus::Started,
@@ -5823,6 +5844,26 @@ mod tests {
     /// Work somebody asked for aloud says which of its words nobody told them: its question, then its
     /// end, each until it was told. A stopped one has none, nor one nobody asked for, a program's or
     /// a forgotten one.
+    #[test]
+    fn a_skill_receipt_survives_restart_until_told_once() {
+        let (mut engine, memory) = opened();
+        let id = engine.question_id(&clock(10)).unwrap();
+        let work:TaskWork=serde_json::from_value(json!({"id":id,"status":"done","skill":"desk","goal":"desk","line_us":5,"cause":"line-1","untold":44})).unwrap();
+        engine.skill_receipt(work, &clock(11)).unwrap();
+        let mut engine = Engine::open(memory, targets(), STORE, RESTART, &clock(12)).unwrap();
+        let now = engine.progress(&clock(12), &BTreeSet::new(), None);
+        now.check().unwrap();
+        assert_eq!(now.tasks[0].untold, Some(44));
+        engine.work_told(STORE, id, 44, &clock(13)).unwrap();
+        assert!(
+            engine
+                .progress(&clock(14), &BTreeSet::new(), None)
+                .tasks
+                .is_empty()
+        );
+        assert_ne!(id, engine.question_id(&clock(15)).unwrap());
+    }
+
     #[test]
     fn stop_a_page_before_the_agent_returns() {
         use crate::skill_make::pages::Update;

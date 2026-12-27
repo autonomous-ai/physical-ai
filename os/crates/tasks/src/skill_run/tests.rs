@@ -70,6 +70,9 @@ impl Place {
             sha256: "a".repeat(64),
             grants: vec!["speak".into()],
             asked_aloud: false,
+            cause: None,
+            line_us: None,
+            person: None,
             watch: false,
         }
     }

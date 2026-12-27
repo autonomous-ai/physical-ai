@@ -94,7 +94,10 @@ impl Drop for StopReply {
 fn asked_of_person(
     asks: &mut crate::person_asks::Asks,
     work: &Work,
-    now: impl FnOnce() -> io::Result<TasksProgress>,
+    engine: &mut Engine<Store>,
+    clock: impl FnOnce() -> io::Result<ClockSample>,
+    stops: &BTreeSet<u64>,
+    forgotten: Option<&crate::works::Forgotten>,
 ) -> io::Result<Option<Result<Value, &'static str>>> {
     // Whose question it is and whose answer, the route says (`bus_tasks`).
     let trusted = work.route == Route::Voice;
@@ -104,12 +107,58 @@ fn asked_of_person(
         {
             Some(Err("untrusted"))
         }
-        Request::AskPerson { id, question, say } => {
-            Some(asks.ask(&now()?, *id, (question, say), pai_bus::monotonic_us()))
+        Request::GetTask { id, person } => asks.task(*id, person.as_deref()).map(Ok),
+        Request::AskPerson {
+            id,
+            run,
+            skill,
+            until_us,
+            question,
+            say,
+        } => {
+            let now = clock()?;
+            let work = engine.progress(&now, stops, forgotten);
+            Some(match (id, run, skill, until_us) {
+                (Some(id), None, None, None) => {
+                    asks.ask(&work, *id, (question, say), pai_bus::monotonic_us())
+                }
+                (None, Some(run), Some(skill), Some(until)) => {
+                    asks.ask_run(work, run, skill, *until, (question, say), || {
+                        engine.question_id(&now).map_err(|e| e.code)
+                    })
+                }
+                _ => Err("bad_request"),
+            })
         }
-        Request::Asked { id, word } => {
-            asks.follow(&now()?);
-            Some(asks.state(*id, *word))
+        Request::Asked {
+            id,
+            word,
+            run,
+            finish,
+            result,
+        } => {
+            let now = clock()?;
+            asks.follow(&engine.progress(&now, stops, forgotten));
+            if let Some(result) = result {
+                let (true, Some(run)) = (*finish, run) else {
+                    return Ok(Some(Err("bad_request")));
+                };
+                let receipt = asks
+                    .receipt(*id, *word, run, result)
+                    .and_then(|work| engine.skill_receipt(work, &now).map_err(|e| e.code));
+                if let Err(code) = receipt {
+                    return Ok(Some(Err(code)));
+                }
+            }
+            Some(asks.read_for(*id, *word, run.as_deref(), *finish))
+        }
+        Request::Stop { id, guard, .. }
+            if trusted
+                && guard.store_id == engine.store_id()
+                && guard.revision == engine.revision()
+                && asks.stop_run(*id) =>
+        {
+            Some(Ok(json!({"id":id,"stop":"stopped"})))
         }
         Request::AnswerAsk {
             id,
@@ -118,7 +167,7 @@ fn asked_of_person(
             yes,
             line_us,
         } => {
-            asks.follow(&now()?);
+            asks.follow(&engine.progress(&clock()?, stops, forgotten));
             Some(asks.answer((*id, *word), (words, *yes), *line_us))
         }
         Request::WorkTold { id, word, .. } if trusted => {
@@ -3481,7 +3530,11 @@ fn owner<C: Clock>(
                 } else if let (Request::TasksNow {}, Some(tracker), Some(record)) =
                     (&work.request, tracker.as_ref(), tasks_now.as_mut())
                 {
-                    record.refresh(&engine.for_stop(&clock.sample()?), tracker, unix_ms());
+                    record.refresh(
+                        &person_asks.for_stop(engine.for_stop(&clock.sample()?)),
+                        tracker,
+                        unix_ms(),
+                    );
                     let answer = engine.identified(record.body(unix_ms()));
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
@@ -3576,6 +3629,7 @@ fn owner<C: Clock>(
                         let mark = engine.forget_mark();
                         let kept = mark.save(&forgotten_file);
                         forgotten = Some(mark);
+                        person_asks.forget_runs();
                         crate::works::forget_all();
                         let index = crate::session_index::forget(&session_index);
                         let hermes = crate::hermes_config::forget(
@@ -3629,9 +3683,14 @@ fn owner<C: Clock>(
                         engine.answer_ended((*id, *word), words, *line_us, &clock.sample()?);
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
-                } else if let Some(said) = asked_of_person(&mut person_asks, &work, || {
-                    Ok(engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref()))
-                })? {
+                } else if let Some(said) = asked_of_person(
+                    &mut person_asks,
+                    &work,
+                    &mut engine,
+                    || clock.sample(),
+                    &stop_asked,
+                    forgotten.as_ref(),
+                )? {
                     let answer = said
                         .map_err(|code| EngineError {
                             code,
@@ -3775,13 +3834,18 @@ fn owner<C: Clock>(
             }
             forgotten = Some(mark);
             // What is under way is opened again from the store, below.
+            person_asks.forget_runs();
             crate::works::forget_all();
             works_due = Instant::now();
         }
         // "Tasks now" takes each task's line before the watch can let the
         // task go, below.
         if let (Some(record), Some(tracker)) = (tasks_now.as_mut(), tracker.as_ref()) {
-            record.refresh(&engine.for_stop(&clock.sample()?), tracker, unix_ms());
+            record.refresh(
+                &person_asks.for_stop(engine.for_stop(&clock.sample()?)),
+                tracker,
+                unix_ms(),
+            );
         }
         // The work records too, before the watch lets a task's line go.
         if works_due <= Instant::now() {
