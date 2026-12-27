@@ -4560,9 +4560,7 @@ impl Mind {
                 return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
             }
             Reservation::Busy => return (None, serde_json::json!({"ok":false,"why":"busy"})),
-            // Independent work can still go alongside without borrowing
-            // the first job's questions or the answers to them.
-            Reservation::OtherJob | Reservation::Direct => answer.work_asked.push(ask.id.clone()),
+            Reservation::Direct => answer.work_asked.push(ask.id.clone()),
         }
         // A forget before selection must not fall through to a bare request.
         let senses = self.senses.clone();

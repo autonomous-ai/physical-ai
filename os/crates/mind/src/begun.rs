@@ -1006,15 +1006,15 @@ impl Mind {
                 system.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
             }
         }
-        if let Some(request) = preparing
-            && request.at_us > read.forgot_us
-            && !pending.iter().any(|one| one.id == request.id)
-            && !work_read.as_ref().is_some_and(|w| {
-                w.tasks
-                    .iter()
-                    .any(|job| job.ask.as_ref() == Some(&request.id))
-            })
-        {
+        for request in preparing.into_iter().filter(|request| {
+            request.at_us > read.forgot_us
+                && !pending.iter().any(|one| one.id == request.id)
+                && !work_read.as_ref().is_some_and(|w| {
+                    w.tasks
+                        .iter()
+                        .any(|job| job.ask.as_ref() == Some(&request.id))
+                })
+        }) {
             system.push_str("\n\n");
             system.push_str(&tasks::queued(&request, to, now_us));
         }
