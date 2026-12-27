@@ -370,6 +370,7 @@ fn as_said(word: &HearingWord) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
         faced: false,
         start_us: word.from_us,
         words: word.words.clone(),

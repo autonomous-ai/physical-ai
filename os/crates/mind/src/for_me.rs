@@ -10,7 +10,9 @@
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{A_WORD, Ask, Model, Piece, Taken};
-use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
+use pai_msgs::{
+    CallKind, FACED_BEFORE_US, HearingLine, SeenTurned, SpeakerSeen, WorldEventKind, WorldView,
+};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -113,6 +115,8 @@ pub struct Heard {
     pub who: Who,
     /// None when that wasn't seen.
     pub turned: Option<Turned>,
+    /// The eyes looked all through it, and nobody in view said it.
+    pub unseen: bool,
     pub view: View,
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
@@ -138,6 +142,7 @@ pub struct Heard {
 pub(crate) struct Room {
     who: Who,
     turned: Option<Turned>,
+    unseen: bool,
     view: View,
     sounds: Sounds,
     before: Vec<(u64, Who)>,
@@ -173,6 +178,7 @@ impl Room {
             && self.overlap == now.overlap
             && self.saying == now.saying
             && self.turned == now.turned
+            && self.unseen == now.unseen
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
             && self.sounds.name_heard() == now.sounds.name_heard()
@@ -239,6 +245,7 @@ impl Heard {
             overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
+            unseen: self.unseen,
             view: self.view,
             sounds: self.sounds,
             before: self
@@ -280,7 +287,14 @@ impl Heard {
             })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
-        let who = who_said(line.face.as_deref(), voice, world);
+        let unseen = line.seen_by == Some(SpeakerSeen::NobodyInView);
+        let who = match who_said(line.face.as_deref(), voice, world) {
+            // The one with that voice is in view and was seen not to say it: it is somebody else's, much alike.
+            Who::Voice(track) if unseen && world.people.iter().any(|one| one.track == track) => {
+                voice.map_or(Who::Somebody, |voice| Who::Voice(format!("voice {voice}")))
+            }
+            who => who,
+        };
         let turned = || {
             // Of the face seen saying this very line: a voice alone can be another's, much alike.
             line.face.as_ref()?;
@@ -291,6 +305,11 @@ impl Heard {
                     WorldEventKind::Facing | WorldEventKind::FacingAway
                 ) && entry.r#ref.as_ref() == Some(track)
             });
+            // Which way they are turned while they speak the eyes can't tell: what they saw before says nothing of it.
+            let them = world.people.iter().find(|person| person.track == *track);
+            if them.is_some_and(|them| them.seen_turned().is_none()) {
+                return None;
+            }
             let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
                 Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
@@ -300,14 +319,11 @@ impl Heard {
                 Some((_, false)) => Some(Turned::Away),
                 // No turn is told any more: as they stand now is how they stood.
                 None => {
-                    let them = world.people.iter().find(|person| person.track == *track);
-                    them.map(|person| {
-                        if person.facing {
-                            Turned::Already
-                        } else {
-                            Turned::Away
-                        }
-                    })
+                    them.and_then(pai_msgs::WorldPerson::seen_turned)
+                        .map(|turned| match turned {
+                            SeenTurned::To => Turned::Already,
+                            SeenTurned::Away => Turned::Away,
+                        })
                 }
             }
         };
@@ -315,6 +331,7 @@ impl Heard {
         let faces = signals.and_then(|signals| signals.faces.as_ref());
         Some(Self {
             turned: turned(),
+            unseen,
             words,
             view: match (signals.map(|signals| signals.camera), faces) {
                 (Some(false), _) => View::Shut,
@@ -494,6 +511,9 @@ pub fn told(heard: &Heard) -> String {
         Some(Turned::Already) => "The one who spoke was facing you before they spoke too.\n",
         Some(Turned::Away) => "The one who spoke is turned away from you.\n",
     });
+    if heard.unseen && matches!(heard.view, View::Faces(1..)) {
+        text.push_str("You saw that nobody in view said it.\n");
+    }
     text.push_str("Said before, oldest first:\n");
     let mut before: Vec<&Before> = heard.before.iter().collect();
     before.sort_by_key(|said| std::cmp::Reverse(said.ago_s));
@@ -879,6 +899,7 @@ mod tests {
             words: "The one on the box.".into(),
             who: voice("v7"),
             turned: Some(Turned::Already),
+            unseen: false,
             view: View::Faces(2),
             before: vec![
                 before(4, voice("v2"), "Which one?"),
@@ -1287,6 +1308,7 @@ mod tests {
             words: "Yes, please.".into(),
             who: Who::Somebody,
             turned: None,
+            unseen: false,
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),

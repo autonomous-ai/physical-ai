@@ -4988,6 +4988,12 @@ pub fn picture(world: &Value) -> String {
             for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
             }
+            // Not turned to it is told only where that was seen.
+            if person.remove("turned").is_none()
+                && person.get("facing") == Some(&Value::Bool(false))
+            {
+                person.remove("facing");
+            }
         }
     }
     Value::Object(picture).to_string()

@@ -411,6 +411,7 @@ impl Signals {
         let when = |seen: bool, ago_s, was| seen.then(|| seen_at(ago_s, was, at_us));
         let now = LastSeen {
             since_us: seen_at(seen.looked_s, was.map(|was| was.since_us), at_us),
+            missed_s: seen.missed_s,
             drank_us: when(
                 seen.drank,
                 doing.drank_s_ago,

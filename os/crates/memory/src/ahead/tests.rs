@@ -15,6 +15,7 @@ fn heard(line: &str, who: Option<PersonSlot>) -> HearingLine {
         },
         who,
         face: None,
+        seen_by: None,
         faced: false,
         start_us: 1,
         until_us: None,

@@ -210,6 +210,11 @@ pub struct Sitting {
     /// When the first burst of this count was answered: before that nobody looked, so nothing unseen
     /// is told.
     looked_us: Option<u64>,
+    /// When the last burst was answered, and whether one since then came to nothing.
+    answered_us: Option<u64>,
+    failed_since: bool,
+    /// For how long, up to the last answer, it couldn't look.
+    missed_us: u64,
     /// [`BREAK_IS_STANDING`] on: a stretch is not taken as a break.
     break_is_standing: bool,
     /// How many times a drink and eating were newly seen this sitting:
@@ -279,6 +284,9 @@ impl Sitting {
             confidence: 0.0,
             last_burst: [false; 3],
             looked_us: None,
+            answered_us: None,
+            failed_since: false,
+            missed_us: 0,
             break_is_standing: false,
             drank_seen: 0,
             ate_seen: 0,
@@ -417,10 +425,23 @@ impl Sitting {
         !(self.break_is_standing && kind == Doing::Break)
     }
 
+    /// A look came to nothing, or none may be made now: busy, failed, the gate shut.
+    pub fn missed(&mut self) {
+        self.failed_since = true;
+    }
+
+    /// For how long it couldn't look in this count, up to `now_us`: since the last answer, once a look came to nothing.
+    fn missed_us(&self, now_us: u64) -> u64 {
+        let since = self.answered_us.filter(|_| self.failed_since);
+        self.missed_us + since.map_or(0, |since| now_us.saturating_sub(since))
+    }
+
     /// Take one burst's sightings at `now_us`; returns those newly seen
     /// (not seen in the burst before), for `humans/doing_seen`.
     pub fn saw(&mut self, seen: &[DoingSeen], now_us: u64) -> Vec<DoingSeen> {
         self.looked_us.get_or_insert(now_us);
+        self.missed_us = self.missed_us(now_us);
+        (self.answered_us, self.failed_since) = (Some(now_us), false);
         let mut this_burst = [false; 3];
         let mut newly = Vec::new();
         for sighting in seen {
@@ -462,6 +483,7 @@ impl Sitting {
     /// either side of it, counts once (the owner's call on #7401, 19 Nov).
     pub fn took(&mut self, finished: &Finished, more_said: bool, now_us: u64) -> Vec<DoingSeen> {
         if finished.outcome != Outcome::Answered {
+            self.missed();
             return Vec::new();
         }
         let newly = self.saw(&finished.seen, now_us);
@@ -497,6 +519,7 @@ impl Sitting {
             confidence: self.confidence,
             seen: self.looked_us.map(|from| DoingsSeen {
                 looked_s: seconds(from, now_us),
+                missed_s: seconds(0, self.missed_us(now_us)),
                 drank: self.drank_us.is_some(),
                 ate: self.ate_us.is_some(),
                 broke: self.break_us.is_some(),
@@ -661,6 +684,9 @@ mod tests {
                 confidence: 0.0,
                 last_burst: [false; 3],
                 looked_us: None,
+                answered_us: None,
+                failed_since: false,
+                missed_us: 0,
                 break_is_standing: false,
                 drank_seen: 0,
                 ate_seen: 0,

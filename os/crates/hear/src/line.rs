@@ -80,6 +80,7 @@ impl Told {
             },
             who: None,
             face: None,
+            seen_by: None,
             faced: false,
             start_us: self.start_us,
             words: self.words.clone(),

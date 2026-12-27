@@ -66,6 +66,19 @@ struct Read {
     lips: LipsRead,
 }
 
+impl SaidBy {
+    /// As a line tells it; nothing where they looked and can't tell.
+    pub fn told(&self) -> Option<pai_msgs::SpeakerSeen> {
+        use pai_msgs::SpeakerSeen;
+        match self {
+            Self::Face { .. } => Some(SpeakerSeen::Face),
+            Self::Unseen => Some(SpeakerSeen::NobodyInView),
+            Self::NotLooked => Some(SpeakerSeen::NotLooked),
+            Self::NotKnown => None,
+        }
+    }
+}
+
 impl Read {
     /// Whether more than half of its second is in what was said from `start_us` to `end_us`: how well lips
     /// fit a second tells of whoever spoke for most of it, and so of one line and never of two.

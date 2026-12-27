@@ -1219,6 +1219,10 @@ pub struct HearingLine {
     /// their place is somebody else's then (contract 0.354). Absent from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
+    /// Whether the eyes saw who said it, as `pai-world` found it: with the line from there alone ([`Self::as_seen_in`]).
+    /// The hearing never says it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_by: Option<crate::SpeakerSeen>,
     /// Someone was turned to the lamp as it was said ([`crate::FacedLooks`]), said with the final
     /// line: a fact of the room, whoever it was and whoever the line was for (contract 0.141).
     /// Not typed: nobody was heard.
@@ -1389,6 +1393,7 @@ impl HearingLine {
         if let (None, Some(face)) = (&self.face, seen["face"].as_str()) {
             (self.face, self.who) = (Some(face.to_owned()), who);
         }
+        self.seen_by = serde::Deserialize::deserialize(&seen["seen_by"]).ok();
         self.faced |= self.r#final && seen["faced"] == true;
         self
     }

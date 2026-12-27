@@ -330,6 +330,9 @@ pub struct LastSeen {
     /// Since when they have looked for it: within a sitting too they begin again, as when somebody
     /// stands up for a moment.
     pub since_us: u64,
+    /// For how many seconds of the time since then they couldn't look.
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub missed_s: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub drank_us: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

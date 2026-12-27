@@ -515,6 +515,7 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
         faced: false,
         start_us: at_us - 1_000_000,
         words: words.map(Into::into),
@@ -818,8 +819,8 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             HumanDoingNow { doing: DoingNow::OnACall, confidence: 0.6 },
         ], checked!(HumanDoingNow)),
         sense(Input::Doing, [
-            HumanDoing { drank_s_ago: 600, ate_s_ago: 1_200, break_s_ago: 1_000, last: Doing::Drinking, confidence: 0.9, seen: Some(DoingsSeen { looked_s: 1_200, drank: true, ate: true, broke: true }) },
-            HumanDoing { drank_s_ago: 60, ate_s_ago: 100, break_s_ago: 300, last: Doing::Eating, confidence: 0.6, seen: Some(DoingsSeen { looked_s: 900, drank: false, ate: false, broke: false }) },
+            HumanDoing { drank_s_ago: 600, ate_s_ago: 1_200, break_s_ago: 1_000, last: Doing::Drinking, confidence: 0.9, seen: Some(DoingsSeen { looked_s: 1_200, missed_s: 0, drank: true, ate: true, broke: true }) },
+            HumanDoing { drank_s_ago: 60, ate_s_ago: 100, break_s_ago: 300, last: Doing::Eating, confidence: 0.6, seen: Some(DoingsSeen { looked_s: 900, missed_s: 300, drank: false, ate: false, broke: false }) },
         ], checked!(HumanDoing)),
         sense(Input::DoingMore, [
             HumanDoingMore { tired_s_ago: 100, tired_seen: 1, drank_seen: 1, ate_seen: 1, desk_work_s_ago: 5, desk_work: DeskWork::Computer, desk_s: 300, celebrate_seen: 1 + second / 6, yawn_seen: 1, yawn_s_ago: 100, stretch_seen: 1, stretch_s_ago: 200 },

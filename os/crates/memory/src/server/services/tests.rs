@@ -1252,6 +1252,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     },
                     who,
                     face: None,
+                    seen_by: None,
                     faced: false,
                     start_us: 1,
                     until_us: None,

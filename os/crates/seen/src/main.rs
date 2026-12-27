@@ -710,6 +710,11 @@ fn serve_following(
         }
         // Kept through a short closing: nothing said from it.
         let sitting_held = plan.sitting.holds();
+        if gate.is_err()
+            && let Some(sitting) = seat.sitting_mut()
+        {
+            sitting.missed();
+        }
         // Whether this tick's burst answer raised a count (#7401).
         let mut raised = false;
         if let Some((taker, sink)) = frames.as_mut() {

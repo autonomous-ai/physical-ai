@@ -200,6 +200,7 @@ impl List {
             face: line.face.clone(),
             person,
             unseen,
+            seen_by: line.seen_by,
             faced: line.faced,
             called: known.called,
             opened: line.opened,
@@ -245,6 +246,7 @@ impl List {
             && let Some(heard) = &mut entry.heard
         {
             heard.unseen = *by == SaidBy::Unseen;
+            heard.seen_by = by.told();
             if let SaidBy::Face { face, who, .. } = by {
                 (heard.face, heard.who, heard.person) = (Some(face.clone()), *who, person);
                 entry.face = face_n.map(|n| HappenedFace { n, away_s: None });

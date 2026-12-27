@@ -116,6 +116,9 @@ pub struct HappenedLine {
     /// (contract 0.373). Absent, `face` did, or it can't be told.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unseen: bool,
+    /// Whether the eyes saw who said it: `unseen` is one of its answers. Absent while they looked and can't tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_by: Option<crate::SpeakerSeen>,
     /// Someone was turned to the lamp as it was said.
     pub faced: bool,
     /// Whether it was for the lamp, when `pai-mind` had settled it by then. Absent, it comes later

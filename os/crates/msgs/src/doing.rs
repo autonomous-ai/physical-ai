@@ -60,6 +60,10 @@ pub struct HumanDoing {
 pub struct DoingsSeen {
     /// Seconds since the first picture it read in this count: what wasn't seen, wasn't for so long.
     pub looked_s: u32,
+    /// Of those, the seconds in which it couldn't look: from the last look that was answered to the next one, where a look
+    /// between them came to nothing. 0 from an older `pai-seen`, which didn't say.
+    #[serde(default, skip_serializing_if = "crate::is_zero")]
+    pub missed_s: u32,
     pub drank: bool,
     pub ate: bool,
     #[serde(rename = "break")]

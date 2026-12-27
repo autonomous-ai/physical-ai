@@ -712,8 +712,16 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let unseen: Vec<&str> = unseen.map(|(what, ..)| *what).collect();
     if desk.last_seen.is_some() && !unseen.is_empty() {
         let unseen = unseen.join(" or ");
+        let missed = u64::from(seen.missed_s) * 1_000_000;
+        let blind = match missed {
+            0 => String::new(),
+            missed => format!(
+                ", and for {} of that you couldn't look",
+                for_how_long(missed)
+            ),
+        };
         text.push_str(&format!(
-            "You have not seen them {unseen} in the last {}.\n",
+            "You have not seen them {unseen} in the last {}{blind}.\n",
             ago(seen.since_us)
         ));
     }
