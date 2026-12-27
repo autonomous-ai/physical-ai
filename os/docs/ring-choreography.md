@@ -771,6 +771,11 @@ rest of the way in over 1.5 s. If `pai-light` hasn't asked for the ring within
 breathes every 10 s, and stays so, still ready to be asked: a lamp that
 never came up. No spinner and no blink.
 
+`pai-light` asks for the ring once the lamp is ready: it hears, understands and
+speaks (`world/state`'s `self.ready`). So the opening eye means "not yet" and
+the lamp's own light "talk to me", and a lamp whose hearing never comes turns
+pale too. A closed slide, a mute and a lamp put to sleep don't wait for that.
+
 It comes with every start of `pai-light`, not only at power-on (#2848):
 `pai-light.service` wants it and starts after it, so the app's Restart, an
 update round's start and a crash each open the ring like an eye again before
