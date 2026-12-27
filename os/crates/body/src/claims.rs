@@ -17,7 +17,7 @@ use std::{
     io,
     sync::{
         Arc,
-        atomic::{AtomicU8, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
         mpsc,
     },
     thread,
@@ -105,6 +105,8 @@ struct Playing {
     stand_motion: AtomicU8,
     /// Joint and reason in one atomic read. The motor loop never waits for the bus.
     arm_seat: AtomicU8,
+    /// The motor loop has begun to take moves.
+    begun: AtomicBool,
 }
 impl Playing {
     const SEATS: [(&str, &str, bool, ArmJoint, SeatReason); 6] = [
@@ -164,6 +166,7 @@ impl Playing {
             sits: AtomicU64::new(0),
             stand_motion: AtomicU8::new(u8::MAX),
             arm_seat: AtomicU8::new(u8::MAX),
+            begun: AtomicBool::new(false),
         }
     }
 
@@ -408,6 +411,8 @@ pub type Move = (&'static Clip, Priority, Source);
 const EXPIRED: &str = "expired";
 /// Why an ask is refused, as its reply says it.
 const REFUSED: &str = "refused";
+/// The motor loop hasn't begun: the lamp still folds as it starts, say, and no move would be looked at.
+const NOT_READY: &str = "not_ready";
 /// A drawn move this body can't play; the journal says what is wrong with it.
 const UNPLAYABLE: &str = "unplayable";
 
@@ -1029,11 +1034,19 @@ impl Door {
         Self::start_with(server, sent, simulated, outcomes)
     }
 
+    /// As the lamp starts, before its motor loop has begun.
+    #[cfg(test)]
+    pub(crate) fn starting(bus: &Bus, server: Server) -> io::Result<Self> {
+        Self::start_with(server, Sent::within(250), false, Outcomes::on(bus)?)
+    }
+
     /// With the product's reach of the base (`--reach 150,15,1,250`).
     #[cfg(test)]
     pub(crate) fn start(bus: &Bus, server: Server, simulated: bool) -> io::Result<Self> {
         let sent = Sent::within(250);
-        Self::start_with(server, sent, simulated, Outcomes::on(bus)?)
+        let door = Self::start_with(server, sent, simulated, Outcomes::on(bus)?)?;
+        door.playing.begun.store(true, Ordering::Release);
+        Ok(door)
     }
 
     pub(crate) fn start_with(
@@ -1258,6 +1271,9 @@ impl Door {
                             {
                                 return Err(REFUSED);
                             }
+                            if !plays.begun.load(Ordering::Acquire) {
+                                return Err(NOT_READY);
+                            }
                             // Known from here on: the same id again is no new ask. A renewal is part
                             // of its first ask, and has no end of its own.
                             if ask.renews.is_none() {
@@ -1401,7 +1417,9 @@ impl Door {
     pub fn deadlines(&self) -> Deadlines {
         Deadlines::read(&self.slots)
     }
+    /// The next move, for the motor loop, which asks in each of its steps: from the first on the door is open.
     pub fn take(&self) -> Option<Move> {
+        self.playing.begun.store(true, Ordering::Release);
         for motion in self.asks.try_iter().take(LIMIT) {
             let key = motion.2.claim?.ticket;
             if self.slots[slot(key)].owner.load(Ordering::Acquire) == key {
