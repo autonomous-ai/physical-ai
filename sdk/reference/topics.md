@@ -8221,7 +8221,7 @@ Fields of `SetupMeeting` (`crates/msgs/src/setup_meeting.rs`):
 | `ended_ms` | integer (may be absent) | ms | That talk was over: once, for good. |
 | `seen_ms` | integer (may be absent) | ms | A face was well in view. |
 | `face_ms` | integer (may be absent) | ms | Somebody's face is remembered, under their name. |
-| `petted_ms` | integer (may be absent) | ms | The head was touched. |
+| `petted_ms` | integer (may be absent) | ms | Somebody patted its head (`crate::WorldTouch::a_pat`). |
 | `called_ms` | integer (may be absent) | ms | Somebody called it by its name. |
 | `updating` | boolean (may be absent) | — | The first update after setup is still owed: the round may end without installing anything. |
 
