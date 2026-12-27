@@ -1792,10 +1792,10 @@ impl Senses for BusSenses {
             words: words.to_owned(),
             ..Asked::default()
         };
-        self.find(&asked, &|_| ()).lines
+        self.find(&asked).lines
     }
 
-    fn find(&self, asked: &Asked, _so_far: &dyn Fn(Found)) -> Found {
+    fn find(&self, asked: &Asked) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
         // What memory recalled when this line opened, taken at once: no search on the answer's
         // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).

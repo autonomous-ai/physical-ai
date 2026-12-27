@@ -482,7 +482,10 @@ so the slowest one is the wait. It holds times only, never what was read.
 `memory for <the line's id>` reports the duration of the one request.
 Alongside a line or a moment, memory starts embedding the question while
 it searches words and names. It checks once for the result. A late or
-failed vector leaves the word and name matches intact. A deliberate look
+failed vector leaves the word and name matches intact. The talk receives one reply. If the
+bus call itself exceeds 350 ms, or the full read exceeds 400 ms, there is
+no partial result. An outer timeout is logged separately from the service
+result, since a late answer cannot reach this turn. A deliberate look
 back still asks for full fusion within its own deadline. The journal reports
 timing and `recall=ready` (automatic with a vector), `words` (automatic without
 one), `deliberate` (a look back) or `failed` (no usable answer). No words from

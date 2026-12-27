@@ -1848,37 +1848,19 @@ async fn a_caller_that_stops_reading_cuts_the_answer() {
     assert_eq!((heard.decision.said, heard.ended), (true, quiet::CUT));
 }
 
-/// Memory still at a line's meaning as the time is up: what its words found was there long before,
-/// and is told. All of it was lost with the wait (the virtual lamp, 26 Dec).
+/// A late vector is handled in memory, before the single reply. The
+/// talk must still use a words-only reply without asking again.
 #[tokio::test]
-async fn what_memory_found_by_the_words_is_told_when_the_meaning_comes_too_late() {
-    struct Slow;
-    impl Senses for Slow {
-        fn world(&self) -> Option<Value> {
-            None
-        }
-        fn recall(&self, _: &str, _: &str) -> Vec<String> {
-            unreachable!("found as it comes")
-        }
-        fn find(
-            &self,
-            _: &crate::remembered::Asked,
-            so_far: &dyn Fn(crate::remembered::Found),
-        ) -> crate::remembered::Found {
-            so_far(crate::remembered::Found {
-                lines: vec!["kept (number 4): her sister is Eva".into()],
-                ..Default::default()
-            });
-            std::thread::sleep(Duration::from_secs(2));
-            Default::default()
-        }
-    }
+async fn the_single_word_match_is_told_without_a_second_answer() {
+    let senses = Given {
+        world: None,
+        recalled: vec!["kept (number 4): her sister is Eva".to_owned()],
+        recall_wait: Duration::ZERO,
+    };
     let model = Scripted::new(vec![Turn::says(&["Eva!"])]);
     let kept = Arc::new(Kept::default());
-    let mind = Mind::new(model.clone(), Arc::new(Slow), kept, Stage::none());
-    let started = std::time::Instant::now();
+    let mind = Mind::new(model.clone(), Arc::new(senses), kept, Stage::none());
     hear(&mind, line("l-1", "Who is my sister?")).await;
-    assert!(started.elapsed() < Duration::from_secs(2));
     assert!(model.asked()[0].system.contains("her sister is Eva"));
 }
 
@@ -1909,7 +1891,7 @@ fn one_bus_recall_per_question_only_a_deliberate_look_back_waits() {
         words: "Who is my sister?".into(),
         ..Default::default()
     };
-    let found = senses.find(&asked, &|_| panic!("no intermediate answer"));
+    let found = senses.find(&asked);
     assert_eq!(found.kept, [(4, "her sister is Eva".to_owned())]);
     assert_eq!(senses.think_back(&asked).unwrap().kept, found.kept);
     serving.join().unwrap();
@@ -22849,11 +22831,7 @@ impl Senses for Remembers {
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         unreachable!("asked for whom it is")
     }
-    fn find(
-        &self,
-        asked: &crate::remembered::Asked,
-        _: &dyn Fn(crate::remembered::Found),
-    ) -> crate::remembered::Found {
+    fn find(&self, asked: &crate::remembered::Asked) -> crate::remembered::Found {
         self.asked.lock().unwrap().push(asked.clone());
         crate::remembered::Found {
             lines: vec!["kept (number 4): her sister is Eva".into()],

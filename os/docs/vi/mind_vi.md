@@ -328,7 +328,7 @@ Kiểm tra trong mã, trước mọi yêu cầu, không bao giờ để cho prom
 
 | Cái gì | Thời gian |
 |---|---|
-| Gợi lại của bộ nhớ trên đường trả lời | tối đa 400 ms (lời gọi bus 350 ms), quá thì trả lời không có nó |
+| Gợi lại của bộ nhớ trên đường trả lời | chỉ có một kết quả, tối đa 400 ms (lời gọi bus 350 ms). Nếu quá hạn thì không có kết quả từng phần |
 | Mảnh đầu tiên của mô hình | tối đa 8 s, kể cả yêu cầu (mức trần: mục tiêu là lời đầu khoảng 2 s, quyết định 7) |
 | Mỗi mảnh sau | tối đa 10 s |
 | Bên hành động trả lời một yêu cầu | tối đa 1,5 s |
