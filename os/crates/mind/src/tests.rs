@@ -16298,6 +16298,60 @@ async fn a_silent_question_keeps_no_newer_line_waiting() {
     assert!(said[0].1.contains("Set for five."), "{said:?}");
 }
 
+/// "Shall I set it for four minutes?" "Yes, please." Once there are words of the answer, whoever says what the newer line
+/// does is told them: "they have had no answer yet" was no longer so, and a yes to nothing changes nothing (Mirror PM's
+/// reader on #12992, 27 Dec).
+#[tokio::test]
+async fn what_a_newer_line_does_is_asked_with_the_words_there_are_of_the_answer() {
+    let turns = vec![
+        Turn::says(&["Shall I set it ", "for four minutes?"]).every(Duration::from_millis(300)),
+        Turn::says(&["It's set."]),
+    ];
+    let (mind, _, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let small = Scripted::new(vec![Turn::says(&["more"])]);
+    mind.asks_what_more_does(small.clone());
+    let newer = async {
+        while mind
+            .held
+            .words_of("h-1.2-3")
+            .is_none_or(|(_, words)| words.is_empty())
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        mind.hear_aloud(said_ago("h-1.2-4", "yes, please", 0)).await
+    };
+    let first = mind.hear_aloud(said_ago("h-1.2-3", "a tea timer", 3));
+    let (_, newer) = tokio::join!(first, newer);
+    assert!(newer.is_some());
+    let question = small.asked().pop().unwrap().words;
+    assert!(
+        question.contains("You are answering: \"Shall I set it"),
+        "{question}"
+    );
+    assert!(!question.contains("no answer yet"), "{question}");
+}
+
+/// The answer to both is begun anew, as its line was read better: the newer one is waited for, not the one that is gone.
+#[tokio::test]
+async fn an_answer_begun_anew_is_the_one_waited_for() {
+    let turns = vec![
+        Turn::says(&[]).ending(End::Hang),
+        Turn::says(&["Set for five."]).every(Duration::from_millis(100)),
+    ];
+    let (mind, model, _, _, _) = in_a_room(Room::default(), None, turns);
+    let on = tokio::runtime::Handle::current();
+    mind.begin_now(said_ago("h-1.2-4", "make it", 0), &on);
+    asked_times(&model, 1).await;
+    let anew = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        mind.begin_now(said_ago("h-1.2-4", "make it five", 0), &on);
+    };
+    let both = async { tokio::join!(mind.begun_comes("h-1.2-4"), anew) };
+    tokio::time::timeout(Duration::from_secs(2), both)
+        .await
+        .expect("the newer one came");
+}
+
 /// The question is over as soon as waiting for its word costs somebody something: the answer before was heard to its end, or
 /// an act of it can't wait any longer. The newer line ends that one then, and its act isn't done over it.
 #[tokio::test]
