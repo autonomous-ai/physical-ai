@@ -1227,7 +1227,10 @@ def own_skills(draw):
     named = names.pop((draw.number - 1) % len(names))
     draw.shuffle(names)
     names.append(named)
-    events, turns, thoughts, cases, now = [(4, "arrive"), (7, "sit"), (9, "look away")], [], [], [], 16.0
+    # Their light at level 3 first: at the usual one, warm and the lowest there is, a shade less is no change to see.
+    events = [(4, "arrive"), (7, "sit"), (9, "look away"), (12, f"talk {at(14.5)}"), (14, "say Hey Lamp, light level three please")]
+    turns = [{"role": "user", "when": "light level three", "first_ms": 400, "say": "Okay.", "calls": [{"name": "light", "arguments": {"to": "3"}}]}]
+    thoughts, cases, now = [], [], 28.0
     for skill in names:
         note, kind = note_of(skill)
         events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
