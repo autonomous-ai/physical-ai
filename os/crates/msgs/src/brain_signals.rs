@@ -4,7 +4,7 @@
 //! the lamp ([`crate::FIELDS_STAY_ON_THE_LAMP`]), no skill is given it
 //! ([`crate::WorldView::for_skills`]), and no model is told it as a whole: the mind names each
 //! field it takes.
-use crate::brain_v3::check_id;
+use crate::brain_v3::{check_code, check_id};
 use crate::invalid;
 use crate::{
     Activity, Body, CallVerdict, ControlGesture, DeskWork, FacesAged, HearingLine, HearingTurn,
@@ -32,12 +32,27 @@ pub struct EyesShut {
     pub since_us: Option<u64>,
 }
 
+/// The last eye reading for this line's speaking face in the second before speech.
+/// The passing face id is for matching on the lamp alone. False says nothing of
+/// whom or what else they looked at. An unread gaze supplies no entry.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeakerLook {
+    pub line: String,
+    pub face: String,
+    /// When the eyes reported the reading on `humans/faces/tracked`.
+    pub at_us: u64,
+    pub looking: bool,
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
     /// The eyes' newest look, one with nobody in it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faces: Option<SaidAt<FacesAged>>,
+    /// By line, since its speaker may be known only after it ends.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub speaker_looks: Vec<SpeakerLook>,
     /// The surest body in view: where somebody whose face is out of the picture is. It names
     /// nobody, since the eyes don't match a body to a face.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -350,6 +365,10 @@ impl WorldSignals {
             .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
         {
             return invalid("signals.arm_seat start or hold is 0".into());
+        }
+        for look in &self.speaker_looks {
+            check_id("signals.speaker_looks.line", &look.line)?;
+            check_code("signals.speaker_looks.face", &look.face)?;
         }
         if let Some(line) = &self.rang_reply {
             if self.rang.is_none() {

@@ -6359,6 +6359,73 @@ fn hears(run: &mut Replay, id: &str, at: u64, view: &[(&str, f32, bool, &str)]) 
     assert_eq!(run.counts.unreadable, 0);
 }
 
+#[test]
+fn an_eye_reading_belongs_to_the_speaker_and_precedes_the_line() {
+    let mut run = Replay::new();
+    let at = T0 + S;
+    let sample = |id, looking| {
+        let mut face = face_json(id, 0.3, true, None);
+        face["looking"] = json!(looking);
+        face
+    };
+    run.feed(Input::Camera, "gate", T0, json!({"open":true}));
+    run.feed(
+        Input::Faces,
+        "eyes",
+        T0,
+        json!({"faces":[sample("f1", true)]}),
+    );
+    run.feed(
+        Input::Faces,
+        "eyes",
+        at - 250 * MS,
+        json!({"faces":[sample("f1", false), sample("f2", true)]}),
+    );
+    // The other face is larger and this speaker's head faces us throughout.
+    hears(
+        &mut run,
+        "l-1",
+        at,
+        &[("f2", 0.4, true, "no"), ("f1", 0.2, true, "yes")],
+    );
+    let now = at + 3 * S;
+    run.feed(Input::Camera, "gate", now, json!({"open":true}));
+    let view = run.world.view(now, false);
+    view.check().unwrap();
+    let bytes = serde_json::to_vec(&view).unwrap();
+    let skill = pai_msgs::WorldView::for_skills("world/state", &bytes);
+    assert!(
+        !std::str::from_utf8(&skill)
+            .unwrap()
+            .contains("speaker_looks")
+    );
+    let looks = view.signals.unwrap().speaker_looks;
+    assert_eq!(
+        looks,
+        [pai_msgs::SpeakerLook {
+            line: "l-1".into(),
+            face: "f1".into(),
+            at_us: at - 250 * MS,
+            looking: false
+        }]
+    );
+    run.feed(
+        Input::Camera,
+        "gate",
+        now + MS,
+        json!({"open":false,"why":"slide"}),
+    );
+    run.feed(Input::Camera, "gate", now + 2 * MS, json!({"open":true}));
+    assert!(
+        run.world
+            .view(now + 2 * MS, false)
+            .signals
+            .unwrap()
+            .speaker_looks
+            .is_empty()
+    );
+}
+
 /// `pai-hear` can't know who says a line: whose lips fit it says it, as it is said and once it is over,
 /// by their face and by memory's id for them. Of two whose lips both fit, or with lips that weren't
 /// read, nobody is named.

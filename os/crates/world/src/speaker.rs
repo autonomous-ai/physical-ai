@@ -3,7 +3,7 @@
 //! 0.354). Over the seconds of a line, the one whose lips fit it said it, clearly better than anybody
 //! else in view. Somebody in view who wasn't read may have said it. A line under the wrong name does
 //! more harm than one under none.
-use pai_msgs::{FacedLooks, Faces, LipsRead, PersonSlot, WorldView};
+use pai_msgs::{FACED_BEFORE_US, FacedLooks, Faces, LipsRead, PersonSlot, SpeakerLook, WorldView};
 use std::collections::VecDeque;
 
 /// Longer than any line.
@@ -50,6 +50,7 @@ pub struct Mouth {
     pub id: String,
     /// The newest second read of it, told again in each look until the next.
     pub lips: Option<LipsRead>,
+    pub looking: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -83,7 +84,7 @@ pub struct Mouths {
     /// When somebody was turned to the lamp.
     faced: FacedLooks,
     /// The newest lines, by their id.
-    lines: VecDeque<(String, SaidBy)>,
+    lines: VecDeque<(String, SaidBy, Option<SpeakerLook>)>,
     /// Those of them that are over and nobody is named for, each from when to when it was said: its last
     /// second is read after its end.
     unnamed: VecDeque<(String, u64, u64)>,
@@ -135,7 +136,7 @@ impl Mouths {
         whose: impl Fn(&str, u64) -> String,
     ) {
         let by = self.by(start_us, end_us, whose);
-        self.said(line, by);
+        self.said(line, start_us, by);
     }
 
     /// `line` is over, said from `start_us` to `end_us`.
@@ -169,7 +170,7 @@ impl Mouths {
                 && (self.looks.back())
                     .is_some_and(|look| look.at_us.saturating_sub(start_us) <= KEPT_US);
             if self.said_by(&line) != Some(&by) {
-                self.said(&line, by);
+                self.said(&line, start_us, by);
                 told.push(line.clone());
             }
             if more && !is_named {
@@ -179,20 +180,53 @@ impl Mouths {
         told
     }
 
-    /// `by` said `line`.
-    pub fn said(&mut self, line: &str, by: SaidBy) {
-        if let Some((_, was)) = self.lines.iter_mut().find(|(id, _)| id == line) {
+    /// Only this face's own eye reading, never a reidentified voice, bystander or head pose.
+    fn before(&self, line: &str, start_us: u64, by: &SaidBy) -> Option<SpeakerLook> {
+        let SaidBy::Face { face, .. } = by else {
+            return None;
+        };
+        let before = start_us.saturating_sub(FACED_BEFORE_US)..start_us;
+        self.looks
+            .iter()
+            .rev()
+            .filter(|look| before.contains(&look.at_us))
+            .find_map(|look| {
+                let them = look.faces.iter().find(|seen| seen.id == *face)?;
+                let looking = them.looking?;
+                Some(SpeakerLook {
+                    line: line.to_owned(),
+                    face: face.clone(),
+                    at_us: look.at_us,
+                    looking,
+                })
+            })
+    }
+
+    pub fn speaker_looks(&self, now_us: u64, forgot_us: u64) -> Vec<SpeakerLook> {
+        self.lines
+            .iter()
+            .filter_map(|(_, _, look)| look.as_ref())
+            .filter(|look| look.at_us > forgot_us && now_us.saturating_sub(look.at_us) <= KEPT_US)
+            .cloned()
+            .collect()
+    }
+
+    /// `by` said `line`. A later lip match replaces the earlier evidence with it.
+    pub fn said(&mut self, line: &str, start_us: u64, by: SaidBy) {
+        let look = self.before(line, start_us, &by);
+        if let Some((_, was, previous)) = self.lines.iter_mut().find(|(id, ..)| id == line) {
             *was = by;
+            *previous = look;
             return;
         }
         if self.lines.len() == LINES_KEPT {
             self.lines.pop_front();
         }
-        self.lines.push_back((line.to_owned(), by));
+        self.lines.push_back((line.to_owned(), by, look));
     }
 
     pub fn said_by(&self, line: &str) -> Option<&SaidBy> {
-        let (_, by) = self.lines.iter().find(|(id, _)| id == line)?;
+        let (_, by, _) = self.lines.iter().find(|(id, ..)| id == line)?;
         Some(by)
     }
 
@@ -323,6 +357,49 @@ mod tests {
     const NOT: Option<f32> = Some(-3.0);
     const HALF: Option<f32> = Some(-1.2);
 
+    #[test]
+    fn only_the_last_eye_reading_in_the_preceding_second_counts() {
+        let mut mouths = Mouths::default();
+        let blank = Faces { faces: vec![] };
+        for (at_us, looking) in [
+            (9 * S - 1, Some(false)),
+            (9 * S, Some(true)),
+            (10 * S - 1, None),
+            (10 * S, Some(false)),
+            (11 * S, Some(false)),
+        ] {
+            mouths.look(
+                &blank,
+                vec![Mouth {
+                    id: "f1".into(),
+                    lips: None,
+                    looking,
+                }],
+                at_us,
+            );
+        }
+        mouths.said("l-1", 10 * S, SaidBy::NotKnown);
+        assert!(mouths.speaker_looks(11 * S, 0).is_empty());
+        mouths.said("l-1", 10 * S, face("f1", 0));
+        assert_eq!(
+            mouths.speaker_looks(11 * S, 0),
+            [SpeakerLook {
+                line: "l-1".into(),
+                face: "f1".into(),
+                at_us: 9 * S,
+                looking: true
+            }]
+        );
+        assert!(mouths.speaker_looks(11 * S, 9 * S).is_empty());
+        assert!(mouths.speaker_looks(11 * S + KEPT_US, 0).is_empty());
+        mouths.said("l-1", 10 * S, face("f2", 1));
+        assert!(mouths.speaker_looks(11 * S, 0).is_empty());
+        mouths.said("l-1", 10 * S + 1, face("f1", 0));
+        assert!(!mouths.speaker_looks(11 * S, 0)[0].looking);
+        mouths.forget(12 * S);
+        assert!(mouths.speaker_looks(12 * S, 0).is_empty());
+    }
+
     /// The looks and reads of the seconds that end at 9, 10, 11, 12 and 13 s, each told a second after it
     /// ended, in two looks. A line is said from 10 to 12 s: the third and fourth are its own.
     fn seen(seconds: [&[(&str, Option<f32>)]; 5]) -> Mouths {
@@ -333,6 +410,7 @@ mod tests {
                 let faces = faces.iter().map(|(id, fit)| Mouth {
                     id: (*id).to_owned(),
                     lips: fit.map(|fit| LipsRead { fit, end_us }),
+                    looking: None,
                 });
                 let none = Faces { faces: Vec::new() };
                 mouths.look(&none, faces.collect(), at_us);

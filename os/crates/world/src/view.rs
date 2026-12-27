@@ -100,6 +100,7 @@ struct FaceSeen {
     track: String,
     height: f32,
     facing: bool,
+    looking: Option<bool>,
     speaking: Option<SpeakingState>,
     lips: Option<LipsRead>,
 }
@@ -570,6 +571,7 @@ impl Grown {
             .map(|face| Mouth {
                 id: face.id.clone(),
                 lips: face.lips,
+                looking: face.looking,
             })
             .collect()
     }
@@ -675,6 +677,7 @@ impl Grown {
                 track: kept.track.clone(),
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
                 facing: face.turned_to_lamp() == Some(true),
+                looking: face.looking,
                 speaking: face.speaking.map(|speaking| speaking.state),
                 lips: face.speaking.and_then(|speaking| speaking.lips),
             });
@@ -1644,7 +1647,7 @@ impl World {
             let seen_us = self.grown.kept(&face).map_or(end_us, |kept| kept.seen);
             let (who, at_us) = (line.who, end_us.min(seen_us));
             self.mouths
-                .said(&line.line, SaidBy::Face { face, who, at_us });
+                .said(&line.line, line.start_us, SaidBy::Face { face, who, at_us });
         } else if line.r#final {
             let whose = |id: &str, at_us: u64| self.grown.whose(id, at_us);
             self.mouths.over(&line.line, line.start_us, end_us, whose);
@@ -1660,6 +1663,11 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
+        if signals.camera && signals.eyes_shut.is_none() {
+            signals.speaker_looks = self
+                .mouths
+                .speaker_looks(now_us, self.grown.happened.forgot_us);
+        }
         let last = self
             .grown
             .stirred_at

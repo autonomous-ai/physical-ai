@@ -106,7 +106,7 @@ A line is called, in this order:
    that had the same words ("At a pause", below) ([mind.md](mind.md),
    "Was it said to me?"). It is told the words, who is in view, which voice said each line (by the face seen saying it, else by the voice's number, 0.215), how the one who spoke stood to the lamp and what was
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is, and what the lamp itself was saying as the line was heard (contract 0.356). How long ago the lamp
-   spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
+   spoke calls nothing by itself. When the eyes read the speaking face in the second before the line, the judge gets the last such gaze and how long before the line it was read in place of the general facing sentence ([0.466](contract/0.466.md)). Looking elsewhere does not identify another listener. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
 
 **With `--judge talk`, as the lamp's unit has it, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
