@@ -1610,6 +1610,7 @@ impl Act {
         let told = ActTurn {
             id: request.id.clone(),
             cause: request.cause.clone(),
+            asked_by: request.asked_by.clone(),
             from: request.from,
             kind: request.action.kind,
             turn: turn.into(),
