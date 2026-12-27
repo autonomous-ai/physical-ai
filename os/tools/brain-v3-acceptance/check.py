@@ -672,13 +672,12 @@ def happened_once(messages, report):
         if m.payload.get("from") == "skill" and m.payload.get("kind") == "talk":
             lines_of.setdefault(m.payload.get("cause"), set()).add(m.payload.get("id"))
     # A talk said to its end is told by its words, those told while it went on, and its end is no entry beside them (`HappenedAct::is_speech`).
-    # Which words are whose: the mind's decision names the talk that asked it, and its words carry the decision's id. Before that, by the time.
     worded = {e.get("at_us") for _, listed in lists for e in listed.get("entries") or [] if (e.get("said") or {}).get("by") == "lamp"}
-    says = {m.payload.get("cause_id"): m.payload.get("id") for m in on(messages, "mind/decision") if m.payload.get("said")}
-    told_for = lambda ask: ask in says and any(str(ref or "").startswith(says[ask] + "-") for ref, _ in said)
     talked = {m.payload.get("ask") for m in came("robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("what") == "talk"
               and m.payload.get("outcome") == "did"
-              and (told_for(m.payload.get("ask")) or any(m.at_us - (m.payload.get("took_ms") or 0) * 1_000 <= at <= m.at_us for at in worded))}
+              and any(m.at_us - (m.payload.get("took_ms") or 0) * 1_000 <= at <= m.at_us for at in worded)}
+    # So is a remark's, whose words are under asks of their own: the mind says which wish they came from.
+    talked |= {m.payload.get("cause_id") for m in came("mind/decision") if m.payload.get("cause") == "moment" and {ref for ref, _ in said} & set(m.payload.get("says") or [])}
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
         if ask.payload.get("cause") in acts:
             if went.count(ask.payload.get("ask")):

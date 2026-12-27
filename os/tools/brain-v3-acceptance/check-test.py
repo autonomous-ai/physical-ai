@@ -4670,7 +4670,7 @@ def happened_talk_test():
     """A talk said to its end is told by its words alone."""
     def run(*entries, asked_by="work-1"):
         r = Recording()
-        r.add(9.5, "mind/decision", {"id": "d-1", "cause": "moment", "cause_id": asked_by, "acts": [], "said": True}, source="mind")
+        r.add(9.5, "mind/decision", {"id": "d-1", "cause": "moment", "cause_id": asked_by, "acts": [], "said": True, "says": ["d-1-s1"]}, source="mind")
         r.outcome(12.0, "work-1", None, took_ms=3000, who="voice", what="talk", outcome="did")
         for at in (5.0, 12.5, 20.0):
             r.add(at, "world/state", {"signals": {"turn": None}, "happened": {"n": 3, "entries": list(entries) if at > 12 else []}}, source="lamp_world")
@@ -4688,7 +4688,7 @@ def happened_talk_test():
     # A skill's line that the talk worded: the skill's end is the entry, and the words beside it are of the talk it asked for.
     def skill(*entries):
         r = Recording()
-        r.add(9.5, "mind/decision", {"id": "d-1", "cause": "moment", "cause_id": "skill.1.0", "acts": [], "said": True}, source="mind")
+        r.add(9.5, "mind/decision", {"id": "d-1", "cause": "moment", "cause_id": "skill.1.0", "acts": [], "said": True, "says": ["d-1-s1"]}, source="mind")
         r.add(9.0, "act/turns", {"id": "skill.1.0", "from": "skill", "kind": "talk", "cause": "fits-0", "turn": "given"}, source="act")
         r.outcome(12.0, "skill.1.0", "fits-0", took_ms=3000, who="voice", what="talk", outcome="did")
         r.outcome(12.02, "fits-0", "fits", took_ms=4000, who="skills", what="say", outcome="did")
