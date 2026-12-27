@@ -399,7 +399,7 @@ def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, 
     return r
 
 
-def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=False, cuts=True):
+def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=False, cuts=True, times=2):
     """The trains are begun, the time is asked and told, and the rest is told after it."""
     r = Recording().world(0.5)
     r.add(20.0, "robot/outcome", {"ask": "run-1", "who": "tasks", "what": "run.agent", "outcome": "did"})
@@ -412,7 +412,7 @@ def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=Fal
     news = "There is news of a job."
     asked = [[{"role": "user", "content": news}],
              [{"role": "system", "content": "They heard: Here are the trains to Hue tomorrow." if knows else "a lamp"}, {"role": "user", "content": news}]]
-    r.files = {"asked.jsonl": "\n".join(json.dumps({"scene_us": 23 * S, "body": {"messages": m}}) for m in asked)}
+    r.files = {"asked.jsonl": "\n".join(json.dumps({"scene_us": 23 * S, "body": {"messages": m}}) for m in (asked + asked[1:])[:times])}
     return r
 
 
@@ -4512,6 +4512,9 @@ def drops_test():
            "FAIL nothing-dropped: 1 of `hearing/turn` never reached world")
     expect("nothing-dropped: what the recorder missed is a hole in the recording, and no fault of the lamp", run(kept.replace("24 dropped=0", "24 dropped=8")), 0,
            "WARN recording-whole: the recorder missed 8 of `hearing/turn`")
+    whole = "world/state publisher=world.1 subscriber=act.2 dropped=3 total=3\n"
+    expect("nothing-dropped: a whole state that one reader missed is told, and no loss", run(kept + whole), 0, "WARN state-missed: the next `world/state` told it again: act missed 3")
+    expect("nothing-dropped: beside it a message that nothing tells again still fails", run(kept + whole + line), 1, "4 of `hearing/turn` never reached world")
     expect("nothing-dropped: by the log of a publisher that has ended", run(kept + line), 1, "4 of `hearing/turn` never reached world")
 
 
@@ -5661,8 +5664,11 @@ def main():
             ("the rest without its end fails", {"whole": False}, "FAIL rest-to-its-end"),
             ("the time after the rest fails", {"late": True}, "FAIL answered-first"),
             ("a line that cut nothing fails", {"cuts": False}, "FAIL cut-in-the-middle"),
-            ("told again after its end fails", {"again": True}, "FAIL over-then")):
+            ("told again after its end fails", {"again": True}, "FAIL over-then"),
+            ("never asked for the rest fails", {"times": 1}, "FAIL asked-again")):
         expect(f"task-long-cut: {why}", task_long_cut_scene(**given).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
+    expect("task-long-cut: words written for it that nobody heard are told, and no fault", task_long_cut_scene(times=3).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), 0,
+           "WARN asked-for-nothing: 1 time(s)")
     for why, given, says in (
             ("worded anew once they came passes", {}, "PASS anew-for-company-alone"),
             ("worded anew before they came fails", {"asked_at": (23, 40)}, "FAIL anew-for-company-alone"),

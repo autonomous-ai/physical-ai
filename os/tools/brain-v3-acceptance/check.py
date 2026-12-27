@@ -820,6 +820,10 @@ def nothing_dropped(path, report):
     holes = {topic: lost.pop((topic, reader)) for topic, reader in sorted(lost) if reader == "record"}
     if holes:
         report.say("WARN", "recording-whole", "the recorder missed " + ", ".join(f"{many} of `{topic}`" for topic, many in holes.items()))
+    # `world/state` has the whole world in each message, twice a second: who missed one has it all with the next.
+    missed = {reader: lost.pop((topic, reader)) for topic, reader in sorted(lost) if topic == "world/state"}
+    if missed:
+        report.say("WARN", "state-missed", "the next `world/state` told it again: " + ", ".join(f"{reader} missed {many}" for reader, many in missed.items()))
     report.check(not lost, "nothing-dropped", "the bus gave every reader on the lamp each message" if not lost
                  else "; ".join(f"{many} of `{topic}` never reached {reader}" for (topic, reader), many in sorted(lost.items())))
 
@@ -1752,8 +1756,11 @@ def told_plainly(messages):
 def scene_task_long_cut(messages, report, args, requests):
     """A line in the middle of a long result is answered first; the rest is told after it, by a model that knows what was heard."""
     asked = news_asked(requests)
-    report.check(len(asked) == 2, "asked-again-once", f"the model was asked {len(asked)} time(s) to tell it")
-    knows = len(asked) > 1 and any("here are the trains" in t for t in texts(asked[1]))
+    # Asked while they still speak, its words may be let go unheard. That costs a question and no person anything: told, not judged.
+    report.check(len(asked) > 1, "asked-again", f"the model was asked {len(asked)} time(s) to tell it")
+    if len(asked) > 2:
+        report.say("WARN", "asked-for-nothing", f"{len(asked) - 2} time(s) the model wrote words for it that nobody heard")
+    knows = len(asked) > 1 and all(any("here are the trains" in t for t in texts(r)) for r in asked[1:])
     report.check(knows, "knows-what-was-heard", "the second time it was told how the first began" if knows else "it wasn't told what they had heard")
     lines = lines_heard(messages)
     at = {name: next((m for m in lines if words in (m.payload.get("text") or "")), None)
