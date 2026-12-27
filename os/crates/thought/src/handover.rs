@@ -139,11 +139,20 @@ For a named task choose the answer and wishes in its arguments, like {"skill":"N
                 .all(|wish| now.choices.wishes.contains(wish))
     }
 
-    pub fn listener(&self, now: &View) -> Option<String> {
-        self.choices
+    /// A spoken result of the lamp's own initiative has to belong to
+    /// the same recognised listener at selection and dispatch.
+    pub fn address(&self, now: &View, job: &mut TaskHandover) {
+        if !matches!(job.then, Some(TaskAnswer::Verbatim | TaskAnswer::Summary)) {
+            return;
+        }
+        job.for_person = self
+            .choices
             .person
             .clone()
-            .filter(|id| now.choices.person.as_ref() == Some(id))
+            .filter(|id| now.choices.person.as_ref() == Some(id));
+        if job.for_person.is_none() {
+            job.then = Some(TaskAnswer::Silent);
+        }
     }
 
     pub fn handover(
