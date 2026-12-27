@@ -4786,7 +4786,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
     }
     let tools = acts::tools(&library::todays(), &[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
-    assert!(told.contains("someone asks you for one"), "{told}");
+    assert!(told.contains("when someone asks you for it"), "{told}");
     for name in ["nod", "headshake"] {
         assert!(
             told.contains(name) && library::todays().acts.iter().any(|act| act.name == name),
