@@ -1,0 +1,4 @@
+couldn't, and they heard so: 10 of 10 right, 0 with no answer
+found it, and they heard it: 8 of 8 right, 0 with no answer
+they heard nothing of it: 14 of 14 right, 0 with no answer
+32 calls, 8350 tokens in, 246 tokens out
