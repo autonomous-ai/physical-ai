@@ -3,26 +3,28 @@
 #
 # All of it lies in /run, so a restart takes it away. It deletes nothing, neither of the real folders nor of the hour's.
 # Each program's unit gets its folder by way of ONE link, /run/pai-hour/now: it points at the hour's folders, or at `real`, which leads to the folders of always.
-# So all of them change at once, or none. Nothing is started behind a step that failed.
+# So all of them change at once, or none. On the way in nothing is started behind a step that failed; on the way back only a memory that fails holds up the rest.
 # Ends with: 0 good, 1 nothing is switched, 2 it wasn't begun, 3 a real file changed or couldn't be summed, 4 it is stuck and nothing is started, 5 the real folders are back and not all stands.
 set -u
 umask 077
 A=/run/pai-hour
 C=/run/systemd/system.control
 BUS=/opt/pai-brain-trial/bin/pai-bus
-# Folders under /var/lib. The agents' two are written, and emptied, by pai-tasks alone.
-KEEP="pai-memory pai-eyes pai-schedule pai-thought pai-seen pai-skills-state pai-tasks pai-hermes pai-openclaw"
+# Folders under /var/lib.
+KEEP="pai-memory pai-eyes pai-schedule pai-thought pai-seen pai-skills-state"
+# What only the agents see. Their programs lie in there too, so an empty folder is no agent: they are silent in the hour, and these are watched as the others are.
+THEIRS="pai-tasks pai-hermes pai-openclaw"
 # The test of all skills gives pai-skills a state of its own already: then that one stays, and the real one is as shut.
-[ -e $C/pai-skills.service.d/zz-zz-a-skills.conf ] && KEEP="pai-memory pai-eyes pai-schedule pai-thought pai-seen pai-tasks pai-hermes pai-openclaw"
+[ -e $C/pai-skills.service.d/zz-zz-a-skills.conf ] && KEEP="pai-memory pai-eyes pai-schedule pai-thought pai-seen"
 # Shut for the mind: the settings' door ("forget me" clears the town and the logs through it) and what the old monitor kept.
 SHUT="/run/pai-setup-change /var/lib/pai-peek"
 # Stopped in this order, started from its end: memory first.
-STOP="pai-mind pai-hear pai-thought pai-learn pai-seen pai-skills pai-tasks pai-world pai-same-voice pai-schedule pai-eyes pai-memory"
+STOP="pai-mind pai-hear pai-thought pai-learn pai-seen pai-skills pai-world pai-same-voice pai-schedule pai-eyes pai-memory"
 START=$(for u in $STOP; do echo "$u"; done | tac)
-# It sees Hermes' real folder of its own accord: silent in the hour, back with the real memory.
-AGENT=pai-hermes-gateway
+# Silent in the hour, whoever starts them, and back with the real memory: so the lamp takes no job meanwhile.
+AGENT="pai-tasks pai-hermes-gateway"
 
-unit_of() { case $1 in pai-skills-state) echo pai-skills ;; pai-hermes | pai-openclaw) echo pai-tasks ;; *) echo "$1" ;; esac; }
+unit_of() { case $1 in pai-skills-state) echo pai-skills ;; *) echo "$1" ;; esac; }
 now() { basename "$(readlink $A/now 2>/dev/null)" 2>/dev/null; }
 is() { systemctl show "$1" -p "$2" --value; }
 ran() { systemctl list-units 'pai-*.service' --state=active --no-legend --plain | awk '{print $1}' | grep -v '@' | sort; }
@@ -30,16 +32,16 @@ ran() { systemctl list-units 'pai-*.service' --state=active --no-legend --plain 
 # Each file's number, size and age; and the content of all that isn't a program.
 sums() {
   cd /var/lib || return 1
-  find $KEEP pai-peek -type f -printf '%i %s %T@ %C@ %p\n' > "$1.list" || return 1
+  find $KEEP $THEIRS pai-peek -type f -printf '%i %s %T@ %C@ %p\n' > "$1.list" || return 1
   sort -k5 "$1.list" || return 1
-  find $KEEP pai-peek -type f ! -path '*/runtime/*' ! -path '*/node_modules/*' ! -path '*/hermes-agent/*' ! -path '*/.hermes/tools/*' \
+  find $KEEP $THEIRS pai-peek -type f ! -path '*/runtime/*' ! -path '*/node_modules/*' ! -path '*/hermes-agent/*' ! -path '*/.hermes/tools/*' \
     ! -path '*/.hermes/installs/*' ! -path 'pai-openclaw/node/*' -print0 > "$1.names" || return 1
   sort -z "$1.names" | xargs -0 nice sha256sum
 }
 
 # The units' settings, laid once. They hold in both directions: only the link changes. Each program looks from inside, before it starts, whether its folder is the link's.
 lay() {
-  for k in $KEEP; do [ -d "/var/lib/$k" ] || { echo "not on this lamp: /var/lib/$k"; return 1; }; done
+  for k in $KEEP $THEIRS; do [ -d "/var/lib/$k" ] || { echo "not on this lamp: /var/lib/$k"; return 1; }; done
   for s in $SHUT; do [ -d "$s" ] || { echo "not on this lamp: $s"; return 1; }; done
   mkdir -p $A/real && chmod 0711 $A $A/real || return 1
   for k in $KEEP; do ln -sfn /var/lib/"$k" $A/real/"$k" || return 1; done
@@ -61,7 +63,13 @@ lay() {
       done; fi
     } > "$f.new" && chmod 0644 "$f.new" && mv "$f.new" "$f" || return 1
   done
+  # A condition that isn't met skips the start and is no failure, so nothing is counted against them.
+  for u in $AGENT; do
+    f=$C/$u.service.d/zz-zz-hour.conf
+    mkdir -p "$C/$u.service.d" && printf '[Service]\nExecCondition=/usr/bin/test %s -ef %s\n' $A/now $A/real > "$f.new" && chmod 0644 "$f.new" && mv "$f.new" "$f" || return 1
+  done
   systemctl daemon-reload || return 1
+  for u in $AGENT; do is "$u" ExecCondition | grep -qF "$A/now -ef $A/real" || { echo "systemd doesn't hold $u"; return 1; }; done
   for k in $KEEP; do is "$(unit_of "$k")" BindPaths | grep -qF "$A/now/$k:/var/lib/$k" || { echo "systemd doesn't have $k"; return 1; }; done
   for s in $SHUT; do is pai-mind BindPaths | grep -qF ":$s" || { echo "systemd doesn't have $s"; return 1; }; done
 }
@@ -82,18 +90,27 @@ pages() {
   return 1
 }
 up() {
+  half=0
+  # systemd counts the starts of the last minutes, and refuses a sixth.
+  systemctl reset-failed $STOP $AGENT 2>/dev/null
   for u in $START; do
-    systemctl start "$u" || { echo "NOT STARTED: $u, and nobody behind it"; return 1; }
+    systemctl start "$u" || {
+      half=1
+      [ "$(now)" = real ] && [ "$u" != pai-memory ] && { echo "NOT STARTED: $u, the others go on"; continue; }
+      echo "NOT STARTED: $u, and nobody behind it"
+      return 1
+    }
     [ "$u" = pai-memory ] && { pages || return 1; }
   done
-  if [ "$(now)" = real ]; then systemctl start $AGENT || return 1; fi
+  if [ "$(now)" = real ]; then for u in $AGENT; do systemctl start "$u" || { echo "NOT STARTED: $u"; half=1; }; done; fi
   # What went down with them comes up again.
   for u in $(ran | comm -13 - $A/ran); do
-    [ "$u" = $AGENT.service ] && continue
+    case " $AGENT " in *" ${u%.service} "*) continue ;; esac
     echo "started besides: $u"
-    systemctl start "$u" || return 1
+    systemctl start "$u" || { echo "NOT STARTED: $u"; half=1; }
   done
   sleep 8
+  [ $half = 0 ]
 }
 
 # Is a town set? The bus says its head, then the word itself. Only yes, no or unknown is told.
@@ -114,15 +131,25 @@ stands() {
     if [ "$(now)" = real ]; then [ "$seen" = "$(stat -c %d:%i "/var/lib/$k")" ] || no "DOES NOT SEE THE REAL $k"
     else [ "$seen" != "$(stat -c %d:%i "/var/lib/$k")" ] || no "SEES THE REAL $k"; fi
   done
-  if [ "$(now)" != real ]; then
+  if [ "$(now)" = real ]; then for u in $AGENT; do [ "$(is "$u" ActiveState)" = active ] || no "NOT RUNNING: $u"; done
+  else
     d=$(stat -c %d /var/lib)
-    for k in $KEEP; do find "/var/lib/$k" -type f -printf "$d:%i\n"; done | sort > $A/real-files
-    for f in /proc/[0-9]*/fd/*; do stat -L -c '%d:%i %n' "$f" 2>/dev/null; done | sort | join - $A/real-files > $A/open
+    for k in $KEEP $THEIRS; do find "/var/lib/$k" -type f -printf "$d:%i\n"; done | sort > $A/real-files
+    sort -u -o $A/real-files $A/real-files
+    for f in /proc/[0-9]*/fd/*; do stat -L -c '%d:%i %n' "$f" 2>/dev/null; done | sort -k1,1 | join - $A/real-files > $A/held
+    # Harness's own daemon is no program of the lamp's and runs on: it holds its log and its list of talks, and hears nothing of the hour. What it writes shows in the sums.
+    : > $A/open
+    beside=0
+    while read -r id f; do
+      P=${f#/proc/}
+      if grep -q '/harnessd\.service$' "/proc/${P%%/*}/cgroup" 2>/dev/null; then beside=$((beside + 1)); else echo "$id $f" >> $A/open; fi
+    done < $A/held
     [ -s $A/open ] && no "OPEN IN A REAL FOLDER: $(wc -l < $A/open)"
     P=$(is pai-mind MainPID)
     [ -S "/proc/$P/root/run/pai-setup-change/change.sock" ] && no "THE MIND REACHES THE SETTINGS"
-    [ "$(is $AGENT ActiveState)" = active ] && no "$AGENT RUNS, ON THE REAL FOLDER"
+    for u in $AGENT; do [ "$(is "$u" ActiveState)" = active ] && no "$u RUNS, ON THE REAL FOLDER"; done
     [ -s /etc/pai/person/name ] && no "A NAME IS TYPED IN"
+    echo "silent for the hour: $AGENT; open real files of Harness's own daemon: $beside"
     echo "pages of people on the bus: $($BUS topics | grep -c '^memory/people/'); a town set: $(town)"
   fi
   [ "$(is pai-body LoadState) $(is pai-body ActiveState)" = "masked inactive" ] || no "THE BODY IS NOT HELD"
@@ -141,7 +168,8 @@ home() {
     c=3
   fi
   ln -sfn real $A/now && [ "$(now)" = real ] || { echo "THE LINK DOESN'T TURN: nothing is started"; return 4; }
-  up && stands || { echo "THE REAL FOLDERS ARE BACK, BUT NOT ALL STANDS"; [ $c = 3 ] || c=5; }
+  up; came=$?
+  stands && [ $came = 0 ] || { echo "THE REAL FOLDERS ARE BACK, BUT NOT ALL STANDS"; [ $c = 3 ] || c=5; }
   return $c
 }
 
@@ -161,7 +189,7 @@ esac
 case ${1:-} in
   on)
     RUN=${2:-}
-    case $RUN in '' | real | now | ran | open | real-files | *[!0-9a-z-]*) echo "a run has a name of its own, of small letters and numbers"; exit 2 ;; esac
+    case $RUN in '' | real | now | ran | open | held | real-files | *[!0-9a-z-]*) echo "a run has a name of its own, of small letters and numbers"; exit 2 ;; esac
     H=$A/$RUN
     [ -e "$H" ] && { echo "$H is there already: every run has a new name"; exit 2; }
     [ -L $A/now ] && [ "$(now)" != real ] && { echo "one is on: $(now)"; exit 2; }

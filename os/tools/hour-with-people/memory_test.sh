@@ -9,8 +9,9 @@ echo "\$*" >> $W/said
 case "\$*" in
  *FragmentPath*) echo $W/sc/pai-mind.service;; *MainPID*) echo 7;; *ActiveState*) echo \${STATE:-inactive};;
  *BindPaths*) [ -n "\${NOBIND:-}" ] || cat $W/sc/\$2.service.d/*.conf | sed -n 's/^BindPaths=//p';;
+ *ExecCondition*) cat $W/sc/\$2.service.d/*.conf | sed -n 's/^ExecCondition=//p';;
  daemon-reload) exit \${NORELOAD:-0};;
- "list-units"*) echo "pai-mind.service x"; echo "pai-extra.service x";;
+ "list-units"*) echo "pai-mind.service x"; echo "pai-tasks.service x"; echo "pai-extra.service x";;
  "start \${FAILS:-none}") exit 1;; "start "*) echo "\$2" >> $W/started;;
 esac; exit 0
 F
@@ -21,7 +22,7 @@ while [ $# -gt 0 ]; do case $1 in StandardOutput=append:*) L=${1#*append:} ;; --
 echo "by systemd-run" >> $L.how; "$@" >> $L 2>&1
 F
 printf '#!/bin/sh\n[ -n "${PAGES:-}" ] && echo "publisher x pid=7 boot"\n' > $W/bin/bus; chmod +x $W/bin/*; PATH=$W/bin:$PATH; export PATH
-t(){ echo "== $1"; : > $W/started; shift; env "$@"; echo "   ends with $?; now: $(basename $(readlink $W/hour/now 2>/dev/null) 2>/dev/null); memory started $(grep -c pai-memory $W/started), thought $(grep -c pai-thought $W/started), mind $(grep -c pai-mind $W/started)"; }
+t(){ echo "== $1"; : > $W/started; shift; env "$@"; echo "   ends with $?; now: $(basename $(readlink $W/hour/now 2>/dev/null) 2>/dev/null); memory started $(grep -c pai-memory $W/started), thought $(grep -c pai-thought $W/started), mind $(grep -c pai-mind $W/started), tasks $(grep -c pai-tasks $W/started), counter cleared $(grep -c "^reset-failed.*pai-tasks" $W/said) times"; }
 t "reload fails" NORELOAD=1 PAGES=1 sh $W/m.sh on r0
 t "systemd lacks a setting" NOBIND=1 PAGES=1 sh $W/m.sh on r0
 echo Bo > $W/name; t "a name is typed in" PAGES=1 sh $W/m.sh on r0; : > $W/name
@@ -32,6 +33,12 @@ t "back, good" PAGES=1 sh $W/m.sh off
 t "one doesn't stop at first" STATE=active PAGES=1 sh $W/m.sh on r4
 t "a program fails to start" FAILS=pai-thought PAGES=1 sh $W/m.sh on r5; ln -sfn real $W/hour/now
 t "sees the wrong folder" BAD=1 PAGES=1 sh $W/m.sh on r6; ln -sfn real $W/hour/now
+t "good" PAGES=1 sh $W/m.sh on r10
+t "back, the agents' program doesn't start: the mind does" FAILS=pai-tasks PAGES=1 sh $W/m.sh off
+t "good" PAGES=1 sh $W/m.sh on r11
+t "back, thinking doesn't start: the mind does" FAILS=pai-thought PAGES=1 sh $W/m.sh off
+t "good" PAGES=1 sh $W/m.sh on r12
+t "back, memory doesn't start: nobody else does" FAILS=pai-memory PAGES=1 sh $W/m.sh off
 t "good" PAGES=1 sh $W/m.sh on r7; echo b > $W/lib/pai-eyes/f
 t "back, a real file changed" PAGES=1 sh $W/m.sh off
 t "good" PAGES=1 sh $W/m.sh on r8
