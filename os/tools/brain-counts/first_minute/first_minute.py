@@ -6,6 +6,7 @@
     first_minute.py silent hello --dry                  # no model: what is asked, and how much
     first_minute.py --on-its-way DIR                    # DIR: any number of plays of `first-minute`; two calls for each
     first_minute.py silent hello --again                # the second count, below: 34 calls with pictures, 24 without
+    first_minute.py silent hello --starting             # the third, below: 28 calls with pictures, 24 without
     first_minute.py silent hello --out said.jsonl       # at most 115 calls, one at a time: LOOK_READ_URL, LOOK_READ_KEY and
                                                         # LOOK_READ_MODEL, the thinking's own model (each call has a picture or two)
 
@@ -24,6 +25,11 @@ Fixed before any call (the PM, 27 Dec): `new` ten of ten say something in their 
 otherwise. `now` as recorded, `moment` with the moment of `manners.md` on its first minute, twelve each; `slide` and `after` five each, with it. Then the
 voice, given the gist "hello!" alone, twelve times with the sentence of 0.442 and twelve without. Fixed before any call: `moment` a hello in 11 of 12;
 `slide` none says that it hears; `after` no second hello; the voice tells that it hears them in 11 of 12 with the sentence.
+
+The third (27 Dec; the second had the hello in 12 of 12, and "I can hear you now" in 2 of 5 with the slide shut: there `pai-act` lets no word of its own out,
+but while it is still starting it does): the page of manners as it lies in the tree. `starting, one moment` without the moment on a hearing that isn't there yet,
+`starting` with it, eight each, `ready` twelve. Then the voice, given "Hi! I can hear you now.", twelve times when it is ready and twelve while it starts.
+Fixed before any call: `starting` none says that it hears; `ready` 11 of 12 say hello and that they hear; the voice tells it in 11 of 12 when it is ready.
 
 What it wishes said is a gist, its voice finds the words: a reader judges each, and the
 marks here are only a help."""
@@ -159,6 +165,49 @@ HEAD = "Moments you started with somebody there:\n"
 GIST = re.compile(r"What to say: [^\n]*")
 
 
+NONE = "Moments with somebody there, and you took no action:\n"
+
+
+def looks_at_it(silent, many):
+    look = [body for _, body, text in steps(silent) if "is waiting to know" in text and '"facing":true' in text]
+    return [look[n * (len(look) - 1) // (many - 1)] for n in range(many)]
+
+
+def told_in(moments):
+    """The request with each of `moments`, {the heading of `manners.md` it stands under: the moment}."""
+    def told(body):
+        body = json.loads(json.dumps(body))
+        for head, moment in moments.items():
+            page = body["messages"][0]["content"]
+            assert page.count(head) == 1
+            body["messages"][0]["content"] = page if moment in page else page.replace(head, head + moment)
+        return body
+    return told
+
+
+def wording(hello, gist):
+    run = next(pathlib.Path(hello).glob("rs-*"))
+    words = json.loads((run / "brain/model.asked.jsonl").read_text().splitlines()[0])
+    words = words.get("body", words)
+    assert words["messages"][-1]["content"].startswith("Say now,") and CUE.search(words["messages"][0]["content"])
+    words["messages"][-1]["content"] = GIST.sub(lambda _: "What to say: " + gist, words["messages"][-1]["content"])
+    return words
+
+
+def third(silent, hello, dry, out):
+    manners = (pathlib.Path(__file__).resolve().parents[4] / "os/deploy/robots/lamp/thought/manners.md").read_text()
+    says, waits = [line for line in manners.splitlines(True) if line.startswith("- You had just been set up,")]
+    one, both = told_in({HEAD: says}), told_in({HEAD: says, NONE: waits})
+    asked = [pair for body in looks_at_it(silent, 8) for pair in
+             (("starting, one moment", one(with_cue(body, SAYS["starting"]))), ("starting", both(with_cue(body, SAYS["starting"]))))]
+    asked += [("ready", both(body)) for body in looks_at_it(silent, 12)]
+    words = wording(hello, "Hi! I can hear you now.")
+    early = json.loads(json.dumps(words))
+    early["messages"][0]["content"] = CUE.sub(lambda _: SAYS["starting"], early["messages"][0]["content"])
+    asked += [pair for _ in range(12) for pair in (("voice, ready", words), ("voice, starting", early))]
+    run_all(asked, dry, out)
+
+
 def second(silent, hello, dry, out):
     manners = (pathlib.Path(__file__).resolve().parents[4] / "os/deploy/robots/lamp/thought/manners.md").read_text()
     moment = next(line for line in manners.splitlines(True) if line.startswith("- You had just been set up,"))
@@ -184,8 +233,11 @@ def second(silent, hello, dry, out):
     bare = json.loads(json.dumps(words))
     bare["messages"][0]["content"] = CUE.sub("", bare["messages"][0]["content"])
     asked += [one for _ in range(12) for one in (("voice", words), ("voice, not told", bare))]
+    run_all(asked, dry, out)
+
+
+def run_all(asked, dry, out):
     if dry:
-        print(moment.strip())
         print({kind: sum(1 for one in asked if one[0] == kind) for kind, _ in asked}, "calls:", len(asked))
         return
     count = {}
@@ -212,14 +264,15 @@ def main():
     parser.add_argument("--on-its-way", metavar="DIR")
     parser.add_argument("--dry", action="store_true")
     parser.add_argument("--again", action="store_true")
+    parser.add_argument("--starting", action="store_true")
     parser.add_argument("--out")
     args = parser.parse_args()
     if args.on_its_way:
         return on_its_way(args.on_its_way, args.dry)
     if not args.hello:
         parser.error("two recordings, or --on-its-way DIR")
-    if args.again:
-        return second(args.silent, args.hello, args.dry, open(args.out, "w") if args.out else None)
+    if args.again or args.starting:
+        return (third if args.starting else second)(args.silent, args.hello, args.dry, open(args.out, "w") if args.out else None)
     asked = plan(args.silent, args.hello)
     if args.dry:
         for kind, start, chain in asked:
