@@ -148,8 +148,10 @@ MIND = [
 QUIET = ("seeing: the desk\nlistening: nothing\nthe people: them\nthe mood: calm\nawareness: a quiet desk\nthought: nothing\nhabits: nothing\n"
          "action selection: nothing\nlearning: nothing\nactions: nothing")
 THOUGHT = [
-    {"first": "to do something once, as soon as something else happens", "when": "and see them again", "again": True,
+    # Only as they come: asked again while they sit there, it isn't so.
+    {"first": "to do something once, as soon as something else happens", "when": "recognised someone just now", "again": True,
      "say": "1: them being back, they came in just now: yes"},
+    {"first": "to do something once, as soon as something else happens", "again": True, "say": "1: them being back, they are still here: not yet"},
     {"again": True, "first_ms": 800, "every_ms": 5, "say": QUIET},
 ]
 ASKED = [{"ends": f"said: \"{words}\"", "again": True, "first_ms": 200, "say": "lamp"} for words in
