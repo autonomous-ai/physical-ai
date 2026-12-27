@@ -105,6 +105,7 @@ impl Pending {
         TaskWork {
             id,
             status: WorkStatus::Started,
+            stop_requested: false,
             cause: Some(who.cause.clone()),
             line_us: who.line_us,
             person: who.person.clone(),
