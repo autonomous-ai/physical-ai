@@ -16683,6 +16683,45 @@ async fn a_begun_talk_already_knows_the_voices_line_with_a_place_to_turn_follows
     assert!(asks[0].system.contains(leaves_it), "{}", asks[0].system);
 }
 
+/// With no voice the mind says that line itself, and owes it only once the line is answered. The talk begun before is
+/// told so all the same: the first words of need are asked of the model once, and so are those after them. Begun and
+/// not taken up, it leaves nothing owed.
+#[tokio::test]
+async fn a_talk_begun_for_words_of_need_knows_the_minds_own_line_follows_it() {
+    let turns = (0..4).map(|_| Turn::says(&["I'm here."])).collect();
+    let lamp = OnABus::new(says_all(), turns).await;
+    let place = lamp.mind.place_told().line;
+    let now = tokio::runtime::Handle::current();
+    let in_need = |n: usize, words: &str| Line {
+        care: true,
+        why: Some(pai_msgs::CalledWhy::ForMe),
+        start_us: n as u64,
+        ..line(&format!("h-1.2-{n}"), words)
+    };
+    lamp.mind.begin(in_need(1, "I want to die"), &now);
+    asked_times(&lamp.model, 1).await;
+    lamp.mind.drop_begun("h-1.2-1", "not_called");
+    assert_eq!(lamp.mind.place_owed(), None);
+    for (n, words, follows) in [
+        (2, "I want to die", true),
+        (3, "I really want to die", false),
+        (4, "who can I call?", true),
+    ] {
+        let asked = in_need(n, words);
+        lamp.mind.begin(asked.clone(), &now);
+        asked_times(&lamp.model, n).await;
+        lamp.mind.hear_aloud(asked).await.expect("answered");
+        let asks = lamp.model.asked();
+        assert_eq!(asks.len(), n, "{words}: asked once");
+        let told = asks[n - 1]
+            .system
+            .contains("right after your answer: don't say it");
+        assert_eq!(told, follows, "{words}: {}", asks[n - 1].system);
+        let said = lamp.stage.said.lock().unwrap()[n - 2].1.clone();
+        assert_eq!(said.contains(&place), follows, "{words}: {said}");
+    }
+}
+
 /// A note nobody said comes by the private ask: taken at once, and worded by a talk under its own
 /// id, told as no person's. A bad one is refused, and nothing is said for it.
 #[test]
