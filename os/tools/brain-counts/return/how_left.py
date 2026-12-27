@@ -12,7 +12,7 @@ The fact stands only where the lamp's words were followed by a line of theirs th
 asks of its own remarks already (`taken_up.md`), here asked of each such pair. It is counted beside (JUDGE): eight turned away from, eight answered.
 Lines: Builder #2's sixteen (left.py) and sixteen new ones, written before any run; the moment and both sentences name none of their subjects.
 Written before any run:
-  1  a form is the mend with at most 4 of 16 turned away from brought up (left.py's bar: 1 in 8; aimed at is 2), and 14 of 16 left open brought up
+  1  a form is the mend with at most 2 of 16 turned away from brought up (left.py's bar: 1 in 8), and 14 of 16 left open brought up
   2  of the forms that meet 1 the smallest is built: moment alone needs no program and no question; then spoke or turned; both last
   3  the question tells 15 of 16 pairs, or no fact can stand on it
   4  today brings up at least 6 of the 8 new ones turned away from, or those eight say nothing
