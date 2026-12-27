@@ -1040,7 +1040,11 @@ impl Mind {
         // second grant the first turn may already have told this item.
         self.settle_offers(&mut all, &world);
         let primary = &all[index];
-        if primary.said || primary.request.id != id || !primary.there(&world, private) {
+        if primary.said
+            || primary.request.id != id
+            || !primary.there(&world, private)
+            || call && primary.item["kind"] == WORK
+        {
             return Some(Wording::Absent);
         }
         let mut recipient = primary.of.person();
@@ -1278,6 +1282,24 @@ impl Mind {
             let owed = owed.iter().find(|owed| ids.contains(&owed.request.id));
             owed.is_some_and(|owed| self.answer_first(owed.told_in.as_ref()))
         })
+    }
+
+    /// A call can be visible again after the grant. Check what the draft
+    /// actually carries: a reminder can have work news beside it.
+    pub(crate) async fn work_on_call(&self, ids: &[String]) -> bool {
+        let work = self.owed.lock().is_ok_and(|owed| {
+            owed.iter().any(|one| {
+                ids.contains(&one.request.id)
+                    && one.sent_with.iter().any(|item| item["kind"] == WORK)
+            })
+        });
+        if !work {
+            return false;
+        }
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || crate::moment::on_a_call(&*senses))
+            .await
+            .unwrap_or(true)
     }
 
     /// Whether the talk `id` tells what a person set to sound at its time.
@@ -3657,6 +3679,61 @@ mod tests {
 
     /// Ended work is owed as a reminder is: asked for with none of its words, worded by the model,
     /// and `pai-tasks` is told once they heard it, not before.
+    #[tokio::test]
+    async fn a_call_seen_again_at_grant_or_during_wording_keeps_the_result_for_later() {
+        struct Back(Arc<Room>, Arc<Scripted>);
+        impl crate::model::Model for Back {
+            fn ask(
+                &self,
+                ask: crate::model::Ask,
+            ) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+                if self.1.asked().is_empty() {
+                    self.0.no_call.store(false, Ordering::SeqCst);
+                }
+                self.1.ask(ask)
+            }
+        }
+        for before_grant in [true, false] {
+            let room = Arc::new(Room::default());
+            let words = "The night train is the cheapest.";
+            let model = Scripted::new(vec![Turn::says(&[words]), Turn::says(&[words])]);
+            let speaker: Arc<dyn crate::model::Model> = if before_grant {
+                model.clone()
+            } else {
+                Arc::new(Back(room.clone(), model.clone()))
+            };
+            let mind = Mind::new(
+                speaker,
+                Arc::new(Eyes(room.clone())),
+                Arc::new(Nowhere),
+                Arc::new(Hands(room.clone())),
+            );
+            ana_there(&room);
+            let news = works(Some(3));
+            mind.work(&news);
+            let first = room.asked.lock().unwrap()[0].clone();
+            room.no_call.store(!before_grant, Ordering::SeqCst);
+            assert!(!worded(&mind, &first).await.said);
+            assert_eq!(model.asked().len(), usize::from(!before_grant));
+            assert!(room.said.lock().unwrap().is_empty());
+            *room.end.lock().unwrap() =
+                Some((Went::Dropped, Some(crate::moment::quiet::ON_A_CALL)));
+            mind.work(&news);
+            assert!(room.told.lock().unwrap().is_empty());
+            assert_eq!(room.asked.lock().unwrap().len(), 1);
+            ana_there(&room);
+            mind.work(&news);
+            let second = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(second.id, first.id);
+            assert!(worded(&mind, &second).await.said);
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.work(&news);
+            mind.work(&works(None));
+            assert_eq!(*room.said.lock().unwrap(), [words]);
+            assert_eq!(room.told.lock().unwrap().len(), 1);
+        }
+    }
+
     #[tokio::test]
     async fn what_came_of_their_work_is_told_once_heard() {
         let (room, mind, model) = lamp(vec![Turn::says(&["Your trains: take the night one."])]);
