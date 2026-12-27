@@ -30630,20 +30630,20 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
             .starts_with("What you do by yourself when its moment comes")
     );
     assert!(
-        first.contains("\n- tea: Offers tea after lunch.\n"),
+        first.contains("\n- tea (on): Offers tea after lunch.\n"),
         "{first}"
     );
     // Whoever starts it: one no moment is picked for, and one that is part of the lamp.
     assert!(
-        first.contains("\n- night: Keeps quiet at night.\n"),
+        first.contains("\n- night (on): Keeps quiet at night.\n"),
         "{first}"
     );
     assert!(
-        first.contains("\n- startle: Looks up at a bang. Part of you"),
+        first.contains("\n- startle (on): Looks up at a bang. Part of you"),
         "{first}"
     );
     assert!(
-        first.contains("- sip-of-water: Offers a sip. Now: paused because somebody said they already did it (just drank), until 14:55 today, about 25 min left."),
+        first.contains("- sip-of-water (paused because somebody said they already did it (just drank), until 14:55 today, about 25 min left): Offers a sip."),
         "{first}"
     );
     // The others only where they aren't simply on.

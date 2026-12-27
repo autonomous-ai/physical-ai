@@ -692,7 +692,9 @@ const PART_OF_YOU: &str = "Part of you: nobody turns it off by asking.";
 
 /// What the lamp does by itself and how that stands, and which of its other skills aren't simply on. With only the
 /// switches told, "Do you remind me to drink water?" got "No, there's no water reminder set", and "Why do you ask me
-/// whether I've eaten?" "Did I ask you that?", with both skills on (the real lamp, 27 Dec).
+/// whether I've eaten?" "Did I ask you that?", with both skills on (the real lamp, 27 Dec). Each says how it stands,
+/// also when it is on: told of those alone that aren't, the lamp said of three that were on "that's off right now, want
+/// me to turn it on?" (28 Dec).
 pub(crate) fn skill_note(
     states: &[SkillState],
     by_itself: &[(String, String)],
@@ -707,15 +709,13 @@ pub(crate) fn skill_note(
     if !by_itself.is_empty() {
         text.push_str(
             "\n\nWhat you do by yourself when its moment comes: nobody has to have asked you for it, and none of it \
-             stands in their list of reminders. \"The lamp\" is you. Each is on unless it says otherwise, and theirs \
-             to turn off and on again (turn_skills) unless it is part of you. After a pause you do it again, with no \
-             fixed time.",
+             stands in their list of reminders. \"The lamp\" is you. Beside each name is how it stands now: one that \
+             is on, you do already. It is theirs to turn off and on again (turn_skills), unless it is part of you. \
+             After a pause you do it again, with no fixed time.",
         );
         for (name, does) in by_itself {
-            text.push_str(&format!("\n- {name}: {does}"));
-            if let Some(status) = status(name) {
-                text.push_str(&format!(" Now: {status}."));
-            }
+            let stands = status(name).unwrap_or_else(|| "on".to_owned());
+            text.push_str(&format!("\n- {name} ({stands}): {does}"));
         }
     }
     let listed = |name: &str| by_itself.iter().any(|(its, _)| its == name);
