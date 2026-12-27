@@ -753,7 +753,8 @@ pub async fn finished(
         said = &mut told_so => said,
     };
     match said {
-        Ok(AtPause::Middle | AtPause::SaySomething) => {
+        // It is time to say something: the line ends there as well, and nothing more is waited for.
+        Ok(AtPause::Middle) => {
             if whole.await {
                 Ok(AtPause::Finished)
             } else {
@@ -1745,6 +1746,27 @@ mod tests {
                 assert_eq!(asked[1].words, words);
             }
         }
+    }
+
+    /// "ask" ends the line as "done" does, so it waits for no second answer: one that hangs would keep whoever trailed off waiting.
+    #[tokio::test]
+    async fn a_line_that_ends_anyway_waits_for_no_second_answer() {
+        let slow = Turn::says(&["mid", "dle"]).every(Duration::from_secs(3));
+        let model = Scripted::new(vec![Turn::says(&["ask"]), slow]);
+        let quiet = Quiet {
+            word: Duration::from_millis(1_100),
+            sound: None,
+        };
+        let taken: Taken = Arc::new(|_: &str| {});
+        let waited = [Duration::from_millis(400)];
+        let began = std::time::Instant::now();
+        let said = finished(&*model, AT_A_PAUSE_YOURS, &logo(), &waited, quiet, taken).await;
+        assert_eq!(said, Ok(AtPause::SaySomething));
+        assert!(
+            began.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            began.elapsed()
+        );
     }
 
     #[tokio::test]
