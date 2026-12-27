@@ -66,6 +66,8 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
 pub struct Now {
     /// Since when someone has been here, while they are.
     pub here: Option<u64>,
+    /// The eyes stopped looking for a while since then (contract 0.454).
+    pub unwatched: bool,
     /// For how long nobody had been here before them, where the world saw the last one leave: a few
     /// minutes and a night are not one coming back.
     pub alone: Option<u64>,
@@ -203,6 +205,7 @@ impl Now {
             .flatten();
         Self {
             here,
+            unwatched: world["here"]["unwatched"] == true,
             alone,
             unseen: face_gone(world).then(|| crate::unseen(world)).flatten(),
             turn,
@@ -260,7 +263,12 @@ impl Now {
     pub fn words_with_gate(&self, now_us: u64, open: bool) -> String {
         let long = |since: u64| for_how_long(now_us.saturating_sub(since));
         let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
-        if let Some(since) = self.here {
+        if let Some(since) = self.here.filter(|_| self.unwatched) {
+            text.push_str(&format!(
+                "Someone is here with you now. Somebody was {} ago too, and you weren't looking for a part of the time between.\n",
+                long(since)
+            ));
+        } else if let Some(since) = self.here {
             text.push_str(&format!(
                 "Someone has been here with you for {}",
                 long(since)
@@ -406,6 +414,8 @@ impl Now {
         let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
         let unwell = self.unwell.iter().filter(|one| !its_own(one));
         let (off, down): (Vec<_>, Vec<_>) = unwell.partition(works);
+        // How it stands is told by nobody either: the body is gone, not only amiss.
+        let gone = self.posture.is_none() && down.iter().any(|one| one.part == "body");
         for (what, parts) in [
             ("Not working in you now", down),
             ("Working in you, but not as it should", off),
@@ -423,6 +433,13 @@ impl Now {
             if !parts.is_empty() {
                 text.push_str(&format!("{what}: {}.\n", parts.join("; ")));
             }
+        }
+        if gone {
+            // "Can you dance?" was answered "Yes! Want to see one?" with the body off: that it wasn't working was told, and
+            // beside it a long list of moves as its own (the lamp, 27 Dec).
+            text.push_str(
+                "Without your body none of your moves plays now, and your head doesn't turn.\n",
+            );
         }
         if let Some(light) = &self.light {
             text.push_str(&crate::light_now(light, now_us));
@@ -607,10 +624,19 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let mut text = String::new();
     if desk.first_today == Some(true) {
         text.push_str(", for the first time today");
+        if desk.unwatched {
+            text.push_str(" that you saw");
+        }
     }
     if let Some(until) = desk.sat_until_us {
         let empty = for_how_long(since.saturating_sub(until));
-        text.push_str(&format!("; before that nobody sat there for {empty}"));
+        // Whoever shut the slide and stayed in the chair was told that nobody had sat there.
+        text.push_str(&match desk.unwatched {
+            true => format!(
+                "; you last saw somebody there {empty} before that, and you weren't looking for a part of the time between"
+            ),
+            false => format!("; before that nobody sat there for {empty}"),
+        });
     }
     text.push_str(".\n");
     let ago = |at: u64| for_how_long(now_us.saturating_sub(at));

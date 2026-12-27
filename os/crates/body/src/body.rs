@@ -2162,6 +2162,9 @@ pub struct Glimpse {
     /// body last wrote them, or else as found.
     pub stands: bool,
     pub stand: f32,
+    /// Motion of the stand alone, before the pose and the gesture.
+    #[serde(skip)]
+    pub stand_motion: Option<pai_msgs::StandMotion>,
     /// It has settled into one of its postures at rest (`crate::rest`) and
     /// still sits in it.
     pub sits: bool,
@@ -8612,6 +8615,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut taken_over: Option<(Duration, [f32; 5])> = None;
     // How much of its arm the gesture playing has: less than all where the lamp would tip.
     let mut arm_share = 1.0f32;
+    // Whether what plays, or played last, goes from the stand where the lamp sits, and what of the arm's way down in its posture
+    // it has taken over, counts (`rest::taken_over`).
+    let (mut on_the_stand, mut arm_shared) = (false, [0.0f32; 2]);
     // Steps a played outside clip has wanted yaw of the base while none was commanded (said once).
     // The base's yaw was cut to its reach under a gesture, said once a gesture.
     let mut yaw_cut_said = false;
@@ -11131,6 +11137,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
         }
+        // A move that has the arm is drawn on a standing lamp, and where it goes down the way the lamp already sits, it goes from
+        // the stand (`rest::taken_over`): so with its rest after a stop, until that is gone. The body's own shifts are sags of
+        // the seat it has, and an app's move plays from the height it began at.
+        if let Some((clip, _)) = playing {
+            on_the_stand =
+                !idle::is_move(clip) && has_the_arm(clip) && !(playing_app && from_outside(clip));
+        }
         // V1's anti-tip rule (src/cog.rs, V1 `check_stable`): a gesture any
         // frame of which, laid over the pose the lamp is in, takes its
         // centre of gravity farther than 22 mm off the base's axis is
@@ -11163,6 +11176,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 || (playing_app && from_outside(clip))
                 || stalls[3..].iter().any(|stall| stall.hold.is_some());
             let leaves = !stays && !idle::is_move(clip) && has_the_arm(clip);
+            // How far down its way to the fold the arm is under the clip then, and how much of it the clip takes over.
+            let way: Option<[f32; 2]> = standing.map(|up| {
+                std::array::from_fn(|joint: usize| {
+                    f32::from(up.folded[joint]) - f32::from(up.pose[3 + joint])
+                })
+            });
+            let taken_over = |after: f32, offsets: [f32; 2]| -> [f32; 2] {
+                let Some(way) = way.filter(|_| on_the_stand) else {
+                    return [0.0; 2];
+                };
+                let after = if leaves { after } else { 0.0 };
+                let (down, under) = (rest.down_after(after), breath.under_after(after));
+                std::array::from_fn(|joint| {
+                    crate::rest::taken_over(way[joint] * (down[joint] + under), offsets[joint])
+                })
+            };
             // How far the arm has come back up this many seconds after the clip began.
             let back_up_after = |after: f32| -> [f32; 2] {
                 let Some(up) = standing.filter(|_| leaves) else {
@@ -11175,13 +11204,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     way * (now_down[joint] - then_down[joint] + breath_left)
                 })
             };
-            let back_up =
-                |frame: usize| back_up_after(frame as f32 * f32::from(clip.step_ms) / 1_000.0);
-            // The pose under the clip this many seconds after it began.
-            let under = |after: f32| -> [f32; 5] {
+            // The pose under the clip's `offsets` this many seconds after it began.
+            let under = |after: f32, offsets: [f32; 5]| -> [f32; 5] {
                 let mut then = pose.map(f32::from);
-                for (count, back) in then[3..].iter_mut().zip(back_up_after(after)) {
-                    *count += back;
+                let back = back_up_after(after);
+                let taken = taken_over(after, [offsets[3], offsets[4]]);
+                for (joint, count) in then[3..].iter_mut().enumerate() {
+                    *count += back[joint] + arm_shared[joint] - taken[joint];
                 }
                 then
             };
@@ -11203,7 +11232,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let (frame, mm) = cut.map_or_else(
                 || {
                     cog::worst_frame_from(frames, |frame| {
-                        under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
+                        let after = frame as f32 * f32::from(clip.step_ms) / 1_000.0;
+                        under(after, frames[frame].map(f32::from))
                     })
                 },
                 |(_, worst)| worst,
@@ -11223,11 +11253,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 })
                 .and_then(|map| {
                     let rooms = frames.iter().enumerate().filter_map(|(index, frame)| {
-                        let back = back_up(index);
+                        let after = index as f32 * f32::from(clip.step_ms) / 1_000.0;
+                        let under = under(after, frame.map(f32::from));
                         let arm = |joint: usize| {
-                            f64::from(pose[3 + joint])
-                                + f64::from(back[joint])
-                                + f64::from(frame[3 + joint])
+                            f64::from(under[3 + joint]) + f64::from(frame[3 + joint])
                         };
                         let nod = f64::from(frame[0]);
                         let (low, high) = map.pitch_room(crate::reach_map::Pose {
@@ -11855,15 +11884,25 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let (under, down) = (breath.under(), rest.down());
             for (index, goal) in arm_goals.iter_mut().enumerate() {
                 let (folded, stood) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
+                let sunk = (folded - stood) * (under + down[index]);
+                // Followed exactly while a move plays; as one of the other kind begins over it, no quicker than a gesture goes.
+                let taken = if on_the_stand {
+                    crate::rest::taken_over(sunk, gesture_now[3 + index])
+                } else {
+                    0.0
+                };
+                let most = GESTURE_STEP[3 + index];
+                arm_shared[index] += (taken - arm_shared[index]).clamp(-most, most);
                 let now_at = f32::from(*goal);
                 let (least, most) = (folded.min(stood).min(now_at), folded.max(stood).max(now_at));
-                *goal = (now_at + (folded - stood) * (under + down[index]))
+                *goal = (now_at + sunk - arm_shared[index])
                     .round()
                     .clamp(least, most) as u16;
             }
         } else {
             breath = crate::breath::Breath::default();
             rest.forget();
+            arm_shared = [0.0; 2];
             sat_at = smooth(stand);
         }
         // Speaking or reading, standing up and doing nothing else with its
@@ -13322,6 +13361,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             stands: standing.is_some(),
             stand_ask: report.stand_ask,
             stand,
+            stand_motion: standing.map(|_| {
+                use pai_msgs::StandMotion;
+                if stand_velocity > 0.0 {
+                    StandMotion::Rising
+                } else if stand_velocity < 0.0 {
+                    StandMotion::Folding
+                } else {
+                    StandMotion::Still
+                }
+            }),
             sits: rest.posture().is_some(),
             arm_goals: arm_written,
             arm_led,

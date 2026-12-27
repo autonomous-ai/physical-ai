@@ -182,6 +182,46 @@ fn vanished_client_does_not_block_the_next_goal() {
     assert!(c.result(POLL).unwrap().is_none());
 }
 
+/// Who asks for a stop may be gone before the work has stopped, and who asks for work before it is told no. The
+/// server's work goes on either way.
+#[test]
+fn an_asker_that_left_is_no_failure_of_the_server() {
+    let f = Fixture::new();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-test.service".into()),
+    };
+    let writers = [Writer::new("pai-test.service", "root")];
+    let mut s =
+        Server::bind_private_for_test(&f.0, NAME, STEM, "worker", &writers, caller).unwrap();
+    let client = || Client::new_private(&f.0, NAME, STEM, "tester").unwrap();
+    let soon = Duration::from_millis(200);
+    let mut stays = client();
+    let id = start(&mut s, &mut stays, "one");
+
+    let mut leaves = client();
+    thread::scope(|scope| {
+        let asked = scope.spawn(|| leaves.cancel("stop", &id, soon));
+        assert_eq!(s.recv_cancel(WAIT).unwrap().unwrap().goal_id, id);
+        asked.join().unwrap().unwrap_err();
+    });
+    drop(leaves);
+    s.finish(&id, Outcome::Cancelled, &Value::Null).unwrap();
+    assert_eq!(stays.result(WAIT).unwrap().unwrap().goal_id, id);
+
+    let mut leaves = client();
+    let goal = thread::scope(|scope| {
+        let asked = scope.spawn(|| leaves.goal("two", &Value::Null, soon));
+        let goal = s.recv_goal(WAIT).unwrap().unwrap();
+        asked.join().unwrap().unwrap_err();
+        goal
+    });
+    drop(leaves);
+    s.refuse(goal, "busy").unwrap();
+    start(&mut s, &mut stays, "three");
+}
+
 #[test]
 fn private_goal_keeps_words_out_of_public_status_and_result() {
     let f = Fixture::new();

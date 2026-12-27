@@ -123,8 +123,6 @@ mod brain_vision;
 pub use brain_vision::*;
 mod brain_thought;
 pub use brain_thought::*;
-mod brain_turn;
-pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
 mod robot_tools;
@@ -153,7 +151,7 @@ pub use memory_told::{
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// lamp (`call/verdict`, contract 0.53), what the lamp
 /// remembers of the days (`memory/today`, `memory/week`), the voice's care line (`voice/care`,
 /// contract 0.186), the area a person set for where the lamp stands (`setup/place`, contract 0.302),
 /// how they wrote that they would like the lamp to be (`setup/character`, contract 0.375),
@@ -183,7 +181,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     CallVerdict::TOPIC,
     CallPause::TOPIC,
     StopSettled::TOPIC,
-    MindTurn::TOPIC,
+    CallOpen::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
     TasksProgress::TOPIC,
@@ -1164,6 +1162,7 @@ pub enum Voice {
     Resting,
     Listening,
     Thinking,
+    /// Its words sound: from the first of their sound to the last, and in no silence between.
     Speaking,
 }
 
@@ -1180,17 +1179,54 @@ pub struct VoiceState {
     /// With `speaking` (contract 0.286): the words that sound answer nobody. It is a remark of the
     /// lamp's own, or a line a program had it say. The speaker says it, as only the ask tells: an
     /// answer to somebody may begin from rest too. Nobody talks with the lamp then, so nothing that
-    /// comes with a talk follows. Absent for an answer, and from a writer that doesn't say.
+    /// comes with a talk follows. With `holds` too, beside whatever state that is. Absent for an
+    /// answer, and from a writer that doesn't say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub remark: bool,
+    /// With `listening` or `thinking`: it has begun to say something that isn't over, and none of it
+    /// sounds now. It lets somebody talk, or the next words aren't there yet. Never with `resting`, in
+    /// which nothing is begun. Absent while they sound, once they are over, and from a writer that
+    /// doesn't say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub holds: bool,
 }
 
 impl VoiceState {
-    /// `state`, and no remark.
+    /// `state`, with no remark and nothing it holds.
     pub const fn of(state: Voice) -> Self {
         Self {
             state,
             remark: false,
+            holds: false,
+        }
+    }
+
+    /// The state for whoever asks whether it is in the middle of something, as a stop does: speaking
+    /// also while it holds the rest. Whoever asks whether its voice sounds reads `state`.
+    pub const fn with_what_it_holds(&self) -> Voice {
+        if self.holds {
+            Voice::Speaking
+        } else {
+            self.state
+        }
+    }
+
+    /// The state for its face, the light's and the head's: speaking also while only its next words aren't
+    /// there. It would else drop its face and take it up again in the middle of an answer. While it lets
+    /// somebody talk it listens.
+    pub const fn on_its_face(&self) -> Voice {
+        match self.state {
+            Voice::Thinking if self.holds => Voice::Speaking,
+            _ => self.with_somebody(),
+        }
+    }
+
+    /// The state for whoever takes `listening` and `thinking` for a talk with somebody: a remark that
+    /// doesn't sound now is none.
+    pub const fn with_somebody(&self) -> Voice {
+        match self.state {
+            Voice::Listening | Voice::Thinking if self.remark => Voice::Resting,
+            state => state,
         }
     }
 
@@ -4058,7 +4094,7 @@ mod tests {
                 super::CallVerdict::TOPIC,
                 super::CallPause::TOPIC,
                 super::StopSettled::TOPIC,
-                super::MindTurn::TOPIC,
+                super::CallOpen::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
                 super::TasksProgress::TOPIC,
@@ -4085,7 +4121,6 @@ mod tests {
         assert_eq!(super::HearingLine::BESIDE, "hear2/line");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::CallPause::TOPIC, "call/pause");
-        assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
@@ -4519,6 +4554,38 @@ mod tests {
             ..VoiceState::of(Voice::Speaking)
         };
         round_trip(&remark, "{\"state\":\"speaking\",\"remark\":true}");
+        let holds = VoiceState {
+            holds: true,
+            ..VoiceState::of(Voice::Listening)
+        };
+        round_trip(&holds, "{\"state\":\"listening\",\"holds\":true}");
+        assert_eq!(holds.with_what_it_holds(), Voice::Speaking);
+        assert_eq!(holds.on_its_face(), Voice::Listening);
+        let waits = VoiceState {
+            holds: true,
+            ..VoiceState::of(Voice::Thinking)
+        };
+        assert_eq!(waits.on_its_face(), Voice::Speaking, "its next words");
+        assert_eq!(
+            VoiceState::of(Voice::Thinking).on_its_face(),
+            Voice::Thinking
+        );
+        assert_eq!(
+            VoiceState::of(Voice::Listening).with_what_it_holds(),
+            Voice::Listening
+        );
+        for (state, talk) in [
+            (Voice::Listening, Voice::Resting),
+            (Voice::Thinking, Voice::Resting),
+            (Voice::Speaking, Voice::Speaking),
+        ] {
+            let remark = VoiceState {
+                remark: true,
+                ..VoiceState::of(state)
+            };
+            assert_eq!(remark.with_somebody(), talk);
+            assert_eq!(VoiceState::of(state).with_somebody(), state);
+        }
         needs::<VoiceState>("{\"state\":\"resting\"}", "state");
         // A state this version does not know is not guessed at.
         assert!(serde_json::from_str::<VoiceState>("{\"state\":\"dreaming\"}").is_err());

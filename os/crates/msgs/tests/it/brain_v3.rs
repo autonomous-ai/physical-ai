@@ -125,6 +125,22 @@ fn what_the_body_plays_now_is_one_ask_or_one_reflex() {
         fields,
     );
     assert_eq!((sits.check(), sits.sits_since_us), (Ok(()), Some(7)));
+    assert_eq!(nothing.arm_seat, None);
+    let mut seated: BodyNow = contract(
+        json!({"ask": null, "reflex": null, "other": false, "since_us": 9,
+            "arm_seat":{"joint":"shoulder","reason":"hot_until_cool","head_hold_us":1_000_000,"since_us":10}}),
+        fields,
+    );
+    assert_eq!(seated.check(), Ok(()));
+    seated.arm_seat.as_mut().unwrap().since_us = 0;
+    assert!(seated.check().is_err());
+    assert_eq!(nothing.stand_motion, None);
+    let still: BodyNow = contract(
+        json!({"ask": "step-7-1", "reflex": null, "other": false, "since_us": 9, "stand_motion": "still"}),
+        fields,
+    );
+    assert_eq!(still.stand_motion, Some(pai_msgs::StandMotion::Still));
+    assert_eq!(still.check(), Ok(()));
     for bad in [
         BodyNow {
             sits_since_us: Some(0),
@@ -2897,6 +2913,8 @@ fn the_action_layers_rank_is_one_fixed_order_and_act_turns_is_its_own() {
     let turn = |turn: &str, why: Option<&str>| ActTurn {
         id: "s1-0".into(),
         cause: Some("s1".into()),
+        asked_by: None,
+        of: None,
         from: ActFrom::Thought,
         kind: ActionKind::Body,
         turn: turn.into(),
@@ -2905,6 +2923,11 @@ fn the_action_layers_rank_is_one_fixed_order_and_act_turns_is_its_own() {
     };
     assert_eq!(turn("given", None).check(), Ok(()));
     assert_eq!(turn("passed", Some("busy")).check(), Ok(()));
+    let mut of_a_line = turn("given", None);
+    of_a_line.of = Some("h-1.2-3".into());
+    assert_eq!(of_a_line.check(), Ok(()));
+    of_a_line.of = Some(String::new());
+    assert!(of_a_line.check().is_err());
     for bad in [
         turn("passed", None),
         turn("passed", Some("he said no")),
@@ -3542,6 +3565,20 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
             ..read.clone()
         },
         MindState {
+            chose: vec![
+                pai_msgs::MindReason {
+                    step: "r1-7".into(),
+                    notice: pai_msgs::MindNotice {
+                        at_us: 5,
+                        what: "Somebody came.".into(),
+                        forgot_us: None,
+                    },
+                };
+                pai_msgs::WorldSelf::LAST_MOST + 1
+            ],
+            ..read.clone()
+        },
+        MindState {
             withheld: Some(pai_msgs::MindWithheld {
                 at_us: read.at_us + 1,
                 why: pai_msgs::memory_record::Withheld::Care,
@@ -3566,6 +3603,33 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
         said["signals"]["mind"],
         serde_json::to_value(&read).unwrap()
     );
+}
+
+#[test]
+fn the_wake_setter_belongs_only_to_the_private_call() {
+    let mut state: pai_msgs::TalkState = serde_json::from_value(json!({
+        "at_us":15, "rang":{"at_us":10, "due_unix_ms":1000},
+        "rang_for":"p-0123456789abcdef"
+    }))
+    .unwrap();
+    state.check().unwrap();
+    assert_eq!(
+        serde_json::to_value(state.rang).unwrap(),
+        json!({"at_us":10, "due_unix_ms":1000})
+    );
+    let mut invalid = state.clone();
+    invalid.rang_since_us = Some(11);
+    assert!(invalid.check().is_err());
+    state.rang_since_us = Some(5);
+    state.check().unwrap();
+    invalid = state.clone();
+    invalid.rang_for = Some("Ana".into());
+    assert!(invalid.check().is_err());
+    invalid = state.clone();
+    invalid.rang = None;
+    assert!(invalid.check().is_err());
+    state.forget();
+    assert!(state.rang_for.is_none() && state.rang.is_none() && state.rang_since_us.is_none());
 }
 
 /// What the talk says back to the world, and what the world makes of it (0.162).
@@ -3603,128 +3667,6 @@ fn the_talk_says_which_line_it_answers_and_how_far_it_is() {
         json!({"line": "h-1.2-3", "since_us": 5, "said": "Once a fox ", "withheld": "care"}),
         &["line", "since_us"],
     );
-}
-
-/// The mind's one message for each thing it takes up (0.155).
-#[test]
-fn a_mind_turn_says_which_half_and_what_became_of_its_lines() {
-    use pai_msgs::{MindEnd, MindHalf, MindTurn};
-    let ended: MindTurn = contract(
-        json!({"id": "t-1", "at_us": 9, "began_us": 5, "half": "talk", "new_n": 7,
-               "happened_n": 8, "seen_at_us": 4, "lines": [{"line": "h-1.2-3", "took_ms": 250,
-                   "called": {"open": true, "why": "for_me"}}],
-               "end": "done", "felt": {"kind": "curious", "since_us": 2}, "asked": ["t-1-a1"]}),
-        &["id", "at_us", "began_us"],
-    );
-    declared("mind/turn", MindTurn::declaration());
-    let on = MindTurn {
-        end: None,
-        ..ended.clone()
-    };
-    let thought = MindTurn {
-        half: Some(MindHalf::Think),
-        lines: Vec::new(),
-        ..ended.clone()
-    };
-    let mut others = MindTurn {
-        half: None,
-        asked: Vec::new(),
-        ..ended.clone()
-    };
-    others.lines[0].called = Some(pai_msgs::Called {
-        open: false,
-        why: None,
-    });
-    // The model was asked whom the line was for and gave no answer: told so, and never as a no.
-    let mut nobody_knows = MindTurn {
-        end: Some(MindEnd::Failed),
-        why: Some("no_answer".into()),
-        ..others.clone()
-    };
-    nobody_knows.lines[0].called = None;
-    // The person said stop before the answer came: nothing is left to answer.
-    let stopped_first = MindTurn {
-        end: Some(MindEnd::Stopped),
-        why: None,
-        ..nobody_knows.clone()
-    };
-    // A line nobody could judge, taken along by the newer one that is for the lamp.
-    let mut taken_along = ended.clone();
-    taken_along.lines.insert(0, nobody_knows.lines[0].clone());
-    // It chose to say nothing, and says why.
-    let quiet = MindTurn {
-        asked: Vec::new(),
-        why: Some("left".into()),
-        ..ended.clone()
-    };
-    let failed = MindTurn {
-        end: Some(MindEnd::Failed),
-        why: Some("model_failed".into()),
-        ..ended.clone()
-    };
-    // A line nobody answered is left to the mind that starts again; one that was not for it is not.
-    for (turn, dealt_with) in [
-        (&ended, true),
-        (&on, false),
-        (&thought, true),
-        (&others, true),
-        (&failed, false),
-        (&nobody_knows, false),
-        (&stopped_first, true),
-        (&taken_along, true),
-        (&quiet, true),
-    ] {
-        assert_eq!(turn.check(), Ok(()), "{turn:?}");
-        assert_eq!(turn.dealt_with(), dealt_with, "{turn:?}");
-    }
-    for wrong in [
-        MindTurn {
-            began_us: 10,
-            ..ended.clone()
-        },
-        MindTurn {
-            new_n: Some(9),
-            ..ended.clone()
-        },
-        MindTurn {
-            why: None,
-            ..failed.clone()
-        },
-        MindTurn {
-            why: Some("left".into()),
-            ..ended.clone()
-        },
-        // Nobody knew whom it was for: neither a no nor something to answer.
-        MindTurn {
-            end: Some(MindEnd::Done),
-            why: None,
-            ..nobody_knows.clone()
-        },
-        MindTurn {
-            lines: nobody_knows.lines.clone(),
-            ..ended.clone()
-        },
-        // A thought answers no line, and is said once, when it is over.
-        MindTurn {
-            half: Some(MindHalf::Think),
-            ..ended.clone()
-        },
-        MindTurn {
-            end: None,
-            ..thought.clone()
-        },
-        // A talk is for lines said to the lamp, and nothing is asked for one that was not.
-        MindTurn {
-            lines: others.lines.clone(),
-            ..ended.clone()
-        },
-        MindTurn {
-            asked: ended.asked.clone(),
-            ..others.clone()
-        },
-    ] {
-        assert!(wrong.check().is_err(), "{wrong:?}");
-    }
 }
 
 /// Contract 0.122: a stop says when it was asked, never later than the gate took it, and one kept

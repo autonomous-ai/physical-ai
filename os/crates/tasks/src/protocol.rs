@@ -224,7 +224,14 @@ pub enum Request {
     /// The agent of work `id` asks whoever gave it that work, by `pai-control`
     /// ([`crate::person_asks`], contract 0.312).
     AskPerson {
-        id: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        skill: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until_us: Option<u64>,
         question: String,
         /// What of it they have to hear as it stands, such as the addresses a mail goes to
         /// (contract 0.328).
@@ -235,6 +242,12 @@ pub enum Request {
     Asked {
         id: u64,
         word: u64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<String>,
+        #[serde(default)]
+        finish: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        result: Option<String>,
     },
     /// What the person said to question `word` of work `id`, from the
     /// action layer: their words, whether those were a yes, and when their

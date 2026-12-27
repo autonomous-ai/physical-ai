@@ -133,6 +133,13 @@ pub struct AskedWhich {
     pub said: bool,
 }
 
+pub(super) fn hide_work(work: &mut Value) {
+    if let Some(work) = work.as_object_mut() {
+        work.remove("work");
+        work.insert("asked_by".to_owned(), json!("somebody"));
+    }
+}
+
 /// The note beside the next line once somebody was asked which work to stop, and how long ago: the
 /// work going, by the number a stop names it by. A work's words are its asker's own, for `person`
 /// only when it was them who was asked, and never an instruction.
@@ -140,9 +147,8 @@ pub fn which_note(asked: &AskedWhich, person: Option<&str>, now_us: u64) -> Stri
     let same = person.is_some() && person == asked.person.as_deref();
     let mut going = asked.going.clone();
     for work in going.as_array_mut().into_iter().flatten() {
-        if !same && let Some(work) = work.as_object_mut() {
-            work.remove("work");
-            work.insert("asked_by".to_owned(), json!("somebody"));
+        if !same {
+            hide_work(work);
         }
     }
     let who = if same { "they" } else { "somebody" };
@@ -339,7 +345,8 @@ pub fn tools(places: &[String]) -> Vec<Value> {
              what it answered, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",
                 "description": "The work's number, once you know which they mean, from what you are \
-                                told of the work or from this. Leave it out otherwise."}}}),
+                                told of the work or from this. Leave it out otherwise."},
+                "queued":{"type":"string","description":"For work still queued here, its queued ID instead of a task number."}}}),
         ),
     ]
 }
@@ -434,7 +441,7 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
                         "weekday":{"type":"string","description":"For weekly only, lowercase, such as monday."}
                     }, "required":["kind"], "additionalProperties":false},
                 "task": {"type": "string",
-                    "description": "What they asked for, whole, in their words."},
+                    "description": "What they asked for, whole, in their words. For a scheduled start, the task must fit in 300 UTF-8 bytes and contain no control characters."},
                 BESIDE: beside()},
                 "required": ["skill", "task"]}),
         )
@@ -575,6 +582,527 @@ pub struct TaskAsk {
     pub claim: Claim,
 }
 
+/// A job and the optional context sent with it have separate permissions.
+#[derive(Default)]
+pub(super) enum WorkPrivacy {
+    #[default]
+    Usual,
+    JobOnly,
+}
+
+impl WorkPrivacy {
+    pub(super) fn observe(&mut self, calls: &[crate::model::Call]) {
+        use crate::acts::{BETWEEN_US, FORGET, FORGET_ME};
+        if calls
+            .iter()
+            .any(|c| c.args[BETWEEN_US] == true || matches!(c.name.as_str(), FORGET | FORGET_ME))
+        {
+            *self = Self::JobOnly;
+        }
+    }
+}
+
+/// A round names the wishes it was shown, even when a change follows the
+/// job. A later round can have new numbers. Keep confirmed changes by the
+/// identity memory uses to take back that wish, including its owner.
+#[derive(Default)]
+pub(super) struct WishChanges {
+    pending: Vec<u64>,
+    changed: Vec<pai_msgs::memory_asked::TakeBack>,
+}
+
+impl WishChanges {
+    fn number(call: &crate::model::Call) -> Option<u64> {
+        if crate::acts::is_a_wish(&call.name) {
+            call.args["number"].as_u64()
+        } else if call.name == crate::remembered::CORRECT {
+            call.args[crate::acts::CHANGES_WISH].as_u64()
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn observe(&mut self, calls: &[crate::model::Call]) {
+        self.pending.clear();
+        self.pending.extend(calls.iter().filter_map(Self::number));
+    }
+
+    pub(super) fn confirmed(
+        &mut self,
+        call: &crate::model::Call,
+        result: &Value,
+        wishes: &[crate::remembered::Wish],
+    ) {
+        // An unchanged wish, or one kept separately, has no previous text.
+        if result["ok"] == true
+            && result[crate::acts::WAS].is_string()
+            && let Some(wish) = Self::number(call).and_then(|n| numbered(wishes, n))
+        {
+            self.changed.push(wish.back.clone());
+        }
+    }
+
+    fn affects(&self, number: u64, wish: &crate::remembered::Wish) -> bool {
+        self.pending.contains(&number) || self.changed.contains(&wish.back)
+    }
+}
+
+fn numbered(wishes: &[crate::remembered::Wish], number: u64) -> Option<&crate::remembered::Wish> {
+    wishes.get(usize::try_from(number.checked_sub(1)?).ok()?)
+}
+
+#[test]
+fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
+    use crate::remembered::Wish;
+    use pai_msgs::memory_asked::TakeBack;
+
+    let wish = |id, text: &str| Wish {
+        back: TakeBack::of(None, id),
+        text: text.into(),
+        secret: false,
+        once: false,
+        until_unix_ms: None,
+    };
+    let print = wish(7, "Large print.");
+    let binding = wish(9, "Hardcovers.");
+    let mut changes = WishChanges::default();
+    let drop_print = crate::model::Call {
+        id: "a".into(),
+        name: crate::acts::NOT_ANY_MORE.into(),
+        args: json!({"number":1}),
+    };
+    changes.observe(std::slice::from_ref(&drop_print));
+    changes.confirmed(
+        &drop_print,
+        &json!({"ok":true,"was":"Large print."}),
+        &[print.clone(), binding.clone()],
+    );
+    changes.observe(&[]);
+    let refreshed = [binding, wish(10, "Short answers.")];
+    assert!(!changes.affects(1, numbered(&refreshed, 1).unwrap()));
+    assert!(changes.affects(2, &print));
+    let other = Wish {
+        back: TakeBack::of(Some("p-0000000000000001"), 7),
+        ..print
+    };
+    assert!(!changes.affects(1, &other));
+}
+
+/// The listener and slot belong to this choice. Dropping the choice closes
+/// the stream and releases the slot together, even if the model never replies.
+async fn needed(mind: &crate::Mind, request: &str, job: &str, fact: String) -> Option<bool> {
+    let model = mind.thinks_first.get()?;
+    let _slot = mind.job_question.lock().await;
+    let text = format!(
+        include_str!("job-selection.md"),
+        request = json!(request),
+        job = json!(job),
+        fact = fact
+    );
+    let pieces = model.ask(
+        crate::model::Ask {
+            messages: vec![json!({"role":"user","content":text.trim_end()})],
+            ..crate::model::Ask::default()
+        }
+        .of("whether a fact goes with a job", crate::model::A_WORD),
+    );
+    choice(pieces).await
+}
+
+async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) -> Option<bool> {
+    use crate::model::Piece;
+    let mut text = String::new();
+    loop {
+        match pieces.recv().await? {
+            Piece::Text(more) => text.push_str(&more),
+            Piece::Done => {
+                return match text.trim().to_ascii_lowercase().as_str() {
+                    "yes" => Some(true),
+                    "no" => Some(false),
+                    _ => None,
+                };
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// Jobs that need context are visible to the next turn before the first
+/// question goes out. Never expose the source line or unselected facts here.
+#[derive(Default)]
+pub(super) struct Reservations {
+    preparing: Option<Preparing>,
+    refused: Vec<(TasksRequest, String)>,
+}
+
+pub(super) enum Reservation {
+    Queued(String),
+    Existing(String),
+    OtherJob,
+    Direct,
+    Busy,
+}
+
+struct Preparing {
+    request: TasksRequest,
+    // Taken under the reservation lock by the stop or the handover, never both.
+    cancel: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+impl TaskAsk {
+    pub(super) fn request(&self, skill: Option<&str>, task: &str) -> TasksRequest {
+        TasksRequest {
+            handover: self.handover.clone(),
+            id: self.id.clone(),
+            at_us: crate::clock::now_us().max(1),
+            from: ActFrom::Talk,
+            skill: skill.map(str::to_owned),
+            on: self.on.clone(),
+            words: task.to_owned(),
+            cause: self.cause.clone(),
+            line_us: self.line_us,
+            person: self.person.clone(),
+            tell: self.tell,
+        }
+    }
+}
+
+struct Context {
+    words: String,
+    before: Vec<pai_msgs::TaskExchange>,
+    wishes: Vec<(Option<usize>, crate::remembered::Wish)>,
+    let_off: Option<crate::let_off::Asking>,
+    forgot: u64,
+}
+
+/// Choices belong to the queued job. Check expiry again when the last
+/// question is answered, since earlier wishes may have expired meanwhile.
+#[derive(Default)]
+struct Selected {
+    before: Option<pai_msgs::TaskExchange>,
+    wishes: Vec<crate::remembered::Wish>,
+}
+
+fn live(wish: &crate::remembered::Wish) -> bool {
+    wish.until_unix_ms
+        .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
+}
+
+impl Selected {
+    fn finish(self) -> pai_msgs::TaskHandover {
+        let mut wishes = Vec::new();
+        for wish in self.wishes {
+            if live(&wish) && !wishes.contains(&wish.text) {
+                wishes.push(wish.text);
+            }
+        }
+        pai_msgs::TaskHandover {
+            before: self.before,
+            wishes,
+            ..Default::default()
+        }
+    }
+}
+
+impl Context {
+    async fn select(&self, mind: &crate::Mind, task: &str) -> Option<Selected> {
+        let mut selected = Selected::default();
+        let ask = |fact| needed(mind, &self.words, task, fact);
+        if mind.senses.forgot_us() != self.forgot {
+            return None;
+        }
+        // The wire has room for one exchange. An aside need not hide the
+        // condition just before it, and a closer match ends the search.
+        for pair in &self.before {
+            if mind.senses.forgot_us() != self.forgot {
+                return None;
+            }
+            if ask(format!(
+                "They said: {} The lamp said: {}",
+                json!(pair.they),
+                json!(pair.you)
+            ))
+            .await?
+            {
+                selected.before = Some(pair.clone());
+                break;
+            }
+        }
+        // The wish numbers belong to the list shown to the withdrawal
+        // question. The talk can reorder its own list while that runs.
+        let over = match &self.let_off {
+            Some(question) if !self.wishes.is_empty() => question.removed().await?,
+            _ => Vec::new(),
+        };
+        for (at, wish) in &self.wishes {
+            if at.is_some_and(|n| over.contains(&n)) {
+                continue;
+            }
+            if mind.senses.forgot_us() != self.forgot {
+                return None;
+            }
+            if live(wish)
+                && ask(format!("A wish of theirs that holds: {}", json!(wish.text))).await?
+            {
+                selected.wishes.push(wish.clone());
+            }
+        }
+        if mind.senses.forgot_us() != self.forgot {
+            return None;
+        }
+        Some(selected)
+    }
+}
+
+impl crate::Mind {
+    pub(super) fn preparing(&self) -> Option<TasksRequest> {
+        Some(self.jobs.lock().ok()?.preparing.as_ref()?.request.clone())
+    }
+
+    /// Only a stop of this job can withdraw its reservation. The talk can
+    /// name it alongside a numbered job, or stop the sole job as usual.
+    pub(super) fn stop_preparing(
+        &self,
+        line: &crate::Line,
+        ask: &TaskAsk,
+        call: &crate::model::Call,
+        number: Option<u64>,
+        tasks: &dyn Tasks,
+    ) -> Option<Value> {
+        let queued = call.args.get("queued");
+        let missing = || json!({"ok":false,"why":"no_such_work"});
+        if number.is_some() {
+            return queued.map(|_| missing());
+        }
+        let Some(request) = self.preparing() else {
+            return queued.map(|_| missing());
+        };
+        if queued.is_some_and(|id| id.as_str() != Some(request.id.as_str())) {
+            return Some(missing());
+        }
+        if queued.is_none() {
+            let running = |one: &pai_msgs::TaskWork| one.status == pai_msgs::WorkStatus::Started;
+            if tasks.unanswered().iter().any(|q| q.id != request.id)
+                || tasks
+                    .progress()
+                    .is_some_and(|p| p.tasks.iter().any(running))
+                || self
+                    .senses
+                    .world()
+                    .and_then(|world| {
+                        self.current_work(&world)
+                            .or_else(|| crate::work::of(&world))
+                    })
+                    .is_some_and(|all| all.iter().any(running))
+            {
+                return Some(json!({"ok":false,"why":"which","queued":request.id}));
+            }
+        }
+        let Ok(mut jobs) = self.jobs.lock() else {
+            return Some(json!({"ok":false,"why":"busy"}));
+        };
+        let Some(job) = jobs
+            .preparing
+            .as_mut()
+            .filter(|one| one.request.id == request.id)
+        else {
+            return Some(missing());
+        };
+        // As for running work, anyone can stop it. Only the known
+        // requester gets its words back.
+        if line.is_note() {
+            return Some(json!({"ok":false,"why":"missing_request"}));
+        }
+        let Some(cancel) = job.cancel.take() else {
+            return Some(json!({"ok":false,"why":"already_handing_over"}));
+        };
+        jobs.preparing = None;
+        let _ = cancel.send(());
+        let mut result = json!({"ok":true,"stop":"not_started","begun":false,"state":"cancelled","asked_by":"somebody"});
+        if request.person.is_some() && request.person == ask.person {
+            result["asked_by"] = "them".into();
+            result["work"] = request.words.into();
+        }
+        Some(result)
+    }
+
+    pub(super) fn early_refusals(&self, forgot: u64) -> Vec<(TasksRequest, String)> {
+        self.jobs
+            .lock()
+            .map(|mut jobs| {
+                jobs.refused
+                    .drain(..)
+                    .filter(|(r, _)| r.at_us > forgot)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn context(&self, line: &crate::Line, answer: &crate::Answer) -> Option<Context> {
+        self.thinks_first.get()?;
+        if line.care
+            || answer.forgot
+            || answer.telling.withheld().is_some()
+            || answer.context_forgot_us != self.senses.forgot_us()
+            || !matches!(answer.work_privacy, WorkPrivacy::Usual)
+        {
+            return None;
+        }
+        let person = self.still_known(answer);
+        let wishes: Vec<_> = answer
+            .wishes
+            .iter()
+            .enumerate()
+            .filter(|(at, wish)| {
+                !wish.secret
+                    && !answer.wish_changes.affects((*at + 1) as u64, wish)
+                    && (wish.back.person.is_none() || wish.back.person == person)
+                    && wish
+                        .until_unix_ms
+                        .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
+            })
+            .map(|(_, wish)| {
+                let at = answer.let_off.as_ref().and_then(|(_, numbered)| {
+                    numbered.iter().position(|one| one.back == wish.back)
+                });
+                (at, wish.clone())
+            })
+            .collect();
+        if wishes.is_empty() && answer.before.is_empty() {
+            return None;
+        }
+        Some(Context {
+            words: line.said().theirs().words(),
+            before: answer.before.clone(),
+            wishes,
+            let_off: answer
+                .let_off
+                .as_ref()
+                .map(|(question, _)| question.clone()),
+            forgot: answer.context_forgot_us,
+        })
+    }
+
+    /// The reservation lasts through start(), so there is no gap between
+    /// local preparation and the service's own pending or accepted work.
+    pub(super) fn reserve_job(
+        &self,
+        line: Option<&crate::Line>,
+        answer: &crate::Answer,
+        ask: &TaskAsk,
+        skill: Option<&str>,
+        task: &str,
+    ) -> Reservation {
+        let context = line.and_then(|line| self.context(line, answer));
+        let request = ask.request(skill, task);
+        let (cancel, withdrawn) = tokio::sync::oneshot::channel();
+        let (mind, tasks, context) = {
+            let Ok(mut jobs) = self.jobs.lock() else {
+                return Reservation::Busy;
+            };
+            // A look back can repeat the call with a new action number.
+            // Check even a bare call and one marked as alongside other work.
+            if let Some(job) = &jobs.preparing {
+                let p = &job.request;
+                let same_action = p.cause.is_some()
+                    && p.cause == request.cause
+                    && p.person == request.person
+                    && p.skill == request.skill
+                    && p.on == request.on
+                    && p.words == request.words;
+                return if p.id == request.id || same_action {
+                    Reservation::Existing(p.id.clone())
+                } else {
+                    Reservation::OtherJob
+                };
+            }
+            let (Some(mind), Some(tasks), Some(context)) =
+                (self.me.upgrade(), self.tasks.clone(), context)
+            else {
+                return Reservation::Direct;
+            };
+            jobs.preparing = Some(Preparing {
+                request: request.clone(),
+                cancel: Some(cancel),
+            });
+            (mind, tasks, context)
+        };
+        let mut launch = ask.clone();
+        tokio::spawn(async move {
+            // A follow-up can ask about this job while it is still choosing.
+            // Only a retraction or forget ends its outstanding question early.
+            let forgot = mind.senses.on_forget().map(|n| n.notified_owned());
+            let selected = tokio::select! {
+                biased;
+                _ = withdrawn => return,
+                () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => None,
+                facts = tokio::time::timeout(crate::let_off::WITHIN, context.select(&mind, &request.words)) => facts.ok().flatten(),
+            };
+            if let Some(selected) = selected {
+                launch.handover = selected.finish();
+            }
+            let skill = request.skill.clone();
+            let words = request.words.clone();
+            let sender = mind.clone();
+            let result = crate::blocking(move || {
+                sender.senses.take_in();
+                // A stop can also win after the last answer, before this
+                // blocking worker runs. Never start a withdrawn reservation.
+                {
+                    let Ok(mut jobs) = sender.jobs.lock() else {
+                        return Err("busy".into());
+                    };
+                    let Some(job) = jobs
+                        .preparing
+                        .as_mut()
+                        .filter(|job| job.request.id == launch.id)
+                    else {
+                        return Ok(None);
+                    };
+                    job.cancel = None;
+                }
+                if sender.senses.forgot_us() != context.forgot {
+                    // One thing forgotten: the person was promised an attempt,
+                    // so report that it never began, without the old words.
+                    // A full forget leaves no receipt at all.
+                    if sender.senses.forgot_all_us() <= context.forgot {
+                        let mut bare = launch.request(None, "");
+                        bare.handover = Default::default();
+                        bare.on = None;
+                        bare.person = None;
+                        bare.cause = None;
+                        bare.line_us = None;
+                        if let Ok(mut jobs) = sender.jobs.lock() {
+                            jobs.refused.push((bare, "forgotten_before_start".into()));
+                        }
+                    }
+                    return Ok(None);
+                }
+                tasks.start(&launch, skill.as_deref(), &words).map(Some)
+            })
+            .await;
+            if let Ok(mut jobs) = mind.jobs.lock()
+                && jobs
+                    .preparing
+                    .as_ref()
+                    .is_some_and(|job| job.request.id == request.id)
+            {
+                jobs.preparing = None;
+                match result {
+                    Err(why) => jobs.refused.push((request, why)),
+                    Ok(Some(Start::Reported(Report {
+                        why: Some(why),
+                        owed: Some(false),
+                        ..
+                    }))) => jobs.refused.push((request, why)),
+                    _ => {}
+                }
+            }
+        });
+        Reservation::Queued(ask.id.clone())
+    }
+}
+
 /// Why no work was stopped, or isn't known to have been.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotStopped {
@@ -647,6 +1175,32 @@ pub fn short_code(code: &str) -> String {
 
 /// `asked`, of which `pai-tasks` has said nothing yet, in words: its own only to whoever asked (`to`).
 pub fn not_known_yet(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u64) -> String {
+    pending_words(
+        asked,
+        to,
+        now_us,
+        "your agent hasn't said yet that it began",
+    )
+}
+
+pub(super) fn queued(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u64) -> String {
+    pending_words(
+        asked,
+        to,
+        now_us,
+        &format!(
+            "queued here (queued ID {}), the worker has not confirmed a start",
+            asked.id
+        ),
+    )
+}
+
+fn pending_words(
+    asked: &TasksRequest,
+    to: crate::timers::To<'_>,
+    now_us: u64,
+    status: &str,
+) -> String {
     let theirs = match to {
         crate::timers::To::Room => true,
         crate::timers::To::One(person) => person.is_some() && asked.person.as_deref() == person,
@@ -656,7 +1210,7 @@ pub fn not_known_yet(asked: &TasksRequest, to: crate::timers::To<'_>, now_us: u6
         false => "work somebody asked for, whose words are theirs alone".to_owned(),
     };
     let ago = crate::ago(Duration::from_micros(now_us.saturating_sub(asked.at_us)));
-    format!("- {what}, asked for {ago}: your agent hasn't said yet that it began")
+    format!("- {what}, asked for {ago}: {status}")
 }
 
 /// The longest one ask about work is waited for: a copy of `pai-act`'s `tasks::TASK_LIMIT`.
@@ -816,19 +1370,7 @@ impl Tasks for ActTasks {
 
     fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
         let until = Instant::now() + TASK_LIMIT;
-        let mut request = TasksRequest {
-            handover: ask.handover.clone(),
-            id: ask.id.clone(),
-            at_us: 0,
-            from: ActFrom::Talk,
-            skill: skill.map(str::to_owned),
-            on: ask.on.clone(),
-            words: task.to_owned(),
-            cause: ask.cause.clone(),
-            line_us: ask.line_us,
-            person: ask.person.clone(),
-            tell: ask.tell,
-        };
+        let mut request = ask.request(skill, task);
         loop {
             request.at_us = crate::clock::now_us().max(1);
             // A second line can arrive while the first waits. Publish and
@@ -870,11 +1412,11 @@ impl Tasks for ActTasks {
                     return Ok(Start::Reported(Report {
                         status: pai_msgs::WorkStatus::Failed,
                         why: None,
-                        owed: true,
+                        owed: None,
                     }));
                 }
                 // Under the same number: work that did begin is not begun a second time.
-                Some(Began::Lost) => {}
+                Some(Began::MissingAfterRestart) => {}
                 Some(Began::Blocked(id)) => return Ok(Start::Blocked(id)),
                 None => {
                     let list = pai_ipc::act_ends::held(&self.bus, "tasks").ok().flatten();
@@ -926,13 +1468,13 @@ impl Tasks for ActTasks {
                     refused.push((request.clone(), why));
                     return false;
                 }
-                Some(Began::Lost) => {
+                Some(Began::MissingAfterRestart) => {
                     let at_us = crate::clock::now_us().max(1);
                     let again = TasksRequest {
                         at_us,
                         ..request.clone()
                     };
-                    // Nobody there to take it: it stays lost, and is asked at the next look.
+                    // If nobody takes it, try the same request at the next look.
                     if self.send(&again).unwrap_or_default() {
                         *request = again;
                     }

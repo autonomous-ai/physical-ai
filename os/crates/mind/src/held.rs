@@ -784,10 +784,16 @@ impl Held {
             .unwrap_or_default()
     }
 
-    /// The same for the answers to `lines` alone, each call with what came of it.
+    /// Keep the ask identifier for matching a public outcome to its call.
+    pub(crate) fn deeds_for<'a>(&self, lines: &'a [String]) -> impl Iterator<Item = Deed> + 'a {
+        self.deeds()
+            .into_iter()
+            .filter(move |deed| lines.contains(&deed.line))
+    }
+
+    /// The answers to `lines` alone, each call with what came of it.
     pub(crate) fn did_for(&self, lines: &[String]) -> Vec<(Call, Value)> {
-        (self.deeds().into_iter())
-            .filter(|deed| lines.contains(&deed.line))
+        self.deeds_for(lines)
             .map(|deed| (deed.call, deed.result))
             .collect()
     }
@@ -1409,6 +1415,7 @@ mod tests {
                 open: true,
                 why: None,
             },
+            ended_us: None,
             start_us: 1,
             early: false,
             voice: None,

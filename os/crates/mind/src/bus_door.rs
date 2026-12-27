@@ -371,6 +371,8 @@ struct SaidLately {
     next: VecDeque<(u64, String, String)>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
+    forgot_all_us: u64,
+    on_forget: Arc<tokio::sync::Notify>,
     /// When it began to hear of forgets: it holds nothing from before.
     began_us: u64,
 }
@@ -431,6 +433,8 @@ impl SaidLately {
             remarks: VecDeque::new(),
             next: VecDeque::new(),
             forgot_us: 0,
+            forgot_all_us: 0,
+            on_forget: Arc::default(),
             began_us: crate::clock::now_us(),
         }
     }
@@ -454,6 +458,8 @@ impl SaidLately {
             remarks,
             next,
             forgot_us,
+            forgot_all_us,
+            on_forget,
             began_us: _,
         } = self;
         while let Some(Ok(Some(message))) = ends.as_mut().map(|on| on.recv(Duration::ZERO)) {
@@ -552,8 +558,10 @@ impl SaidLately {
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
+        let previous = *forgot_us;
         if let Some(forgets) = forgets {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
+                *forgot_all_us = message.header.at_us.max(*forgot_all_us);
                 *forgot_us = message.header.at_us.max(*forgot_us);
             }
         }
@@ -561,6 +569,9 @@ impl SaidLately {
             while let Ok(Some(message)) = forgets.recv(Duration::ZERO) {
                 *forgot_us = message.header.at_us.max(*forgot_us);
             }
+        }
+        if *forgot_us != previous {
+            on_forget.notify_waiters();
         }
         // Each time, as a line said before a forget may be read after it.
         kept.retain(|line| line.of_us > *forgot_us);
@@ -1072,9 +1083,20 @@ pub fn recalled_lines(
         let Some(line) = recalled_line(entry, why) else {
             continue;
         };
-        let day = now
-            .zip(entry["at_unix_ms"].as_u64())
-            .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        let stamp = now.zip(entry["at_unix_ms"].as_u64());
+        let day = stamp.map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        // Several exchanges can share a day. Only the explicit lookup needs
+        // the time beside each one. A kept fact's write time isn't an event.
+        let line = if why == Recalling::ThinkingBack
+            && entry["kind"] == "exchange"
+            && let Some(((zone, now_ms), at)) = stamp
+            && at <= now_ms
+        {
+            let minute = zone.minute_of_day(at);
+            format!("{:02}:{:02} {line}", minute / 60, minute % 60)
+        } else {
+            line
+        };
         if day != under {
             says_so(lines.last_mut(), left_out);
             (left_out, told_of_it) = (0, 0);
@@ -1383,6 +1405,39 @@ impl Senses for BusSenses {
         (region, language)
     }
 
+    fn speech_settings(&self) -> String {
+        use pai_msgs::{SetupVoice, SpeakerVolume};
+        let mut text = String::new();
+        if let Some(level) = self.kept::<SpeakerVolume>(SpeakerVolume::TOPIC)
+            && level.check().is_ok()
+        {
+            let volume = level.volume;
+            let limit = match (volume, level.at_floor) {
+                (0, _) => ", muted",
+                (100, true) => ", at both step limits",
+                (100, false) => ", as loud as it goes",
+                (_, true) => ", as quiet as the 'quieter' step goes",
+                _ => "",
+            };
+            text = format!("Your speaking volume now: {volume} of 100{limit}.");
+        }
+        if let Some(voice) = self.kept::<SetupVoice>(SetupVoice::TOPIC)
+            && voice.check().is_ok()
+            && let Some(speed) = voice.speed
+        {
+            let limit = match speed.as_str() {
+                "slow" => ", as slow as it goes",
+                "fast" => ", as fast as it goes",
+                _ => "",
+            };
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&format!("Your speaking pace now: {speed}{limit}."));
+        }
+        text
+    }
+
     fn set_now(&self) -> Vec<(&'static str, bool)> {
         let looks =
             (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);
@@ -1516,6 +1571,14 @@ impl Senses for BusSenses {
         if let Ok(mut said) = self.said.lock() {
             said.read();
         }
+    }
+
+    fn forgot_all_us(&self) -> u64 {
+        self.said.lock().map_or(u64::MAX, |said| said.forgot_all_us)
+    }
+
+    fn on_forget(&self) -> Option<Arc<tokio::sync::Notify>> {
+        Some(self.said.lock().ok()?.on_forget.clone())
     }
 
     fn forgot_us(&self) -> u64 {

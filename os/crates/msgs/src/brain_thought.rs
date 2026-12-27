@@ -486,6 +486,15 @@ pub struct MindNotice {
     pub forgot_us: Option<u64>,
 }
 
+/// Why a step asked for the acts it asked for: what it thought, and why it chose them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MindReason {
+    /// The step's id: the `cause` of each of its acts, and of a feeling's.
+    pub step: String,
+    #[serde(flatten)]
+    pub notice: MindNotice,
+}
+
 /// The newest step that was told of words the record may not have (0.124).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindWithheld {
@@ -528,6 +537,10 @@ pub struct MindState {
     /// when that was taken. None when it said nothing of anybody. It goes as `saw` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub people: Option<MindNotice>,
+    /// Why its newest steps that asked for an act did, the newest last, as many as the world keeps last acts
+    /// ([`crate::WorldSelf::LAST_MOST`]). None of a step told of words the record may not have. They go as `saw` does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chose: Vec<MindReason>,
     /// The newest step told of words the record may not have (0.162): what the thinking says since
     /// then may say them again. Kept until a forget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -582,6 +595,7 @@ impl MindState {
             aware: None,
             saw: None,
             people: None,
+            chose: Vec::new(),
             withheld: None,
         }
     }
@@ -594,11 +608,20 @@ impl MindState {
         if self.since_us == 0 || self.since_us > self.at_us {
             return invalid("since_us is 0 or after at_us".into());
         }
-        for (what, notice) in [
+        if self.chose.len() > crate::WorldSelf::LAST_MOST {
+            return invalid("chose has more steps than the world keeps acts".into());
+        }
+        for reason in &self.chose {
+            check_id("chose.step", &reason.step)?;
+        }
+        let one = [
             ("aware", &self.aware),
             ("saw", &self.saw),
             ("people", &self.people),
-        ] {
+        ];
+        let one = one.map(|(what, notice)| (what, notice.as_ref()));
+        let reasons = self.chose.iter().map(|why| ("chose", Some(&why.notice)));
+        for (what, notice) in one.into_iter().chain(reasons) {
             if let Some(notice) = notice {
                 if notice.at_us == 0 || notice.at_us > self.at_us {
                     return invalid(format!("{what} is at 0 or after at_us"));
@@ -662,9 +685,16 @@ pub struct TalkState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
     /// The last complete wake-up call, on this boot's clock. No words or identity.
-    /// World leaves it out after a person stirs or speaks.
+    /// World leaves it out after movement or a reply to the lamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
+    /// The setter's memory id, if known. Only World reads it to match a reply.
+    /// It stays out of the wake record in `world/state`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang_for: Option<String>,
+    /// The call's first sound, on the same clock as its end, when reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang_since_us: Option<u64>,
     /// What can't go on until somebody does their part: their guess, their answer to a riddle, what it
     /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -778,6 +808,19 @@ impl TalkState {
             .is_some_and(|rang| rang.at_us == 0 || rang.at_us > self.at_us)
         {
             return invalid("rang.at_us is outside the talk's clock".into());
+        }
+        if self
+            .rang_for
+            .as_deref()
+            .is_some_and(|id| self.rang.is_none() || !crate::known::is_person_id(id))
+        {
+            return invalid("rang_for needs a wake-up call and a person id".into());
+        }
+        if self
+            .rang_since_us
+            .is_some_and(|at| at == 0 || self.rang.is_none_or(|r| at > r.at_us))
+        {
+            return invalid("rang_since_us needs a call ending at or after it".into());
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
@@ -1076,16 +1119,19 @@ impl ActRequest {
     /// The `cause` of the light's lift as the lamp is called: at its name, and for a line in an open
     /// conversation with it (contract 0.258).
     pub const CALLED: &str = "called";
+    /// The `cause` of the point that goes round while the lamp thinks of what it was told: it shows as the answer to a
+    /// call does ([`Self::answers_a_call`]), and its end says what it was for (contract 0.436).
+    pub const THINKS: &str = "thinks";
     /// The `cause` of the light's lift as the lamp notices someone: who comes, looks at it, or says a line that may
     /// be for it (contract 0.163).
     pub const NOTICED: &str = "notice";
 
-    /// Whether this is the light answering a call. It goes with the head's turn to who called, so
-    /// over a dance's light and a skill's, and is over with the line.
+    /// Whether this is the light answering a call, or that it thinks of what was said. It goes with the head's turn
+    /// to who called, so over a dance's light and a skill's, and is over with the line.
     pub fn answers_a_call(&self) -> bool {
         self.from == ActFrom::Expression
             && self.action.kind == ActionKind::Light
-            && self.cause.as_deref() == Some(Self::CALLED)
+            && matches!(self.cause.as_deref(), Some(Self::CALLED | Self::THINKS))
     }
 
     /// Whether it sounds on a sleeping lamp too ([`Self::RINGS`]).

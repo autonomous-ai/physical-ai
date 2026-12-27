@@ -149,7 +149,7 @@ fn watch(folder: &Path, by_default: bool, on: bool) -> Kept {
         },
         // Keep the facts available for questions about pictures, even on a repeat.
         // The eyes still give their own disclosure before the camera opens.
-        note: on.then(|| VoiceSetReply::DESK_NOTE.to_owned()),
+        note: Some(VoiceSetReply::desk_note(on).to_owned()),
     })
 }
 
@@ -159,11 +159,7 @@ fn pace(language: &Path, own: Option<&str>, value: &str) -> Kept {
         return Err("this_voice_cannot_change_speed");
     }
     let path = language.with_file_name(pai_msgs::SPEECH_SPEED_FILE);
-    // Nothing kept is the voice's own pace.
-    let kept = std::fs::read_to_string(&path).unwrap_or_default();
-    let was = (pai_msgs::SPEECH_SPEEDS.into_iter())
-        .find(|speed| *speed == kept.trim())
-        .unwrap_or("normal");
+    let was = crate::voice_topic::speed(language);
     change::keep_line(&path, Some(value)).map_err(|_| "not_kept")?;
     let changed = was != value;
     Ok(VoiceSetReply {
@@ -180,7 +176,9 @@ fn speak(bus: &Bus, config: &Config, name: &str, value: &str) -> Kept {
     let keys = Path::new(crate::keys::FOLDER);
     let voice = crate::voice_topic::read(&config.language, keys);
     if name == pai_msgs::SPEECH_SPEED {
-        return pace(&config.language, voice.own.as_deref(), value);
+        let reply = pace(&config.language, voice.own.as_deref(), value)?;
+        crate::voice_topic::publish(bus, &config.language, keys).map_err(|_| "not_confirmed")?;
+        return Ok(reply);
     }
     let now = if name == pai_msgs::VOICE {
         // One of the lamp's own voices would be kept and never heard.

@@ -3701,6 +3701,39 @@ fn both_pipe_caps_and_exit_deadline_are_enforced_after_new() {
 }
 
 #[test]
+fn a_slow_pipe_from_ps_blocks_show_only_while_it_is_still_open() {
+    let rig = Rig::new();
+    let release = fs::File::create(rig.root.path().join("pipe.release")).unwrap();
+    release.lock().unwrap();
+    rig.plan(json!({"ps":{"held_descendant":true,"outside_group":true,"default":true},"show":step(shown())}));
+    let cli = rig.cli();
+    assert_eq!(cli.status(MACHINE).unwrap_err(), "cleanup_incomplete");
+    assert_eq!(
+        cli.observe(MACHINE, AGENT).unwrap_err(),
+        "cleanup_incomplete"
+    );
+    assert_eq!(rig.calls().len(), 1);
+    drop(release);
+    let lock = fs::File::open(rig.root.path().join("descendant.lock")).unwrap();
+    lock.lock().unwrap();
+    // The other command leaves. Neither its pid nor the time elapsed
+    // proves that the adapter has now seen both ends of the pipes.
+    let until = Instant::now() + Duration::from_secs(2);
+    loop {
+        match cli.observe(MACHINE, AGENT) {
+            Err(why) if why == "cleanup_incomplete" && Instant::now() < until => {
+                std::thread::yield_now();
+            }
+            result => {
+                assert_eq!(result.unwrap().agent_id, AGENT);
+                break;
+            }
+        }
+    }
+    assert_eq!(rig.calls().len(), 2);
+}
+
+#[test]
 fn a_descendant_holding_pipes_is_killed_without_an_unbounded_drain() {
     let rig = Rig::new();
     rig.new_step(json!({"held_descendant":true,"default":true}));

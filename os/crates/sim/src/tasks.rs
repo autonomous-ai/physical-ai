@@ -234,6 +234,7 @@ impl Work {
             tell: self.tell,
             then: self.then,
             for_person: self.for_person.clone(),
+            stop_requested: false,
         }
     }
 

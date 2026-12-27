@@ -15,7 +15,7 @@ export declare const topics: {
   readonly act_now: Topic<"act/now", ActNow>;
   /** How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`… */
   readonly act_progress: Topic<"act/progress", ActProgress>;
-  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
+  /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `asked_by` (who asked for it, where a person did), `from`, `kind`, `turn` (… */
   readonly act_turns: Topic<"act/turns", ActTurn>;
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */
   readonly actions_coverage: Topic<"actions/coverage", ActionCoverage>;
@@ -374,7 +374,7 @@ export declare const topics: {
   readonly voice_set_request: Topic<"voice/set/request", VoiceSetRequest>;
   /** Optional committed playout interval belonging to one matching audio generation */
   readonly voice_sound: Topic<"voice/sound", VoiceSound>;
-  /** Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody */
+  /** Resting, listening, thinking or speaking, `remark` while the words that sound answer nobody, and `holds` while something it has begun to say isn't over and doesn't sound: it is never resting then */
   readonly voice_state: Topic<"voice/state", VoiceState>;
   /** A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l… */
   readonly voice_stt: Topic<"voice/stt", SttUse>;
@@ -520,7 +520,7 @@ export type ActSort = "speech" | "move" | "light" | "timer" | "setting" | "skill
 export type ActStatus = "waits" | "started" | "done" | "failed" | "stopped";
 
 /** What became of one asked act (`act/turns`), for the Stream screen and the live watch: ids and codes, never words. */
-export type ActTurn = { id: string; cause?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };
+export type ActTurn = { id: string; cause?: string | null; asked_by?: string | null; of?: string | null; from: ActFrom; kind: ActionKind; turn: string; why?: string | null; at_us: number };
 
 /** A known part or authenticated caller class. */
 export type ActionCaller = "voice" | "skills" | "control" | "tasks" | "expression" | "eyes" | "cloud" | "actions" | "addons" | "policy" | "setup" | "body" | "root_helper" | "skill" | "computer" | "unknown";
@@ -615,6 +615,11 @@ export type AppsTools = { app: string; title: string; since_ms: number; tools: A
 
 export type AppsTriggers = { app: string; triggers: Array<string> };
 
+export type ArmJoint = "shoulder" | "elbow";
+
+/** A protective seat after repeated retreats. */
+export type ArmSeat = { since_us: number; joint: ArmJoint; reason: SeatReason; head_hold_us: number };
+
 /** The stand a person asked of the body (`body/stand_asked`, kept by the bus) as `body/posture` tells it: the share, 1 to 100 of the stand as made, and when the ask was said, in Unix milliseconds. */
 export type AskedStand = { share: number; at_unix_ms: number };
 
@@ -655,7 +660,7 @@ export type BodyMoveReply = { accepted: boolean; why?: string | null };
 export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null; from?: ActFrom | null };
 
 /** What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body` alone: on change, and once a second. */
-export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null };
+export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null; stand_motion?: StandMotion | null; arm_seat?: ArmSeat | null };
 
 /** Offsets in radians, not servo counts or absolute readback positions. */
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
@@ -1211,6 +1216,9 @@ export type ScheduleDue = { stamp: ClockStamp; store_id: string; revision: numbe
 /** One pending occurrence, without the person's reminder text. */
 export type ScheduleNotice = { id: number; delivery: number; due_unix_ms: number; late_by_ms?: number | null; late: boolean };
 
+/** The guard reports the way back up along with the cause. */
+export type SeatReason = "hot_until_cool" | "hot_until_hold" | "strained_until_hold";
+
 /** What showed someone at the lamp. */
 export type SeenBy = "face" | "voice";
 
@@ -1237,7 +1245,7 @@ export type SetupLanguage = { language?: string | null };
 export type SetupMeeting = { began_ms?: number | null; ended_ms?: number | null; seen_ms?: number | null; face_ms?: number | null; petted_ms?: number | null; called_ms?: number | null; updating?: boolean };
 
 /** The voice the lamp speaks in. */
-export type SetupVoice = { voice?: string | null; own?: string | null };
+export type SetupVoice = { speed?: string | null; voice?: string | null; own?: string | null };
 
 /** The time zone a person gave the lamp. */
 export type SetupZone = { zone?: string | null };
@@ -1321,7 +1329,7 @@ export type SpeakerPlayed = { of?: string | null; from: number; to: number; star
 export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generation: number; volume_raw?: number | null; muted: boolean };
 
 /** The speaker's volume as the person and every caller see it (`speaker/volume`): `volume` is 0 to 100 of what the lamp allows (its ceiling), as the app's slider and pai-control's `volume` op set it,… */
-export type SpeakerVolume = { volume: number; muted: boolean };
+export type SpeakerVolume = { at_floor?: boolean; volume: number; muted: boolean };
 
 /** A face's mouth, judged from its landmarks over the last second or so. */
 export type Speaking = { state: SpeakingState; score: number; from?: SpeakingFrom | null; lips?: LipsRead | null };
@@ -1342,6 +1350,9 @@ export type Stand = "folded" | "rising" | "standing" | "folding";
 
 /** The stand last asked for (`body/stand_asked`, #4135), by voice or an app: a share of the lamp's own factory stand in percent, 1 to 100 (the stand as made), as pai-body's `--stand-share`. */
 export type StandAsked = { share: number; person?: number | null };
+
+/** Direction of the body's stand controller, apart from any gesture laid over it. */
+export type StandMotion = "still" | "rising" | "folding";
 
 /** How a thing is: a number where it has one, or words. */
 export type State = "Number" | "Words";
@@ -1486,7 +1497,7 @@ export type VoiceSetRequest = { line: string; name: string; value: string };
 export type VoiceSound = { audio_generation: number } & VoicePlayout;
 
 /** What the voice is doing now (`voice/state`). */
-export type VoiceState = { state: _Voice; remark?: boolean };
+export type VoiceState = { state: _Voice; remark?: boolean; holds?: boolean };
 
 export type VoiceTiming = { stamp: ClockStamp; session_id: string; turn: number; request: number; state: _Voice; accepting_input: boolean; event: VoiceEvent; first_audio_us?: number | null };
 

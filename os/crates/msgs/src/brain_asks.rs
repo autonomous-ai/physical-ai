@@ -818,6 +818,25 @@ pub enum SkillTime {
     Days { days: Vec<String>, time: String },
 }
 
+/// A temporary pause of a skill's own initiative. The deadline is fixed
+/// for the duration of the pause, even when the reader caches this list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillRest {
+    /// End on the lamp's monotonic clock, in microseconds.
+    pub until_us: u64,
+    pub reason: SkillRestReason,
+}
+
+/// Why the next suggestion is held back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillRestReason {
+    Snoozed,
+    /// The skill's stop.done value for what the person already did.
+    Done(String),
+    Unnoticed,
+}
+
 /// One skill in the stream's list: its name, what it does, the steps a
 /// `skills/run` may name in `args.on` (none for a skill of one), and what
 /// else it takes in `args` (contract 0.118).
@@ -857,6 +876,9 @@ pub struct SkillListed {
     /// How it stands (contract 0.296). Absent for one that is part of the robot itself, which nobody turns off.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turned: Option<crate::SkillTurn>,
+    /// Current pause, more precise than the switch alone. No pause on older lists is reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rest: Option<SkillRest>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed
@@ -885,6 +907,21 @@ impl SkillListed {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if let Some(rest) = &self.rest {
+            if rest.until_us == 0 || self.turned == Some(crate::SkillTurn::Off) {
+                return invalid("a resting skill needs a deadline and cannot be off".into());
+            }
+            if let SkillRestReason::Done(how) = &rest.reason
+                && (how.is_empty()
+                    || how.len() > 32
+                    || !how.as_bytes()[0].is_ascii_lowercase()
+                    || !how
+                        .bytes()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_'))
+            {
+                return invalid("a done rest names its stop choice".into());
+            }
+        }
         if !self.did_parts.is_empty() && self.did_ms.is_none() {
             return invalid("a skill's last parts go with the time they were tried".into());
         }

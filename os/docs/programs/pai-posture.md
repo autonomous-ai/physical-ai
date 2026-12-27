@@ -25,6 +25,7 @@ It turns the raw angles of the joints into one fact, `body/posture`: where the l
 | `body/hand` | – | `pai-body` |
 | `body/joint_states` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
+| `body/now` | – | `pai-body` |
 | `body/stand_asked` | – | `pai-act` |
 
 ## What it writes

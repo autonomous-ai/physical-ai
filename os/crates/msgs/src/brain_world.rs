@@ -265,6 +265,10 @@ pub struct WorldLight {
     /// The ask it came of, when that had an id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
+    /// The line, touch or app's ask in which a person asked the lamp for it, as `act/turns` says. Absent: nobody is
+    /// known to have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     /// Since when it has been this light for this asker, on the lamp's
     /// monotonic clock; for the person's own, when they asked. Absent when
     /// that was before the lamp started, which isn't known.
@@ -300,9 +304,8 @@ impl LightOwner {
     /// long as a line is said and answered, or a face is new.
     /// `self.light` stays the light under it, which is the one anybody means by the lamp's light.
     pub fn is_a_sign(source: &str) -> bool {
-        use crate::ActRequest;
-        let of = source.strip_prefix("expression-");
-        of.is_some_and(|cause| [ActRequest::CALLED, ActRequest::NOTICED].contains(&cause))
+        source == crate::LightRequest::CALLED
+            || source.strip_prefix("expression-") == Some(crate::ActRequest::NOTICED)
     }
 
     /// Whose a request is, by its claim's `source`. The one place that reads
@@ -355,6 +358,9 @@ impl WorldSelf {
             }
             if let Some(ask) = &light.ask {
                 check_id("self.light.ask", ask)?;
+            }
+            if let Some(by) = &light.asked_by {
+                check_id("self.light.asked_by", by)?;
             }
         }
         for last in self.last.iter().chain(&self.passed) {
@@ -494,6 +500,10 @@ pub struct WorldHere {
     /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody_since_us: Option<u64>,
+    /// With someone here: the eyes stopped looking for a while since `since_us`, for longer than a stay is held
+    /// (contract 0.454). Somebody was here then and is now; whether they were in between nobody knows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwatched: bool,
     /// With someone here: when somebody last said something to the lamp whom the eyes didn't see
     /// saying it, so that they may still be there beside whoever is in view. Absent when nobody did
     /// since someone came.

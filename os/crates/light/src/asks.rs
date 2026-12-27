@@ -188,9 +188,14 @@ impl Asks {
     /// One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let goes_out = lit.until == Some(Until::Someone) && !lit.light.on;
-        // One for whoever is there, with nobody there, is for no one: it would stand until they come and go again.
-        let nobody = self.here.is_some_and(|(here, _)| !here.someone);
-        let late = lit.until == Some(Until::Nobody) && nobody;
+        // For no one: for whoever is there, with nobody there, it would stand until they come and go again; for while
+        // nobody is there, with somebody there or nobody known, it would be over in the first look.
+        let someone = self.here.map(|(here, _)| here.someone);
+        let late = match lit.until {
+            None => false,
+            Some(Until::Someone) => someone != Some(false),
+            Some(Until::Nobody) => someone == Some(false),
+        };
         let request = LightRequest {
             claim: Claim {
                 source: lit.source,
@@ -207,6 +212,10 @@ impl Asks {
             cause: lit.cause,
         };
         self.requests.take(request.clone(), now_us, false);
+        if late {
+            // It ended there. What its asker had before goes on, and is renewed for its own time.
+            return;
+        }
         let source = &request.claim.source;
         self.for_a_while
             .retain(|held| held.request.claim.source != *source);
@@ -429,6 +438,8 @@ impl Asks {
         self.requests.ends(now_us, |end| {
             *unsaid += u64::from(!tell(outcomes, end, now_us))
         });
+        self.requests
+            .answer_over(now_us, self.person.as_ref().map(|(light, _)| light));
         let outranked = &mut self.outranked;
         self.requests.outranked(now_us, |source, by| {
             let told = LightOutranked {
@@ -1021,6 +1032,25 @@ mod tests {
         assert_eq!((last, ends.len(), ends[0].outcome), (0, 1, Went::Dropped));
     }
 
+    /// Without a time limit, silence and a stop still leave the evening light alone.
+    #[test]
+    fn the_evening_light_without_seconds_waits_for_an_empty_place() {
+        let back = Then::Until(Until::Nobody, |at| match at {
+            0..=9 => Some(IN_VIEW),
+            10..=69 => None,
+            _ => Some(unseen(false, true)),
+        });
+        let (last, ends) = a_while("seeagain", None, 2, back);
+        let [end] = &ends[..] else { panic!("{ends:?}") };
+        assert_eq!((last, end.outcome), (69, Went::Did));
+
+        for (name, by) in [("saidstop", StopBy::Said), ("pressedstop", StopBy::Touch)] {
+            let (last, ends) = a_while(name, None, 2, Then::StopWhileThere(by, 10));
+            assert_eq!(last, 120, "{name}");
+            assert!(ends.is_empty(), "{name}: {ends:?}");
+        }
+    }
+
     /// The person's own light ends it, and it doesn't come back.
     #[test]
     fn the_persons_own_light_ends_a_light_for_a_while() {
@@ -1104,6 +1134,119 @@ mod tests {
         assert_eq!(shown(&asks, 4).as_deref(), Some("pink"));
         asks.look(14 * S);
         assert_eq!(shown(&asks, 14).as_deref(), Some("blue"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A light for whoever is there, asked with nobody there, ends at once. The one its asker had before stays for its
+    /// whole time, longer than one claim, and is done only then.
+    #[test]
+    fn a_light_for_no_one_leaves_the_one_before_it_its_whole_time() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-no-one-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut told = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let lit = |colour: &str, seconds, until| Lit {
+            id: colour.into(),
+            source: SOURCE.into(),
+            cause: None,
+            light: Light::new(true, colour, 3).unwrap(),
+            pattern: None,
+            seconds,
+            priority: Priority::Conversation,
+            said_us: Some(S),
+            until,
+        };
+        let green = lit("green", Some(100), None);
+        let light = green.light.clone();
+        asks.light_for(green, S);
+        asks.requests.reached(SOURCE, &light);
+        asks.look(S);
+        let nobody = Here {
+            someone: false,
+            seen_empty: true,
+            in_view: false,
+        };
+        let mut last = 0;
+        for at in 2..=120 {
+            asks.here = Some((nobody, (at + 5) * S));
+            if at == 20 {
+                asks.light_for(lit("blue", None, Some(Until::Nobody)), at * S);
+            }
+            asks.look(at * S);
+            if let Some(shown) = asks.requests.shown(at * S) {
+                assert_eq!(shown.light, light);
+                last = at;
+            }
+        }
+        assert_eq!(last, 100);
+        let mut ends = Vec::new();
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            let end: RobotOutcome = message.parse().unwrap();
+            ends.push((end.ask, end.outcome));
+        }
+        let over = |ask: &str, went| (ask.to_owned(), went);
+        assert_eq!(
+            ends,
+            [over("blue", Went::Dropped), over("green", Went::Did)]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The same for its twin: a light for while nobody is there, asked with somebody there.
+    #[test]
+    fn a_light_for_while_nobody_is_there_leaves_the_one_before_it_with_somebody_there() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-no-one2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut told = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let lit = |colour: &str, seconds, until| Lit {
+            id: colour.into(),
+            source: SOURCE.into(),
+            cause: None,
+            light: Light::new(true, colour, 3).unwrap(),
+            pattern: None,
+            seconds,
+            priority: Priority::Conversation,
+            said_us: Some(S),
+            until,
+        };
+        let green = lit("green", Some(100), None);
+        let light = green.light.clone();
+        asks.light_for(green, S);
+        asks.requests.reached(SOURCE, &light);
+        asks.look(S);
+        let nobody = Here {
+            someone: true,
+            seen_empty: false,
+            in_view: true,
+        };
+        let mut last = 0;
+        for at in 2..=120 {
+            asks.here = Some((nobody, (at + 5) * S));
+            if at == 20 {
+                asks.light_for(lit("blue", None, Some(Until::Someone)), at * S);
+            }
+            asks.look(at * S);
+            if let Some(shown) = asks.requests.shown(at * S) {
+                assert_eq!(shown.light, light);
+                last = at;
+            }
+        }
+        assert_eq!(last, 100);
+        let mut ends = Vec::new();
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            let end: RobotOutcome = message.parse().unwrap();
+            ends.push((end.ask, end.outcome));
+        }
+        let over = |ask: &str, went| (ask.to_owned(), went);
+        assert_eq!(
+            ends,
+            [over("blue", Went::Dropped), over("green", Went::Did)]
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

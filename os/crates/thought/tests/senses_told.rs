@@ -464,12 +464,9 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Mind
         | Input::Talk
         | Input::Decision => Err("what it says and thinks itself"),
-        Input::BodyNow
-        | Input::Turns
-        | Input::Progress
-        | Input::Impulses
-        | Input::GateHold
-        | Input::Stop => Err("what it does, or is held from"),
+        Input::BodyNow | Input::Turns | Input::Progress | Input::GateHold | Input::Stop => {
+            Err("what it does, or is held from")
+        }
         Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
             Err("its own light")
         }
@@ -477,9 +474,12 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::Tasks | Input::Work | Input::SignIn | Input::Due | Input::Next => {
             Err("what it was asked for")
         }
-        Input::Mute | Input::Consent | Input::Forgot | Input::ForgotOne | Input::Verdict => {
-            Err("what may be taken in, and what is to be let go")
-        }
+        Input::Mute
+        | Input::Consent
+        | Input::Forgot
+        | Input::ForgotOne
+        | Input::Verdict
+        | Input::CallOpen => Err("what may be taken in, and what is to be let go"),
         Input::Zone | Input::Meeting | Input::Account => Err("what set-up and the app say"),
     }
 }

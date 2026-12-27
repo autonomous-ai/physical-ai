@@ -465,6 +465,8 @@ pub struct Act {
     no_library: Option<String>,
     acts_told: pai_bus::Publisher,
     playing: Option<playing::Playing>,
+    /// How many acts this program has begun.
+    acts_begun: u64,
 }
 
 impl Act {
@@ -655,6 +657,7 @@ impl Act {
                 BUS_NAME,
             )?,
             playing: None,
+            acts_begun: 0,
         })
     }
 
@@ -1610,6 +1613,8 @@ impl Act {
         let told = ActTurn {
             id: request.id.clone(),
             cause: request.cause.clone(),
+            asked_by: request.asked_by.clone(),
+            of: turns::line_of(request).map(str::to_owned),
             from: request.from,
             kind: request.action.kind,
             turn: turn.into(),
@@ -1972,13 +1977,19 @@ impl Act {
         self.record.stop(stop, now_us);
         // Work for an agent goes on after a "wait", only what it had on the robot ends.
         let waits = stop.by == pai_msgs::StopBy::Wait;
+        self.turns.line_stops(&stop.id, stop.said());
         let mut dropped = if waits {
             self.turns.wait(stop.said(), stop.at_us)
         } else {
             self.turns.stop(stop.said(), stop.at_us)
         };
         let turns = &self.turns;
-        self.pieces.stop(|ask| turns.has(ask));
+        // The voice counts an ask from when it got it, and may keep one that is over here. It would wait for the rest
+        // of its words, which nobody takes any more, and say that it speaks for as long.
+        for of in self.pieces.stop(|ask| turns.has(ask)) {
+            let id = format!("{of}-{}", stop.id);
+            self.parts.send(turns::Ask::Hush { id, of });
+        }
         dropped.extend(self.phrases.let_go(|request| turns.ended_by_stop(request)));
         (self.note)(format!(
             "stop {}: every turn asked before it ends, {} waiting passed over",
@@ -2318,25 +2329,24 @@ fn given() -> ActAskReply {
 
 /// The mood's light (`from: expression`), under a name of its own for each
 /// cause: the ring keeps one light for each asker, the newest, so a feeling
-/// renewed under [`SOURCE`] would end what the mind asked. Neither carries its
-/// cause: nobody's words or leaving answer the mood's light, so `pai-learn`
-/// learns nothing from its end. A feeling's carries no id either, so the ring
-/// tells no end of it ([`ActRequest::FEELING`]).
+/// renewed under [`SOURCE`] would end what the mind asked. A sign's end says by its
+/// cause what it was for. A feeling's carries neither its id nor its cause, so the
+/// ring tells no end of it ([`ActRequest::FEELING`]).
 fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
-    let cause = request.cause.take();
-    request.claim.source = moods_source(cause.as_deref());
-    if cause.as_deref() == Some(ActRequest::FEELING) {
-        request.id = None;
+    request.claim.source = moods_source(request.cause.as_deref());
+    if request.cause.as_deref() == Some(ActRequest::FEELING) {
+        (request.id, request.cause) = (None, None);
     }
     request
 }
 
-/// Whose the mood's light of `cause` is at the ring.
+/// Whose the mood's light of `cause` is at the ring. That it thinks takes the place of its answer to the call.
 fn moods_source(cause: Option<&str>) -> String {
-    cause.map_or_else(
-        || "expression".to_owned(),
-        |cause| format!("expression-{cause}"),
-    )
+    match cause {
+        None => "expression".to_owned(),
+        Some(ActRequest::THINKS) => format!("expression-{}", ActRequest::CALLED),
+        Some(cause) => format!("expression-{cause}"),
+    }
 }
 
 /// The developer kit's bridge as the kernel names it.
@@ -5998,6 +6008,59 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Contract 0.443: an act's turn says what it belongs to, an answer's too and a nod's in it, of which nobody is said
+    /// to have asked; the lamp's own idea names nothing.
+    #[test]
+    fn a_turn_says_what_its_act_belongs_to() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-al-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (pai_msgs::ActTurn::TOPIC, pai_msgs::ActTurn::TYPE);
+        let mut turns = bus.subscribe_typed(topic, "test", kind).unwrap();
+        for (id, more, asked_by, of) in [
+            (
+                "d-1-s1",
+                json!({"action": {"kind": "talk", "what": "Yes.", "answers": "l-1"}}),
+                None,
+                Some("l-1"),
+            ),
+            (
+                "d-1-a1",
+                json!({"asked_by": "l-1"}),
+                Some("l-1"),
+                Some("l-1"),
+            ),
+            (
+                "d-1-m1",
+                json!({"when": {"of": "l-1", "mark": "m1"}}),
+                None,
+                Some("l-1"),
+            ),
+            ("s-1-0", json!({}), None, None),
+        ] {
+            let mut asked = json!({"id": id, "at_us": 5, "cause": "d-1", "from": "talk",
+                "action": {"kind": "body", "what": "nod"}});
+            for (field, value) in more.as_object().unwrap() {
+                asked[field] = value.clone();
+            }
+            let asked = serde_json::from_value(asked).unwrap();
+            act.taken(&asked, turns::Taken::Passed("busy"), 7);
+            let turn = turns.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let turn: pai_msgs::ActTurn = turn.parse().unwrap();
+            assert_eq!(
+                (
+                    turn.id.as_str(),
+                    turn.asked_by.as_deref(),
+                    turn.of.as_deref()
+                ),
+                (id, asked_by, of)
+            );
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// A talk the talker answered it leaves unsaid ends so; one it gave no answer for doesn't
     /// end here, since it may still be said.
     #[test]
@@ -6664,10 +6727,18 @@ mod tests {
         lift.check().unwrap();
         assert_eq!(lift.claim.source, "expression-notice");
         assert_eq!(
-            (lift.id.as_deref(), lift.cause),
-            (Some("notice-1"), None),
-            "its end is told, and nothing is learned from it"
+            (lift.id.as_deref(), lift.cause.as_deref()),
+            (Some("notice-1"), Some("notice")),
+            "its end says what it was for"
         );
+        let thinks = sent("thinks-1", ActRequest::THINKS);
+        thinks.check().unwrap();
+        assert_eq!(
+            thinks.claim.source,
+            sent("called-1", ActRequest::CALLED).claim.source,
+            "one takes the other's place"
+        );
+        assert_eq!(thinks.cause.as_deref(), Some(ActRequest::THINKS));
     }
 
     /// A light is an ask of its own, with its id and cause, so the ring

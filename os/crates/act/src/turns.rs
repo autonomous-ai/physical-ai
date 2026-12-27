@@ -28,7 +28,7 @@ use crate::poses::{Over, Poses};
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
     Drawn, DrawnLight, DrawnMove, GateHold, GateMaySay, Output, Priority, RobotOutcome, Stand,
-    TasksProgress, Went, WorkStatus, memory_note::Note, rank,
+    TasksProgress, Went, memory_note::Note, rank,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value};
@@ -791,6 +791,14 @@ impl Turns {
         keep(&mut self.lines_ended, line, at_us);
     }
 
+    /// `line` says a stop, at `said_us`. That is its end where nobody told one: as a reminder comes due, the mind may ask
+    /// for a stop in a line of the lamp's own, which no ear heard. What is asked in that line isn't what it stops.
+    pub fn line_stops(&mut self, line: &str, said_us: u64) {
+        if found(&self.lines_ended, line).is_none() {
+            keep(&mut self.lines_ended, line, said_us);
+        }
+    }
+
     /// `line` is judged, and whether a computer opened it.
     pub fn line_judged(&mut self, line: &str, by_a_computer: bool) {
         keep(&mut self.computers, line, u64::from(by_a_computer));
@@ -881,10 +889,10 @@ impl Turns {
         };
         let works = said.tasks.into_iter().map(|work| Work {
             task: work.id,
+            goes: work.may_act(),
             asked_by: work.cause,
             asked_us: work.line_us,
             skill: work.skill.is_some(),
-            goes: work.status == WorkStatus::Started,
             over: over(work.id),
             moved: moved(work.id),
         });
@@ -1951,12 +1959,19 @@ impl Turns {
             at_us: was.at_us.max(at_us),
         };
         self.stopped = Some(stopped);
-        let asked_at = &self.asked_at;
+        let (asked_at, lines_ended) = (&self.asked_at, &self.lines_ended);
         let stays = |id: &str| found(asked_at, id).is_some_and(|us| us >= stopped.said_us);
-        let cut = self.held.values().map(|turn| turn.act.id.clone());
-        let mut cut: Vec<_> = cut.filter(|id| !stays(id)).collect();
+        // When its line ended may be known only since it was given: a line of the lamp's own has no end before the
+        // stop it asks for.
+        let turn_stays = |act: &ActHeld| {
+            let line = act.asked_by.as_deref();
+            let ended = line.and_then(|line| found(lines_ended, line));
+            stays(&act.id) || ended.is_some_and(|us| us >= stopped.said_us)
+        };
+        let cut = self.held.values().filter(|turn| !turn_stays(&turn.act));
+        let mut cut: Vec<_> = cut.map(|turn| turn.act.id.clone()).collect();
         cut.extend(self.poses.stop(stopped.said_us));
-        self.held.retain(|_, turn| stays(&turn.act.id));
+        self.held.retain(|_, turn| turn_stays(&turn.act));
         for run in &mut self.runs {
             run.stopped |= !stays(&run.id);
         }
@@ -3246,6 +3261,10 @@ mod tests {
         };
         let called = ActRequest::CALLED;
         assert_eq!(light("expression", called), Priority::Conversation);
+        assert_eq!(
+            light("expression", ActRequest::THINKS),
+            Priority::Conversation
+        );
         assert_eq!(light("expression", "notice"), Priority::Idle);
         assert_eq!(light("thought", called), Priority::Skill);
         assert_eq!(turns.held[&Device::Head].act.id, "s1-0");
@@ -3363,6 +3382,31 @@ mod tests {
         // A stop leaves nothing under way and nothing waiting.
         turns.stop(70, 70);
         assert_eq!(turns.now(), ActNow::default());
+    }
+
+    /// A reminder comes due in a line of the lamp's own, which no ear heard end: a stop asked for there says when it was.
+    /// The answer in that same line is no more what it stops than one given since, known before the stop or not.
+    #[test]
+    fn a_stop_asked_for_in_the_lamps_own_line_keeps_that_lines_answer() {
+        let talk = |id: &str, line: &str| {
+            let mut act = req(id, line, "talk", "talk", "Stopping now.");
+            (act.asked_by, act.at_us) = (Some(line.into()), 300);
+            act
+        };
+        for (line, stays) in [("own-1", true), ("l-1", false), ("nobody-knows", false)] {
+            let mut turns = Turns::new();
+            turns.line_ended("l-1", 100);
+            let taken = turns.request(&talk("t1", line), &open(), &judged, 300);
+            assert!(matches!(taken, Taken::Given(_)), "{line}: {taken:?}");
+            turns.line_stops("own-1", 200);
+            turns.stop(200, 400);
+            assert_eq!(turns.has("t1"), stays, "{line}");
+        }
+        // An end that was heard stands.
+        let mut turns = Turns::new();
+        turns.line_ended("l-1", 100);
+        turns.line_stops("l-1", 200);
+        assert_eq!(found(&turns.lines_ended, "l-1"), Some(100));
     }
 
     /// The model judges "Be quiet." a second after the words (contract 0.122). What was asked before
@@ -3806,7 +3850,14 @@ mod tests {
             (moves(&mut turns, 7), moves(&mut turns, 8)),
             ("goes", "goes")
         );
-        assert_eq!(turns.works_are(works('a', said("done"))), [7]);
+        let mut pending = said("started");
+        pending[0]["stop_requested"] = true.into();
+        assert_eq!(turns.works_are(works('a', pending)), [7]);
+        assert_eq!(
+            (moves(&mut turns, 7), moves(&mut turns, 8)),
+            ("stopped", "goes")
+        );
+        assert!(turns.works_are(works('a', said("done"))).is_empty());
         assert!(turns.works_are(works('a', said("done"))).is_empty());
         assert_eq!(
             (moves(&mut turns, 7), moves(&mut turns, 8)),

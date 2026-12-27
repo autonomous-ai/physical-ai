@@ -4,11 +4,15 @@
 //! whoever tells people of their work asks them.
 //!
 //! In memory alone: a question lives as long as the call that asked it.
-use pai_msgs::{TaskWork, TasksProgress, WaitsFor, WorkStatus};
+use pai_msgs::{TaskWork, TasksProgress, WaitsFor};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+mod scripts;
+pub(crate) use scripts::{bind, revoke};
+
 struct Asked {
+    script: Option<scripts::Pending>,
     /// When it was asked, on the bus's clock: its number, as [`TaskWork::untold`] tells it.
     word: u64,
     question: String,
@@ -41,7 +45,7 @@ impl Asks {
             return Err("bad_request");
         }
         let work = now.tasks.iter().find(|work| work.id == id);
-        let work = work.filter(|work| work.status == WorkStatus::Started && work.goal.is_some());
+        let work = work.filter(|work| work.may_act() && work.goal.is_some());
         if work.ok_or("not_running")?.cause.is_none() {
             return Err("nobody_to_ask");
         }
@@ -54,6 +58,7 @@ impl Asks {
         }
         let word = now_us.max(1);
         let asked = Asked {
+            script: None,
             word,
             question: question.to_owned(),
             say: say.to_vec(),
@@ -77,7 +82,10 @@ impl Asks {
     /// What the person said to question `word`, in a line that ended at `line_us`: their words, and
     /// whether those were a yes. A line from before the question answers none.
     pub fn answer(&mut self, (id, word): (u64, u64), said: (&str, bool), line_us: u64) -> Said {
-        let asked = self.0.get_mut(&id).filter(|asked| asked.word == word);
+        let asked = self
+            .0
+            .get_mut(&id)
+            .filter(|asked| asked.word == word && asked.live());
         let asked = asked.ok_or("not_asked")?;
         if asked.answer.is_some() {
             return Err("answered_already");
@@ -97,7 +105,10 @@ impl Asks {
 
     /// They heard question `word`: whether there is such a one.
     pub fn told(&mut self, id: u64, word: u64) -> bool {
-        let asked = self.0.get_mut(&id).filter(|asked| asked.word == word);
+        let asked = self
+            .0
+            .get_mut(&id)
+            .filter(|asked| asked.word == word && asked.live());
         asked.map(|asked| asked.told = true).is_some()
     }
 
@@ -108,19 +119,23 @@ impl Asks {
     }
 
     fn one(&self, id: u64, word: u64) -> Option<&Asked> {
-        self.0.get(&id).filter(|asked| asked.word == word)
+        self.0
+            .get(&id)
+            .filter(|asked| asked.word == word && asked.live())
     }
 
     /// A stopped, ended or forgotten job has no question left to answer.
     pub(crate) fn follow(&mut self, now: &TasksProgress) {
         let going = |id: &u64| {
             let mut tasks = now.tasks.iter();
-            tasks.any(|work| {
-                work.id == *id && work.status == WorkStatus::Started && work.goal.is_some()
-            })
+            tasks.any(|work| work.id == *id && work.may_act() && work.goal.is_some())
         };
         self.0.retain(|id, question| {
-            let keep = going(id);
+            let keep = if question.script.is_some() {
+                question.live()
+            } else {
+                going(id)
+            };
             if !keep && question.answer.is_none() {
                 crate::direct::waiting_for_person(*id, false);
             }
@@ -131,6 +146,7 @@ impl Asks {
     /// Tell the questions still waiting, each under its original number.
     pub fn tell(&mut self, now: &mut TasksProgress) {
         self.follow(now);
+        self.add_runs(now);
         for work in &mut now.tasks {
             if let Some(asked) = self.0.get(&work.id).filter(|asked| asked.answer.is_none()) {
                 *work = TaskWork {
@@ -154,6 +170,18 @@ mod tests {
             {"id": 7, "status": status, "line_us": 5, "cause": "line-1", "goal": "answer Ben's mail"},
             {"id": 8, "status": "started", "line_us": 5, "goal": "nobody's"}]}))
         .unwrap()
+    }
+
+    #[test]
+    fn the_stop_request_alone_withdraws_permission_to_ask() {
+        let mut asks = Asks::default();
+        let mut work = now("started");
+        let question = ("Which train?", &[][..]);
+        asks.ask(&work, 7, question, 100).unwrap();
+        work.tasks[0].stop_requested = true;
+        asks.tell(&mut work);
+        assert!(work.tasks[0].asks.is_none());
+        assert_eq!(asks.ask(&work, 7, question, 101), Err("not_running"));
     }
 
     #[test]

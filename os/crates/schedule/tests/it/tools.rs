@@ -919,6 +919,33 @@ fn a_timer_without_a_length_or_a_reminder_without_a_time_is_not_set_and_asks_for
 }
 
 #[test]
+fn invalid_text_says_why_before_a_set_reaches_the_store() {
+    let script = Script::new(vec![]);
+    let actions = script.actions();
+    for (text, reason) in [
+        ("   ".to_owned(), "blank"),
+        ("private\ntext".to_owned(), "control character"),
+        (format!("{}!", "茶".repeat(100)), "300 UTF-8 bytes"),
+    ] {
+        for (name, args) in [
+            ("set_timer", json!({"text":text,"seconds":1})),
+            ("set_reminder", json!({"text":text,"time":"08:30"})),
+            (
+                "repeat_reminder",
+                json!({"text":text,"time":"08:30","every":"daily"}),
+            ),
+        ] {
+            let reply = actions.app(name, args.clone());
+            assert_eq!(reply["code"], "bad_text", "{reply}");
+            assert!(reply["error"].as_str().unwrap().contains(reason), "{reply}");
+            assert!(!reply["error"].as_str().unwrap().contains(&text));
+            assert_eq!(tools::asked(name, &args).unwrap_err(), reply);
+        }
+    }
+    assert!(script.finish().is_empty());
+}
+
+#[test]
 fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
     let script = Script::new(vec![]);
     let actions = script.actions();
@@ -928,9 +955,6 @@ fn malformed_arguments_and_unknown_fields_never_reach_the_store() {
         ("set_timer", json!({"text":"x","seconds":1.5})),
         ("set_timer", json!({"text":"x","seconds":-1})),
         ("set_timer", json!({"text":"x","seconds":1,"guard":{}})),
-        ("set_timer", json!({"text":"   ","seconds":1})),
-        ("set_timer", json!({"text":"private\ntext","seconds":1})),
-        ("set_timer", json!({"text":"é".repeat(151),"seconds":1})),
         ("set_reminder", json!({"text":"x","time":"24:00"})),
         ("set_reminder", json!({"text":"x","time":"9:00"})),
         ("set_reminder", json!({"text":"x","time":"12:60"})),
@@ -1568,7 +1592,7 @@ fn texts(list: &Value) -> Vec<String> {
 
 /// The voice's private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov):
 /// the line hears and changes every reminder, whoever set it, through the
-/// real server, and what it sets is everyone's.
+/// real server. Here the caller names no setter, so the new reminder belongs to the room.
 #[test]
 fn a_private_room_line_hears_and_changes_every_reminder_through_the_real_server() {
     let schedule = Schedule::new();
@@ -1599,6 +1623,51 @@ fn a_private_room_line_hears_and_changes_every_reminder_through_the_real_server(
     let cancelled = actions.call_as("cancel_reminder", json!({"id":pills}), everyone.clone());
     assert_eq!(cancelled["ok"], true, "{cancelled}");
     assert_eq!(texts(&list(&everyone)), ["Bo's call", "Water the plant"]);
+}
+
+/// Bo can correct Ann's time in a private room. Once the room stops sharing,
+/// the item must still be Ann's, even when the correcting line was anonymous.
+#[test]
+fn a_private_room_correction_keeps_the_original_setter() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let bo = caller(Some(BO), false);
+    let mut shared = bo.clone();
+    shared["everyone"] = json!(true);
+    let set = actions.call_as(
+        "set_timer",
+        json!({"text":"Pasta","seconds":120}),
+        ann.clone(),
+    );
+    let id = &set["result"]["id"];
+    let change = json!({"id":id,"left_seconds":300});
+    let refused = actions.call_as("change_timer", change.clone(), bo.clone());
+    assert_eq!(refused["result"]["changed"], false, "{refused}");
+    let changed = actions.call_as("change_timer", change, shared.clone());
+    assert_eq!(changed["result"]["changed"], true, "{changed}");
+    let set = actions.call_as(
+        "set_reminder",
+        json!({"text":"Bins","time":"11:00"}),
+        ann.clone(),
+    );
+    assert_eq!(set["ok"], true, "{set}");
+    let moved = actions.app("move_reminder", json!({"text":"Bins","time":"12:00"}));
+    assert_eq!(moved["result"]["moved"], true, "{moved}");
+
+    let list = |who| actions.call_as("list_reminders", json!({}), who);
+    let both = list(shared);
+    assert_eq!(texts(&both), ["Pasta", "Bins"]);
+    for item in both["result"]["items"].as_array().unwrap() {
+        assert_eq!(item["set_by"], "someone else", "{item}");
+    }
+    for reply in [changed, moved, both] {
+        assert!(!reply.to_string().contains(ANN));
+        assert!(!reply.to_string().contains(BO));
+    }
+    assert_eq!(texts(&list(ann)), ["Pasta", "Bins"]);
+    assert!(texts(&list(bo)).is_empty());
+    assert!(texts(&list(caller(None, false))).is_empty());
 }
 
 /// In a private room a reminder is still kept as its setter's (contract 0.189), and every line
@@ -1998,7 +2067,7 @@ fn the_rooms_list_tells_only_how_many_belong_to_someone() {
 // said "Snoozing it for five minutes. Nothing is due right now, so there's
 // nothing to snooze."; the cancel after it found it "already gone". A
 // one-time reminder just said may be snoozed or cancelled by its own line
-// for two minutes after it was said.
+// while the minds still remember the announcement.
 
 /// Ann's "Call the plumber" set for 08:15, said at 08:15:01: its id, as
 /// `list_reminders` names it among those just said.
@@ -2095,8 +2164,8 @@ fn a_snooze_after_the_window_does_nothing_and_says_so() {
     let actions = schedule.actions();
     let ann = caller(Some(ANN), false);
     let id = said_plumber(&schedule, &actions);
-    // Three minutes after it was said.
-    *schedule.clock.0.lock().unwrap() = sample(1_081_000);
+    // Exactly ten minutes after the announcement.
+    *schedule.clock.0.lock().unwrap() = sample(1_501_000);
     let list = actions.call_as("list_reminders", json!({}), ann.clone());
     assert!(
         list["result"]["said_recently"][0].get("id").is_none(),
@@ -2127,6 +2196,10 @@ fn another_persons_line_never_snoozes_or_cancels_a_reminder_just_said() {
     let schedule = Schedule::new();
     let actions = schedule.actions();
     let id = said_plumber(&schedule, &actions);
+    // The conversation went on for three minutes. Only Ann gets the id.
+    *schedule.clock.0.lock().unwrap() = sample(1_081_000);
+    let list = actions.call_as("list_reminders", json!({}), caller(Some(ANN), false));
+    assert_eq!(list["result"]["said_recently"][0]["id"], id, "{list}");
     for other in [caller(Some(BO), false), caller(None, false)] {
         let list = actions.call_as("list_reminders", json!({}), other.clone());
         assert_eq!(list["result"]["said_recently"], json!([]), "{list}");

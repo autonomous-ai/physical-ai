@@ -634,7 +634,13 @@ impl Serve {
             if let Some(talk) = self.desk.words(ask) {
                 while let Some((nth, words)) = talk.to_ask() {
                     if let Some(making) = &mut open.making {
-                        making.make(nth, words);
+                        if crate::service::has_words(&words) {
+                            making.make(nth, words);
+                        } else {
+                            // Keep the character offsets for later marks. This part
+                            // is complete without asking a voice for sound.
+                            talk.sounded(nth);
+                        }
                     }
                 }
             }
@@ -724,11 +730,16 @@ impl Serve {
         for message in waiting(&mut self.doors.turns) {
             let turn = message.parse::<HearingTurn>().ok();
             if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
-                let open = turn.state != TurnState::Ended;
-                self.turn_until = open.then(|| lasts(HearingTurn::LASTS));
-                if open && self.line.as_ref() != Some(&turn.line) {
-                    self.line = Some(turn.line.clone());
-                    begins = true;
+                let newest = self.line.as_ref() == Some(&turn.line);
+                if turn.state != TurnState::Ended {
+                    self.turn_until = Some(lasts(HearingTurn::LASTS));
+                    if !newest {
+                        self.line = Some(turn.line.clone());
+                        begins = true;
+                    }
+                } else if newest {
+                    // An older line's end is told again once its words are read: it ends nobody else's.
+                    self.turn_until = None;
                 }
                 self.desk.talks(Some(turn));
             }
@@ -801,7 +812,8 @@ impl Serve {
         let state = self.desk.state();
         let state = VoiceState {
             state,
-            remark: state == Voice::Speaking && self.desk.remarks(),
+            remark: self.desk.remarks(),
+            holds: self.desk.holds_the_rest(),
         };
         let again = |(told, at): (VoiceState, u64)| {
             told != state || now_us >= at + VoiceState::LASTS.as_micros() as u64 / 3
@@ -868,8 +880,9 @@ impl Serve {
         let Some(open) = self.open.remove(&id) else {
             return Ok(());
         };
-        // Nobody heard a talk that ended before it began.
-        let heard = matches!(end.outcome, Went::Did | Went::Cut) || end.heard > 0;
+        // A cut can fall inside the first word. A completed talk can be
+        // punctuation alone, with no sound at all.
+        let heard = end.outcome == Went::Cut || end.heard > 0;
         let line = end
             .ask
             .line

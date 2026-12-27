@@ -4,6 +4,7 @@
 //! own thread does a whole call at a time ([`crate::runtime`]), so nothing changes between its
 //! reads and its change. A change the store didn't confirm is unknown, and never asked again.
 use crate::{
+    engine::{text_error, valid_text},
     protocol::{Asker, Guard, Request, refusal},
     time::{
         Deadline, Fold, MAX_AFTER_SECONDS, MAX_EVERY_MINUTES, Repeat, Weekday, When, validate_zone,
@@ -496,6 +497,19 @@ impl<'a> Tools<'a> {
                     Err(refusal) => return Err(refused(&refusal, false)),
                 }
             }
+            // The same read supplies the revision and the original setter.
+            // The selected item can be well beyond the first page.
+            (
+                Call::Set {
+                    replaces: Some(id), ..
+                },
+                _,
+            ) => self.ask(&Request::ListSet {
+                after_id: id.checked_sub(1).ok_or(Failure::NotFound)?,
+                limit: 1,
+                pending_only: false,
+                asker: asker.clone(),
+            })?,
             (Call::Set { .. }, _) if caller.is_some() => match self.ask_raw(&Request::ListSet {
                 after_id: 0,
                 limit: 8,
@@ -514,7 +528,7 @@ impl<'a> Tools<'a> {
                 text,
                 when: When::After { seconds },
                 wake,
-                changed: false,
+                replaces: None,
             },
             Some(line),
             Some(caller),
@@ -529,18 +543,28 @@ impl<'a> Tools<'a> {
             }
         }
         let same = match &call {
-            Call::Set { text, .. } => same_words_set(&before, text),
+            Call::Set {
+                text,
+                replaces: None,
+                ..
+            } => same_words_set(&before, text),
             _ => Vec::new(),
         };
         let request = match call {
             Call::Set {
-                text, when, wake, ..
+                text,
+                when,
+                wake,
+                replaces,
             } => Request::Set {
                 wake,
                 guard,
                 text,
                 when,
-                person: caller.and_then(|caller| caller.setter.clone()),
+                person: match replaces {
+                    None => caller.and_then(|caller| caller.setter.clone()),
+                    Some(id) => original_setter(&before, id)?,
+                },
             },
             Call::Skip(skip) => {
                 let id = match skip.id {
@@ -874,22 +898,14 @@ impl Tools<'_> {
     ) -> Result<Value, Failure> {
         let old = one["id"].as_u64().ok_or(Failure::Unavailable)?;
         let text = one["text"].as_str().ok_or(Failure::Unavailable)?.to_owned();
-        // The room's stays the room's: set again by no one (the
-        // Reviewer-lead's P3 1 on #8945), so the room still hears of it.
-        let room = caller
-            .filter(|_| one["set_by_room"] == true)
-            .map(|caller| Caller {
-                setter: None,
-                ..caller.clone()
-            });
         let set = self.perform(
             Call::Set {
                 text: text.clone(),
                 when,
                 wake: one["wake"] == true,
-                changed: true,
+                replaces: Some(old),
             },
-            room.as_ref().or(caller),
+            caller,
         )?;
         let new = set["id"].as_u64().ok_or(Failure::Uncertain)?;
         let mut told = json!({"status": "committed", "id": new, "old_id": old, "text": text, "due_unix_ms": set["due_unix_ms"], "local": set["local"], "clock": set["clock"], "say": set["say"]});
@@ -1251,6 +1267,21 @@ impl Tools<'_> {
     }
 }
 
+/// Read the setter from the selected item on the store's private page.
+/// A missing item or a missing person on a personal item cannot grant the
+/// whole room access. The id stays inside the store.
+fn original_setter(page: &Value, id: u64) -> Result<Option<String>, Failure> {
+    let item = &page["items"][0];
+    if item["id"] != id {
+        return Err(Failure::NotFound);
+    }
+    if item["set_by_room"] == true {
+        return Ok(None);
+    }
+    let person = item["person"].as_str().ok_or(Failure::Unavailable)?;
+    Ok(Some(person.to_owned()))
+}
+
 /// The same words, as a person hears them: case and spacing aside.
 fn same_words(a: &str, b: &str) -> bool {
     words(a) == words(b)
@@ -1306,6 +1337,7 @@ fn set_in(work: &str, request_id: Option<&str>) -> bool {
 #[derive(Clone, Copy, Debug)]
 enum Failure {
     BadArguments,
+    BadText(&'static str),
     /// A timer whose asker gave no length.
     NoLength,
     /// A reminder whose asker gave no time.
@@ -1328,6 +1360,7 @@ enum Failure {
 
 fn failure(why: Failure) -> Value {
     let (code, text) = match why {
+        Failure::BadText(reason) => ("bad_text", reason),
         Failure::BadArguments => (
             "bad_arguments",
             "I need a valid reminder label, time and exact arguments before I can do that.",
@@ -1399,7 +1432,10 @@ fn refused(reply: &Value, mutation: bool) -> Failure {
         Some("stale_delivery") => Failure::NotPending,
         Some("bad_time") => Failure::BadTime,
         Some("full") => Failure::Full,
-        Some("bad_request" | "bad_text" | "too_long" | "incomplete" | "busy" | "unavailable") => {
+        Some("bad_text") => Failure::BadText(
+            "Nothing was scheduled. Use nonblank text up to 300 UTF-8 bytes without control characters.",
+        ),
+        Some("bad_request" | "too_long" | "incomplete" | "busy" | "unavailable") => {
             Failure::Unavailable
         }
         // In particular storage errors can occur after commit; timeout or an
@@ -1426,8 +1462,9 @@ enum Call {
         wake: bool,
         text: String,
         when: When,
-        /// In place of one that is changed: never taken for that one asked for again ([`Tools::same_timer`]).
-        changed: bool,
+        /// The item whose time changes. It keeps its setter and is a new
+        /// request even when the words and length match the original.
+        replaces: Option<u64>,
     },
     List {
         after_id: u64,
@@ -1575,9 +1612,6 @@ fn by_text(item: &Value, words: &str) -> bool {
             .is_some_and(|text| text.to_lowercase().contains(&words))
 }
 
-fn valid_text(text: &str) -> bool {
-    !text.trim().is_empty() && text.len() <= 300 && !text.chars().any(char::is_control)
-}
 fn seconds(value: u64) -> Result<(), Failure> {
     (1..=MAX_AFTER_SECONDS)
         .contains(&value)
@@ -1655,7 +1689,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 wake: a.wake,
                 text: a.text,
                 when: When::After { seconds: length },
-                changed: false,
+                replaces: None,
             }
         }
         "set_reminder" => {
@@ -1674,7 +1708,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                     zone: a.zone,
                     fold: a.fold,
                 },
-                changed: false,
+                replaces: None,
             }
         }
         "repeat_reminder" => {
@@ -1736,7 +1770,7 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
                 wake: a.wake,
                 text: a.text,
                 when,
-                changed: false,
+                replaces: None,
             }
         }
         "list_reminders" => {
@@ -1817,8 +1851,10 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
         }
         _ => return Err(Failure::BadArguments),
     };
-    if matches!(&call, Call::Set { text, .. } if !valid_text(text)) {
-        return Err(Failure::BadArguments);
+    if let Call::Set { text, .. } = &call
+        && let Some(reason) = text_error(text)
+    {
+        return Err(Failure::BadText(reason));
     }
     Ok(call)
 }

@@ -761,13 +761,41 @@ async fn a_call_cut_at_the_answers_length_is_not_given_on() {
     assert_eq!(pieces, [Piece::Failed(TOO_LONG.into())]);
 }
 
+/// Our Qwen tells how many tokens a question took only where it is asked to. A person's own service isn't asked: it may
+/// refuse a field it doesn't know.
+#[test]
+fn only_the_lamps_own_service_is_asked_how_many_tokens_it_took() {
+    let model = over_http2(1);
+    let asked = Ask::line("s", WORDS, Vec::new());
+    assert_eq!(model.body(&asked).get("stream_options"), None);
+    let model = model.the_lamps_own();
+    assert_eq!(
+        model.body(&asked)["stream_options"],
+        json!({"include_usage": true})
+    );
+}
+
+/// The count comes in a chunk of its own, after the one that says why the answer stopped: that is no part of the answer.
+#[tokio::test]
+async fn the_count_of_tokens_after_the_answer_leaves_the_answer_as_it_is() {
+    const COUNTED: &str = concat!(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"yes\"}}],\"usage\":null}\n\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":null}\n\n",
+        "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":1}}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let (port, _, _) = door_that_never_ends(COUNTED, THINKS).await;
+    let pieces = all(ask(&over_http2(port), HALF)).await;
+    assert_eq!(pieces, [Piece::Text("yes".into()), Piece::Done]);
+}
+
 /// The lamp's own service is told the most; a person's own is held to it here alone, as services differ in the name.
 #[test]
 fn only_the_lamps_own_service_is_told_how_long_an_answer_can_be() {
     let model = over_http2(1);
     let asked = Ask::line("s", WORDS, Vec::new()).of("a test", A_WORD);
     assert_eq!(model.body(&asked).get("max_tokens"), None);
-    let model = model.telling_the_most();
+    let model = model.the_lamps_own();
     assert_eq!(
         model.body(&asked)["max_tokens"],
         json!(THOUGHT_ABOUT + A_WORD)

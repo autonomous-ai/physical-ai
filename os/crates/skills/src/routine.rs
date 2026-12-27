@@ -607,7 +607,7 @@ impl Manager {
                 message.header.at_us <= now && now - message.header.at_us < VOICE_FRESH_US
             })
             .and_then(|message| message.parse::<VoiceState>().ok())
-            .map(|state| state.state);
+            .map(|state| state.with_what_it_holds());
         let desk = self
             .bus
             .latest(Faces::TOPIC)

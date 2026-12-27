@@ -42,6 +42,11 @@ chỗ liên quan.
 | Mỗi hành động ra sao (kết quả của nó trên `act/progress`) | `pai-body`, `pai-schedule`, `pai-skills`, `pai-tasks`; và lúc lời của chính bộ óc kết thúc: `pai-voice` (một lần nói) và `pai-world` (một câu trả lời giọng nói đã nói cho một câu) | sau các hành động của một vòng, giữ theo yêu cầu (64 cái mới nhất) | có: `state` của từng hành động trong kết quả báo cho mô hình; và, ở câu sau một lần bị chen ngang, một ghi chú rằng người đó đã chen ngang |
 | Người đang làm gì (`world/doing`) | `pai-world` (#11858) | chưa đọc. Hợp đồng 0.5: chỉ dùng trên đèn, để giữ hay để yên, **không bao giờ vào prompt** cho đến khi chủ sản phẩm quyết định | không bao giờ |
 
+Khi đèn gọi `recall`, mỗi lượt trò chuyện trong cùng ngày có thêm giờ và phút
+theo giờ địa phương nếu biết cả thời điểm và giờ hiện tại. Nếu thời điểm đó
+ở tương lai, đèn bỏ phần giờ phút. Những điều được ghi nhớ riêng và kết quả
+tra cứu tự động trước khi trả lời hoặc lên tiếng vẫn như cũ.
+
 ## Nó nhờ gì
 
 | Yêu cầu | Nhờ ai | Để làm gì | Mang theo |
@@ -243,7 +248,7 @@ là thêm một lần nữa ("[bob] And again!"). Lời mà một hành động 
 
 **Lời của chính đèn bên cạnh cuộc trò chuyện của người khác** (`guest.rs`). Một câu được nói với ai thì một giây sau mới biết, khi dòng suy nghĩ có thể đã chọn một lời nhận xét. Vì vậy khi lời của chính đèn đã viết xong (một `talk` không trả lời ai, hoặc một `moment`) và trước khi nhờ giọng nói, trí óc nhìn lại những gì đã nói gần đèn mà không phải với đèn kể từ lần cuối có người nói với nó (`world/state`, `happened`). Không có gì thì không hỏi ai. Có thì mô hình được hỏi riêng một câu, kèm mỗi câu cách đây bao lâu, nói với ai (người khác, qua điện thoại, tự nói, với thú cưng, từ đài) và chính lời của đèn: một vị khách lịch sự trong phòng có nói điều đó lúc này không? Không thì để im, cả cử chỉ đi kèm (trả lời là đã nhận, `quiet: others_are_talking`, dòng suy nghĩ đọc đó là lý do). Không có câu trả lời kịp giờ thì vẫn nói. Lời của chính đèn chậm thêm chừng 0,4 giây; câu trả lời và điều một người đã nhờ nhắc thì không.
 
-**Kỹ năng cài thêm cần chủ đèn đồng ý** (`skill_yes.rs`, hợp đồng [0.385](../contract/0.385.md)). Trước khi một kỹ năng ai đó nhờ bắt đầu, bộ óc hỏi `pai-control` xem còn vướng gì (`control/skill_yes`). Nếu cần một lời đồng ý thì chưa có gì bắt đầu, và mô hình nói chuyện được biết kỹ năng ấy sẽ làm gì, bằng lời của `pai-control`. Lời đồng ý của chính chủ đèn, cho tất cả những điều đó, được xét như mọi lời đồng ý khác (`asked_first.rs`), được giữ cho đúng các tệp mà kỹ năng có lúc đó, rồi nó mới bắt đầu. Lời đồng ý của người khác không tính; khi chưa ai biết chủ đèn là ai thì hỏi điều đó trước. Một kỹ năng tự muốn bắt đầu được hỏi một lần, khi chủ đèn có mặt (`control/skills_waiting`, `owed.rs`), và lời đồng ý khi ấy không làm gì bắt đầu cả.
+**Kỹ năng cài thêm cần chủ đèn đồng ý** (`skill_yes.rs`, hợp đồng [0.385](../contract/0.385.md)). Trước khi một kỹ năng ai đó nhờ bắt đầu, bộ óc hỏi `pai-control` xem còn vướng gì (`control/skill_yes`). Nếu cần một lời đồng ý thì chưa có gì bắt đầu, và mô hình nói chuyện được biết kỹ năng ấy sẽ làm gì, bằng lời của `pai-control`. Lời đồng ý của chính chủ đèn, cho tất cả những điều đó, được xét như mọi lời đồng ý khác (`asked_first.rs`), được giữ cho đúng các tệp mà kỹ năng có lúc đó, rồi nó mới bắt đầu. Lời đồng ý của người khác không tính; khi chưa ai biết chủ đèn là ai thì hỏi điều đó trước. Một kỹ năng tự muốn bắt đầu được hỏi một lần, khi chủ đèn có mặt (`control/skills_waiting`, `owed.rs`), và lời đồng ý khi ấy không làm gì bắt đầu cả. Câu hỏi và lời xác nhận đã nghe dùng mã ngắn, ổn định, tạo từ toàn bộ tên kỹ năng và mã băm của các tệp. Tên dài 64 ký tự vẫn dùng được và đèn nhận ra cùng một câu hỏi sau khi khởi động lại. Control vẫn kiểm tra toàn bộ tên và mã băm của các tệp.
 
 **Câu hỏi về khuôn mặt từ một tấm ảnh** (hợp đồng 0.300, `src/photo.rs`). Khi `world/state` nói bên cạnh một người đang ở trước đèn rằng khuôn mặt họ đến từ một tấm ảnh và họ chưa được hỏi (`people[].photo`: `to_ask`), câu hỏi đến lượt phải hỏi, như một lời nhắc đến giờ (`src/owed.rs`). Bộ óc hỏi mắt cái tên lúc thêm (`eyes/who`, `photo_here`), rồi nhờ mô hình nói chỉ riêng việc này: kể về tấm ảnh và cái tên, và hỏi. Nó chờ một câu đang nói, một cuộc gọi, hay một câu hỏi khác đang đợi trả lời. Khi họ đã **nghe** xong, mắt được báo (`photo_asked`); bị cắt hoặc họ đi trước đó thì câu hỏi vẫn còn phải hỏi. **Câu trả lời** được xét như mọi việc cần lời đồng ý (`src/asked_first.rs`, hợp đồng 0.320), và chỉ xét lời của đúng người có khuôn mặt đó. Nếu họ đồng ý, bộ óc cho giữ khuôn mặt (`keep_photo_face`); nếu không, nó cho bỏ đi: mô hình nói chuyện không phải gọi gì. Khi mô hình tự gọi hàm đó, nó được bảo phải hỏi trước.
 
@@ -264,8 +269,10 @@ kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một c�
 được xét, hay đang được trả lời với hiểu biết là việc ấy đã đến hạn, nó chưa được nhờ: "trà của tôi xong chưa?" hỏi đúng lúc ấy
 được trả lời trước. Trong căn phòng không bao giờ yên, nó chờ nhiều nhất 15 giây, rồi giọng nói nói nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và trước hết mô hình được
 hỏi, theo những từ đã nghe được, liệu người ta đã nhận được tin chưa: "có" thì thôi, còn lại thì vẫn nói. Cũng hỏi như vậy sau một câu trả lời đã biết việc ấy đến hạn ("Xong rồi!"), khi câu ấy đã nói xong. Lời chưa ai nghe từ nào thì lần nhờ sau được nói đúng như đã viết,
-trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng.
-Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu nói đơn giản đã dựng sẵn được nói thay.
+dù phải nhờ bao nhiêu lần, trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng. Chỉ viết lại khi điều cần nói đã khác: thêm hoặc bớt một việc,
+lời hay người có mặt đã đổi, đã nghe được một phần, hoặc lời chào trong đó đã được nói rồi. Lời đến sau khi hết lượt được giữ cho lượt sau,
+lượt ấy chờ nó; hẹn giờ và lời nhắc thì không chờ, được nói bằng câu đơn giản.
+Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu nói đơn giản đã dựng sẵn được nói thay. Khi lời của mô hình không có âm thanh nào ("…") cũng vậy: chưa ai nghe được gì, nên việc ấy vẫn còn phải nói.
 Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
 tôi xong chưa?" có câu trả lời.
 
@@ -449,6 +456,9 @@ bắt đầu việc tra, và mang theo câu người đó nghe trong lúc chờ 
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`). Không tìm thấy gì cũng được nói ra, và cả lý do khi
 không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc việc tra bị lỗi.
 
+- **Được hỏi lại trong lúc đang tra**, bởi cùng một người và với cùng truy vấn, thì vẫn là một lần tra: không tìm lần
+  thứ hai, và điều tìm được chỉ kể một lần, như câu trả lời cho câu mới hơn của họ. Câu hỏi của người khác, truy vấn
+  khác, câu hỏi sau khi bảo dừng, và câu hỏi trong lúc hoặc sau khi nghe câu trả lời đều là một lần tra riêng.
 - **Tra lại** (0.250): lượt kể kết quả cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
   câu trả lời, mô hình có thể tra bằng từ khác, và lượt sau được cho biết mọi lần tra trước cùng kết quả của
   chúng. Mỗi trang đi kèm ngày của nó, nếu có. Lượt nói biết câu hỏi đã được hỏi bao lâu trước. Sau một lần

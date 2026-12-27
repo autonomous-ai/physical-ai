@@ -1,12 +1,12 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Activity, AtDesk, Bodies, BodyNow, CallVerdict, ControlGesture, ControlsState, DeskWork,
-    FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown, HeadFelt, HeadPet, HearingLine,
-    HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard,
-    NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp,
-    StopAsked, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource, TouchState, TurnState,
-    VoiceMute, VoiceNow, WorldSignals, WorldTalk,
+    Activity, AtDesk, Bodies, BodyNow, CallOpen, CallVerdict, ControlGesture, ControlsState,
+    DeskWork, FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown, HeadFelt, HeadPet,
+    HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState,
+    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore,
+    SlideSaid, StoodUp, StopAsked, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource,
+    TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -22,6 +22,7 @@ pub struct Signals {
     head_left_us: Option<u64>,
     camera_at: u64,
     hold_at: u64,
+    open_at: u64,
     mind_at: u64,
     /// The talk's newest word, when it came, and since when it is about that line.
     talk: TalkState,
@@ -43,6 +44,11 @@ pub struct Signals {
     down: Option<(u64, u64)>,
     /// When whoever sat there before that was last seen.
     sat_before_us: Option<u64>,
+    /// When the eyes last began to tell of the desk again, after they had said nothing for longer than the look
+    /// away that ends no sitting.
+    desk_again_us: Option<u64>,
+    /// The same as this sitting began: a gap in the middle of it says nothing of the time before.
+    gap_before_us: Option<u64>,
     /// What the one at the desk was last seen doing, and when that was said.
     last_seen: Option<(u64, LastSeen)>,
     seen_more: Option<(u64, SeenMore)>,
@@ -95,6 +101,19 @@ impl Signals {
         self.turn_at = at_us;
     }
 
+    /// The newest line has ended, and the hearing still owes whether it had words.
+    pub fn owes_words(&self) -> bool {
+        let turn = self.now.turn.as_ref();
+        turn.is_some_and(|turn| turn.state == TurnState::Ended && turn.words.is_none())
+    }
+
+    /// The hearing is gone: what it owed never comes, and nobody waits for it.
+    pub fn hearing_gone(&mut self) {
+        if self.owes_words() {
+            self.now.turn = None;
+        }
+    }
+
     /// A line still being said, as it is now, until it is final. An older one's final words can
     /// come once a newer one has begun: they leave that one as it is.
     pub fn line(&mut self, line: &HearingLine) {
@@ -143,6 +162,10 @@ impl Signals {
             sure_percent: (heard.score.clamp(0.0, 1.0) * 100.0 + 0.001) as u8,
             rising: heard.rising,
         });
+    }
+
+    pub fn opens(&mut self, said: &CallOpen, at_us: u64) {
+        (self.now.open, self.open_at) = (said.open, at_us);
     }
 
     pub fn verdict(&mut self, verdict: &CallVerdict) {
@@ -296,12 +319,17 @@ impl Signals {
 
     pub fn body_now(&mut self, now: &BodyNow, at_us: u64) {
         self.now.sits_since_us = now.sits_since_us;
+        self.now.arm_seat = now.arm_seat;
         self.body_at = at_us;
     }
 
     pub fn desk(&mut self, seen: &RoomActivity, at_us: u64) {
         let still = at_us.saturating_sub(self.desk_at) <= us(RoomActivity::LASTS);
         let was = self.now.desk.filter(|_| still);
+        let gap_us = u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000;
+        if self.desk_at > 0 && at_us.saturating_sub(self.desk_at) > gap_us {
+            self.desk_again_us = Some(at_us);
+        }
         self.desk_at = at_us;
         // The eyes count in whole seconds: the first count stands, so that one state is no change.
         let began = |count_s: u32| at_us.saturating_sub(u64::from(count_s) * 1_000_000);
@@ -318,6 +346,7 @@ impl Signals {
             // yet: the eyes forgive a short look away.
             if self.sat.is_none_or(|(_, until)| since > until) {
                 self.sat_before_us = self.sat.map(|(_, until)| until);
+                self.gap_before_us = self.desk_again_us;
                 self.doing_gone();
             }
             self.sat = Some((since, at_us));
@@ -345,6 +374,7 @@ impl Signals {
                 false => self.sat.map(|(_, until)| until),
             },
             left_by: seen.left_by.filter(|_| !sits),
+            unwatched: false,
             first_today: None,
             last_seen: None,
             seen_more: None,
@@ -454,6 +484,14 @@ impl Signals {
         }
     }
 
+    pub(crate) fn rang_since_us(&self) -> Option<u64> {
+        self.talk.rang_since_us
+    }
+
+    pub(crate) fn rang_for(&self) -> Option<&str> {
+        self.talk.rang_for.as_deref()
+    }
+
     pub fn talk(&mut self, said: TalkState, at_us: u64) {
         if said.check().is_ok() {
             if said.answers != self.talk.answers {
@@ -534,6 +572,8 @@ impl Signals {
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
+        let open = holds(self.open_at, us(CallOpen::LASTS));
+        now.open = now.open.filter(|ear| open && now_us < ear.until_us);
         now.told_to_wait
             .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
         if !holds(self.camera_at, us(GateSenses::LASTS)) {
@@ -542,6 +582,7 @@ impl Signals {
         }
         let body = holds(self.body_at, us(BodyNow::LASTS));
         now.sits_since_us = now.sits_since_us.filter(|_| body);
+        now.arm_seat = now.arm_seat.filter(|_| body);
         let desk = holds(self.desk_at, us(RoomActivity::LASTS));
         now.desk = now.desk.filter(|_| desk);
         if let Some(desk) = now.desk.as_mut()
@@ -553,6 +594,9 @@ impl Signals {
                 None if begun_us >= today => None,
                 _ => Some(before < today && since >= today),
             });
+            // Of a chair nobody was seen in, it is today that is told.
+            let of = desk.sat_until_us.or(self.today_us).unwrap_or(begun_us);
+            desk.unwatched = self.gap_before_us.is_some_and(|again| again > of);
             desk.last_seen = (self.last_seen)
                 .filter(|(at, _)| holds(*at, us(HumanDoing::LASTS)))
                 .map(|(_, seen)| seen);
@@ -594,6 +638,7 @@ impl Signals {
             mind.aware.take_if(|aware| !self.knows(aware.forgot_us));
             mind.saw.take_if(|saw| !self.knows(saw.forgot_us));
             (mind.people).take_if(|people| !self.knows(people.forgot_us));
+            (mind.chose).retain(|why| self.knows(why.notice.forgot_us));
             mind.withheld.take_if(|told| !after(told.at_us));
         }
         now.talk = self.talk_at(now_us);
@@ -606,7 +651,7 @@ impl Signals {
                 }
             }
             now.waits_for.clone_from(&self.talk.waits_for);
-            now.rang = self.talk.rang;
+            now.rang = self.talk.rang.filter(|rang| rang.at_us > self.forgot_us);
         }
         // The talk's last word of it stands until it says another, or the time is over: a mind that begins
         // again goes on with it, and until then nobody has said that they are well.

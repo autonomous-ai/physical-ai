@@ -1828,7 +1828,7 @@ impl Ears for BusEars {
                             <= pai_update::quiet::STATE_LASTS.as_millis() as u64
                             && let Ok(said) = message.parse::<pai_msgs::VoiceState>()
                         {
-                            heard.push(Heard::State(said.state));
+                            heard.push(Heard::State(said.with_what_it_holds()));
                         }
                     }
                 }

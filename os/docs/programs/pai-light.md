@@ -36,6 +36,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `robot/online` | – | – |
 | `speaker/played` | – | `pai-hear`, `pai-sound` |
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
+| `voice/now` | – | `pai-speak`, `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 | `world/state` | kept | `pai-world` |
@@ -59,7 +60,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 
 - **Code:** `os/crates/light`
 - **On a lamp:** `os/deploy/product/pai-light.service`
-- **Tests:** beside the code and in `os/crates/light/tests/full_log.rs`, `os/crates/light/tests/one_breath.rs`, `os/crates/light/tests/program.rs`
+- **Tests:** beside the code and in `os/crates/light/tests/answer.rs`, `os/crates/light/tests/full_log.rs`, `os/crates/light/tests/one_breath.rs`, `os/crates/light/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-light`
 - **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `thought-gave-way`, `thought-tools`
 

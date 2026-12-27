@@ -33,7 +33,7 @@ new file; it never overwrites one. Summary JSON goes to stdout.\n\
 Latency is local, in-memory query-to-ranked-IDs time, including normalization.\n\
 Index construction is reported separately. First-query and repeated-query\n\
 times are separate; neither claims a cold operating-system cache. Text bytes\n\
-are UTF-8, not tokens or network traffic. There is no 600/800-byte truncation,\n\
+are UTF-8, not tokens or network traffic. There is no truncation,\n\
 30-day expiry, live store I/O, socket, or answer generation in this harness.";
 
 #[derive(Debug, Deserialize)]
@@ -697,7 +697,7 @@ fn evaluate(arguments: &Arguments) -> Result<Value, String> {
         "query_latency_scope": "local in-memory normalization and ranking to IDs; excludes index build, file I/O, sockets, response encoding, and models; bytes are original UTF-8 text, not tokens or network egress",
         "index_build_scope": "open an in-memory SQLite index, normalize complete bodies, insert each document; excludes corpus construction and dataset parsing",
         "evaluation_wall_scope": "all selected queries, corpus/index construction, repetitions, metric calculation and optional per-query file writes; excludes initial dataset read/parse/validation and final summary encoding",
-        "limits": "full untruncated sessions or individual messages; no live 600/800-byte input caps, answer-byte cap, or 30-day expiry; not production per-exchange or lamp latency",
+        "limits": "full untruncated sessions or individual messages; no answer-byte cap or 30-day expiry; not production per-exchange or lamp latency",
         "ndcg_convention": "upstream eval_utils.py: discounts 1, 1, 1/log2(3), ...; not log2(rank+1)",
         "abstention": "question ids containing _abs are excluded, never scored as retrieval successes; answer abstention is not measured",
         "tracks": results,

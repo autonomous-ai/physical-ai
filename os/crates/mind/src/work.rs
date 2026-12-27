@@ -20,6 +20,8 @@ use std::time::Duration;
 
 /// How work stands that ended as somebody stopped it.
 pub(crate) const STOPPED: &str = "stopped, as somebody asked";
+/// A request alone says nothing about when the worker will end.
+pub(crate) const STOP_REQUESTED: &str = "a stop was requested and has not been confirmed";
 /// How work stands that goes on though its stop was asked for.
 pub(crate) const NOT_STOPPED: &str = "is still under way: its stop was asked for and didn't work";
 
@@ -108,15 +110,16 @@ pub(crate) fn job_change(
             .is_ok_and(|state| state != WorkStatus::Started);
         if !ended || job.status != WorkStatus::Started {
             now = json!({"task":job.id,"state":job.status,"tell":job.tell});
+            if job.stop_requested {
+                now["stop_requested"] = true.into();
+            }
             if let Some(wait) = job.waits_for {
                 now["waits_for"] = json!(wait);
                 if wait == WaitsFor::Turn {
                     now["state"] = "asked".into();
                 }
             }
-            let never = job.status == WorkStatus::Failed
-                && (job.why.is_some() || job.untold == Some(TaskWork::NEVER_BEGAN));
-            if never {
+            if never_began(job) {
                 now["begun"] = false.into();
                 if let Some(why) = &job.why {
                     now["why"] = crate::tasks::short_code(why).into();
@@ -309,6 +312,19 @@ pub(crate) fn told_with_read(
     told
 }
 
+/// Whether it failed before anyone began it.
+fn never_began(work: &TaskWork) -> bool {
+    work.status == WorkStatus::Failed
+        && (work.why.is_some() || work.untold == Some(TaskWork::NEVER_BEGAN))
+}
+
+/// On which computer it is or was done, as it is told; nothing for work on the robot itself, and for what no computer
+/// began. What was asked to be done on one may be done on another.
+pub(crate) fn where_done(work: &TaskWork) -> String {
+    let on = (work.on.as_deref()).filter(|on| *on != pai_msgs::ROBOT && !never_began(work));
+    on.map_or_else(String::new, |on| format!(", on the computer {}", json!(on)))
+}
+
 /// How one work stands, with its words if they are for whoever is told (`to`).
 pub fn each(work: &TaskWork, to: To<'_>, now_us: u64) -> String {
     line(work, is_theirs(work, to, None), now_us, None, false)
@@ -330,7 +346,11 @@ pub fn under_way<'a>(
     work.iter().filter(move |one| {
         let another = another_person(one.person.as_deref(), person);
         let same_line = cause.is_some() && one.cause.as_deref() == cause;
-        one.status == WorkStatus::Started && one.skill.as_deref() == skill && !another && !same_line
+        one.status == WorkStatus::Started
+            && !one.awaiting_stop()
+            && one.skill.as_deref() == skill
+            && !another
+            && !same_line
     })
 }
 
@@ -338,6 +358,7 @@ pub fn under_way<'a>(
 pub fn stands(work: &TaskWork, answered: Option<&Answered>) -> Cow<'static, str> {
     let known = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
+        _ if work.stop_requested => STOP_REQUESTED,
         (WorkStatus::Started, Some(WaitsFor::Person)) => {
             "waits for an answer, which it hasn't got yet"
         }
@@ -392,8 +413,12 @@ fn line(
         (true, false) => " (only the beginning is available here)".to_owned(),
         (false, _) => String::new(),
     };
+    let place = match theirs {
+        true => where_done(work),
+        false => String::new(),
+    };
     format!(
-        "- {whose} (number {}), asked for {since}: {stands}{note}{more}",
+        "- {whose} (number {}), asked for {since}{place}: {stands}{note}{more}",
         work.id
     )
 }
@@ -503,6 +528,26 @@ mod tests {
         );
     }
 
+    /// "Where did you look?" is asked of what is told here: the computer that did it, to whoever asked for it. The robot
+    /// is no computer, and none is named for what never began there.
+    #[test]
+    fn work_on_a_computer_says_on_which() {
+        let mut jobs = work();
+        jobs[2].on = Some("Mac".into());
+        jobs[3].on = Some(pai_msgs::ROBOT.into());
+        let told = |jobs: &[TaskWork], who| told(jobs, To::One(who), 12 * MIN_US, None);
+        let theirs = told(&jobs, Some(ANA));
+        assert!(
+            theirs.contains("asked for 6 min ago, on the computer \"Mac\": done"),
+            "{theirs}"
+        );
+        assert_eq!(theirs.matches("on the computer").count(), 1, "{theirs}");
+        assert!(!told(&jobs, None).contains("Mac"));
+        jobs[2].status = WorkStatus::Failed;
+        jobs[2].why = Some("computer_offline".into());
+        assert!(!told(&jobs, Some(ANA)).contains("Mac"));
+    }
+
     /// Handed over before the lamp began again, nobody knows how long ago.
     #[test]
     fn work_from_before_the_lamps_start_has_no_time() {
@@ -533,9 +578,13 @@ mod tests {
     fn work_that_could_not_be_stopped_goes_on() {
         let mut work = work().remove(1);
         work.note = None;
-        work.why = Some(TaskWork::NOT_STOPPED.to_owned());
+        work.stop_requested = true;
         for waits_for in [None, Some(WaitsFor::Person), Some(WaitsFor::Turn)] {
             (work.status, work.waits_for) = (WorkStatus::Started, waits_for);
+            work.why = None;
+            let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
+            assert!(said.ends_with(STOP_REQUESTED), "{said}");
+            work.why = Some(TaskWork::NOT_STOPPED.to_owned());
             let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
             assert!(said.ends_with(NOT_STOPPED), "{said}");
         }

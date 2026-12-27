@@ -1547,6 +1547,7 @@ impl BusOut {
         let state = VoiceState {
             state: voice_of(phase),
             remark: remark && phase == Some(RingPhase::Speaking),
+            holds: false,
         };
         if self
             .last

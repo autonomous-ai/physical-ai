@@ -5,7 +5,7 @@
 //!
 //! | The ring needs | From |
 //! |---|---|
-//! | whether the lamp speaks | `voice/state` |
+//! | whether the lamp speaks | `voice/state`, and `voice/now` while its answer stands still as somebody speaks |
 //! | how loud, as it sounds | `speaker/played` |
 //! | whether it may hear, and why not | `gate/senses`, from the gate alone |
 //! | that somebody speaks and it can't reach the internet | `hearing/turn`, `robot/online` |
@@ -13,7 +13,9 @@
 //! The rest (the lights asked for, the feelings, the night, the caps, a hand on the head) the loop reads itself.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
-use pai_msgs::{GateSenses, HearingTurn, Online, SpeakerPlayed, Voice, VoicePlayout, VoiceState};
+use pai_msgs::{
+    GateSenses, HearingTurn, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout, VoiceState,
+};
 use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
 use pai_ring_loop::ring_worker::RingLink;
@@ -35,13 +37,17 @@ const FRAME_US: u64 = 20_000;
 /// What the ring is told of the lamp.
 pub struct Told {
     voice: Subscriber,
+    answers: Subscriber,
     played: Subscriber,
     senses: Subscriber,
     line: Subscriber,
     online: Subscriber,
     speaks_until_us: u64,
-    /// Until when somebody is saying a line, and until when it is known that the internet is out of reach.
-    line_until_us: u64,
+    /// Until when it holds that its answer stands still, as somebody speaks; 0 while it sounds.
+    silent_until_us: u64,
+    /// The line somebody is saying, and until when they are if nobody says so again.
+    open: Option<(String, u64)>,
+    /// Until when it is known that the internet is out of reach.
     offline_until_us: u64,
     /// The newest stretch of its voice: how loud, and until when that is how loud it is.
     loud: (f32, u64),
@@ -64,6 +70,7 @@ impl Told {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         let mut told = Self {
             voice: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
+            answers: bus.subscribe_typed(VoiceNow::TOPIC, NAME, VoiceNow::TYPE)?,
             played: bus.subscribe_from(
                 SpeakerPlayed::TOPIC,
                 NAME,
@@ -79,7 +86,8 @@ impl Told {
             line: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             online: bus.subscribe_typed(Online::TOPIC, NAME, Online::TYPE)?,
             speaks_until_us: 0,
-            line_until_us: 0,
+            silent_until_us: 0,
+            open: None,
             offline_until_us: 0,
             loud: (0.0, 0),
             may_hear: None,
@@ -102,6 +110,7 @@ impl Told {
     fn next(&mut self) -> Option<Message> {
         let all = [
             &mut self.voice,
+            &mut self.answers,
             &mut self.played,
             &mut self.senses,
             &mut self.line,
@@ -116,8 +125,17 @@ impl Told {
         match message.header.topic.as_str() {
             VoiceState::TOPIC => {
                 if let Ok(said) = message.parse::<VoiceState>() {
-                    let speaks = said.state == Voice::Speaking;
+                    let speaks = said.on_its_face() == Voice::Speaking;
                     self.speaks_until_us = if speaks { lasts(VoiceState::LASTS) } else { 0 };
+                }
+            }
+            VoiceNow::TOPIC => {
+                if let Ok(now) = message.parse::<VoiceNow>() {
+                    self.silent_until_us = if now.silent {
+                        lasts(VoiceNow::GOOD_FOR)
+                    } else {
+                        0
+                    };
                 }
             }
             SpeakerPlayed::TOPIC => {
@@ -130,8 +148,15 @@ impl Told {
             }
             HearingTurn::TOPIC => {
                 let turn = message.parse::<HearingTurn>().ok();
-                let open = turn.is_some_and(|turn| turn.check().is_ok() && turn.may_ask());
-                self.line_until_us = if open { lasts(HearingTurn::LASTS) } else { 0 };
+                if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
+                    if turn.may_ask() {
+                        self.open = Some((turn.line, lasts(HearingTurn::LASTS)));
+                    } else {
+                        // Only its own: the end of a line is told again once its words are read, and somebody may be
+                        // saying the next one by then.
+                        self.open.take_if(|(line, _)| *line == turn.line);
+                    }
+                }
             }
             Online::TOPIC => {
                 let said = message.parse::<Online>().ok();
@@ -151,9 +176,10 @@ impl Told {
 
     /// What face it shows over its own light, if any.
     fn face(&self, now_us: u64) -> Option<RingPhase> {
-        if now_us < self.speaks_until_us {
+        let line_until_us = self.open.as_ref().map_or(0, |(_, until_us)| *until_us);
+        if now_us < self.speaks_until_us && now_us >= self.silent_until_us {
             Some(RingPhase::Speaking)
-        } else if now_us < self.line_until_us.min(self.offline_until_us) {
+        } else if now_us < line_until_us.min(self.offline_until_us) {
             // The offline breath: they were heard, and it can't answer.
             Some(RingPhase::Listening)
         } else {

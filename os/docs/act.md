@@ -440,6 +440,9 @@ before that.
   earlier than the stop's `said_us` stays,** under way or waiting (contract 0.122): a stop the model
   judges comes about a second after its words. `pai-act` has each line's end from `call/verdict`
   (`ended_us`), and sends it on as `said_us` to `body/move` and `skills/run`, which go by it too.
+  A line of the lamp's own, as when a reminder comes due, was heard by nobody: a stop asked for in it
+  says when it ended, so the answer in that line stays. A talk that a stop ends here is taken back
+  from `pai-speak` as well, which counts an ask from when it got it and may still have it open.
   An act whose line's end isn't known ends with every stop, as before, and so does the lamp's
   own move begun between the words and the stop: it says no such time, and the body ends it. So a talk waiting for its
   verdict is never said after "stop". The lights its turns asked whose claims
@@ -585,7 +588,7 @@ never one for a heard line.
 
 ## `act/turns`
 
-`{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
+`{id, cause, asked_by, of, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
@@ -595,7 +598,9 @@ it goes no further: `before_ended` when the move before it ended `cut`,
 own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live
-watch read it, and `pai-world`, to tell an act and not its pieces.
+watch read it, and `pai-world`, to tell an act and not its pieces, and who asked for it
+(`asked_by`, contract 0.429). `of` is what an act belongs to: the line it answers or was asked in, or the speech
+whose words it goes with, so that who hides a line hides what the lamp does for it (contract 0.443).
 
 ## With no mind
 

@@ -479,6 +479,48 @@ fn a_sound_of_its_own_is_heard_and_is_no_speech() {
     assert!(lamp.line().is_none());
 }
 
+/// Each request gets a distinct sound from the test service. A silent part
+/// keeps its place in the line without becoming another request.
+#[test]
+fn a_wordless_part_between_sentences_never_goes_to_the_service() {
+    let mut lamp = Lamp::new();
+    let text = "Time to stretch. ... 再见。 …";
+    lamp.goal("c-1", talk(1, text, json!({"ended": "whole"})))
+        .unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [2, 4]);
+    let line = lamp.line().unwrap();
+    assert_eq!((line.text.as_str(), line.cut), (text, false));
+}
+
+/// No character was heard before the first sound, even if a silent
+/// opening part finished before the voice refused the next one.
+#[test]
+fn nothing_was_heard_when_the_first_words_were_refused() {
+    let mut lamp = Lamp::speaking_at(vec![refuses()]);
+    lamp.goal(
+        "c-1",
+        talk(1, "... Time to stretch.", json!({"ended": "whole"})),
+    )
+    .unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Failed);
+    assert_eq!(end.heard, Some(0));
+    assert!(lamp.line().is_none());
+}
+
+#[test]
+fn punctuation_alone_finishes_without_a_spoken_line() {
+    let mut lamp = Lamp::new();
+    lamp.goal("c-1", talk(1, "…", json!({"ended": "whole"})))
+        .unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(end.heard, Some(0));
+    assert!(lamp.line().is_none());
+}
+
 /// A voice whose key is refused: the next one says it all, and the program tells which couldn't.
 #[test]
 fn a_refused_voice_is_told_and_the_next_one_speaks() {

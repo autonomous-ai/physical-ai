@@ -7,15 +7,15 @@ use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActProgress, ActRequest, CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold,
-    GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay, OverWhat,
-    SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying, VoiceState,
-    WorldState,
+    ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
+    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay,
+    OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying,
+    VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 struct Lamp {
@@ -449,7 +449,8 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
             let mind = lamp.mind.as_ref().unwrap();
             let heard = mind.senses.heard_line(&id).unwrap();
             let line = aloud::line_of(heard, &verdict).unwrap();
-            assert!(!mind.has_a_talk_begun(&id));
+            // Heard by its name, it was begun with the name in that word's place, and that one is taken up.
+            assert_eq!(mind.has_a_talk_begun(&id), why == CalledWhy::Name);
             crate::tests::hear(mind, line).await;
             let asks = talker.asked();
             assert_eq!(asks.len(), n);
@@ -477,7 +478,7 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
 #[tokio::test]
 async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
     let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["unclear"])]);
-    let talker = Scripted::new((0..4).map(|_| Turn::says(&["Okay."])).collect());
+    let talker = Scripted::new((0..6).map(|_| Turn::says(&["Okay."])).collect());
     let mut lamp = Lamp::with_talker("omitted", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
         .bus
@@ -504,6 +505,19 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
         crate::tests::hear(mind, line).await;
         assert_eq!(talker.asked().last().unwrap().words, words);
     }
+    // The two that were begun with the name in that word's place were let go on the no, and asked as they were said.
+    let asked = Vec::from_iter(talker.asked().into_iter().map(|ask| ask.words));
+    assert_eq!(
+        asked,
+        [
+            "Louder.",
+            "Yes.",
+            "Hey, Lamp, the other one.",
+            "Hey, no, the other one.",
+            "Hey, Lamp.",
+            "Hey, play.",
+        ]
+    );
     assert!(
         model.asked()[0]
             .words
@@ -660,6 +674,16 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
     let mut gate = (lamp.bus)
         .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
         .unwrap();
+    let mut opens = (lamp.bus)
+        .subscribe_typed(CallOpen::TOPIC, "test", CallOpen::TYPE)
+        .unwrap();
+    // Whether any said since the last look has the ear open, and why.
+    let mut told = move || {
+        let said = std::iter::from_fn(|| opens.recv(Duration::ZERO).unwrap());
+        said.filter_map(|said| said.parse::<CallOpen>().unwrap().open)
+            .last()
+            .map(|ear| ear.why)
+    };
     let mut taps = |contact: u64, stopped: bool| {
         let now = monotonic_us();
         let began_us = now - 100_000;
@@ -688,9 +712,11 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
     lamp.says("l-1", "What time is it?");
     let stopped = lamp.settled("l-1").await;
     assert_ne!(stopped.called.why, Some(CalledWhy::Touch));
+    assert_eq!(told(), None, "a tap that stopped it opens nothing");
     lamp.room();
     taps(2, false);
     tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(told(), Some(CalledWhy::Touch), "before a word is said");
     lamp.says("l-2", "What time is it?");
     let stopped_nothing = lamp.settled("l-2").await;
     assert_eq!(stopped_nothing.called.why, Some(CalledWhy::Touch));
@@ -1153,6 +1179,86 @@ impl Model for AtAPause {
     }
 }
 
+/// A model whose service has every question and answers none: how many it was asked, and how many somebody still waits for.
+#[derive(Default)]
+struct NeverAnswers {
+    asked: Arc<AtomicUsize>,
+    open: Arc<AtomicUsize>,
+}
+
+impl NeverAnswers {
+    /// So many were asked in all, and so many are open now.
+    async fn has(&self, asked: usize, open: usize) {
+        let by = Instant::now() + Duration::from_secs(10);
+        loop {
+            let now = (
+                self.asked.load(Ordering::SeqCst),
+                self.open.load(Ordering::SeqCst),
+            );
+            if now == (asked, open) {
+                return;
+            }
+            assert!(Instant::now() < by, "{now:?}, not {:?}", (asked, open));
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+    }
+}
+
+impl Model for NeverAnswers {
+    fn ask(&self, _ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        self.open.fetch_add(1, Ordering::SeqCst);
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let open = Arc::clone(&self.open);
+        tokio::spawn(async move {
+            tx.closed().await;
+            open.fetch_sub(1, Ordering::SeqCst);
+        });
+        rx
+    }
+}
+
+/// They speak on after a pause, and the line is over at last: what was asked of the pause before is closed at the model too,
+/// so no more questions stand there than somebody waits for.
+#[tokio::test]
+async fn a_question_nobody_waits_for_is_closed() {
+    let model = Arc::new(NeverAnswers::default());
+    let mut lamp = Lamp::new("closed", Some(model.clone()));
+    pauses_there(&mut lamp, "l-1");
+    model.has(2, 2).await;
+    for (pauses, words) in [
+        (2, "what time is it in"),
+        (3, "what time is it in London"),
+        (4, "what time is it in London or"),
+    ] {
+        pause_with(&mut lamp, "l-1", None, words);
+        model.has(2 * pauses, 2).await;
+    }
+    lamp.says("l-1", "what time is it in London or Paris?");
+    // Whom the whole line was said to.
+    model.has(9, 1).await;
+}
+
+/// Faint sounds that come faster than the model answers: what it says of the words at the first pause ends the line at the
+/// one it is in, though that one was asked about for itself (Reviewer 1 on #13006, 27 Dec).
+#[tokio::test]
+async fn a_sound_without_a_word_closes_no_question_about_the_words() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![
+            Turn::says(&["done"]).every(Duration::from_millis(600)),
+            Turn::says(&["done"]).every(Duration::from_secs(60)),
+        ]),
+    });
+    let mut lamp = Lamp::new("sound-between", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    pauses_there(&mut lamp, "l-1");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let until_us = pause_from(&mut lamp, "l-1", None);
+    let (_, said) = wait_for_pause(&mut pauses, until_us).await;
+    assert_eq!((said.until_us, said.finished), (until_us, Finished::Yes));
+}
+
 /// The name in an open line's words, as `pai-hear` tells them, is said on the bus as a call while the line
 /// is open, with no model there; its sound was never heard.
 #[tokio::test]
@@ -1207,10 +1313,14 @@ fn pauses_there(lamp: &mut Lamp, line: &str) -> u64 {
 }
 
 fn pause_from(lamp: &mut Lamp, line: &str, voice: Option<u64>) -> u64 {
+    pause_with(lamp, line, voice, "what time is it?")
+}
+
+fn pause_with(lamp: &mut Lamp, line: &str, voice: Option<u64>, words: &str) -> u64 {
     let until_us = monotonic_us();
     let sound = voice.map(|voice| json!({"for_ms":900, "voice":voice}));
     let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
-        "who": null, "start_us": until_us - 900_000, "words": "what time is it?",
+        "who": null, "start_us": until_us - 900_000, "words": words,
         "until_us": until_us, "sound": sound});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
     until_us

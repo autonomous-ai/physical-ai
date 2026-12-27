@@ -505,9 +505,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.328: `mail` is new, also to themselves (`me`), and `calendar` puts things in.
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
+        // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "3c8ab0689d0ca28556a8be9295a5fa386871e4e6b718997b4cd4e754dac3db8e",
+            "50f259e7bc67426ac2af5cef2606d6498b2d2203ac17c0d1b36b021682f3034d",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -515,7 +516,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11854: keep_connected(app=True) reconnects an installed app through pai-control's restart.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "8f15b2d0597abdd5e80b259ce5aa9ed5b5daf4597934a6451a6d442a892c7692",
+            "13f5ee5f882359b3fd9f5ae22d1356fbd13debc4ff7f637fec8df89287fafa42",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -1083,8 +1084,8 @@ const EDITED: &[(&str, &str, &str)] = &[
          # for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the\n\
          # launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked\n\
          # about and refused, and nothing is done.\n",
-        "# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)\n\
-         # lets it through at a good moment, or not (docs/skills.md, \"The ask\"); nothing is done unweighed.\n",
+        "# A skill's trigger starts nothing by itself but a warning: the thinking (pai-thought) asks for a skill on\n\
+         # skills/run when its moment has come (docs/skills.md, \"The ask\").\n",
     ),
     (
         "product/pai-skills.service",

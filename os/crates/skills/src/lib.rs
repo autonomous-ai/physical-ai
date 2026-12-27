@@ -179,8 +179,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// 0.42): the words of every line heard in the room, said to the lamp or not,
 /// for the lamp's own thought. `call/verdict` is the twenty-second (contract 0.53): that someone spoke,
 /// when, and whether it was to the lamp. `act/request` is the next: the acts the lamp's mind
-/// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the one after it
-/// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
+/// asks of `pai-act`, a talk's or a note's words among them. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `tasks/progress` (contract 0.184) says who asked for each piece of work, and `tasks/sign_in`
 /// (contract 0.235) how far a person is with signing their computer in.
@@ -191,7 +190,7 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 /// (contract 0.375) is a person's own words for how the lamp should be: for its two minds.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
 /// `relay/near` (contract 0.309) says where the relay's key goes.
-pub const NEVER_READ: [&str; 29] = [
+pub const NEVER_READ: [&str; 28] = [
     pai_msgs::ActLibrary::TOPIC,
     pai_msgs::TasksProgress::TOPIC,
     pai_msgs::TasksRequest::TOPIC,
@@ -211,7 +210,6 @@ pub const NEVER_READ: [&str; 29] = [
     pai_msgs::HearingLine::BESIDE,
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
-    pai_msgs::MindTurn::TOPIC,
     pai_msgs::MemoryToday::TOPIC,
     pai_msgs::MemoryWeek::TOPIC,
     pai_msgs::VoiceCare::TOPIC,
@@ -7677,8 +7675,8 @@ pub struct Run {
     pub events: Vec<SkillEvent>,
     pub calls: Vec<Call>,
     /// What a skill starts by itself: its question (`{skill, act}`, with
-    /// the hello's `away_min` and `there_s`), which the program raises as an
-    /// impulse on `skills/impulses`. The calls wait for the choice's go.
+    /// the hello's `away_min` and `there_s`). Its trigger alone starts nothing: the thinking asks
+    /// for the skill by `skills/run`.
     /// None for what nobody weighs: a tool's run, an add-on.
     pub ask: Option<Value>,
     /// The run is one item's, from a trigger with `each`: with the skill's
@@ -9779,6 +9777,36 @@ impl Engine {
         self.observe(PRIVACY_TOPIC, now_us, told.as_bytes(), None)
     }
 
+    /// The same deadlines the engine enforces. If two overlap, the later
+    /// one is when the skill can next suggest anything. A switch off wins.
+    pub fn skill_rest(&self, skill: &Skill, now_us: u64) -> Option<pai_msgs::SkillRest> {
+        use pai_msgs::{SkillRest, SkillRestReason};
+        let name = &skill.name;
+        if self.off.contains(name) {
+            return None;
+        }
+        let snooze = self.snoozed.get(name).copied().filter(|end| *end > now_us);
+        if let Some(until_us) = self.resting_until(name, now_us)
+            && Some(until_us) > snooze
+        {
+            return Some(SkillRest {
+                until_us,
+                reason: SkillRestReason::Unnoticed,
+            });
+        }
+        let until_us = snooze?;
+        let done = skill
+            .stop
+            .as_ref()
+            .and_then(|stop| stop.done.as_ref())
+            .filter(|_| self.done_until.get(name) == Some(&until_us));
+        let reason = match done {
+            Some(done) => SkillRestReason::Done(done.how.clone()),
+            None => SkillRestReason::Snoozed,
+        };
+        Some(SkillRest { until_us, reason })
+    }
+
     /// Until when `skill` rests after runs nobody noticed, if it does.
     pub fn resting_until(&self, skill: &str, now_us: u64) -> Option<u64> {
         self.nudges
@@ -10352,7 +10380,7 @@ impl Engine {
             *at <= now_us
                 && now_us - *at < ROUTINE_VOICE_FRESH_US
                 && serde_json::from_value::<VoiceState>(value.clone())
-                    .is_ok_and(|voice| voice.state == Voice::Resting)
+                    .is_ok_and(|voice| voice.with_what_it_holds() == Voice::Resting)
         })
     }
 
@@ -10562,6 +10590,8 @@ impl Engine {
             && let Some(state) = value["state"].as_str()
         {
             match state {
+                // What it says of its own accord stands still, and nobody is in a talk with it for that.
+                "listening" | "thinking" if value["remark"] == true => {}
                 "listening" | "thinking" => {
                     self.talk_open = true;
                     self.talked_us = Some(now_us);
@@ -12322,8 +12352,7 @@ fn note_brief(steps: &[(Option<Only>, Step)]) -> Option<String> {
     .map(|()| note.clone())
 }
 
-/// The question of the hello (Welcome back): the one that stays a `moment`
-/// on `skills/impulses`, once an hour to each person.
+/// The question of the hello (Welcome back).
 pub const HELLO: &str = "hello";
 
 /// A trigger held: the run is made with `question`, and the program raises
@@ -14947,6 +14976,38 @@ task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
         assert_eq!(engine.brief("pat-ish"), None);
     }
 
+    /// The guide's own page waits for `resting` by that word alone, as other people's do. The lamp has begun to say
+    /// something and lets somebody talk: the skill doesn't begin in the middle of that.
+    #[test]
+    fn the_guides_skill_does_not_begin_while_the_lamp_holds_its_words() {
+        let guide =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/guide/tutorials/skills");
+        let page = load_with(&guide.join("back-at-desk"), false).unwrap();
+        let holds = |state| VoiceState {
+            remark: true,
+            holds: true,
+            ..VoiceState::of(state)
+        };
+        for (voice, begins) in [
+            (VoiceState::of(Voice::Resting), true),
+            (holds(Voice::Listening), false),
+            (holds(Voice::Thinking), false),
+        ] {
+            let mut engine = Engine::new(vec![page.clone()]);
+            let mut ran = 0;
+            let voice = serde_json::to_vec(&voice).unwrap();
+            for (second, topic, said) in [
+                (0, "room/presence", &br#"{"someone":false}"#[..]),
+                (400, VoiceState::TOPIC, &voice[..]),
+                (401, "room/presence", &br#"{"someone":true}"#[..]),
+            ] {
+                ran += engine.observe(topic, second * 1_000_000, said, None).len();
+            }
+            assert_eq!(ran > 0, begins, "{}", String::from_utf8_lossy(&voice));
+            assert!(!engine.talk_open);
+        }
+    }
+
     #[test]
     fn a_write_waiting_for_the_owners_yes_spends_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -15086,6 +15147,16 @@ task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
                 "{}",
                 skill.name
             );
+            if let Some(end) = engine.resting_until(&skill.name, 20_000_000) {
+                assert_eq!(
+                    engine.skill_rest(&skill, 20_000_000),
+                    Some(pai_msgs::SkillRest {
+                        until_us: end,
+                        reason: pai_msgs::SkillRestReason::Unnoticed
+                    })
+                );
+                assert!(engine.skill_rest(&skill, end).is_none());
+            }
             // Back: its cooldown, gap, hour and day's one are its own again.
             assert_eq!(
                 ran(&mut engine, 40, true).len(),

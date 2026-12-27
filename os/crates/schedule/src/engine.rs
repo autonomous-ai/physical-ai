@@ -66,10 +66,9 @@ pub const NOTICE_GRACE_MS: i64 = 2 * 3_600_000;
 /// A one-time reminder or timer just said may still be snoozed or
 /// cancelled for this long after it was said (C68, lamp-06c1 on 11 Nov at
 /// 01:30: "Call the plumber." was said, "snooze it" came 9 s later, and with
-/// the reminder already gone from the set list nothing could be snoozed). A
-/// person answers a reminder at once or not at all: two minutes holds that
-/// answer, and after it a "snooze it" or "cancel it" changes nothing.
-pub const SAID_SNOOZABLE_MS: i64 = 2 * 60_000;
+/// the reminder already gone from the set list nothing could be snoozed).
+/// Keep the same interval as the announcement in both minds.
+pub const SAID_SNOOZABLE_MS: i64 = pai_msgs::OWN_KEEPS.as_millis() as i64;
 /// The said record holds at most this many reminders and timers...
 pub const SAID_KEPT: usize = 20;
 /// ...and none said longer ago than this.
@@ -385,7 +384,7 @@ impl Said {
     /// [`SAID_SNOOZABLE_MS`], and neither snoozed nor cancelled since.
     fn again_at(&self, now: &ClockSample) -> bool {
         self.again.is_some()
-            && (0..=SAID_SNOOZABLE_MS).contains(&now.unix_ms.saturating_sub(self.said_unix_ms))
+            && (0..SAID_SNOOZABLE_MS).contains(&now.unix_ms.saturating_sub(self.said_unix_ms))
     }
     fn valid(&self, next_id: u64) -> bool {
         self.again.as_ref().is_none_or(|item| {
@@ -567,8 +566,21 @@ fn valid_request_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || b"_-.:".contains(&c))
 }
 
-fn valid_text(text: &str) -> bool {
-    !text.trim().is_empty() && text.len() <= MAX_TEXT_BYTES && !text.chars().any(char::is_control)
+/// The reason a scheduled label or job cannot be saved. Never echo private words.
+pub fn text_error(text: &str) -> Option<&'static str> {
+    if text.len() > MAX_TEXT_BYTES {
+        Some("Nothing was scheduled. The text is too long. The limit is 300 UTF-8 bytes.")
+    } else if text.trim().is_empty() {
+        Some("Nothing was scheduled. The text is blank.")
+    } else if text.chars().any(char::is_control) {
+        Some("Nothing was scheduled. The text contains a line break or another control character.")
+    } else {
+        None
+    }
+}
+
+pub(crate) fn valid_text(text: &str) -> bool {
+    text_error(text).is_none()
 }
 
 impl State {
@@ -1756,6 +1768,9 @@ impl<P: Persistence> Engine<P> {
             | Request::SetYours {
                 text, when, person, ..
             } => {
+                if let Some(reason) = text_error(text) {
+                    return Err(err("bad_text", reason));
+                }
                 let content = Content::new(&request, text);
                 if !content.spoken() && !content.valid() {
                     return Err(err(
@@ -1765,12 +1780,6 @@ impl<P: Persistence> Engine<P> {
                 }
                 if person.as_deref().is_some_and(|p| !valid_person(p)) {
                     return Err(err("bad_request", "The setter is not a person id."));
-                }
-                if !valid_text(text) {
-                    return Err(err(
-                        "bad_text",
-                        "Reminder text must contain 1 to 300 UTF-8 bytes and no control characters.",
-                    ));
                 }
                 // Items this build can't read count too: they stay.
                 if next.items.len() + next.unread.len() >= MAX_ITEMS {

@@ -7,7 +7,7 @@ use crate::held::Deed;
 use crate::now::for_how_long;
 use crate::{Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{
-    Actor, Change, Effect, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened,
+    Change, Effect, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -81,6 +81,58 @@ pub struct Line {
 }
 
 impl Mind {
+    /// Try the newest complete exchange first. Never look past a change of
+    /// speaker, a gap, or words that could not go with the job themselves.
+    pub(crate) fn task_exchanges(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+    ) -> Vec<pai_msgs::TaskExchange> {
+        if own.iter().any(|line| self.said_in_need(&line.of).is_some()) {
+            return Vec::new();
+        }
+        let mut lines = own.to_vec();
+        lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
+        let told = Told {
+            now: Some(now),
+            world,
+            spoke: true,
+            ..Told::default()
+        };
+        let mut pairs = Vec::new();
+        for pair in lines.rchunks_exact(2) {
+            let Some(exchange) = self.task_exchange(pair, &told) else {
+                break;
+            };
+            pairs.push(exchange);
+        }
+        pairs
+    }
+
+    fn task_exchange(&self, pair: &[Own], told: &Told<'_>) -> Option<pai_msgs::TaskExchange> {
+        let (Some(they), you) = just_said(pair, told, None)? else {
+            return None;
+        };
+        if they.cut
+            || they.text.trim().is_empty()
+            || !they.of.iter().any(|id| you.of.contains(id))
+            || self.untold(you.of.iter().chain(&they.of)).is_some()
+            || self.held.from_a_picture(&you.of)
+            || self
+                .held
+                .did_for(&you.of)
+                .iter()
+                .any(|(c, _)| c.args[crate::acts::BETWEEN_US] == true)
+        {
+            return None;
+        }
+        Some(pai_msgs::TaskExchange {
+            they: they.text.clone(),
+            you: you.text.clone(),
+        })
+    }
+
     /// [`Mind::lately`] without the lamp's own acts, and those by themselves ([`Mind::deeds`]).
     pub(crate) fn lately_and_deeds(
         &self,
@@ -137,10 +189,10 @@ impl Mind {
         let mut all: Vec<(u64, String)> = Vec::new();
         for entry in list.iter().flat_map(|list| &list.entries) {
             let known = |deed: &Deed| entry.r#ref.as_ref() == Some(&deed.ask);
-            if let (Some(act), Some(list)) = (&entry.went, &list)
+            if let Some(act) = &entry.went
                 && entry.at_us > told.forgot_us
                 && !kept.iter().any(known)
-                && let Some(words) = act_in_words(act, list)
+                && let Some(words) = act_in_words(act, &told)
             {
                 all.push((entry.at_us, words));
             }
@@ -151,10 +203,7 @@ impl Mind {
             if deed.call.name == pai_msgs::TURN_SKILLS && deed.call.args["to"].is_null() {
                 continue;
             }
-            let mut ends = list.iter().flat_map(|list| &list.entries);
-            let mut end = ends
-                .find(|entry| entry.went.is_some() && entry.r#ref.as_ref() == Some(&deed.ask))
-                .and_then(|entry| entry.went.clone());
+            let mut end = last_end(list.as_ref(), &deed.ask).cloned();
             let theirs = is_now(&deed.by, &told) == Some(true);
             // To somebody who isn't known to have asked, another's wish, or what they had it keep or handed over, is
             // told as done, and not what it was. The light and the voice are everybody's.
@@ -236,15 +285,31 @@ impl Mind {
         // of it as its words are.
         let mut did = match self.untold(&said.of) {
             Some(_) => Vec::new(),
-            None => self.held.did_for(&said.of),
+            None => {
+                // The same ask can end after the reply. Keep private
+                // measurements out when the speaker is unknown.
+                let mut deeds = self.held.deeds_for(&said.of).peekable();
+                let list = world
+                    .filter(|_| deeds.peek().is_some())
+                    .and_then(|world| world.get("happened"))
+                    .and_then(|list| WorldHappened::deserialize(list).ok());
+                deeds
+                    .map(|deed| {
+                        let mut result = deed.result;
+                        // A job has its own check by ask and requester below.
+                        if deed.call.name != crate::tasks::START_TASK {
+                            if !theirs {
+                                crate::acts::unworded(&mut result);
+                            }
+                            if let Some(end) = last_end(list.as_ref(), &deed.ask) {
+                                result = crate::outcomes::since(result, end);
+                            }
+                        }
+                        (deed.call, result)
+                    })
+                    .collect()
+            }
         };
-        // To somebody else it is told that it was done, and not what another's wish was.
-        if !theirs {
-            // A job has its own check by ask and requester below.
-            did.iter_mut()
-                .filter(|(call, _)| call.name != crate::tasks::START_TASK)
-                .for_each(|(_, result)| crate::acts::unworded(result));
-        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
             if did
@@ -610,7 +675,7 @@ fn in_words(
             .then(|| format!("{you} said{it}: \"{}\"{cut}", quoted(&said.text)));
     }
     if let Some(act) = &entry.went {
-        return act_in_words(act, list).filter(|_| !told.deeds_apart);
+        return act_in_words(act, told).filter(|_| !told.deeds_apart);
     }
     use WorldEventKind::{Facing, FacingAway, MovedBack, Near};
     // How those in view stand and look now is said by `people`.
@@ -687,11 +752,24 @@ fn of_entry(entry: &Happened, id: Option<&str>, world: Option<&Value>) -> Sayer 
     }
 }
 
-/// How an act of the lamp's went, and whether a person had asked for it by a line in the list.
+/// The list is oldest first. Both accounts use the last end of this exact ask.
+fn last_end<'a>(list: Option<&'a WorldHappened>, ask: &str) -> Option<&'a HappenedAct> {
+    list?
+        .entries
+        .iter()
+        .rev()
+        .filter(|entry| entry.r#ref.as_deref() == Some(ask))
+        .find_map(|entry| entry.went.as_ref())
+}
+
+/// How an act of the lamp's went, and whether a person had asked for it.
 /// Nothing for its words, which are told as said.
-fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
-    if act.who == Actor::Voice {
+fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
+    if act.is_speech() {
         return None;
+    }
+    if let Some(sign) = sign_in_words(act) {
+        return Some(sign);
     }
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
     let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
@@ -708,14 +786,36 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
         Some(changes) => format!("{went} ({changes})"),
         None => went,
     };
-    let asked = act.cause.as_ref().is_some_and(|cause| {
-        (list.entries.iter()).any(|one| one.heard.is_some() && one.r#ref.as_ref() == Some(cause))
-    });
-    Some(if asked {
+    Some(if act.asked_by.is_some() {
         format!("{went}, which a person had asked for")
+    } else if let Some(why) = own_reason(act, told) {
+        format!("{went}, by yourself, as you thought: \"{why}\"")
     } else {
         went
     })
+}
+
+/// A sign the ring gave over its light, and what it was for. None of any other act.
+fn sign_in_words(act: &HappenedAct) -> Option<String> {
+    use pai_msgs::{ActRequest, Actor};
+    let cause = act.cause.as_deref().filter(|_| act.who == Actor::Light)?;
+    let sign = match cause {
+        ActRequest::CALLED => "your ring got brighter, as somebody called you",
+        ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
+        ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
+        _ => return None,
+    };
+    Some(match act.outcome {
+        Went::Did | Went::Cut => sign.to_owned(),
+        Went::Failed | Went::Dropped => format!("{sign}, but it didn't show"),
+    })
+}
+
+/// Why the thinking asked for `act`, in the words of the very step that did ([`pai_msgs::MindState::chose`]).
+fn own_reason(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
+    let mind = crate::mind_in(told.world?)?;
+    let why = (mind.chose.iter()).find(|why| Some(&why.step) == act.cause.as_ref())?;
+    (why.notice.forgot_us.unwrap_or(0) >= told.forgot_us).then(|| in_a_row(&why.notice.what))
 }
 
 /// Whether what a call of `name` was asked is theirs who asked it: their wishes, what they had it keep, their jobs.
@@ -792,12 +892,19 @@ fn deed_in_words(
             )
         }
         // Taken, and something is still wanted of them: which of two, or when.
-        None if field("next").is_some() => "not done yet".to_owned(),
+        // A completed act's next field can be guidance for wording its answer.
+        None if state != Some("done") && field("next").is_some() => "not done yet".to_owned(),
         Some((Went::Did, _)) | None => {
             let effect = end
                 .and_then(|end| end.effect)
                 .or_else(|| Effect::of_reply(result))
                 .or_else(|| Effect::of_reply(&result["result"]));
+            if effect.is_none()
+                && (result["effect"] == crate::outcomes::UNMEASURED
+                    || end.is_some_and(|act| crate::outcomes::volume(&act.what)))
+            {
+                return format!("{told}, done, {}", crate::outcomes::UNMEASURED);
+            }
             match effect.and_then(Effect::in_words) {
                 Some(effect) => format!("done, {effect}"),
                 None => "done".to_owned(),
@@ -875,6 +982,60 @@ mod tests {
         note(own, &told)
     }
 
+    /// A sign is told by what it was for, and a move of the thinking's own by what it thought: neither as a bare name.
+    /// A reason from before a forget is told to nobody, and an act somebody asked for is theirs.
+    #[test]
+    fn a_sign_and_a_move_of_its_own_are_told_with_what_they_were_for() {
+        use pai_msgs::ActRequest;
+        let world = json!({"signals": {"mind": {"at_us": 9, "thinking": true, "since_us": 1, "chose": [
+            {"step": "r1-4", "at_us": 5, "what": "his hand on my head, warm; I lean in"}]}}});
+        let words = |act: Value, forgot_us: u64| {
+            let told = Told {
+                world: Some(&world),
+                forgot_us,
+                ..Told::default()
+            };
+            act_in_words(&serde_json::from_value(act).unwrap(), &told).unwrap()
+        };
+        let light = |cause: &str, outcome: &str| {
+            words(
+                json!({"who": "light", "what": "light.warm", "outcome": outcome, "cause": cause}),
+                0,
+            )
+        };
+        for (cause, told) in [
+            (
+                ActRequest::CALLED,
+                "your ring got brighter, as somebody called you",
+            ),
+            (
+                ActRequest::NOTICED,
+                "your ring got brighter, as you noticed somebody",
+            ),
+            (
+                ActRequest::THINKS,
+                "a point of light went round your ring, as you were thinking",
+            ),
+            ("l-1", "you did light.warm"),
+        ] {
+            assert_eq!(light(cause, "did"), told);
+        }
+        assert!(light(ActRequest::NOTICED, "dropped").ends_with(", but it didn't show"));
+        let lean =
+            json!({"who": "body", "what": "move.lean_in", "outcome": "did", "cause": "r1-4"});
+        assert_eq!(
+            words(lean.clone(), 0),
+            "you did move.lean_in, by yourself, as you thought: \"his hand on my head, warm; I lean in\""
+        );
+        assert_eq!(words(lean.clone(), 6), "you did move.lean_in");
+        let mut asked = lean;
+        asked["asked_by"] = json!("l-1");
+        assert_eq!(
+            words(asked, 0),
+            "you did move.lean_in, which a person had asked for"
+        );
+    }
+
     /// What it was is what "put it back" goes by; a part that doesn't say is told by its call.
     #[test]
     fn a_deed_is_told_with_whose_words_what_it_was_and_how_it_ended() {
@@ -914,6 +1075,11 @@ mod tests {
         assert!(cut.ends_with(", cut short (outranked)"), "{cut}");
         for (result, told) in [
             (json!({"ok": true, "state": "done"}), "done"),
+            (
+                json!({"ok":true, "state":"done", "effect":"already",
+                    "result":{"already":true, "next":"Nothing changed."}}),
+                "done, and nothing changed: it was so already",
+            ),
             (
                 json!({"ok": true, "state": "done", "effect": "already"}),
                 "done, and nothing changed: it was so already",
@@ -1034,6 +1200,31 @@ mod tests {
 
     /// "Did you turn it down?" is answered by what came of it, not by its having been asked.
     #[test]
+    fn the_speakers_level_is_an_act_even_when_its_words_are_told_elsewhere() {
+        let turn = |at, what, was: u8, now: u8| {
+            went(
+                at,
+                "voice",
+                what,
+                "did",
+                json!({"effect":"changed", "changes":[{"thing":"your volume", "was":was, "now":now}]}),
+            )
+        };
+        let room = world(&[
+            went(980, "voice", "say.mind", "did", json!({})),
+            turn(981, "set_setting.volume", 60, 40),
+            went(982, "voice", "talk", "did", json!({})),
+            went(983, "voice", "talk", "dropped", json!({"why":"late"})),
+            turn(984, "volume_down", 40, 20),
+        ]);
+        let words = told(&[], &room, &[], 0);
+        assert!(words.contains("your volume: 60 -> 40"), "{words}");
+        assert!(words.contains("your volume: 40 -> 20"), "{words}");
+        assert!(!words.contains("say.mind"), "{words}");
+        assert!(!words.contains("talk"), "{words}");
+    }
+
+    #[test]
     fn an_act_that_changed_nothing_is_told_so() {
         let dimmer = |effect: Value| {
             let world = world(&[went(990, "light", "light.dimmer", "did", effect)]);
@@ -1071,8 +1262,10 @@ mod tests {
                 "body",
                 "act.dance",
                 "cut",
-                json!({"cause": "l-1", "why": "user_interrupted"}),
+                json!({"cause": "l-1", "asked_by": "l-1", "why": "user_interrupted"}),
             ),
+            // A nod in the answer to that line: its own.
+            went(750, "body", "act.nod", "did", json!({"cause": "l-1"})),
             went(820, "body", "act.stretch", "did", json!({})),
             went(830, "voice", "say", "did", json!({})),
             heard(
@@ -1091,6 +1284,7 @@ mod tests {
                 "- 15 min ago, someone arrived; a face came into view: not the one speaking to you now",
                 "- 10 min ago, there was a sudden sound",
                 "- 5 min ago, they said: \"Dance for me\"",
+                "- 4 min ago, you did nod",
                 "- 4 min ago, your dance was cut short (user_interrupted), which a person had asked for",
                 "- 3 min ago, you did stretch",
                 "- 1 min ago, another person, not the one speaking to you now, said, not to you: \

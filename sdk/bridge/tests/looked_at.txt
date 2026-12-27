@@ -4,11 +4,11 @@
 # Says something of a line, or of what the lamp does because of it: `talk_lines.rs` takes that out.
 act/now: head voice skills posture
 act/progress: id status kind what cause asked_by from task heard effect changes why by by_ask began undone at_us took_ms
-act/turns: id cause from kind turn why at_us
+act/turns: id cause asked_by of from kind turn why at_us
 apps/took: turn app
 apps/trigger: turn line app trigger phrase at_ms
 body/gesture: name state source why by mark
-body/now: ask reflex other since_us sits_since_us
+body/now: ask reflex other since_us sits_since_us stand_motion arm_seat
 gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words
 light/mark: claim kind blink
@@ -76,7 +76,7 @@ skills/events: skill stage why allowed
 skills/tasks: skill stage run engine gate
 speaker/audio: sample_rate channels sample_format sequence
 speaker/state: stamp session_id mute_generation volume_raw muted
-speaker/volume: volume muted
+speaker/volume: at_floor volume muted
 tasks/status: store_id run tasks unread settled
 
 # Has nothing to do with a line.
@@ -171,7 +171,7 @@ services/linked/reply: linked
 services/linked/request: line
 setup/language: language
 setup/meeting: began_ms ended_ms seen_ms face_ms petted_ms called_ms updating
-setup/voice: voice own
+setup/voice: speed voice own
 setup/zone: zone
 skills/changed: run n at_us
 skills/folder: folder fingerprint

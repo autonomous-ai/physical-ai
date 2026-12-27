@@ -2686,6 +2686,21 @@ fn a_one_time_reminder_just_said_is_snoozed_again_within_its_window_across_a_res
 }
 
 #[test]
+fn a_later_announcement_and_restart_keep_the_first_timer_until_the_minds_let_it_go() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    let id = set(&mut e, &now(0), 60)["id"].as_u64().unwrap();
+    set(&mut e, &now(0), 240);
+    assert_eq!(ack_all(&mut e, &now(61_000)), 1);
+    assert_eq!(ack_all(&mut e, &now(241_000)), 1);
+    let at = now(61_000 + 599_999);
+    let mut e = open(disk, &at);
+    let snoozed = snooze_said(&mut e, &at, id, 1, None).unwrap();
+    assert_eq!(snoozed["due_unix_ms"], at.unix_ms + 300_000);
+    assert!(snooze_said(&mut e, &at, id, 1, None).is_err());
+}
+
+#[test]
 fn a_one_time_reminder_said_longer_ago_than_its_window_is_never_snoozed_or_cancelled() {
     use pai_schedule::engine::SAID_SNOOZABLE_MS;
     let disk = Disk::default();
@@ -2925,6 +2940,32 @@ fn schedule_skill(engine: &mut Engine<Disk>, at: &ClockSample, when: When) -> u6
         .unwrap()["id"]
         .as_u64()
         .unwrap()
+}
+
+#[test]
+fn scheduled_skill_text_has_the_same_limit_and_reason_as_a_reminder() {
+    let mut engine = open(Disk::default(), &now(0));
+    let request = |engine: &Engine<Disk>, text: String| Request::SetSkill {
+        guard: guard(engine),
+        text,
+        skill: "agenda".into(),
+        cause: "line-42".into(),
+        person: None,
+        when: When::After { seconds: 60 },
+    };
+    let full = "茶".repeat(100);
+    let before = engine.revision();
+    for (text, reason) in [
+        (format!("{full}!"), "300 UTF-8 bytes"),
+        ("a\nb".into(), "control character"),
+    ] {
+        let error = engine.answer(request(&engine, text), &now(0)).unwrap_err();
+        assert_eq!(error.code, "bad_text");
+        assert!(error.message.contains(reason));
+        assert_eq!(engine.revision(), before);
+    }
+    let saved = engine.answer(request(&engine, full), &now(0)).unwrap();
+    assert_eq!(saved["id"], 1);
 }
 
 #[test]

@@ -146,6 +146,132 @@ fn declared(topic: &str) -> pai_bus::Declaration {
     }
 }
 
+/// Somebody talks over an answer: `voice/state` still says that it speaks, but nothing of it sounds, and the ring shows
+/// no speaking face until it goes on.
+#[test]
+fn an_answer_that_stands_still_has_no_speaking_face() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "test")
+        .unwrap();
+    let mut answers = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "test")
+        .unwrap();
+    for (silent, shows) in [
+        (false, Some(RingPhase::Speaking)),
+        (true, None),
+        (false, Some(RingPhase::Speaking)),
+    ] {
+        let now = VoiceNow {
+            answers: Some("l-1".into()),
+            at_us: 1,
+            owed: false,
+            silent,
+            heard: None,
+        };
+        let begun = Instant::now();
+        loop {
+            let at = monotonic_us();
+            voice
+                .publish_json(at, &VoiceState::of(Voice::Speaking))
+                .unwrap();
+            answers.publish_json(at, &now).unwrap();
+            told.look();
+            if told.face(monotonic_us()) == shows {
+                break;
+            }
+            assert!(begun.elapsed().as_secs() < 5, "silent: {silent}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
+/// Somebody speaks over an answer, and its voice stands still for them: within half a second the ring is drawn in its
+/// light again, where the sign that they were heard shows. As it goes on, its speaking face is back.
+#[test]
+fn a_voice_that_stands_still_gives_the_ring_back_within_half_a_second() {
+    use pai_msgs::Light;
+    use pai_ring_loop::ring_light::RingLight;
+    let mut lamp = Lamp::with(|root| Senses {
+        light: Some(RingLight::on(root).unwrap()),
+        ..Senses::default()
+    });
+    let bus = Bus::new(lamp.root.path()).unwrap();
+    let mut drawn = bus
+        .subscribe_typed("light/drawn", "test", Light::TYPE)
+        .unwrap();
+    let mut answers = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "test")
+        .unwrap();
+    let mut n = 0;
+    let mut frames = |lamp: &mut Lamp, many: u64| {
+        for _ in 0..many {
+            lamp.sounds(n, 0.8);
+            n += 1;
+        }
+    };
+    for round in 0..2 {
+        for silent in [false, true] {
+            let said = VoiceNow {
+                answers: Some("l-1".into()),
+                at_us: 1,
+                owed: false,
+                silent,
+                heard: None,
+            };
+            let begun = Instant::now();
+            answers.publish_json(monotonic_us(), &said).unwrap();
+            if silent {
+                while drawn.recv(Duration::ZERO).unwrap().is_none() {
+                    frames(&mut lamp, 1);
+                    assert!(begun.elapsed().as_secs() < 5, "never, round {round}");
+                }
+                let took = begun.elapsed();
+                println!("its light again after {took:?}");
+                assert!(took < Duration::from_millis(500), "{took:?}");
+            } else {
+                frames(&mut lamp, 25);
+                while drawn.recv(Duration::ZERO).unwrap().is_some() {}
+                frames(&mut lamp, 70);
+                let covered = drawn.recv(Duration::ZERO).unwrap().is_none();
+                assert!(covered, "the speaking face has the ring");
+            }
+        }
+    }
+}
+
+/// In the middle of an answer its next words aren't there yet: it keeps its speaking face, or the ring would fall to a
+/// dim light of their own and be back with the next sentence. Standing still for somebody, or thinking, it has none.
+#[test]
+fn a_gap_in_its_answer_does_not_take_its_face_away() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "test")
+        .unwrap();
+    for (state, holds, shows) in [
+        (Voice::Speaking, false, Some(RingPhase::Speaking)),
+        (Voice::Listening, true, None),
+        (Voice::Thinking, true, Some(RingPhase::Speaking)),
+        (Voice::Thinking, false, None),
+    ] {
+        let said = VoiceState {
+            holds,
+            ..VoiceState::of(state)
+        };
+        voice.publish_json(monotonic_us(), &said).unwrap();
+        let begun = Instant::now();
+        while told.face(monotonic_us()) != shows {
+            assert!(begun.elapsed().as_secs() < 2, "{said:?}");
+            std::thread::sleep(Duration::from_millis(2));
+            told.look();
+        }
+    }
+}
+
 /// At rest it shows its light; while it speaks, the speaking face, which follows how loud its voice is; then its light
 /// again. All in one run of the loop.
 #[test]
@@ -356,13 +482,18 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
     let mut line = named(HearingTurn::TOPIC, HearingTurn::declaration());
     let mut health = named(Online::TOPIC, Online::declaration());
     let mut told = told(&bus);
-    for (online, state, shows) in [
-        (Some(false), TurnState::Speaking, Some(Mood::Offline)),
-        (Some(false), TurnState::Pausing, Some(Mood::Offline)),
-        (Some(false), TurnState::Ended, None),
-        (Some(false), TurnState::GoesOn, None),
-        (Some(true), TurnState::Speaking, None),
-        (None, TurnState::Speaking, None),
+    let offline = Some(Mood::Offline);
+    for (online, line_id, state, shows) in [
+        (Some(false), "one", TurnState::Speaking, offline),
+        (Some(false), "one", TurnState::Pausing, offline),
+        (Some(false), "one", TurnState::Ended, None),
+        // The next one speaks already as the words of the first are read.
+        (Some(false), "two", TurnState::Speaking, offline),
+        (Some(false), "one", TurnState::Ended, offline),
+        (Some(false), "two", TurnState::Ended, None),
+        (Some(false), "three", TurnState::GoesOn, None),
+        (Some(true), "three", TurnState::Speaking, None),
+        (None, "three", TurnState::Speaking, None),
     ] {
         let now = monotonic_us();
         let said = Online {
@@ -372,7 +503,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         };
         health.publish_json(now, &said).unwrap();
         let turn = HearingTurn {
-            line: "one".into(),
+            line: line_id.into(),
             state,
             since_us: now,
             request: None,
@@ -396,7 +527,7 @@ fn a_line_said_to_a_lamp_offline_gets_the_offline_breath() {
         assert_eq!(
             frame.map(|frame| frame.mood()),
             shows,
-            "{online:?} {state:?}"
+            "{online:?} {line_id} {state:?}"
         );
     }
 }

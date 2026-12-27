@@ -8,6 +8,8 @@ pub(crate) struct Playing {
     pub(crate) request: ActRequest,
     script: acts::Script,
     begun_us: u64,
+    /// Which act of this program's it is, by count: several may begin at one time.
+    nth: u64,
     /// When its first ask went to its part: the act is seen from then.
     seen_us: Option<u64>,
     /// The script's own names of its asks; an ask's place here is its number in its id on the bus.
@@ -51,7 +53,12 @@ impl Playing {
             self.names.push(name.to_owned());
             self.names.len() - 1
         });
-        format!("act-{}-{n}", self.begun_us)
+        format!("{}{n}", self.ids())
+    }
+
+    /// How the ids of all its asks begin, and no other act's do.
+    fn ids(&self) -> String {
+        format!("act-{}.{}-", self.begun_us, self.nth)
     }
 
     /// Whether it was asked for its moves alone ([`ActRequest::MOVES_ALONE`]).
@@ -216,10 +223,12 @@ impl Act {
         let args = args.into_iter().collect();
         match self.library.begin(request.action.what.trim(), args) {
             Ok(script) => {
+                self.acts_begun += 1;
                 self.playing = Some(Playing {
                     request,
                     script,
                     begun_us: now_us,
+                    nth: self.acts_begun,
                     seen_us: None,
                     names: Vec::new(),
                     open: Vec::new(),
@@ -535,7 +544,7 @@ impl Act {
             self.taken(request, turns::Taken::Passed("withdrawn"), now_us);
         }
         let shows_us = pai_ipc::monotonic_us();
-        let prefix = format!("act-{}-", playing.begun_us);
+        let prefix = playing.ids();
         let (over, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lit)
             .into_iter()
             .partition(|kept| kept.ask.starts_with(&prefix));
@@ -1322,6 +1331,27 @@ mod tests {
         }
     }
 
+    /// Two acts that begin at one time, as they do while a scene's clock stands still, are two: the second one's move was
+    /// taken for the first one's, asked already.
+    #[test]
+    fn acts_that_begin_at_one_time_share_no_id() {
+        let mut lamp = Lamp::new("a9t", SWAYS);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let still = pai_ipc::monotonic_us();
+        for (n, id) in ["a1", "b1"].into_iter().enumerate() {
+            let from = ["thought", "talk"][n];
+            let asked = json!({"id": id, "at_us": still, "cause": id, "from": from,
+                "action": {"kind": "act", "what": "sway"}});
+            lamp.requests.publish_json(still, &asked).unwrap();
+            let from = Instant::now();
+            while lamp.moves() == n {
+                assert!(from.elapsed() < Duration::from_secs(5), "{id} never moved");
+                lamp.turn_at(still);
+            }
+        }
+        assert_ne!(lamp.move_id(0), lamp.move_id(1));
+    }
+
     /// The next act marked in the same answer waits for the one before to end, and then plays.
     #[test]
     fn the_next_act_marked_in_an_answer_goes_as_the_one_before_ends() {
@@ -2074,7 +2104,12 @@ mod tests {
             let doors = Doors::for_a_test(&of, goals).unwrap();
             let mut serve = Serve::on(&of, doors, move || voices.clone()).unwrap();
             ready.send(()).unwrap();
-            while root.exists() && serve.step().is_ok() {}
+            while root.exists() {
+                if let Err(error) = serve.step() {
+                    eprintln!("pai-speak ended: {error}");
+                    return;
+                }
+            }
         });
         is_ready.recv().unwrap();
         let heard = Arc::new(Mutex::new((0.0, None)));
@@ -2209,7 +2244,9 @@ mod tests {
     }
 
     impl Lamp {
-        /// What the mind asks at the door, and it is given.
+        /// What the mind asks at the door, and it is taken: given, or it waits its turn. The voice says how an
+        /// answer ended before it says that it answers nobody, so what is asked between the two waits for the
+        /// next look at the bus.
         fn mind(&mut self, asked: Value) {
             let bus = Bus::new(self.root.join("bus")).unwrap();
             let asker = std::thread::spawn(move || {
@@ -2221,7 +2258,7 @@ mod tests {
             });
             self.until("the door's answer", |_| asker.is_finished());
             let reply = asker.join().unwrap();
-            assert_eq!(reply["turn"], "given", "{reply}");
+            assert_ne!(reply["turn"], "refused", "{reply}");
         }
 
         /// A piece of the talk `talk`, asked as `id`: an answer to `line`, or a remark.

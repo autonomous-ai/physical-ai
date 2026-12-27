@@ -170,6 +170,51 @@ fn an_answer_is_told_as_data_and_names_the_next_tools() {
     assert_eq!(offered(&[again], &named, "", &[]).len(), 2);
 }
 
+/// The call still succeeded. A missing field must not look like the whole answer.
+#[test]
+fn a_successful_app_call_can_have_an_incomplete_answer() {
+    let one = &offered_now(&[coach()], "")[1];
+    let told = |result| {
+        let apps = played(Ok(result));
+        let (asked, told) = call(&apps, &Mutex::default(), "l-1", one, &json!({}));
+        assert!(asked);
+        assert_eq!(told["ok"], true);
+        told
+    };
+    let mixed = told(json!({"note": "", "n": 3, "next": "n".repeat(121),
+        "jobs": [{"name": "é".repeat(201)}], "deep": {"a": {"b": {"c": [5]}}}}));
+    assert_eq!(
+        mixed["left_out"],
+        json!({"jobs[0].name":"over 200 characters",
+        "next":"over 120 characters", "deep.a.b.c":"deeper than 4 levels"})
+    );
+    assert_eq!(mixed["result"]["n"], 3);
+    for (sent, kept) in [
+        (json!({"answer": "é".repeat(201)}), json!({})),
+        (json!({"n": 3, "next": "n".repeat(121)}), json!({"n": 3})),
+        (json!({"a": [1, "https://x.io", 2]}), json!({"a": [1, 2]})),
+        (
+            json!({"a": {"b": {"c": {"d": {"e": 1}}}}}),
+            json!({"a": {"b": {"c": {}}}}),
+        ),
+        (json!({"Bad Key": 3}), json!({})),
+    ] {
+        let reply = told(sent);
+        assert_eq!(reply["result"], kept);
+        assert_eq!(reply["left_out"].as_object().unwrap().len(), 1, "{reply}");
+    }
+    for sent in [
+        json!({}),
+        json!({"n": 3, "note": ""}),
+        json!({"tools": ["get_progress"]}),
+        json!({"answer": "é".repeat(200), "next": "n".repeat(120)}),
+        json!({"a": [1, 2], "answer": "yes https://x.io"}),
+    ] {
+        let reply = told(sent);
+        assert!(reply.get("left_out").is_none(), "{reply}");
+    }
+}
+
 /// The lamp's word for a call with no answer, and an app's own error line, are told apart.
 #[test]
 fn a_call_with_no_answer_is_told_in_the_lamps_words() {

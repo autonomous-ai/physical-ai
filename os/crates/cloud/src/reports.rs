@@ -2471,7 +2471,7 @@ impl Sources for Lamp {
     fn voice_resting(&mut self) -> bool {
         self.latest::<pai_msgs::VoiceState>(pai_msgs::VoiceState::TOPIC)
             .filter(|(_, expired)| !expired)
-            .is_none_or(|(state, _)| state.state == pai_msgs::Voice::Resting)
+            .is_none_or(|(state, _)| state.with_what_it_holds() == pai_msgs::Voice::Resting)
     }
 
     fn requests(&mut self) -> Vec<pai_msgs::ReportsRequest> {
