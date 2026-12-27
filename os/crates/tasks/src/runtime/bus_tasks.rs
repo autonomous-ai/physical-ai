@@ -282,11 +282,13 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
     match unit {
         // The action layer only for its own ops (`ACT_OPS`), in the route itself as well as in the
         // bus's writers, so neither alone admits it to more.
-        Some(VOICE) if !request.app() => Ok(if request.trusted() {
-            Route::Voice
-        } else {
-            Route::Public
-        }),
+        Some(VOICE) if !request.app() && !MIND_TELLS.contains(&request.name()) => {
+            Ok(if request.trusted() {
+                Route::Voice
+            } else {
+                Route::Public
+            })
+        }
         Some(ACT)
             if !request.app()
                 && (ACT_OPS.contains(&request.name()) || SIGN_IN.contains(&request.name())) =>
@@ -1168,6 +1170,16 @@ mod tests {
         let read = parse("read", &json!({"store_id": "s", "id": 1})).unwrap();
         assert_eq!(route(&read, Some(MIND)), Ok(Route::Voice));
         assert!(route(&read, Some(CONTROL)).is_err() && route(&read, Some(ACT)).is_err());
+        let link = json!({"store_id":"s","ask":"mind-first","person":"p-0123456789abcdef"});
+        let first = parse("read", &link).unwrap();
+        assert_eq!(route(&first, Some(MIND)), Ok(Route::Voice));
+        for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT, VOICE] {
+            assert!(route(&first, Some(unit)).is_err(), "{unit}");
+        }
+        let mut mixed = link;
+        mixed["id"] = json!(1);
+        assert!(parse("read", &mixed).is_err());
+        assert!(parse("read", &json!({"store_id":"s","ask":"mind-first"})).is_err());
         assert_eq!(writers("read"), [Writer::new(MIND, "pai")]);
         assert_eq!(stem("read"), pai_msgs::TaskWords::TYPE);
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {

@@ -5,7 +5,7 @@ use crate::{
         Closed, EngineKind, JoinedOn, JoinedSession, Launch, LaunchOutcome, Observation, Target,
         prompt_fits,
     },
-    protocol::{Guard, MAX_PAGE_SIZE, MAX_REPLY_BYTES, Request},
+    protocol::{Guard, MAX_PAGE_SIZE, MAX_REPLY_BYTES, Reading, Request},
     store::{MAX_STATE_BYTES, Store},
 };
 use pai_msgs::{TaskWork, TasksProgress, WaitsFor, WorkStatus};
@@ -2743,7 +2743,7 @@ impl<P: Persistence> Engine<P> {
                 return Err(err("unsupported", "Work records are held by the service."));
             }
             // So is what was forgotten ([`Self::read`]).
-            Request::Read { .. } => {
+            Request::Read(_) => {
                 return Err(err(
                     "unsupported",
                     "A work's words are read by the service.",
@@ -4467,6 +4467,69 @@ impl<P: Persistence> Engine<P> {
             .collect()
     }
 
+    /// The second look needs the first answer even if the person has
+    /// already heard it and the lamp has restarted. A job number alone
+    /// grants no such read. Neither the prompt nor a newer job is a key.
+    pub(crate) fn read_words(
+        &self,
+        reading: &Reading,
+        now: &Clock,
+        stop_asked: &BTreeSet<u64>,
+        forgotten: Option<&crate::works::Forgotten>,
+    ) -> Result<pai_msgs::TaskWords, Error> {
+        let (store_id, ask, person) = match reading {
+            Reading::Listed { store_id, id } => {
+                return self.read(store_id, *id, now, stop_asked, forgotten);
+            }
+            Reading::First {
+                store_id,
+                ask,
+                person,
+            } => (store_id, ask, person),
+        };
+        if store_id != self.store_id() {
+            return Err(err("bad_store", "That work is of another store."));
+        }
+        let missing = || err("not_found", "The first reading is unavailable.");
+        let task =
+            self.state
+                .tasks
+                .iter()
+                .find(|task| {
+                    task.prepare_request_id == *ask
+                        && by_one_message(task)
+                        && task.skill.is_none()
+                        && task.asked.as_ref().is_some_and(|by| {
+                            by.cause.is_some() && by.person.as_ref() == Some(person)
+                        })
+                        && !self.forgotten(forgotten, task)
+                })
+                .ok_or_else(missing)?;
+        if stop_asked.contains(&task.id) || task.stop.is_some() {
+            return Err(err("stopped", "The first job was stopped."));
+        }
+        let work = self
+            .work_for(task, now, stop_asked, forgotten, true, |words| {
+                Some(words.trim().to_owned()).filter(|s| !s.is_empty())
+            })
+            .ok_or_else(missing)?;
+        match work.status {
+            WorkStatus::Done => Ok(pai_msgs::TaskWords {
+                id: task.id,
+                goal: None,
+                note: Some(work.note.ok_or_else(missing)?),
+                cut: task
+                    .observations
+                    .last()
+                    .is_some_and(|seen| seen.data.truncated),
+            }),
+            WorkStatus::Stopped => Err(err("stopped", "The first job was stopped.")),
+            WorkStatus::Failed => Err(err("failed", "The first job failed.")),
+            WorkStatus::Started => Err(err("unfinished", "The first job has not finished.")),
+            WorkStatus::Unsure => Err(err("unsure", "The first job's start is unconfirmed.")),
+        }
+    }
+
     /// The whole words of work `id` ([`pai_msgs::TaskWords`]), by the same rules as
     /// [`Self::progress`], which has their beginning.
     pub fn read(
@@ -4550,6 +4613,18 @@ impl<P: Persistence> Engine<P> {
         forgotten: Option<&crate::works::Forgotten>,
         words: impl Fn(&str) -> Option<String> + Copy,
     ) -> Option<TaskWork> {
+        self.work_for(task, now, stop_asked, forgotten, false, words)
+    }
+
+    fn work_for(
+        &self,
+        task: &Task,
+        now: &Clock,
+        stop_asked: &BTreeSet<u64>,
+        forgotten: Option<&crate::works::Forgotten>,
+        include_told: bool,
+        words: impl Fn(&str) -> Option<String> + Copy,
+    ) -> Option<TaskWork> {
         let started = task.dispatch.confirmed.as_ref()?;
         let asked = task.asked.as_ref()?;
         let before = started.boot_id != now.boot_id;
@@ -4614,7 +4689,7 @@ impl<P: Persistence> Engine<P> {
             .filter(|stop| status == WorkStatus::Started && stop.given_up.is_some());
         let news = failed_stop.filter(|stop| theirs && stop.late && !stop.failure_told);
         let untold = untold.or_else(|| news.and_then(|stop| stop.given_up));
-        if before {
+        if before && !include_told {
             let seen_now = task.observations.last().map(|seen| &seen.observed.boot_id);
             let owed = asked.owed || seen_now == Some(&now.boot_id);
             let under_way = status == WorkStatus::Started && watched_age(task, now).is_some();
@@ -6608,6 +6683,120 @@ mod tests {
             line_us: Some(7),
             person: Some("p-0123456789abcdef".into()),
             tell: false,
+        }
+    }
+
+    fn reading(ask: &str) -> Reading {
+        Reading::First {
+            store_id: STORE.into(),
+            ask: ask.into(),
+            person: "p-0123456789abcdef".into(),
+        }
+    }
+
+    fn look(engine: &mut Engine<Memory>, ask: &str, words: &str, agent_id: &str, at: u64) -> u64 {
+        let request = start(engine, ask, words, Some("computer 1"));
+        engine.handle(&request, &clock(at), true).unwrap();
+        let id = engine
+            .begin_launch(&clock(at + 1))
+            .unwrap()
+            .unwrap()
+            .task_id;
+        let created = LaunchOutcome::Created {
+            agent_id: agent_id.into(),
+        };
+        engine.finish_launch(id, created, &clock(at + 2)).unwrap();
+        id
+    }
+
+    #[test]
+    fn a_second_look_reads_the_first_job_even_after_it_was_told_and_the_lamp_restarted() {
+        let (mut engine, memory) = opened();
+        let first = reading("mind-first");
+        let none = BTreeSet::new();
+        let id = look(&mut engine, "mind-first", "Check Lisbon", AGENT, 1000);
+        let word = observe(&mut engine, id, "Lisbon was 17 degrees.", 1010);
+        let told = Request::WorkTold {
+            store_id: STORE.into(),
+            id,
+            word,
+        };
+        engine.handle(&told, &clock(1020), true).unwrap();
+        let another = "22222222-2222-4222-8222-222222222222";
+        let other = look(&mut engine, "mind-other", "Check Porto", another, 1100);
+        assert_ne!(id, other);
+        let porto = Observation {
+            agent_id: another.into(),
+            ..data("Porto was 12 degrees.")
+        };
+        assert_eq!(read_as(&mut engine, other, porto, 1110), "idle");
+        drop(engine);
+        let now = Clock {
+            boot_id: "new-boot".into(),
+            monotonic_ms: 5,
+        };
+        let engine = Engine::open(memory, targets(), STORE, RESTART, &now).unwrap();
+        let read = |which: &Reading| engine.read_words(which, &now, &none, None);
+        let listed = Reading::Listed {
+            store_id: STORE.into(),
+            id,
+        };
+        assert_eq!(read(&listed).unwrap_err().code, "not_found");
+        let got = read(&first).unwrap();
+        assert_eq!(got.id, id);
+        assert_eq!(got.note.as_deref(), Some("Lisbon was 17 degrees."));
+        assert!(got.goal.is_none() && !got.cut);
+        assert_eq!(read(&first).unwrap(), got);
+        assert_eq!(read(&reading("missing")).unwrap_err().code, "not_found");
+        let mut wrong = first.clone();
+        if let Reading::First { person, .. } = &mut wrong {
+            *person = "p-fedcba9876543210".into();
+        }
+        assert_eq!(read(&wrong).unwrap_err().code, "not_found");
+        if let Reading::First { store_id, .. } = &mut wrong {
+            *store_id = "another".into();
+        }
+        assert_eq!(read(&wrong).unwrap_err().code, "bad_store");
+        let forgot = engine.forget_mark();
+        assert_eq!(
+            engine
+                .read_words(&first, &now, &none, Some(&forgot))
+                .unwrap_err()
+                .code,
+            "not_found"
+        );
+        assert_eq!(
+            engine
+                .read_words(&first, &now, &BTreeSet::from([id]), None)
+                .unwrap_err()
+                .code,
+            "stopped"
+        );
+    }
+
+    #[test]
+    fn a_second_look_never_takes_a_question_or_a_failure_for_a_reading() {
+        for (state, why) in [
+            ("needs-input", "unfinished"),
+            ("stopped", "stopped"),
+            ("failed", "failed"),
+            ("idle", ""),
+        ] {
+            let (mut engine, _) = opened();
+            let id = look(&mut engine, "mind-first", "Check Lisbon", AGENT, 1000);
+            let read = |e: &Engine<Memory>| {
+                e.read_words(&reading("mind-first"), &clock(1050), &BTreeSet::new(), None)
+            };
+            assert_eq!(read(&engine).unwrap_err().code, "unfinished");
+            let mut seen = data("A partial result.");
+            seen.state = state.into();
+            seen.truncated = true;
+            read_as(&mut engine, id, seen, 1030);
+            if state == "idle" {
+                assert!(read(&engine).unwrap().cut);
+            } else {
+                assert_eq!(read(&engine).unwrap_err().code, why);
+            }
         }
     }
 
