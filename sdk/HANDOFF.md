@@ -161,15 +161,15 @@ reference are Builder #3's.
   past the bridge's own 30 s expiry of a line (`pai.say` and `pai call voice/say` too, one
   constant). A `.local` name is looked up IPv4 first (a lamp answers mDNS's A question, not
   AAAA, which stalls 5 s), by the library, `pai find`, `pai doctor` (which says to use the address
-  when a lookup is slow) and `pai mirror` (which opens Mirror by the address that answered: a
-  browser may find no `.local` name). When every IPv4 address fails, all its addresses are
+  when a lookup is slow) and the former `pai mirror` (which used the address that answered because a
+  browser might not resolve a `.local` name). When every IPv4 address fails, all its addresses are
   tried, IPv6 too, as connecting does; one deadline covers every connection and the handshake.
   A name lookup itself can't be cut short (the first may overrun, as before), but no fallback
   lookup starts once the time is spent, and one that overran is said as it ended: a name that
   doesn't resolve as that (on a Mac an unanswered name fails after about 5 s, past doctor's 3),
   with the label fix, and addresses found too late as found and never tried, with the address
   to use, in the library, `pai find`, `doctor` and `mirror` alike (the second reader's P2 on
-  #9468). Mirror's address writes an IPv6 zone `%25`, as RFC 6874 has it. `think_slow` fails ("lost track of task N") if any of its events were lost for
+  #9468). The viewer's address writes an IPv6 zone `%25`, as RFC 6874 has it. `think_slow` fails ("lost track of task N") if any of its events were lost for
   room, never waiting on an end it can't see.
 - **Topics:** a topic not advertised yet is waited for (listen first, then start
   the publisher): without a timeout until it comes, a name near one there said once as a
@@ -252,11 +252,11 @@ reference are Builder #3's.
   bridge's old parser ("expected {task: string}", exactly), it goes again as {task}, a
   `pai.LampWarning` (in pai slow, a first `note:` line or `{"note"}`) said before; nothing else
   is resent. The tunnel hint keeps the lamp's own port.
-- **The simulated lamp in 3D (0.1.50, 3 Dec night):** the wheel carries Mirror's pages as
+- **The simulated lamp in 3D (0.1.50, 3 Dec night):** the wheel carries the viewer's pages as
   `pai/mirror`, copied from `sdk/apps/mirror/dist` at build time (`setup.py`), not kept in `src/pai`,
   which the bridge builds into every lamp. `pai sim` serves them unless `--mirror DIR`, so
   `pai mirror` shows the lamp in 3D with no clone. Its body says `body/joint_states` 12.5 times a
-  second, moving through each gesture and move. A Mirror change takes a new library version.
+  second, moving through each gesture and move. A viewer change takes a new library version.
 - **Mac 3 test drivers (0.1.50, 3 Dec night):** pai sim's body drops a gesture it doesn't have, with
   the body's reason. Its voice refuses a say as the voice does: exactly one of note, text, from,
   sound, clip, recording and cue; text 1 to 900 bytes. Its bridge answers an unknown channel, a
@@ -343,7 +343,7 @@ reference are Builder #3's.
   given once. `pai mirror` exits 3 only for a name that doesn't resolve: where Python can't
   reach the lamp (macOS's Local Network allows each app on its own) it gives the page by
   address all the same, with why and the fix. The Local Network fix is the start page's words:
-  quit the app and open it again; a new tab or window isn't enough. `--lamp` takes Mirror's
+  quit the app and open it again; a new tab or window isn't enough. `--lamp` takes the viewer's
   own address too, `http://host:8765/`. Ctrl-C stopping a one-shot command exits 130
   ("interrupted before it finished"), `pai echo --once` too; a stream ends quietly. `--json` is
   JSON Lines, one document a line: `--version` too, a failed `find` its error objects, and a

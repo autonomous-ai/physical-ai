@@ -15,7 +15,7 @@ use std::sync::Arc;
 pub const LIGHTS: &[&str] = &["warm", "dim", "lift", "settle"];
 /// The lamp's own line, thought better of: it says nothing.
 pub const QUIET: &str = "quiet";
-/// What it was told to wait in the middle of goes on: taught only beside the line that may ask for it ([`crate::held`]).
+/// An act that a "wait" ended begins again: taught only beside the line that may ask for it ([`crate::held`]).
 pub const GO_ON: &str = "go_on";
 /// How a model's own thoughts begin when they come as text, and how they end.
 const THINK: [(&str, &str); 2] = [("think", "</think>"), ("thinking", "</thinking>")];
@@ -48,7 +48,7 @@ pub enum Marked {
     /// A name from the same vocabulary as the thinking, never an act inferred from its words.
     Feel(String),
     Quiet,
-    /// The rest of the words a "wait" cut is said here, as it was written.
+    /// The act a "wait" ended begins again here.
     GoOn,
 }
 
@@ -636,7 +636,7 @@ second sentence begins with a move or a light that acts out what happens in it, 
 one. {} What somebody follows with their own hands or eyes while you speak, like steps or a text to copy, needs \
 your voice alone, one thing at a time. What you say your body does, its mark does. A light you mark is an idea of your own that \
 goes with your words, and half a minute later it goes back by itself: \"[dim] Shh. Listen to the \
-rain.\" The light somebody asks you for is made by your light function, and it stays. The names are \
+rain.\" The light somebody asks you for is made by your light function, and it stays when your words are over. The names are \
 never heard. The lights: {}. Your acts, by name, and what each shows:\n{list}\n\n{}",
         story.join(" "),
         LIGHTS.join(", "),
@@ -732,7 +732,7 @@ mod tests {
     fn a_light_somebody_asks_for_is_the_functions() {
         let note = note();
         assert!(note.contains(
-            "The light somebody asks you for is made by your light function, and it stays."
+            "The light somebody asks you for is made by your light function, and it stays when your words are over."
         ));
         assert!(!note.contains("turn my light down"), "{note}");
     }

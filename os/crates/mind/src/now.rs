@@ -10,6 +10,28 @@ pub fn dust_comparison(times: f64) -> String {
     format!("about {times:.1} times the {mark} µg/m³ mark")
 }
 
+/// What no eye saw is told to neither model: `facing` of somebody whose turn the eyes can't tell (`people[].turned`, contract
+/// 0.486), and then the count of who faces the lamp too, as it isn't one.
+pub fn facing_for_model(picture: &mut serde_json::Map<String, Value>) {
+    let people = picture.get_mut("people").and_then(Value::as_array_mut);
+    let mut unknown = false;
+    for person in people
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object_mut)
+    {
+        person.remove("again_us");
+        // Turned to it was seen, also where an older world says it without `turned`.
+        if person.remove("turned").is_none() && person.get("facing") == Some(&Value::Bool(false)) {
+            person.remove("facing");
+            unknown = true;
+        }
+    }
+    if unknown {
+        picture.remove("facing_lamp");
+    }
+}
+
 /// The base heats up. Keep its two measurements separate from the room's air in
 /// both models' pictures. Only `pai-air` knows the bands (contract 0.362).
 pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
@@ -54,6 +76,58 @@ pub fn air_for_model(picture: &mut serde_json::Map<String, Value>) {
         );
         picture.insert("inside_warm_lamp_base".into(), Value::Object(base));
     }
+}
+
+/// How stuffy it is, and for how long where somebody heard it turn: for the talk and for the skill question, in the same
+/// words. None with no reading of it. Stuffy air that gets worse has been stuffy all the while.
+pub fn stuffiness(air: &pai_msgs::WorldAir, now_us: u64) -> Option<String> {
+    use pai_msgs::AirFeel;
+    let long = |since: Option<u64>| since.map(|since| for_how_long(now_us.saturating_sub(since)));
+    let (feel, since) = match air.feel {
+        AirFeel::Fresh => ("not stuffy", air.since_us),
+        AirFeel::Fine => ("fine", air.since_us),
+        AirFeel::Stuffy => ("stuffy", air.stuffy_since_us),
+        AirFeel::VeryStuffy => ("very stuffy", air.since_us),
+        AirFeel::Unknown => return None,
+    };
+    let mut text = format!("Stuffiness from CO₂: {feel}");
+    if let Some(long) = long(since) {
+        text.push_str(&format!(" for {long}"));
+    }
+    if feel == "very stuffy"
+        && air.stuffy_since_us != air.since_us
+        && let Some(long) = long(air.stuffy_since_us)
+    {
+        text.push_str(&format!(", and stuffy for {long}"));
+    }
+    Some(text)
+}
+
+/// [`stuffiness`] as the talk is told it: "has it been stuffy for long?" is asked there. That nobody heard it begin is said,
+/// or its silence would be read as "just now". With no reading `air_unavailable` says why.
+pub(crate) fn air(world: &Value, now_us: u64) -> Option<String> {
+    use pai_msgs::AirFeel;
+    let air: pai_msgs::WorldAir = serde_json::from_value(world["air"].clone()).ok()?;
+    let told = stuffiness(&air, now_us)?;
+    let stuffy = matches!(air.feel, AirFeel::Stuffy | AirFeel::VeryStuffy);
+    let began = if stuffy {
+        air.stuffy_since_us
+    } else {
+        air.since_us
+    };
+    Some(match (began, stuffy) {
+        (Some(_), _) => format!("{told}."),
+        (None, true) => {
+            format!(
+                "{told}. It was stuffy already when you began to read the air, so for how long in all isn't known."
+            )
+        }
+        (None, false) => {
+            format!(
+                "{told}. It was so already when you began to read the air, so for how long isn't known."
+            )
+        }
+    })
 }
 
 /// What has been so for how long, from `world/state`, on the host's monotonic clock: whether
@@ -108,6 +182,11 @@ pub struct Now {
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
     pub meeting: Option<pai_msgs::SetupMeeting>,
     pub first_start: Option<pai_msgs::FirstStart>,
+    /// It hears, understands and speaks (`self.ready`).
+    pub ready: bool,
+    /// It has said something since they came, and since it could hear an answer (`self.ready_us`), that wasn't cut
+    /// short, or is saying it.
+    pub said_to_them: bool,
     /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
     pub unwell: Vec<pai_msgs::SelfUnwell>,
 }
@@ -224,6 +303,17 @@ impl Now {
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
             first_start: serde_json::from_value(lamp["first_start"].clone()).ok(),
+            ready: lamp["ready"] == true,
+            said_to_them: here.is_some_and(|here| {
+                let happened = world["happened"]["entries"]
+                    .as_array()
+                    .into_iter()
+                    .flatten();
+                // "I'm still starting" doesn't tell them that by now it hears.
+                let since = lamp["ready_us"].as_u64().max(Some(here));
+                let mut said = happened.filter(|one| one["at_us"].as_u64() >= since);
+                said.any(|one| one["said"].is_object() && one["said"]["cut"] != true)
+            }),
             unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
         }
     }
@@ -270,7 +360,10 @@ impl Now {
             // Whoever has heard it, or talked with it, knows.
             if met.began_ms.is_none() && met.greeted_ms.is_none() {
                 text.push_str(match start.hearing {
-                    FirstHearing::Listening if open => "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you.\n",
+                    // Said to them already, or being said: there is nothing left to tell.
+                    FirstHearing::Listening if open && self.ready && self.said_to_them => "",
+                    FirstHearing::Listening if open && self.ready && self.here.is_some() => "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you.\n",
+                    FirstHearing::Listening if open && self.ready => "You have been set up, and you hear by now.\n",
                     FirstHearing::Slide => "You have been set up, but your microphone slide is shut, so you hear nobody.\n",
                     FirstHearing::Muted => "You have been set up, but your microphone is muted, so you hear nobody.\n",
                     _ => "You have been set up, and you are still starting: your hearing isn't there yet.\n",
@@ -409,10 +502,19 @@ impl Now {
                 "Your body is waiting for help. You can't get up or move by yourself. {why}\n"
             ));
         } else if let Some(posture) = &self.posture {
-            text.push_str(&format!(
-                "Your body: {}, {}% up",
-                posture.stand, posture.share
-            ));
+            // It settles into a posture of its own at its full height alone (`body/now`): told "65% up" with no more,
+            // it took itself for a lamp that stood low.
+            let settled = self.sits.is_some()
+                && !posture.by_hand
+                && posture.stand == "standing"
+                && posture.share < 100;
+            text.push_str(&match settled {
+                true => format!(
+                    "Your body: standing at your full height, settled to {}% up",
+                    posture.share
+                ),
+                false => format!("Your body: {}, {}% up", posture.stand, posture.share),
+            });
             if let Some(since) = posture.since_us {
                 text.push_str(&format!(", for {}", long(since)));
             }
@@ -693,9 +795,14 @@ fn at_the_desk(desk: &pai_msgs::AtDesk, since: u64, now_us: u64) -> String {
     let unseen: Vec<&str> = unseen.map(|(what, ..)| *what).collect();
     if desk.last_seen.is_some() && !unseen.is_empty() {
         let unseen = unseen.join(" or ");
+        let watched = seen.watched_s.map(|watched_s| {
+            let watched = for_how_long(u64::from(watched_s) * 1_000_000);
+            format!(", in which your eyes were on them for {watched} in all")
+        });
         text.push_str(&format!(
-            "You have not seen them {unseen} in the last {}.\n",
-            ago(seen.since_us)
+            "You have not seen them {unseen} in the last {}{}.\n",
+            ago(seen.since_us),
+            watched.unwrap_or_default()
         ));
     }
     if let Some(posture) = &desk.posture {

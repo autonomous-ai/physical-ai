@@ -362,8 +362,9 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     let lit = rig.calls.for_a_while().unwrap();
     assert_eq!((lit.id.as_str(), lit.seconds), ("ask-1", Some(10)));
     assert_eq!(
-        lit.source, SOURCE,
-        "the mind's, not beside its short lights"
+        lit.source,
+        LightRequest::THEIRS,
+        "a person's, whom no idea of the lamp's own outdoes"
     );
     assert_eq!(lit.light, light("blue", 2));
     assert!(lit.pattern.is_some());

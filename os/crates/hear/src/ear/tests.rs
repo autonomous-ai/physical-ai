@@ -46,6 +46,9 @@ impl Classifier for NoJudge {
 /// The byte a loud block of `mic2/over_voice` is made of; `mic2/audio`'s is 1.
 const OVER_ITS_VOICE: u8 = 3;
 
+/// A chair, twice: in pieces speech to text makes a word of each time, and in one piece none.
+const A_CHAIR: u8 = 7;
+
 /// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
 fn word_of(byte: u8) -> Option<&'static str> {
     match byte {
@@ -130,6 +133,14 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
                             let _ = socket.send(Frame::text(said)).await;
                         }
                         speech.extend(kept.iter().copied().filter(|byte| *byte != 0));
+                        if all.len() / 16_000 > words && all.contains(&A_CHAIR) {
+                            let nothing = serde_json::json!({
+                                "type": "Results", "is_final": false, "start": 0.0,
+                                "duration": f64::from(samples) / 16_000.0,
+                                "channel": {"alternatives": [{"transcript": ""}]},
+                            });
+                            let _ = socket.send(Frame::text(nothing.to_string())).await;
+                        }
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
                         let to = f64::from(samples) / 16_000.0;
@@ -137,6 +148,7 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
                         let all_from = |one: u8| speech.iter().all(|byte| *byte == one);
                         let words = match to - from > 0.6 {
                             true if all_from(OVER_ITS_VOICE) => "words over its voice",
+                            true if all_from(A_CHAIR) && to - from > 3.0 => "",
                             true => "words",
                             false => "",
                         };
@@ -479,6 +491,80 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
     assert_eq!(room.over().line, "run-line-2");
 }
 
+/// The judge says "in the middle" of two words that only the pieces of the line have. In one piece it has none, and that reading
+/// has listened as far, so nobody waits for the rest: the line is over as it sounded, with no words. Of somebody whose words
+/// are there in one piece too, a "middle" holds the line as ever (the lamp, 27 Dec, 17:56:03: thirteen times in seven seconds).
+/// So it does in a line that is called, before the "middle" or after it: its words are the whole reading's (Hear 2, 27 Dec).
+#[test]
+fn a_line_without_a_word_in_one_piece_is_not_held_by_the_judge() {
+    for (name, chair, called) in [
+        ("chair", true, None),
+        ("speech", false, None),
+        ("called", true, Some(false)),
+        ("called-late", true, Some(true)),
+    ] {
+        let mut room = Room::new(name);
+        let bus = Bus::new(&room.root).unwrap();
+        let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        room.senses(true);
+        room.voice = if chair {
+            A_CHAIR
+        } else {
+            called_beside::CALLER
+        };
+        // The lines of a talk are heard in one piece too.
+        let declared = WorldState::declaration();
+        let mut world = (bus.publisher_declared(WorldState::TOPIC, &declared, "world")).unwrap();
+        let talk = serde_json::json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": true,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+        });
+        world.publish_json(monotonic_us(), &talk).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        for pause in 0..2 {
+            room.hears(1_000, true);
+            // Called after the "middle", it is still short of where the quiet alone would end it.
+            let late = pause == 1 && called == Some(true);
+            room.hears(if late { 300 } else { 1_000 }, false);
+            let line = loop {
+                let line = room.line().expect("the words at the pause");
+                assert!(!line.r#final, "{name}: {line:?}");
+                if line.until_us.is_some() {
+                    break line;
+                }
+            };
+            assert!(line.words.is_some());
+            if pause == 1 && called == Some(false) {
+                room.called(&line.line);
+                thread::sleep(Duration::from_millis(50));
+            }
+            let answer = serde_json::json!({"line": line.line, "until_us": line.until_us,
+                "finished": "no", "at_us": monotonic_us()});
+            room.pauses.publish_json(monotonic_us(), &answer).unwrap();
+            thread::sleep(Duration::from_millis(50));
+            if late {
+                room.called(&line.line);
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+        room.hears(1_000, false);
+        // A called line comes once more with its better words while it is open.
+        let last = std::iter::from_fn(|| room.lines.recv(Duration::from_millis(600)).unwrap())
+            .map(|message| message.parse::<HearingLine>().unwrap())
+            .find(|line| line.r#final);
+        assert_eq!(
+            last.is_some(),
+            chair && called.is_none(),
+            "{name}: {last:?}"
+        );
+        if let Some(line) = last {
+            assert!(line.r#final && line.words.is_none(), "{line:?}");
+        }
+    }
+}
+
 /// The mind's judge reads the lines, so it is asked at a pause: its answer ends the line, and no quiet does once it
 /// said that they haven't finished. With the judge gone, and with no words, nobody can say, and how it sounded decides.
 #[test]
@@ -504,6 +590,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
             theirs: None,
             to_others: None,
             others_follow: false,
+            leaves: None,
             line: line.line.clone(),
             until_us: line.until_us.unwrap(),
             finished,

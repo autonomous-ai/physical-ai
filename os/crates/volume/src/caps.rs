@@ -104,6 +104,8 @@ pub struct Effective {
 pub struct Snapshot {
     pub revision: u64,
     pub active: Vec<Put>,
+    /// Those of them whose ceiling for the volume a person went over: it holds nothing any more.
+    pub waived: Vec<String>,
     pub effective: Effective,
 }
 
@@ -228,6 +230,10 @@ enum Status {
 struct Entry {
     request: SavedPut,
     status: Status,
+    /// Somebody asked for more than its ceiling for the volume. Additive: a build that doesn't know it is quiet again for
+    /// the rest of that night.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    volume_waived: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -304,13 +310,19 @@ impl State {
             .filter(|entry| entry.status == Status::Active)
             .map(|entry| entry.request.request())
             .collect();
+        let waived: Vec<String> = (self.sources.iter())
+            .filter(|entry| entry.status == Status::Active && entry.volume_waived)
+            .map(|entry| entry.request.source.clone())
+            .collect();
+        let holding = active.iter().filter(|put| !waived.contains(&put.source));
         let effective = Effective {
             light_channel_max: active.iter().filter_map(|put| put.light_channel_max).min(),
-            volume_raw_max: active.iter().filter_map(|put| put.volume_raw_max).min(),
+            volume_raw_max: holding.filter_map(|put| put.volume_raw_max).min(),
         };
         Snapshot {
             revision: self.revision,
             active,
+            waived,
             effective,
         }
     }
@@ -456,6 +468,7 @@ impl Controller {
         let entry = Entry {
             request: put.clone().into(),
             status: Status::Active,
+            volume_waived: false,
         };
         match index {
             Some(index) => next.sources[index] = entry,
@@ -492,6 +505,19 @@ impl Controller {
         }
         self.commit(next)?;
         Ok(self.accepted(source))
+    }
+
+    /// Somebody asked for the volume `raw`: every ceiling below that holds the volume no longer, for as long as it would
+    /// have stood. The next one of the same source, tomorrow night's, holds again.
+    pub fn waive_volume(&mut self, raw: u8) -> Result<Snapshot, Error> {
+        self.healthy()?;
+        let mut next = self.state.clone();
+        for entry in &mut next.sources {
+            let below = entry.request.volume_raw_max.is_some_and(|max| max < raw);
+            entry.volume_waived |= entry.status == Status::Active && below;
+        }
+        self.commit(next)?;
+        self.snapshot()
     }
 
     /// Retire all due entries in one commit. Once retired, clock rollback

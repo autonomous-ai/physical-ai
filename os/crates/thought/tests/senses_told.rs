@@ -468,9 +468,11 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         Input::BodyNow | Input::Turns | Input::Progress | Input::GateHold | Input::Stop => {
             Err("what it does, or is held from")
         }
-        Input::OwnLight | Input::LightShow | Input::LightDrawn | Input::LightState => {
-            Err("its own light")
-        }
+        Input::OwnLight
+        | Input::LightShow
+        | Input::LightSign
+        | Input::LightDrawn
+        | Input::LightState => Err("its own light"),
         Input::Mood | Input::Focus => Err("what it feels, and whom it attends to"),
         Input::Tasks | Input::Work | Input::SignIn | Input::Due | Input::Next => {
             Err("what it was asked for")
@@ -515,6 +517,8 @@ fn line(at_us: u64, id: &str, words: Option<&str>) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: at_us - 1_000_000,
         words: words.map(Into::into),
@@ -818,8 +822,8 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
             HumanDoingNow { doing: DoingNow::OnACall, confidence: 0.6 },
         ], checked!(HumanDoingNow)),
         sense(Input::Doing, [
-            HumanDoing { drank_s_ago: 600, ate_s_ago: 1_200, break_s_ago: 1_000, last: Doing::Drinking, confidence: 0.9, seen: Some(DoingsSeen { looked_s: 1_200, drank: true, ate: true, broke: true }) },
-            HumanDoing { drank_s_ago: 60, ate_s_ago: 100, break_s_ago: 300, last: Doing::Eating, confidence: 0.6, seen: Some(DoingsSeen { looked_s: 900, drank: false, ate: false, broke: false }) },
+            HumanDoing { drank_s_ago: 600, ate_s_ago: 1_200, break_s_ago: 1_000, last: Doing::Drinking, confidence: 0.9, seen: Some(DoingsSeen { looked_s: 1_200, watched_s: Some(168), drank: true, ate: true, broke: true }) },
+            HumanDoing { drank_s_ago: 60, ate_s_ago: 100, break_s_ago: 300, last: Doing::Eating, confidence: 0.6, seen: Some(DoingsSeen { looked_s: 900, watched_s: Some(84), drank: false, ate: false, broke: false }) },
         ], checked!(HumanDoing)),
         sense(Input::DoingMore, [
             HumanDoingMore { tired_s_ago: 100, tired_seen: 1, drank_seen: 1, ate_seen: 1, desk_work_s_ago: 5, desk_work: DeskWork::Computer, desk_s: 300, celebrate_seen: 1 + second / 6, yawn_seen: 1, yawn_s_ago: 100, stretch_seen: 1, stretch_s_ago: 200 },

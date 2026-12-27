@@ -50,7 +50,7 @@ test('the clip rows carry their hints', () => {
   assert.ok(hint('sound_remove').length <= 200);
 });
 
-test('the quiet tone is a WAV the voice\'s loudness cap takes: mono 16-bit 24 kHz, peak under -12 dBFS, 10 ms RMS under -30 dBFS', () => {
+test('the quiet tone is a WAV every lamp takes, an older one too: mono 16-bit 24 kHz, peak under -12 dBFS, 10 ms RMS under -30 dBFS', () => {
   const wav = quietTone(300);
   assert.equal(wav.toString('ascii', 0, 4), 'RIFF');
   assert.equal(wav.readUInt16LE(22), 1);

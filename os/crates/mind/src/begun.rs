@@ -41,6 +41,8 @@ struct Read {
     paged: Vec<tasks::Paged>,
     places: Vec<String>,
     turnable: Vec<(String, String)>,
+    /// What the lamp does by itself, each with its sentence.
+    by_itself: Vec<(String, String)>,
     skill_states: Vec<acts::SkillState>,
     pause_clock: Option<acts::PauseClock>,
     search: Value,
@@ -99,6 +101,8 @@ struct Left {
     questions: Vec<Asked>,
     /// The question of their agent's that this line has just answered.
     answered: Option<work::Answered>,
+    /// What is said by itself behind this answer: the talk is told nothing of its words.
+    follows: Option<crate::rest::Rest>,
 }
 
 /// What the line is told of the last answer: a "wait", or else the lines whose answer nobody heard, or else any other
@@ -121,6 +125,8 @@ pub(crate) struct Asking {
     pub by: By,
     /// What the line is to the question that waits, when that was asked beside it.
     pub judging: Option<Judging>,
+    /// Whether they want the rest of what was cut, when that was asked beside it ([`crate::rest`]).
+    pub rest: Option<crate::rest::Asking>,
 }
 
 /// Whether `line` is told of `cut`: a program's note, such as a timer that rings, is nobody's word to go on.
@@ -298,18 +304,27 @@ impl Around {
 }
 
 /// `came`, and then what `rest` still brings.
-fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver<Piece> {
+pub(crate) fn after(
+    came: impl IntoIterator<Item = Piece>,
+    mut rest: mpsc::Receiver<Piece>,
+) -> mpsc::Receiver<Piece> {
     let (out, pieces) = mpsc::channel(rest.max_capacity());
+    let came: Vec<_> = came.into_iter().collect();
     tokio::spawn(async move {
-        let mut next = came;
-        while let Some(piece) = next {
+        for piece in came {
             if out.send(piece).await.is_err() {
                 return;
             }
-            next = tokio::select! {
+        }
+        loop {
+            let next = tokio::select! {
                 piece = rest.recv() => piece,
                 () = out.closed() => return,
             };
+            let Some(piece) = next else { return };
+            if out.send(piece).await.is_err() {
+                return;
+            }
         }
     });
     pieces
@@ -328,6 +343,8 @@ struct Begun {
     by: By,
     /// What the line is to the question that waits for an answer, asked beside it.
     judging: Option<Judging>,
+    /// Whether it leaves them wanting the rest of what was cut.
+    rest: Option<crate::rest::Asking>,
 }
 
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
@@ -458,8 +475,9 @@ impl Mind {
             )
         };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
-        // Begun before anybody knows who says the answer: taken to be the mind's own to say.
-        let care = self.care_for(&line);
+        // Begun before anybody knows who says the answer: taken to be the mind's own to say. Nor is it a care turn yet:
+        // told what follows once it is one, it isn't asked anew then.
+        let care = self.care_told(&line, &self.place_ahead(&line));
         let first = self.first(&line, read, &left, &care);
         let by = By::default();
         let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
@@ -473,6 +491,8 @@ impl Mind {
             }
             None => None,
         };
+        let kept = self.rests_next(&line, first.world.as_ref(), stands.as_ref());
+        let rest = self.ask_rest(&line, kept);
         Begun {
             line,
             at,
@@ -484,6 +504,7 @@ impl Mind {
             pieces,
             by,
             judging,
+            rest,
         }
     }
 
@@ -539,6 +560,7 @@ impl Mind {
             pieces: None,
             by: By::default(),
             judging: None,
+            rest: None,
         };
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
@@ -594,7 +616,10 @@ impl Mind {
         if let Some(why) = changed {
             thrown_away(&line.line, why);
             let read = self.read_for(line).await;
-            return anew(self.first(line, read, &left, &care), left, care);
+            return Asking {
+                rest: begun.rest,
+                ..anew(self.first(line, read, &left, &care), left, care)
+            };
         }
         let mut anew_now = None;
         if !crate::aloud::same_words(&begun.line.words, &line.words) {
@@ -631,6 +656,7 @@ impl Mind {
             return Asking {
                 pieces: Some(pieces),
                 by,
+                rest: begun.rest,
                 ..anew(first, left, care)
             };
         }
@@ -646,6 +672,7 @@ impl Mind {
             pieces: Some(begun.pieces),
             by: begun.by,
             judging: begun.judging,
+            rest: begun.rest,
         }
     }
 
@@ -661,6 +688,20 @@ impl Mind {
         asking.first = self.first(line, read, &asking.left, &asking.care);
     }
 
+    /// The first ask for `line` once more, where `rest` is said by itself: in place of its words the talk has `told`.
+    pub(crate) async fn first_without(
+        &self,
+        line: &Line,
+        asking: &mut Asking,
+        rest: crate::rest::Rest,
+        told: String,
+    ) {
+        let read = self.read_for(line).await;
+        asking.left.follows = Some(rest);
+        asking.left.held = Some(Cut::Paused(told));
+        asking.first = self.first(line, read, &asking.left, &asking.care);
+    }
+
     /// All the talker reads before it asks its model about `line`.
     async fn read_for(&self, line: &Line) -> Read {
         let (answering, words) = (of(line), line.all_words());
@@ -670,7 +711,7 @@ impl Mind {
         let person = person_of(line, world.0.as_ref());
         let (time, names, (remembered, recalled), offered, own, learned) = tokio::join!(
             timed(self.time()),
-            self.names_of(world.0.as_ref(), person.as_deref()),
+            timed(self.names_of(world.0.as_ref(), person.as_deref())),
             self.remembered_and(
                 person.clone(),
                 timed(self.recall(&line.line, &words, person.clone(), true))
@@ -689,12 +730,16 @@ impl Mind {
             timed(self.last_lines(&answering)),
             timed(self.learned(person.clone()))
         );
-        let took = [world.1, time.1, recalled.1, offered.1, own.1, learned.1];
+        let took = [
+            world.1, time.1, recalled.1, offered.1, own.1, learned.1, names.1,
+        ];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
             offered.0;
         let settings = rules::settings(&offered);
-        let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
+        // In a private room whoever speaks is taken as the owner, as for reminders and work.
+        let owner =
+            self.senses.private_room() || remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
             speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
@@ -704,7 +749,7 @@ impl Mind {
             time: time.0,
             recalled: recalled.0,
             remembered,
-            names,
+            names: names.0,
             skills: acts::skills_for(&catalog, &settings, owner),
             settings,
             running,
@@ -713,6 +758,7 @@ impl Mind {
             paged: listed.paged,
             places,
             turnable: listed.turnable,
+            by_itself: listed.by_itself,
             skill_states: listed.states,
             pause_clock,
             search,
@@ -731,13 +777,14 @@ impl Mind {
         });
     }
 
-    /// What the line before leaves for `line`, taken: the next line is told nothing of it. What a "wait" cut stays
-    /// until it was gone on with.
+    /// What the line before leaves for `line`, taken: the next line is told nothing of it. The rest of what was cut
+    /// stays until it was heard.
     fn take_left(&self, line: &Line, world: Option<&Value>, answer: &mut Answer) -> Left {
         self.never_begun();
+        self.settle_told(world);
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
-        let speaks = held::Speaks::of(line, world);
+        let speaks = held::Speaks::of(line, world, self.senses.private_room());
         let open = (line.cut.as_ref())
             .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
@@ -745,11 +792,13 @@ impl Mind {
         // Taken with it.
         let cut_off = self.held.decision();
         let cut_told = (self.held).for_the_next(judged.as_ref(), stopped_us, &speaks);
-        let last = [cut_off, self.held.paused()];
+        let last: Vec<String> = (cut_off.into_iter())
+            .chain(self.held.rests().into_iter().map(|rest| rest.decision))
+            .collect();
         let (held, open) = either(cut_told.filter(|cut| for_this(cut, line)), open);
         // Told of the words a person cut, to go on with them.
         if (held.is_some() || !open.is_empty())
-            && let Some(secret) = self.untold(last.iter().flatten())
+            && let Some(secret) = self.untold(last.iter())
         {
             self.private_answer(secret, answer);
         }
@@ -779,18 +828,40 @@ impl Mind {
             cut,
             held,
             answered: None,
+            follows: None,
             open,
         }
+    }
+
+    /// The decision whose words the person cut, were the answer before to end where it `stands`.
+    fn cut_by_now(&self, stands: Option<&Stands>) -> Option<String> {
+        let recent = self.spoken.recent();
+        let here = stands.and_then(|stands| stands.decision.clone());
+        (self.actors.cut(&recent)).or(here.filter(|here| recent.contains(here)))
+    }
+
+    /// The rests `line` would be offered then.
+    fn rests_next(
+        &self,
+        line: &Line,
+        world: Option<&Value>,
+        stands: Option<&Stands>,
+    ) -> Vec<crate::rest::Rest> {
+        self.held.rests_next(
+            self.cut_by_now(stands).as_deref(),
+            line.cut.as_ref(),
+            self.senses.judged().as_ref(),
+            self.senses.stopped_us(),
+            &held::Speaks::of(line, world, self.senses.private_room()),
+        )
     }
 
     /// The same, only looked at, as it would be with the answer before cut where it `stands`.
     fn look_at_left(&self, line: &Line, world: Option<&Value>, stands: Option<&Stands>) -> Left {
         self.never_begun();
-        let recent = self.spoken.recent();
-        let here = stands.and_then(|stands| stands.decision.clone());
-        let cut = (self.actors.cut(&recent)).or(here.filter(|here| recent.contains(here)));
+        let cut = self.cut_by_now(stands);
         let judged = self.senses.judged();
-        let speaks = held::Speaks::of(line, world);
+        let speaks = held::Speaks::of(line, world, self.senses.private_room());
         let open = (line.cut.as_ref())
             .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
@@ -808,9 +879,10 @@ impl Mind {
         Left {
             which: self.asked_which(line),
             questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
-            cut: cut.is_some(),
+            cut: cut.is_some_and(|cut| self.spoken.is_last(&cut)),
             held: held.or(act),
             answered: None,
+            follows: None,
             open,
         }
     }
@@ -889,7 +961,12 @@ impl Mind {
                     return None;
                 }
                 let face = crate::number_of(line.face.as_deref(), Some(world));
-                let whose = crate::owed::answerer(&work, person, face, world, private)?;
+                let by = crate::owed::Speaks {
+                    person,
+                    face,
+                    voice: line.voice.filter(|_| line.face.is_none()),
+                };
+                let whose = crate::owed::answerer(&work, by, world, private)?;
                 // The last word of work that ended has a number of its own.
                 let since_us = work.waits_with().unwrap_or(work.line_us);
                 Some(Asked::of_work(work.id, word, whose).from_us(since_us))
@@ -943,9 +1020,14 @@ impl Mind {
     /// itself ([`care`]). With no voice it follows an answer said aloud: one read off the
     /// typed door, whose line nothing called, has it from the model.
     fn care_for(&self, line: &Line) -> String {
+        self.care_told(line, &self.place_told())
+    }
+
+    /// [`Self::care_for`], with the line with a place to turn as `place` has it.
+    fn care_told(&self, line: &Line, place: &pai_msgs::VoiceCare) -> String {
         let aloud = line.why.is_some() || line.was.is_some();
         let in_its_turn = aloud || self.senses.care().is_some();
-        care::note(line.care, Some(&self.place_told()), in_its_turn)
+        care::note(line.care, Some(place), in_its_turn)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
@@ -995,7 +1077,12 @@ impl Mind {
             system.push_str(&looked);
         }
         let mut work_read = None;
-        let shown = world.and_then(work::of);
+        let mut shown = world.and_then(work::of);
+        // What an agent wrote stands in the list of its work too.
+        let read_out = (left.follows.as_ref()).and_then(|rest| self.work_of_rest(rest));
+        for job in shown.iter_mut().flatten() {
+            job.note.take_if(|_| Some(job.id) == read_out);
+        }
         let now_us = clock::now_us();
         let preparing = self.queued_beside(shown.as_deref().unwrap_or_default());
         let pending = self
@@ -1031,8 +1118,11 @@ impl Mind {
                 if job.waits_with().is_some()
                     && crate::owed::answerer(
                         job,
-                        person.as_deref(),
-                        face,
+                        crate::owed::Speaks {
+                            person: person.as_deref(),
+                            face,
+                            voice: line.voice.filter(|_| line.face.is_none()),
+                        },
                         world,
                         self.senses.private_room(),
                     )
@@ -1074,10 +1164,13 @@ impl Mind {
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
-            if !read.skill_states.is_empty() {
-                let here = read.pause_clock.as_ref().filter(|_| clock_set);
-                system.push_str(&acts::skill_note(&read.skill_states, now_us, here));
-            }
+            let here = read.pause_clock.as_ref().filter(|_| clock_set);
+            system.push_str(&acts::skill_note(
+                &read.skill_states,
+                &read.by_itself,
+                now_us,
+                here,
+            ));
             if !read.speech.is_empty() {
                 system.push('\n');
                 system.push_str(&read.speech);
@@ -1102,6 +1195,9 @@ impl Mind {
         // What still waits for its answer is in the talk below, and what nobody heard was never said.
         let mut own = read.own;
         own.retain(|one| !left.open.iter().any(|open| one.of.contains(&open.line)));
+        if let Some(rest) = &left.follows {
+            rest.leave_out(&mut own);
+        }
         // Such words themselves come with how to answer them.
         let hard = match line.care {
             true => String::new(),
@@ -1112,8 +1208,10 @@ impl Mind {
         let (lately, deeds) =
             self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
         system.push_str(&lately);
+        // The kept things that what it thought back to for the last line told.
+        let mut told_then = Vec::new();
         let as_talk = match spoke {
-            true => self.as_talk(&own, &now, world),
+            true => self.as_talk(&own, &now, world, &line.line, &mut told_then),
             false => Vec::new(),
         };
         let last = spoke.then(|| self.last_words(&own, &now, world));
@@ -1171,7 +1269,7 @@ impl Mind {
                 system.push_str(crate::set_up::TOLD);
             }
             tools.extend(crate::see::tool());
-            tools.extend(acts::turn_skills(&read.turnable));
+            tools.extend(acts::turn_skills(&read.turnable, &read.by_itself));
             tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
             // A call with nothing in it that can be read is offered nothing, below.
             if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
@@ -1284,7 +1382,7 @@ impl Mind {
             person,
             several,
             forgot_us: read.forgot_us,
-            kept: read.recalled.kept,
+            kept: [read.recalled.kept, told_then].concat(),
             unwritten: hard,
             took: read.took,
         }

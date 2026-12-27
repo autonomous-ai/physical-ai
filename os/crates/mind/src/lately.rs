@@ -33,6 +33,13 @@ offered and they say yes to, you do now, by its function, with what the two of y
 said yet, like how long, you ask first. To anything else you say what you think of it: this time you don't \
 keep the talk going by asking.";
 
+/// What [`ASKED`] says of anything but a yes.
+const ELSE: &str = " To anything else you say what you think of it";
+/// And before that, of a question that a skill had it ask. It will ask again, and a no to it is more than words: with
+/// [`ASKED`] alone "Okay, I won't ask again" turned nothing off.
+const A_SKILL_ASKED: &str = " That question came from a skill. With turn_skills, off_until_tomorrow pauses it for today. \
+With off it stays off until somebody turns it on again.";
+
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
 const DEEDS: &str = "\n\nWhat you have done lately, newest last, what it was -> what it is since:";
 
@@ -179,7 +186,9 @@ impl Mind {
         let list = world.and_then(|world| world.get("happened"));
         let list = list.and_then(|list| WorldHappened::deserialize(list).ok());
         let since = |at_us: u64| Duration::from_micros(told.now_us.saturating_sub(at_us));
-        let mut kept = self.held.deeds();
+        // Asked how a skill stands: nothing was turned. Its end in the world's list is told to nobody, whoever asked.
+        let (looks, mut kept): (Vec<Deed>, Vec<Deed>) =
+            (self.held.deeds().into_iter()).partition(|deed| crate::acts::only_asks(&deed.call));
         kept.retain(|deed| {
             let of = std::slice::from_ref(&deed.line);
             deed.said_us > told.forgot_us
@@ -196,19 +205,20 @@ impl Mind {
             } else {
                 crate::timers::To::One(now.person.as_deref())
             };
-            all.extend(crate::timers::announced(
+            all.extend(crate::timers::deliveries(
                 world,
                 to,
                 wall,
                 told.now_us,
                 told.forgot_us,
+                true,
             ));
         }
         for entry in list.iter().flat_map(|list| &list.entries) {
             let known = |deed: &Deed| entry.r#ref.as_ref() == Some(&deed.ask);
             if let Some(act) = &entry.went
                 && entry.at_us > told.forgot_us
-                && !kept.iter().any(known)
+                && !looks.iter().chain(&kept).any(known)
                 && let Some(words) = act_in_words(act, &told)
             {
                 all.push((since(entry.at_us), words));
@@ -216,10 +226,6 @@ impl Mind {
         }
         let work = world.and_then(crate::work::of).unwrap_or_default();
         for deed in &mut kept {
-            // Asked whether a skill is on: nothing was turned, and its end in the world's list says no more.
-            if deed.call.name == pai_msgs::TURN_SKILLS && deed.call.args["to"].is_null() {
-                continue;
-            }
             let mut end = last_end(list.as_ref(), &deed.ask).cloned();
             let theirs = is_now(&deed.by, &told) == Some(true);
             // To somebody who isn't known to have asked, another's wish, or what they had it keep or handed over, is
@@ -295,8 +301,16 @@ impl Mind {
     /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a
     /// message of its own, before the line that is answered. With what it did then. In the list alone
     /// "No thanks, I'll watch it myself", right after "Four minutes, starting now", was no word on that timer:
-    /// cancelled in 6 of 20, with this in 15 of 15 ([`crate::undone`] beside both).
-    pub(crate) fn as_talk(&self, own: &[Own], now: &Sayer, world: Option<&Value>) -> Vec<Value> {
+    /// cancelled in 6 of 20, with this in 15 of 15 ([`crate::undone`] beside both). With what it thought back to for
+    /// that line too ([`crate::held::ThoughtBack`]), for the answer to `line`; the kept things told so join `kept`, as a correction may name them.
+    pub(crate) fn as_talk(
+        &self,
+        own: &[Own],
+        now: &Sayer,
+        world: Option<&Value>,
+        line: &str,
+        kept: &mut Vec<(u64, String)>,
+    ) -> Vec<Value> {
         let told = Told {
             now: Some(now),
             world,
@@ -348,6 +362,23 @@ impl Mind {
                     .collect()
             }
         };
+        let set = !did.is_empty();
+        let mut held_back = None;
+        if self.untold(&said.of).is_none() {
+            let person = now.person.as_deref();
+            let thought = self.held.thought_back_for(&said.of, line, person);
+            let mut at = 0;
+            for one in thought {
+                match one.told_to(person) {
+                    Ok((call, result, told)) => {
+                        kept.extend(told);
+                        did.insert(at, (call, result));
+                        at += 1;
+                    }
+                    Err(why) => held_back = Some(why),
+                }
+            }
+        }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
             if did
@@ -396,10 +427,13 @@ impl Mind {
         // was set (Reviewer 1, 27 Dec). Not where it had called a move alone, which is among what happened and not here.
         let open = self.held.is_open(&said.of);
         if self.untold(&said.of).is_none()
-            && let Some(called) = open.filter(|called| *called != did.is_empty())
+            && let Some(called) = open.filter(|called| *called == set)
         {
             let fact = crate::undone::fact(called);
             talk.push(json!({"role": "user", "content": fact}));
+        }
+        if let Some(why) = held_back {
+            talk.push(json!({"role": "user", "content": why}));
         }
         talk
     }
@@ -436,13 +470,14 @@ impl Mind {
         lines
     }
 
-    /// The same as [`Self::lately`], of what came less than `since` ago.
+    /// The same as [`Self::lately`], of what came less than `since` ago, without the lines `answering`.
     pub(crate) fn lately_since(
         &self,
         own: &[Own],
         now: &Sayer,
         world: Option<&Value>,
         since: Duration,
+        answering: &[&str],
     ) -> String {
         let own: Vec<Own> = own.iter().filter(|own| own.ago < since).cloned().collect();
         let now_us = crate::clock::now_us();
@@ -450,7 +485,7 @@ impl Mind {
         let told = Told {
             now: Some(now),
             world,
-            answering: &[],
+            answering,
             spoke: false,
             // Nothing from before then, as nothing from before a forget.
             forgot_us: now_us.saturating_sub(since_us).max(self.senses.forgot_us()),
@@ -511,7 +546,11 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
             let mut words = own_line(line, told, mind);
             if asked.is_some_and(|asked| std::ptr::eq(asked, line)) {
                 words.push('\n');
-                words.push_str(ASKED);
+                let a_skills = mind.is_some_and(|mind| mind.held.skill_of(&line.of).is_some());
+                words.push_str(&match a_skills {
+                    true => ASKED.replacen(ELSE, &format!("{A_SKILL_ASKED}{ELSE}"), 1),
+                    false => ASKED.to_owned(),
+                });
             }
             return Some((line.ago, words));
         };
@@ -598,11 +637,21 @@ fn own_line(line: &Own, told: &Told<'_>, mind: Option<&Mind>) -> String {
     let words = quoted(&line.text);
     if !line.theirs {
         let pictured = mind.is_some_and(|mind| mind.held.from_a_picture(&line.of));
-        let unheard = quoted(&line.unheard);
+        let waits = mind.is_some_and(|mind| mind.held.waits(&line.of, line.ago, told.world));
+        let unheard = if waits && !told.private_room {
+            String::new()
+        } else {
+            quoted(&line.unheard)
+        };
         let said = crate::held::you_said_from(pictured, &words, &unheard, line.cut);
-        return match is_question(line) {
+        let said = match is_question(line) {
             true => said.replacen("you said: ", "you asked: ", 1),
             false => said,
+        };
+        // Told apart from its own words: "stop that" is said of what a skill does, and by its name it is turned off.
+        return match mind.and_then(|mind| mind.held.skill_of(&line.of)) {
+            Some(skill) => format!("{said} (one of your skills: {skill})"),
+            None => said,
         };
     }
     format!("{}: \"{words}\"", they_said(&line.by, told))
@@ -721,6 +770,16 @@ fn in_words(
         ));
     }
     if let Some(said) = &entry.said {
+        // No words entered the mind's own list. Tell the event once at every age.
+        if said.withheld == Some(pai_msgs::memory_record::Withheld::PrivateRead) {
+            let cut = if said.cut { " (cut short)" } else { "" };
+            return told.private_room.then(|| {
+                format!(
+                    "you read aloud from a private account with {}{cut}. The words are withheld",
+                    said.app.as_deref().unwrap_or("a skill")
+                )
+            });
+        }
         // The newer ones are the mind's own to tell, which knows what of them may be said again.
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
         let old = told.private_room && since >= OWN_KEEPS && !said.care && said.withheld.is_none();
@@ -854,6 +913,7 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
         ActRequest::CALLED => "your ring got brighter, as somebody called you",
         ActRequest::TOUCHED => "your ring got brighter, as somebody touched you",
         ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
+        ActRequest::STARTLED => "your ring flinched, as you started at a sudden sound",
         ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
         _ => return None,
     };
@@ -931,7 +991,22 @@ fn deed_in_words(
     // A job that was handed over, or whose report came first, is answered by its state alone, with no `ok`.
     let refused = result["ok"] != true && (!result["ok"].is_null() || state.is_none());
     let ended = match end.map(|end| (end.outcome, end.why.as_deref())) {
-        _ if refused => format!("not done{}", why(result["why"].as_str())),
+        _ if refused => match result["why"].as_str() {
+            // By its code alone it reads as if this were being done.
+            Some(crate::tasks::UNDER_WAY) => {
+                "nothing new was begun, as what they had asked for before was the same work"
+                    .to_owned()
+            }
+            Some(crate::tasks::UNCONFIRMED) => {
+                "nothing new was begun, as they had asked for the same work before, and that isn't \
+                 known to have begun"
+                    .to_owned()
+            }
+            Some(crate::tasks::NOT_COMPARED) => {
+                "not begun, as you couldn't tell whether it was the work going already".to_owned()
+            }
+            code => format!("not done{}", why(code)),
+        },
         _ if stands.is_some() => stands.unwrap_or_default().to_owned(),
         Some((Went::Cut, code)) => format!("cut short{}", why(code)),
         Some((Went::Failed, code)) => format!("it didn't work{}", why(code)),
@@ -1070,6 +1145,10 @@ mod tests {
                 "your ring got brighter, as you noticed somebody",
             ),
             (
+                ActRequest::STARTLED,
+                "your ring flinched, as you started at a sudden sound",
+            ),
+            (
                 ActRequest::THINKS,
                 "a point of light went round your ring, as you were thinking",
             ),
@@ -1142,6 +1221,15 @@ mod tests {
                 "done, and nothing changed: it was so already",
             ),
             (json!({"ok": false, "why": "held"}), "not done (held)"),
+            // The code of it alone was told as "it is being done" (the test lamp, 27 Dec).
+            (
+                json!({"ok": false, "why": crate::tasks::UNDER_WAY}),
+                "nothing new was begun, as what they had asked for before was the same work",
+            ),
+            (
+                json!({"ok": false, "why": crate::tasks::NOT_COMPARED}),
+                "not begun, as you couldn't tell whether it was the work going already",
+            ),
             (
                 json!({"ok": true, "state": "started", "now": "It goes on."}),
                 "started",
@@ -1303,6 +1391,22 @@ mod tests {
             let told = dimmer(effect);
             let line = format!("you did light.dimmer{behind}\n");
             assert!(format!("{told}\n").contains(&line), "{told}");
+        }
+    }
+
+    #[test]
+    fn a_private_read_is_a_fact_at_every_age_and_never_quoted_as_words() {
+        for age in [5, 60, 590, 610] {
+            for cut in [false, true] {
+                let world = world(&[json!({"kind":"said","at_us":(1000-age)*S,
+                  "said":{"by":"skill","app":"morning-mail","text":"","withheld":"private_read","cut":cut}})]);
+                let text = told(&[], &world, &[], 0);
+                assert_eq!(text.matches("morning-mail").count(), 1, "{text}");
+                assert!(text.contains("The words are withheld"), "{text}");
+                assert_eq!(text.contains("(cut short)"), cut);
+                assert!(!text.contains("you said"));
+                assert!(!told(&[], &world, &[], 999).contains("morning-mail"));
+            }
         }
     }
 

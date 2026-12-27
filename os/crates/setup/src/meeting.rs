@@ -112,8 +112,8 @@ struct Meeting {
     /// The world's time of the first talk's beginning: a state from before it says nothing of its end.
     /// 0 when it began before this program did.
     talk_us: u64,
-    /// Since when the world has said that the lamp hears, while it does.
-    hears_us: Option<u64>,
+    /// Since when it has been speaking, while it does, and whether it was ready to hear them as it began.
+    speaks: Option<(u64, bool)>,
 }
 
 impl Meeting {
@@ -121,7 +121,7 @@ impl Meeting {
         Self {
             met,
             talk_us: 0,
-            hears_us: None,
+            speaks: None,
         }
     }
 
@@ -154,13 +154,25 @@ impl Meeting {
         );
         let called = world.heard.as_ref().and_then(|heard| heard.called_ms_ago);
         first(&mut met.called_ms, called.map(ago));
-        let hears = (world.lamp.as_ref().and_then(|lamp| lamp.first_start))
-            .is_some_and(|start| start.hearing == pai_msgs::FirstHearing::Listening);
-        self.hears_us = hears.then(|| self.hears_us.unwrap_or(at_us));
-        let told = self
-            .hears_us
-            .filter(|_| world.here.as_ref().is_some_and(|here| here.someone));
-        if let (Some(since), Some(happened)) = (told, &world.happened) {
+        let ready = world.lamp.as_ref().and_then(|lamp| lamp.ready) == Some(true);
+        let doing = world.lamp.iter().flat_map(|lamp| &lamp.doing);
+        let voice = doing.filter(|one| one.who == pai_msgs::Actor::Voice);
+        // How it was as the words began: a sound that stands still for a moment in the middle takes nothing back.
+        let speaks = voice.map(|one| one.since_us).next().map(|since| {
+            let before = self.speaks.filter(|(began, _)| *began == since);
+            before.unwrap_or((since, ready))
+        });
+        // Its words are over by now, and whoever is there was there as they began.
+        let over = std::mem::replace(&mut self.speaks, speaks).filter(|_| speaks.is_none());
+        let began = over.and_then(|(began, heard)| heard.then_some(began));
+        let there = world.here.as_ref().filter(|here| here.someone);
+        let since = there
+            .zip(began)
+            .filter(|(here, began)| *began >= here.since_us);
+        if let (Some((here, _)), Some(happened)) = (since, &world.happened) {
+            // Nor words from before it could hear an answer: a hello that was cut short behind them told nobody.
+            let ready = world.lamp.as_ref().and_then(|lamp| lamp.ready_us);
+            let since = here.since_us.max(ready.unwrap_or(0));
             let said = happened.entries.iter().filter(|one| one.at_us >= since);
             let mut said = said.filter_map(|one| Some((one.at_us, one.said.as_ref()?)));
             let whole = said.find(|(_, said)| !said.cut && !said.text.is_empty());
@@ -320,60 +332,85 @@ mod tests {
             "speaking": false, "here_s": 3}]})
     }
 
-    /// Its first words are the hello once somebody there heard them whole, and it could hear them by then. Once.
+    /// Its first words are the hello once somebody who was there as they began heard them to their end, and it
+    /// could hear them by then. Once.
     #[test]
     fn the_first_words_somebody_heard_whole_are_its_hello() {
-        let look = |hears: &str, someone: bool, said: Option<(u64, bool)>| {
-            let entries: Vec<Value> = (said.into_iter())
-                .map(|(at_us, cut)| {
-                    json!({"n": 1, "kind": "conversation", "at_us": at_us, "since_us": at_us,
-                        "said": {"text": "Hi! I can hear you.", "cut": cut, "by": "lamp"}})
-                })
-                .collect();
+        // Since when it hears, since when somebody is there, when it began to speak and whether that was cut.
+        let look = |hears: bool, came_us: Option<u64>, began_us: u64, speaks: bool, cut: bool| {
+            let doing = match speaks {
+                true => json!([{"who": "voice", "what": "speaking", "since_us": began_us}]),
+                false => json!([]),
+            };
             world(
                 false,
-                json!({"self": {"meeting": {"updating": false}, "first_start": {"hearing": hears}},
-                    "here": {"someone": someone, "since_us": 1}, "happened": {"n": 1, "entries": entries}}),
+                json!({"self": {"meeting": {"updating": false}, "doing": doing, "ready": hears},
+                    "here": {"someone": came_us.is_some(), "since_us": came_us.unwrap_or(1)},
+                    "happened": {"n": 1, "entries": [{"n": 1, "kind": "said", "at_us": began_us, "since_us": began_us,
+                        "said": {"text": "Hi! I can hear you.", "cut": cut, "by": "skill", "app": "mind"}}]}}),
             )
         };
-        let (hears, starting) = ("listening", "starting");
-        for (what, before, now, greeted) in [
-            (
-                "heard whole",
-                hears,
-                look(hears, true, Some((3_000_000, false))),
-                Some(9_000),
-            ),
-            (
-                "cut short",
-                hears,
-                look(hears, true, Some((3_000_000, true))),
-                None,
-            ),
-            (
-                "nobody there",
-                hears,
-                look(hears, false, Some((3_000_000, false))),
-                None,
-            ),
-            ("nothing said", hears, look(hears, true, None), None),
-            (
-                "said before it heard",
-                starting,
-                look(hears, true, Some((3_000_000, false))),
-                None,
-            ),
+        let second = 1_000_000;
+        for (what, hears_before, came_s, cut, greeted) in [
+            ("heard whole", true, Some(1), false, Some(9_000)),
+            ("cut short", true, Some(1), true, None),
+            ("nobody there", true, None, false, None),
+            ("they came in the middle of it", true, Some(4), false, None),
+            ("begun before it heard", false, Some(1), false, None),
         ] {
+            let came = came_s.map(|s| s * second);
             let mut meeting = Meeting::new(SetupMeeting::default());
-            meeting.state(&look(before, true, None), 2_000_000, 8_000);
-            meeting.state(&now, 4_000_000, 10_000);
-            assert_eq!(meeting.met.greeted_ms, greeted, "{what}");
-            // Nothing said later moves it.
-            if greeted.is_some() {
-                let later = look(hears, true, Some((5_000_000, false)));
-                meeting.state(&later, 6_000_000, 12_000);
-                assert_eq!(meeting.met.greeted_ms, greeted);
+            let before = look(hears_before, came, 9 * second, false, false);
+            meeting.state(&before, 2 * second, 8_000);
+            // The words stand there as it begins to say them: they aren't heard yet.
+            meeting.state(
+                &look(hears_before, came, 3 * second, false, false),
+                3 * second,
+                9_000,
+            );
+            // How it was as they began counts: later it hears, and for a moment no sound goes on.
+            for (at, hears) in [(1, hears_before), (2, true), (3, false)] {
+                let now = look(hears, came, 3 * second, true, false);
+                meeting.state(&now, 3 * second + at, 9_000);
             }
+            assert_eq!(meeting.met.greeted_ms, None, "{what}: while it speaks");
+            meeting.state(
+                &look(true, came, 3 * second, false, cut),
+                5 * second,
+                11_000,
+            );
+            assert_eq!(meeting.met.greeted_ms, greeted, "{what}");
+        }
+    }
+
+    /// "I'm still starting", whole, and then a hello that was cut short: nobody knows yet that it hears.
+    #[test]
+    fn words_from_before_it_could_hear_are_no_hello() {
+        let second = 1_000_000;
+        for (cut, greeted) in [(true, None), (false, Some(7_000))] {
+            let look = |speaks: bool, cut: bool| {
+                let doing = match speaks {
+                    true => {
+                        json!([{"who": "voice", "what": "speaking", "since_us": 5 * second}])
+                    }
+                    false => json!([]),
+                };
+                let said = |at_us: u64, cut: bool| {
+                    json!({"n": at_us, "kind": "said", "at_us": at_us, "since_us": at_us,
+                        "said": {"text": "Words.", "cut": cut, "by": "skill", "app": "mind"}})
+                };
+                world(
+                    false,
+                    json!({"self": {"meeting": {"updating": false}, "doing": doing, "ready": true,
+                            "ready_us": 4 * second},
+                        "here": {"someone": true, "since_us": second},
+                        "happened": {"n": 9, "entries": [said(2 * second, false), said(5 * second, cut)]}}),
+                )
+            };
+            let mut meeting = Meeting::new(SetupMeeting::default());
+            meeting.state(&look(true, false), 5 * second, 7_000);
+            meeting.state(&look(false, cut), 7 * second, 9_000);
+            assert_eq!(meeting.met.greeted_ms, greeted, "{cut}");
         }
     }
 

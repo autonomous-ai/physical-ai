@@ -4,7 +4,7 @@
 //! `pai-attention` and `pai-world` take it (#11848, #11907, #11923).
 //!
 //! On another clock the bus takes the scene's messages as this boot's, the decision is stamped on
-//! it, and the mind's own times (a line's `start_us`, an impulse's date) are its. What an actor
+//! it, and the mind's own times (a line's `start_us`) are its. What an actor
 //! judges is not: a claim's `until_us` and `clock_id`, and the voice's `start_before_us`, stay on
 //! the host's clock, as the actors run on it (`acts::Actors::clock`).
 use std::io;

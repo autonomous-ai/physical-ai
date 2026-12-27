@@ -1081,7 +1081,8 @@ does not wait a second for it (#1806). Its fields are `stamp`, `store_id`, `revi
 `ready`, counts of pending speech and items waiting for the clock, and optional delivery details.
 `oldest` names the first timer or reminder and `skill` the first agent job. Each carries
 `id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. On the lamp,
-`oldest.words` carries the kind, label and optional setter for speech. The last 16 spoken deliveries
+`oldest.words` carries the kind, label and optional setter for speech, and `oldest.rang` says that it
+sounded during a call and its words are held ([0.511](contract/0.511.md)). The last 16 completed deliveries
 appear in `told`, oldest first, with the same details and their acknowledgement times
 ([0.430](contract/0.430.md)). These fields stay out of skills and SDK clients. The private store
 remains authoritative for all deliveries. The talk reads its own pending jobs in `yours`.
@@ -1102,7 +1103,8 @@ pending work remains available through the socket and future publications.
 `diagnostics` reports item/pending/waiting counts, requests, wall trust, storage
 readiness, publication failures, and refused clients. It does not log reminder
 text or model arguments. Failure diagnostics are not an acknowledgement. There
-is no bus acknowledgement topic: completion is a guarded private `ack` request.
+is no bus acknowledgement topic. The talk sends a guarded private `ack` for
+speech or `rung` for a [sound alone](#during-a-phone-call).
 
 ## Skipping a reminder
 
@@ -1359,6 +1361,11 @@ The line and setter stay out of the list shown to the model.
 - Schedule checks every visible page for that request id. A retry while
   the timer is still there gets `status: "already_set"` and the same timer
   id. The elapsed time between requests plays no part.
+- A reminder by a time is known again the same way.
+- The mind names the line a deed was *first* asked in. When a new line cuts
+  the answer and the talk asks for the same thing over again, it is still the
+  first line's ask, and nothing new is set. "2", the lamp's own "two minutes"
+  heard as a line, had set the same reminder a second time (27 Dec).
 - With no line id, there is no evidence of a retry. An agent's own work
   keeps its existing request id prefix.
 - A different duration on the same line can set another timer. The first
@@ -1763,7 +1770,8 @@ and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 
 ## How a due one is said
 
-`schedule/due` names the oldest spoken occurrence for the thinking.
+`schedule/due` names the oldest occurrence still waiting to sound. When
+all pending reminders have sounded, it names the oldest still owed words.
 `pai-mind` (`crates/mind/src/owed.rs`) checks the exact id and delivery and reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
@@ -1792,6 +1800,32 @@ muted or its slide is shut it isn't asked, and stays due. The contract:
 Until Dec 24 the voice read `schedule/due` itself, with a ledger of what it
 had said (`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`), and the
 Reminders skill asked for it. Both are gone.
+
+### During a phone call
+
+The lamp infers a call from visible activity. When `world/doing`
+shows `on_a_call` at the usual confidence, an ordinary timer or reminder
+still sounds at its deadline. The talk checks again before sending words
+in case the call began while it was writing. Wake-up calls stay as they are.
+
+The talk asks for `rings: true` and `ring: "timer"` without words. Only a
+matching, completed playback with `heard: 0` earns a private `rung` request.
+It uses the same store, revision, request id and occurrence guard as `ack`.
+A refused or interrupted sound stays due. A person's stop dismisses it.
+
+* A timer ends there. Its entry in `told` has `ring_only: true`. The talk
+  can name it if asked. The thinking gets no spoken announcement from it.
+* A reminder keeps its words on the original occurrence. Only the talk sees
+  `rang: true` on a pending read. Other alerts take their turns first.
+  The talk can answer a question about it. Once another activity is visible,
+  it says the words without another sound. When activity is unknown, a
+  conversation with the listener or their return after an observed absence
+  also gives the talk a chance to tell them. Losing sight of the caller alone
+  leaves the words pending. If the eyes are shut or reported down, the lamp
+  resumes ordinary delivery without waiting for a picture. The voice gate
+  still applies. The usual check decides whether an answer already told them
+  enough.
+  Restart, snooze, cancel and forget all use the same occurrence.
 
 ## What is still to come
 

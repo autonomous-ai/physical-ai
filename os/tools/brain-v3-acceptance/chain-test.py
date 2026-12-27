@@ -221,6 +221,8 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(but(STOP, "hearing/heard", until_us=9 * S)), "the ears tell that they are past the word")
         self.breaks(1, stopped(but(STOP, "stop/settled", until_us=9 * S)), settled)
         self.breaks(1, stopped(STOP + [(10.3, "gate/hold", "gate", {"scopes": []})]), settled)
+        # That it held nothing, told in the very moment before it held, lets nothing go.
+        self.breaks(1, stopped([(10, "gate/hold", "gate", {"scopes": []})] + STOP))
         self.breaks(1, stopped([(12, *m[1:]) if m[1] == "gate/hold" and m[3]["why"] == "stop" else m for m in STOP]), settled)
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
@@ -844,6 +846,12 @@ class Chain(unittest.TestCase):
         self.breaks(7, follow(without(rows, "world/state", lambda b: b.get("tasks_running") == 0) + [goes(40.5, 1)]), "the world tells that it goes on, and that it is over")
         self.breaks(7, follow(rows + [(50, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d3-s1"]}),
                                       end(52, "speak", "d3-s1")]), "the talk words what came of it, once")
+        # Cut after its first piece, it goes on where it was: that is one telling, and each piece was said once.
+        cut = [m for m in rows if m[0] not in (41, 43)] + [
+            (41, "mind/decision", "mind", {"id": "d2", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d2-s1", "d2-s2"]}),
+            end(42, "speak", "d2-s1"), end(42.5, "speak", "d2-s2", status="stopped", by="person"),
+            (42.8, "mind/decision", "mind", {"id": "d3", "cause": "moment", "cause_id": "work-0a1b2c3d-1-2-9", "said": True, "says": ["d3-s1"]}), end(43, "speak", "d3-s1")]
+        self.breaks(7, follow(cut))
         # What came of it, longer than the contract lets it be; and told by the thinking as well, or spoken of before it is there.
         note = "Seventeen balls, three clubs and a juggling handbook for beginners"
         came = lambda text: [(40, *told(40, "done", untold=2, note=text)[1:]) if m[0] == 40 else m for m in rows]

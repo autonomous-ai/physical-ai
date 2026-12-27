@@ -141,6 +141,20 @@ and each one holds 3 s:
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
 | `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
 
+**Whose a light is decides its name.** The ring keeps one light for each name (`claim.source`), and the rank
+decides between names. So what one asks never takes the place of another's:
+
+| the light | its name | rank |
+|---|---|---|
+| for a while, asked for by a person ("blue for ten minutes") | `light-theirs` | `conversation` |
+| marked in the lamp's words | `pai-act-said` | `conversation` |
+| for a while, the lamp's own idea | `light` | `skill` |
+| an act's (a dance), or a colour of the thinking's with no time | `pai-act` | its asker's |
+
+An idea of the lamp's own waits under a light that somebody asked for, 30 s at most, and is then told as `dropped`,
+`outranked`, by that name. `world/state`'s `self.light` has all four as the lamp's (`whose: lamp`), with `asked_by` for one
+a person asked for.
+
 **A light the lamp chose by itself is part of its mood.** The stream asks for one often, for 10 to 60 s, and
 it would cover the feeling's own light (`expression-feeling`, at `idle`). So while a feeling breathes at rest, it
 breathes in the chosen light: with the feeling's pace, depth and shape, down from the light's own level. A
@@ -149,6 +163,11 @@ at rest, so one the lamp turned down gets no brighter for a feeling, beside some
 a cold feeling, as at rest. It stays as it is where a person, their computer, a skill or an agent asked for it, where the person works by a light of level 3 or more (a feeling only lifts
 that once), and where it is out or moves by itself. A light marked in an answer's words stays too: nobody
 knows of it whether the person asked. The ring dims the lamp's words by the level that was chosen.
+
+**What the ring shows over the light** is on `light/sign` ([contract](contract/0.487.md)), from the thread that draws and after the ring
+took the frame: `what` (a call, the thinking point, its voice, no internet, the slide, asleep, an update, a hand, a held button),
+`since_us`, `looks` and the ask it came `of`. The reason comes from the place that chose the frame (`ring_worker.rs`'s
+`held_sign` and `face_sign`, `ring_sign.rs`, `RingLight::sign`, `ring.rs`'s `slide_sign` and `dim_sign`), never from a colour.
 
 ## How an ask ends
 
