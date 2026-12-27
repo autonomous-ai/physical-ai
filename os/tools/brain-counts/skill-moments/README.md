@@ -9,3 +9,9 @@ what was said last, the room, and what the lamp did before. Whoever counts puts 
 
 What is expected is told after the count. Its file (`key.jsonl`: number, skill, whether it is right, which others are right too) has the
 SHA-256 `133a5bceb02fadba5a37a5a52aaf0ba0c2fa48f17934ab4b349c117d3bbb80b6`, so that nobody can change it once the answers are known.
+
+## Asked for by a person
+
+`asks.jsonl` has 300 lines for the fifteen skills a person asks for: ten ways to ask for each, and ten lines that only look so
+(`asks_for_it` false: anything else may come of it, but not that skill). Each is one whole line said to the lamp, with nothing said before
+it. They are for a count and not for a text: whoever words a skill anew after reading them needs fresh ones.
