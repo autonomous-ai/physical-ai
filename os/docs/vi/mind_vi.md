@@ -135,6 +135,13 @@ Bên nào đang nhận bộ óc hôm nay được ghi trên #11876: `pai-body` v
 chưa; `pai-skills` có trong #11808; `pai-memory` chỉ cho gợi lại (#11841). Tác tử (`tasks/run`, cần
 người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách của bộ óc.
 
+## Khi tác nhân chờ câu trả lời
+
+Khi tác nhân trên máy tính cần bạn trả lời để hoàn thành công việc, nó đánh dấu
+câu hỏi cho `pai-tasks` ([0.485](../contract/0.485.md)). Đèn đọc câu hỏi và
+giải thích điều gì sẽ xảy ra nếu bạn đồng ý. Dấu này không được đọc lên.
+Nếu câu hỏi chỉ có trên màn hình máy tính, đèn cho bạn biết cần trả lời ở đó.
+
 ## Nó trả lời gì
 
 - **Cửa chat** (`--listen`, mặc định `127.0.0.1:18454`; không còn là đường của giọng nói: bản đánh giá

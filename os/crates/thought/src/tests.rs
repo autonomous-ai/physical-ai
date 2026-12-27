@@ -6773,6 +6773,17 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
          is still to come.\n"
     );
     assert!(words.contains(&waits), "{words}");
+    // The computer itself asks: no answer to the lamp would reach it.
+    for (untold, tells) in [(None, "has told them"), (Some(3), "tells them that itself")] {
+        let there =
+            json!({"note": "I send it.", "waits_for": "person", "on": "Mac", "untold": untold});
+        let words = work(there).await;
+        let waits = format!(
+            "{asked} your agent waits for them at their computer, where alone it can be answered, and your voice {tells}"
+        );
+        assert!(words.contains(&waits), "{words}");
+        assert!(!words.contains("asks them something back"), "{words}");
+    }
     // Told, or nobody can say what became of it: nothing of it is owed.
     for over in [
         json!({"status": "done", "note": "Yes."}),

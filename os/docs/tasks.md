@@ -12,6 +12,13 @@ restart. It starts no work without `--enable` and a fresh trusted confirmation.
 The lamp's existing Voice, Actions, deployment and account configuration are
 unchanged by this crate.
 
+## When the agent needs your reply
+
+An agent the lamp starts on your computer can ask a question through the lamp.
+If it asks which folder to use, tell the lamp. Your answer goes back to the same
+agent once. You can also stop the job. A prompt that needs a click or a key on
+the computer still waits there. See [the handover](contract/0.485.md).
+
 ## Instructions for an installed robot (#10751)
 
 Hermes and OpenClaw read the installed `/etc/pai/ROBOT.md` text in the

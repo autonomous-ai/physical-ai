@@ -6,6 +6,13 @@ Trang này dịch phần giao việc qua bus và tạo kỹ năng. Toàn bộ t�
 liệu giao việc là [tasks.md](../tasks.md), bằng tiếng Anh; nếu hai trang khác
 nhau, bản tiếng Anh đúng.
 
+## Khi tác nhân cần bạn trả lời
+
+Tác nhân do đèn khởi chạy trên máy tính có thể hỏi bạn qua đèn. Nếu tác nhân hỏi
+dùng thư mục nào, hãy nói tên thư mục với đèn. Đèn chuyển câu trả lời đúng một
+lần cho chính tác nhân đó. Bạn cũng có thể dừng công việc. Nếu máy tính yêu cầu
+bạn nhấp chuột hoặc nhấn phím, hãy làm việc đó trên máy tính. Xem [0.485](../contract/0.485.md).
+
 ## Hướng dẫn cho robot đã cài đặt (#10751)
 
 Hermes và OpenClaw đọc nội dung của `/etc/pai/ROBOT.md` trong tệp

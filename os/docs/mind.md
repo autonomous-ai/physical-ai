@@ -446,6 +446,11 @@ another is there and they aren't, it waits. Whoever gave it from out of view is 
 last in a private room with nobody in view, they are asked, and that voice answers. Where the lamp can't tell, it says once that a question is
 waiting, and nothing of it. An answer goes to the agent word for word, by `pai-act`, and the talk is told what it was.
 
+**A computer agent that needs a reply** marks its question for `pai-tasks` ([0.485](contract/0.485.md)).
+The talk reads `waiting` with the agent's words. It asks the person what the agent needs, including what a yes would do.
+Only an unmarked final message needs the extra check of whether it was a question when somebody replies.
+A prompt on the computer's own screen is answered there.
+
 **What waits for their answer** (`asked_first.rs`) is one list: what an agent asked, and what the lamp asks before it does it (contract
 [0.320](contract/0.320.md)). Once they have heard a question, each line of theirs is looked at for the answer, beside the talk's own
 (`their_answer`), by a question of its own to the model (`they_said.md`): is it a yes, a no, a change, an answer or something else? It is given the last they
