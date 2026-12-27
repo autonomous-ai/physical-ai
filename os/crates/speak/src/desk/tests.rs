@@ -20,6 +20,7 @@ fn ask(id: &str) -> Ask {
         own: false,
         answers_nobody: false,
         line: None,
+        private_read: false,
         voice: None,
         gives_way: false,
         ring: None,
@@ -570,6 +571,19 @@ fn of_line(line: &str, state: TurnState, words: Option<bool>) -> Option<HearingT
     })
 }
 
+fn so_far(line: &str, to_others: Option<bool>) -> CallPause {
+    CallPause {
+        line: line.to_owned(),
+        until_us: S,
+        finished: Finished::NotKnown,
+        theirs: None,
+        to_others,
+        others_follow: false,
+        leaves: None,
+        at_us: S,
+    }
+}
+
 fn verdict(line: &str, open: bool) -> CallVerdict {
     CallVerdict {
         line: line.to_owned(),
@@ -726,6 +740,184 @@ fn the_second_half_of_a_remark_ends_with_the_first() {
             assert_eq!(ends[1], "d-1-s2: Dropped user_interrupted person 0");
             assert_eq!(told.len(), 3, "{told:?}");
         }
+    }
+}
+
+/// A remark may come in two asks, its first clause and the rest. Talked into, the rest isn't said either, whether it waits
+/// already, comes only afterwards, or the first part was just over. The next remark is another one. After a noise it is said.
+#[test]
+fn the_rest_of_a_remark_is_over_with_it() {
+    let part = |id: &str, cause: &str| Ask {
+        own: true,
+        cause: Some(cause.to_owned()),
+        ..minds(id)
+    };
+    let speaks = |room: &mut Room, words| {
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Pausing, Some(words)));
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(words)));
+        room.desk.judged(&verdict("l-2", false));
+    };
+    for (waits_already, first_is_over, words) in [
+        (true, false, true),
+        (false, false, true),
+        (true, true, true),
+        (false, true, true),
+        (true, false, false),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(part("s1", "d-7"), line("t-1")).unwrap();
+        let rest = Ask {
+            waits: true,
+            by_us: 600 * S,
+            ..part("s2", "d-7")
+        };
+        room.steps(if first_is_over { 200 } else { 4 });
+        if waits_already {
+            // Asked while the first part sounds, or as it has just ended.
+            room.desk.ask(rest.clone(), line("t-2")).unwrap();
+        }
+        speaks(&mut room, words);
+        if !waits_already {
+            assert_eq!(room.desk.ask(rest, line("t-2")), Err("cut"));
+        }
+        let told = room.steps(300).to_vec();
+        let what = format!("{waits_already} {first_is_over} {words}: {told:?}");
+        assert_eq!(told.contains(&"s2: begun".to_owned()), !words, "{what}");
+        room.desk.ask(part("n1", "d-8"), line("t-3")).unwrap();
+        let next = room.steps(300).to_vec();
+        assert!(next.contains(&"n1: Did - - 8".to_owned()), "{next:?}");
+    }
+}
+
+/// Somebody calls by name in the middle of a long line. As it is parted, what came along is the newest line, in a voice that
+/// was there already. The old answer doesn't go on over a call nobody has judged yet (the lamp, 27 Dec, 17:19:47).
+#[test]
+fn an_answer_stands_still_until_a_call_in_a_parted_line_is_judged() {
+    let early = |line: &str, open| CallVerdict {
+        settled: false,
+        ..verdict(line, open)
+    };
+    for for_it in [true, false] {
+        let mut room = Room::new();
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        assert_eq!(room.steps(4), ["a: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(20);
+        let heard = room.heard();
+        let still = |room: &mut Room, what: &str| {
+            room.steps(20);
+            assert_eq!(room.heard(), heard, "{what}");
+        };
+        room.desk.judged(&early("l-2", true));
+        still(&mut room, "the name was heard");
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        for one in ["l-3", "l-4"] {
+            room.desk.talks(of_line(one, TurnState::GoesOn, Some(true)));
+        }
+        still(&mut room, "parted");
+        // Its first part stands as called for 36 ms, and isn't any more.
+        room.desk.judged(&early("l-3", true));
+        room.desk.judged(&early("l-3", false));
+        still(&mut room, "the first part wasn't it");
+        room.desk.judged(&early("l-4", true));
+        still(&mut room, "the part with the call");
+        room.desk.judged(&verdict("l-2", false));
+        still(&mut room, "the part before the call was for another");
+        room.desk.judged(&verdict("l-3", false));
+        still(&mut room, "and so was the first part");
+        room.desk.judged(&verdict("l-4", for_it));
+        let told = room.steps(200).last().unwrap().clone();
+        if for_it {
+            assert_eq!(told, "a: Cut user_interrupted person 2");
+            assert_eq!(room.heard(), heard);
+        } else {
+            assert_eq!(told, "a: Did - - 8");
+        }
+    }
+}
+
+/// The settled word on a call never comes here: it was lost on the way, and it was nobody's call. What somebody is owed goes
+/// on with the next line at the latest, begun or not (the laptop team on #13006, 27 Dec).
+#[test]
+fn a_call_whose_settled_word_is_lost_holds_up_to_the_next_line() {
+    for (timer, begun) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut room = Room::new();
+        let ask = Ask {
+            answers_nobody: timer,
+            between: timer,
+            by_us: 600 * S,
+            ..for_somebody("owed")
+        };
+        if begun {
+            room.desk.ask(ask.clone(), line("t-1")).unwrap();
+            room.steps(4);
+        }
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(5);
+        room.desk.judged(&CallVerdict {
+            settled: false,
+            ..verdict("l-2", true)
+        });
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        room.steps(5);
+        if !begun {
+            room.desk.ask(ask, line("t-1")).unwrap();
+        }
+        room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+        room.steps(5);
+        room.desk
+            .talks(of_line("l-3", TurnState::Ended, Some(true)));
+        // The bus says that one was missed before this one.
+        room.desk.missed_a_verdict();
+        room.desk.judged(&verdict("l-3", false));
+        let told = room.steps(600).join(", ");
+        assert!(told.contains("owed: Did"), "{timer} {begun}: {told}");
+    }
+}
+
+/// A timer that comes due within a remark ends it after the sentence, and its second half goes with it, though that waits
+/// already. A warning goes on after the timer, both halves of it.
+#[test]
+fn a_timer_ends_both_halves_of_a_remark() {
+    for warns in [false, true] {
+        let mut room = Room::new();
+        let half = |id: &str| Ask {
+            own: true,
+            warns,
+            cause: Some("d-7".to_owned()),
+            waits: true,
+            by_us: 600 * S,
+            ..minds(id)
+        };
+        let words = "It rains now. The window is open.";
+        let first = piece("t-1", 1, words, Some(AnswerEnd::Whole));
+        room.desk.ask(half("s1"), first).unwrap();
+        room.steps(4);
+        room.desk.ask(half("s2"), line("t-2")).unwrap();
+        let timer = Ask {
+            answers_nobody: true,
+            rings: true,
+            between: true,
+            cause: None,
+            by_us: 600 * S,
+            ..for_somebody("timer")
+        };
+        room.desk.ask(timer, line("t-3")).unwrap();
+        let call = room.desk.words("timer").unwrap();
+        let (n, _) = call.to_ask().unwrap();
+        call.sound(n, &[9; 2_401]);
+        call.sounded(n);
+        let told = room.steps(600).join(", ");
+        let begun = |id: &str| told.contains(&format!("{id}: begun"));
+        assert!(begun("timer") && told.contains("timer: Did"), "{told}");
+        assert_eq!(told.contains("s1: Cut outranked"), !warns, "{told}");
+        assert_eq!(begun("s2"), warns, "{told}");
     }
 }
 
@@ -996,15 +1188,6 @@ fn beside_that_voice_it_counts_whose_the_words_are_and_not_what_they_are() {
 /// that those words aren't for it, and goes on then. For words of the same line that are, it stops again.
 #[test]
 fn an_answer_goes_on_once_the_words_beside_it_are_known_to_be_for_others() {
-    let so_far = |line: &str, others| CallPause {
-        line: line.to_owned(),
-        until_us: S,
-        finished: Finished::NotKnown,
-        theirs: None,
-        to_others: others,
-        others_follow: false,
-        at_us: S,
-    };
     let mut room = Room::new();
     // Long enough that some of it is still to be said at the end.
     let long = "The first train leaves at seven, and the next one an hour later.";
@@ -1063,6 +1246,7 @@ fn an_answer_goes_on_beside_a_line_that_is_over_and_waits_for_others() {
         theirs: None,
         to_others: Some(true),
         others_follow: false,
+        leaves: None,
         at_us: S,
     });
     room.steps(20);
@@ -1080,6 +1264,7 @@ fn a_call_in_words_that_were_for_others_silences_it() {
         theirs: None,
         to_others: Some(true),
         others_follow: false,
+        leaves: None,
         at_us: S,
     };
     let mut room = Room::new();
@@ -1754,6 +1939,42 @@ fn rang_for(room: &Room) -> usize {
 
 /// The ring, then the words, one ask with one end. What was heard of it is counted in its words alone.
 #[test]
+fn a_private_read_marks_its_words_for_local_echo_rejection() {
+    for private in [false, true] {
+        let mut desk = Desk::default();
+        let mut body =
+            json!({"skill":"agenda","text":"Tea with Sam.","exact":true,"expires_in_ms":2000});
+        if private {
+            body[pai_msgs::ActRequest::PRIVATE_READ] = json!(true);
+        }
+        let crate::door::Read::First(ask, piece) =
+            crate::door::of(&body, "pai-act.service", "read-1", S).unwrap()
+        else {
+            panic!()
+        };
+        desk.ask(*ask, piece).unwrap();
+        let talk = desk.sounding().unwrap();
+        let (nth, words) = talk.to_ask().unwrap();
+        assert_eq!(words.trim(), "Tea with Sam.");
+        talk.sound(nth, &[9; 1600]);
+        talk.sounded(nth);
+        assert!(talk.way.due().is_some());
+        let shared: Vec<_> = desk
+            .tell(S)
+            .into_iter()
+            .filter_map(|t| match t {
+                Tell::Saying(piece) => {
+                    assert_eq!(piece.private_read, private);
+                    Some(piece.words)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(shared.concat().trim(), "Tea with Sam.");
+    }
+}
+
+#[test]
 fn a_ring_goes_before_the_words_and_is_one_with_them() {
     let mut room = Room::new();
     room.desk.ask(set(Ring::Timer), line("t")).unwrap();
@@ -1872,5 +2093,288 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
             room.told.last().unwrap().starts_with("set: Did"),
             "{case:?}"
         );
+    }
+}
+
+/// Two people talk with each other, and pause for a moment. The lamp's own remark, asked as the mind asks it, doesn't begin
+/// into that, and is over if they go on; a warning begins, and so does what somebody set.
+#[test]
+fn a_remark_never_begins_into_a_talk_between_others() {
+    for (own, warns, rings, begins) in [
+        (true, false, false, false),
+        (true, true, false, true),
+        (false, false, true, true),
+    ] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        room.desk.so_far(&so_far("l-1", Some(true)));
+        room.desk
+            .talks(of_line("l-1", TurnState::Pausing, Some(true)));
+        let ask = Ask {
+            own,
+            warns,
+            rings,
+            whose: if rings { ActFor::Person } else { ActFor::Owed },
+            ..waits("r")
+        };
+        room.desk.ask(ask, line("t-r")).unwrap();
+        let told = room.steps(400);
+        let first = if begins {
+            "r: begun"
+        } else {
+            "r: Dropped others_are_talking - 0"
+        };
+        assert_eq!(told[0], first, "{own} {warns} {rings}");
+    }
+}
+
+/// Smoke, and somebody talks on without a pause: the warning is said at once, whoever they talk to, and nobody has to
+/// have judged that. A skill's other line waits for them.
+#[test]
+fn a_warning_waits_for_nobody_who_talks() {
+    for (warns, said) in [(true, &["w: begun", "w: Did - - 8"][..]), (false, &[][..])] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+        let ask = Ask {
+            warns,
+            rings: warns,
+            whose: ActFor::Owed,
+            by_us: 31 * S,
+            ..waits("w")
+        };
+        room.desk.ask(ask, line("t-w")).unwrap();
+        assert_eq!(room.steps(500), said, "{warns}");
+    }
+}
+
+/// Into an answer of the lamp's too, in the middle of its sentence, played by the real player: it is heard within a third of
+/// a second, whole, and that sentence is said once more. A remark of the lamp's own is over by it.
+#[test]
+fn a_warning_goes_before_what_the_lamp_says() {
+    use pai_msgs::SpeakerPlay;
+    let long =
+        "Once upon a winter morning the old owl woke up in the snow and wondered. Then it slept.";
+    for (remark, due) in [(false, 40), (false, 133), (false, 300), (true, 133)] {
+        let mut desk = Desk::default();
+        let mut player = pai_sound::player::Player::default();
+        let story = Ask {
+            own: remark,
+            answers_nobody: remark,
+            by_us: 90 * S,
+            ..answer("story")
+        };
+        let words = piece("t-story", 1, long, Some(AnswerEnd::Whole));
+        desk.ask(story, words).unwrap();
+        let (mut heard, mut ends) = (Vec::new(), Vec::new());
+        for tick in 0..4_000 {
+            let now = S + tick * 10_000;
+            if tick == due {
+                let warning = Ask {
+                    warns: true,
+                    rings: true,
+                    whose: ActFor::Owed,
+                    by_us: now + 9 * S,
+                    ..waits("smoke")
+                };
+                desk.ask(warning, line("t-smoke")).unwrap();
+            }
+            // What stands for its sound: each part its own number.
+            for (id, first) in [("story", 1), ("smoke", 99)] {
+                let Some(words) = desk.words(id) else {
+                    continue;
+                };
+                while let Some((nth, text)) = words.to_ask() {
+                    words.sound(nth, &vec![first + nth as i16; text.len() * 1_600]);
+                    words.sounded(nth);
+                }
+            }
+            if let Some(talk) = desk.sounding() {
+                while let Some(block) = talk.way.due() {
+                    let payload = block.header.block(&block.samples).unwrap();
+                    let (play, samples) = SpeakerPlay::split(&payload).unwrap();
+                    let samples = samples.chunks_exact(2);
+                    let samples = samples.map(|s| i16::from_le_bytes([s[0], s[1]])).collect();
+                    player.take(play, samples);
+                    talk.way.taken(block);
+                }
+            }
+            let mut block = [0; 240];
+            player.fill(&mut block);
+            player.given(block.len(), now);
+            heard.extend(block);
+            for played in player.sounded(0, now + 10_000) {
+                desk.played(&played);
+            }
+            for event in desk.tell(now) {
+                if let Tell::Over(end) = event {
+                    ends.push((end.ask.id, end.outcome, end.why));
+                }
+            }
+            if ends.len() == 2 {
+                break;
+            }
+        }
+        let first = heard.iter().position(|v| *v == 99).unwrap();
+        let ms = first as u64 / 24 - due * 10;
+        assert!(ms < 333, "{remark} {due}: {ms} ms");
+        let its = "Hi there.".len() * 1_600;
+        assert!(heard[first..first + its].iter().all(|v| *v == 99), "whole");
+        let after: usize = heard[first + its..].iter().filter(|v| **v != 0).count();
+        if remark {
+            assert_eq!(ends[0], ("story".into(), Went::Cut, Some("outranked")));
+            assert_eq!(after, 0);
+        } else {
+            let whole = |id: &str| (id.to_owned(), Went::Did, None);
+            assert_eq!(ends, [whole("smoke"), whole("story")]);
+            let before = heard[..first].iter().filter(|v| **v != 0).count();
+            // All of it was heard, and where a sentence was broken, that once more.
+            assert!(before + after > long.len() * 1_600, "{before} + {after}");
+        }
+        println!("due at {} ms: heard after {ms} ms", due * 10);
+    }
+}
+
+/// Somebody talks on for 25 s: a skill's line isn't said over them, and is once they are done.
+#[test]
+fn a_skills_line_waits_for_whoever_is_talking() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    let stuffy = Ask {
+        whose: ActFor::Owed,
+        by_us: 31 * S,
+        ..waits("stuffy")
+    };
+    room.desk.ask(stuffy, line("t-stuffy")).unwrap();
+    assert_eq!(room.steps(1_250), [""; 0], "over them");
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", false));
+    assert_eq!(room.steps(400)[0], "stuffy: begun");
+}
+
+/// A radio that was on already, or a noise with no word, keeps back no hello, and stops none that has begun.
+#[test]
+fn a_remark_waits_for_no_radio_and_no_noise() {
+    for radio in [true, false] {
+        for begun in [true, false] {
+            let mut room = Room::new();
+            let noise = |room: &mut Room| {
+                let state = if radio {
+                    TurnState::GoesOn
+                } else {
+                    TurnState::Speaking
+                };
+                room.desk
+                    .talks(of_line("l-9", state, (!radio).then_some(false)));
+            };
+            if !begun {
+                noise(&mut room);
+            }
+            let hello = Ask {
+                own: true,
+                whose: ActFor::Owed,
+                ..waits("r")
+            };
+            room.desk.ask(hello, line("t-r")).unwrap();
+            room.steps(4);
+            if begun {
+                noise(&mut room);
+            }
+            let told = room.steps(400);
+            assert_eq!(told, ["r: begun", "r: Did - - 8"], "{radio} {begun}");
+        }
+    }
+}
+
+/// A timer rings while the lamp tells somebody a story, and others talk beside it: each time the story stands still, so its
+/// sentence takes longer than the timer's words may wait for their beginning. They were given up four times over, 38 s long
+/// (the lamp, 27 Dec, 21:40). They come at the end of that sentence, or once the story is over, whichever is first, and the
+/// clock counts only from there.
+#[test]
+fn what_is_due_waits_for_the_end_of_the_sentence_and_no_clock_gives_it_up() {
+    let sentence = "And so the old lamp went down to the harbour every evening to look at the boats and the birds there.";
+    for (story, begins) in [
+        ([sentence, sentence, sentence].join(" "), "in it"),
+        (sentence.to_owned(), "behind it"),
+    ] {
+        let mut room = Room::new();
+        let words = piece("t-story", 1, &story, Some(AnswerEnd::Whole));
+        room.desk.ask(answer("story"), words).unwrap();
+        room.steps(50);
+        let due_us = room.now;
+        let timer = Ask {
+            asked_us: due_us,
+            by_us: due_us + 8 * S,
+            answers_nobody: true,
+            rings: true,
+            between: true,
+            whose: ActFor::Person,
+            ..answer("timer")
+        };
+        room.desk.ask(timer, line("t-timer")).unwrap();
+        // Its sound is made while the story still sounds.
+        let words = room.desk.words("timer").unwrap();
+        while let Some((nth, text)) = words.to_ask() {
+            words.sound(nth, &vec![9; text.len() * 1_600]);
+            words.sounded(nth);
+        }
+        // Two seconds of theirs in every four, as long as the timer hasn't sounded.
+        for n in 0..20 {
+            let id = format!("l-other-{n}");
+            room.desk.talks(of_line(&id, TurnState::Speaking, None));
+            room.steps(100);
+            room.desk.talks(of_line(&id, TurnState::Ended, Some(true)));
+            room.desk.judged(&verdict(&id, false));
+            if room
+                .steps(100)
+                .iter()
+                .any(|told| told.starts_with("timer: "))
+            {
+                break;
+            }
+        }
+        let told: Vec<_> = room.told.iter().map(String::as_str).collect();
+        assert!(told.contains(&"timer: begun"), "{begins}: {told:?}");
+        let over = told.iter().any(|told| told.starts_with("story: Did"));
+        assert_eq!(over, begins == "behind it", "{told:?}");
+    }
+}
+
+/// "Can you hear me?", and behind it lines of other voices, each for the lamp by its words (27 Dec, #13006): with no more
+/// said of them they took the answer along three times. Left alone by them it begins once the first of them is over, before
+/// that is judged, stands still for the next, which is known to be another's, and is said to its end.
+#[test]
+fn an_answer_that_a_line_leaves_alone_is_said_to_its_end() {
+    let leaves = |line: &str, stays: &str| CallPause {
+        leaves: Some(stays.to_owned()),
+        ..so_far(line, None)
+    };
+    for (stays, said) in [(Some("l-1"), true), (Some("l-0"), false), (None, false)] {
+        let mut room = Room::new();
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.desk.ask(for_somebody("a"), line("t-a")).unwrap();
+        room.steps(10);
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        if let Some(stays) = stays {
+            room.desk.so_far(&leaves("l-2", stays));
+        }
+        room.steps(4);
+        assert_eq!(room.heard() > 0, said, "{stays:?}: before it is judged");
+        if said {
+            room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+            room.steps(20);
+            let heard = room.heard();
+            room.steps(20);
+            assert_eq!(room.heard(), heard, "somebody speaks");
+            room.desk
+                .talks(of_line("l-3", TurnState::Ended, Some(true)));
+            room.desk.so_far(&leaves("l-3", "l-1"));
+            room.desk.judged(&verdict("l-3", true));
+        }
+        room.desk.judged(&verdict("l-2", true));
+        let told = room.steps(400).join(", ");
+        assert_eq!(told.contains("a: Did"), said, "{stays:?}: {told}");
+        assert_eq!(told.contains("user_interrupted"), !said, "{told}");
     }
 }

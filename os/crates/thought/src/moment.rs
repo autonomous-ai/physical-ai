@@ -179,6 +179,15 @@ impl Moments {
         }
     }
 
+    /// A picture without a final description cannot be checked. Completed
+    /// independent notes still have their own identity.
+    pub fn forget_about(&mut self, change: &pai_msgs::thought_forget::ForgetChange) {
+        self.held.clear();
+        self.writing = None;
+        self.chosen
+            .retain(|c| !matches!(c.came, Came::Pending) && !change.matches(&c.what));
+    }
+
     /// Something was forgotten: every picture goes, and every moment chosen, which may hold it.
     pub fn forget(&mut self) {
         self.let_go();
@@ -349,6 +358,22 @@ mod tests {
         let told = moments.told(S);
         assert_eq!(told.len(), SAID_ROOM / SAID_CHARS);
         assert!(told.iter().all(|told| !told.contains("short")));
+    }
+
+    #[test]
+    fn forgetting_one_moment_keeps_the_others_and_ignores_late_results() {
+        let mut moments = moments(vec![]);
+        moments.keep("s-1", S, "red bicycle", None);
+        moments.keep("s-2", 2 * S, "a rose", None);
+        moments.forget_about(&pai_msgs::thought_forget::ForgetChange {
+            before: "a".into(),
+            after: "b".into(),
+            about: vec![vec!["bicycle".into()]],
+        });
+        moments.came("s-1", Ok(()));
+        let told = moments.told(3 * S);
+        assert_eq!(told.len(), 1);
+        assert!(told[0].contains("rose"));
     }
 
     /// With no description the picture is still kept; a forget or a closed camera takes it all.

@@ -1,11 +1,11 @@
-# Find your way around Mirror
+# Find your way around the viewer
 
-Mirror shows your robot, what it senses and how it responds to your code.
+The viewer shows your robot, what it senses and how it responds to your code.
 Start with a simulated room. You can try it without a webcam or microphone.
 
 1. **Open the simulator.** With the [PhysicalAI SDK for Python](../python-setup.md) installed, run
    `pai env open dj-club`. A green dot beside the robot’s name
-   means Mirror is connected. Hover over the name to check the address.
+   means the viewer is connected. Hover over the name to check the address.
 2. **Look around.** Drag the scene to orbit and scroll to zoom. Open **Learn → Parts**
    to identify the robot’s parts. Click its name to change its appearance in **Customize**.
 3. **Try a response.** In a second terminal connected to the same simulator, run
@@ -35,9 +35,9 @@ Reloading also opens a simulated room.
 
 ## Watch a physical robot
 
-On the same network, open **☰ → Robot address** in your local Mirror, enter
+On the same network, open **☰ → Robot address** in your local viewer, enter
 the robot’s address (for example, `my-robot.local:8765`) and press Enter.
-You can also append `?robot=my-robot.local:8765` to the local Mirror URL.
+You can also append `?robot=my-robot.local:8765` to the local viewer URL.
 
 The studio shows the robot’s actual pose. **See** uses its camera, **Hear**
 shows its microphone level, and **Say** follows speech on its speaker.

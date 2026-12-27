@@ -251,6 +251,7 @@ mod tests {
             missed_skill: false,
             skill: Some(pai_msgs::ScheduleNotice {
                 words: None,
+                rang: false,
                 id: 2,
                 delivery: 3,
                 due_unix_ms: 1_000,

@@ -16,7 +16,7 @@
 //! {"model": "lamp-mind", "turns": [
 //!   {"when": "timer", "first_ms": 600, "every_ms": 40,
 //!    "say": "One minute, starting now.",
-//!    "calls": [{"name": "set_timer", "arguments": {"seconds": 60}}]},
+//!    "calls": [{"name": "set_timer", "arguments": {"text": "timer", "seconds": 60}}]},
 //!   {"role": "tool", "say": "Done."},
 //!   {"when": "slow", "first_ms": 3500, "say": "Late on purpose."},
 //!   {"when": "broken", "status": 503},

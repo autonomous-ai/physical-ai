@@ -2024,7 +2024,7 @@ lamp's scene `pai-gate` runs on the scene's clock, so the body reads its stop an
 ### `pai-act` gone (contract 0.151)
 
 What `pai-act` began, nobody else can end once it has died or hangs. So as `act/now` runs out (3 s,
-`act_in.rs`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `act/progress` `cut` or
+`pai_ipc::act_in`, `ActIn::left`), what plays ends as on a stop, and what waits goes: `act/progress` `cut` or
 `dropped`, why `act_gone`, by nobody (`body::ACT_GONE`). Safety's plays on. It happens once each time
 `pai-act` goes, never while it isn't there yet. The lamp stays alive, and stands or folds by its own clocks.
 
@@ -3128,7 +3128,9 @@ and stays there, however long: `upright`, `back`, `bent` or `low`, each the
 shoulder and the elbow a little down their own way to the fold (at most 0.27 of
 it), with the breath going on under it. A feeling, a move of the arm or an
 app's hold takes it out in 2 s; when that is over it settles into another one,
-never the one it left, in 4 s. A move is drawn on a standing lamp: where it takes a joint the
+never the one it left, in 4 s. Asked for a height by a `stand`, it settles into `upright` first, so
+that asked to stand up tall it doesn't sink again by itself, and leaves that as it leaves any other
+(`asked_to_stand_up_tall_it_stays_tall`). A move is drawn on a standing lamp: where it takes a joint the
 way the posture has taken it already, it goes from the stand and not from the seat, so the
 joint is as far down as the further of the two asks and never at their sum
 (`rest::taken_over`). `laugh` begun in a low seat threw the lamp 22 mm back where it is drawn to
@@ -5330,7 +5332,7 @@ the head's turn like any other move, and is over once the lamp is there: `did`, 
   kept for later. An arm joint at the warm mark (55 degrees) ends the staying up too: the lamp then folds
   `--awake-seconds` later, calmly, before the strain guard would sit it down.
 - **A person's stop,** or a claim that lapses, ends one on its way as `cut`; the arm goes on up and stays, or on down.
-- **`act/now` never said, or older than its 3 s** (`act_in.rs`: `pai-act` is gone): the body's own clocks.
+- **`act/now` never said, or older than its 3 s** (`pai_ipc::act_in`: `pai-act` is gone): the body's own clocks.
 
 The mood socket and `body/request` know neither name.
 
@@ -5378,7 +5380,7 @@ While a move asked with `instead` plays, one that comes by the mood socket or `b
 - **How it's made:** the door takes a still marker for each, and the motor loop swaps it, as it does `look_at_face`'s, for the move `aim::frames` makes from the pose the lamp is in. The reach it's held to:
   - the base inside the body's own span around home (`own_yaw_reach`, up to 42°);
   - the head inside its bounds, and the arm inside its window;
-  - none farther than a gesture may take it.
+  - none farther than a gesture may take it, in whole counts from the pose in whole counts: one count past it and the move is dropped whole.
 - **How it plays:** it eases in, holds 3 s, and eases back. Each pose and span is made once and kept.
 - **It is done once it is there** (`Glimpse::gesture_there`): its ease in over, nothing of the move before it, of the posture it rested in or of a lean left in the pose (within `lease::THERE_WITHIN`), the lamp read to go, and its motors there too (`aim_run::Arrival`). The head's pitch and the base are there by the lease's own measure: within `THERE_WITHIN` of their goals and still for `THERE_STEPS`, or stopped inside `REST_SLACK` for `REST_STOPPED_STEPS`. The arm is there within `THERE_WITHIN` of its goals and stopped for `THERE_STEPS`, or stopped anywhere for `REST_STOPPED_STEPS`, as it often rests further from its goal while it holds its weight. A look whose motors never get there is told at its end. `act/progress` says `did` then, so the first picture after it is the one it was asked for. The hold plays on, and `body/now` goes on naming its ask. Its end isn't told again.
 - **The next move needn't wait for the hold:** from that moment a newer one may take over (`blend::register`). Another whole-arm look goes straight on from where the first one holds the lamp, in one ease, when the sweep calls every pose on that way clear. If one isn't clear, or a hand or a pause comes between, the first eases out and the second is made from the pose, as before.

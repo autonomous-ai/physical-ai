@@ -44,6 +44,8 @@ struct Seen {
     to_us: Option<u64>,
     /// Back after so long that the world says how long they had been away.
     back: bool,
+    /// The numbers of those it is plainly not.
+    unlike: Vec<u64>,
 }
 
 /// Somebody at the lamp, from their coming to their leaving, with every face seen meanwhile.
@@ -110,11 +112,13 @@ fn stays(list: &WorldHappened, told: &Told<'_>) -> Vec<Stay> {
                     from_us: (entry.kind != K::FaceGone).then_some(entry.since_us),
                     to_us: None,
                     back: false,
+                    unlike: Vec::new(),
                 });
                 stay.faces.len() - 1
             });
             let seen = &mut stay.faces[at];
             seen.person = seen.person.take().or_else(|| entry.person.clone());
+            seen.unlike.clone_from(&entry.unlike);
             seen.to_us = (entry.kind == K::FaceGone).then_some(entry.since_us);
             seen.back |=
                 entry.kind == K::Known && entry.face.is_some_and(|face| face.away_s.is_some());
@@ -178,15 +182,38 @@ impl Stay {
                 None => all.push((whose, vec![seen])),
             }
         }
-        // A face lost and found again is known a moment later: a stranger beside somebody known was one only while both
-        // were in view.
-        let sure: Vec<&Seen> = (all.iter().filter(|(whose, _)| *whose != Whose::Unknown))
-            .flat_map(|(_, faces)| faces.iter().copied())
+        // The list says that a face went only once it hasn't been found again for a while. When it was last seen is known
+        // at once, and somebody the lamp doesn't know isn't told as here after that.
+        let last_seen = |n: u64| {
+            let gone = told.world?.pointer("/signals/gone")?.as_array()?;
+            gone.iter().find(|one| one["n"] == n)?["last_us"].as_u64()
+        };
+        // A face lost and found again is known a moment later. A stranger, where somebody known was there too, is one who
+        // was in view beside them, or whom the eyes read as somebody else than each of them.
+        let known: Vec<Vec<&Seen>> = (all.iter().filter(|(whose, _)| *whose != Whose::Unknown))
+            .map(|(_, faces)| faces.clone())
             .collect();
-        let beside = |one: &Seen| sure.iter().any(|other| together(one, other));
-        all.retain(|(whose, faces)| {
-            *whose != Whose::Unknown || sure.is_empty() || faces.iter().any(|one| beside(one))
-        });
+        let beside = |one: &Seen| {
+            known
+                .iter()
+                .flatten()
+                .any(|other| together(one, other, last_seen))
+        };
+        let none_of_them = |one: &Seen| {
+            // The eyes compare a face with those before it, so of two the later one says it.
+            let apart =
+                |other: &&Seen| one.unlike.contains(&other.n) || other.unlike.contains(&one.n);
+            let isnt = |them: &Vec<&Seen>| them.iter().any(apart);
+            known.iter().all(isnt)
+        };
+        for (whose, faces) in &mut all {
+            if *whose == Whose::Unknown {
+                let sure = |one: &&&Seen| beside(one) || none_of_them(one);
+                let theirs: Vec<u64> = faces.iter().filter(sure).map(|one| one.n).collect();
+                faces.retain(|one| theirs.contains(&one.n));
+            }
+        }
+        all.retain(|(_, faces)| !faces.is_empty());
         if all.is_empty() {
             let whose = if self.some_face {
                 Whose::Unknown
@@ -196,9 +223,12 @@ impl Stay {
             return vec![(whose, self.from_us, self.until)];
         }
         let alone = all.len() == 1;
-        let own = |faces: &[&Seen]| {
+        let own = |whose: &Whose, faces: &[&Seen]| {
             let from = faces.iter().filter_map(|seen| seen.from_us).min();
-            let gone = faces.iter().map(|seen| seen.to_us);
+            let unknown = *whose == Whose::Unknown;
+            let gone = faces
+                .iter()
+                .map(|seen| (seen.to_us).or_else(|| last_seen(seen.n).filter(|_| unknown)));
             // Still in view, or in view as the eyes were shut.
             let until = match gone.collect::<Option<Vec<u64>>>() {
                 Some(gone) => gone.into_iter().max().map_or(self.until, Until::Gone),
@@ -215,7 +245,7 @@ impl Stay {
             }
             // Out of sight for a moment is one time there; back after long is another.
             for faces in faces.chunk_by(|_, next| !next.back) {
-                let (from, until) = own(faces);
+                let (from, until) = own(&whose, faces);
                 times.push((whose.clone(), from.or(self.from_us), until));
             }
         }
@@ -223,10 +253,14 @@ impl Stay {
     }
 }
 
-/// Whether both were in view at one time.
-fn together(one: &Seen, other: &Seen) -> bool {
+/// Whether both were in view at one time. One whose going isn't told yet was there till it was `last_seen`.
+fn together(one: &Seen, other: &Seen, last_seen: impl Fn(u64) -> Option<u64>) -> bool {
     let from = |seen: &Seen| seen.from_us.unwrap_or(0);
-    let to = |seen: &Seen| seen.to_us.unwrap_or(u64::MAX);
+    let to = |seen: &Seen| {
+        (seen.to_us)
+            .or_else(|| last_seen(seen.n))
+            .unwrap_or(u64::MAX)
+    };
     from(one) < to(other) && from(other) < to(one)
 }
 
@@ -442,7 +476,19 @@ mod tests {
                     json!({"id": id, "xmin": left, "ymin": 0.1, "xmax": left + 0.2, "ymax": 0.4, "confidence": 0.9, "facing": true})
                 })
                 .collect();
-            lamp.look(serde_json::from_value(json!({"faces": boxes})).unwrap(), at);
+            // A face whose id begins with x is read as somebody else than everybody before, from its third second on.
+            let mut unlike = serde_json::Map::new();
+            for (face, _) in &faces {
+                let there = |s: &u64| in_view(*s).iter().any(|(id, _)| id == face);
+                if face.starts_with('x') && (0..=s).filter(there).count() > 2 {
+                    let others = (0..s).flat_map(&in_view).map(|(id, _)| id);
+                    let others: std::collections::BTreeSet<_> =
+                        others.filter(|id| id != face).collect();
+                    unlike.insert((*face).into(), json!(others));
+                }
+            }
+            let look = json!({"faces": boxes, "unlike": unlike});
+            lamp.look(serde_json::from_value(look).unwrap(), at);
             let known = faces.iter().filter_map(|(face, person)| {
                 Some(pai_world::known::KnownFace {
                     face: (*face).into(),
@@ -687,6 +733,124 @@ mod tests {
         assert_eq!(
             found,
             ["since 9 min ago, the one speaking to you now is here"]
+        );
+    }
+
+    /// Somebody comes while Ana is out, less than a minute after she went and less than a minute before she is back: the eyes
+    /// read them as somebody else, and that is told, with how long Ana herself was away. Not read well enough, they are
+    /// nobody's visitor and nobody's absence, as a face lost and found again.
+    #[test]
+    fn whoever_came_between_is_told_when_the_eyes_read_them_as_another() {
+        let day_with = |visitor: &'static str, gap: u64| {
+            day(
+                600,
+                "f9",
+                move |s| match s {
+                    5..200 => vec![("f1", Some(ANA))],
+                    s if (200 + gap..260 + gap).contains(&s) => vec![(visitor, None)],
+                    s if s >= 260 + 2 * gap => vec![("f9", Some(ANA))],
+                    _ => vec![],
+                },
+                nothing,
+            )
+        };
+        for gap in [2, 10, 45, 59, 90] {
+            let told = day_with("x5", gap);
+            let visits: Vec<_> = told
+                .iter()
+                .filter(|one| one.contains("you didn't recognise"))
+                .collect();
+            assert_eq!(visits.len(), 1, "{gap}: {told:?}");
+            // One who comes at once is read as another some seconds later, and by then Ana's minute isn't over.
+            assert!(
+                gap == 2
+                    || told
+                        .last()
+                        .unwrap()
+                        .ends_with("the one speaking to you now is here again"),
+                "{gap}: {told:?}"
+            );
+        }
+        assert_eq!(
+            day_with("f5", 45),
+            ["since 9 min ago, the one speaking to you now is here"]
+        );
+        // Somebody known who came only later: the visitor's face was read before theirs, so it is theirs that says so
+        // (Reviewer 5).
+        let ben_later = day(
+            600,
+            "f9",
+            |s| match s {
+                5..100 => vec![("f1", Some(ANA))],
+                130..190 => vec![("x5", None)],
+                220..300 => vec![("f7", Some(ANA))],
+                310..400 => vec![("x8", Some(BEN))],
+                410.. => vec![("f9", Some(ANA))],
+                _ => vec![],
+            },
+            nothing,
+        );
+        let visits = ben_later
+            .iter()
+            .filter(|one| one.contains("you didn't recognise"));
+        assert_eq!(visits.count(), 1, "{ben_later:?}");
+    }
+
+    /// The other way round: a visitor goes, and then Ana comes and asks, known at once, a second later or four. One visit that is
+    /// over, and Ana here since she came, also asked just after the visitor left (Rooms 16).
+    #[test]
+    fn a_visitor_before_somebody_known_is_a_visit_that_is_over() {
+        for (gap, known_after, asked_after) in [5, 10, 15]
+            .into_iter()
+            .flat_map(|gap| [0, 1, 4].map(|known| (gap, known)))
+            .flat_map(|(gap, known)| [12, 40, 110].map(|asked| (gap, known, asked)))
+        {
+            let came = 80 + gap;
+            let told = day(
+                came + asked_after,
+                "x2",
+                |s| match s {
+                    5..80 => vec![("f1", None)],
+                    s if s >= came => vec![("x2", (s >= came + known_after).then_some(ANA))],
+                    _ => vec![],
+                },
+                nothing,
+            );
+            let case =
+                format!("{gap} s, known after {known_after}, asked after {asked_after}: {told:?}");
+            assert_eq!(told.len(), 2, "{case}");
+            assert!(
+                told[0].ends_with("somebody you didn't recognise was here"),
+                "{case}"
+            );
+            assert!(
+                told[1].ends_with("the one speaking to you now is here"),
+                "{case}"
+            );
+            // Since she came, or since the eyes had read her as another, some two seconds later.
+            let since = [1, 2, 3, 4].map(|s| {
+                let ago = crate::now::for_how_long((asked_after - s) * S);
+                format!("since {ago} ago")
+            });
+            assert!(
+                since.iter().any(|since| told[1].starts_with(since)),
+                "{case}"
+            );
+        }
+        // Not read as another: it may be Ana herself, whom it knew only later. Nobody's visit.
+        let one = day(
+            200,
+            "f2",
+            |s| match s {
+                5..80 => vec![("f1", None)],
+                90.. => vec![("f2", (s >= 94).then_some(ANA))],
+                _ => vec![],
+            },
+            nothing,
+        );
+        assert_eq!(
+            one,
+            ["since 3 min ago, the one speaking to you now is here"]
         );
     }
 

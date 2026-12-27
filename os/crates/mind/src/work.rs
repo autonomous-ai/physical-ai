@@ -222,8 +222,11 @@ impl Mind {
             let face = self.sayer_of(line).and_then(|speaker| speaker.face_n);
             if crate::owed::answerer(
                 one,
-                person.as_deref(),
-                face,
+                crate::owed::Speaks {
+                    person: person.as_deref(),
+                    face,
+                    voice: self.voice_said(line),
+                },
                 &world,
                 self.senses.private_room(),
             )
@@ -371,6 +374,16 @@ pub fn another_person(whose: Option<&str>, who: Option<&str>) -> bool {
     whose.zip(who).is_some_and(|(whose, who)| whose != who)
 }
 
+/// What of `to`'s is still being done, by the words it was asked in: what a forget leaves.
+pub(crate) fn by_words(work: &[TaskWork], to: To<'_>) -> Vec<String> {
+    let going = work.iter().filter(|one| {
+        one.status == WorkStatus::Started && !one.awaiting_stop() && is_theirs(one, to, None)
+    });
+    going
+        .filter_map(|one| Some(format!("work {}", json!(one.goal.as_ref()?))))
+        .collect()
+}
+
 /// Ongoing work of the same kind, excluding another known person's work.
 pub fn under_way<'a>(
     work: &'a [TaskWork],
@@ -463,6 +476,15 @@ mod tests {
 
     const ANA: &str = "p-0123456789abcdef";
     const MIN_US: u64 = 60_000_000;
+
+    /// A forget leaves what is still being done, and names none of it but to whose it is.
+    #[test]
+    fn what_a_forget_leaves_is_theirs_and_under_way() {
+        let trains = ["work \"trains to Hanoi\""];
+        assert_eq!(by_words(&work(), To::One(Some(ANA))), trains);
+        assert!(by_words(&work(), To::One(None)).is_empty());
+        assert_eq!(by_words(&work(), To::Room).len(), 2);
+    }
 
     fn work() -> Vec<TaskWork> {
         of(&json!({"self": {"tasks": [

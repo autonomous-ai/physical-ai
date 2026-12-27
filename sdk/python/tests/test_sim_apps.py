@@ -246,7 +246,7 @@ def test_lm_mirror_finds_a_page_on_the_simulated_lamp(tmp_path, capsys):
     finally:
         bridge.close()
     assert sim_worker.main(["--mirror", str(tmp_path / "assets")]) == 2  # no index.html there
-    assert "no Mirror build" in capsys.readouterr().err
+    assert "no viewer build" in capsys.readouterr().err
 
 
 def test_long_log_lines_are_read_in_bounded_chunks_without_losing_the_tail():
