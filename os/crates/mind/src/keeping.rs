@@ -25,7 +25,9 @@ fn state(reading: Option<Observed<bool>>) -> &'static str {
 fn stored(keeps: MemoryKeeps) -> String {
     let days = keeps.days;
     let text = if keeps.guests_only {
-        format!("conversation text (guest-marked {days} days, others until forgotten)")
+        format!(
+            "conversations as text (if guest {days} days, otherwise until forgotten, this setting gives no identity)"
+        )
     } else {
         format!("conversations as text for {days} days")
     };
@@ -35,7 +37,9 @@ fn stored(keeps: MemoryKeeps) -> String {
         "saving new pictures off"
     };
     let trace = if keeps.trace_hours == 0 { "off" } else { "on" };
-    format!("Recordings here: {text}. Photo storage policy: {pictures}. Private text log {trace}.")
+    format!(
+        "Recordings here: {text}. Photo storage policy: {pictures}. Separate local processing trace {trace}."
+    )
 }
 
 pub(super) fn note(f: SenseFacts) -> String {
@@ -105,15 +109,15 @@ mod tests {
         assert!(old.contains("Storage may be active"));
         assert!(!old.contains("Both mics are closed"));
         assert!(!old.contains("camera off"));
-        assert!(!old.contains("Private text log off"));
+        assert!(!old.contains("Separate local processing trace off"));
         assert!(!old.contains("8 days"));
         assert!(old.contains("how long is not known right now"));
         assert!(!old.contains("Recordings here:"));
         assert!(!old.contains("selected moments as still photos"));
         let before = note(now(Some(&world), 2));
-        assert!(before.contains("guest-marked 8 days, others until forgotten"));
+        assert!(before.contains("if guest 8 days, otherwise until forgotten"));
         assert!(before.contains("selected moments as still photos"));
-        assert!(before.contains("Private text log on"));
+        assert!(before.contains("Separate local processing trace on"));
         assert!(before.contains("camera not known right now"));
         assert_eq!(before.trim().lines().count(), 2);
     }
@@ -128,6 +132,6 @@ mod tests {
         });
         assert!(message.contains("conversations as text for 5 days"));
         assert!(message.contains("saving new pictures off."));
-        assert!(message.contains("Private text log off"));
+        assert!(message.contains("Separate local processing trace off"));
     }
 }
