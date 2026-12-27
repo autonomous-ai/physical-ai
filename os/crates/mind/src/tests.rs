@@ -9497,7 +9497,7 @@ impl crate::model::Model for JobChoices {
         {
             self.0.ask(ask)
         } else {
-            Scripted::new(vec![Turn::says(&[])]).ask(ask)
+            Scripted::new(vec![Turn::says(&["1 stands\n2 stands\n3 stands"])]).ask(ask)
         }
     }
 }
@@ -9638,6 +9638,8 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
                 .starts_with("A lamp that talks with people at home hands")
             {
                 self.0.send(tx).unwrap();
+            } else {
+                return Scripted::new(vec![Turn::says(&["1 stands\n2 stands\n3 stands"])]).ask(ask);
             }
             rx
         }
@@ -9822,7 +9824,7 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             self.0.load(Ordering::SeqCst)
         }
     }
-    for forgotten in [false, true] {
+    for (forgotten, lost) in [(false, false), (true, false), (false, true)] {
         let memory = Arc::new(Memory::default());
         let handed = Handed::answering(Ok(()));
         let mind = Mind::with_tasks(
@@ -9847,12 +9849,17 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             // No spoken line or separate notification closes this question.
             mind.talk_again();
             assert!(mind.let_off_open.lock().unwrap().is_empty());
-        } else {
+        } else if !lost {
             mind.let_off_open.lock().unwrap().clear();
         }
-        tokio::time::timeout(Duration::from_secs(5), stream.closed())
-            .await
-            .unwrap();
+        if lost {
+            // No forget or supersession. The stream ends without an answer.
+            drop(stream);
+        } else {
+            tokio::time::timeout(Duration::from_secs(5), stream.closed())
+                .await
+                .unwrap();
+        }
         sent_after_selection(&mind).await;
         assert!(choices.asked().is_empty());
         let asks = handed.asks();
@@ -23128,7 +23135,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             ..line.clone()
         };
         let turn = u64::MAX - u64::from(secret);
-        let asking = let_off::Asking::new(async { vec![0] });
+        let asking = let_off::Asking::new(async { Some(vec![0]) });
         mind.let_off_open.lock().unwrap().push(let_off::Open {
             turn,
             face: line.face.clone(),
