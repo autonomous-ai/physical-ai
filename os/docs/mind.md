@@ -328,7 +328,7 @@ prepared earlier that nobody heard are rewritten if the company changed. The mod
 put it. The reminder still rings on time, even in an empty room.
 
 **A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
-`pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
+`pai-act` for, at a person's rank. Its words go to the voice as a talk, in as many pieces as an answer of that length has, so its end says
 how much of it was heard (`heard`). A newer line doesn't drop it. While a line is answered knowing what is due, it isn't asked: "is my tea
 ready?", said just then, is answered first. No other line keeps it, open or not judged yet: the voice begins nothing over one, says it at
 once when that was nobody's, and ends it unheard, to be told again, when it was for the lamp. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
