@@ -18,7 +18,8 @@ fn sign(ask: ActRequest) -> LightRequest {
     let args = &ask.action.args;
     LightRequest {
         claim: Claim {
-            source: format!("expression-{}", ask.cause.unwrap()),
+            // The point while it thinks takes the place of the lift for the call, under the same source.
+            source: LightRequest::CALLED.into(),
             priority: Priority::Conversation,
             clock_id: "boot".into(),
             until_us: ask.at_us + args["lasts_ms"].as_u64().unwrap() * 1000,
