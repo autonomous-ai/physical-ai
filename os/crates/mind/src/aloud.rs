@@ -1352,13 +1352,19 @@ impl Mind {
         };
         // The voice found no moment for it: somebody else's line was open all the time. Nothing has made it wrong,
         // so it is said once they are done. Lost without a word, it was 12 of 171 answers (26 Dec, #12992).
-        if matches!(went, Some((Went::Dropped, _)))
-            && on()
-            && self.ran_out(&first).await
-            && self.still_good(left.made.as_ref()).await
-        {
-            self.no_moment.store(true, Ordering::SeqCst);
-            return Part::GaveWay(left.go_on_from(&given, 0, marks));
+        if matches!(went, Some((Went::Dropped, _))) && self.ran_out(&first).await {
+            let ends = if on() {
+                self.ends_it(left.made.as_ref()).await
+            } else {
+                Some("a newer line, a stop or a mute")
+            };
+            let Some(why) = ends else {
+                self.no_moment.store(true, Ordering::SeqCst);
+                return Part::GaveWay(left.go_on_from(&given, 0, marks));
+            };
+            eprintln!(
+                "pai-mind: {first}: the voice had no moment for it, and it is said no more: {why}"
+            );
         }
         left.words.close();
         if let Some((Went::Failed, heard)) = went
@@ -1400,15 +1406,21 @@ impl Mind {
         }
     }
 
-    /// Whether an answer `made` a while ago is still to be said. Not after a forget since, as its words may be of what was
-    /// forgotten; one that answers "forget that" is made after its own. Not with nobody there, and not once somebody
-    /// is there who wasn't: they didn't hear the question. In a private room everybody may hear everything.
-    async fn still_good(&self, made: Option<&Made>) -> bool {
+    /// What ends an answer `made` a while ago that nobody has heard, if anything. A forget since, as its words may be of
+    /// what was forgotten; one that answers "forget that" is made after its own. Nobody there, or somebody who wasn't:
+    /// they didn't hear the question. In a private room everybody may hear everything.
+    async fn ends_it(&self, made: Option<&Made>) -> Option<&'static str> {
         let world = self.world().await.unwrap_or_default();
         let known = |who: &String| made.is_none_or(|made| made.before_whom.contains(who));
-        made.is_none_or(|made| made.forgot_us == self.senses.forgot_us())
-            && world["here"]["someone"] != false
-            && (self.senses.private_room() || crate::looked::in_view(&world).iter().all(known))
+        if made.is_some_and(|made| made.forgot_us != self.senses.forgot_us()) {
+            Some("a forget")
+        } else if world["here"]["someone"] == false {
+            Some("nobody is there")
+        } else if !self.senses.private_room() && !crate::looked::in_view(&world).iter().all(known) {
+            Some("somebody is in view who wasn't")
+        } else {
+            None
+        }
     }
 
     /// Whether something a person asked for, and not in `line`, has the voice's turn or waits for it.
@@ -1827,7 +1839,7 @@ fn split_at(words: &str, at: u32) -> (&str, &str) {
     words.split_at(end.map_or(words.len(), |(end, _)| end))
 }
 
-/// What was so as an answer was made ([`Mind::still_good`]).
+/// What was so as an answer was made ([`Mind::ends_it`]).
 struct Made {
     forgot_us: u64,
     /// Everybody in view ([`crate::looked::in_view`]).
