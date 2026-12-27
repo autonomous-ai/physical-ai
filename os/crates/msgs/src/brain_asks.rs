@@ -237,7 +237,7 @@ pub struct MindMomentRequest {
 }
 
 /// A step's `talk` (contract 0.33): what to say, never the words, from
-/// `pai-choice`, which asks it only while speech is open, one at a time.
+/// `pai-act`, which asks it only while speech is open, one at a time.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindTalk {
     /// The action's own id (`<step id>-<n>`): the reply's `taken` names it.

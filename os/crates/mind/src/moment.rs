@@ -1277,19 +1277,17 @@ impl Mind {
             return self.quiet(reply, nothing, decision).await;
         }
         // Said through the voice, and taken once the voice has taken it inside the deadline. The
-        // ask's own deadline is the choice's, so the voice never starts words it was asked too
-        // late. The choice waits for this answer before it runs the skill itself, so words the
-        // voice took by the choice's deadline are taken; any it took past it are stopped: the lamp
-        // never says a hello twice.
+        // ask's own deadline is the asker's, so the voice never starts words it was asked too
+        // late. Words it took by that deadline are taken; any it took past it are stopped: the
+        // lamp never says a hello twice.
         if matches!(to, SaidFor::Due { .. }) && self.work_on_call(&ids).await {
             return self
                 .quiet(reply, nothing, decide(false, Some(quiet::ON_A_CALL)))
                 .await;
         }
         // Reserved, all at once, just before they are said: if another moment said any of them
-        // meanwhile, or is saying it now, these words (which name it) are not said, and only what
-        // was said is answered taken, so the choice still has the rest (Reviewer 4's P3 on
-        // #12205). The reservation is let go if the voice doesn't take the words.
+        // meanwhile, or is saying it now, these words are not said, and only what was said is
+        // answered taken. The reservation is let go if the voice doesn't take the words.
         if let Err(said) = self.reserve(&ids) {
             let again = Taken {
                 taken: said,
@@ -1615,7 +1613,7 @@ impl Mind {
 /// door goes on. Blocking: run it on a thread of its own.
 ///
 /// The door is private, as `skills/run` is: only a private door names its caller off Linux (by its
-/// reply socket, `docs/bus.md` "On a developer's machine"), so a public one refused the choice on a
+/// reply socket, `docs/bus.md` "On a developer's machine"), so a public one refused its caller on a
 /// Mac as `not allowed` every time, and every hello and reminder of the virtual lamp went plain.
 pub fn serve(
     bus: &Bus,

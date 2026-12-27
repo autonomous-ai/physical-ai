@@ -1802,80 +1802,62 @@ fn ids_and_lists_are_bounded() {
         .is_err()
     );
 
-    // A moment and its answer: at most as many impulses as skills hold.
-    let ids = |n: usize| (0..n).map(|n| format!("i{n}")).collect::<Vec<_>>();
-    let moment = MindMomentRequest {
-        impulses: ids(MindMomentRequest::MOST),
+    // A moment is a talk (contract 0.447): its id is what the reply takes.
+    let talk = MindTalk {
+        id: "s1-0".into(),
+        what: "greet him".into(),
+        answers: None,
+        args: Default::default(),
+        // Work it offers (contract 0.109).
+        task: Some("compare small sofas".into()),
+        withheld: None,
+        forgot_us: None,
+    };
+    let moment = |talk| MindMomentRequest {
+        talk,
         opening: Opening::Settled,
         deadline_ms: 1,
-        talk: None,
     };
-    assert_eq!(moment.check(), Ok(()));
-    // The stream's talk (contract 0.33): no impulse needed, and its id is
-    // what the reply takes.
-    let talk = MindMomentRequest {
-        impulses: vec![],
-        talk: Some(MindTalk {
-            id: "s1-0".into(),
-            what: "greet him".into(),
-            answers: None,
-            args: Default::default(),
-            // Work it offers (contract 0.109).
-            task: Some("compare small sofas".into()),
-            withheld: None,
-            forgot_us: None,
-        }),
-        ..moment.clone()
-    };
-    assert_eq!(talk.check(), Ok(()));
-    let took = MindMomentReply {
-        taken: vec!["s1-0".into()],
+    let asked = moment(talk.clone());
+    assert_eq!(asked.check(), Ok(()));
+    let took = |ids: &[&str]| MindMomentReply {
+        taken: ids.iter().map(|id| (*id).to_owned()).collect(),
         said: true,
         ..Default::default()
     };
-    assert_eq!(took.check_answers(&talk), Ok(()));
-    assert!(took.check_answers(&moment).is_err());
+    assert_eq!(took(&["s1-0"]).check_answers(&asked), Ok(()));
+    assert!(took(&["s2-0"]).check_answers(&asked).is_err());
+    assert!(took(&["s1-0", "s1-1"]).check().is_err());
+    assert!(took(&[]).check().is_err());
     for bad in [
         MindTalk {
             what: " ".into(),
-            ..talk.talk.clone().unwrap()
+            ..talk.clone()
         },
         MindTalk {
             what: "x".repeat(MindTalk::WHAT_MOST + 1),
-            ..talk.talk.clone().unwrap()
+            ..talk.clone()
         },
         MindTalk {
             task: Some(" ".into()),
-            ..talk.talk.clone().unwrap()
+            ..talk.clone()
         },
         MindTalk {
             id: "".into(),
-            ..talk.talk.clone().unwrap()
+            ..talk
         },
     ] {
-        let asked = MindMomentRequest {
-            talk: Some(bad),
-            ..talk.clone()
-        };
+        let asked = moment(bad);
         assert!(asked.check().is_err(), "{asked:?}");
     }
-    let over = MindMomentRequest {
-        impulses: ids(MindMomentRequest::MOST + 1),
-        ..moment.clone()
-    };
-    assert!(over.check().is_err());
-    let all = MindMomentReply {
-        taken: ids(MindMomentRequest::MOST),
-        said: true,
-        ..Default::default()
-    };
-    assert_eq!(all.check(), Ok(()));
-    let too_many = MindMomentReply {
-        taken: ids(MindMomentRequest::MOST + 1),
-        said: true,
-        ..Default::default()
-    };
-    assert!(too_many.check().is_err());
+    // What an older `pai-act` sent beside it is passed over, and an ask with no talk is none.
+    let older = json!({"impulses": [], "opening": "settled", "deadline_ms": 1, "talk": asked.talk});
+    assert_eq!(
+        serde_json::from_value::<MindMomentRequest>(older).unwrap(),
+        asked
+    );
+    let none = json!({"impulses": ["i1"], "opening": "settled", "deadline_ms": 1});
+    assert!(serde_json::from_value::<MindMomentRequest>(none).is_err());
 
     // The gate's scopes and the view's holds, the lamp's acts under way and
     // what it waits on.
