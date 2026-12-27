@@ -14384,6 +14384,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
                     asks: false,
                 },
             ),
+            say("d-1.ab-3-s1", "d-1.ab-3", &[], acts::SaidFor::SoundOnly),
         )
     });
     let goal = loop {
@@ -14436,7 +14437,22 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     let start_before = due.body["start_before_us"].as_u64().unwrap();
     assert!(start_before > now + acts::SAY_START_WITHIN_US);
     let due = voice.accept(due).unwrap();
-    assert_eq!(asked.join().unwrap(), (Ok(id), Ok(due)));
+    let alert = voice.recv_goal(Duration::from_secs(4)).unwrap().unwrap();
+    assert_eq!(alert.body["claim"]["priority"], "person");
+    assert_eq!(alert.body["rings"], true);
+    assert_eq!(alert.body["ring"], "timer");
+    assert_eq!(alert.body["answers"], false);
+    for key in ["text", "talk", "marks", "file", "sound"] {
+        assert!(alert.body.get(key).is_none());
+    }
+    // And the voice takes it for just that.
+    let read = pai_speak::door::read(&alert, pai_bus::monotonic_us());
+    let Ok(pai_speak::door::Read::Ring(ring)) = read else {
+        panic!("no ring: {read:?}");
+    };
+    assert_eq!((ring.ring, ring.rings), (Some(pai_msgs::Ring::Timer), true));
+    let alert = voice.accept(alert).unwrap();
+    assert_eq!(asked.join().unwrap(), (Ok(id), Ok(due), Ok(alert)));
 }
 
 /// What came of a long job was put into one piece, which the voice refuses over 900 bytes: it was asked for again and
