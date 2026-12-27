@@ -8917,6 +8917,13 @@ impl Engine {
                 return Err(SkillsTurnReply::PART_OF_THE_ROBOT);
             }
         }
+        // As its page says, and as the gate has it: no word said to the lamp takes a warning away. Named with others it
+        // stays on, and they are turned.
+        let stays =
+            |name: &str| ask.to.is_some_and(|to| to != SkillTurn::On) && gate::warning(name);
+        if !ask.skills.is_empty() && ask.skills.iter().all(|name| stays(name)) {
+            return Err(SkillsTurnReply::ONLY_IN_THE_APP);
+        }
         // The app may have just moved a switch, even when the person only asks how it stands.
         let verified = self.refresh_off().is_some();
         let states = |engine: &Self| -> BTreeMap<_, _> {
@@ -8935,7 +8942,7 @@ impl Engine {
         };
         let was = states(self);
         let mut write = false;
-        for skill in was.keys() {
+        for skill in was.keys().filter(|skill| !stays(skill)) {
             self.snoozed.remove(skill);
             self.done_until.remove(skill);
             match to {
@@ -8960,6 +8967,9 @@ impl Engine {
         let skills = states(self);
         let effect = if until_restart {
             None
+        } else if (skills.iter()).any(|(name, now)| stays(name) && *now == SkillTurn::On) {
+            // Never "it was so already": what was to go off is on.
+            Some(Effect::Partly)
         } else if was == skills {
             Some(Effect::Already)
         } else if was.iter().any(|(name, before)| skills[name] == *before) {

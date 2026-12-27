@@ -1211,7 +1211,49 @@ def room(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [{"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}]
 
 
-KINDS = {"room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# The air as its sensor reads it, for the two skills the thinking picks by it, and what the question on the skills then says of it.
+AIR_TURNS = {"stuffy-air": ("co2_ppm=1500 pm2_5=8", "Stuffiness from CO₂: stuffy"), "dusty-air": ("co2_ppm=700 pm2_5=60", "The air is dusty.")}
+CLEAN = "co2_ppm=700 pm2_5=8"
+
+
+def airs(draw):
+    """Somebody at the desk, and the air turns: stuffy, dusty, and then as if something burned. Nobody speaks of it, so each skill has the sensor's word
+    alone. The thinking's script picks the first two, once each, when the question says so. The smoke warning is picked by nobody: it has its own trigger,
+    and waits for a pause where he is speaking just then. The air stays bad to the end, and nothing is said twice."""
+    events, turns, thoughts, cases = [(1, f"air {CLEAN}"), (4, "arrive"), (7, "sit"), (9, "look away")], [], [], []
+    order, now = list(AIR_TURNS), 24.0
+    draw.shuffle(order)
+    for skill in order:
+        reading, told = AIR_TURNS[skill]
+        with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
+            steps = tomllib.load(page)["do"]
+        note = next(step["say"]["note"] for step in steps if "say" in step)[:60]
+        parts = [told for key, told in (("body", "movement"), ("light", "light")) if any(key in step for step in steps)]
+        line = f"This is the line of {skill.replace('-', ' ')}."
+        events.append((now, f"air {reading}"))
+        thoughts.append({"first": "these are your skills, each with what it is for", "when": told, "whole": True, "first_ms": 400, "say": f"{skill}: {told}"})
+        turns.append({"when": note, "first_ms": 400, "say": line})
+        cases.append({"skill": skill, "at_s": now, "line": line, "note": note, "parts": parts})
+        now += draw.choice((34, 40, 46))
+        events.append((now, f"air {CLEAN}"))
+        now += 12
+    # A sharp rise, within a minute, held to the end.
+    top, began = draw.choice((180, 260, 400, 1000)), now
+    for step in range(1, 7):
+        events.append((round(began + 5 * step, 1), f"air co2_ppm=700 pm2_5={8 + round((top - 8) * step / 6)}"))
+    talks = draw.random() < 0.5
+    if talks:
+        events += [(began + 45, f"talk {at(began + 72)}"), (began + 71, "say and that is how we did it last year")]
+    cases.append({"skill": "smoky-air", "at_s": began, "top": top, "talks_until_s": began + 72 if talks else None})
+    events.append((began + 150, "end"))
+    calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
+            "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+        {"again": True, "first": "these are your skills, each with what it is for", "first_ms": 300, "say": "none"},
+        {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
+
+
+KINDS = {"airs": airs, "room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 
