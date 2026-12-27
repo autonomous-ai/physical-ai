@@ -74,6 +74,20 @@ struct Saying {
     cancel: Arc<AtomicBool>,
     /// A person stopped it ([`State::stop`]).
     stopped: bool,
+    /// It answers nobody: a line that begins over it cuts it only once it is known to be for the lamp.
+    remark: bool,
+}
+
+/// How a person ends what the lamp says.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum By {
+    /// A word for it, or a button.
+    Asking,
+    /// They begin to speak. The real voice is silent from there, and goes on if they speak to somebody else
+    /// (`Desk::settled`). This one ends an answer and lets a remark sound on.
+    Beginning,
+    /// What they said was for the lamp.
+    SpeakingToIt,
 }
 
 impl State {
@@ -99,8 +113,8 @@ impl State {
     /// `asked`'s line begins; `cancelled` is what cuts it. An exact one that names no line it answers is a remark
     /// (contract 0.286), as the real voice's is: the lamp speaks, and the body isn't held by it.
     fn begin(&mut self, asked: &Value, cancelled: &Arc<AtomicBool>) {
-        self.sounds(cancelled);
         let exact = asked["exact"] == true;
+        self.sounds(cancelled, exact && answers(asked).is_none());
         if !exact {
             self.progress = Voice::Speaking;
         }
@@ -126,13 +140,14 @@ impl State {
     }
 
     /// What `cancelled` cuts sounds now.
-    fn sounds(&mut self, cancelled: &Arc<AtomicBool>) {
+    fn sounds(&mut self, cancelled: &Arc<AtomicBool>, remark: bool) {
         if self.saying.is_empty() {
             self.spoken_over = false;
         }
         self.saying.push(Saying {
             cancel: Arc::clone(cancelled),
             stopped: false,
+            remark,
         });
     }
 
@@ -148,19 +163,25 @@ impl State {
     }
 
     /// A person said stop: cuts what is being spoken, whoever asked for it. False with nothing.
-    fn stop(&mut self, spoken_over: bool) -> bool {
-        if !spoken_over {
+    fn stop(&mut self, by: By) -> bool {
+        if by == By::Asking {
             self.stopped_us = Some(self.bus.now().monotonic_us);
         }
-        if self.saying.is_empty() {
-            return false;
-        }
-        for one in &mut self.saying {
+        let ends = |one: &&mut Saying| match by {
+            By::Asking => true,
+            By::Beginning => !one.remark,
+            By::SpeakingToIt => one.remark,
+        };
+        let mut ended = false;
+        for one in self.saying.iter_mut().filter(ends) {
             one.cancel.store(true, Ordering::SeqCst);
             one.stopped = true;
+            ended = true;
         }
-        self.spoken_over = spoken_over;
-        true
+        if ended {
+            self.spoken_over = by != By::Asking;
+        }
+        ended
     }
 
     fn say(&mut self, now: VoiceState) {
@@ -754,8 +775,12 @@ fn say(
     };
     // A stop heard over the voice (`brain.rs`'s hand-over): what is being said ends, whoever asked for it.
     if asked["stop"] == true {
-        // `begins`: by beginning to speak, not by a word or a button.
-        let outcome = if locked(state).stop(asked["begins"] == true) {
+        let by = match asked["by"].as_str() {
+            Some("beginning") => By::Beginning,
+            Some("speaking_to_it") => By::SpeakingToIt,
+            _ => By::Asking,
+        };
+        let outcome = if locked(state).stop(by) {
             "stopped"
         } else {
             "nothing"
@@ -1239,7 +1264,7 @@ mod tests {
                 "{asked}"
             );
             assert_eq!(state.progress, progress, "{asked}");
-            assert!(state.stop(false) && cancelled.load(Ordering::SeqCst));
+            assert!(state.stop(By::Asking) && cancelled.load(Ordering::SeqCst));
             assert!(state.end(&cancelled));
             let message = said.recv(Duration::from_secs(2)).unwrap().unwrap();
             let rests = message.parse::<VoiceState>().unwrap();

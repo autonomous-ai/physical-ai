@@ -1,4 +1,5 @@
 use super::*;
+use crate::voice::By;
 use pai_msgs::{ActProgress, LineBy};
 
 /// A claim as `pai-mind` makes one for its own line at an opening: `skill`, on the host's clock.
@@ -311,7 +312,42 @@ fn the_minds_own_line_waits_while_someone_talks() {
     ask("d-1-s3", 300_000, None);
     let expired = Some("expired".to_owned());
     assert_eq!(ended(), ("d-1-s3".into(), Went::Dropped, expired));
+    // A television talks on. As its line is known to be for nobody here, the remark begins, as on a lamp.
+    let mut turns =
+        (bus.publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "t")).unwrap();
+    let mut verdicts =
+        (bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "t")).unwrap();
+    let at_us = pai_bus::monotonic_us();
+    let over = json!({"line": "tv-1", "state": "ended", "since_us": at_us, "words": true});
+    turns.publish_json(at_us, &over).unwrap();
+    ask("d-1-s4", 20_000_000, None);
+    assert!(heard.recv(Duration::from_millis(300)).unwrap().is_some());
+    assert!(heard.recv(Duration::from_millis(500)).unwrap().is_none());
+    let others = json!({"line": "tv-1", "called": {"open": false}, "said_to": "person", "settled": true,
+        "waited_ms": 9, "ended_us": at_us, "at_us": at_us});
+    verdicts.publish_json(at_us, &others).unwrap();
+    assert_eq!(ended(), ("d-1-s4".into(), Went::Did, None));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Who begins to speak ends an answer. A remark goes on: only a line that was for the lamp ends that.
+#[test]
+fn a_remark_ends_for_a_line_that_was_for_the_lamp_and_not_for_one_that_begins() {
+    let (root, _bus, _mind, voice) = door_and_voice("remark-cut");
+    for (remark, by, ends) in [
+        (true, By::Beginning, false),
+        (true, By::SpeakingToIt, true),
+        (true, By::Asking, true),
+        (false, By::Beginning, true),
+        (false, By::SpeakingToIt, false),
+    ] {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        locked(&voice).sounds(&cancelled, remark);
+        assert_eq!(locked(&voice).stop(by), ends);
+        assert_eq!(cancelled.load(Ordering::SeqCst), ends);
+        assert_eq!(locked(&voice).over(&cancelled), ends);
+    }
+    let _ = std::fs::remove_dir_all(root);
 }
 
 /// What a person asked to be told of, as a reminder that is due, starts in a pause of the talk and
@@ -686,10 +722,10 @@ fn a_stop_ends_what_was_asked_before_it_and_had_not_begun() {
     let first = json!({"talk": "t-1", "n": 1, "text": "Just a look.", "answers_line": "h-1", "cause": "d-1",
         "claim": minds_claim("skill", 20_000_000)});
     first_goal(&mut mind, "say-1", &first).unwrap();
-    assert!(!locked(&voice).stop(true));
+    assert!(!locked(&voice).stop(By::Beginning));
     let more = json!({"talk": "t-1", "n": 2, "text": " It is"});
     mind.goal("say-1b", &more, wait).unwrap().unwrap();
-    assert!(!locked(&voice).stop(false));
+    assert!(!locked(&voice).stop(By::Asking));
     let end = loop {
         let told = acts.recv(wait).unwrap().expect("its end is told");
         if let Some(end) = told.parse::<ActProgress>().unwrap().end() {

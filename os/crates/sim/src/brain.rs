@@ -680,7 +680,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             let press = press.and_then(|state| state.latest_stop);
             if let Some(press) = press.filter(|press| press.stamp.at_us > pressed_us) {
                 pressed_us = press.stamp.at_us;
-                if let Err(error) = stop_saying(say_socket, false) {
+                if let Err(error) = stop_saying(say_socket, "asking") {
                     eprintln!("pai-sim: a press did not reach the voice ({error})");
                 }
             }
@@ -708,7 +708,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             // just before it says the line, as the real one does. Asked of the voice itself: of an exact line
             // `voice/state` says nothing.
             let mut since_us = now_us;
-            let cut_an_answer = stop_saying(say_socket, true).unwrap_or_else(|error| {
+            let cut_an_answer = stop_saying(say_socket, "beginning").unwrap_or_else(|error| {
                 eprintln!("pai-sim: a cut did not reach the voice ({error})");
                 false
             });
@@ -838,11 +838,12 @@ const PAUSE_FRESH_US: u64 = 1_000_000;
 
 /// What the lamp says ends here, and nothing is said back.
 fn cut(say_socket: &Path) {
-    if let Err(error) = stop_saying(say_socket, false) {
+    if let Err(error) = stop_saying(say_socket, "asking") {
         eprintln!("pai-sim: a cut did not reach the voice ({error})");
     }
 }
 
+/// A line that was for the lamp ends a remark it was said over (`Desk::settled`): as it began it wasn't known yet for whom.
 /// A pause or a stop `pai-mind` judged over the lamp's words cuts them, as in the real voice, which takes both from the gate's
 /// `act/request`. A word that may be one cuts nothing (contract 0.403).
 fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
@@ -851,6 +852,13 @@ fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
     {
         cut(say_socket);
+    } else if verdict.settled
+        && verdict.called.open
+        && verdict.again.is_none()
+        && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
+        && let Err(error) = stop_saying(say_socket, "speaking_to_it")
+    {
+        eprintln!("pai-sim: a line for the lamp did not reach the voice ({error})");
     }
 }
 
@@ -879,12 +887,12 @@ fn heard_of(text: &str, said_us: u64) -> u32 {
     whole
 }
 
-/// Asks the stand-in voice to end what it is saying, whoever asked for it. False when it says nothing. `begins`: for somebody
-/// who begins to speak, not for a word or a button.
-fn stop_saying(socket: &Path, begins: bool) -> io::Result<bool> {
+/// Asks the stand-in voice to end what it is saying, whoever asked for it. False when it ends nothing. `by`: a person's word
+/// or button (`asking`), somebody who begins to speak (`beginning`), or whose line was for the lamp (`speaking_to_it`).
+fn stop_saying(socket: &Path, by: &str) -> io::Result<bool> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
-    writeln!(stream, "{}", json!({"stop": true, "begins": begins}))?;
+    writeln!(stream, "{}", json!({"stop": true, "by": by}))?;
     let mut answer = String::new();
     BufReader::new(stream).read_line(&mut answer)?;
     let answer: serde_json::Value = serde_json::from_str(&answer)?;

@@ -435,7 +435,7 @@ fn make_a_sound(sound: OwnSound, cancelled: &Arc<AtomicBool>, voices: &Voices) -
         OwnSound::Hm => HM_MS,
         OwnSound::Breath => OwnSound::BREATH_MS,
     };
-    locked(&voices.state).sounds(cancelled);
+    locked(&voices.state).sounds(cancelled, false);
     super::wait(Duration::from_millis(ms.into()), cancelled);
     let by_a_person = locked(&voices.state).over(cancelled);
     let cut = cancelled.load(Ordering::SeqCst).then_some("cancelled");
@@ -468,8 +468,8 @@ fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {
 /// The pause the real voice starts its words for a person in.
 const ANSWER_PAUSE: Duration = Duration::from_millis(300);
 
-/// Whether words that answer no line may begin now: nobody is heard, or they are for a person
-/// ([`speak`]) and who talks has paused.
+/// Whether words that answer no line may begin now: nobody is heard, or who is heard speaks to others, or they are for a
+/// person ([`speak`]) and who talks has paused.
 fn its_moment(ask: Option<&Ask>, voices: &Voices) -> impl Fn() -> bool {
     let for_person = (ask.and_then(|ask| ask.claim.as_ref()))
         .is_some_and(|claim| claim.priority == pai_msgs::Priority::Person);
@@ -478,7 +478,9 @@ fn its_moment(ask: Option<&Ask>, voices: &Voices) -> impl Fn() -> bool {
         if a_face_speaks(&voices.bus) {
             spoke.set(Instant::now());
         }
-        !someone_talks(&voices.bus) || (for_person && spoke.get().elapsed() >= ANSWER_PAUSE)
+        speaks_to_others(&voices.bus)
+            || !someone_talks(&voices.bus)
+            || (for_person && spoke.get().elapsed() >= ANSWER_PAUSE)
     }
 }
 
@@ -502,6 +504,26 @@ fn someone_talks(bus: &Bus) -> bool {
         .filter(|view| !view.expired)
         .and_then(|view| view.parse::<Value>().ok())
         .is_some_and(|view| view["someone_talking"] == true)
+}
+
+/// Whether the newest line is known to be for others: a voice that goes on beside somebody who asked, or one that is over
+/// and was judged so. `pai-speak` waits for neither, with a remark of the lamp's either: the mind asks for that at the rank
+/// of a skill's (`Desk::quiet`, `ActFor::Owed`). It knows it of an open line too, by its words so far (`call/pause`); a
+/// line of a scene has its words only at its end.
+fn speaks_to_others(bus: &Bus) -> bool {
+    let turn = (bus.latest(HearingTurn::TOPIC).ok().flatten())
+        .filter(|told| !told.expired)
+        .and_then(|told| told.parse::<HearingTurn>().ok());
+    let Some(turn) = turn else {
+        return false;
+    };
+    match turn.state {
+        TurnState::GoesOn => true,
+        TurnState::Ended => (bus.latest(CallVerdict::TOPIC).ok().flatten())
+            .and_then(|told| told.parse::<CallVerdict>().ok())
+            .is_some_and(|said| said.line == turn.line && said.settled && !said.called.open),
+        _ => false,
+    }
 }
 
 /// Whether another line than `answers` is open, or over with words and not judged yet: `pai-speak` lets whoever
