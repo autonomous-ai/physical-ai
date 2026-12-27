@@ -968,7 +968,7 @@ impl Mind {
                 };
                 let whose = crate::owed::answerer(&work, by, world, private)?;
                 // The last word of work that ended has a number of its own.
-                let since_us = work.waits_with().unwrap_or(work.line_us);
+                let since_us = work.waits_with().unwrap_or(0).max(work.line_us);
                 Some(Asked::of_work(work.id, word, whose).from_us(since_us))
             })
         });
@@ -984,10 +984,11 @@ impl Mind {
             let mut last = None;
             let mut read_back = None;
             if let For::Work { id, word } = asked.of {
-                let (question, say, ended) = crate::owed::question(mind.actors.as_ref(), id, word)?;
-                last = ended.then(|| crate::asked_first::to_ask(&question));
+                let (question, say, kind) = crate::owed::question(mind.actors.as_ref(), id, word)?;
+                last = (kind == crate::owed::AgentWord::Unmarked)
+                    .then(|| crate::asked_first::to_ask(&question));
                 asked.whether = format!("\"{}\"", question.replace('"', "'"));
-                if !ended || !say.is_empty() {
+                if kind == crate::owed::AgentWord::Direct || !say.is_empty() {
                     read_back = Some(mind.readbacks.lock().ok()?.heard(&asked, &own, now_us, say));
                 }
                 asked.will = Some(question);

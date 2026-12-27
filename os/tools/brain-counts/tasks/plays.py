@@ -24,7 +24,8 @@ PATIENCE = 45
 
 
 class Lamp:
-    def __init__(self, program):
+    def __init__(self, program, *, answer_ended=False):
+        self.answer_ended = answer_ended
         self.program, self.runs = program, 0
         self.dir = tempfile.mkdtemp(prefix="tc", dir="/tmp")
         for name in ("home", "bus", "state"):
@@ -46,7 +47,7 @@ class Lamp:
             os.remove(voice)
         self.log = open(self.path("log"), "a")
         self.process = subprocess.Popen(
-            [self.program, "serve", "--enable", "--watch", "--progress", "--close-told", "--boot-id", "count",
+            [self.program, "serve", "--enable", *(["--answer-ended", "--reply-named"] if self.answer_ended else []), "--watch", "--progress", "--close-told", "--boot-id", "count",
              "--dir", self.path("state", "store"), "--socket", self.path("state", "ask"), "--voice-socket", voice,
              "--bus-root", self.path("bus"), "--targets", self.path("targets.json"),
              "--harness", self.path("home", "harness")],

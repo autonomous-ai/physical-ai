@@ -30053,10 +30053,17 @@ async fn an_agents_question_takes_her_own_words_alone_and_none_of_harm() {
 #[tokio::test]
 async fn thanks_for_a_report_go_to_no_agent() {
     let word = crate::clock::now_us().saturating_sub(40_000_000);
-    for (last, line, asks, sent) in [
-        ("Your 42 photos are sorted by year.", "Thanks.", "no", 0),
-        ("Pictures or Desktop?", "Pictures.", "yes", 1),
-        ("Pictures or Desktop?", "Pictures.", "hm", 0),
+    for (last, line, asks, sent, waiting) in [
+        (
+            "Your 42 photos are sorted by year.",
+            "Thanks.",
+            "no",
+            0,
+            false,
+        ),
+        ("Pictures or Desktop?", "Pictures.", "yes", 1, false),
+        ("Pictures or Desktop?", "Pictures.", "hm", 0, false),
+        ("Pictures or Desktop?", "Pictures.", "no", 1, true),
     ] {
         let handed = Handed::answering(Ok(()));
         let model = Scripted::new(vec![
@@ -30065,7 +30072,7 @@ async fn thanks_for_a_report_go_to_no_agent() {
             Turn::says(&[asks]),
             Turn::says(&["Good."]),
         ]);
-        let told = json!({"id": 7, "data": {"ask": "Sort my photos.", "answer": last, "say": []}});
+        let told = json!({"id": 7, "waiting": waiting, "data": {"ask": "Sort my photos.", "answer": last, "say": []}});
         let mind = Mind::with_tasks(
             model.clone(),
             Arc::new(Two(word, false)),
@@ -30077,7 +30084,7 @@ async fn thanks_for_a_report_go_to_no_agent() {
         assert_eq!(handed.asks().len(), sent, "{last}, {asks}");
         let asked = model.asked();
         let wrote = format!("It wrote: \"{last}\"");
-        assert!(asked[2].words.contains(&wrote), "{}", asked[2].words);
+        assert_eq!(asked.iter().any(|q| q.words.contains(&wrote)), !waiting);
     }
 }
 

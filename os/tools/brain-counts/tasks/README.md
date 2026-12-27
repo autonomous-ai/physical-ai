@@ -19,6 +19,17 @@ A job is right when Harness was asked to start it once, `tasks/progress` said th
 agent's own answer, and that word was owed to whoever asked until it was told, and not after. It ends with a `ROW` line
 for the page, and with 1 when a job was wrong.
 
+# A job that needs two replies
+
+    python3 -B os/tools/brain-counts/tasks/waiting.py os/target/release/pai-tasks
+
+The task service runs with its own bus and store. A scripted computer asks which folder to use.
+The test reads and acknowledges the question, restarts the service, then answers it. The same
+agent asks for a day. Each reply is sent twice to check that the agent receives it once.
+The last report offers more help and ends the job. Each turn uses a fresh mark and the
+questions reach the reader without it. The script supplies the person's replies directly
+to the voice socket. It exercises neither recognition nor audio playback.
+
 # A job on the person's computer, with real models
 
 `on_a_computer.py` counts what the first half of the way makes of twenty lines: find a file, open a page, draft a mail.
