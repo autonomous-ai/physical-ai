@@ -4,7 +4,7 @@
 //! someone is here and where their line is. Each added part is left out while
 //! it is not known. Facts only: whether now is a good moment for anything is
 //! not said here.
-use crate::changes::Changes;
+use crate::changes::{Changes, Told};
 use crate::contract::{
     BodyPosture, FocusSeen, GateHold, HearingTurn, LastAct, LineSeen, RobotOutcome, SelfPosture,
     TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFace, WorldFocus, WorldHeard,
@@ -386,6 +386,19 @@ impl Grown {
         since_us: u64,
         face: Option<HappenedFace>,
     ) {
+        self.keep(kind, at_us, reference.clone(), since_us, face);
+        self.tell(kind, at_us, reference, since_us);
+    }
+
+    /// Kept for the lamp itself: its news, what has happened, and whether somebody stirred.
+    fn keep(
+        &mut self,
+        kind: WorldEventKind,
+        at_us: u64,
+        reference: Option<String>,
+        since_us: u64,
+        face: Option<HappenedFace>,
+    ) {
         use WorldEventKind as Event;
         // A gesture of the lamp itself, a change of light and an anonymous sound are no
         // evidence that somebody got up. A hand or a turn of a person is.
@@ -430,14 +443,13 @@ impl Grown {
             let person = (face.and_then(|face| theirs(face.n)))
                 .filter(|id| pai_msgs::known::is_person_id(id))
                 .map(str::to_owned);
-            self.happened.room(
-                kind,
-                at_us,
-                reference.clone(),
-                since_us.min(at_us),
-                (face, person),
-            );
+            self.happened
+                .room(kind, at_us, reference, since_us.min(at_us), (face, person));
         }
+    }
+
+    /// Told on `world/events`.
+    fn tell(&mut self, kind: WorldEventKind, at_us: u64, reference: Option<String>, since_us: u64) {
         self.events.push(WorldEvent {
             kind,
             at_us,
@@ -2250,13 +2262,18 @@ impl World {
             .called_at
             .is_some_and(|at| fresh(at, crate::CALL_CARRIES_US));
         let person_in = called || view.turn.is_some();
-        for (kind, about, since) in self.grown.changes.take(&view, person_in, now_us) {
+        for (kind, about, since, told) in self.grown.changes.take(&view, person_in, now_us) {
             let face = (about.as_deref()).and_then(|track| self.grown.face_of(track, &view.people));
             let face = face.map(|(n, away_s)| HappenedFace {
                 n,
                 away_s: away_s.filter(|_| kind == WorldEventKind::Known),
             });
-            self.grown.event_since(kind, now_us, about, since, face);
+            if told != Told::EventsAlone {
+                self.grown.keep(kind, now_us, about.clone(), since, face);
+            }
+            if told != Told::LampAlone {
+                self.grown.tell(kind, now_us, about, since);
+            }
         }
         // Last: a change seen in this look is news in it, and has happened.
         self.grown.ready_since = ready_us;
