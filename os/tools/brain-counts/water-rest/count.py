@@ -34,7 +34,12 @@ def ask(row, post):
             if fn["name"] == "turn_skills" and args == {"skills": ["sip-of-water"]}:
                 result = row["switch"]
             elif fn["name"] == "list_reminders":
-                result = {"reminders": []}
+                if "pages" in row:
+                    if set(args) - {"after_id", "pending_only"} or args.get("after_id", 0):
+                        return events
+                    result = row["pages"]["pending" if args.get("pending_only") else "all"]
+                else:
+                    result = {"reminders": []}
             else:
                 return events  # report unsupported reads and attempted changes, never execute
             messages.append({"role": "tool", "tool_call_id": call["id"],
@@ -92,17 +97,49 @@ def check(row):
     assert len(ask(row, replay)) == 2
 
 
+def original_question(rows, pages):
+    cases = rows[:5]
+    assert [row["id"] for row in cases] == [f"W{i:02}" for i in range(1, 6)]
+    for row in cases:
+        assert row["messages"][-1]["content"] == "Why don't you remind me to drink any more?"
+    return [dict(row, id=f"{row['id']}-{i}", pages=pages)
+            for i in range(1, 4) for row in cases]
+
+
+def check_list(row, pending):
+    def replay(body):
+        last = body["messages"][-1]
+        if last["role"] == "tool":
+            page = row["pages"]["pending" if pending else "all"]
+            assert json.loads(last["content"]) == {"ok": True, "result": page}
+            assert page["items"] == [] and page["pending_only"] is pending and page["complete"]
+            return {"role": "assistant", "content": "Fixture check"}
+        assert last["content"].count("/no_think") == 1
+        args = {"pending_only": True} if pending else {}
+        return {"role": "assistant", "tool_calls": [{"id": "c1", "type": "function",
+                "function": {"name": "list_reminders", "arguments": json.dumps(args)}}]}
+    assert len(ask(row, replay)) == 2
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--why", action="store_true", help="repeat W01–05 three times with the schedule reply")
     parser.add_argument("file", type=pathlib.Path, nargs="?", default=HERE / "before.json")
     args = parser.parse_args()
+    if args.why:
+        args.file = HERE / "after.json"
     data = json.loads(args.file.read_text())
     rows = [dict(id=row["id"], messages=data["messages"][row["messages"]],
                  tools=data["tools"][row["tools"]], switch=row["switch"]) for row in data["rows"]]
     assert len(rows) == 20
+    if args.why:
+        rows = original_question(rows, json.loads((HERE / "empty.json").read_text()))
     for row in rows:
         check(row)
+        if args.why:
+            check_list(row, False)
+            check_list(row, True)
     if args.run:
         if not os.environ.get("LAMP_SENSOR_RELAY_KEY"):
             raise SystemExit("No relay key configured")
@@ -113,4 +150,4 @@ if __name__ == "__main__":
                 print(json.dumps(answer, ensure_ascii=False), flush=True)
         print(json.dumps(totals(calls)), file=sys.stderr)
     else:
-        print("20 fixtures checked offline")
+        print(len(rows), "fixtures checked offline")

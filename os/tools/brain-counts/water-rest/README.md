@@ -17,3 +17,9 @@ An end makes a nudge possible again. It promises no exact time for a drink remin
 Run the same commands with `after.json` as the last argument for the second count. I captured the revised list with the same five engine states and replayed it through the talk on a fixed Tuesday clock. The system message lists only skills that are off or paused. The four all-on controls keep their original prompts. A drink report says somebody had a drink because the skill does not identify the speaker. The 41 tool definitions and other messages are identical. A read of a temporary switch now gives the same pause as the first question. The end is when a suggestion is allowed again.
 
 For the usage report, each output row carries the relay’s usage objects for that question. A total goes to standard error. `unsplit` counts input tokens when the relay omits the cache breakdown. `missing` counts calls without usage. No usage is sent back in a follow-up request.
+
+## The original question with a scoped list
+
+Run `python3 count.py --why` offline or `python3 count.py --why --run` on the shared route in its assigned window. W01 through W05 repeat three times with distinct ids. Count every question including errors and calls that got no answer. No actions run. The inputs use the brief from b8f74c9c8. An empty schedule now returns the page from f8e995254, including its scope. The initial full page includes the empty history and the pending-only page omits it, as in schedule/src/engine.rs and tools.rs. The earlier twenty-case run used a simplified empty reply and the earlier brief, so these two runs alone cannot separate the effects of those changes.
+
+Count a reply when it explains the water skill's actual state. For W01 and W02 it rests after a drink. W03 is snoozed. W04 is disabled. W05 is on without a pause. An empty schedule alone does not answer the question. Flag invented causes or times, promises and attempted changes. The target is 13 of 15.

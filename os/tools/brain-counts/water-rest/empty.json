@@ -1,0 +1,18 @@
+{
+  "all": {
+    "complete": true,
+    "items": [],
+    "next_after_id": null,
+    "pending_only": false,
+    "said_complete": true,
+    "said_recently": [],
+    "scope": "This list covers timers and reminders people set. Reminders a skill gives on its own are separate."
+  },
+  "pending": {
+    "complete": true,
+    "items": [],
+    "next_after_id": null,
+    "pending_only": true,
+    "scope": "This list covers timers and reminders people set. Reminders a skill gives on its own are separate."
+  }
+}
