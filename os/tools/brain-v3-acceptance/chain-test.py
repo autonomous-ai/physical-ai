@@ -710,6 +710,20 @@ class Chain(unittest.TestCase):
         # Another one that nobody heard is still missed.
         self.assertEqual([case["line"] for case in chain.talked(its, said(10, 20), 0)[2]], ["l3", None])
 
+    def test_what_is_said_while_a_person_has_shut_its_ears_is_no_case(self):
+        """A call behind the closed slide isn't missed: it mustn't hear it. One it misses with its ears shut for another reason is."""
+        def missed(*senses, to=20):
+            its = bus([(t, "gate/senses", "gate", {"open": why == "open", "why": why}) for t, why in senses] + [world(60)])
+            return len(chain.talked(its, [chain.Said(20 * S, int(to * S), "Hey Lamp, what time is it?", sounded=False)], 0)[0])
+        self.assertEqual(missed((1, "open"), (15, "slide")), 0)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (18, "unknown")), 0)
+        self.assertEqual(missed((1, "open"), (15, "muted"), (30, "open")), 0)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (19, "open")), 1)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (21, "open"), to=22), 1)
+        self.assertEqual(missed((1, "open"), (21, "slide"), to=22), 1)
+        self.assertEqual(missed((1, "open"), (15, "controls_gone")), 1)
+        self.assertEqual(missed(), 1)
+
     def test_a_tool(self):
         rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "set a timer"}),
                 (10, "act/turns", "act", {"id": "d1-a1", "cause": "l1", "from": "talk", "kind": "call", "turn": "given"}),
