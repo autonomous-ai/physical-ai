@@ -24,8 +24,8 @@
 //! - **What can be known isn't asked:** the lamp's own lines are those said while whoever is there now was there.
 //!   With none of them there is nothing it can have brought up, and nobody is asked. Nor whether it was taken
 //!   up, when nobody has said a word since.
-//! - **Only a known repeat is reported as one.** An unanswered last check keeps the remark quiet for
-//!   lack of an answer. Where somebody may be hurt it is asked as often as the lamp likes.
+//! - **Only a known repeat stays unsaid.** An unanswered check cannot rule out news.
+//!   Where somebody may be hurt it is asked as often as the lamp likes.
 use crate::for_me::quoted;
 use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
@@ -228,11 +228,15 @@ pub(crate) enum Words {
     Again,
     /// To be said: something has changed, or that one wasn't left open.
     New,
-    /// Nobody could tell in time, and nothing says that they are news: they stay unsaid.
+    /// A last answer is missing. This alone cannot rule out news.
     Unknown,
     /// To be said, and about something else than the wish was.
     Another,
 }
+
+/// A positive answer about danger clears both the repeat and conversation checks.
+#[derive(Debug)]
+pub(crate) struct Warning;
 
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
@@ -368,6 +372,27 @@ impl Mind {
         (remarks, together)
     }
 
+    /// The wish is known before the words are. Only a clear yes makes it a
+    /// warning, including when this is the lamp's first remark in the room.
+    pub(crate) async fn may_be_hurt(
+        &self,
+        lately: &str,
+        wish: &str,
+        until: Instant,
+    ) -> Result<Option<String>, Warning> {
+        let hurt = format!(
+            "Said:\n{}\nThe lamp is about to say: {}",
+            lately.trim(),
+            quoted(wish)
+        );
+        let answer = self.small_word(HURT, hurt, until).await;
+        if answer.as_deref() == Some("yes") {
+            eprintln!("pai-mind: somebody may be hurt, so the warning need not wait");
+            return Err(Warning);
+        }
+        Ok(answer)
+    }
+
     /// Keep the last uninterrupted line even if no question about the wish is
     /// answered. A clear indication that somebody may be hurt overrides both checks.
     pub(crate) async fn left_open(
@@ -375,7 +400,7 @@ impl Mind {
         before: Before,
         wish: &str,
         until: Instant,
-    ) -> Option<Open> {
+    ) -> Result<Open, Warning> {
         let world = before.world.as_ref();
         let exact = before.its.last().filter(|line| {
             !line.cut
@@ -391,11 +416,6 @@ impl Mind {
             subject: None,
         };
         let its = numbered(&before.its);
-        let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {}",
-            before.lately,
-            quoted(wish)
-        );
         // Danger depends only on the wish and the room. Give it the whole
         // first round even if the subject is unknown or never comes back.
         let subject = async {
@@ -432,17 +452,10 @@ impl Mind {
             Some((line, taken, about))
         };
         // On a clear yes, let the words through without waiting for the subject.
-        let danger = async {
-            let answer = self.small_word(HURT, hurt, until).await;
-            if answer.as_deref() == Some("yes") {
-                eprintln!("pai-mind: somebody may be hurt, so the remark can be said again");
-                return Err(());
-            }
-            Ok(answer)
-        };
-        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger).ok()?;
+        let danger = self.may_be_hurt(&before.lately, wish, until);
+        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger)?;
         let Some((line, taken, about)) = matched else {
-            return Some(check);
+            return Ok(check);
         };
         let no = |word: &Option<String>| word.as_deref() == Some("no");
         let open = about.as_deref() == Some("yes") && no(&taken) && no(&hurt);
@@ -461,7 +474,7 @@ impl Mind {
             });
         }
         check.subject = open.then(|| (line.clone(), its, before.its.len()));
-        Some(check)
+        Ok(check)
     }
 
     /// A verbatim repeat needs no further question. For different words, only
@@ -510,7 +523,7 @@ impl Mind {
                 Words::Again => "its words are left unsaid",
                 Words::New => "its words are said",
                 Words::Another => "its words are about something else, and said",
-                Words::Unknown => "no conclusive answer about the final words, kept quiet",
+                Words::Unknown => "no conclusive answer about the final words, allow for news",
             }
         );
         are
