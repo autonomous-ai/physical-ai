@@ -192,7 +192,7 @@ impl Mind {
             if let Some(act) = &entry.went
                 && entry.at_us > told.forgot_us
                 && !kept.iter().any(known)
-                && let Some(words) = act_in_words(act)
+                && let Some(words) = act_in_words(act, &told)
             {
                 all.push((entry.at_us, words));
             }
@@ -662,7 +662,7 @@ fn in_words(
             .then(|| format!("{you} said{it}: \"{}\"{cut}", quoted(&said.text)));
     }
     if let Some(act) = &entry.went {
-        return act_in_words(act).filter(|_| !told.deeds_apart);
+        return act_in_words(act, told).filter(|_| !told.deeds_apart);
     }
     use WorldEventKind::{Facing, FacingAway, MovedBack, Near};
     // How those in view stand and look now is said by `people`.
@@ -741,9 +741,12 @@ fn of_entry(entry: &Happened, id: Option<&str>, world: Option<&Value>) -> Sayer 
 
 /// How an act of the lamp's went, and whether a person had asked for it.
 /// Nothing for its words, which are told as said.
-fn act_in_words(act: &HappenedAct) -> Option<String> {
+fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
     if act.who == Actor::Voice {
         return None;
+    }
+    if let Some(sign) = sign_in_words(act) {
+        return Some(sign);
     }
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
     let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
@@ -762,9 +765,34 @@ fn act_in_words(act: &HappenedAct) -> Option<String> {
     };
     Some(if act.asked_by.is_some() {
         format!("{went}, which a person had asked for")
+    } else if let Some(why) = own_reason(act, told) {
+        format!("{went}, by yourself, as you thought: \"{why}\"")
     } else {
         went
     })
+}
+
+/// A sign the ring gave over its light, and what it was for. None of any other act.
+fn sign_in_words(act: &HappenedAct) -> Option<String> {
+    use pai_msgs::ActRequest;
+    let cause = act.cause.as_deref().filter(|_| act.who == Actor::Light)?;
+    let sign = match cause {
+        ActRequest::CALLED => "your ring got brighter, as somebody called you",
+        ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
+        ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
+        _ => return None,
+    };
+    Some(match act.outcome {
+        Went::Did | Went::Cut => sign.to_owned(),
+        Went::Failed | Went::Dropped => format!("{sign}, but it didn't show"),
+    })
+}
+
+/// Why the thinking asked for `act`, in the words of the very step that did ([`pai_msgs::MindState::chose`]).
+fn own_reason(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
+    let mind = crate::mind_in(told.world?)?;
+    let why = (mind.chose.iter()).find(|why| Some(&why.step) == act.cause.as_ref())?;
+    (why.notice.forgot_us.unwrap_or(0) >= told.forgot_us).then(|| in_a_row(&why.notice.what))
 }
 
 /// Whether what a call of `name` was asked is theirs who asked it: their wishes, what they had it keep, their jobs.
@@ -922,6 +950,60 @@ mod tests {
             deeds_apart: false,
         };
         note(own, &told)
+    }
+
+    /// A sign is told by what it was for, and a move of the thinking's own by what it thought: neither as a bare name.
+    /// A reason from before a forget is told to nobody, and an act somebody asked for is theirs.
+    #[test]
+    fn a_sign_and_a_move_of_its_own_are_told_with_what_they_were_for() {
+        use pai_msgs::ActRequest;
+        let world = json!({"signals": {"mind": {"at_us": 9, "thinking": true, "since_us": 1, "chose": [
+            {"step": "r1-4", "at_us": 5, "what": "his hand on my head, warm; I lean in"}]}}});
+        let words = |act: Value, forgot_us: u64| {
+            let told = Told {
+                world: Some(&world),
+                forgot_us,
+                ..Told::default()
+            };
+            act_in_words(&serde_json::from_value(act).unwrap(), &told).unwrap()
+        };
+        let light = |cause: &str, outcome: &str| {
+            words(
+                json!({"who": "light", "what": "light.warm", "outcome": outcome, "cause": cause}),
+                0,
+            )
+        };
+        for (cause, told) in [
+            (
+                ActRequest::CALLED,
+                "your ring got brighter, as somebody called you",
+            ),
+            (
+                ActRequest::NOTICED,
+                "your ring got brighter, as you noticed somebody",
+            ),
+            (
+                ActRequest::THINKS,
+                "a point of light went round your ring, as you were thinking",
+            ),
+            ("l-1", "you did light.warm"),
+        ] {
+            assert_eq!(light(cause, "did"), told);
+        }
+        assert!(light(ActRequest::NOTICED, "dropped").ends_with(", but it didn't show"));
+        let lean =
+            json!({"who": "body", "what": "move.lean_in", "outcome": "did", "cause": "r1-4"});
+        assert_eq!(
+            words(lean.clone(), 0),
+            "you did move.lean_in, by yourself, as you thought: \"his hand on my head, warm; I lean in\""
+        );
+        assert_eq!(words(lean.clone(), 6), "you did move.lean_in");
+        let mut asked = lean;
+        asked["asked_by"] = json!("l-1");
+        assert_eq!(
+            words(asked, 0),
+            "you did move.lean_in, which a person had asked for"
+        );
     }
 
     /// What it was is what "put it back" goes by; a part that doesn't say is told by its call.

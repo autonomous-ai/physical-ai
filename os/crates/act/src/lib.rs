@@ -2320,25 +2320,24 @@ fn given() -> ActAskReply {
 
 /// The mood's light (`from: expression`), under a name of its own for each
 /// cause: the ring keeps one light for each asker, the newest, so a feeling
-/// renewed under [`SOURCE`] would end what the mind asked. Neither carries its
-/// cause: nobody's words or leaving answer the mood's light, so `pai-learn`
-/// learns nothing from its end. A feeling's carries no id either, so the ring
-/// tells no end of it ([`ActRequest::FEELING`]).
+/// renewed under [`SOURCE`] would end what the mind asked. A sign's end says by its
+/// cause what it was for. A feeling's carries neither its id nor its cause, so the
+/// ring tells no end of it ([`ActRequest::FEELING`]).
 fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
-    let cause = request.cause.take();
-    request.claim.source = moods_source(cause.as_deref());
-    if cause.as_deref() == Some(ActRequest::FEELING) {
-        request.id = None;
+    request.claim.source = moods_source(request.cause.as_deref());
+    if request.cause.as_deref() == Some(ActRequest::FEELING) {
+        (request.id, request.cause) = (None, None);
     }
     request
 }
 
-/// Whose the mood's light of `cause` is at the ring.
+/// Whose the mood's light of `cause` is at the ring. That it thinks takes the place of its answer to the call.
 fn moods_source(cause: Option<&str>) -> String {
-    cause.map_or_else(
-        || "expression".to_owned(),
-        |cause| format!("expression-{cause}"),
-    )
+    match cause {
+        None => "expression".to_owned(),
+        Some(ActRequest::THINKS) => format!("expression-{}", ActRequest::CALLED),
+        Some(cause) => format!("expression-{cause}"),
+    }
 }
 
 /// The developer kit's bridge as the kernel names it.
@@ -6719,10 +6718,18 @@ mod tests {
         lift.check().unwrap();
         assert_eq!(lift.claim.source, "expression-notice");
         assert_eq!(
-            (lift.id.as_deref(), lift.cause),
-            (Some("notice-1"), None),
-            "its end is told, and nothing is learned from it"
+            (lift.id.as_deref(), lift.cause.as_deref()),
+            (Some("notice-1"), Some("notice")),
+            "its end says what it was for"
         );
+        let thinks = sent("thinks-1", ActRequest::THINKS);
+        thinks.check().unwrap();
+        assert_eq!(
+            thinks.claim.source,
+            sent("called-1", ActRequest::CALLED).claim.source,
+            "one takes the other's place"
+        );
+        assert_eq!(thinks.cause.as_deref(), Some(ActRequest::THINKS));
     }
 
     /// A light is an ask of its own, with its id and cause, so the ring

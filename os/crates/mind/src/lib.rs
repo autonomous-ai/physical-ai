@@ -1899,7 +1899,8 @@ impl Mind {
             telling.knows(world["happened"]["forgot_us"].as_u64().unwrap_or(0));
             // What the thinking noticed says it for itself: it may have heard of it later still.
             if let Some(mind) = mind_in(world) {
-                for notice in mind.aware.iter().chain(&mind.saw) {
+                let chose = mind.chose.iter().map(|why| &why.notice);
+                for notice in mind.aware.iter().chain(&mind.saw).chain(chose) {
                     telling.knows(notice.forgot_us.unwrap_or(0));
                 }
             }
