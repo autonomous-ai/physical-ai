@@ -409,6 +409,53 @@ impl Semantic for Local {
             .collect()
     }
 
+    fn ready_in(
+        &mut self,
+        db: &Connection,
+        scopes: &[&Person],
+        query: &str,
+        days: Option<(&str, &str)>,
+        k: usize,
+        vector_wait: &mut Option<std::time::Duration>,
+    ) -> Result<Vec<Vec<(u64, f32)>>> {
+        let Some((_, begun)) = self.begun.take_if(|(text, _)| text == query) else {
+            return Ok(vec![Vec::new(); scopes.len()]);
+        };
+        // Read the vectors to compare while the model works too. Looking
+        // before this scan lost the meaning of questions with few word hits.
+        // Keep the bytes together, just for this request, never across forgets.
+        let mut bytes = Vec::new();
+        let mut rows = Vec::with_capacity(scopes.len());
+        for scope in scopes {
+            let mut offsets = Vec::new();
+            self.visit_vectors(db, scope, days, true, |id, vector| {
+                let start = bytes.len();
+                bytes
+                    .try_reserve(vector.len())
+                    .map_err(|_| Error::new("semantic", "not enough space for the vectors"))?;
+                bytes.extend_from_slice(vector);
+                offsets.push((id, start..bytes.len()));
+                Ok(())
+            })?;
+            rows.push(offsets);
+        }
+        let Ok(Ok(asked)) = begun.try_recv() else {
+            return Ok(vec![Vec::new(); scopes.len()]);
+        };
+        *vector_wait = Some(std::time::Duration::ZERO);
+        let question = Question::new(&asked);
+        Ok(rows
+            .into_iter()
+            .map(|offsets| {
+                let scores = offsets
+                    .into_iter()
+                    .map(|(id, range)| (id, question.cosine(&bytes[range])))
+                    .collect();
+                best(scores, k)
+            })
+            .collect())
+    }
+
     fn begin(&mut self, query: &str) {
         if self.begun.as_ref().is_none_or(|(begun, _)| begun != query) {
             self.begun = self.start(query).map(|vector| (query.to_owned(), vector));
@@ -553,12 +600,24 @@ impl Local {
         k: usize,
         exchanges: bool,
     ) -> Result<Vec<(u64, f32)>> {
-        self.take_made(db)?;
         let asked = Question::new(asked);
-        // ponytail: every vector of one scope compared, none left out: a
-        // lamp's year is some ten thousand lines. An ANN index only if a
-        // scope ever holds far more.
         let mut found = Vec::new();
+        self.visit_vectors(db, person, days, exchanges, |id, vector| {
+            found.push((id, asked.cosine(vector)));
+            Ok(())
+        })?;
+        Ok(best(found, k))
+    }
+
+    fn visit_vectors(
+        &mut self,
+        db: &Connection,
+        person: &Person,
+        days: Option<(&str, &str)>,
+        exchanges: bool,
+        mut see: impl FnMut(u64, &[u8]) -> Result<()>,
+    ) -> Result<()> {
+        self.take_made(db)?;
         let mut missing = Vec::new();
         let mut lines = db.prepare_cached("SELECT e.rid,e.id,e.kind='kept',v.vector,v.vector IS NULL AND (e.kind='kept' OR e.heard!='') FROM entries e LEFT JOIN semantic_vectors v ON v.rid=e.rid AND v.model=?2 WHERE e.person=?1 AND (e.kind='kept' OR (?3 AND e.kind='exchange')) AND e.active=1 AND (?4 IS NULL OR e.day BETWEEN ?4 AND ?5)")?;
         let (first, last) = days.unzip();
@@ -573,7 +632,7 @@ impl Local {
             if let ValueRef::Blob(vector) = line.get_ref(3)? {
                 // Exchanges are compared only when asked for.
                 if exchanges || line.get(2)? {
-                    found.push((line.get(1)?, asked.cosine(vector)));
+                    see(line.get(1)?, vector)?;
                 }
             } else if line.get(4)? {
                 let rid: i64 = line.get(0)?;
@@ -595,7 +654,7 @@ impl Local {
                 )
                 .optional()?,
             ) {
-                found.push((id, asked.cosine(&bytes_of(vector))));
+                see(id, &bytes_of(vector))?;
             }
         }
         // The newest first, as [`Self::missing`] has them.
@@ -608,10 +667,14 @@ impl Local {
             .map(|rid| Ok((rid, words.query_row([rid], |r| r.get(0))?)))
             .collect::<Result<_>>()?;
         self.fill(&missing);
-        found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-        found.truncate(k);
-        Ok(found)
+        Ok(())
     }
+}
+
+fn best(mut found: Vec<(u64, f32)>, k: usize) -> Vec<(u64, f32)> {
+    found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    found.truncate(k);
+    found
 }
 
 /// A question's vector and its length, measured once.
@@ -823,6 +886,27 @@ impl Model {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_ready_read_takes_only_an_answer_already_there_for_that_question() {
+        let db = Connection::open_in_memory().unwrap();
+        let mut model = Local::new("test", Box::new(|_| panic!("another embedding")));
+        let (send, recv) = sync_channel(1);
+        model.begun = Some(("coffee".into(), recv));
+        let read = |model: &mut Local, query| {
+            let mut wait = None;
+            model.ready_in(&db, &[], query, None, 1, &mut wait).unwrap();
+            wait
+        };
+        send.send(Ok(vec![1.0])).unwrap();
+        assert_eq!(read(&mut model, "rain"), None);
+        assert_eq!(read(&mut model, "coffee"), Some(Duration::ZERO));
+        assert_eq!(read(&mut model, "coffee"), None);
+        let (late, recv) = sync_channel(1);
+        model.begun = Some(("rain".into(), recv));
+        assert_eq!(read(&mut model, "rain"), None);
+        assert!(late.send(Ok(vec![1.0])).is_err());
+    }
 
     /// Hang guards only: a working build passes these waits in ms.
     const HANG: Duration = Duration::from_secs(10);

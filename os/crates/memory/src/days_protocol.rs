@@ -246,6 +246,9 @@ enum Extra {
         /// question's meaning is begun, for the same ask without this field.
         #[serde(default)]
         words_first: bool,
+        /// One pass, using the query vector only if it is already available.
+        #[serde(default)]
+        ready_only: bool,
     },
     /// What somebody asked the lamp to remember ([`Days::keep`]).
     Keep {
@@ -837,11 +840,10 @@ fn with_the_room(
     asked: &Ask<'_>,
     wider: crate::days::Wider,
     strength: bool,
-    words_first: bool,
+    meaning: crate::days::Meaning,
     vector_wait: &mut Option<std::time::Duration>,
 ) -> Result<Value> {
-    let (found, mut more) =
-        store.recall_with_room(person, asked, wider, words_first, vector_wait)?;
+    let (found, mut more) = store.recall_with_room(person, asked, wider, meaning, vector_wait)?;
     // Each scope's days, tasks and guests are read once for all its lines.
     let mut dressed = std::collections::HashMap::new();
     let room = Person::everyone();
@@ -1476,7 +1478,15 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
             fused,
             with_room,
             words_first,
+            ready_only,
         } => {
+            use crate::days::Meaning;
+            if ready_only && (!fused || words_first) {
+                return Err(Error::new(
+                    "bad_request",
+                    "`ready_only` requires fusion without `words_first`",
+                ));
+            }
             if (fused && !with_room) || (words_first && !fused) {
                 return Err(Error::new(
                     "bad_request",
@@ -1522,7 +1532,13 @@ fn extra(store: &mut Days, request: Extra) -> Result<Value> {
                     &asked,
                     wider,
                     strength,
-                    words_first,
+                    if ready_only {
+                        Meaning::Ready
+                    } else if words_first {
+                        Meaning::Begin
+                    } else {
+                        Meaning::Full
+                    },
                     &mut vector_wait,
                 )?;
                 if let Some(wait) = vector_wait {
@@ -2174,6 +2190,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "fused",
                 "with_room",
                 "words_first",
+                "ready_only",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());
