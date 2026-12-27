@@ -60,6 +60,7 @@ mod skill_yes;
 pub mod status;
 mod stays;
 pub mod tasks;
+mod their_turn;
 pub mod time;
 pub mod timers;
 pub mod typed;

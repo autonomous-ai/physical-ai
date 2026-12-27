@@ -101,6 +101,8 @@ pub mod quiet {
     pub const UNSAID: &str = "unsaid";
     /// Its own words waited for no answer, and people there are talking to each other ([`crate::guest`]).
     pub const OTHERS_TALK: &str = "others_are_talking";
+    /// The lamp had asked them something, or it is their turn, and this was about something else ([`crate::their_turn`]).
+    pub const THEIR_TURN: &str = "their_turn";
     /// It was about a line that was said to the lamp, and the talk answers that.
     pub const THE_TALKS: &str = "the_talks";
     /// Its own words, and none of a danger, while somebody is in need. As `pai-act` says of any hold: why stays
@@ -1548,10 +1550,10 @@ impl Mind {
                 telling.ask(self.model.as_ref(), ask)
             }
         };
-        let checking = if to == SaidFor::Own && !in_need && !ahead {
-            self.check_talk(world, wish)
+        let (checking, their_turn) = if to == SaidFor::Own && !in_need && !ahead {
+            (self.check_talk(world, wish), self.check_their_turn(wish))
         } else {
-            None
+            (None, None)
         };
         // The model can write in parallel. Nothing it writes, even a
         // gesture, leaves here until the earlier question is settled.
@@ -1722,20 +1724,21 @@ impl Mind {
             // A known warning goes out even if the question about the room
             // is still unanswered. A missing answer is never a warning.
             let guest = self.guest(&own_words, deadline, checking);
-            match tokio::try_join!(left_open, async { Ok(guest.await) }) {
+            let turn = Self::is_their_turn(their_turn, deadline);
+            match tokio::try_join!(left_open, async { Ok(tokio::join!(guest, turn)) }) {
                 Err(Warning) => {
                     danger = true;
                     None
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too.
-                Ok((repeat, guest)) => {
+                Ok((repeat, (guest, turn))) => {
                     let guest = if repeat.is_none() && wish != Some(own_words.as_str()) {
                         self.check_draft(guest, &own_words, deadline).await
                     } else {
                         guest
                     };
                     danger = guest.cant_wait;
-                    guest.quiet.or(repeat)
+                    guest.quiet.or(repeat).or(turn.filter(|_| !danger))
                 }
             }
         };

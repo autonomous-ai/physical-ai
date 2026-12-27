@@ -24107,6 +24107,70 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
     }
 }
 
+/// It has asked them something and waits, and something else has come to its mind. Asked beside the wording whether that
+/// belongs to it, can't wait, or they have let the question be: any of these lets it out, and so does a danger, whatever the
+/// three say. Else it is kept back. While it waits for nobody, none of them is asked.
+#[tokio::test]
+async fn something_new_waits_while_it_is_their_turn() {
+    let word = |word: &str| Turn::says(&[word]);
+    let hangs = || word("").ending(crate::model::End::Hang);
+    let (theirs, unknown) = (Some(moment::quiet::THEIR_TURN), Some(moment::quiet::MODEL));
+    for (what, asked, hurt, quiet) in [
+        ("something new", Some(["no", "no", "yes"]), "no", theirs),
+        ("a hint", Some(["yes", "no", "yes"]), "no", None),
+        ("somebody comes in", Some(["no", "yes", "yes"]), "no", None),
+        ("they let it be", Some(["no", "no", "no"]), "no", None),
+        ("a danger", Some(["no", "no", "yes"]), "yes", None),
+        ("one is late", Some(["no", "", "yes"]), "no", unknown),
+        ("nothing is open", None, "no", None),
+    ] {
+        let mut turns = vec![word("What kind of soup is it?")];
+        for answer in asked.iter().flatten() {
+            turns.push(match *answer {
+                "" => hangs(),
+                answer => word(answer),
+            });
+        }
+        turns.push(word(hurt));
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        if asked.is_some() {
+            let waits = Scripted::new(vec![word("their answer to the riddle")]);
+            let (they, lamp) = ("Ask me a riddle.", "What has keys and opens no door?");
+            (mind.waits_for.clone())
+                .answered(waits, Sayer::default(), they.into(), lamp.into())
+                .await;
+        }
+        let talk = json!({"id": "s-7-1", "what": "ask what soup it is"});
+        let talk: pai_msgs::MindTalk = serde_json::from_value(talk).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| ()).await;
+        assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        assert_eq!(decision.said, quiet.is_none(), "{what}");
+        let warns = stage.said_warns.lock().unwrap().clone();
+        assert_eq!(warns.contains(&true), hurt == "yes", "{what}");
+        let asks = model.asked();
+        if asked.is_none() {
+            assert_eq!(asks.len(), 2, "{what}");
+            continue;
+        }
+        let questions = [
+            include_str!("turn-belongs.md"),
+            include_str!("turn-now.md"),
+            include_str!("turn-still.md"),
+        ];
+        for (n, question) in questions.into_iter().enumerate() {
+            let ask = &asks[1 + n];
+            assert_eq!(ask.system, question.trim_end(), "{what}");
+            assert!(ask.words.contains("you said: \"What has keys and opens no door?\"\nThe lamp still waits for their answer to the riddle, for "));
+            // Whether they still mean to answer is no matter of what it has in mind.
+            let wish = ask
+                .words
+                .ends_with("\nIt means to say: ask what soup it is");
+            assert_eq!(wish, n < 2, "{what}: {}", ask.words);
+        }
+    }
+}
+
 /// The very first words of a visit, and nobody talks: a warning is told as one. Its hello doesn't wait for a model that hangs.
 #[tokio::test]
 async fn the_first_words_of_a_visit_can_be_a_warning() {
