@@ -976,6 +976,27 @@ fn a_hand_that_loads_both_joints_of_the_arm_does_not_sit_it_down() {
     }
 }
 
+/// The head feels the palm first and ends the move, and the arm meets it a moment later, on its way home: no overload of
+/// its own weight either (Arena's five short palms, #13006).
+#[test]
+fn an_arm_that_meets_the_palm_after_the_head_felt_it_does_not_sit_down() {
+    for (clip, arm, from) in [
+        (&clips::NOD, 0, 1_600),
+        (&clips::NOD, 1, 1_600),
+        (&clips::GREETING, 0, 900),
+    ] {
+        for later in [20, 40, 120, 300] {
+            let went = palm_on_the_head(clip, arm, from, later);
+            assert_eq!(
+                went,
+                (Some(crate::moves::ENDED_BY_HAND), 0),
+                "{} {arm} {later}",
+                clip.name
+            );
+        }
+    }
+}
+
 /// A cup put down where its arm was, and left there: it gave way, nobody moved it, and it meets the same thing in the
 /// same place. That is no hand, and it sits down, away from it. It tried again for ever (Mood 2, #13006).
 #[test]
@@ -1039,4 +1060,69 @@ fn how_an_arm_that_meets_a_hand_went() {
             }
         }
     }
+}
+
+/// A palm on the head's pitch from `from` ms on for 0.4 s, which loads a joint of the arm `later` for 0.3 s. Of the run: its
+/// fate and how often it sat down.
+fn palm_on_the_head(
+    clip: &'static Clip,
+    arm: usize,
+    from: u64,
+    later: u64,
+) -> (Option<&'static str>, usize) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(20));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    lamp.costs = Some((
+        Joint::WristPitch.index(),
+        PITCH_AS_IT_IS.0,
+        PITCH_AS_IT_IS.1,
+    ));
+    let begins = ms(11_500);
+    lamp.against = Some((begins + ms(from), begins + ms(from + 400), 400.0, 0.0));
+    let up = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 2_650, 2_600],
+        100,
+        4,
+        60,
+        [560; 2],
+    )
+    .unwrap();
+    let time = clock.time.clone();
+    let (mut asked, mut fate) = (false, None);
+    // The arm is loaded a moment after the head's hand came.
+    let at = begins + ms(from + later);
+    lamp.strains = vec![(at, at + ms(200), 1 + arm, 600)];
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            limp: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let first = !asked && time.get() >= begins;
+            asked |= first;
+            let asked = Asked {
+                gesture: first.then_some(clip),
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            for (_, told) in glimpse.gesture_fates {
+                fate = Some(told);
+            }
+        },
+    );
+    (fate, report.retreats.len())
 }

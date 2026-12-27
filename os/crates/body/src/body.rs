@@ -14033,6 +14033,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     gesture_changed[slot].max(first[slot])
                 }));
                 easing_out = Some((0, gesture_now, speed, GESTURE_STEP, EASE_OUT));
+                // The arm goes home from a hand too, and may meet it on the way.
+                home_from_hand = true;
                 // Felt by the contact floor, it is pinned on this very step, below, and counted there: a step later, a
                 // hand that stays just over a second wasn't let go for.
                 if !touched {
