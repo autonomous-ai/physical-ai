@@ -4648,16 +4648,23 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
             Some(moment::quiet::ALREADY_SAID),
             "{what}"
         );
-        assert_eq!((asked, said), (vec![held.to_owned()], 0), "{what}");
+        assert_eq!(said, 0, "{what}");
+        assert_eq!(asked[0], held, "{what}");
+        if what == pai_msgs::MindTalk::SIGN_IN {
+            assert_eq!(asked.len(), 1);
+        } else {
+            assert_eq!(asked.len(), 3);
+            assert!(!asked.iter().any(|ask| ask.starts_with(moment::TALK_ASK)));
+        }
     }
     // One that writes on and on leaves the time the wording needs.
     let late = Turn::says(&["y"; 40]).every(Duration::from_millis(100));
     for word in [Turn::says(&["no"]), Turn::says(&["Maybe"]), late] {
         let turns = vec![
             word.clone(),
+            Turn::says(&["kind: no"]),
+            Turn::says(&["no"]),
             Turn::says(&["Which one?"]),
-            Turn::says(&["no"]),
-            Turn::says(&["no"]),
         ];
         let (quiet, asked, said) = ask(kind, None, Some(6), turns).await;
         assert_eq!((quiet, said), (None, 1), "{word:?}");
@@ -4669,7 +4676,8 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
              If it is better left unsaid now, write only [quiet].",
             moment::TALK_ASK
         );
-        assert_eq!(asked[..2], [held.to_owned(), worded], "{word:?}");
+        assert_eq!(asked[0], held, "{word:?}");
+        assert_eq!(asked[3], worded, "{word:?}");
     }
     for chosen_s in [Some(4), None] {
         let turns = vec![
@@ -4718,7 +4726,12 @@ impl Senses for SaidEnough {
 async fn a_talk_is_told_the_exchange_since_it_was_chosen_or_the_one_just_before() {
     let line = "9 s ago, someone said: \"Thanks, that's enough for now.\"";
     for (chosen_s, order) in [(20, [2, 0, 1]), (2, [0, 1, 2])] {
-        let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["[quiet]"])]);
+        let model = Scripted::new(vec![
+            Turn::says(&["no"]),
+            Turn::says(&["story: no"]),
+            Turn::says(&["no"]),
+            Turn::says(&["[quiet]"]),
+        ]);
         let mind = Mind::new(
             model.clone(),
             Arc::new(SaidEnough),
@@ -4744,9 +4757,9 @@ async fn a_talk_is_told_the_exchange_since_it_was_chosen_or_the_one_just_before(
         ];
         let told = order.map(|n| all[n].as_str()).concat();
         assert!(
-            asked[1].contains(&format!("oldest first:{told}\n")),
+            asked[3].contains(&format!("oldest first:{told}\n")),
             "{}",
-            asked[1]
+            asked[3]
         );
     }
 }
@@ -20951,12 +20964,65 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     assert_eq!(asked_of_act(&stage), [("nod".to_owned(), None)]);
 }
 
-/// The thinking brings up once more what somebody left open: it isn't told of its own words. While its wish is
-/// worded the model is asked what it is about and which of the lamp's lines was about that too, and only then
-/// whether that line was about the thing it named, whether they took that one up and whether somebody may be hurt.
+/// Give no answers until *all* the questions of the round are there. Four rounds at
+/// 900 ms apiece lost real changes to the 3 s limit. No race against the test clock.
+#[tokio::test]
+async fn news_about_an_open_subject_takes_three_rounds() {
+    struct Questions(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
+    impl model::Model for Questions {
+        fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
+            let (tx, rx) = mpsc::channel(2);
+            self.0.send((ask, tx)).unwrap();
+            rx
+        }
+    }
+    let (tx, mut asks) = mpsc::unbounded_channel();
+    let mind = Mind::new(
+        Arc::new(Questions(tx)),
+        Arc::new(SaidEnough),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let talk = json!({"id":"s-2-1", "what":"talk about the rain"});
+    let mut talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+    talk.chosen_us = Some(clock::now_us() - 20_000_000);
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    let decision = mind.talk_by(talk, by, |_| {});
+    tokio::pin!(decision);
+    for (round, count) in [3, 3, 2].into_iter().enumerate() {
+        let mut answers = Vec::new();
+        for _ in 0..count {
+            let (ask, tx) = tokio::select! {
+                d = &mut decision => panic!("stopped in round {round}: {:?}", d.quiet),
+                next = asks.recv() => next.unwrap(),
+            };
+            let question = ask.messages[0]["content"].as_str().unwrap();
+            let answer = match (round, ask.what) {
+                (0, "whether it did it") => "no",
+                (1, "a moment's words") => "The rain has stopped!",
+                (0 | 2, _) if question == include_str!("same_again.md").trim_end() => "rain: 1",
+                (0, _) if question == include_str!("may_be_hurt.md").trim_end() => "no",
+                (1, _) if question == include_str!("same_thing.md").trim_end() => "yes",
+                (1, _) if question == include_str!("taken_up.md").trim_end() => "no",
+                (2, _) if question == include_str!("has_changed.md").trim_end() => "yes",
+                _ => panic!("wrong round {round} for {}", ask.what),
+            };
+            answers.push((tx, answer));
+        }
+        for (tx, answer) in answers {
+            tx.try_send(model::Piece::Text(answer.into())).unwrap();
+            tx.try_send(model::Piece::Done).unwrap();
+        }
+    }
+    assert!(decision.await.said);
+}
+
+/// The thinking brings up once more what somebody left open: it isn't told of its own words. The wish tells
+/// whether somebody may be hurt and which of the lamp's lines was about that too. Then it checks whether
+/// that line was about the thing it named and whether they took that one up.
 /// Of the words themselves it is asked whether they are about one of those lines too, and tell of no change. The
 /// same thing, left open, with nothing changed and nobody hurt: it stays unsaid and is taken, its nod with it. Any
-/// other word says it, and so does no answer. Where the lamp has said nothing to them nobody is asked, nor for an
+/// change or new subject lets it through. An unfinished final check isn't a repeat. Nobody is asked for an
 /// answer to a line; and with no word from anybody since, not whether they took it up.
 #[tokio::test]
 async fn it_brings_up_nothing_twice_that_they_left_open() {
@@ -20966,14 +21032,16 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
     let failed = |end| vec![Turn::says(&[""]).ending(end)];
     let words =
         |all: &[&'static str]| -> Vec<Turn> { all.iter().map(|one| Turn::says(&[*one])).collect() };
-    for (what, since, answers_to, answers, asked, said) in [
+    let repeat = Some(moment::quiet::ASKED_BEFORE);
+    let unknown = Some(moment::quiet::MODEL);
+    for (what, since, answers_to, answers, asked, quiet) in [
         (
             "left open",
             time,
             words(&["their name: 1.", "no", "no", "Yes.", "name: 1", "No."]),
             false,
             6,
-            false,
+            repeat,
         ),
         // Whose line it is stands with it, however it reads.
         (
@@ -20982,7 +21050,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "yes", "yes"]),
             false,
             4,
-            true,
+            None,
         ),
         (
             "nobody said a word",
@@ -20990,7 +21058,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "yes", "name: 1", "no"]),
             false,
             5,
-            false,
+            repeat,
         ),
         (
             "something new",
@@ -20998,7 +21066,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: no", "no"]),
             false,
             2,
-            true,
+            None,
         ),
         (
             "no such line",
@@ -21006,7 +21074,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 7", "no"]),
             false,
             2,
-            true,
+            None,
         ),
         // A number in the thing's own name is no line's.
         (
@@ -21015,7 +21083,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["the 1 book: no", "no"]),
             false,
             2,
-            true,
+            None,
         ),
         (
             "they took it up",
@@ -21023,7 +21091,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "yes", "yes"]),
             false,
             4,
-            true,
+            None,
         ),
         (
             "a wrong line",
@@ -21031,7 +21099,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "no", "no"]),
             false,
             4,
-            true,
+            None,
         ),
         (
             "something has changed",
@@ -21039,7 +21107,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "no", "yes", "name: 1", "yes"]),
             false,
             6,
-            true,
+            None,
         ),
         (
             "somebody may be hurt",
@@ -21047,7 +21115,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "yes", "no", "yes"]),
             false,
             4,
-            true,
+            None,
         ),
         (
             "its words are about something else",
@@ -21055,7 +21123,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "no", "yes", "a dance: no", "no"]),
             false,
             6,
-            true,
+            None,
         ),
         (
             "no last answers",
@@ -21063,7 +21131,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "no", "yes", "", ""]),
             false,
             6,
-            false,
+            unknown,
         ),
         (
             "no answer about a change",
@@ -21071,7 +21139,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "no", "yes", "name: 1", ""]),
             false,
             6,
-            false,
+            unknown,
         ),
         (
             "no answer about the subject",
@@ -21079,7 +21147,15 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "no", "yes", "", "no"]),
             false,
             6,
+            unknown,
+        ),
+        (
+            "no such line in the last answer",
+            time,
+            words(&["name: 1", "no", "no", "yes", "name: 7", "no"]),
             false,
+            6,
+            unknown,
         ),
         (
             "a new subject alone is enough",
@@ -21087,7 +21163,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "no", "yes", "a dance: no.", ""]),
             false,
             6,
-            true,
+            None,
         ),
         (
             "a change alone is enough",
@@ -21095,7 +21171,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "no", "yes", "", "yes"]),
             false,
             6,
-            true,
+            None,
         ),
         (
             "the change check hangs",
@@ -21106,7 +21182,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
                 .collect(),
             false,
             6,
-            false,
+            unknown,
         ),
         (
             "a new subject when the change check hangs",
@@ -21117,7 +21193,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
                 .collect(),
             false,
             6,
-            true,
+            None,
         ),
         (
             "identical with nothing in between",
@@ -21125,7 +21201,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "no", "yes"]),
             false,
             3,
-            false,
+            repeat,
         ),
         (
             "identical after no first answer",
@@ -21133,7 +21209,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             failed(End::Hang),
             false,
             2,
-            false,
+            repeat,
         ),
         (
             "identical after failure",
@@ -21141,7 +21217,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             failed(End::Failed),
             false,
             2,
-            false,
+            repeat,
         ),
         (
             "identical despite a new wish",
@@ -21149,7 +21225,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: no", "no"]),
             false,
             2,
-            false,
+            repeat,
         ),
         (
             "identical with both answers missing",
@@ -21157,7 +21233,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "", ""]),
             false,
             3,
-            false,
+            repeat,
         ),
         (
             "identical but somebody may be hurt",
@@ -21165,7 +21241,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: 1", "yes", ""]),
             false,
             3,
-            true,
+            None,
         ),
         (
             "identical after they spoke",
@@ -21173,7 +21249,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             failed(End::Failed),
             false,
             2,
-            true,
+            None,
         ),
         (
             "identical with danger while the subject hangs",
@@ -21181,7 +21257,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             vec![Turn::says(&[""]).ending(End::Hang), Turn::says(&["yes"])],
             false,
             2,
-            true,
+            None,
         ),
         (
             "identical with danger despite a new wish",
@@ -21189,17 +21265,17 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             words(&["name: no", "yes"]),
             false,
             2,
-            true,
+            None,
         ),
-        ("it failed", time, failed(End::Failed), false, 2, true),
-        ("it hangs", time, failed(End::Hang), false, 2, true),
+        ("it failed", time, failed(End::Failed), false, 2, None),
+        ("it hangs", time, failed(End::Hang), false, 2, None),
         (
             "an answer to a line",
             time,
             words(&["1", "no", "no"]),
             true,
             0,
-            true,
+            None,
         ),
     ] {
         let line = if what.starts_with("identical ") {
@@ -21233,8 +21309,8 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         let taken = move |taken| tx.send(taken).unwrap();
         let decision = mind.talk_by(mind.talk_of(&talk), by, taken).await;
         assert_eq!(rx.recv().unwrap().taken, ["s-7-1"], "{what}");
+        let said = quiet.is_none();
         assert_eq!(decision.said, said, "{what}");
-        let quiet = (!said).then_some(moment::quiet::ASKED_BEFORE);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
         let asks = model.asked();
@@ -21303,7 +21379,7 @@ async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
         let (mind, _, _, _) = remembering(vec![Turn::says(&[""])], Stage::default());
         let by = std::time::Instant::now() + Duration::from_secs(1);
         let check = mind.left_open(before, "check the sound", by).await.unwrap();
-        assert_eq!(mind.nothing_new(&check, text, by).await, repeat);
+        assert_eq!(mind.nothing_new(&check, text, by).await, Some(repeat));
     }
 }
 
