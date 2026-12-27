@@ -2867,10 +2867,16 @@ mod tests {
                 let mut fields = line.split_whitespace();
                 let (kind, path) = (fields.next().unwrap(), fields.next().unwrap());
                 seen += 1;
+                // A kernel setting: `ProtectSystem=strict` leaves /proc writable (systemd.exec(5)), and
+                // `ProtectKernelTunables=` would shut it. The `-` keeps a kernel that refuses it from failing the round.
+                let setting = path.starts_with("/proc/sys/")
+                    && kind.ends_with('-')
+                    && !unit.contains("\nProtectKernelTunables=");
                 assert!(
-                    writes
-                        .iter()
-                        .any(|at| path == *at || path.starts_with(&format!("{at}/"))),
+                    setting
+                        || writes
+                            .iter()
+                            .any(|at| path == *at || path.starts_with(&format!("{at}/"))),
                     "{kind} {path}: lamp-update-apply.service cannot write it ({writes:?}); the round's tmpfiles step fails and the switch is put back"
                 );
             }
