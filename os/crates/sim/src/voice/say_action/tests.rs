@@ -776,6 +776,52 @@ fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// Words the mind takes back for a stop, a "wait" or a newer line said to the lamp are ended by whoever said that, begun or
+/// not, as `pai-speak` ends them; for a line that was for somebody else it is the mind's own.
+#[test]
+fn words_taken_back_for_what_a_person_said_end_by_the_person() {
+    let (root, bus, mut mind, voice) = door_and_voice("taken");
+    let wait = Duration::from_secs(10);
+    let mut acts = pai_ipc::act_ends::ends(&bus, "test").unwrap();
+    let mut call = bus
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
+        .unwrap();
+    let long = "One two three four five six seven eight nine ten. ".repeat(8);
+    for (n, (kind, open, end)) in [
+        (Some("pause"), false, (INTERRUPTED, PERSON)),
+        (Some("stop"), false, (INTERRUPTED, PERSON)),
+        (None, true, (INTERRUPTED, PERSON)),
+        (None, false, ("cancelled", "pai-mind")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = format!("say-{n}");
+        let story = json!({"talk": format!("t-{n}"), "n": 1, "text": long, "ended": "whole", "answers_line": format!("h-{n}"),
+            "cause": format!("d-{n}"), "claim": minds_claim("skill", 20_000_000)});
+        let goal = first_goal(&mut mind, &id, &story).unwrap();
+        let begun = Instant::now();
+        while locked(&voice).now.state != pai_msgs::Voice::Speaking {
+            assert!(begun.elapsed() < wait, "never begun");
+            thread::sleep(Duration::from_millis(5));
+        }
+        let now = bus.now().monotonic_us;
+        let why = open.then_some("name");
+        let verdict = json!({"line": format!("l-{n}"), "called": {"open": open, "why": why}, "waited_ms": 0,
+            "at_us": now, "kind": kind, "settled": true, "ended_us": now});
+        call.publish_json(now, &verdict).unwrap();
+        let _ = mind.cancel(&format!("{id}-stop"), &goal, wait);
+        let told: RobotOutcome = acts.recv(wait).unwrap().unwrap().parse().unwrap();
+        assert_eq!((told.ask.as_str(), told.outcome), (id.as_str(), Went::Cut));
+        let said = (told.why.as_deref(), told.by.as_deref());
+        assert_eq!(said, (Some(end.0), Some(end.1)), "{kind:?} {open}");
+        while locked(&voice).now.state == pai_msgs::Voice::Speaking {
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// An act's own sound (contract 0.256) is said now, or not at all: told in its words without the tags, left out
 /// while somebody talks, and over the moment it is cancelled.
 #[test]

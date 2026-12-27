@@ -68,6 +68,8 @@ const CALLERS: [Writer; 8] = [
 ];
 /// Why a say a person stopped ended, as the real voice says it.
 const INTERRUPTED: &str = "user_interrupted";
+/// A person, as an end names them.
+const PERSON: &str = "person";
 /// Why one ended that the gate doesn't let be said, as `pai-speak` says it.
 const SHUT: &str = "shut";
 /// How long a called line waits for its talk before the stand-in takes the
@@ -187,14 +189,14 @@ pub(super) fn went(ended: Ended, ask: &Ask) -> (Went, Option<String>, Option<Str
         (true, Some(INTERRUPTED)) => (
             Went::Cut,
             Some(INTERRUPTED.to_owned()),
-            Some("person".to_owned()),
+            Some(PERSON.to_owned()),
         ),
         (true, Some(why)) => (Went::Cut, Some(why.to_owned()), asker),
         (false, Some("cancelled")) => (Went::Dropped, Some("cancelled".to_owned()), asker),
         (false, Some(INTERRUPTED)) => (
             Went::Dropped,
             Some(INTERRUPTED.to_owned()),
-            Some("person".to_owned()),
+            Some(PERSON.to_owned()),
         ),
         (false, why) => (
             Went::Dropped,
@@ -273,15 +275,17 @@ struct Taken {
     talk: Option<Talk>,
     /// A person set it to sound at its time.
     rings: bool,
-    /// Who had it end by what the lamp may say, once that is so.
-    shut: Option<&'static str>,
+    /// Why it ended and by whom, where that isn't its asker's own taking back.
+    ended_by: Option<(&'static str, &'static str)>,
+    /// A person told the lamp to stop or to wait since it was asked.
+    quieted: bool,
 }
 
 /// Who ends an ask of `asked_us` by what the lamp `may` say, if anybody, as `Saying::goes_by` of `pai-speak` has it: a person
 /// who asked for less since, or the gate, of what hasn't begun.
 fn shut_by(may: &GateMaySay, asked_us: u64, rings: bool, begun: bool) -> Option<&'static str> {
     match may.ends(asked_us) {
-        true => Some("person"),
+        true => Some(PERSON),
         false => (!begun && !may.lets(rings)).then_some("pai-gate"),
     }
 }
@@ -293,11 +297,15 @@ impl Taken {
             return;
         }
         let begun = state.says(&self.cancel);
-        self.shut = shut_by(may, self.asked_us, self.rings, begun);
-        if self.shut.is_some() {
-            self.cancel.store(true, Ordering::SeqCst);
-            self.nobody_says(done);
+        if let Some(by) = shut_by(may, self.asked_us, self.rings, begun) {
+            self.ends((SHUT, by), done);
         }
+    }
+
+    fn ends(&mut self, by: (&'static str, &'static str), done: &mpsc::Sender<(String, Ended)>) {
+        self.ended_by = Some(by);
+        self.cancel.store(true, Ordering::SeqCst);
+        self.nobody_says(done);
     }
 
     /// Ended with its last piece not in, nobody is saying it: this is its end.
@@ -814,6 +822,8 @@ struct Now {
     waits: Option<(String, Instant)>,
     /// The newest line settled as said to the lamp.
     settled: Option<String>,
+    /// A line was settled as a stop or a wait since that was last looked at: when it was said.
+    quieted_us: Option<u64>,
     told: Option<VoiceNow>,
 }
 
@@ -827,6 +837,7 @@ impl Now {
             out,
             waits: None,
             settled: None,
+            quieted_us: None,
             told: None,
         })
     }
@@ -858,6 +869,9 @@ impl Now {
                 newest.clone_from(&self.settled);
             }
             if matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause)) {
+                if verdict.settled {
+                    self.quieted_us = Some(verdict.ended_us.unwrap_or(u64::MAX));
+                }
                 self.waits = None;
             } else if verdict.settled
                 && verdict.called.open
@@ -968,18 +982,37 @@ fn serve_on(
                 taken.goes_by(may, &done, &state);
             }
         }
-        if let Ok(Some(cancel)) = door.server.recv_cancel(Duration::ZERO)
-            && let Some(taken) = active.iter().find(|taken| taken.goal == cancel.goal_id)
-        {
-            taken.cancel.store(true, Ordering::SeqCst);
-            taken.nobody_says(&done);
-        }
         if let Some(line) = now.lets_go() {
-            for taken in &active {
+            for taken in &mut active {
                 let its_cause = taken.ask.as_ref().and_then(|ask| ask.cause.as_ref());
-                if its_cause != Some(&line) {
+                if its_cause == Some(&line) {
+                    continue;
+                }
+                let another = taken.talk.as_ref().is_some_and(|talk| talk.line != line);
+                let ended = taken.cancel.load(Ordering::SeqCst);
+                if another && !ended && locked(&voices.state).says(&taken.cancel) {
+                    // The words it was said over: they talk now.
+                    taken.ends((INTERRUPTED, PERSON), &done);
+                } else {
                     taken.let_go(&done, |talk| talk.line != line);
                 }
+            }
+        }
+        // What was asked since they said it isn't what they stopped.
+        if let Some(said_us) = now.quieted_us.take() {
+            for taken in active.iter_mut().filter(|taken| taken.asked_us <= said_us) {
+                taken.quieted = true;
+            }
+        }
+        if let Ok(Some(cancel)) = door.server.recv_cancel(Duration::ZERO)
+            && let Some(taken) = (active.iter_mut()).find(|taken| taken.goal == cancel.goal_id)
+            && !taken.cancel.load(Ordering::SeqCst)
+        {
+            if taken.quieted {
+                taken.ends((INTERRUPTED, PERSON), &done);
+            } else {
+                taken.cancel.store(true, Ordering::SeqCst);
+                taken.nobody_says(&done);
             }
         }
         // As `Desk::stop` does: all that was asked before they said it ends.
@@ -995,7 +1028,7 @@ fn serve_on(
             };
             let taken = active.remove(at);
             let mut how = how;
-            how.stopped = how.stopped.map(|why| taken.shut.map_or(why, |_| SHUT));
+            how.stopped = (how.stopped).map(|why| taken.ended_by.map_or(why, |(why, _)| why));
             if let Some(talk) = &taken.talk {
                 now.over(&talk.line);
             }
@@ -1015,11 +1048,8 @@ fn serve_on(
             let _ = door.server.finish(&goal, result, &body);
             if let Some(ask) = &taken.ask {
                 let (went, why, by) = went(how, ask);
-                let by = taken
-                    .shut
-                    .map(str::to_owned)
-                    .filter(|_| went != Went::Did)
-                    .or(by);
+                let who = taken.ended_by.filter(|_| went != Went::Did);
+                let by = who.map(|(_, by)| by.to_owned()).or(by);
                 door.tell(ask, (went, why, by), taken.asked_us, how.heard);
             }
         }
@@ -1140,8 +1170,8 @@ fn take(
     let id = door.server.accept(goal).ok()?;
     let rings = body[ActRequest::RINGS] == true;
     // Asked where it may not be said, it never begins.
-    let shut = may.and_then(|may| shut_by(may, asked_us, rings, false));
-    let cancel = Arc::new(AtomicBool::new(shut.is_some()));
+    let ended_by = (may.and_then(|may| shut_by(may, asked_us, rings, false))).map(|by| (SHUT, by));
+    let cancel = Arc::new(AtomicBool::new(ended_by.is_some()));
     if let Some(talk) = &mut talk {
         talk.between = comes_between(&body, ask.as_ref());
     }
@@ -1153,9 +1183,10 @@ fn take(
             cancel,
             talk,
             rings,
-            shut,
+            ended_by,
+            quieted: false,
         };
-        if shut.is_some() {
+        if ended_by.is_some() {
             taken.nobody_says(done);
         }
         say_if_whole(&taken, done, voices);
@@ -1174,7 +1205,8 @@ fn take(
         cancel,
         talk: None,
         rings,
-        shut,
+        ended_by,
+        quieted: false,
     })
 }
 
