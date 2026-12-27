@@ -9993,7 +9993,11 @@ impl Senses for Waits {
 
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         let mut all = Offered.remembered(person);
-        for one in all.today.iter_mut().flat_map(|today| today.asked.iter_mut()) {
+        for one in all
+            .today
+            .iter_mut()
+            .flat_map(|today| today.asked.iter_mut())
+        {
             if one.id == 9 {
                 one.when = Some("When I'm back".into());
                 one.text = "When I'm back: call the bank".into();
@@ -10019,7 +10023,11 @@ async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
         handed.clone(),
     );
     mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
-    hear(&mind, said_by("l-20", "Compare the books, please.", Some(1))).await;
+    hear(
+        &mind,
+        said_by("l-20", "Compare the books, please.", Some(1)),
+    )
+    .await;
     sent_after_selection(&mind).await;
     assert_eq!(handed.asks()[0].1.handover.wishes, ["Large print only."]);
 }
@@ -25424,59 +25432,6 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
             assert_eq!(decision.quiet.as_deref(), Some("not_now"), "{case:?}");
         }
     }
-}
-
-/// What waits for an occasion is no wish that holds, so no job is told of it.
-struct Waits;
-impl Senses for Waits {
-    fn world(&self) -> Option<Value> {
-        Offered.world()
-    }
-    fn recall(&self, _: &str, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-    fn own_lines(&self) -> Vec<Own> {
-        Vec::new()
-    }
-    fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
-        let mut all = Offered.remembered(person);
-        for one in all
-            .today
-            .iter_mut()
-            .flat_map(|today| today.asked.iter_mut())
-        {
-            if one.id == 9 {
-                one.when = Some("When I'm back".into());
-                one.text = "When I'm back: call the bank".into();
-            }
-        }
-        all
-    }
-}
-
-#[tokio::test]
-async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
-    let handed = Handed::answering(Ok(()));
-    let choices = Scripted::new(vec![Turn::says(&["yes"]), Turn::says(&["yes"])]);
-    let model = Scripted::new(vec![
-        Turn::says(&[]).calling(START_TASK, json!({"task": "Compare the books"})),
-        Turn::says(&["Okay."]),
-    ]);
-    let mind = Mind::with_tasks(
-        model,
-        Arc::new(Waits),
-        Arc::new(Kept::default()),
-        Stage::none(),
-        handed.clone(),
-    );
-    mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
-    hear(
-        &mind,
-        said_by("l-20", "Compare the books, please.", Some(1)),
-    )
-    .await;
-    sent_after_selection(&mind).await;
-    assert_eq!(handed.asks()[0].1.handover.wishes, ["Large print only."]);
 }
 
 /// A program's note lets the lamp off nothing: nobody said it.
