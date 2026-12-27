@@ -77,6 +77,10 @@ pub(crate) struct AskedFor {
     said_us: u64,
     /// Memory's id of who asked, when the lamp knows.
     person: Option<String>,
+    /// Their face was in view as they asked.
+    seen: bool,
+    /// How they who asked have gone out of view, for the turn that tells them ([`Mind::out_of_sight`]).
+    pub(crate) unseen: Option<String>,
     /// Asked in a care turn: its words are kept nowhere.
     pub(crate) care: bool,
     /// Each look before, and what the person was told of it.
@@ -123,6 +127,10 @@ pub(crate) struct Looked {
     before_whom: Vec<String>,
     /// What came is kept for whoever asked, who has gone ([`Mind::waits_for_them`]).
     kept: bool,
+    /// They have said a line since, heard as theirs: they are there, in view or not.
+    heard: bool,
+    /// Whoever asked was in view as these words were written.
+    in_sight: bool,
 }
 
 /// What the next turn that tells it does.
@@ -299,6 +307,32 @@ pub(crate) fn of_its_own(found: &Value) -> String {
     )
 }
 
+/// How every ask of one more find begins.
+fn new_begins() -> String {
+    static LOOKS: AtomicU64 = AtomicU64::new(0);
+    let look = LOOKS.fetch_add(1, Ordering::SeqCst);
+    format!("found-{}-{look}-", crate::start_tag())
+}
+
+/// The function by which the turn that tells a find keeps it for whoever asked and has gone.
+const LATER: &str = "later";
+
+/// [`LATER`] as the model is given it.
+pub(crate) fn later_tool() -> Value {
+    json!({"type": "function", "function": {
+        "name": LATER,
+        "description": "Keep what you found for them, and tell them once you see or hear them again. For when they have \
+            gone: said now, nobody would hear it. Without a word beside it.",
+        "parameters": {"type": "object", "properties": {}}
+    }})
+}
+
+/// Whether memory's `person` is in view.
+fn is_in_view(person: &str, world: &Value) -> bool {
+    let people = world["people"].as_array();
+    people.is_some_and(|people| people.iter().any(|one| one["person"] == person))
+}
+
 /// What came of a look, as the model is told it.
 fn came(found: &Value) -> String {
     if found["ok"] == true {
@@ -324,14 +358,16 @@ impl Mind {
     /// A `web_search` the model called at `line`: begun, and what the model is told of it.
     pub(crate) async fn look_up(&self, line: &Line, query: search::Query, heard: &str) -> Value {
         let world = self.world().await;
+        let person = (self.asked_before(&line.line)).or_else(|| person_of(line, world.as_ref()));
+        let in_view = |who: &String| is_in_view(who, world.as_ref().unwrap_or(&Value::Null));
         let asked = AskedFor {
+            seen: person.as_ref().is_some_and(in_view),
+            unseen: None,
             line: line.line.clone(),
             looks_us: clock::now_us().max(1),
             began_us: line.start_us,
             said_us: line.said_us(),
-            person: self
-                .asked_before(&line.line)
-                .or_else(|| person_of(line, world.as_ref())),
+            person,
             care: line.care,
             before: Vec::new(),
             written: Written::default(),
@@ -442,6 +478,10 @@ impl Mind {
                 .flatten();
             let heard = happened.find(|one| one["kind"] == "heard" && one["ref"] == *look.line);
             let heard = heard.map_or(&Value::Null, |one| &one["heard"]);
+            // It waited for somebody who had gone, and nobody knows any more who that was.
+            if look.kept && heard["person"].is_null() {
+                continue;
+            }
             // Its last ask, as it was made: what its id begins with, and when.
             let last = look.ask.as_deref().and_then(|ask| {
                 let (begins, at_us) = ask.rsplit_once('-')?;
@@ -460,6 +500,8 @@ impl Mind {
                     said_us: look.since_us,
                     person: heard["person"].as_str().map(str::to_owned),
                     care: heard["care"] == true,
+                    seen: false,
+                    unseen: None,
                     before: Vec::new(),
                     written: Written::default(),
                 },
@@ -473,7 +515,9 @@ impl Mind {
                 said: String::new(),
                 knew: Vec::new(),
                 before_whom: Vec::new(),
-                kept: false,
+                kept: look.kept,
+                heard: false,
+                in_sight: false,
             });
         }
         self.tell_looking(looked);
@@ -481,9 +525,7 @@ impl Mind {
 
     /// Begins to look `query` up: whether it did.
     pub(crate) fn look(&self, asked: AskedFor, query: search::Query) -> bool {
-        static LOOKS: AtomicU64 = AtomicU64::new(0);
-        let look = LOOKS.fetch_add(1, Ordering::SeqCst);
-        let begins = format!("found-{}-{look}-", crate::start_tag());
+        let begins = new_begins();
         let id = asked.line.clone();
         // Another look belongs behind no answer: the turn that began it was the lamp's own.
         let told_in = asked.before.is_empty().then(|| asked.line.clone());
@@ -501,6 +543,8 @@ impl Mind {
             knew: Vec::new(),
             before_whom: Vec::new(),
             kept: false,
+            heard: false,
+            in_sight: false,
         };
         let Ok(mut looked) = self.looked.lock() else {
             return false;
@@ -580,6 +624,11 @@ impl Mind {
         let Some(mut asked) = asked.filter(|asked| !self.ended_by_them(asked)) else {
             return;
         };
+        // Said all the same, there is nothing to keep.
+        if calls.iter().any(|call| call.name == LATER) && said.is_empty() {
+            self.keep_for_them(ids);
+            return;
+        }
         if let Some(look) = asked.before.last_mut() {
             look.said = said.to_owned();
         }
@@ -684,9 +733,35 @@ impl Mind {
         let Some(who) = one.asked.person.as_deref() else {
             return false;
         };
-        let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
-        let here = people.iter().any(|one| one["person"] == who);
-        !here && (nobody || one.kept || !people.is_empty())
+        let others = world["people"]
+            .as_array()
+            .is_some_and(|them| !them.is_empty());
+        !is_in_view(who, world) && (nobody || !one.heard && (one.kept || others))
+    }
+
+    /// Since when they who asked `one` have been out of view, who were in it as they asked, with nobody else there:
+    /// gone, or leaning back. Nobody can tell which, so the turn that tells it is told this, and may keep it
+    /// ([`LATER`]). It went out to an empty chair in 3 of 3 before (dev.sh, 27 Dec).
+    fn out_of_sight(&self, one: &Looked, world: &Value) -> Option<String> {
+        let who = one.asked.person.as_deref()?;
+        if !one.asked.seen || one.heard || self.senses.private_room() || is_in_view(who, world) {
+            return None;
+        }
+        let since = world["here"]["unseen_since_us"].as_u64()?;
+        let ago = clock::now_us().saturating_sub(since);
+        Some(crate::ago(Duration::from_micros(ago)))
+    }
+
+    /// The turn `ids` keeps what it tells until whoever asked is back.
+    fn keep_for_them(&self, ids: &[String]) {
+        if let Ok(mut looked) = self.looked.lock() {
+            if let Some(one) = looked.iter_mut().find(|one| one.tells_one_of(ids)) {
+                // Its asks so far are over: how they end says nothing of the next.
+                one.begins = new_begins();
+                (one.request, one.next, one.kept) = (None, Next::Word, true);
+            }
+            self.tell_looking(looked);
+        }
     }
 
     /// Whether what the turn `id` tells is kept: that turn says nothing, and there is another once they are back.
@@ -726,6 +801,8 @@ impl Mind {
             if one.found.is_none() {
                 return true;
             }
+            // The room was empty since: whoever is there next may be another.
+            one.heard &= world["here"]["someone"] != false;
             one.kept = self.waits_for_them(one, &world);
             if one.kept && matches!(one.next, Next::Say(_)) {
                 // Words for the moment it came: as they are back, it is told how long ago they asked.
@@ -807,6 +884,7 @@ impl Mind {
         if one.kept {
             return None;
         }
+        let unseen = self.out_of_sight(one, world);
         let care = one.asked.care;
         let since = one.said_since(own);
         let said = match &one.next {
@@ -821,6 +899,8 @@ impl Mind {
             {
                 None
             }
+            // Or while whoever asked was still in view: they may have gone.
+            Next::Say(_) if one.in_sight && unseen.is_some() => None,
             Next::Say(words) => Some(words.clone()),
             Next::Lost => {
                 let language = self.senses.place().1;
@@ -833,6 +913,7 @@ impl Mind {
         let words = self.line_words(&one.asked.line);
         let again = one.reached().then(|| {
             let mut again = one.asked.clone();
+            again.unseen.clone_from(&unseen);
             let found = one.found.clone().unwrap_or_default();
             again.before.push(Before {
                 query: one.query.clone(),
@@ -841,7 +922,17 @@ impl Mind {
             });
             again
         });
-        let ask = one.ask(words.as_deref(), &besides) + &since_note(&since);
+        let mut ask = one.ask(words.as_deref(), &besides) + &since_note(&since);
+        if again.is_some()
+            && let Some(ago) = &unseen
+        {
+            ask.push_str(&format!(
+                "\nThey were in view as they asked, and aren't now: you last saw somebody {ago}. If they have gone, \
+                 nobody hears you: call {LATER}, without a word, and you tell them once they are back. If you think \
+                 that they only leaned out of your view, tell them now."
+            ));
+        }
+        one.in_sight = one.asked.seen && unseen.is_none();
         one.knew = since.iter().map(|line| line.text.clone()).collect();
         one.before_whom = in_view(world);
         Some((Wording::Ask(ask), care, again))
@@ -871,7 +962,18 @@ impl Mind {
     /// you find it?" is asked just then. Its words only to whoever asked.
     pub(crate) fn looked_note(&self, line: &str, to: To) -> Option<String> {
         let mut looked = self.looked.lock().ok()?;
+        // Whoever asked says a line: they are back, seen or not.
+        for one in looked.iter_mut() {
+            if let To::One(Some(person)) = to
+                && one.asked.person.as_deref() == Some(person)
+            {
+                (one.heard, one.kept) = (true, false);
+            }
+        }
+        // What waits for somebody who has gone isn't told after this answer, nor soon.
+        let kept = looked.iter().filter(|one| one.kept).count();
         let lines: Vec<String> = (looked.iter_mut())
+            .filter(|one| !one.kept)
             .map(|one| {
                 one.told_in = Some(line.to_owned());
                 let theirs = match to {
@@ -894,13 +996,22 @@ impl Mind {
                 format!("\n- {what}: {stands}")
             })
             .collect();
-        (!lines.is_empty()).then(|| {
-            format!(
+        let mut told = Vec::new();
+        if !lines.is_empty() {
+            told.push(format!(
                 "What you are looking up on the web. You tell them each yourself, in a line of its \
                  own, right after this answer or as soon as it is there:{}",
                 lines.concat()
-            )
-        })
+            ));
+        }
+        if kept > 0 {
+            told.push(
+                "You looked something up for somebody who has gone since. The answer is there, and waits until you see \
+                 or hear them again: it is for them, and you don't tell it now."
+                    .to_owned(),
+            );
+        }
+        (!told.is_empty()).then(|| told.join("\n\n"))
     }
 }
 
@@ -1506,6 +1617,33 @@ mod tests {
                 assert_ne!(anew.id, ask);
                 assert!(worded(&mind, &anew).await.said);
                 assert_eq!(room.said.lock().unwrap()[..], [pai_msgs::TURN_LOST]);
+            }
+        }
+    }
+
+    /// What was kept for somebody who had gone as the mind started again: whoever is known to have asked is told that there is
+    /// no answer once they are back, and nobody is told when nobody knows any more who it was.
+    #[tokio::test]
+    async fn what_was_kept_as_it_started_again_is_for_who_asked_alone() {
+        for known in [true, false] {
+            let since_us = clock::now_us() - 1_000;
+            let before = json!({"at_us": since_us, "at_it": false,
+                "looking": [{"line": "l-1", "since_us": since_us, "kept": true}]});
+            let (room, _web, mind, _) = lamp(vec![]);
+            let ana = room.world.lock().unwrap().clone();
+            let mut other = json!({"here": {"someone": true}, "people": [{"track": "t-2",
+                "person": "p-fedcba9876543210", "face": {"n": 2, "ids": ["t-2"]}}]});
+            let heard = json!([{"kind": "heard", "ref": "l-1", "heard": {"person": ANA}}]);
+            if known {
+                other["happened"] = json!({"entries": heard});
+            }
+            *room.world.lock().unwrap() = other;
+            mind.take_up(&serde_json::from_value(before).unwrap());
+            mind.tell_found();
+            assert!(room.asked.lock().unwrap().is_empty());
+            assert_eq!(mind.looked.lock().unwrap().len(), usize::from(known));
+            if known {
+                then_asked(&room, &mind, &ana, 0).await;
             }
         }
     }
@@ -2431,6 +2569,85 @@ mod tests {
             ends(&room, "did", None, None);
             mind.tell_found();
             assert!(mind.looked.lock().unwrap().is_empty(), "once");
+            assert_eq!(room.queries.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// They ask, and get up at once: the room counts as held for 20 s more, and nobody is in view. The turn is told so and may
+    /// keep the find until they are back in view, or are heard; or tell it to somebody who only leaned back. Words written
+    /// while they were still there aren't said as they are.
+    #[tokio::test]
+    async fn what_came_is_not_told_to_an_empty_chair() {
+        for (how, ahead) in [
+            ("seen again", false),
+            ("seen again", true),
+            ("heard again", false),
+            ("leaned back", false),
+        ] {
+            let mut turns = vec![looks(), Turn::says(&["Let me look."])];
+            turns.extend(ahead.then(|| Turn::says(&["Rain until six."])));
+            turns.push(match how {
+                "leaned back" => Turn::says(&["Rain until six."]),
+                _ => Turn::says(&[]).calling(LATER, json!({})),
+            });
+            turns.push(Turn::says(&["You asked about Hue: rain until six."]));
+            let (room, web, mind, model) = lamp(turns);
+            let ana = room.world.lock().unwrap().clone();
+            asked(&mind).await;
+            let gone = json!({"people": [], "here": {
+                "someone": true, "unseen_since_us": clock::now_us().saturating_sub(4_000_000)}});
+            if ahead {
+                mind.aloud.store(1, Ordering::SeqCst);
+                web.send(Ok(rain())).unwrap();
+                let written = |one: &Looked| matches!(one.next, Next::Say(_));
+                for _ in 0..500 {
+                    if mind.looked.lock().unwrap().iter().any(written) {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                *room.world.lock().unwrap() = gone;
+                mind.aloud.store(0, Ordering::SeqCst);
+                mind.looked_answered("l-1");
+                mind.tell_found();
+            } else {
+                *room.world.lock().unwrap() = gone;
+                web.send(Ok(rain())).unwrap();
+            }
+            let decision = worded(&mind, &turn_asked(&room, 1).await).await;
+            let ask = &model.asked()[if ahead { 3 } else { 2 }];
+            assert!(ask.tools.iter().any(|name| name == LATER));
+            assert!(
+                ask.words.contains("you last saw somebody 4 s ago"),
+                "{}",
+                ask.words
+            );
+            assert_eq!(decision.said, how == "leaned back", "{how}");
+            if decision.said {
+                continue;
+            }
+            ends(&room, "dropped", decision.quiet.as_deref(), None);
+            for _ in 0..3 {
+                mind.tell_found();
+            }
+            assert_eq!(room.asked.lock().unwrap().len(), 1, "kept");
+            assert!(mind.talk.lock().unwrap().looking[0].kept);
+            // Somebody else's line isn't promised it, and knows nothing of what it is.
+            let other = mind.looked_note("l-2", To::One(Some("p-fedcba9876543210")));
+            let other = other.unwrap();
+            assert!(other.contains("for somebody who has gone") && !other.contains("Hue"));
+            assert!(!other.contains("right after this answer"));
+            if how == "seen again" {
+                then_asked(&room, &mind, &ana, 1).await;
+            } else {
+                let note = mind.looked_note("l-3", To::One(Some(ANA))).unwrap();
+                assert!(note.contains("rain in Hue") && note.contains("right after this answer"));
+                let world = room.world.lock().unwrap().clone();
+                then_asked(&room, &mind, &world, 1).await;
+            }
+            assert!(worded(&mind, &turn_asked(&room, 2).await).await.said);
+            let last = model.asked().last().unwrap().clone();
+            assert!(!last.tools.iter().any(|name| name == LATER));
             assert_eq!(room.queries.lock().unwrap().len(), 1);
         }
     }
