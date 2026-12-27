@@ -314,8 +314,7 @@ fn the_minds_own_line_waits_while_someone_talks() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A skill's line, as smoky air's warning, is never said over somebody's: said at once here, it went over him in four of
-/// four plays, which the real voice doesn't do (27 Dec).
+/// A skill's line is never said over somebody's, as the real voice has it; a warning is, at once (27 Dec).
 #[test]
 fn a_skills_line_waits_for_whoever_says_one() {
     let (dir, bus, mut act) = door("skill-waits");
@@ -336,11 +335,21 @@ fn a_skills_line_waits_for_whoever_says_one() {
         };
         turns.publish_json(now, &turn).unwrap();
     };
-    turn(TurnState::Speaking, None);
-    let line = json!({"skill": "smoky-air", "text": "Smoke.", "exact": true, "cause": "s-1",
+    // Said again for as long as they speak, as the real voice says it.
+    let line = json!({"skill": "stuffy-air", "text": "Stuffy.", "exact": true, "cause": "s-1",
         "claim": minds_claim("skill", 25_000_000), "expires_in_ms": 25_000});
+    turn(TurnState::Speaking, None);
     assert!(first_goal(&mut act, "s-1", &line).is_ok());
-    assert!(heard.recv(Duration::from_millis(500)).unwrap().is_none());
+    for _ in 0..10 {
+        turn(TurnState::Speaking, None);
+        assert!(heard.recv(Duration::from_millis(50)).unwrap().is_none());
+    }
+    let mut smoke = line.clone();
+    smoke["text"] = json!("Smoke.");
+    smoke[ActRequest::WARNS] = json!(true);
+    assert!(first_goal(&mut act, "s-2", &smoke).is_ok());
+    let said = heard.recv(Duration::from_secs(5)).unwrap().unwrap();
+    assert_eq!(said.parse::<SaidLine>().unwrap().text, "Smoke.");
     // A cough or a noise in the end keeps back nothing.
     turn(TurnState::Ended, Some(false));
     assert!(heard.recv(Duration::from_secs(10)).unwrap().is_some());

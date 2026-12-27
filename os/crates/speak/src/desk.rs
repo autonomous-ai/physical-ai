@@ -39,7 +39,7 @@ pub struct Ask {
     pub rings: bool,
     /// The ring before its words, as its asker named it.
     pub ring: Option<Ring>,
-    /// The lamp's own words, and a warning: they aren't over when somebody talks into them, as a remark is.
+    /// A warning: somebody may be hurt. It waits for nobody, neither for people who talk nor for the lamp's own words.
     pub warns: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
@@ -228,6 +228,9 @@ impl Desk {
     fn may(&self, ask: &Ask) -> Result<(), &'static str> {
         if self.holds(ask.whose) {
             return Err("held");
+        }
+        if ask.warns {
+            return Ok(());
         }
         // It came just after the verdict that would have ended it here ([`Desk::settled`]). Kept to wait, it
         // would have the voice's turn, for which that answer waits.
@@ -575,7 +578,7 @@ impl Desk {
 
     /// Whether the lamp lets somebody talk, or finds out whether they do.
     fn quiet(&self, saying: &Saying) -> bool {
-        if saying.ended_by.is_some() || saying.ask.gives_way {
+        if saying.ended_by.is_some() || saying.ask.gives_way || saying.ask.warns {
             return false;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
@@ -671,8 +674,43 @@ impl Desk {
         self.asks[..=at + 1].rotate_right(1);
     }
 
+    /// A warning whose sound is there goes before all else, in the middle of a word too: what sounds is heard to the end of
+    /// what the speaker has of it, no more is handed over, and it begins that sentence once more afterwards. A remark of
+    /// the lamp's own ends there. Whether the warning still waits for that end.
+    fn warning_first(&mut self) -> bool {
+        let ready = |saying: &Saying| {
+            let begins = || saying.words.way.due().is_some_and(|b| !b.header.drop);
+            saying.ask.warns && saying.ended_by.is_none() && begins()
+        };
+        let Some(at) = self.asks.iter().position(ready) else {
+            return false;
+        };
+        let first = &self.asks[0];
+        if at == 0 || first.ask.warns || first.ended_by.is_some() {
+            return false;
+        }
+        if first.words.way.sounds() {
+            return true;
+        }
+        if first.ask.remark().is_some() && first.words.way.under_way() {
+            let source = self.asks[at].ask.source.clone();
+            self.remark_over("outranked", source);
+            return false;
+        }
+        let story = &mut self.asks[0];
+        let before = story.words.way.under_way().then(|| story.ask.id.clone());
+        story.spoken_over = before.is_some();
+        story.words.way.through = None;
+        self.asks[at].words.way.before = before;
+        self.asks[..=at].rotate_right(1);
+        false
+    }
+
     /// The talk that sounds, for the service and the speaker.
     pub fn sounding(&mut self) -> Option<&mut Talk> {
+        if self.warning_first() {
+            return None;
+        }
         self.between_sentences();
         let quiet = self.quiet(self.asks.first()?);
         let first = self.asks.first_mut()?;

@@ -4347,7 +4347,8 @@ fn start(
     sockets.may.run = asked.clone();
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
-    let end = calls.iter().any(Call::held_until_ends).then(|| {
+    let calls_again = pai_skills::gate::warning(&skill);
+    let end = (calls_again || calls.iter().any(Call::held_until_ends)).then(|| {
         let (end, ended) = mpsc::channel();
         runner.ends.borrow_mut().insert(skill.clone(), end);
         ended
@@ -6280,6 +6281,7 @@ fn perform(
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
 ) -> RunSaid {
     let stops = Stops::for_run(skill, sockets.may.said_us);
+    let began_us = clock::stamp_us();
     if calls == [Call::PrepareUnplug] {
         let _ = made.send(());
         let (words, went) = prepare_unplug(skill, sockets, bus);
@@ -6301,6 +6303,7 @@ fn perform(
     let mut said = RunSaid::default();
     let lit_as = if hides { pai_skills::UNNAMED } else { skill };
     let owed = pai_skills::gate::warning(skill);
+    let (over, end) = if owed { (end, None) } else { (None, end) };
     let glow = || Glow::new(glows, lit_as, before).caused_by(asked);
     let mut glow = (calls.iter().any(is_light)).then(|| glow().owed(owed));
     let (first, after) = match calls.iter().position(|call| *call == Call::AfterSay) {
@@ -6403,6 +6406,7 @@ fn perform(
                 step.words
             };
             let waits = WaitingLine::of(skill, stops);
+            let again = over.is_some().then(|| asking.clone());
             let mut outcome = words_of(say_with(
                 &sockets.mouth(),
                 what,
@@ -6421,6 +6425,7 @@ fn perform(
             said.went = begun.went;
             said.went.begun |= was_begun;
             let undone = undone.into_inner();
+            let first_went = undone.clone();
             if says {
                 said.went.spoken = Some(undone.is_none());
             }
@@ -6431,6 +6436,52 @@ fn perform(
                     words: outcome,
                     undone,
                 });
+            }
+            if let Some((again, over)) = again.zip(over) {
+                let call = || {
+                    let mut lifts = || {
+                        act(
+                            &first
+                                .iter()
+                                .filter(|call| matches!(call, Call::Move(_)))
+                                .cloned()
+                                .collect::<Vec<_>>(),
+                            sockets,
+                            bus,
+                            &mut changed,
+                            &mut played,
+                            &mut glow,
+                            &mut RunSaid::default(),
+                        );
+                    };
+                    say_with(
+                        &sockets.mouth(),
+                        what,
+                        skill,
+                        again.clone(),
+                        rest_permits,
+                        &mut lifts,
+                        // Nobody waits to take this one's place.
+                        None,
+                    )
+                };
+                let breath = calls.iter().find_map(|call| match call {
+                    Call::Light {
+                        pattern: Some(pattern),
+                        ..
+                    } => Some(pattern.period_ms),
+                    _ => None,
+                });
+                let breath = breath.unwrap_or(pai_msgs::LightPattern::BREATHE_DEFAULT_MS);
+                let why = until_heeded(
+                    bus,
+                    began_us,
+                    Duration::from_millis(breath.into()),
+                    &over,
+                    first_went,
+                    call,
+                );
+                said.words.push(why.to_owned());
             }
             // Nothing after a say never begun, as nothing with it.
             if was_begun && stops.came() {
@@ -6522,6 +6573,44 @@ fn perform(
     }
     said.words.extend(glow.and_then(Glow::give_back));
     said
+}
+
+/// Calls again, a breath of its light after each time, until somebody shows that they heard it ([`pai_skills::heeded`]), says
+/// stop, wants no sound, or the air is well again: which of these it was.
+fn until_heeded(
+    bus: &Bus,
+    began_us: u64,
+    breath: Duration,
+    over: &mpsc::Receiver<()>,
+    // How the call before went, if it wasn't done.
+    mut last: Option<Undone>,
+    mut call: impl FnMut() -> Step,
+) -> &'static str {
+    // A stop ends no warning, but whoever says one has heard it.
+    let stops = Stops::said_since();
+    let shown = || {
+        let world = bus.latest(pai_msgs::WorldState::TOPIC).ok().flatten();
+        let world = world.and_then(|told| told.parse::<pai_msgs::WorldView>().ok());
+        stops.came() || world.is_some_and(|world| pai_skills::heeded::heeded(&world, began_us))
+    };
+    loop {
+        match last.as_ref().map(|undone| undone.why.as_str()) {
+            Some("shut") => return "a person wants no sound",
+            Some("user_interrupted") => return "somebody showed that they heard it",
+            _ => {}
+        }
+        let until = clock::now() + breath;
+        while clock::now() < until {
+            if shown() {
+                return "somebody showed that they heard it";
+            }
+            if !matches!(over.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                return "its trigger ended";
+            }
+            clock::sleep(SHOW_LOOKS);
+        }
+        last = call().undone;
+    }
 }
 
 /// `call` as a step the skill may not make, if it may not.
@@ -12088,6 +12177,80 @@ mod tests {
             let light = lights.iter().find(|ask| ask.action.what == "warm");
             let light = light.unwrap_or_else(|| panic!("{skill}: {}", said.joined()));
             assert_eq!(light.owed(), owed, "{skill}");
+        }
+    }
+
+    /// Smoke: it calls again and again, whatever a television says, until a face says a word, the air is well, or a person
+    /// wants no sound.
+    #[test]
+    fn a_warning_calls_until_somebody_heard_it() {
+        type Called<'a> = Box<dyn FnMut(usize, &mpsc::Sender<()>) -> Step + 'a>;
+        let dir = tempfile::Builder::new()
+            .prefix("uh")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut world = bus
+            .publisher(pai_msgs::WorldState::TOPIC, pai_bus::Kind::Latest, "w")
+            .unwrap();
+        let mut says = |face: Option<&str>| {
+            let us = clock::stamp_us();
+            let heard = json!({"words": "Oh! The toast.", "face": face, "faced": false, "called": {"open": false}});
+            let entry = json!({"n": 1, "kind": "heard", "ref": "l-1", "at_us": us, "since_us": us, "heard": heard});
+            let view = json!({"people_in_view": 1, "known_in_view": 0, "facing_lamp": 1, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false, "window_left_ms": 0,
+            "tasks_running": 0, "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
+            "at_ms": 1, "seq": 1, "happened": {"n": 1, "entries": [entry]}});
+            world.publish_json(us, &view).unwrap();
+        };
+        let undone =
+            |why: &str| Step::undone(String::new(), "say".into(), Went::Dropped, why).undone;
+        let calls = |last: Option<Undone>, mut on: Called<'_>| {
+            let (end, over) = mpsc::channel();
+            let mut n = 0;
+            let call = || {
+                n += 1;
+                assert!(n < 9, "nothing ends it");
+                on(n, &end)
+            };
+            let breath = Duration::from_millis(1);
+            let why = until_heeded(&bus, clock::stamp_us(), breath, &over, last, call);
+            (n, why)
+        };
+        let heard = "somebody showed that they heard it";
+        let spoken = || Step::done("say: spoken");
+        let answered = calls(
+            None,
+            Box::new(|n, _| {
+                says((n == 3).then_some("f1"));
+                spoken()
+            }),
+        );
+        assert_eq!(answered, (3, heard));
+        let clears = calls(
+            None,
+            Box::new(|n, end| {
+                if n == 2 {
+                    end.send(()).unwrap();
+                }
+                spoken()
+            }),
+        );
+        assert_eq!(clears, (2, "its trigger ended"));
+        let mute = calls(
+            None,
+            Box::new(|_, _| Step {
+                words: String::new(),
+                undone: undone("shut"),
+            }),
+        );
+        assert_eq!(mute, (1, "a person wants no sound"));
+        for (why, told) in [
+            ("shut", "a person wants no sound"),
+            ("user_interrupted", heard),
+        ] {
+            let none = calls(undone(why), Box::new(|_, _| spoken()));
+            assert_eq!(none, (0, told));
         }
     }
 

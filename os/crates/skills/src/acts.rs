@@ -124,6 +124,7 @@ pub fn line(
     }
     if crate::gate::warning(skill) {
         args[ActRequest::RINGS] = serde_json::json!(true);
+        args[ActRequest::WARNS] = serde_json::json!(true);
     }
     if let Some(file) = words("sound") {
         args[ActRequest::FILE] = serde_json::json!(file);
