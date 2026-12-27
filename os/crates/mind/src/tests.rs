@@ -4604,8 +4604,8 @@ async fn a_line_is_open_until_what_makes_up_for_its_answer_is_heard() {
 }
 
 /// The stream asks one question again before it has heard the lamp ask it. What the lamp said since
-/// the step that chose it began is held against it first, in a question of its own: done already, it
-/// is taken and never worded; if not, or if nobody knows, it is worded, knowing what was said.
+/// the step that chose it began is held against it first, in a question beside the wording: done already, it
+/// is taken and never spoken; if not, or if nobody knows, it is worded, knowing what was said.
 /// Nothing the lamp said before is held against it.
 #[tokio::test]
 async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
@@ -4667,8 +4667,7 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
         if what == pai_msgs::MindTalk::SIGN_IN {
             assert_eq!(asked.len(), 1);
         } else {
-            assert_eq!(asked.len(), 3);
-            assert!(!asked.iter().any(|ask| ask.starts_with(moment::TALK_ASK)));
+            assert!(asked[1].starts_with(moment::TALK_ASK));
         }
     }
     // One that writes on and on leaves the time the wording needs.
@@ -4676,9 +4675,9 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
     for word in [Turn::says(&["no"]), Turn::says(&["Maybe"]), late] {
         let turns = vec![
             word.clone(),
+            Turn::says(&["Which one?"]),
             Turn::says(&["kind: no"]),
             Turn::says(&["no"]),
-            Turn::says(&["Which one?"]),
         ];
         let (quiet, asked, said) = ask(kind, None, Some(6), turns).await;
         assert_eq!((quiet, said), (None, 1), "{word:?}");
@@ -4691,7 +4690,7 @@ async fn a_talk_is_held_against_what_the_lamp_said_since_it_was_chosen() {
             moment::TALK_ASK
         );
         assert_eq!(asked[0], held, "{word:?}");
-        assert_eq!(asked[3], worded, "{word:?}");
+        assert_eq!(asked[1], worded, "{word:?}");
     }
     for chosen_s in [Some(4), None] {
         let turns = vec![
@@ -4742,9 +4741,9 @@ async fn a_talk_is_told_the_exchange_since_it_was_chosen_or_the_one_just_before(
     for (chosen_s, order) in [(20, [2, 0, 1]), (2, [0, 1, 2])] {
         let model = Scripted::new(vec![
             Turn::says(&["no"]),
+            Turn::says(&["[quiet]"]),
             Turn::says(&["story: no"]),
             Turn::says(&["no"]),
-            Turn::says(&["[quiet]"]),
         ]);
         let mind = Mind::new(
             model.clone(),
@@ -4771,9 +4770,9 @@ async fn a_talk_is_told_the_exchange_since_it_was_chosen_or_the_one_just_before(
         ];
         let told = order.map(|n| all[n].as_str()).concat();
         assert!(
-            asked[3].contains(&format!("oldest first:{told}\n")),
+            asked[1].contains(&format!("oldest first:{told}\n")),
             "{}",
-            asked[3]
+            asked[1]
         );
     }
 }
@@ -22102,7 +22101,7 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
 /// Give no answers until *all* the questions of the round are there. Four rounds at
 /// 900 ms apiece lost real changes to the 3 s limit. No race against the test clock.
 #[tokio::test]
-async fn news_about_an_open_subject_takes_three_rounds() {
+async fn news_about_an_open_subject_takes_two_rounds() {
     struct Questions(mpsc::UnboundedSender<(model::Ask, mpsc::Sender<model::Piece>)>);
     impl model::Model for Questions {
         fn ask(&self, ask: model::Ask) -> mpsc::Receiver<model::Piece> {
@@ -22124,7 +22123,7 @@ async fn news_about_an_open_subject_takes_three_rounds() {
     let by = std::time::Instant::now() + Duration::from_secs(3);
     let decision = mind.talk_by(talk, by, |_| {});
     tokio::pin!(decision);
-    for (round, count) in [3, 3, 2].into_iter().enumerate() {
+    for (round, count) in [4, 4].into_iter().enumerate() {
         let mut answers = Vec::new();
         for _ in 0..count {
             let (ask, tx) = tokio::select! {
@@ -22134,12 +22133,12 @@ async fn news_about_an_open_subject_takes_three_rounds() {
             let question = ask.messages[0]["content"].as_str().unwrap();
             let answer = match (round, ask.what) {
                 (0, "whether it did it") => "no",
-                (1, "a moment's words") => "The rain has stopped!",
-                (0 | 2, _) if question == include_str!("same_again.md").trim_end() => "rain: 1",
+                (0, "a moment's words") => "The rain has stopped!",
+                (0 | 1, _) if question == include_str!("same_again.md").trim_end() => "rain: 1",
                 (0, _) if question == include_str!("may_be_hurt.md").trim_end() => "no",
                 (1, _) if question == include_str!("same_thing.md").trim_end() => "yes",
                 (1, _) if question == include_str!("taken_up.md").trim_end() => "no",
-                (2, _) if question == include_str!("has_changed.md").trim_end() => "yes",
+                (1, _) if question == include_str!("has_changed.md").trim_end() => "yes",
                 _ => panic!("wrong round {round} for {}", ask.what),
             };
             answers.push((tx, answer));
@@ -22541,8 +22540,14 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         assert!(told.is_none_or(|about| about.ask == "t-240"), "{what}");
         bus_door::contract(&decision).unwrap().check().unwrap();
         let asks = model.asked();
-        // A clear danger answer can cancel the subject before its follow-up questions.
-        if what.contains("somebody may be hurt") {
+        // With a line identified, the draft comparison can start before
+        // the answer that the line wasn't left open. Its result is ignored.
+        let extra = asked == 4 && asks.len() == 7;
+        if extra {
+            assert_eq!(asks[5].system, include_str!("same_again.md").trim_end());
+            assert_eq!(asks[6].system, include_str!("has_changed.md").trim_end());
+        } else if what.contains("somebody may be hurt") {
+            // A clear danger can cancel the subject before its follow-ups.
             assert!((3..=1 + asked).contains(&asks.len()), "{what}");
         } else {
             assert_eq!(asks.len(), 1 + asked, "{what}");
@@ -22556,7 +22561,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             let told = "It has said:\n1. 4 min ago: \"What's your name?\"\nIt is about to say: \"ask their name\"";
             assert!(asks[1].words.contains(told), "{}", asks[1].words);
         }
-        if asked == 6 {
+        if asked == 6 || extra {
             let told = &asks[3].words;
             for words in [
                 "The lamp said, 4 min ago: \"What's your name?\"",
@@ -22605,8 +22610,15 @@ async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
         .unwrap();
         let (mind, _, _, _) = remembering(vec![Turn::says(&[""])], Stage::default());
         let by = std::time::Instant::now() + Duration::from_secs(1);
-        let check = mind.left_open(before, "check the sound", by).await;
-        let are = mind.words_are(&check, text, by).await;
+        let mut check = mind
+            .left_open(
+                before,
+                tokio::sync::oneshot::channel().1,
+                "check the sound",
+                by,
+            )
+            .await;
+        let are = mind.words_are(&mut check, text, by).await;
         assert_eq!(are == crate::asked_before::Words::Again, repeat);
     }
 }
@@ -22739,9 +22751,16 @@ async fn the_very_same_words_need_a_reason_to_be_said_once_more() {
         let turns = turns.map(|answer| Turn::says(&[answer])).collect();
         let (mind, model, _, _) = remembering(turns, Stage::default());
         let by = std::time::Instant::now() + Duration::from_secs(1);
-        let check = mind.left_open(before, "the bag there", by).await;
+        let mut check = mind
+            .left_open(
+                before,
+                tokio::sync::oneshot::channel().1,
+                "the bag there",
+                by,
+            )
+            .await;
         let case = format!("{words} {hurt} {reason:?} {cut}");
-        assert_eq!(mind.words_are(&check, words, by).await, are, "{case}");
+        assert_eq!(mind.words_are(&mut check, words, by).await, are, "{case}");
         let named = check.about(words).map(|about| about.ask);
         assert_eq!(named.as_deref(), about, "{case}");
         let asked = model.asked();
@@ -22905,9 +22924,11 @@ async fn same_words_count() {
             let turns = ["thing: no", hurt, "yes"].map(|answer| Turn::says(&[answer]));
             let (mind, model, _, _) = remembering(turns.into(), Stage::default());
             let by = std::time::Instant::now() + Duration::from_secs(1);
-            let check = mind.left_open(before, says, by).await;
+            let mut check = mind
+                .left_open(before, tokio::sync::oneshot::channel().1, says, by)
+                .await;
             assert_eq!(
-                mind.words_are(&check, says, by).await,
+                mind.words_are(&mut check, says, by).await,
                 crate::asked_before::Words::New
             );
             let asked = model.asked();
@@ -23041,7 +23062,8 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
         (
             "answered",
             [vec![asked(), answered()], later().into()].concat(),
-            &["the bag: 1", "no", "yes", "yes"][..],
+            // A speculative comparison cannot veto a follow-up to an answered question.
+            &["the bag: 1", "no", "yes", "yes", "the bag: 1", "no"][..],
             true,
         ),
         (
@@ -23073,7 +23095,7 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
 
 /// Two people talk to each other, or one is on the phone, and the thinking chose a remark before anybody
 /// knew that the line wasn't for the lamp. The model is asked whether their talk goes on during
-/// wording, and whether the finished remark can wait once the words are there. One that goes on
+/// wording, along with whether the thinking's wish can wait. One that goes on
 /// and words that can wait leave it unsaid and taken, its nod with it. With a missing answer it needs
 /// a clear reason to speak from the other one. What it asks after is the room as it is by then. With nobody
 /// talking, or the last line said to it, nobody is asked, nor for the answer to a line or for what somebody
@@ -23194,7 +23216,7 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         };
         let mut turns = vec![Turn::says(&["[nod] What kind of soup is it?"])];
         let [conversation, urgency] = asked;
-        turns.extend([conversation, word("no"), urgency]);
+        turns.extend([conversation, urgency, word("no")]);
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 100, "entries": [
             heard(6, "h-1.2-3", "What shall we eat tonight?", open),
@@ -23236,8 +23258,8 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         let asks = model.asked();
         if what.starts_with("a talk") {
             assert_eq!(asks.len(), 4, "{what}");
-            assert_eq!(asks[2].system, include_str!("may_be_hurt.md").trim_end());
-            for told in [&asks[1].words, &asks[3].words] {
+            assert_eq!(asks[3].system, include_str!("may_be_hurt.md").trim_end());
+            for told in [&asks[1].words, &asks[2].words] {
                 // Of the first one nobody said yet whom it was to, where it isn't settled.
                 let first = told.contains("nobody knows to whom: \"What shall we eat tonight?\"");
                 assert_eq!(first, open.is_some(), "{told}");
@@ -23247,9 +23269,9 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
                 );
             }
             // Whether their talk goes on is asked of what they said alone.
-            let means = format!("The lamp means to say: \"{remark}\"");
+            let means = "The lamp means to say: \"ask what soup it is\"";
             assert!(!asks[1].words.contains(remark), "{what}");
-            assert!(asks[3].words.ends_with(&means), "{what}");
+            assert!(asks[2].words.ends_with(means), "{what}");
         } else {
             // Of its own words, whether they are a warning; of an answer nothing.
             let own = what != "an answer to a line";
@@ -23292,11 +23314,11 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
 async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
     let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
     for past in [false, true] {
-        let mut turns = vec![Turn::says(&["The pan is burning!"]), hangs()];
+        let mut turns = vec![Turn::says(&["The pan is burning!"]), hangs(), hangs()];
         if past {
             turns.push(hangs()); // What it brought up before.
         }
-        turns.extend([Turn::says(&["yes"]), hangs()]);
+        turns.push(Turn::says(&["yes"]));
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         if past {
             room.told.lock().unwrap().push(Own {
@@ -23329,13 +23351,14 @@ async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
         assert!(warnings[0].words.contains("warn them about the pan"));
         assert!(decision.said, "past {past}: {:?}", decision.quiet);
         assert_eq!(stage.said.lock().unwrap().len(), 1);
+        assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
     }
 }
 
 /// A second line can have the very same words. The verdict on the first cannot clear the second.
 #[tokio::test]
 async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
-    let turns = ["no", "yes", "no"].map(|word| Turn::says(&[word]));
+    let turns = ["no", "yes", "yes", "no"].map(|word| Turn::says(&[word]));
     let (mind, model, room, _, _) = in_a_room(Room::default(), None, turns.into());
     let heard = |at| {
         json!({"happened": {"n": 7, "entries": [{
@@ -23344,13 +23367,13 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
         }]}})
     };
     let now = crate::clock::now_us();
-    let checking = mind.check_talk(Some(&heard(now - 1)));
-    assert_eq!(model.asked().len(), 1);
+    let checking = mind.check_talk(Some(&heard(now - 1)), Some("Here is an idea."));
+    assert_eq!(model.asked().len(), 2);
     *room.world.lock().unwrap() = Some(heard(now));
     let until = std::time::Instant::now() + Duration::from_secs(1);
     let why = mind.guest_quiet("Here is an idea.", until, checking).await;
     assert_eq!(why, Some(moment::quiet::OTHERS_TALK));
-    assert_eq!(model.asked().len(), 3);
+    assert_eq!(model.asked().len(), 4);
 }
 
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of
