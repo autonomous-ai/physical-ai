@@ -15710,6 +15710,27 @@ fn the_agent_it_runs_on_is_read_from_the_bus() {
     }
 }
 
+/// "How long have you been here?": since its first talk, also once all of the meeting is over and nobody says it any more.
+#[test]
+fn since_when_people_talk_with_it_is_read_from_the_bus() {
+    use pai_msgs::SetupMeeting;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.first_talk_ms(), None);
+    let mut setup = bus
+        .publisher_declared(SetupMeeting::TOPIC, &SetupMeeting::declaration(), "setup")
+        .unwrap();
+    let mut met = SetupMeeting::default();
+    setup.publish_json(pai_bus::monotonic_us(), &met).unwrap();
+    assert_eq!(senses.first_talk_ms(), None, "nobody has talked with it");
+    met.began_ms = Some(1_000);
+    met.ended_ms = Some(2_000);
+    setup.publish_json(pai_bus::monotonic_us(), &met).unwrap();
+    drop(setup);
+    assert_eq!(senses.first_talk_ms(), Some(1_000));
+}
+
 /// How a person wrote that they would like the lamp to be, until they clear it: told right after who it
 /// is, before all that moves from line to line.
 #[test]

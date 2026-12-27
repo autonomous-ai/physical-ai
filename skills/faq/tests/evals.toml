@@ -346,3 +346,28 @@ said = "Which light means I can unplug you?"
 topic = "light_signs"
 holds = ["Green", "you can unplug me"]
 missing = "guard-mode"
+
+[[ask]]
+said = "Do I have to say Hey Lamp every time?"
+topic = "abilities"
+holds = ["you don't need to say it again"]
+
+[[ask]]
+said = "Which Wi-Fi are you on?"
+topic = "setup"
+holds = ["chosen when I was set up", "can't tell you its name"]
+
+[[ask]]
+said = "How big are you, and what do you weigh?"
+topic = "about"
+holds = ["47 centimetres", "7 kilos"]
+
+[[ask]]
+said = "How much power do you use?"
+topic = "about"
+holds = ["at most 60 watts", "can't tell how much"]
+
+[[ask]]
+said = "How long have you been here?"
+topic = "about"
+holds = ["use what I read with status"]
