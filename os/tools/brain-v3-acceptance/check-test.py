@@ -2121,6 +2121,25 @@ def first_minute_test():
     expect("story-due: the story begun again from the start fails", story_due(rest=tale, heard=50), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence left out fails", story_due(rest="One night it snowed. The end."), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence told twice fails", story_due(heard=50), 1, "FAIL nothing-lost-or-twice")
+    def talked_into(split=240_000, call_at=32.05, resumes=None, expired=False):
+        r = Recording().world(4.0).add(24.0, "schedule/due", {"pending": 1})
+        def plays(of, from_, to, at):
+            r.add(at, "speaker/played", {"of": of, "from": from_, "to": to, "start_us": int(at * S), "end_us": int(at * S) + (to - from_) * 1_000 // 24})
+        for at, start, end in ((0, 0, 240_000), (100, 243_000, 480_000)):
+            r.add(20.0, "voice/saying", {"of": "d-1", "at": at, "words": "Once.", "from": start, "to": end})
+        # The story from 20 s on, still while they talk from 25 to 27 s.
+        plays("d-1", 0, 120_000, 20.0)
+        plays("d-1", 120_000, split, 27.0 if split <= 240_000 else 25.0)
+        if expired:
+            r.add(28.0, "act/progress", {"id": "d-2", "status": "stopped", "why": "expired", "kind": "speech"})
+        plays("due-1", 0, 48_000, call_at)
+        plays("d-1", split if resumes is None else resumes, 480_000, call_at + 2.1)
+        r.add(45.0, "voice/line", {"by": "lamp", "text": "Your eggs are ready.", "ask": "due-1"})
+        return r.add(46.0, "voice/line", {"by": "lamp", "text": tale, "ask": "d-1", "answers": "l-1"}).run("story-talked-into")
+    expect("story-talked-into: passes", talked_into(), 0, "PASS at-the-first-break")
+    expect("story-talked-into: at the second break fails", talked_into(split=480_000, call_at=41.0), 1, "FAIL at-the-first-break")
+    expect("story-talked-into: words given up fail", talked_into(expired=True), 1, "FAIL never-given-up")
+    expect("story-talked-into: a story that goes on further ahead fails", talked_into(resumes=300_000), 1, "FAIL goes-on")
     def paused_story(resume=100, continued=28.0, complete=True, again=False, cut=False):
         r = Recording().world(4.0)
         def play(at, until, ask, first, last):

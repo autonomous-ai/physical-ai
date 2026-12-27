@@ -39,7 +39,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
-          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "story-due", "asleep-called-off", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
+          "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "story-due", "story-talked-into", "asleep-called-off", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The skill the question picks in `thought-welcome`: matched by its name exactly.
 PICKED_SKILL = "sit-back"
 PICK_ANSWERED = "thanks, i will"
@@ -3281,6 +3281,39 @@ def scene_night_rest(messages, report, args, requests):
     report.check(len(told) == 1, "rings-asleep", f"the reminder told {len(told)} time(s) while it slept")
     after = [m for m in steps if m.n > woke]
     report.check(bool(after), "thinks-awake", f"{len(after)} steps after it woke, the first {(after[0].at_us - to_us) / 1e6 if after else 0:.1f} s on")
+
+
+def scene_story_talked_into(messages, report, args, requests):
+    """A timer falls due in a long sentence of a story that somebody talks into: its words wait for that sentence's end, are given up by
+    nothing meanwhile, and the story goes on at the sample it stood at."""
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text")]
+    tales = [m for m in lines if m.payload.get("answers")]
+    told = [m.payload for m in lines if "eggs" in m.payload["text"].lower()]
+    if not need(report, due, "due", "`schedule/due` with the timer pending") or not need(report, tales, "story", "the story, told to its end"):
+        return
+    tale = tales[0].payload
+    expired = [m for m in on(messages, "act/progress") if m.payload.get("why") == "expired"]
+    report.check(not expired, "never-given-up", "no words were given up" if not expired
+                 else f"{len(expired)} time(s) words that waited were given up as expired ({ns(expired)})")
+    report.check(len(told) == 1, "told-once", f"told {len(told)} time(s)")
+    parts = lambda line: [m.payload for m in on(messages, "speaker/played") if m.payload.get("of") == line.get("ask")
+                          and m.payload.get("to", 0) > m.payload.get("from", 0)]
+    story, call = parts(tale), parts(told[0]) if told else []
+    if not report.check(bool(story and call), "both-sounds", f"{len(story)} pieces of the story, {len(call)} of the timer"):
+        return
+    # The sentence that sounded as it fell due, and where the story stood while the timer was told.
+    heard = max((p["to"] for p in story if p["start_us"] <= due[0].at_us), default=0)
+    ends = sorted(m.payload["to"] for m in on(messages, "voice/saying") if m.payload.get("of") == tale.get("ask") and m.payload.get("to"))
+    first = next((end for end in ends if end >= heard), None)
+    stood = max((p["to"] for p in story if p["end_us"] <= call[0]["start_us"] + 50_000), default=0)
+    wait = (call[0]["start_us"] - due[0].at_us) / 1e6
+    # A break lies in the silence behind a sentence: within half a second of its end.
+    report.check(first is not None and abs(stood - first) <= 12_000, "at-the-first-break",
+                 f"told {wait:.1f} s after it fell due, with the story at sample {stood}; the sentence it fell due in ends at {first}")
+    on_after = next((p for p in story if p["start_us"] >= call[-1]["end_us"]), None)
+    report.check(on_after is not None and on_after["from"] == stood, "goes-on",
+                 f"the story goes on at sample {on_after and on_after['from']}, where it stood at {stood}")
 
 
 def scene_story_due(messages, report, args, requests):
