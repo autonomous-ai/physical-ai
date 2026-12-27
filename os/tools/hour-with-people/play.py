@@ -22,6 +22,7 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hour  # noqa: E402
+import pieces  # noqa: E402
 
 SAM = "p-" + hashlib.sha256(b"sam").hexdigest()[:16]  # memory's id for that name
 LEAD = 12  # seconds of an empty room before the first step
@@ -147,7 +148,7 @@ QUIET = ("seeing: the desk\nlistening: nothing\nthe people: them\nthe mood: calm
          "action selection: nothing\nlearning: nothing\nactions: nothing")
 THOUGHT = [
     # Only as they come: asked again while they sit there, it isn't so.
-    {"first": "to do something once, as soon as something else happens", "when": "recognised someone just now", "again": True,
+    {"first": "to do something once, as soon as something else happens", "when": "for 0 s. Before that you had not seen them", "again": True,
      "say": "1: them being back, they came in just now: yes"},
     {"first": "to do something once, as soon as something else happens", "again": True, "say": "1: them being back, they are still here: not yet"},
     {"again": True, "first_ms": 800, "every_ms": 5, "say": QUIET},
@@ -209,7 +210,8 @@ class Lamp:
                 sys.exit("the lamp did not start: " + open(os.path.join(self.folder, f"sim0.log")).read()[-2000:])
             time.sleep(0.1)
         bus = [os.path.join(self.programs, "pai-bus"), "--root", os.path.join(self.folder, "bus")]
-        self.begin("rec", *bus, *(clock or []), "record-all", "--max-mb", "900", os.path.join(self.folder, f"rec0.jsonl"))
+        os.makedirs(os.path.join(self.folder, "piece"))
+        self.begin("rec", *bus, *(clock or []), "record", os.path.join(self.folder, "piece"), *sorted(hour.TOPICS), "--max-mb", "500")
 
     def stop(self, name, how=signal.SIGINT):
         process = self.running.pop(name, None)
@@ -435,9 +437,11 @@ def main():
     finally:
         for name in ("scene", "rec", "sim"):
             lamp.stop(name)
-    recording = os.path.join(lamp.folder, "rec0.jsonl")
     with open(os.path.join(lamp.folder, "steps.json"), "w") as out:
         json.dump({"log": log}, out)
+    # As on the day: the recording is a folder of one file a topic, and pieces.py makes one file of it.
+    recording = os.path.join(lamp.folder, "hour.jsonl")
+    pieces.main(os.path.join(lamp.folder, "steps.json"), recording, os.path.join(lamp.folder, "piece"))
     hour.told(hour.read(recording), log, lambda n: n in HANDS if args.hands else n in STEPS)
     print("\nWatch by eye, as nothing here shows it:")
     for n in EYE if not args.hands else ():
