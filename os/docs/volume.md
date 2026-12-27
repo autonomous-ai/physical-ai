@@ -100,8 +100,9 @@ restored restrictions and refuses new caps; an explicit token removal works.
 The ceiling is put on the speaker's own control, so it holds for all that sounds. **It is there for what the lamp does by itself,
 and not against a person.** Who asks for more than it allows, "louder" or the app's slider, gets that at once, and it holds the
 volume no longer that night: kept in the store beside the cap, told no more on `output/caps`, and `caps_get` still has it, so
-nobody puts it anew. The rest of that night's changes are the night's. As the cap ends, the level from before it comes back, or
-the night's own if that is louder. The next night's cap holds again. A light ceiling in the same cap stays.
+nobody puts it anew. **What somebody asks for while a cap stands is for that time, louder and quieter alike:** as the cap
+ends, the level from before it comes back, also after a restart in between. Only by day is a level kept as theirs. The next
+night's cap holds again. A light ceiling in the same cap stays.
 
 The volume is told in the same range by day and by night: under the ceiling of 35 it is 35 of 100. The talk is told beside it
 which skill keeps it low, until when, and that somebody who asks for louder gets it, from `output/caps`, while it holds.
@@ -109,8 +110,8 @@ which skill keeps it low, until when, and that somebody who asks for louder gets
 Startup restores and applies the volume restriction before readiness.
 Effective volume is the minimum of the product ceiling and active caps.
 Entry never raises a quieter mixer or unmutes it;
-release gives back only the level entry lowered, while the mixer still reads
-what the cap wrote (a volume change meanwhile stands, #5753). An
+release gives back the level from before the cap, while the mixer still reads
+what the volume last wrote. An
 unmute back to the ceiling keeps nothing and leaves what entry lowered to
 give back, also when the mute came at a level the control read a point
 under the ceiling or the cap was tightened while muted, and never louder

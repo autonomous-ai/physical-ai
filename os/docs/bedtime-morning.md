@@ -498,10 +498,8 @@ slider, gets that for the rest of the night ([volume.md](volume.md)). Any rememb
 while the cap holds.
 Relaxing a restriction never writes back an old setting. Removing the last
 one (the night cap's lift at 06:00, by removal or expiry) gives the Speaker
-back the level the cap lowered at entry, but only while the mixer still
-reads what the cap wrote: any volume change in the night, the app slider,
-up, down, mute or unmute, stands, and a muted Speaker stays muted (#5753). After somebody went over the cap the changes are the
-night's, and the day's level comes back.
+back the level from before it. What somebody asks for in the night, by the app slider or by voice, louder or quieter, is for
+that night (#13006). A muted Speaker stays muted.
 The cap's own level is never kept as the person's (#9048): an unmute back to the ceiling keeps nothing and still gives back
 the level from before, also when the control read the ceiling back a point
 under or the cap was tightened while muted. Before this, such a change kept 35 as the person's
