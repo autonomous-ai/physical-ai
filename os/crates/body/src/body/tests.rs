@@ -68,6 +68,11 @@ struct Lamp {
     floor: Option<(usize, f32, u16)>,
     /// From this time `floor` is gone, as a hand taken away.
     floor_until: Option<Duration>,
+    /// Until this time it isn't there yet, as a hand put in the way.
+    floor_from: Duration,
+    /// A hand over one servo's joint from one time to another: it can't come up past this position, and reads this load
+    /// while its goal lies beyond.
+    over: Option<(usize, f32, u16, Duration, Duration)>,
     /// One servo stops this many counts short of any goal, as a real one
     /// does against its own friction.
     short: Option<(usize, f32)>,
@@ -254,6 +259,8 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             walls: Vec::new(),
             floor: None,
             floor_until: None,
+            floor_from: Duration::ZERO,
+            over: None,
             short: None,
             heavy: None,
             costs: None,
@@ -544,6 +551,7 @@ impl Lamp {
             if let Some((rests, at, load)) = self.floor
                 && rests == index
                 && servo.position <= at
+                && now >= self.floor_from
                 && self.floor_until.is_none_or(|until| now < until)
             {
                 servo.position = at;
@@ -552,6 +560,28 @@ impl Lamp {
                 } else {
                     20
                 };
+            }
+            if let Some((under, at, load, from, until)) = self.over
+                && under == index
+                && now >= from
+            {
+                let there = now < until && servo.position >= at;
+                if there {
+                    servo.position = at;
+                }
+                servo.load = if there && f32::from(servo.goal) > at + 4.0 {
+                    load
+                } else {
+                    20
+                };
+            }
+            // Gone, it loads nothing any more.
+            if let Some((rests, _, load)) = self.floor
+                && rests == index
+                && servo.load == load
+                && self.floor_until.is_some_and(|until| now >= until)
+            {
+                servo.load = 20;
             }
         }
     }

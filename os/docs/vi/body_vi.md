@@ -27,6 +27,10 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   còn lại không thuộc về động tác, nên tay người được xét bằng cùng một ngưỡng khi đang chuyển động và khi đứng yên. Trước 26/12
   ngưỡng tăng lên 700 trong lúc chuyển động, trong khi động cơ chỉ được phép đến 600: không bàn tay nào trên đầu đèn đang chuyển
   động được cảm nhận.
+- **Tay đèn gặp một bàn tay.** Trong một động tác, hoặc trên đường về sau khi gặp tay người, vai hay khuỷu vượt ngưỡng tải có thể
+  đang bị vật gì chặn. Có `--give-way`, nó ngừng đẩy trước: đích trở thành chỗ nó đang đứng, động tác `ended: by a hand`,
+  `body/hand` nói vậy, và đèn đứng yên hai giây rồi mới êm về chỗ. Tải của một bàn tay mất đi khi đèn thôi đẩy. Nếu sáu bước sau
+  tải vẫn còn dù không đẩy vào gì, đó là trọng lượng của chính nó, và nó ngồi xuống như trước.
 - **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
   khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch) chỉ trừ khi
   đi lên, ngược với trọng lượng của đầu đèn. Tính theo tốc độ thật, không theo tốc độ

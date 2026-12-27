@@ -854,3 +854,175 @@ fn how_random_hands_went() {
         &frozen[..frozen.len().min(6)]
     );
 }
+
+/// The arm on its way down in a move meets something it can't pass (`floor`: loaded while its goal lies beyond it, light once
+/// it stops pushing), for `long`. Of the run: its fate, how often it sat down, how far its goal went on beyond the thing after
+/// the hand was said, how far it is from its pose at the end, and when a hand was first said after it met it.
+fn arm_meets(
+    clip: &'static Clip,
+    arm: usize,
+    above: f32,
+    long: u64,
+    strains: bool,
+    over: Option<(u64, u64)>,
+    both: Option<u64>,
+) -> (Option<&'static str>, usize, f32, f32, Option<u64>) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    lamp.may_take_hold = true;
+    let up = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 2_650, 2_600],
+        100,
+        4,
+        60,
+        [560; 2],
+    )
+    .unwrap();
+    let pose = f32::from(up.pose[3 + arm]);
+    let begins = ms(11_500);
+    if strains {
+        lamp.strains = vec![(begins + ms(600), ms(24_000), 1 + arm, 600)];
+    } else {
+        // A palm loads both joints of the arm, the other one for a moment and a little later.
+        lamp.strains = both
+            .map(|at| (begins + ms(at), begins + ms(at + 180), 2 - arm, 580))
+            .into_iter()
+            .collect();
+        lamp.floor = Some((1 + arm, pose - above, 600));
+        (lamp.floor_from, lamp.floor_until) = (begins, Some(begins + ms(long)));
+    }
+    lamp.over =
+        over.map(|(from, to)| (1 + arm, pose - 8.0, 590, begins + ms(from), begins + ms(to)));
+    let time = clock.time.clone();
+    let clock_now = clock.time.clone();
+    let (mut asked, mut fate, mut felt, mut beyond, mut ends) = (false, None, None, 0.0f32, 0.0);
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            limp: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let first = !asked && time.get() >= begins;
+            asked |= first;
+            let asked = Asked {
+                gesture: first.then_some(clip),
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            for (_, told) in glimpse.gesture_fates {
+                fate = Some(told);
+            }
+            let now = clock_now.get();
+            if now < begins {
+                return;
+            }
+            if glimpse.hand {
+                felt.get_or_insert((now - begins).as_millis() as u64);
+            }
+            if felt.is_some_and(|at| now > begins + ms(at + 60)) && now < begins + ms(long) {
+                beyond = beyond.max(pose - above - f32::from(glimpse.arm_goals[arm]));
+            }
+            if now < ms(23_500) {
+                ends = f32::from(glimpse.arm_positions[arm]) - pose;
+            }
+        },
+    );
+    (fate, report.retreats.len(), beyond, ends, felt)
+}
+
+/// A hand in the arm's way: it stops pushing, says so, waits, and goes home. It sat down on the hand, and nobody was told
+/// of one (Arena's grips, twelve folds in twenty palms).
+#[test]
+fn an_arm_that_meets_a_hand_stops_and_does_not_sit_down() {
+    for (clip, arm, above, long) in [
+        (&clips::LAUGH, 0, 15.0, 3_000),
+        (&clips::DANCE_HYPE, 1, 15.0, 3_000),
+        (&clips::DANCE_GROOVE, 0, 40.0, 3_000),
+    ] {
+        let went = arm_meets(clip, arm, above, long, false, None, None);
+        let (fate, sat, beyond, off, felt) = went;
+        assert_eq!(fate, Some(crate::moves::ENDED_BY_HAND), "{went:?}");
+        assert_eq!(sat, 0, "{went:?}");
+        assert!(felt.is_some() && beyond <= 6.0, "pushes on: {went:?}");
+        assert!(off.abs() <= 8.0, "not home: {went:?}");
+    }
+}
+
+/// A palm loads the shoulder and the elbow at once, or one a moment after the other: each stops pushing, neither sits down.
+#[test]
+fn a_hand_that_loads_both_joints_of_the_arm_does_not_sit_it_down() {
+    for (clip, arm, met) in [(&clips::LAUGH, 0, 100), (&clips::DANCE_HYPE, 1, 180)] {
+        for later in [0, 20, 60, 200] {
+            let went = arm_meets(clip, arm, 15.0, 3_000, false, None, Some(met + later));
+            assert_eq!(
+                (went.0, went.1),
+                (Some(crate::moves::ENDED_BY_HAND), 0),
+                "{later}: {went:?}"
+            );
+        }
+    }
+}
+
+/// A hand that goes over it as it stands and waits, in its way home for four seconds: it waits there again, and gets home.
+#[test]
+fn an_arm_on_its_way_home_waits_for_a_hand_again() {
+    for (clip, arm) in [(&clips::LAUGH, 0), (&clips::DANCE_HYPE, 1)] {
+        let went = arm_meets(clip, arm, 15.0, 1_000, false, Some((1_000, 7_000)), None);
+        assert_eq!(
+            (went.0, went.1),
+            (Some(crate::moves::ENDED_BY_HAND), 0),
+            "{went:?}"
+        );
+        assert!(went.3.abs() <= 8.0, "not home: {went:?}");
+    }
+}
+
+/// What loads it still when it pushes at nothing is its own weight: it sits down, as before.
+#[test]
+fn an_arm_that_strains_in_a_move_still_sits_down() {
+    for arm in 0..2 {
+        let went = arm_meets(&clips::STRETCHING, arm, 0.0, 0, true, None, None);
+        assert_eq!(went.1, 1, "{went:?}");
+    }
+}
+
+/// How deep each move goes under its pose, for `arm_meets`.
+#[test]
+#[ignore = "says how each went"]
+fn how_an_arm_that_meets_a_hand_went() {
+    let clips: [&'static Clip; 10] = [
+        &clips::EXCITED,
+        &clips::LAUGH,
+        &clips::HAPPY,
+        &clips::SURPRISED,
+        &clips::DANCE_HYPE,
+        &clips::DANCE_GROOVE,
+        &clips::HEADSHAKE,
+        &clips::STRETCHING,
+        &clips::NOD,
+        &clips::CONFUSED,
+    ];
+    for clip in clips {
+        for arm in 0..2 {
+            for above in [15.0, 40.0] {
+                for long in [600, 3_000] {
+                    let went = arm_meets(clip, arm, above, long, false, None, None);
+                    println!("ARM {} {arm} {above} {long}: {went:?}", clip.name);
+                }
+            }
+        }
+    }
+}

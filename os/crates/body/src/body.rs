@@ -8773,6 +8773,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Steps left that a head or base joint the stall rule just gave way
     // under is said as a hand ([`STALL_HAND_STEPS`]).
     let mut stalled_hand = [0u16; 3];
+    // The arm after something was in its way in a move: how long each joint still stands there and pushes at nothing, and
+    // whether it is on its way home from there.
+    let mut arm_in_hand = [0u16; 2];
+    let mut home_from_hand = false;
     // Where each held joint last moved more than `HAND_MOVED`, and steps
     // held since ([`HAND_STILL_STEPS`]).
     let mut held_still = [(0u16, 0u16); 3];
@@ -10324,7 +10328,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 Some(("dropped: it is stopping", None))
             } else if slumped {
                 Some(("dropped: it let go and lies where it slumped", None))
-            } else if in_hand_now || stalled_hand.iter().any(|steps| *steps > 0) {
+            } else if in_hand_now
+                || arm_in_hand != [0; 2]
+                || stalled_hand.iter().any(|steps| *steps > 0)
+            {
                 // Also in the moment after a hand ended a move, while no joint is held yet.
                 Some((
                     if asked_now.replace {
@@ -11674,6 +11681,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 *ease = (0, gesture_now, [0.0; 5], GESTURE_STEP, EASE_OUT);
                 braking = braking.filter(|_| moves != [0.0; 5]);
             }
+            // Something was in the arm's way: it stands there first, as a head that gave way does.
+            Some(_) if arm_in_hand != [0; 2] => {}
             Some((steps, from, speed, pace, least)) => {
                 *steps += 1;
                 if ease_out_step(&mut gesture_now, *steps, *from, *speed, *pace, *least) {
@@ -13389,6 +13398,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // ends on a push (a skill's search, the voice's) can be run
             // from it (#2904).
             hand: (0..3).any(|index| (held[index] && felt[index]) || stalled_hand[index] > 0)
+                || arm_in_hand != [0; 2]
                 || test_held,
             tipping: report.tipping,
             gesture_fates: std::mem::take(&mut gesture_fates),
@@ -13440,6 +13450,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         let mut stopped_pushing = [false; 5];
         // Counted down on every step, whatever else this one does.
         stalled_hand = stalled_hand.map(|left| left.saturating_sub(1));
+        arm_in_hand = arm_in_hand.map(|left| left.saturating_sub(1));
+        home_from_hand &= easing_out.is_some() && playing.is_none();
         if limits.give_way.is_some() && leaving.is_none() {
             for index in 0..3 {
                 // A joint that gave way and may be in a hand is not pushing
@@ -13663,6 +13675,64 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     None
                 };
                 let Some(why) = why else { continue };
+                // Over its load in a move, or on its way home from a hand, something may be in its way. It stops pushing
+                // first. A hand's load goes with that; its own weight's doesn't, and then it sits down, below (#12964).
+                let moves = match playing {
+                    Some(_) => playing_by.0 != Priority::Safety,
+                    None => home_from_hand,
+                };
+                if limits.give_way.is_some()
+                    && arm_over[index] >= limits.load_steps.max(1)
+                    && moves
+                    && arm_in_hand[index] == 0
+                    && stand >= 1.0
+                {
+                    let ended = playing.take();
+                    (paused, resumed) = (None, None);
+                    yielding = true;
+                    if let Some((clip, _)) = ended {
+                        report.gestures_dropped += 1;
+                        if from_outside(clip) {
+                            gesture_fates.push_told(
+                                (clip.name, crate::moves::ENDED_BY_HAND),
+                                Told {
+                                    source: playing_by.1,
+                                    by: None,
+                                },
+                            );
+                        }
+                    }
+                    if let Some((next, _)) = pending.filter(|_| pending_by.0 != Priority::Safety) {
+                        gesture_fates.push_told(
+                            (next.name, "dropped: held by a hand"),
+                            Told {
+                                source: pending_by.1,
+                                by: None,
+                            },
+                        );
+                        (pending, planning) = (None, None);
+                    }
+                    // Its goal is where it is, without the lead, which goes for a hand; the others slow down as at the
+                    // end of any move.
+                    let slot = 3 + index;
+                    let mut speed = gesture_moved;
+                    gesture_now[slot] = f32::from(is.position) - under_move[slot] + arm_led[index];
+                    speed[slot] = 0.0;
+                    gesture_moved = speed;
+                    let first = first_brake(gesture_now, speed);
+                    braking = Some(std::array::from_fn(|slot| {
+                        gesture_changed[slot].max(first[slot])
+                    }));
+                    easing_out = Some((0, gesture_now, speed, GESTURE_STEP, EASE_OUT));
+                    arm_in_hand[index] = EASE_STEPS;
+                    home_from_hand = true;
+                    (arm_over[index], arm_off[index]) = (0, 0);
+                    eprintln!(
+                        "pai-body: step {}: something is in the {joint}'s way: it stops pushing ({why})",
+                        report.steps
+                    );
+                    continue;
+                }
                 // The gesture's own offsets ease out as it sits down, and don't snap back.
                 if let Some((clip, _)) = playing.take() {
                     if from_outside(clip) {
