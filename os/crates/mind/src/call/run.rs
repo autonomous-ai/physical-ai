@@ -315,7 +315,7 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
 pub struct Asking {
     pub model: Arc<dyn Model>,
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
-    /// ([`for_me::YOURS_FIRST`]), and whether they have finished at a pause ([`for_me::AT_A_PAUSE_YOURS`]).
+    /// ([`for_me::YOURS_FIRST`]), and whether they have finished at a pause ([`for_me::AT_A_PAUSE`]).
     /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
     /// counted on that one. When the talk's gives no answer `model` is asked at once, in its own words for it.
     pub talks: Option<Arc<dyn Model>>,
@@ -591,22 +591,22 @@ impl Asking {
                 let line = of.clone();
                 let _ = to.send(Told::Taken { line, until_us });
             });
-            let ask = |model: Arc<dyn Model>, first| {
+            let ask = |model: Arc<dyn Model>| {
                 let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
-                async move { for_me::finished(&*model, first, heard, waited, quiet, taken).await }
+                async move { for_me::finished(&*model, heard, waited, quiet, taken).await }
             };
             let said = match talks {
-                Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {
+                Some(talks) => match ask(talks).await {
                     Err(why) if !why.in_reach() => {
                         eprintln!(
                             "pai-call: line {line} at a pause: {}: the judge's own model is asked",
                             why.0
                         );
-                        ask(model, for_me::AT_A_PAUSE).await
+                        ask(model).await
                     }
                     said => said,
                 },
-                None => ask(model, for_me::AT_A_PAUSE).await,
+                None => ask(model).await,
             };
             let took = began.elapsed().as_millis();
             let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);

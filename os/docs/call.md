@@ -279,13 +279,13 @@ again while they stay quiet, and told how often it has waited and how long that 
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
 and whoever looks for a word mostly finds it when they are left alone. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
-speech to text lost, stands before a silent lamp. With `--judge talk` both questions go to the talk's model, the
-first in its own words (`at_a_pause_yours.md`): with the room's earlier lines before it the other one took whole questions for the
-middle of a sentence, and went on saying so, and the line stayed open for up to half a minute. A "done" is about
+speech to text lost, stands before a silent lamp. With `--judge talk` both questions go to the talk's model. Whichever is asked, the first is in the same
+words: are they whole as they stand, and only if not, are they in the middle. In the older ones, asked the other way round, Qwen took 25 of 391 whole sentences
+for the middle of one, and in these 7 (hear-m2's lines and core-loop-m2's, 27 Dec). A "done" is about
 the very words it was asked of: at a later pause of the line with no other word and no other voice it holds, and is said at
 once (a radio that goes on in the line makes one pause after the other). That it is time to say something isn't kept so. When the
-talk's model gives no answer to either question, the judge's own, the one the line in `robots/lamp/models` names, is asked at once, in the words counted
-for that one; but not for the second look at a line nobody has answered, of which it takes nearly every one. The answer to whom is kept: a line over with the
+talk's model gives no answer to either question, the judge's own, the one the line in `robots/lamp/models` names, is asked at once, the first in the same words,
+the other in those counted for it; but not for the second look at a line nobody has answered, of which it takes nearly every one. The answer to whom is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## While they still speak

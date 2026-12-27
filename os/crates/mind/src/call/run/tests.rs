@@ -321,8 +321,8 @@ async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_wo
     assert_eq!(said.finished, Finished::Yes);
     let (gone, own) = (gone.finished.asked(), own.finished.asked());
     assert_eq!((gone.len(), own.len()), (1, 1));
-    assert_eq!(gone[0].system, crate::for_me::AT_A_PAUSE_YOURS.trim_end());
-    assert_eq!(own[0].system, crate::for_me::AT_A_PAUSE.trim_end());
+    assert_eq!(gone[0].system, crate::for_me::AT_A_PAUSE.trim_end());
+    assert_eq!(own[0].system, gone[0].system);
 }
 
 /// The talk's model took a line for a person's, and is gone when it is asked once more. The judge's own isn't asked that: it
@@ -1127,11 +1127,9 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
+        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
-        let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_LONGER_PAUSE]
-            .into_iter()
-            .any(asks);
+        let of_the_pause = [AT_A_PAUSE, AT_A_LONGER_PAUSE].into_iter().any(asks);
         let model = if of_the_pause {
             &self.finished
         } else {
@@ -1464,7 +1462,7 @@ async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
     assert_eq!(finished.asked().len(), 3);
 }
 
-/// With `--judge talk` the talk's model is asked whether they have finished, in its own words for it, and how long to wait.
+/// With `--judge talk` the talk's model is asked whether they have finished, and how long to wait.
 #[tokio::test]
 async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
     let asks = |to_whom: &[&str], finished: &[&str]| {
@@ -1495,10 +1493,7 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
     assert_eq!(said, [Finished::No, Finished::No, Finished::Yes]);
     assert!(streams.finished.asked().is_empty());
     let asked = talks.finished.asked();
-    let (yours, longer) = (
-        crate::for_me::AT_A_PAUSE_YOURS,
-        crate::for_me::AT_A_LONGER_PAUSE,
-    );
+    let (yours, longer) = (crate::for_me::AT_A_PAUSE, crate::for_me::AT_A_LONGER_PAUSE);
     let questions: Vec<&str> = asked.iter().map(|ask| ask.system.as_str()).collect();
     assert_eq!(questions, [yours, longer, longer].map(str::trim_end));
 }
