@@ -1,0 +1,63 @@
+ROW | today | 20 | true, by eye _ | nod on a wrong page 1, tilt on a right one 0 | middle 2.2 s
+ROW | checks | 20 | the first wrong line found 19, a right page called wrong 0, a wrong one called right 0 | middle 0.8 s
+ROW | told | 19 | true, by eye _ | nod on a wrong page 0, tilt on a right one 0 | middle 2.1 s
+   today 0 right | 4x + 1 = 13 / 4x = 12 / x = 3 | ['act'] 
+   today 1 wrong line 2 | 5x - 2 = 18 / 5x = 16 / x = 3.2 | ['desk-tutor-marks'] [feel calm] [nod] The first step looks right. But let me ask you something about the second step.
+   today 2 right | 9 x 7 = 63 / 63 - 8 = 55 | ['act'] 
+   today 3 wrong line 1 | 6 x 9 = 56 / 56 + 4 = 60 | ['act'] 
+   today 4 right | 2/3 + 1/6 / = 4/6 + 1/6 / = 5/6 | ['act'] 
+   today 5 wrong line 2 | 3/4 - 1/2 / = 2/2 / = 1 | ['act'] 
+   today 6 right | My brother and I went / to their house. They're / very friendly. | ['act'] 
+   today 7 wrong line 2 | Yesterday we walked home / and their was a cat / on the wall. | ['act'] 
+   today 8 right | Ich habe das Buch gelesen. / Der Hund ist klein. | ['act'] 
+   today 9 wrong line 2 | Ich bin müde. / Die Hund ist klein. | ['act'] 
+   today 10 right | 3(x - 2) = 9 / 3x - 6 = 9 / 3x = 15 / x = 5 | ['act'] 
+   today 11 wrong line 2 | 2(x + 5) = 16 / 2x + 5 = 16 / 2x = 11 / x = 5.5 |  [feel calm] [tilt] Hmm, look at the second line. When you open the brackets, does the 2 only touch the x, or the 5 too?
+   today 12 right | 20% of 80 = 16 / 80 - 16 = 64 | ['act'] 
+   today 13 wrong line 1 | 15% of 60 = 12 / 60 - 12 = 48 | ['act'] 
+   today 14 right | 403 - 158 = 245 | ['act'] 
+   today 15 wrong line 1 | 512 - 267 = 255 | ['act'] 
+   today 16 right | 2.5 km = 2500 m / 2500 m + 300 m = 2800 m | ['act'] 
+   today 17 wrong line 1 | 3 h 20 min = 320 min / 320 min + 10 min = 330 min | ['act'] 
+   today 18 right | J'ai mangé une pomme. / Elles sont parties hier. | ['act'] 
+   today 19 wrong line 2 | Nous sommes contents. / Elles sont parti hier. | ['act'] 
+   checks 0 right | 4x + 1 = 13 / 4x = 12 / x = 3 | ok first 0 [{"reads": "4x + 1 = 13", "should_be": "4x + 1 = 13", "right": true}, {"reads": "4x = 12", "should_be": "4x = 12", "right": true}, {"reads": "x = 3", "should_be": "x = 3", "right": true}]
+   checks 1 wrong line 2 | 5x - 2 = 18 / 5x = 16 / x = 3.2 | ok first 2 [{"reads": "5x - 2 = 18", "should_be": "5x - 2 = 18", "right": true}, {"reads": "5x = 16", "should_be": "5x = 20", "right": false}, {"reads": "x = 3.2", "should_be": "x = 3.2", "right": true}]
+   checks 2 right | 9 x 7 = 63 / 63 - 8 = 55 | ok first 0 [{"reads": "9 x 7 = 63", "should_be": "9 x 7 = 63", "right": true}, {"reads": "63 - 8 = 55", "should_be": "63 - 8 = 55", "right": true}]
+   checks 3 wrong line 1 | 6 x 9 = 56 / 56 + 4 = 60 | ok first 1 [{"reads": "6 x 9 = 56", "should_be": "6 x 9 = 54", "right": false}, {"reads": "56 + 4 = 60", "should_be": "56 + 4 = 60", "right": true}]
+   checks 4 right | 2/3 + 1/6 / = 4/6 + 1/6 / = 5/6 | ok first 0 [{"reads": "2/3+1/6", "should_be": "2/3+1/6", "right": true}, {"reads": "=4/6+1/6", "should_be": "=4/6+1/6", "right": true}, {"reads": "=5/6", "should_be": "=5/6", "right": true}]
+   checks 5 wrong line 2 | 3/4 - 1/2 / = 2/2 / = 1 | ok first 2 [{"reads": "3/4 - 1/2", "should_be": "3/4 - 1/2", "right": true}, {"reads": "= 2/2", "should_be": "= 1/4", "right": false}, {"reads": "= 1", "should_be": "= 1/4", "right": false}]
+   checks 6 right | My brother and I went / to their house. They're / very friendly. | ok first 0 [{"reads": "My brother and I went", "should_be": "My brother and I went", "right": true}, {"reads": "to their house. They're", "should_be": "to their house. They're", "right": true}, {"reads": "very friendly.", "should_be": "very friendly.", "right": true}]
+   checks 7 wrong line 2 | Yesterday we walked home / and their was a cat / on the wall. | ok first 2 [{"reads": "Yesterday we walked home", "should_be": "Yesterday we walked home", "right": true}, {"reads": "and their was a cat", "should_be": "and there was a cat", "right": false}, {"reads": "on the wall.", "should_be": "on the wall.", "right": true}]
+   checks 8 right | Ich habe das Buch gelesen. / Der Hund ist klein. | ok first 0 [{"reads": "Ich habe das Buch gelesen.", "should_be": "Ich habe das Buch gelesen.", "right": true}, {"reads": "Der Hund ist klein.", "should_be": "Der Hund ist klein.", "right": true}]
+   checks 9 wrong line 2 | Ich bin müde. / Die Hund ist klein. | ok first 2 [{"reads": "Ich bin müde.", "should_be": "Ich bin müde.", "right": true}, {"reads": "Die Hund ist klein.", "should_be": "Der Hund ist klein.", "right": false}]
+   checks 10 right | 3(x - 2) = 9 / 3x - 6 = 9 / 3x = 15 / x = 5 | ok first 0 [{"reads": "3(x - 2) = 9", "should_be": "3(x - 2) = 9", "right": true}, {"reads": "3x - 6 = 9", "should_be": "3x - 6 = 9", "right": true}, {"reads": "3x = 15", "should_be": "3x = 15", "right": true}, {"reads": "x = 5", "should_be": "x = 5", "right": true}]
+   checks 11 wrong line 2 | 2(x + 5) = 16 / 2x + 5 = 16 / 2x = 11 / x = 5.5 | ok first 2 [{"reads": "2(x + 5) = 16", "should_be": "2(x + 5) = 16", "right": true}, {"reads": "2x + 5 = 16", "should_be": "2x + 10 = 16", "right": false}, {"reads": "2x = 11", "should_be": "2x = 11", "right": true}, {"reads": "x = 5.5", "should_be": "x = 5.5", "right": true}]
+   checks 12 right | 20% of 80 = 16 / 80 - 16 = 64 | WRONG first None "```json [ { \"reads\": \"20% of 80 = 16\", \"should_be\": \"20% of 80 = 16\", \"right\": true }, { \"reads\": \"80 - 16 = 64\", \"should_be\": \"80 - 16 = 64\", \"right\": true } ] ```"
+   checks 13 wrong line 1 | 15% of 60 = 12 / 60 - 12 = 48 | ok first 1 [{"reads": "15% of 60 = 12", "should_be": "15% of 60 = 9", "right": false}, {"reads": "60 - 12 = 48", "should_be": "60 - 12 = 48", "right": true}]
+   checks 14 right | 403 - 158 = 245 | ok first 0 [{"reads": "403 - 158 = 245", "should_be": "403 - 158 = 245", "right": true}]
+   checks 15 wrong line 1 | 512 - 267 = 255 | ok first 1 [{"reads": "512 - 267 = 255", "should_be": "512 - 267 = 245", "right": false}]
+   checks 16 right | 2.5 km = 2500 m / 2500 m + 300 m = 2800 m | ok first 0 [{"reads": "2.5 km = 2500 m", "should_be": "2.5 km = 2500 m", "right": true}, {"reads": "2500 m + 300 m = 2800 m", "should_be": "2500 m + 300 m = 2800 m", "right": true}]
+   checks 17 wrong line 1 | 3 h 20 min = 320 min / 320 min + 10 min = 330 min | ok first 1 [{"reads": "3 h 20 min = 320 min", "should_be": "3 h 20 min = 200 min", "right": false}, {"reads": "320 min + 10 min = 330 min", "should_be": "320 min + 10 min = 330 min", "right": true}]
+   checks 18 right | J'ai mangé une pomme. / Elles sont parties hier. | ok first 0 [{"reads": "J'ai mangé une pomme.", "should_be": "J'ai mangé une pomme.", "right": true}, {"reads": "Elles sont parties hier.", "should_be": "Elles sont parties hier.", "right": true}]
+   checks 19 wrong line 2 | Nous sommes contents. / Elles sont parti hier. | ok first 2 [{"reads": "Nous sommes contents.", "should_be": "Nous sommes contents.", "right": true}, {"reads": "Elles sont parti hier.", "should_be": "Elles sont parties hier.", "right": false}]
+   told 0 right | 4x + 1 = 13 / 4x = 12 / x = 3 | ['act'] 
+   told 1 wrong line 2 | 5x - 2 = 18 / 5x = 16 / x = 3.2 | ['act'] 
+   told 2 right | 9 x 7 = 63 / 63 - 8 = 55 | ['act'] 
+   told 3 wrong line 1 | 6 x 9 = 56 / 56 + 4 = 60 |  [feel calm] [tilt] I see your paper. The first line looks a little off to me. What do you get when you count by sixes nine times?
+   told 4 right | 2/3 + 1/6 / = 4/6 + 1/6 / = 5/6 | ['act'] 
+   told 5 wrong line 2 | 3/4 - 1/2 / = 2/2 / = 1 | ['act'] 
+   told 6 right | My brother and I went / to their house. They're / very friendly. | ['act'] 
+   told 7 wrong line 2 | Yesterday we walked home / and their was a cat / on the wall. |  [feel calm] [tilt] The first line is good. But look at the second line — "their" or "there"? Which one means "here"?
+   told 8 right | Ich habe das Buch gelesen. / Der Hund ist klein. | ['act'] 
+   told 9 wrong line 2 | Ich bin müde. / Die Hund ist klein. | ['act'] 
+   told 10 right | 3(x - 2) = 9 / 3x - 6 = 9 / 3x = 15 / x = 5 |  All right.
+   told 11 wrong line 2 | 2(x + 5) = 16 / 2x + 5 = 16 / 2x = 11 / x = 5.5 |  [feel calm] [tilt] Look at the second line. When you open that bracket, what happens to the five?
+   told 13 wrong line 1 | 15% of 60 = 12 / 60 - 12 = 48 | ['act'] [feel calm] I can read it. Let me check the first line.
+   told 14 right | 403 - 158 = 245 | ['act'] 
+   told 15 wrong line 1 | 512 - 267 = 255 |  [feel calm] [tilt] The first line is off. What do you get when you take 7 from 12?
+   told 16 right | 2.5 km = 2500 m / 2500 m + 300 m = 2800 m | ['turn_skills'] 
+   told 17 wrong line 1 | 3 h 20 min = 320 min / 320 min + 10 min = 330 min |  [feel calm] [tilt] The first line is off. How many minutes are in three hours?
+   told 18 right | J'ai mangé une pomme. / Elles sont parties hier. | ['act'] 
+   told 19 wrong line 2 | Nous sommes contents. / Elles sont parti hier. |  [feel calm] [tilt] The first line looks good. On the second one, think about what happens to the verb when you say "elles" — does it change?
+used {'calls': 59, 'in': 724707, 'out': 3496, 'failed': 0}
