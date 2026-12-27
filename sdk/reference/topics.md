@@ -5814,6 +5814,7 @@ Example values (made up from the type, not from a lamp):
     {
       "id": 1,
       "status": "started",
+      "stop_requested": true,
       "waits_for": "person",
       "blocked_by": 1,
       "ask": "example",
@@ -9741,6 +9742,7 @@ One piece of work a person or the lamp's own thinking started.
 |---|---|---|---|
 | `id` | integer | — | Its number, which its acts on the robot carry as `task`. |
 | `status` | one of `started`, `done`, `failed`, `unsure`, `stopped` | — | — |
+| `stop_requested` | boolean (may be absent) | — | The person asked to stop this live job. |
 | `waits_for` | one of `person`, `turn` (may be absent) | — | — |
 | `blocked_by` | integer (may be absent) | — | While waiting for a turn, the number of the job whose open question occupies its place at the agent. |
 | `ask` | string (may be absent) | — | The ask that started it, by which its asker knows that it began and what became of it: `tasks/request`'s id, else the `tasks/run` goal's. |

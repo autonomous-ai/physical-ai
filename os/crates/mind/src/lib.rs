@@ -49,6 +49,7 @@ pub mod remembered;
 pub mod repair;
 pub mod route;
 pub mod rules;
+mod said;
 pub mod search;
 pub mod see;
 pub mod set_up;
@@ -272,11 +273,7 @@ impl Line {
 
     /// Every word said to the lamp and answered here, oldest first.
     fn all_words(&self) -> String {
-        let earlier = self.earlier.iter().map(|line| line.words.as_str());
-        earlier
-            .chain([self.words.as_str()])
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.said().words()
     }
 }
 
@@ -514,10 +511,10 @@ impl Sayer {
 /// two people's lines. Lines one after another are one entry when one face said them, or when no
 /// face was seen saying either: nobody can tell those apart.
 fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
-    let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
     let mut said: Vec<(Sayer, String)> = Vec::new();
-    for (face, words) in earlier.chain([(&line.face, &line.words)]) {
-        let (by, words) = (Sayer::seen(face.as_deref(), world), words.trim());
+    for piece in line.said().pieces {
+        let by = Sayer::seen(piece.face.as_deref(), world);
+        let words = piece.words.trim();
         if words.is_empty() {
             continue;
         }
@@ -1034,11 +1031,19 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// Takes in what waits on the topics it keeps, as a line has just come on one of them.
     fn take_in(&self) {}
+    /// A forget can come from another device while the room is silent.
+    fn on_forget(&self) -> Option<Arc<tokio::sync::Notify>> {
+        None
+    }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.
     fn forgot_us(&self) -> u64 {
         0
+    }
+    /// Without a separate record, assume the forget cleared everything.
+    fn forgot_all_us(&self) -> u64 {
+        self.forgot_us()
     }
     /// The newest forget the lamp's memory told of until now, on the same clock, or when it began to
     /// hear of them: nothing it holds is from before that. For the day's record, and asked before
@@ -1211,9 +1216,12 @@ pub struct Mind {
     /// The newest line's turn whose words took back the answer before it ([`repair::takes_back`]:
     /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
     /// acts its words promised.
-    said_no: AtomicU64,
+    /// A job can wait on this same fact even after its turn is over.
+    said_no: tokio::sync::watch::Sender<u64>,
     /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
     let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
+    /// The newest forget that let go of what was open ([`Mind::let_go_of_the_forgotten`]).
+    let_go_us: AtomicU64,
     /// The newest turn with words of harm in it: from then on no older answer asks a program.
     in_care: AtomicU64,
     /// The decisions whose words went out lately: the next line is told of one the person cut
@@ -1266,6 +1274,9 @@ pub struct Mind {
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
     /// The model for a question that may think first ([`Self::thinks_first_with`]).
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
+    /// The one outstanding question about context for a worker.
+    job_question: Arc<tokio::sync::Mutex<()>>,
+    jobs: std::sync::Mutex<tasks::Reservations>,
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
@@ -1810,8 +1821,9 @@ impl Mind {
             to_sleep: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
-            said_no: AtomicU64::new(0),
+            said_no: tokio::sync::watch::Sender::new(0),
             let_off_open: std::sync::Mutex::default(),
+            let_go_us: AtomicU64::new(0),
             in_care: AtomicU64::new(0),
             spoken: repair::Spoken::default(),
             held: held::Held::default(),
@@ -1829,6 +1841,8 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
+            job_question: Default::default(),
+            jobs: Default::default(),
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
@@ -2043,15 +2057,29 @@ impl Mind {
         if self.waits_for.waits() {
             self.waits_for.look(self.senses.world().as_ref());
         }
-        let told_us = (self.talk.lock()).map_or(0, |talk| talk.forgot_us.unwrap_or(0));
-        if told_us < forgot_us {
-            self.waits_for.let_go();
-        }
+        self.let_go_of_the_forgotten(forgot_us);
         self.talk(|state| {
             if state.forgot_us.unwrap_or(0) < forgot_us {
                 state.forget();
             }
         });
+    }
+
+    /// What is open of words said before the forget at `forgot_us` is let go, once for each forget, wherever it was asked
+    /// for: here, or on another device. The next line looks first: it may come before the state is said again.
+    fn let_go_of_the_forgotten(&self, forgot_us: u64) {
+        if self.let_go_us.fetch_max(forgot_us, Ordering::SeqCst) < forgot_us {
+            self.let_go_of_all_open(forgot_us);
+        }
+    }
+
+    /// Every question and every record that holds words said before `forgot_us`. One place: what a forget ends is
+    /// ended by each of them.
+    fn let_go_of_all_open(&self, forgot_us: u64) {
+        self.waits_for.let_go();
+        if let Ok(mut open) = self.let_off_open.lock() {
+            open.retain(|one| one.forgot_us >= forgot_us);
+        }
     }
 
     /// A decision handed to the decisions' thread, not waited for.
@@ -2091,9 +2119,19 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
-        let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        self.turned.notify_waiters();
+        let turn = self.supersede(repair::takes_back(&line.words));
         self.hear_as(turn, new_id("d"), line, out, None, None).await
+    }
+
+    /// Publish a retraction before waking an earlier answer. The spoken
+    /// line may still be waiting for the earlier one to leave the floor.
+    fn supersede(&self, takes_back: bool) -> u64 {
+        let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        if takes_back {
+            self.said_no.send_modify(|last| *last = (*last).max(turn));
+        }
+        self.turned.notify_waiters();
+        turn
     }
 
     /// Sent before the settled verdict, for the talker's copy of the line alone.
@@ -2124,9 +2162,7 @@ impl Mind {
 
     /// Keeps when somebody last said words to the lamp: a program's note is nobody's.
     fn person_said(&self, line: &Line) {
-        let worded = |words: &str| !words.trim().is_empty();
-        let earlier = line.earlier.iter().any(|line| worded(&line.words));
-        if !line.is_note() && (earlier || worded(&line.words)) {
+        if !line.is_note() && !line.all_words().trim().is_empty() {
             let now_us = clock::now_us();
             self.person_line_us.fetch_max(now_us, Ordering::SeqCst);
         }
@@ -2151,6 +2187,7 @@ impl Mind {
         self.person_said(&line);
         // Before the world is read: a forget between the two is then one since.
         let forgot_us = self.senses.forgot_us();
+        self.let_go_of_the_forgotten(forgot_us);
         let world = self.senses.world();
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
@@ -2196,7 +2233,7 @@ impl Mind {
         }
         self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
-            self.said_no.fetch_max(turn, Ordering::SeqCst);
+            self.said_no.send_modify(|last| *last = (*last).max(turn));
         }
         if line.care {
             self.in_care.fetch_max(turn, Ordering::SeqCst);
@@ -2247,6 +2284,10 @@ impl Mind {
             kept: Vec::new(),
             wishes: Vec::new(),
             let_off: None,
+            before: Vec::new(),
+            context_forgot_us: forgot_us,
+            work_privacy: Default::default(),
+            wish_changes: Default::default(),
             work_read: None,
             heard: false,
             stopped: None,
@@ -2406,10 +2447,7 @@ impl Mind {
         // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-            if let Ok(mut open) = self.let_off_open.lock() {
-                open.clear();
-            }
-            self.waits_for.let_go();
+            self.let_go_of_all_open(u64::MAX);
             self.talk(pai_msgs::TalkState::forget);
         } else if !answer.names_it
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
@@ -2533,8 +2571,10 @@ impl Mind {
         answer.kept = first.kept;
         answer.wishes = first.wishes;
         // With the list it is asked of: the answer may be told a newer one, whose numbers are others.
-        answer.let_off = (self.ask_let_off(turn, line, &answer.wishes))
+        answer.let_off = (self.ask_let_off(turn, line, &answer.wishes, first.forgot_us))
             .map(|asking| (asking, answer.wishes.clone()));
+        answer.before = first.before;
+        answer.context_forgot_us = first.forgot_us;
         answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
@@ -2964,7 +3004,7 @@ impl Mind {
 
     /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
     fn taken_back(&self, turn: u64) -> bool {
-        self.said_no.load(Ordering::SeqCst) > turn
+        *self.said_no.borrow() > turn
     }
 
     /// What a round said, from the byte `told` of the answer, is whole, and the next words come only after
@@ -3320,6 +3360,9 @@ impl Mind {
         let mut at_once = Vec::new();
         let mut ask_them = Vec::new();
         let mut wishes_now = None;
+        // A forget or privacy mark can come after the job in the same round.
+        answer.work_privacy.observe(calls);
+        answer.wish_changes.observe(calls);
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -3668,7 +3711,12 @@ impl Mind {
                             }
                         }
                     }
-                    answer.heeded |= acts::is_a_wish(&name) && result["ok"] == true;
+                    if acts::is_a_wish(&name) {
+                        answer
+                            .wish_changes
+                            .confirmed(&calls[at], &result, &answer.wishes);
+                        answer.heeded |= result["ok"] == true;
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -4317,6 +4365,9 @@ impl Mind {
         let Some(task) = given("task").filter(|_| skill.is_some() == is_skill) else {
             return (None, serde_json::json!({"ok": false, "why": "no_task"}));
         };
+        if call.args[acts::BETWEEN_US] == true {
+            return (None, serde_json::json!({"ok":false, "why":"private"}));
+        }
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
             let pages = self.skills_listed().await.paged;
             if !pages
@@ -4358,7 +4409,30 @@ impl Mind {
             return (Some(Act::new("tasks", "run", not)), told);
         }
         ask.tell = !is_skill && call.args["tell"] == true;
-        let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
+        if self
+            .reserve_job(line, answer, turn, &ask, skill.as_deref(), &task)
+            .is_some()
+        {
+            let mut told = serde_json::json!({"state":"preparing","begun":false,"now":"The request is queued here. It has not been sent to the worker yet."});
+            if !is_skill {
+                work::job_reply(&mut told, &call.args);
+            }
+            return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
+        }
+        // A forget before selection must not fall through to a bare request.
+        let senses = self.senses.clone();
+        let forgot = answer.context_forgot_us;
+        // A forget in this very answer already excluded all older context.
+        // The new job on that line can still go on its own.
+        let own_forget = answer.forgot;
+        let started = blocking(move || {
+            senses.take_in();
+            if !own_forget && senses.forgot_us() != forgot {
+                return Err("forgotten".into());
+            }
+            tasks.start(&ask, skill.as_deref(), &task)
+        })
+        .await;
         let (setting, mut told) = match started {
             Ok(tasks::Start::Blocked(id)) => (
                 "asked".to_owned(),
@@ -4456,7 +4530,12 @@ impl Mind {
                 work::each(one, to, now_us)
             })
             .collect();
-        let unanswered = tasks.unanswered().into_iter().filter(|one| {
+        let preparing = self.preparing();
+        let unanswered = tasks.unanswered();
+        let pending = preparing
+            .into_iter()
+            .filter(|one| !unanswered.iter().any(|a| a.id == one.id));
+        let unanswered = unanswered.iter().cloned().chain(pending).filter(|one| {
             one.skill.as_deref() == skill
                 && one.cause != ask.cause
                 && !work::another_person(one.person.as_deref(), person)
@@ -4965,6 +5044,11 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
+    before: Vec<pai_msgs::TaskExchange>,
+    /// What memory had already forgotten when the exchange and wishes were read.
+    context_forgot_us: u64,
+    work_privacy: tasks::WorkPrivacy,
+    wish_changes: tasks::WishChanges,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
