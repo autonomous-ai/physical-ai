@@ -662,8 +662,9 @@ def happened_once(messages, report):
     refs = lambda listed, kind: {e.get("ref") for e in listed.get("entries") or [] if e.get("kind") == kind}
     both = {ref for _, listed in lists for ref in refs(listed, "outcome") & refs(listed, "said")}
     went = [ref for ref, _ in of("outcome", "went") if ref in both or ref not in {r for r, _ in said}]
-    # A skill's words name no ask: they are known by the skill, a reminder's by what the voice calls it.
-    by_skill = lambda p, s: p.get("who") == "skills" and (s.get("app") or "") == str(p.get("what")).partition(".")[2] or (
+    # A skill's words name no ask: they are known by the skill, a reminder's by what the voice calls it. An answer of the lamp's names
+    # no skill, and an end that names none (`say` alone) isn't found by it.
+    by_skill = lambda p, s: p.get("who") == "skills" and bool(s.get("app")) and s["app"] == str(p.get("what")).partition(".")[2] or (
         p.get("what") == "say.reminders" and s.get("own") == "reminder")
     # What the lamp did is the act, never its pieces, whose ends carry the act's id as their `cause` (contract 0.197).
     acts = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("kind") == "act"}

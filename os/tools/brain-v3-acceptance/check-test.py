@@ -4787,6 +4787,11 @@ def happened_talk_test():
         return int("FAIL happened-once" in printed), printed
     its_end = {"n": 2, "kind": "outcome", "at_us": int(12.02 * S), "ref": "fits-0", "went": {"who": "skills", "what": "say", "outcome": "did", "cause": "fits"}}
     expect("happened-once: a skill's line by its words and the skill's end, passes", skill(remark, its_end), 0, "PASS happened-once")
+    answer = {**words, "n": 1, "at_us": int(6.0 * S), "ref": "e-8-s1", "said": {"text": "It's Sunday.", "by": "lamp"}}
+    line, end_of_it = {**remark, "n": 2}, {**its_end, "n": 3}
+    expect("happened-once: an answer of the lamp's before it is no skill's words, passes", skill(answer, line, end_of_it), 0, "PASS happened-once")
+    expect("happened-once: and with that answer a skill's end told twice fails", skill(answer, line, end_of_it, {**end_of_it, "n": 4}), 1, "skills say did is there 2 time(s)")
+    expect("happened-once: and with that answer a skill's line told by nothing fails", skill(answer), 1, "FAIL happened-once")
     expect("happened-once: a skill's end told twice fails", skill(remark, its_end, {**its_end, "n": 3}), 1, "skills say did is there 2 time(s)")
     expect("happened-once: a talk told by nothing fails", run(), 1, "voice talk did is there 0 time(s)")
     expect("happened-once: words of long before it are not its own", run({**words, "at_us": int(6.0 * S)}, asked_by="work-2"), 1, "voice talk did is there 0 time(s)")
