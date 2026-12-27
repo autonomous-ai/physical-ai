@@ -1,0 +1,5 @@
+120 sentences: answered after 149 ms in the middle, late (from 900 ms) 0
+  after 16 s of quiet: late 0 of 20; the others 0 of 100
+  connections opened: 1
+  by 100 ms: {100: 117, 200: 1, 300: 1, 400: 1}
+Used: 120 sentences, 2744 letters.
