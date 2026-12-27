@@ -952,6 +952,48 @@ async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
     }
 }
 
+/// Forget stays in a care turn's own table (27 Dec, the lead: what somebody told is theirs to take
+/// back, in care above all): "forget that I said" still reaches memory, and a failure is told as a
+/// failure, never papered over as done.
+#[tokio::test]
+async fn a_forget_in_a_care_turn_still_reaches_memory_and_a_failure_is_told_so() {
+    let call = json!({"words": ["the recheck party"]});
+    for answer in [
+        json!({"ok": true, "removed": 1}),
+        json!({"ok": false, "error": "storage"}),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling("forget", call.clone()),
+            Turn::says(&["Okay."]),
+        ]);
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(answer.clone())));
+        let senses = Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(
+            &mind,
+            Line {
+                care: true,
+                ..line("l-9", "Forget that I said the recheck party")
+            },
+        )
+        .await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1, "{answer}: {asked:?}");
+        assert_eq!(asked[0].0, "memory/forget");
+        let told = told_of(&model);
+        assert_eq!(told[0]["ok"], answer["ok"], "{answer}: {told:?}");
+    }
+}
+
 /// Memory forgets by the words themselves, so the model is told what is still kept that comes closest
 /// by meaning, found or not, and may forget that too before it says it is done: also when it has
 /// spoken already. Where memory refused, nothing was looked for.
@@ -14939,6 +14981,10 @@ async fn a_care_turn_keeps_its_table_and_tells_the_model_of_the_rest() {
         acts::SET_POSE,
         acts::STOP,
         crate::tasks::STOP_TASK,
+        acts::NOT_ANY_MORE,
+        crate::remembered::CORRECT,
+        acts::FORGET,
+        FORGET_ME,
         "light",
     ];
     let shut: &[&str] = &[
@@ -14946,10 +14992,6 @@ async fn a_care_turn_keeps_its_table_and_tells_the_model_of_the_rest() {
         "the_calendar",
         "remember",
         acts::FROM_NOW_ON,
-        acts::NOT_ANY_MORE,
-        crate::remembered::CORRECT,
-        acts::FORGET,
-        FORGET_ME,
         "read_work",
         acts::ACT,
         "run_skill",

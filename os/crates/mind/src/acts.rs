@@ -623,21 +623,27 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
 
 /// In a care turn the model is offered, and may reach, only these: a look, see, what it
 /// remembers, the time, its status, a setting (timers and reminders are settings too), its own
-/// stand, sleep, stop, and stopping the agent's own work (the table of a care turn, 26 Dec). Everything
-/// else goes through this one place, at the offer and at the door alike, so a function added
-/// later is shut by itself until someone lets it in here; start_skill's one exception for the
-/// lamp's own mail is its own check, beside this one.
+/// stand, sleep, stop, stopping the agent's own work (the table of a care turn, 26 Dec), and
+/// forgetting or correcting what it was told - what somebody said is theirs to take back, and
+/// asking them to say it again, to lift the one-time "ask once more" gate, fails them in the
+/// middle of a care turn (27 Dec, the lead). Everything else goes through this one place, at the
+/// offer and at the door alike, so a function added later is shut by itself until someone lets it
+/// in here; start_skill's one exception for the lamp's own mail is its own check, beside this one.
 pub fn kept_in_care(name: &str, settings: &[Value]) -> bool {
     [
         LOOK,
         crate::see::NAME,
         crate::remembered::RECALL,
+        CORRECT,
         crate::time::THERE,
         crate::status::NAME,
         GO_TO_SLEEP,
         SET_POSE,
         STOP,
         crate::tasks::STOP_TASK,
+        FORGET,
+        FORGET_ME,
+        NOT_ANY_MORE,
     ]
     .contains(&name)
         || settings.iter().any(|setting| setting["name"] == name)

@@ -1353,7 +1353,11 @@ impl Mind {
         // Beside somebody in need the words still go, without a move (91cedaf41c): a mark
         // dances neither in a care turn nor then, whosever words these are (0.339).
         let in_need = to == SaidFor::Own && self.somebody_in_need();
-        let mut directions = marks::Marks::of(library.clone(), care || in_need);
+        // News too ([SaidFor::Due]) comes at once now beside a need ([Mind::since_need]), and could
+        // carry a dance a mark would write: pai-act lets a dance through with its own phrase, not a
+        // mark's (27 Dec, the lead).
+        let news_in_need = matches!(to, SaidFor::Due { .. }) && self.somebody_in_need();
+        let mut directions = marks::Marks::of(library.clone(), care || in_need || news_in_need);
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {

@@ -4412,6 +4412,24 @@ mod tests {
         );
     }
 
+    /// News since the need began, told while somebody is in need, carries no dance: a mark in the
+    /// model's own words for it never fires as an act, the same as a line for the person themselves
+    /// (27 Dec, the lead - pai-act lets a dance through with its own phrase, not a mark's).
+    #[tokio::test]
+    async fn news_since_the_need_began_carries_no_dance_from_a_mark() {
+        let (room, mind, _) = lamp(vec![Turn::says(&["[dance_529] All set."])]);
+        ana_there(&room);
+        mind.care_turn(&crate::tests::line("l-1", "I can't go on."));
+        mind.work(&work_asked(TaskWork::BEFORE_THIS_START, "l-1", Some(3)));
+        let asked = room.asked.lock().unwrap()[0].clone();
+        let decision = worded(&mind, &asked).await;
+        assert!(decision.said, "{decision:?}");
+        assert!(
+            decision.acts.is_empty(),
+            "no dance from a mark: {decision:?}"
+        );
+    }
+
     /// A line begun while it is worded doesn't take it back: the voice has the words, says them once that line was
     /// nobody's, and ends them unheard if it was for the lamp. Then they are told again as they were written.
     #[tokio::test]
