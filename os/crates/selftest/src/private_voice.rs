@@ -310,7 +310,7 @@ fn answer(question: &str, expected: &[String], stage: &mut &'static str) -> io::
             require(sent.delivered > 0 && sent.dropped == 0)?;
         }
         seq += 1;
-        due += Duration::from_millis(10);
+        due += Duration::from_secs(BLOCK as u64) / RATE;
         for source in &mut sources {
             while let Some(m) = source.recv(Duration::ZERO)? {
                 require(!m.expired)?;
@@ -621,7 +621,7 @@ fn virtual_card_returns_the_entire_waveform() -> io::Result<()> {
         if input && proof.complete() && proof.samples.windows(wave.len()).any(|a| a == wave) {
             break;
         }
-        thread::sleep(Duration::from_millis(10));
+        thread::sleep(Duration::from_secs(BLOCK as u64) / RATE);
     }
     drop(sound);
     assert!(input);

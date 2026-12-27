@@ -1,1 +1,4 @@
+selftest/private_voice.rs BLOCK	signal	the 160 samples in one microphone block, matching pai-audio CAPTURE_SAMPLES
+selftest/private_voice.rs DIGITS	plumbing	the English spellings of the ten digits in the synthetic fixture only
+selftest/private_voice.rs RATE	signal	the 16 kHz mono capture rate of the virtual card, matching pai-audio CAPTURE_RATE
 selftest/voice_route.rs UNITS	plumbing	the two programs whose files the self-test looks at before it says that the lamp can hear and speak
