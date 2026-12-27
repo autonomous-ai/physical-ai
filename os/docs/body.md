@@ -5333,6 +5333,9 @@ came another way (the voice's nod, an app's or a computer's, by the mood socket 
 says who sent it or not. The body's own small shifts at rest aren't told, as any ask ends them.
 `sits_since_us` (contract 0.148) is since when it has sat at rest the way it sits: absent while it is folded, on its
 way into another posture or held, and kept through a talk or a nod.
+`stand_motion` says whether the stand controller itself is raising the lamp, lowering it or
+holding its height. A tall gesture can move the arm in either direction while the controller
+is still. Posture measures the height and movement from the joints throughout.
 
 An ask may say when what it's for was asked, `asked_at_us`. A move asked before the last
 person's stop (the stop's `at_us`) is dropped as `stop`, though it reached the body after
