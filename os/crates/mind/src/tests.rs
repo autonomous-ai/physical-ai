@@ -1341,6 +1341,60 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
     }
 }
 
+#[tokio::test]
+async fn a_poem_in_the_work_list_and_its_read_tool_wait_for_one_listener() {
+    for (guest, speaker, heard) in [(false, "7", true), (true, "7", false), (true, "8", false)] {
+        let mut world = standing();
+        world["people"] = json!([{"track":"7","ids":["7"],"known":true,
+            "person":"p-0123456789abcdef", "face":{"n":1,"ids":["7"]}}]);
+        if guest {
+            world["people"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"track":"8","ids":["8"],"known":false}));
+        }
+        let note: String = "Orchard "
+            .repeat(50)
+            .chars()
+            .take(299)
+            .chain(['…'])
+            .collect();
+        let report: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id":"0a1b2c3d".repeat(4),
+            "tasks":[{"id":41,"status":"done","line_us":5,"skill":"read-a-poem",
+                "for_person":"p-0123456789abcdef","then":"verbatim","untold":3,
+                "goal":"a private poem","note":note}]
+        }))
+        .unwrap();
+        report.check().unwrap();
+        world["self"]["tasks"] = json!(report.tasks);
+        let model = Scripted::new(vec![Turn::says(&["All right."])]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Given {
+                world: Some(world),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        *mind.works.lock().unwrap() = Some(report);
+        let mut said = line("l-w", "How is it going?");
+        said.face = Some(speaker.to_owned());
+        hear(&mind, said).await;
+        let prompt = &model.asked()[0];
+        for words in ["a private poem", "Orchard"] {
+            assert_eq!(
+                prompt.system.contains(words),
+                heard,
+                "guest {guest}, speaker {speaker}"
+            );
+        }
+        assert_eq!(prompt.tools.iter().any(|name| name == work::READ), heard);
+    }
+}
+
 /// The eval's time case (`evals/mind/looking.toml`, 149: "What time is it?"): the mind's call
 /// carries the lamp's local time and date, exactly and as it is said, so the model answers from
 /// it with no round for a tool, as today's voice tells its second route.

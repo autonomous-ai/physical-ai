@@ -562,7 +562,7 @@ pub(crate) fn audience(person: Option<&str>, world: &Value, private: bool) -> Op
 
 /// A skill the lamp chose for somebody waits for them. A private
 /// room alone cannot identify them or give anyone permission to answer.
-fn listener_here(id: &str, world: &Value) -> bool {
+pub(crate) fn listener_here(id: &str, world: &Value) -> bool {
     world["people"]
         .as_array()
         .is_some_and(|people| matches!(people.as_slice(),[one] if one["person"]==id))
@@ -3857,6 +3857,60 @@ mod tests {
                 "{told}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_guest_arrives_after_the_lamp_offers_to_read_a_poem() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        let mut offered = works(None);
+        let poem = &mut offered.tasks[0];
+        poem.cause = None;
+        poem.person = None;
+        poem.for_person = Some(ANA.into());
+        poem.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        poem.skill = Some("read-a-poem".into());
+        poem.note = Some("x".repeat(299) + "…");
+        offered.check().unwrap();
+        *room.whole.lock().unwrap() = Some(json!({"id":12,"note":"private poem"}));
+        let call = crate::model::Call {
+            id: "c-1".into(),
+            name: crate::work::READ.into(),
+            args: json!({"number":12}),
+        };
+        for (people, heard) in [
+            (json!([{"person":ANA}]), true),
+            (json!([{"person":ANA},{}]), false),
+            (json!([]), false),
+        ] {
+            room.world.lock().unwrap()["people"] = people;
+            let told = mind
+                .read_work("l-1", &call, Some(ANA.into()), Some(&offered))
+                .await;
+            assert_eq!(told["ok"], heard, "{told}");
+            assert_eq!(told["text"] == "private poem", heard);
+        }
+    }
+
+    #[test]
+    fn a_long_caller_job_does_not_offer_a_private_poem_by_number() {
+        let mut news = works(None);
+        news.tasks[0].note = Some("x".repeat(299) + "…");
+        let mut poem = news.tasks[0].clone();
+        poem.id = 13;
+        poem.cause = None;
+        poem.person = None;
+        poem.for_person = Some(ANA.into());
+        poem.then = Some(pai_msgs::TaskAnswer::Summary);
+        poem.skill = Some("read-a-poem".into());
+        news.tasks.push(poem);
+        news.check().unwrap();
+        let news = Arc::new(news);
+        let world = json!({"people":[{"person":ANA},{}]});
+        let offered =
+            crate::work::offer(news.clone(), &news.tasks, To::One(Some(ANA)), &world).unwrap();
+        assert_eq!(offered.tasks, news.tasks[..1]);
+        assert_eq!(news.tasks.len(), 2);
     }
 
     /// "Read me the whole list": the model reads it by its number, for whoever asked for the work
