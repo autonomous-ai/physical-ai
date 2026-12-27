@@ -57,8 +57,8 @@ impl Kept {
     /// Reads to the block of `heard`'s moment, which is told before `heard` is. Whether it is `next` now.
     fn same_moment(&mut self, heard: &Message) -> io::Result<bool> {
         loop {
+            // Each topic's publisher has a boot of its own: what the two share is the host's clock.
             if let Some(next) = &self.next
-                && next.header.boot == heard.header.boot
                 && next.header.at_us >= heard.header.at_us
             {
                 return Ok(next.header.at_us == heard.header.at_us);
