@@ -1211,6 +1211,16 @@ impl VoiceState {
         }
     }
 
+    /// The state for its face, the light's and the head's: speaking also while only its next words aren't
+    /// there. It would else drop its face and take it up again in the middle of an answer. While it lets
+    /// somebody talk it listens.
+    pub const fn on_its_face(&self) -> Voice {
+        match self.state {
+            Voice::Thinking if self.holds => Voice::Speaking,
+            _ => self.with_somebody(),
+        }
+    }
+
     /// The state for whoever takes `listening` and `thinking` for a talk with somebody: a remark that
     /// doesn't sound now is none.
     pub const fn with_somebody(&self) -> Voice {
@@ -4550,6 +4560,16 @@ mod tests {
         };
         round_trip(&holds, "{\"state\":\"listening\",\"holds\":true}");
         assert_eq!(holds.with_what_it_holds(), Voice::Speaking);
+        assert_eq!(holds.on_its_face(), Voice::Listening);
+        let waits = VoiceState {
+            holds: true,
+            ..VoiceState::of(Voice::Thinking)
+        };
+        assert_eq!(waits.on_its_face(), Voice::Speaking, "its next words");
+        assert_eq!(
+            VoiceState::of(Voice::Thinking).on_its_face(),
+            Voice::Thinking
+        );
         assert_eq!(
             VoiceState::of(Voice::Listening).with_what_it_holds(),
             Voice::Listening

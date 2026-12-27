@@ -125,7 +125,7 @@ impl Told {
         match message.header.topic.as_str() {
             VoiceState::TOPIC => {
                 if let Ok(said) = message.parse::<VoiceState>() {
-                    let speaks = said.state == Voice::Speaking;
+                    let speaks = said.on_its_face() == Voice::Speaking;
                     self.speaks_until_us = if speaks { lasts(VoiceState::LASTS) } else { 0 };
                 }
             }
