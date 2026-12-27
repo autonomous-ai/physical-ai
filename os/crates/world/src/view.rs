@@ -290,6 +290,8 @@ pub(crate) struct Grown {
     spoke_at: Option<u64>,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
+    /// A settled reply stays an answer when the line leaves the recent history.
+    answered_call: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -374,9 +376,6 @@ impl Grown {
                 | Event::FacingAway
                 | Event::Arrived
                 | Event::Left
-                | Event::Talking
-                | Event::Called
-                | Event::Laughed
         ) {
             self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
         }
@@ -1627,14 +1626,34 @@ impl World {
     }
 
     /// The moment for the programs that act, its open line with who the eyes see saying it.
-    fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
+    fn signals_at(&mut self, now_us: u64, begun_us: u64) -> WorldSignals {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
-        let last = self.grown.stirred_at.max(self.grown.spoke_at);
+        let last = self
+            .grown
+            .stirred_at
+            .max(self.grown.answered_call)
+            .max(signals.stop.as_ref().map(|stop| stop.said_us));
         signals.rang = signals
             .rang
             .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
+        if let Some(rang) = signals.rang {
+            use crate::happened::WakeReply;
+            let since = self.signals.rang_since_us().unwrap_or(rang.at_us);
+            match self
+                .grown
+                .happened
+                .wake_reply(since, self.signals.rang_for())
+            {
+                Some(WakeReply::Setter) => {
+                    self.grown.answered_call = Some(rang.at_us);
+                    signals.rang = None;
+                }
+                Some(WakeReply::Unidentified(id)) => signals.rang_reply = Some(id.to_owned()),
+                None => {}
+            }
+        }
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
         {
@@ -1821,6 +1840,7 @@ impl World {
     pub fn view(&mut self, now_us: u64, quiet_hours: bool) -> WorldView {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
+        let signals = self.signals_at(now_us, begun_at);
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let grown = &self.grown;
         let posture = grown
@@ -2076,7 +2096,7 @@ impl World {
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
             zone: self.grown.zone.clone(),
-            signals: Some(self.signals_at(now_us, begun_at)),
+            signals: Some(signals),
             happened: None,
         };
         let called = self

@@ -126,10 +126,18 @@ impl Kept {
 
     /// Whether the act asked under `ask` was told to have begun.
     pub fn has_begun(&self, ask: &str) -> bool {
-        let said = self.said.lock();
-        said.is_ok_and(|said| {
-            (said.goes.iter()).any(|act| act.id == ask && act.status == ActStatus::Started)
-        })
+        self.started_us(ask).is_some()
+    }
+
+    /// For a spoken act, the first sound, including when the outcome has arrived.
+    pub(crate) fn started_us(&self, ask: &str) -> Option<u64> {
+        self.said
+            .lock()
+            .ok()?
+            .goes
+            .iter()
+            .find(|act| act.id == ask && act.status == ActStatus::Started)
+            .map(|act| act.at_us)
     }
 
     /// The move or the skill asked under `ask`, as the model is told that another waits for it. None of
@@ -989,6 +997,7 @@ mod tests {
         let taken = json!({"ok": true, "state": NOT_BEGUN, WAITS_FOR: "d-0-a1"});
         let now = |outcome: Option<&RobotOutcome>| {
             let begun = kept.has_begun("d-1-a1");
+            assert_eq!(kept.started_us("d-1-a1"), begun.then_some(5));
             told(taken.clone(), outcome, begun, kept.named("d-0-a1"))
         };
         assert_eq!(

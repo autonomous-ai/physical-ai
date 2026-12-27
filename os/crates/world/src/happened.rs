@@ -26,6 +26,11 @@ struct Line {
     said_to: Option<pai_msgs::SaidTo>,
 }
 
+pub(crate) enum WakeReply<'a> {
+    Setter,
+    Unidentified(&'a str),
+}
+
 /// The list, and what came since it was last told.
 #[derive(Debug, Default)]
 pub(crate) struct List {
@@ -213,6 +218,40 @@ impl List {
                 Some(line.line.clone()),
             )
         });
+    }
+
+    /// The verdict and the person can each come after the line. A known
+    /// reply from the setter stands even if another voice has spoken since.
+    pub(crate) fn wake_reply(&self, since_us: u64, setter: Option<&str>) -> Option<WakeReply<'_>> {
+        let mut unknown = None;
+        for event in self.entries.iter().chain(&self.new) {
+            let (Some(heard), Some(id)) = (&event.heard, event.r#ref.as_deref()) else {
+                continue;
+            };
+            if event.since_us < since_us
+                || heard
+                    .words
+                    .as_deref()
+                    .is_none_or(|words| words.trim().is_empty())
+                || !self
+                    .known(event.r#ref.as_ref())
+                    .and_then(|line| line.called)
+                    .is_some_and(|called| called.open)
+            {
+                continue;
+            }
+            match heard.person.as_deref() {
+                Some(who) if setter.is_none_or(|person| person == who) => {
+                    return Some(WakeReply::Setter);
+                }
+                Some(_) => {}
+                None if unknown.is_none_or(|(at, _)| at <= event.since_us) => {
+                    unknown = Some((event.since_us, id))
+                }
+                None => {}
+            }
+        }
+        unknown.map(|(_, id)| WakeReply::Unidentified(id))
     }
 
     /// Whether `line` was over before.

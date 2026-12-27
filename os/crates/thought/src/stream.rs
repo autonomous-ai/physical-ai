@@ -615,6 +615,8 @@ pub struct Fresh {
     /// The newest thing a person did that ends what the stream keeps to say: a stop, a mute, or a word to
     /// the lamp.
     pub over: Option<Over>,
+    /// A stop, pause or mute applies to any call, whoever spoke.
+    pub hushed_us: u64,
     /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
     /// a model is open again.
     pub model_answered: bool,
@@ -637,8 +639,14 @@ impl Fresh {
                 verdict.ended_us.unwrap_or(verdict.at_us),
                 "they stopped you",
             );
-        } else if verdict.called.open || verdict.kind == Some(pai_msgs::CallKind::Pause) {
+        } else if verdict.kind == Some(pai_msgs::CallKind::Pause) {
             self.is_over(verdict.at_us, "they spoke to you");
+        } else if verdict.called.open {
+            // A new turn interrupts the lamp. World knows whose turn it was.
+            self.over = self.over.max(Some(Over {
+                at_us: verdict.at_us,
+                why: "they spoke to you",
+            }));
         }
         if verdict.again.is_none()
             && !verdict.line.is_empty()
@@ -655,6 +663,7 @@ impl Fresh {
 
     /// What the stream chose to say before `at_us` is over: `why`, as it is told it.
     pub fn is_over(&mut self, at_us: u64, why: &'static str) {
+        self.hushed_us = self.hushed_us.max(at_us);
         self.over = self.over.max(Some(Over { at_us, why }));
     }
 }
@@ -1479,6 +1488,8 @@ struct Running {
     seen: crate::handover::Seen,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
+    /// Which unidentified reply this step had when it chose.
+    rang_reply: Option<String>,
     id: u64,
     cause: Cause,
     cause_id: Option<String>,
@@ -1680,9 +1691,8 @@ pub struct Stream {
     spoke_us: Option<u64>,
     /// Whether those words were its own ([`Said::own`]).
     spoke_own: bool,
-    /// The latest scheduled call a step has asked to repeat. A step that
-    /// chooses to wait leaves the same observation for the next one.
-    called_again_us: u64,
+    /// Wake calls through this time have been repeated or silenced.
+    closed_call_us: u64,
     /// When a line with words was last heard, so the stream knows whether it spoke last. Whether one of them
     /// answered it is another thing ([`Stream::no_answer_since`]).
     heard_us: Option<u64>,
@@ -1873,7 +1883,7 @@ impl Stream {
             words_us: None,
             spoke_us: None,
             spoke_own: false,
-            called_again_us: 0,
+            closed_call_us: 0,
             heard_us: None,
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
@@ -2742,15 +2752,61 @@ impl Stream {
             && since.all(|to_lamp| to_lamp == Some(false))
     }
 
+    /// A verdict or a final can arrive ahead of World's view. A line for
+    /// someone else is settled here. For a line to the lamp, wait until the
+    /// view carrying the call also has that line and its settled verdict.
+    fn wake_lines_settled(&self, view: &View, at: u64) -> bool {
+        let entries = view.world["happened"]["entries"]
+            .as_array()
+            .into_iter()
+            .flatten();
+        // An open verdict can also arrive before its transcript. A verdict
+        // for another line already in the history cannot stand in for it.
+        let mut waiting = self
+            .over
+            .filter(|over| over.at_us >= at)
+            .and_then(|_| self.called.iter().rev().find(|(_, called)| called.open))
+            .map(|(id, _)| id);
+        for past in self.past.iter().filter(|past| past.came_us >= at) {
+            let What::Heard(heard) = &past.what else {
+                continue;
+            };
+            if heard.to_lamp == Some(false) {
+                continue;
+            }
+            let mut line = entries.clone().filter(|entry| entry["ref"] == heard.line);
+            if !line.clone().any(|entry| entry["heard"].is_object())
+                || !line.any(|entry| {
+                    entry["heard"]["called"]["open"].is_boolean()
+                        || entry["judged"]["open"].is_boolean()
+                })
+            {
+                return false;
+            }
+            if waiting == Some(&heard.line) {
+                waiting = None;
+            }
+        }
+        waiting.is_none()
+    }
+
     /// The stream must have the words. After a restart a time alone doesn't
     /// say what they were for. The room can change while the model is answering.
     fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
         let (at, _) = view.rang.as_ref()?;
-        (*at > self.called_again_us
+        if let Some(id) = view.world["signals"]["rang_reply"].as_str() {
+            let (words, care) = heard_as(&view.world, id);
+            if care || words.is_empty() {
+                return None;
+            }
+        }
+        (*at > self.closed_call_us
             && *at <= now_us
-            && self.spoke_us == Some(*at)
-            && self.no_answer_since(*at)
-            && self.over.is_none_or(|over| over.at_us < *at)
+            && self
+                .past
+                .iter()
+                .any(|past| matches!(&past.what, What::Said(said) if said.at_us == *at))
+            && self.wake_lines_settled(view, *at)
             && !view.world["signals"]["due"].is_object()
             && !view.world["signals"]["line"].is_object()
             && view.talk.is_none())
@@ -3651,14 +3707,24 @@ impl Stream {
             } else {
                 format!(" at {when}")
             };
-            let response = if view.now.eyes_shut.is_some() {
-                "You haven't heard anyone speak since. You can't see whether anyone has stirred."
+            let movement = if view.now.eyes_shut.is_some() {
+                "You can't see whether anyone has stirred."
             } else {
-                "In all that time you haven't seen anyone stir or heard anyone speak."
+                "In all that time you haven't seen anyone stir."
+            };
+            let response = match view.world["signals"]["rang_reply"].as_str() {
+                Some(id) => {
+                    let (words, _) = heard_as(&view.world, id);
+                    format!(
+                        "Somebody answered you, but you couldn't tell who. They said {}",
+                        json!(words)
+                    )
+                }
+                None => "You have no confirmed answer from them.".to_owned(),
             };
             moment.push_str(&format!(
                 "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
-                {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
+                {movement} {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
                 ago(now_us - at)
             ));
         }
@@ -3701,6 +3767,9 @@ impl Stream {
         self.running = Some(Running {
             seen,
             rang_us,
+            rang_reply: view.world["signals"]["rang_reply"]
+                .as_str()
+                .map(str::to_owned),
             id,
             cause,
             cause_id,
@@ -3786,6 +3855,7 @@ impl Stream {
         }
         let turned = fresh.turned;
         self.over = self.over.max(fresh.over);
+        self.closed_call_us = self.closed_call_us.max(fresh.hushed_us);
         let kept_before = self.to_say.is_some();
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
@@ -4040,9 +4110,11 @@ impl Stream {
                         let mut record = record::packaged(record, running.id % 2 == 1);
                         // Only the receipt this step saw may travel back. A second copy
                         // of the action or a receipt written by the model counts for nothing.
-                        let mut still = running
-                            .rang_us
-                            .filter(|at| self.unanswered(view, now_us) == Some(*at));
+                        let mut still = running.rang_us.filter(|at| {
+                            self.unanswered(view, now_us) == Some(*at)
+                                && running.rang_reply.as_deref()
+                                    == view.world["signals"]["rang_reply"].as_str()
+                        });
                         record.actions.retain_mut(|action| {
                             if action.kind != ActionKind::Talk {
                                 return true;
@@ -4064,7 +4136,7 @@ impl Stream {
                             let Some(at) = still.take() else {
                                 return false;
                             };
-                            self.called_again_us = at;
+                            self.closed_call_us = at;
                             action.args.clear();
                             action
                                 .args
