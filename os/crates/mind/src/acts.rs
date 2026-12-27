@@ -864,6 +864,7 @@ pub fn with_their_yes(call: &Call, yes: Option<bool>) -> Call {
 /// asker was told. The mind writes both ([`crate::Mind`]); a model's own are written over.
 pub(crate) const SPEAKER: &str = "speaker";
 pub(crate) const SHOWN: &str = "shown";
+pub(crate) const SEPARATING: &str = "separating";
 /// What a thing kept or asked of the lamp was before the deed, in its words. A correction has here the
 /// number of what it took the place of, and to the model its words ([`crate::Mind`]).
 pub(crate) const WAS: &str = "was";
@@ -1077,12 +1078,15 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             FORGET,
             "Forget one thing for good, only when the person clearly asks you to: \"forget about \
              the party\", \"forget what I told you about Anna\". Never for \"never mind\", \
-             \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. What \
+             \"forget it\" or \"I forgot\". A kept line with other words comes back for you to check. What \
              you still keep that comes closest is given back as closest: where one of those says the \
              thing they meant, forget it too, by the words it stands in, before you say it is \
              forgotten. The others stay, and you say nothing of them. If you can't tell what to \
              forget, ask first.",
-            json!({"type": "object", "properties": {"words": {
+            json!({"type": "object", "properties": {
+                "whole": {"type":"array", "items":{"type":"integer"},
+                    "description":"Only on a retry, numbers from together where they mean the entire line."},
+                "words": {
                 "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MOST_FORGET_WORDS,
                 "description": "the one to three words that name it, one word each, as it was \
                                 said and with no filler: \"the recheck party\" is recheck, party"}},
@@ -1505,7 +1509,7 @@ pub(crate) fn act_with_reader(
             let mut result = kept(ask, &linked);
             // Memory keeps nothing by that number to put it in place of: what is right is kept all
             // the same, and is the newer of the two.
-            if result["why"] == "refused" {
+            if result["why"] == "refused" && call.args[SEPARATING] != true {
                 return (None, plainly(&format!("{ask}-n")));
             }
             // Corrected since it was told, as in the same breath: which of the two is right, or whether both
@@ -1624,11 +1628,34 @@ pub(crate) fn act_with_reader(
             if words.is_empty() {
                 return refused("nothing_named");
             }
-            let mut body = json!({"op": "forget_about", "about": [words]});
+            let whole = call.args.get("whole").cloned().unwrap_or_else(|| json!([]));
+            let Some(numbers) = whole.as_array() else {
+                return refused("not_shown");
+            };
+            if !numbers.iter().all(|n| {
+                n.is_u64()
+                    && call.args[SHOWN]
+                        .as_array()
+                        .is_some_and(|shown| shown.contains(n))
+            }) {
+                return refused("not_shown");
+            }
+            let mut body = json!({"op": "forget_about", "about": [words], "whole":whole});
             if let Some(speaker) = call.args[SPEAKER].as_str() {
                 body[SPEAKER] = speaker.into();
             }
-            let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
+            let reply = actors.ask(MEMORY_FORGET, ask, &body);
+            if let Ok(body) = &reply
+                && body["why"] == "together"
+            {
+                let mut result = not_taken("together");
+                result["together"] = body["together"].clone();
+                result["next"] = "Nothing erased. For a line with more than they meant, use correct by number to keep \
+                    the rest. Then repeat forget with the same words and whole containing the numbers of any lines \
+                    they want gone in full. If unsure, ask. Say nothing of unrelated facts.".into();
+                return (None, result);
+            }
+            let mut result = told(reply);
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
                 result = not_taken(NOTHING_FOUND);
@@ -1995,6 +2022,16 @@ impl Actors for BusActors {
         } else {
             ASK_LIMIT
         };
+        if service == MEMORY_FORGET && body["op"] == "forget_about" {
+            let (mut reply, lines) = client
+                .call_attached(call_id, body, None, pai_bus::MOST_BYTES, within)
+                .map_err(|error| code(&error))?;
+            if reply["why"] == "together" {
+                let lines = lines.ok_or("unavailable")?;
+                reply["together"] = serde_json::from_slice(&lines).map_err(|_| "unavailable")?;
+            }
+            return Ok(reply);
+        }
         client
             .call(call_id, body, within)
             .map_err(|error| code(&error))

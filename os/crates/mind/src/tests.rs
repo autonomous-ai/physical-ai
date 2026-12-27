@@ -962,11 +962,64 @@ async fn a_forget_asks_memory_and_its_own_line_is_not_journalled() {
         assert_eq!(asked[0].0, "memory/forget");
         assert_eq!(
             asked[0].2,
-            json!({"op": "forget_about", "about": [["recheck", "party"]]})
+            json!({"op": "forget_about", "whole": [], "about": [["recheck", "party"]]})
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert!(stage.journalled.lock().unwrap().is_empty(), "{answer}");
     }
+}
+
+#[tokio::test]
+async fn a_mixed_line_is_shown_for_correction_and_only_its_own_retry_can_take_it_whole() {
+    for (words, number, allowed) in [("tea", 17, true), ("coffee", 17, false), ("tea", 19, false)] {
+        let first = json!({"ok":false,"why":"together","together":[{"number":17,"text":"Pack tea and rice."}]});
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(acts::FORGET, json!({"words":["tea"]})),
+                Turn::says(&[]).calling(
+                    acts::FORGET,
+                    json!({"words":[words],"whole":[number],"shown":[number]}),
+                ),
+                Turn::says(&["Which part?"]),
+            ],
+            Stage::default().answering(acts::MEMORY_FORGET, Ok(first.clone())),
+        );
+        hear(&mind, line("l-1", "Forget tea.")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), if allowed { 2 } else { 1 }, "{asked:?}");
+        if allowed {
+            assert_eq!(asked[1].2["whole"], json!([17]));
+        }
+        let said = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(said.as_str().unwrap()).unwrap();
+        assert_eq!(told["together"], first["together"]);
+        assert_eq!(told["ok"], false);
+        assert!(stage.journalled.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_partial_forget_can_correct_the_shown_line_but_cannot_recreate_it() {
+    let paused =
+        json!({"ok":false,"why":"together","together":[{"number":17,"text":"Pack tea and rice."}]});
+    let (mind, _, _, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling(acts::FORGET, json!({"words":["tea"]})),
+            Turn::says(&[]).calling(
+                remembered::CORRECT,
+                json!({"number":17,"text":"Pack rice."}),
+            ),
+            Turn::says(&["That line has changed."]),
+        ],
+        Stage::default()
+            .answering(acts::MEMORY_FORGET, Ok(paused))
+            .answering(acts::MEMORY_REMEMBER, Err("refused".into())),
+    );
+    hear(&mind, line("l-1", "Forget tea.")).await;
+    let asked = stage.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert_eq!(asked[1].2["replaces"], 17);
+    assert!(asked[1].2["shown"].as_array().unwrap().contains(&json!(17)));
 }
 
 /// Forget stays in a care turn's own table (27 Dec, the lead: what somebody told is theirs to take
@@ -1041,7 +1094,7 @@ async fn a_forget_is_told_what_is_still_kept_that_comes_closest() {
         );
         hear(&mind, line("l-9", "Forget my nut allergy")).await;
         let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
-        let ask = |words: Value| json!({"op": "forget_about", "about": [words]});
+        let ask = |words: Value| json!({"op": "forget_about", "whole": [], "about": [words]});
         assert_eq!(
             asked,
             [
@@ -5928,6 +5981,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         person: None,
         face_n: None,
         kept: Vec::new(),
+        together: None,
         heard: false,
         stopped: None,
         text: String::new(),
@@ -26896,7 +26950,7 @@ async fn a_forget_says_who_asked_it() {
             Stage::default().answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1}))),
         );
         hear(&mind, asks).await;
-        let mut ask = json!({"op": "forget_about", "about": [["party"]]});
+        let mut ask = json!({"op": "forget_about", "whole": [], "about": [["party"]]});
         if let Some(who) = who {
             ask[acts::SPEAKER] = who.into();
         }

@@ -69,6 +69,12 @@ enum Door {
 pub trait Memory {
     fn answer(&mut self, line: &[u8], now_unix_ms: u64) -> protocol::Answer;
 
+    /// A forget by subject may need the talk to separate two facts on one line.
+    /// Refuse on a store without the room's numbered kept things.
+    fn together(&self, _subjects: &[Vec<String>]) -> io::Result<Vec<(u64, String)>> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     /// Only called with reporting enabled. Legacy files are counted by the
     /// reporter; Days reads its connection-local aggregate, without a scan.
     fn health_counts(&self) -> Option<io::Result<crate::health_counts::Counts>> {
@@ -111,6 +117,10 @@ impl Memory for Store {
 impl Memory for crate::days::Days {
     fn answer(&mut self, line: &[u8], now_unix_ms: u64) -> protocol::Answer {
         crate::days_protocol::answer(self, line, now_unix_ms)
+    }
+
+    fn together(&self, subjects: &[Vec<String>]) -> io::Result<Vec<(u64, String)>> {
+        self.together(subjects).map_err(io::Error::other)
     }
 
     fn health_counts(&self) -> Option<io::Result<crate::health_counts::Counts>> {

@@ -230,6 +230,36 @@ fn forgotten_subjects(ask: &serde_json::Map<String, Value>) -> Option<Vec<Vec<St
     fits.then_some(subjects)
 }
 
+/// The single store owner checks the current lines before a forget can invalidate
+/// a page or the day's record. No other request runs between this and the write.
+/// A number permits only a line which still matches the words of this ask.
+fn check_whole(
+    store: &(impl Memory + ?Sized),
+    subjects: &[Vec<String>],
+    whole: Value,
+) -> Result<Option<Vec<u8>>, String> {
+    let numbers: Vec<u64> = serde_json::from_value(whole).map_err(|_| "not allowed")?;
+    let together = store.together(subjects).map_err(|_| "unavailable")?;
+    if numbers
+        .iter()
+        .any(|number| !together.iter().any(|(id, _)| id == number))
+    {
+        return Err("changed_since".into());
+    }
+    if together.iter().all(|(id, _)| numbers.contains(id)) {
+        return Ok(None);
+    }
+    let lines: Vec<_> = together
+        .into_iter()
+        .map(|(number, text)| serde_json::json!({"number":number,"text":text}))
+        .collect();
+    let reply = serde_json::to_vec(&lines).map_err(|_| "unavailable")?;
+    if reply.len() > crate::days_protocol::ROOM_ANSWER {
+        return Err("too_much".into());
+    }
+    Ok(Some(reply))
+}
+
 /// Whose everything the mind has forgotten, at their own "forget everything about me":
 /// `{"op": "forget_person", "person": "p-…", "said": true}` exactly, so what they said in the room
 /// goes too. None for any other shape.
@@ -716,6 +746,37 @@ impl Server {
         } else {
             None
         };
+        // Only the private talk may ask for a numbered line. An older server
+        // rejects this field instead of forgetting a mixed line without checking.
+        if op == Operation::Forget
+            && unit == Some(MIND.unit)
+            && request.body["op"] == "forget_about"
+            && let Some(object) = request.body.as_object_mut()
+        {
+            let whole = object
+                .remove("whole")
+                .unwrap_or_else(|| Value::Array(Vec::new()));
+            let checked = forgotten_subjects(object)
+                .ok_or_else(|| "not allowed".to_owned())
+                .and_then(|subjects| check_whole(store, &subjects, whole));
+            // This writer keeps completed replies for idempotent retries. Send
+            // the words as a private attachment so even a retry after erasure
+            // cannot get them from that cache.
+            if !matches!(checked, Ok(None)) {
+                let (reply, lines) = match checked {
+                    Ok(lines) => (Ok(serde_json::json!({"ok":false, "why":"together"})), lines),
+                    Err(why) => (Err(why), None),
+                };
+                if self.services[index]
+                    .1
+                    .reply_attached(request, reply, lines.as_deref())
+                    .is_err()
+                {
+                    log("memory service reply failed");
+                }
+                return false;
+            }
+        }
         // What the mind asks forgotten goes from the pages too, once the store
         // has forgotten it.
         let subjects = (op == Operation::Forget

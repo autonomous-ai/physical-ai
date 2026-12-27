@@ -2512,6 +2512,41 @@ mod tests {
         assert_eq!(send(&mut store, ask("tea"))["removed"], 0);
     }
 
+    #[test]
+    fn a_forgotten_word_in_history_leaves_the_current_line_and_the_other_versions_linked() {
+        let (scratch, mut store) = Scratch::new("word-in-history");
+        let room = Person::everyone();
+        let mut old = None;
+        for (n, text) in ["rice", "rice, walnuts", "walnuts, rice, tea", "rice, soap"]
+            .iter()
+            .enumerate()
+        {
+            let mut req = json!({"op":"remember","text":text,"at_unix_ms":NOW+n as u64});
+            if let Some(id) = old {
+                req["replaces"] = json!(id);
+                req["shown"] = json!([id]);
+            }
+            let result: Value =
+                serde_json::from_str(&answer(&mut store, req.to_string().as_bytes(), NOW + 4).line)
+                    .unwrap();
+            old = Some(result["id"].as_u64().unwrap());
+        }
+        let words = vec![vec!["walnut".to_string()]];
+        assert_eq!(store.room_forget_about(&words, None).unwrap(), 2);
+        drop(store);
+        let mut store = scratch.open();
+        for id in [2, 3] {
+            assert!(store.record(&room, id).unwrap().is_none());
+        }
+        let current = store.record(&room, 4).unwrap().unwrap();
+        assert!(current.active);
+        assert_eq!(current.text, "rice, soap");
+        assert_eq!(current.supersedes, Some(1));
+        assert_eq!(store.room_forget_about(&words, None).unwrap(), 0);
+        store.forget(&room, 4).unwrap();
+        assert!(store.record(&room, 1).unwrap().is_none());
+    }
+
     /// What the talk forgets for somebody, by the words it names it with (contracts 0.105 and 0.278):
     /// the thing kept and the talk about it go, whatever their accents and number. Everything else
     /// stays, the newest kept too when nothing was found, and the same said again is kept again.
