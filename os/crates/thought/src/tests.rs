@@ -4118,6 +4118,9 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     acts[0].check().unwrap();
     assert_eq!(acts[0].action.kind, Kind::Talk);
     assert!(acts[0].action.what.contains("When I'm back: call"));
+    // It names what it does, so that the voice can look once more before the first word.
+    let named = acts[0].action.args[pai_msgs::MindTalk::ASKED].clone();
+    assert_eq!(named, json!(TakeBack::of(Some("p-ana"), 7)));
     assert_eq!(
         stream.heard_once(&back("f1")),
         None,
@@ -4159,6 +4162,38 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     let asked = model.0.lock().unwrap().clone();
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked[1].contains("the doorbell rang"), "{asked:?}");
+    // The question gets no answer: it is asked again once a step has one, though nothing else has changed.
+    struct Fails(std::sync::atomic::AtomicUsize);
+    impl Model for Fails {
+        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let waits = told.contains("This is what you wait for");
+            let first = waits && self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+            let answer = if waits {
+                "1: them being back, they are here: yes"
+            } else {
+                RECORD
+            };
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            tokio::spawn(async move {
+                let piece = match first {
+                    true => Piece::Failed("busy".into()),
+                    false => Piece::Text(answer.to_owned()),
+                };
+                let _ = tx.send(piece).await;
+                let _ = tx.send(Piece::Done).await;
+            });
+            rx
+        }
+    }
+    let fails = std::sync::Arc::new(Fails(Default::default()));
+    let mut stream = Stream::new(fails.clone(), "opening".into());
+    let mut acts = Vec::new();
+    for now_us in [60_000_000, 60_500_000, 61_000_000, 90_000_000, 90_500_000] {
+        acts.extend(said(&mut stream, now_us, &back("f1"), Vec::new()).await);
+    }
+    assert_eq!(acts.len(), 1, "{acts:?}");
+    assert_eq!(fails.0.load(std::sync::atomic::Ordering::SeqCst), 2);
     // Taken back while the question is out, it isn't said.
     let mut stream = Stream::new(model, "opening".into());
     assert!(

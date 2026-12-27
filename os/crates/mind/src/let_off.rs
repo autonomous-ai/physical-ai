@@ -46,12 +46,12 @@ pub(crate) struct Open {
     pub said: Vec<(String, String)>,
     /// The newest forget as what it asks was read: after a later one it is asked no more, and nobody's line takes it along.
     pub forgot_us: u64,
-    pub asking: AbortHandle,
+    pub asking: Asking,
 }
 
 impl Drop for Open {
     fn drop(&mut self) {
-        self.asking.abort();
+        self.asking.producer.abort();
     }
 }
 
@@ -61,23 +61,68 @@ impl Drop for Open {
 #[derive(Clone)]
 pub(crate) struct Asking {
     answer: watch::Receiver<Option<Vec<usize>>>,
-    producer: AbortHandle,
+    pub(super) producer: AbortHandle,
+    /// When the next line takes over, the job follows the combined
+    /// question. Only the talk attached to that turn changes memory.
+    latest: Arc<std::sync::Mutex<Numbered>>,
+}
+
+#[derive(Clone)]
+struct Numbered {
+    answer: watch::Receiver<Option<Vec<usize>>>,
+    wishes: Vec<pai_msgs::memory_asked::TakeBack>,
 }
 
 impl Asking {
-    pub(crate) fn new(answer: impl Future<Output = Option<Vec<usize>>> + Send + 'static) -> Self {
+    pub(crate) fn new(
+        previous: Option<&Self>,
+        wishes: &[Wish],
+        answer: impl Future<Output = Option<Vec<usize>>> + Send + 'static,
+    ) -> Self {
         let (send, receive) = watch::channel(None);
         let producer = tokio::spawn(async move {
             let _ = send.send(answer.await);
         });
+        let numbered = Numbered {
+            answer: receive.clone(),
+            wishes: wishes.iter().map(|wish| wish.back.clone()).collect(),
+        };
+        let latest = match previous {
+            Some(old) => {
+                let latest = old.latest.clone();
+                *latest.lock().unwrap_or_else(|e| e.into_inner()) = numbered;
+                latest
+            }
+            None => Arc::new(std::sync::Mutex::new(numbered)),
+        };
         Self {
             answer: receive,
             producer: producer.abort_handle(),
+            latest,
         }
     }
 
-    pub(crate) fn abort_handle(&self) -> AbortHandle {
-        self.producer.clone()
+    /// Only a wish still on the superseding list, by memory id, can
+    /// travel. Its position need not be the same on the new list.
+    pub(super) async fn standing(&self) -> Option<Vec<pai_msgs::memory_asked::TakeBack>> {
+        loop {
+            let Numbered { mut answer, wishes } = self.latest.lock().ok()?.clone();
+            let over = answer
+                .wait_for(Option::is_some)
+                .await
+                .ok()
+                .and_then(|a| a.clone());
+            if answer.same_channel(&self.latest.lock().ok()?.answer) {
+                let over = over?;
+                return Some(
+                    wishes
+                        .into_iter()
+                        .enumerate()
+                        .filter_map(|(n, wish)| (!over.contains(&n)).then_some(wish))
+                        .collect(),
+                );
+            }
+        }
     }
 
     /// Cancellation leaves the question unanswered. Only an answer can
@@ -175,12 +220,16 @@ impl Mind {
             return None;
         }
         let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
-        let mut said = at.map_or_else(Vec::new, |at| std::mem::take(&mut open.remove(at).said));
+        // Pass the replacement to any waiting job before closing the old stream.
+        let mut prior = at.map(|at| open.remove(at));
+        let mut said = prior
+            .as_mut()
+            .map_or_else(Vec::new, |one| std::mem::take(&mut one.said));
         said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
         said.extend(now);
         let words: Vec<_> = said.iter().map(|(_, words)| words.as_str()).collect();
         let (ask, most) = (ask(wishes, &words.join("\n")), wishes.len());
-        let asking = Asking::new(async move {
+        let asking = Asking::new(prior.as_ref().map(|one| &one.asking), wishes, async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             // Losing the model stream is no more an answer than cancelling it.
             let answer = answer.await.ok().flatten()?;
@@ -192,7 +241,7 @@ impl Mind {
             voice: line.voice,
             said,
             forgot_us,
-            asking: asking.abort_handle(),
+            asking: asking.clone(),
         });
         Some(asking)
     }

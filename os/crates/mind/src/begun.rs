@@ -14,7 +14,7 @@ use crate::model::{A_TALK, A_WORD, Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SIGHT_UNTOLD, all_said, app_tools, aware_note,
     care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
     sign_in, status, tasks, timed, timers, who_note, work,
 };
@@ -1092,15 +1092,15 @@ impl Mind {
                 system.push_str("\nFor a pending question you cannot identify this speaker as the person who gave the work. No answer went to that job.");
             }
         }
-        if let Some(request) = preparing
-            && request.at_us > read.forgot_us
-            && !pending.iter().any(|one| one.id == request.id)
-            && !work_read.as_ref().is_some_and(|w| {
-                w.tasks
-                    .iter()
-                    .any(|job| job.ask.as_ref() == Some(&request.id))
-            })
-        {
+        for request in preparing.into_iter().filter(|request| {
+            request.at_us > read.forgot_us
+                && !pending.iter().any(|one| one.id == request.id)
+                && !work_read.as_ref().is_some_and(|w| {
+                    w.tasks
+                        .iter()
+                        .any(|job| job.ask.as_ref() == Some(&request.id))
+                })
+        }) {
             system.push_str("\n\n");
             system.push_str(&tasks::queued(&request, to, now_us));
         }
@@ -1152,7 +1152,7 @@ impl Mind {
             true => self.as_talk(&own, &now, world),
             false => Vec::new(),
         };
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SIGHT_UNTOLD)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));

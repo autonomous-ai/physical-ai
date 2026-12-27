@@ -3969,8 +3969,8 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
         // With no step it is told that it sees nothing yet, or it makes up what it is asked about.
         let told = format!(
             "from your own stream of thought (yours, not the person's):\n{}{}",
-            aware.map_or(SEES_NOTHING.to_owned(), |aware| format!(
-                "0 s ago: {aware}\n{SEES_NOTHING}"
+            aware.map_or(SIGHT_UNTOLD.to_owned(), |aware| format!(
+                "0 s ago: {aware}\n{SIGHT_UNTOLD}"
             )),
             who_note("l-26", None, None, None)
         );
@@ -4262,6 +4262,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
     );
     for id in ["s-1-1", "s-2-1", "s-3-1"] {
         let talk = moment::Talk {
+            asked: None,
             looked_up: None,
             id: id.into(),
             what: "tell him a story".into(),
@@ -4305,6 +4306,7 @@ async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
         );
         assert_eq!(mind.withheld(), None);
         let talk = moment::Talk {
+            asked: None,
             looked_up: None,
             id: "s-1-1".into(),
             what: "say you are here".into(),
@@ -4428,6 +4430,7 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
             None => drop(hear(&mind, line("l-1", "Are you there?")).await),
             Some(_) => {
                 let talk = moment::Talk {
+                    asked: None,
                     looked_up: None,
                     id: "s-1-1".into(),
                     what: "say you are here".into(),
@@ -4849,7 +4852,7 @@ fn what_the_thinking_noticed_is_told_by_its_age_until_a_forget() {
     assert_eq!(
         told(json!({"aware": back}), 0).as_deref(),
         Some(
-            "39 s ago: Sam is back.\nWhat you have noticed with your eyes by yourself in the last minute: nothing."
+            "39 s ago: Sam is back.\nWhat your eyes saw by themselves lately you haven't been told."
         )
     );
     // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
@@ -9965,7 +9968,7 @@ impl Senses for Offered {
 
 async fn sent_after_selection(mind: &Mind) {
     tokio::time::timeout(Duration::from_secs(5), async {
-        while mind.preparing().is_some() {
+        while !mind.preparing().is_empty() {
             tokio::task::yield_now().await;
         }
     })
@@ -10129,20 +10132,14 @@ async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
             said_by("l-20", "Send the mail and find the books.", Some(1)),
         )
         .await;
-        let first = mind.preparing().expect("still choosing");
-        let early = held.asks();
-        assert_eq!(
-            early.len(),
-            usize::from(!repeats),
-            "{next}, beside {beside}"
-        );
+        let first = mind.preparing().into_iter().next().expect("still choosing");
+        assert!(held.asks().is_empty(), "{next}, beside {beside}");
         if repeats {
             let result = json!(talk.asked().last().unwrap().messages).to_string();
             assert!(result.contains("already_queued"), "{result}");
-        } else {
-            assert_eq!(early[0].2, next);
         }
-        for _ in 0..3 {
+        let count = if repeats { 1 } else { 2 };
+        for _ in 0..3 * count {
             let stream = tokio::time::timeout(Duration::from_secs(5), questions.recv())
                 .await
                 .unwrap()
@@ -10155,12 +10152,69 @@ async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
         }
         sent_after_selection(&mind).await;
         let sent = held.asks();
-        assert_eq!(sent.len(), early.len() + 1);
-        let (_, ask, job) = sent.last().unwrap();
-        assert_eq!(job, "Send the mail");
-        assert_eq!(ask.id, first.id);
-        assert!(ask.handover.before.is_some());
+        assert_eq!(sent.len(), count);
+        assert!(
+            sent.iter()
+                .any(|(_, ask, job)| ask.id == first.id && job == "Send the mail")
+        );
+        assert!(sent.iter().any(|(_, _, job)| job == next));
+        for (_, ask, _) in sent {
+            assert!(ask.handover.before.is_some());
+            assert_eq!(ask.handover.wishes.len(), 2);
+        }
     }
+}
+
+#[tokio::test]
+async fn handover_stopping_one_queued_job_leaves_the_other_choosing() {
+    let held = Handed::answering(Ok(()));
+    let talk = Scripted::new(vec![
+        Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
+        Turn::says(&[]).calling(START_TASK, json!({"task":"Find the books"})),
+        Turn::says(&["Okay."]),
+    ]);
+    let mind = Mind::with_tasks(
+        talk,
+        Arc::new(Offered),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        held.clone(),
+    );
+    let (sent, _questions) = mpsc::unbounded_channel();
+    mind.thinks_first_with(Arc::new(PausedJob(sent)));
+    hear(
+        &mind,
+        said_by("l-20", "Send the mail and find the books.", Some(1)),
+    )
+    .await;
+    let both = mind.preparing();
+    assert_eq!(both.len(), 2);
+    let line = said_by("l-21", "Don't send the mail.", Some(1));
+    let ask = mind.task_ask("withdraw".into(), &line, None);
+    let stop = |args| {
+        mind.stop_preparing(
+            &line,
+            &ask,
+            &crate::model::Call {
+                id: "stop".into(),
+                name: STOP_TASK.into(),
+                args,
+            },
+            None,
+            held.as_ref(),
+        )
+        .unwrap()
+    };
+    let which = stop(json!({}));
+    assert_eq!(which["why"], "which");
+    assert_eq!(which["queued"], json!([both[0].id, both[1].id]));
+    assert_eq!(stop(json!({"queued":both[0].id}))["stop"], "not_started");
+    let left = mind.preparing();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].words, "Find the books");
+    assert_eq!(stop(json!({"queued":both[0].id}))["why"], "no_such_work");
+    assert_eq!(stop(json!({}))["stop"], "not_started");
+    assert!(mind.preparing().is_empty() && held.asks().is_empty());
 }
 
 #[tokio::test]
@@ -10250,7 +10304,7 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         }
         let stream = questions.recv().await.unwrap();
         assert!(held.asks().is_empty());
-        let queued = mind.preparing().unwrap();
+        let queued = mind.preparing().pop().unwrap();
         assert_eq!(queued.words, "Send the mail");
         let line = Line {
             voice: Some(if who == 2 { 2 } else { 1 }),
@@ -10410,7 +10464,7 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         )
         .await;
         // The answer has finished. The job is still waiting for this question.
-        assert!(mind.preparing().is_some() && handed.asks().is_empty());
+        assert!(!mind.preparing().is_empty() && handed.asks().is_empty());
         let stream = pending.try_recv().expect("one withdrawal question");
         stream.send(Piece::Text(over.into())).await.unwrap();
         stream.send(Piece::Done).await.unwrap();
@@ -10428,6 +10482,49 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         assert_eq!(questions.len(), 2);
         assert!(questions[1].words.contains(kept));
         assert_eq!(handed.asks()[0].1.handover.wishes, [kept]);
+    }
+
+    // The next line supersedes the question, but it still includes
+    // the request. The job gets the same decision as memory.
+    for (followup, over, expected) in [
+        (
+            "What time is it?",
+            "1 stands",
+            vec!["Large print only.", "Hardcovers."],
+        ),
+        (
+            "Actually, no need for large print.",
+            "1 over",
+            vec!["Hardcovers."],
+        ),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            Scripted::new(vec![
+                Turn::says(&[]).calling(START_TASK, json!({"task":"Find the books"})),
+                Turn::says(&["Okay."]),
+                Turn::says(&["Right."]),
+            ]),
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let (send, mut pending) = mpsc::unbounded_channel();
+        let choices = Scripted::new(vec![Turn::says(&["yes"]); 3]);
+        mind.thinks_first_with(Arc::new(Both(send, choices)));
+        hear(&mind, said_by("l-20", "Find the books.", Some(1))).await;
+        let first = pending.recv().await.unwrap();
+        hear(&mind, said_by("l-21", followup, Some(1))).await;
+        let latest = pending.recv().await.unwrap();
+        first.closed().await;
+        latest.send(Piece::Text(over.into())).await.unwrap();
+        latest.send(Piece::Done).await.unwrap();
+        sent_after_selection(&mind).await;
+        let sent = handed.asks();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.handover.wishes, expected, "{followup}");
+        assert!(sent[0].1.handover.before.is_some());
     }
 
     // A closed question has no answer. Even before the forget reaches
@@ -10465,7 +10562,7 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         let choices = Scripted::new(vec![Turn::says(&["yes"]); 2]);
         mind.thinks_first_with(Arc::new(Both(send, choices.clone())));
         hear(&mind, said_by("l-20", "Find the books.", Some(1))).await;
-        assert!(mind.preparing().is_some() && handed.asks().is_empty());
+        assert!(!mind.preparing().is_empty() && handed.asks().is_empty());
         let stream = pending.try_recv().expect("one withdrawal question");
         if forgotten {
             memory.0.store(1, Ordering::SeqCst);
@@ -10802,7 +10899,7 @@ async fn handover_forgetting_before_or_during_selection_withdraws_the_job() {
             .await
             .unwrap()
             .unwrap();
-        assert!(mind.preparing().is_some());
+        assert!(!mind.preparing().is_empty());
         senses.0.store(1, Ordering::SeqCst);
         senses.1.notify_waiters();
         sent_after_selection(&mind).await;
@@ -15010,6 +15107,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         stage.clone(),
     );
     let talk = moment::Talk {
+        asked: None,
         looked_up: None,
         id: "s-7-1".into(),
         what: "tell him the package came".into(),
@@ -15180,6 +15278,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         stage.clone(),
     );
     let talk = moment::Talk {
+        asked: None,
         looked_up: None,
         id: "s-9-2".into(),
         what: "tell her where the keys are".into(),
@@ -15306,6 +15405,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
         .expect("answered");
     for answers in [Some("h-1.2-4"), None] {
         let talk = moment::Talk {
+            asked: None,
             looked_up: None,
             id: format!("s-7-{}", answers.is_some()),
             what: "say something".into(),
@@ -18508,6 +18608,7 @@ fn a_line_that_waits_with_its_answer_unheard_is_told_once() {
         waits: true,
         by: Sayer::default(),
         theirs: None,
+        ended_us: None,
         at_us: 1,
         asked_for: " (you have already asked for set_timer {})".into(),
         care: false,
@@ -19671,6 +19772,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
     hear(&mind, line("h-1.2-3", "what time is it?")).await;
     assert_eq!(model.asked().len(), 1);
     let talk = moment::Talk {
+        asked: None,
         looked_up: None,
         id: "t-1.2-0".into(),
         what: "tell him the time".into(),
@@ -19757,6 +19859,7 @@ async fn its_own_words_know_what_they_said_last() {
         let stage = Arc::new(Stage::default());
         let mind = Mind::new(model.clone(), senses, Arc::new(Kept::default()), stage);
         let talk = moment::Talk {
+            asked: None,
             looked_up: None,
             id: "t-1.2-0".into(),
             what: "say hello to Ana".into(),
@@ -19788,6 +19891,7 @@ async fn its_own_words_know_what_they_said_last() {
 #[tokio::test]
 async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     let talk = || moment::Talk {
+        asked: None,
         looked_up: None,
         task: None,
         withheld: None,
@@ -19824,6 +19928,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         assert_eq!(stage.said.lock().unwrap().len(), 1, "{words:?}");
         // Answered now: another talk for the same line is no second answer.
         let more = moment::Talk {
+            asked: None,
             looked_up: None,
             id: "t-1.2-1".into(),
             ..talk()
@@ -20316,7 +20421,7 @@ async fn a_job_being_prepared_is_not_told_as_undone_behind_its_promise() {
         mind.thinks_first_with(Arc::new(Counts(Mutex::default())));
         let (_, out) = hear(&mind, said_by("l-20", "Send the mail.", Some(1))).await;
         assert_eq!(out.concat(), said, "{what}");
-        assert_eq!(mind.preparing().unwrap().words, "Send the mail", "{what}");
+        assert_eq!(mind.preparing().pop().unwrap().words, "Send the mail", "{what}");
         assert!(model.asked().len() >= asks, "{what}");
     }
 }
@@ -22375,6 +22480,94 @@ async fn handover_a_job_from_joined_lines_belongs_to_the_one_who_asked() {
     }
 }
 
+/// The first face is unnamed. World can find it later only by the requesting line.
+/// Try the same request directly, after an unheard answer, and after the second
+/// person interrupted an answer to both of them and spoke again.
+#[tokio::test]
+async fn handover_keeps_the_requesting_face_and_end_across_an_unheard_answer() {
+    let request = "Find my books.";
+    let ben = "p-00000000000000b2";
+    for (cut, end) in [
+        (None, Some(13)),
+        (Some("l-2"), Some(13)),
+        (Some("l-1"), Some(13)),
+        (None, None),
+        (Some("l-1"), None),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([
+            {"track":"f1","ids":["f1"],"face":{"n":1,"ids":["f1"]}},
+            {"track":"f2","ids":["f2"],"person":ben,"face":{"n":2,"ids":["f2"]}}
+        ]);
+        let senses = Given {
+            world: Some(world),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let mut turns = Vec::new();
+        if cut.is_some() {
+            turns.push(Turn::says(&["A moment."]));
+        }
+        turns.push(Turn::says(&[]).calling(START_TASK, json!({"task":request,"asked_in":request})));
+        turns.push(Turn::says(&["Okay."]));
+        let jobs = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            Scripted::new(turns),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            jobs.clone(),
+        );
+        let first = Line {
+            face: Some("f1".into()),
+            was: Some(LineWas {
+                ended_us: end,
+                ..Default::default()
+            }),
+            ..line("l-1", request)
+        };
+        let mut next = Line {
+            face: Some("f2".into()),
+            cut: cut.map(|id| CutHeard {
+                line: id.into(),
+                heard: 0,
+                unheard: true,
+            }),
+            was: Some(LineWas {
+                ended_us: Some(33),
+                ..Default::default()
+            }),
+            ..line("l-3", "What time is it?")
+        };
+        let earlier = EarlierLine::of(&first);
+        match cut {
+            Some("l-1") => {
+                hear(&mind, first).await;
+            }
+            Some(_) => {
+                let both = Line {
+                    face: Some("f2".into()),
+                    earlier: vec![earlier],
+                    was: Some(LineWas {
+                        ended_us: Some(23),
+                        ..Default::default()
+                    }),
+                    ..line("l-2", "Is it late?")
+                };
+                hear(&mind, both).await;
+            }
+            None => next.earlier.push(earlier),
+        }
+        hear(&mind, next).await;
+        let asks = jobs.asks();
+        assert_eq!(asks.len(), 1, "{cut:?} {end:?}");
+        let ask = &asks[0].1;
+        assert_eq!(ask.cause.as_deref(), Some("l-1"), "{cut:?} {end:?}");
+        assert_eq!(ask.person, None);
+        assert_eq!(ask.line_us, end, "{cut:?} {end:?}");
+    }
+}
+
 #[tokio::test]
 async fn handover_an_unseen_speakers_short_addition_keeps_their_preferences() {
     let first = "Find a book on bees.";
@@ -23676,6 +23869,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
                 care: false,
+                ended_us: None,
                 at_us: crate::clock::now_us(),
             });
         }
@@ -24338,8 +24532,15 @@ async fn what_waits_in_need_makes_the_next_answer_a_care_turn() {
             person: Some(first.to_owned()),
             ..Sayer::default()
         };
-        let whose = held::Whose { by, care };
-        mind.held.answering("l-0", whose, "I can't go on.", &[], 1);
+        let first_line = crate::LineKept {
+            id: "l-0".into(),
+            words: "I can't go on.".into(),
+            by,
+            care,
+            ended_us: None,
+            at_us: 1,
+        };
+        mind.held.answering(first_line, vec![]);
         let next = |unheard: bool| Line {
             cut: Some(CutHeard {
                 line: "l-0".into(),
@@ -24998,7 +25199,7 @@ async fn a_let_off_that_counts_no_more_is_closed_at_the_model() {
     mind.thinks_first_with(thinks.clone());
     let asking = || -> Vec<tokio::task::AbortHandle> {
         let open = mind.let_off_open.lock().unwrap();
-        open.iter().map(|one| one.asking.clone()).collect()
+        open.iter().map(|one| one.asking.producer.clone()).collect()
     };
     hear(&mind, from("7", "You can talk to me again.")).await;
     let first = asking();
@@ -25028,7 +25229,7 @@ async fn words_forgotten_from_elsewhere_go_to_no_question() {
         mind.thinks_first_with(thinks.clone());
         hear(&mind, from("7", "You can talk to me again.")).await;
         asked_times(&thinks, 1).await;
-        let first = mind.let_off_open.lock().unwrap()[0].asking.clone();
+        let first = mind.let_off_open.lock().unwrap()[0].asking.producer.clone();
         if forgets {
             senses.forgot.store(clock::now_us(), Ordering::SeqCst);
         }
@@ -25188,14 +25389,15 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             ..line.clone()
         };
         let turn = u64::MAX - u64::from(secret);
-        let asking = let_off::Asking::new(async { Some(vec![0]) });
+        let asking =
+            let_off::Asking::new(None, std::slice::from_ref(&wish), async { Some(vec![0]) });
         mind.let_off_open.lock().unwrap().push(let_off::Open {
             turn,
             face: line.face.clone(),
             voice: line.voice,
             said: Vec::new(),
             forgot_us: 0,
-            asking: asking.abort_handle(),
+            asking: asking.clone(),
         });
         mind.take_back_let_off(turn, &line, asking, vec![wish]);
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -25326,6 +25528,7 @@ async fn an_occasion_one_of_two_asked_for_is_theirs() {
                     why: Some(pai_msgs::CalledWhy::Name),
                 },
                 start_us: clock::now_us(),
+                ended_us: None,
                 early: false,
                 voice: None,
             }],
@@ -25342,6 +25545,131 @@ async fn an_occasion_one_of_two_asked_for_is_theirs() {
             ("remind_when", Some(json!(ANA)))
         ]
     );
+}
+
+/// What was asked for once is looked up again right before its first word: taken back while it was worded it isn't
+/// said, and what is between the two of them only while nobody else is there.
+#[tokio::test]
+async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_if_secret() {
+    struct Once {
+        there: usize,
+        listed: bool,
+        secret: bool,
+    }
+    impl Senses for Once {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            let there = [
+                json!({"track": "f1", "person": ANA}),
+                json!({"track": "f2"}),
+            ];
+            world["people"] = json!(there[..self.there]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+            let asked = pai_msgs::memory_asked::Asked {
+                id: 7,
+                text: "When I'm back: call the bank".into(),
+                until_unix_ms: None,
+                secret: self.secret,
+                when: Some("When I'm back".into()),
+            };
+            crate::remembered::Remembered {
+                person: person.map(|_| pai_msgs::memory_told::MemoryOfPerson {
+                    asked: self.listed.then_some(asked).into_iter().collect(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+        }
+    }
+    for (there, listed, secret, said) in [
+        (1, true, false, true),
+        (2, true, false, true),
+        (1, false, false, false),
+        (1, true, true, true),
+        (2, true, true, false),
+    ] {
+        let stage = Arc::new(says_all());
+        let senses = Once {
+            there,
+            listed,
+            secret,
+        };
+        let mind = Mind::new(
+            Scripted::new(vec![Turn::says(&["Call the bank!"])]),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage,
+        );
+        let back = pai_msgs::memory_asked::TakeBack::of(Some(ANA), 7);
+        let talk = json!({"id": "s-2-once-0", "what": "what they asked you to do once",
+            "args": {(pai_msgs::MindTalk::ASKED): back}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(talk, by, |_| {}).await;
+        let case = (there, listed, secret);
+        assert_eq!(decision.said, said, "{case:?}");
+        if !said {
+            assert_eq!(decision.quiet.as_deref(), Some("not_now"), "{case:?}");
+        }
+    }
+}
+
+/// What waits for an occasion is no wish that holds, so no job is told of it.
+struct Waits;
+impl Senses for Waits {
+    fn world(&self) -> Option<Value> {
+        Offered.world()
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn own_lines(&self) -> Vec<Own> {
+        Vec::new()
+    }
+    fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+        let mut all = Offered.remembered(person);
+        for one in all
+            .today
+            .iter_mut()
+            .flat_map(|today| today.asked.iter_mut())
+        {
+            if one.id == 9 {
+                one.when = Some("When I'm back".into());
+                one.text = "When I'm back: call the bank".into();
+            }
+        }
+        all
+    }
+}
+
+#[tokio::test]
+async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
+    let handed = Handed::answering(Ok(()));
+    let choices = Scripted::new(vec![Turn::says(&["yes"]), Turn::says(&["yes"])]);
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(START_TASK, json!({"task": "Compare the books"})),
+        Turn::says(&["Okay."]),
+    ]);
+    let mind = Mind::with_tasks(
+        model,
+        Arc::new(Waits),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
+    hear(
+        &mind,
+        said_by("l-20", "Compare the books, please.", Some(1)),
+    )
+    .await;
+    sent_after_selection(&mind).await;
+    assert_eq!(handed.asks()[0].1.handover.wishes, ["Large print only."]);
 }
 
 /// A program's note lets the lamp off nothing: nobody said it.

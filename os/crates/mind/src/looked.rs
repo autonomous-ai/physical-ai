@@ -881,9 +881,15 @@ pub(crate) fn in_view(world: &Value) -> Vec<String> {
     people.map(who).collect()
 }
 
-/// Whether a turn that tells a find, or what was asked for once, and ended so was its last: somebody heard some of
-/// it, or it isn't to be said. `pai-thought` goes by it too.
-pub fn is_over(end: &RobotOutcome) -> bool {
+/// Whether what was asked for once is done by a turn that ended so: it was heard to its end, a person stopped it,
+/// or they had heard it from the lamp already. `pai-thought` goes by it.
+pub fn was_told(end: &RobotOutcome) -> bool {
+    let already = end.why.as_deref() == Some(crate::moment::quiet::ALREADY_SAID);
+    end.outcome == Went::Did || end.stopped_by_a_person() || already
+}
+
+/// Whether a turn that tells a find and ended so was its last: somebody heard some of it, or it isn't to be said.
+pub(crate) fn is_over(end: &RobotOutcome) -> bool {
     use crate::moment::quiet::{NO_WORDS, UNSAID};
     let why = end.why.as_deref().unwrap_or_default();
     let unheard = end.outcome != Went::Did && end.heard.is_none_or(|heard| heard == 0);

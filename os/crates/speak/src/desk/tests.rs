@@ -397,10 +397,7 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
 #[test]
 fn where_nothing_may_be_said_nothing_begins_and_a_mute_ends_what_sounds() {
     for (muted, ends) in [
-        (
-            true,
-            ["a: Cut shut pai-gate 0", "b: Dropped shut pai-gate 0"],
-        ),
+        (true, ["a: Cut shut person 0", "b: Dropped shut person 0"]),
         (false, ["b: Dropped shut pai-gate 0", "a: Did - - 8"]),
     ] {
         let mut room = Room::new();
@@ -413,8 +410,13 @@ fn where_nothing_may_be_said_nothing_begins_and_a_mute_ends_what_sounds() {
         });
         assert_eq!(room.steps(100), ["a: begun", ends[0], ends[1]]);
         // Asked after the gate said it, and the gate says it no second time.
-        room.desk.ask(ask("n"), line("t-n")).unwrap();
-        assert_eq!(room.steps(100)[3..], ["n: Dropped shut pai-gate 0"]);
+        let after = Ask {
+            asked_us: S + 2,
+            ..ask("n")
+        };
+        room.desk.ask(after, line("t-n")).unwrap();
+        let by = if muted { "person" } else { "pai-gate" };
+        assert_eq!(room.steps(100)[3..], [format!("n: Dropped shut {by} 0")]);
         room.desk.may_say(GateMaySay::of(MaySay::All));
         room.desk.ask(ask("c"), line("t-c")).unwrap();
         assert_eq!(room.steps(100)[4..], ["c: begun", "c: Did - - 8"]);
@@ -432,7 +434,7 @@ fn a_sleeping_lamp_says_only_what_was_set_to_sound() {
     room.desk.ask(ask("a"), line("t-a")).unwrap();
     room.steps(4);
     room.desk.may_say(asleep.clone());
-    assert_eq!(room.steps(20), ["a: begun", "a: Cut shut pai-gate 0"]);
+    assert_eq!(room.steps(20), ["a: begun", "a: Cut shut person 0"]);
     let later = |id: &str, rings: bool| Ask {
         asked_us: S + 2,
         rings,
@@ -440,7 +442,7 @@ fn a_sleeping_lamp_says_only_what_was_set_to_sound() {
     };
     room.desk.ask(later("b", false), line("t-b")).unwrap();
     room.desk.may_say(asleep.clone());
-    assert_eq!(room.steps(20)[2..], ["b: Dropped shut pai-gate 0"]);
+    assert_eq!(room.steps(20)[2..], ["b: Dropped shut person 0"]);
     room.desk.ask(later("c", true), line("t-c")).unwrap();
     room.desk.may_say(asleep.clone());
     assert_eq!(room.steps(100)[3..], ["c: begun", "c: Did - - 8"]);
@@ -1360,4 +1362,52 @@ fn a_line_that_waits_lets_the_person_talk_and_the_answer_go_first() {
     let told = room.steps(160);
     assert_eq!(told[..2], ["answer: begun", "answer: Did - - 8"]);
     assert_eq!(told[2..], ["line: begun", "line: Did - - 8"]);
+}
+
+/// The mind hears a stop as soon as the voice does, and its taking back may be here before the gate's stop: the words end as
+/// that person's all the same. Of a line that asks for no quiet, or a verdict that isn't settled yet, it is the asker's.
+#[test]
+fn words_taken_back_for_a_stop_end_by_the_person() {
+    for (kind, settled, end) in [
+        (Some(CallKind::Stop), true, "a: Cut stopped person 0"),
+        (
+            Some(CallKind::Pause),
+            true,
+            "a: Cut user_interrupted person 0",
+        ),
+        (Some(CallKind::Pause), false, "a: Cut cancelled mind 0"),
+        (None, true, "a: Cut cancelled mind 0"),
+    ] {
+        let mut room = Room::new();
+        room.desk.ask(ask("a"), line("t-a")).unwrap();
+        room.steps(4);
+        room.desk.judged(&CallVerdict {
+            kind,
+            settled,
+            ended_us: Some(2 * S),
+            ..verdict("l-9", false)
+        });
+        assert!(room.desk.cancel("a"));
+        // The gate's own comes behind it, and ends nothing twice.
+        room.desk.stop(&GateStop {
+            id: "l-9".to_owned(),
+            by: StopBy::Said,
+            at_us: 3 * S,
+            said_us: None,
+        });
+        assert_eq!(room.steps(20), ["a: begun", end], "{kind:?} {settled}");
+        // Asked after they said it, and before that was judged, one taken back is its asker's.
+        let later = Ask {
+            asked_us: 4 * S,
+            ..waits("b")
+        };
+        room.desk.ask(later, line("t-b")).unwrap();
+        room.desk.judged(&CallVerdict {
+            kind,
+            ended_us: Some(2 * S),
+            ..verdict("l-9", false)
+        });
+        assert!(room.desk.cancel("b"));
+        assert_eq!(room.steps(20)[2..], ["b: Dropped cancelled mind 0"]);
+    }
 }

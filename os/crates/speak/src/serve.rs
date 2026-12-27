@@ -365,13 +365,7 @@ impl Serve {
             Some(doors.goals.goal_fd()),
             most,
         )?;
-        for message in waiting(&mut self.doors.stops) {
-            if let Some(stop) = GateStop::read(&message).filter(|stop| stop.fresh(monotonic_us())) {
-                self.desk.stop(&stop);
-            }
-        }
-        self.holds();
-        self.hears();
+        self.is_told();
         self.asked()?;
         for News { ask, nth, made } in self.news.1.try_iter() {
             let Some(talk) = self.desk.words(&ask) else {
@@ -420,8 +414,22 @@ impl Serve {
         self.says_state()
     }
 
+    /// What people and the gate say, up to now.
+    fn is_told(&mut self) {
+        for message in waiting(&mut self.doors.stops) {
+            if let Some(stop) = GateStop::read(&message).filter(|stop| stop.fresh(monotonic_us())) {
+                self.desk.stop(&stop);
+            }
+        }
+        self.holds();
+        self.hears();
+    }
+
     fn asked(&mut self) -> io::Result<()> {
         while let Some(cancel) = self.doors.goals.recv_cancel(Duration::ZERO)? {
+            // Its asker takes it back for what it heard, which was said before that and is here by now: whoever said that
+            // ends it.
+            self.is_told();
             let ask = self
                 .open
                 .iter()
