@@ -7063,7 +7063,13 @@ async fn work_for_now_and_once_more_later_has_each_part_with_its_owner() {
     let stage = Arc::new(stage.answering(acts::SCHEDULE_CALL, Ok(schedule_has(later))));
     let handed = Handed::answering(Ok(()));
     let kept = Arc::new(Kept::default());
-    let mind = Mind::with_tasks(model.clone(), room, kept, stage.clone(), handed.clone());
+    let mind = Mind::with_tasks(
+        model.clone(),
+        room.clone(),
+        kept,
+        stage.clone(),
+        handed.clone(),
+    );
     let wish = "Look up the weather in Lisbon now and once more in fifty minutes.";
     hear(&mind, said_by("l-7", wish, Some(1))).await;
     let now: Vec<String> = handed.asks().into_iter().map(|(.., task)| task).collect();
@@ -7075,6 +7081,20 @@ async fn work_for_now_and_once_more_later_has_each_part_with_its_owner() {
     };
     assert_eq!(sets(&stage).len(), 1);
     assert_eq!(sets(&stage)[0].2["when"]["seconds"], 3000);
+    // Both keep the ask they came from, so the talk knows at its time which work that was.
+    let ids = [
+        handed.asks()[0].1.id.clone(),
+        sets(&stage)[0].2["guard"]["request_id"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+    ];
+    let mut got = schedule_has(later);
+    got["item"]["request_id"] = json!(ids[1]);
+    let mut replies = stage.replies.lock().unwrap();
+    replies.insert(acts::SCHEDULE_CALL.name, Ok(got));
+    drop(replies);
+    room.world.lock().unwrap().as_mut().unwrap()["self"]["tasks"][0]["ask"] = json!(ids[0]);
     let due = yours_due(1);
     let on = tokio::runtime::Handle::current();
     for _ in 0..200 {
@@ -7086,6 +7106,11 @@ async fn work_for_now_and_once_more_later_has_each_part_with_its_owner() {
     }
     let asked = &model.asked()[2];
     assert!(asked.words.contains(later), "{}", asked.words);
+    assert!(
+        asked.words.contains("for the same wish before: number 12."),
+        "{}",
+        asked.words
+    );
     let told = json!(asked.messages).to_string();
     assert!(told.contains("Fourteen degrees and dry."), "{told}");
     assert!(asked.tools.iter().any(|tool| tool == tasks::START_TASK));

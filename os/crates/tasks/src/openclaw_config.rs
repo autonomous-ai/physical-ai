@@ -32,7 +32,7 @@
 //!   prompt, `suggest_task`'s offer), and [`NO_SELF_EDIT_TOOLS`]
 //!   (`skill_workshop`, #8108: the agent never writes or patches skills of
 //!   its own, so the lamp's skills and make guide are the only ones it
-//!   follows) and [`NO_OWN_CLOCK_TOOLS`] (a time belongs to the lamp's
+//!   follows) and [`OWN_CLOCK`] (a time belongs to the lamp's
 //!   schedule), a person's own denies kept. So the
 //!   lamp's OpenClaw runs a command headless as V1's did, with no ask
 //!   nobody can answer, and no tool it may call waits for a person; its
@@ -275,7 +275,7 @@ pub const NO_SELF_EDIT_TOOLS: [&str; 1] = ["skill_workshop"];
 /// `cron` is another name of it), denied beside [`NO_ASK_TOOLS`]: a time belongs to
 /// the lamp's schedule. What the agent set for later nobody else saw, and its
 /// answer had no way back from there to whoever asked.
-pub const NO_OWN_CLOCK_TOOLS: [&str; 1] = ["automations"];
+const OWN_CLOCK: &str = "automations";
 
 /// Whether [`SKILLS_SWITCH`] is on: anything but `off` exactly, the
 /// product's default being on.
@@ -377,7 +377,7 @@ fn v1_tools(root: &mut Map<String, Value>) -> Result<(), Refused> {
         .insert(ELEVATED_CHANNEL.into(), json!(["*"]));
     deny_each(tools, &NO_ASK_TOOLS)?;
     deny_each(tools, &NO_SELF_EDIT_TOOLS)?;
-    deny_each(tools, &NO_OWN_CLOCK_TOOLS)?;
+    deny_each(tools, &[OWN_CLOCK])?;
     Ok(())
 }
 
