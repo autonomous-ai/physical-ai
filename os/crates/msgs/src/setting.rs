@@ -102,8 +102,10 @@ pub const SETTINGS: [Setting; 8] = [
         level: true,
         about: "how loud you speak. Louder and quieter go up and down one step. A number is the final \
                 level out of 100. For a change by an amount, go from your current level. With mute or \
-                level 0 nobody can hear you at all until somebody unmutes you. \"Softer\" alone, and \
-                turning the light up or down, are your light",
+                level 0 nobody can hear you at all until somebody unmutes you. \"Softer\" can mean quieter speech \
+                or dimmer light. Go by what they are talking about and what you last changed for them. \
+                Ask which only if both still fit. For \"put it back\", restore the value just before \
+                that change",
     },
     Setting {
         name: REPORTS,
