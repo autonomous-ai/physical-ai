@@ -87,7 +87,7 @@ pub(crate) fn answered(reply: Reply) -> Option<&'static str> {
         Reply::Conditional => {
             "they answered its question and they gave a condition. Your agent has their words and no go-ahead"
         }
-        Reply::TooSoon | Reply::Other => return None,
+        Reply::TooSoon | Reply::HeldBack | Reply::Other => return None,
     })
 }
 /// What the talk is told of a yes given before they had heard all of the agent's `question`, and which
@@ -107,6 +107,9 @@ pub(crate) fn not_all_heard(question: &str, missing: &[String]) -> String {
         json!(question)
     )
 }
+/// What the talk is told of a yes with somebody's no behind it.
+pub(crate) const HELD_BACK: &str = "they said yes to its question, but right behind it somebody said \
+no, so your agent waits and nothing is done. Tell them that somebody said no, and ask them again";
 /// What the talk is told when that didn't get to the agent.
 pub(crate) const NOT_BROUGHT: &str = "they have just answered its question, and your agent couldn't be \
 given that. Tell them";

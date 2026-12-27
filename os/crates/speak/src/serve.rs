@@ -800,13 +800,16 @@ impl Serve {
         if lapsed || self.doors.turns.notices().contains(&Notice::SourceGone) {
             self.desk.talks(None);
         }
+        // Read before the pauses and gone by after them: what the mind says of a line on `call/pause` before its verdict is
+        // here by then, and isn't missed between the two.
+        let verdicts: Vec<_> = waiting(&mut self.doors.verdicts).collect();
         for message in waiting(&mut self.doors.pauses) {
             let said = message.parse::<CallPause>().ok();
             if let Some(said) = said.filter(|said| said.check().is_ok()) {
                 self.desk.so_far(&said);
             }
         }
-        for message in waiting(&mut self.doors.verdicts) {
+        for message in verdicts {
             // Another mind than before counts anew: what the last one had still to say nobody says.
             if message.gap > 0 || message.publisher_restarted {
                 self.desk.missed_a_verdict();

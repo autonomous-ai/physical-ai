@@ -137,6 +137,7 @@ impl WithRadio {
             theirs,
             to_others: None,
             others_follow: false,
+            leaves: None,
             // The room's clock runs ahead of the real one.
             at_us: self.room.clock.unwrap(),
         };
@@ -490,6 +491,7 @@ impl WithRadio {
             theirs: None,
             to_others: None,
             others_follow,
+            leaves: None,
             at_us: self.room.clock.unwrap(),
         };
         answer.check().unwrap();
