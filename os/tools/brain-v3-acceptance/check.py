@@ -6943,14 +6943,21 @@ def scene_made_moments(messages, report, args, requests):
                  f"{act} asked for {(its.at_us - told.at_us) / 1e6:.1f} s after it was told, and done")
 
 
+# How far off a height asked for the lamp may stand, in points of 100: `pai-posture` reads both joints of the arm as one share.
+# At its full height it breathes: a calm breath is 8 to 21 down (`breath.rs`), and the reading wavers a little.
+HEIGHT_OFF, BREATH_DOWN = 10, 21 + 3
+
+
 def scene_made_asked_moves(messages, report, args, requests):
-    """Each move asked for is made whole, once, and no other; each height asked for is the one it stands at when the next line comes. A
-    sudden sound has the glance of `startle`, once."""
+    """Each move asked for is made whole, once, and no other; each height asked for is reached, and it keeps it until the next line
+    comes. A sudden sound has the glance of `startle`, once."""
     cases, lines, bangs = the_cases(report, args), heard_lines(messages), events(messages, "sudden_sound")
     ends, last = on(messages, "robot/outcome"), messages[-1].at_us if messages else 0
-    # Whatever of the body ended, but its turn to who called, which every line has.
+    # Whatever of the body ended, but its turn to who called and its answer to its name, which every line has, and the
+    # drawing an act is played by, which ends beside the act.
+    beside = ("move.called", "move.drawn")
     moved = lambda start, end: [m for m in ends if start <= m.at_us < end and str(m.payload.get("what")).startswith(("move.", "act."))
-                                and not str(m.payload.get("ask")).startswith("attention-")]
+                                and m.payload.get("what") not in beside and not str(m.payload.get("ask")).startswith("attention-")]
     told = lambda found: ", ".join(f"{m.payload.get('what')} {m.payload.get('outcome')}" + (f" ({m.payload.get('why')})" if m.payload.get("why") else "")
                                    for m in found) or "nothing"
     starts = sorted([m.at_us for m in lines] + [m.at_us for m in bangs]) + [last]
@@ -6973,11 +6980,15 @@ def scene_made_asked_moves(messages, report, args, requests):
         until = min(at for at in starts if at > line.at_us)
         found = moved(line.at_us, until)
         if "share" in case:
-            stood = [m for m in on(messages, "body/posture") if line.at_us < m.at_us < until]
-            is_at = (stood[-1].payload.get("share"), stood[-1].payload.get("stand")) if stood else (None, None)
-            others = [m for m in found if m.payload.get("what") not in ("move.stand", "move.fold", "move.height")]
-            wrong = [] if is_at[0] is not None and abs(is_at[0] - case["share"]) <= 5 else [f"stands at {is_at[0]} ({is_at[1]}), not {case['share']}; ended: {told(found)}"]
-            one_case(report, case["words"], wrong + ([f"and moved besides: {told(others)}"] if others else []), f"stands at {is_at[0]}")
+            its = [m for m in found if m.payload.get("what") in ("move.stand", "move.fold", "move.height")]
+            others = [m for m in found if m not in its]
+            wrong = [] if [m.payload.get("outcome") for m in its] == ["did"] else [f"ended: {told(its)}"]
+            wrong += [f"and moved besides: {told(others)}"] if others else []
+            stood = [m.payload.get("share") for m in on(messages, "body/posture") if its and its[-1].at_us <= m.at_us < until]
+            least = case["share"] - (BREATH_DOWN if case["share"] == 100 else HEIGHT_OFF)
+            if not stood or not least <= min(stood) <= max(stood) <= case["share"] + HEIGHT_OFF:
+                wrong.append(f"asked for {case['share']}, it stood between {min(stood, default=None)} and {max(stood, default=None)}")
+            one_case(report, case["words"], wrong, f"stood between {min(stood, default=None)} and {max(stood, default=None)}, asked for {case['share']}")
             continue
         its = [m for m in found if m.payload.get("what") == case["ends"]]
         wrong = [] if [m.payload.get("outcome") for m in its] == ["did"] and len(found) == len(its) else [f"ended: {told(found)}"]
