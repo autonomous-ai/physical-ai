@@ -175,7 +175,12 @@ fn first_start(message: &pai_bus::Message) -> Option<pai_msgs::FirstStart> {
     world.check().ok()?;
     let lamp = world.lamp?;
     if lamp.meeting.is_some() {
-        return lamp.first_start;
+        let mut start = lamp.first_start?;
+        // The page and the lamp's own hello go by one fact: that a call is heard and can be answered (contract 0.442).
+        if lamp.ready == Some(false) && start.hearing == pai_msgs::FirstHearing::Listening {
+            start.hearing = pai_msgs::FirstHearing::Starting;
+        }
+        return Some(start);
     }
     // It has met its person: somebody called it, and it heard them. The page may be opened again after that.
     let hearing = match world.signals?.eyes_shut.map(|shut| shut.why) {
@@ -332,6 +337,13 @@ mod tests {
             json!(super::first_start(&message)),
             snapshot["self"]["first_start"]
         );
+        // Its microphone is open and it can't be called yet: the phone waits as its own hello does.
+        for (ready, hearing) in [(false, "starting"), (true, "listening")] {
+            snapshot["self"]["ready"] = json!(ready);
+            message.payload = serde_json::to_vec(&snapshot).unwrap();
+            let told = json!(super::first_start(&message));
+            assert_eq!(told, json!({"hearing": hearing, "update": "checking"}));
+        }
         message.expired = true;
         assert!(super::first_start(&message).is_none());
         message.expired = false;

@@ -8169,13 +8169,9 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
                 run.feed(Input::VoiceState, "speak", at, voice.clone());
             }
             let lamp = run.world.view(at, false).lamp.unwrap();
-            // Since when: from the last of them, and anew once one was gone.
-            let since = if tenth < 180 || missing != "voice for a while" {
-                90
-            } else {
-                180
-            };
-            let since = (lamp.ready == Some(true)).then_some(T0 + since * 100 * MS);
+            // Since when: from the last of them, also while one is gone for a moment.
+            let was = tenth >= 90 && !["sound", "mind", "name"].contains(&missing);
+            let since = was.then_some(T0 + 90 * 100 * MS);
             assert_eq!(lamp.ready_us, since, "{missing} {tenth}");
             told.push(lamp.ready == Some(true));
         }
@@ -8248,6 +8244,10 @@ fn a_line_from_before_the_gate_opened_is_no_hearing() {
                 (true, true),
                 "{why}, {reopened}"
             );
+            // Its ears were shut between: it begins anew.
+            let lamp = run.world.view(T0 + (reopened + 30) * MS, false).lamp;
+            let since = lamp.unwrap().ready_us.unwrap();
+            assert!(since > T0 + reopened * MS, "{why}, {reopened}: {since}");
         }
     }
 }
