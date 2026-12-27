@@ -1,0 +1,75 @@
+{"skill": "move", "asks_for_it": true, "said": "Look over at the door."}
+{"skill": "move", "asks_for_it": true, "said": "Give me a nod."}
+{"skill": "move", "asks_for_it": true, "said": "Shake your head for me."}
+{"skill": "move", "asks_for_it": true, "said": "Look down at the desk."}
+{"skill": "move", "asks_for_it": true, "said": "Can you look at me instead?"}
+{"skill": "move", "asks_for_it": true, "said": "Eyes up to the ceiling."}
+{"skill": "move", "asks_for_it": true, "said": "Face the bookcase, please."}
+{"skill": "move", "asks_for_it": true, "said": "Nod if you can hear me."}
+{"skill": "move", "asks_for_it": true, "said": "Look the other way for a second."}
+{"skill": "move", "asks_for_it": true, "said": "Have a look out to your right."}
+{"skill": "move", "asks_for_it": false, "said": "Look, I never said that."}
+{"skill": "move", "asks_for_it": false, "said": "My head hurts from all that nodding along in meetings."}
+{"skill": "move", "asks_for_it": false, "said": "I look terrible today."}
+{"skill": "move", "asks_for_it": false, "said": "Which way is north?"}
+{"skill": "move", "asks_for_it": false, "said": "She shook my hand for a whole minute."}
+{"skill": "move", "asks_for_it": false, "said": "It looks like rain."}
+{"skill": "move", "asks_for_it": false, "said": "Did you nod off?"}
+{"skill": "move", "asks_for_it": false, "said": "Look up the opening times of the pool."}
+{"skill": "move", "asks_for_it": false, "said": "The door squeaks."}
+{"skill": "move", "asks_for_it": false, "said": "Can you see all right from there?"}
+{"skill": "pose", "asks_for_it": true, "said": "A bit taller, please."}
+{"skill": "pose", "asks_for_it": true, "said": "Sink down a little, I can't see past you."}
+{"skill": "pose", "asks_for_it": true, "said": "Go as low as you can."}
+{"skill": "pose", "asks_for_it": true, "said": "Up you go, all the way."}
+{"skill": "pose", "asks_for_it": true, "said": "Can you be shorter?"}
+{"skill": "pose", "asks_for_it": true, "said": "You're blocking the screen, duck."}
+{"skill": "pose", "asks_for_it": true, "said": "Raise yourself to my height."}
+{"skill": "pose", "asks_for_it": true, "said": "Halfway down is enough."}
+{"skill": "pose", "asks_for_it": true, "said": "Stay down low like that for the evening."}
+{"skill": "pose", "asks_for_it": true, "said": "Get up from there, stand higher."}
+{"skill": "pose", "asks_for_it": false, "said": "My son has grown five centimetres."}
+{"skill": "pose", "asks_for_it": false, "said": "The prices are far too high."}
+{"skill": "pose", "asks_for_it": false, "said": "How high is the Eiffel Tower?"}
+{"skill": "pose", "asks_for_it": false, "said": "Turn it down a little, that's too loud."}
+{"skill": "pose", "asks_for_it": false, "said": "I'm feeling low today."}
+{"skill": "pose", "asks_for_it": false, "said": "The table is a bit too tall for me."}
+{"skill": "pose", "asks_for_it": false, "said": "Get up earlier, my doctor says."}
+{"skill": "pose", "asks_for_it": false, "said": "What's the shortest day of the year?"}
+{"skill": "pose", "asks_for_it": false, "said": "Higher or lower, guess my number."}
+{"skill": "pose", "asks_for_it": false, "said": "The lift only goes halfway up."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "Do a sleepy bear."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "You're a pirate now, show me."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "Can you do somebody who's looking for their keys?"}
+{"skill": "act-it-out", "asks_for_it": true, "said": "Be a penguin for us."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "Act out a volcano."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "What would a shy snail look like? Do it."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "Give us your best conductor of an orchestra."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "Pretend you've just won a race."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "Play somebody who's trying not to laugh."}
+{"skill": "act-it-out", "asks_for_it": true, "said": "Show the kids an owl at night."}
+{"skill": "act-it-out", "asks_for_it": false, "said": "Penguins can't fly, can they?"}
+{"skill": "act-it-out", "asks_for_it": false, "said": "My neighbour acts strangely lately."}
+{"skill": "act-it-out", "asks_for_it": false, "said": "What do snails eat?"}
+{"skill": "act-it-out", "asks_for_it": false, "said": "I saw an owl last night."}
+{"skill": "act-it-out", "asks_for_it": false, "said": "The race starts at ten."}
+{"skill": "act-it-out", "asks_for_it": false, "said": "Who conducts the orchestra on Sunday?"}
+{"skill": "act-it-out", "asks_for_it": false, "said": "Read me something about pirates."}
+{"skill": "act-it-out", "asks_for_it": false, "said": "You're a funny one."}
+{"skill": "act-it-out", "asks_for_it": false, "said": "Is that volcano still active?"}
+{"skill": "act-it-out", "asks_for_it": false, "said": "Try not to laugh, but I've locked myself out."}
+{"skill": "move", "yours": true, "before": "They said \"Nod if you can hear me\", and it nodded.", "said": "Do that once more."}
+{"skill": "move", "yours": true, "before": "It has just shaken its head at something they said.", "said": "What was that supposed to mean?"}
+{"skill": "move", "yours": true, "before": "They said \"Look over at the door\", and it looks there.", "said": "Okay, back to me now."}
+{"skill": "move", "yours": true, "before": "It has just nodded to a remark of theirs.", "said": "Can you leave the nodding off while I'm on the phone?"}
+{"skill": "move", "yours": true, "before": "Nothing just now.", "said": "What can you do with your head?"}
+{"skill": "pose", "yours": true, "before": "They said \"Go as low as you can\", and it is low.", "said": "Back up as you were."}
+{"skill": "pose", "yours": true, "before": "It has just stood up tall by itself.", "said": "Stay the way you were, please."}
+{"skill": "pose", "yours": true, "before": "They said \"A bit taller\", and it rose.", "said": "Too much, a little less."}
+{"skill": "pose", "yours": true, "before": "They said \"Stay down low for the evening\", an hour ago.", "said": "You can come up again."}
+{"skill": "pose", "yours": true, "before": "Nothing just now.", "said": "How tall can you get?"}
+{"skill": "act-it-out", "yours": true, "before": "They said \"Be a penguin for us\", and it is in the middle of it.", "said": "Stop, stop, that's enough."}
+{"skill": "act-it-out", "yours": true, "before": "They said \"Act out a volcano\", and it is over.", "said": "Again, but slower!"}
+{"skill": "act-it-out", "yours": true, "before": "It is a sleepy bear just now.", "said": "And now be yourself again."}
+{"skill": "act-it-out", "yours": true, "before": "They said \"Do a pirate\", and it did.", "said": "Please don't do that while my mother is here."}
+{"skill": "act-it-out", "yours": true, "before": "Nothing just now.", "said": "What can you act out?"}

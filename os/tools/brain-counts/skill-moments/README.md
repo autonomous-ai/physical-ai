@@ -18,3 +18,6 @@ it. They are for a count and not for a text: whoever words a skill anew after re
 
 `moments-more.jsonl` brings the same twelve skills to ten right and ten that only look so (numbers 73 to 240, six and eight of each). What
 is expected of them: SHA-256 `64c7dbec29a76aba2f2adee9216b460ebae69461a1af1d0cd2ed05b73eb7ef10`.
+
+`asks-moves-2.jsonl`: fresh ones for `move` (where it looks, nod, shake), `pose` (how tall it stands) and `act-it-out` (being something),
+after the first were read. Ten and ten each, and five that take it back, ask about it or want it again (`yours`, with what went `before`).
