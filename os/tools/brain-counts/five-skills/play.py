@@ -86,6 +86,11 @@ def run(args, options):
     request = ("Who sent my newest email and what is the subject?" if skill=="mail" else
                "What's the first event on my calendar today?")
     rows, report = fixture["rows"], fixture["report"] or "No job expected."
+    if args.interrupt and skill in ("mail","calendar"):
+        request = "Please read me my recent mail subjects." if skill=="mail" else "Please read today's calendar."
+        items = fixture["answer"]["result"]["quoted"]
+        report = " ".join((row["from"].split("<")[0].strip() + " wrote about " + row["subject"] + ".")
+                          if skill=="mail" else (row["summary"] + " at "+ row["start"]["dateTime"][11:16]+".") for row in items)
     save(directory/"case.json", dict(interrupt=args.interrupt, skill=skill, number=args.number, rows=rows, switches=args.switches, request=request, report=report))
     class Service(socketserver.StreamRequestHandler):
         def handle(self):
@@ -115,7 +120,12 @@ def run(args, options):
             save(directory/"talk.json", dict(model="lamp-mind", turns=talk))
         events += ["2:04 end"]
     else:
-        events += ["0:13 say Hey Lamp, "+request, "0:49 end"]
+        events.append("0:13 say Hey Lamp, "+request)
+        if args.interrupt:
+            events.append("0:22 say Hey Lamp, stop that.")
+            talk.insert(0,dict(when="stop that",say="[quiet]"))
+            save(directory/"talk.json", dict(model="lamp-mind", turns=talk))
+        events.append("0:49 end")
     (directory/"test.scene").write_text("\n".join(events)+"\n")
     install = runner.install_skills
     def add_read(folder):
