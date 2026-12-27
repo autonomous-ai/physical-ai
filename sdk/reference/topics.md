@@ -7606,7 +7606,11 @@ Example values (made up from the type, not from a lamp):
   "name_in_line": {
     "word": 1,
     "before_other": true,
-    "after_other": true
+    "after_other": true,
+    "after_words": [
+      1,
+      1
+    ]
   },
   "since_name": true,
   "another_voice": true,
@@ -9312,7 +9316,8 @@ Where the caller may be in a reading of the whole line (0.412).
 |---|---|---|---|
 | `word` | integer | — | Approximate word at the sound of the name, counting from zero. |
 | `before_other` | boolean (may be absent) | — | Whether the voice at the start differs from the caller's. |
-| `after_other` | boolean (may be absent) | — | Whether the latest voice differs from the caller's. |
+| `after_other` | boolean (may be absent) | — | Whether the latest voice that was compared differs from the caller's. |
+| `after_words` | list [integer, integer] (may be absent) | — | With `after_other`: which words it was compared in, from the first up to, not with, the second number. |
 
 <a id="type-namedact"></a>
 

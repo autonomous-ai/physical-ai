@@ -115,6 +115,11 @@ held no longer once the reading in one piece has listened up to their last speec
 again: how it sounded decides, as where there are no words. A reader that isn't there yet says nothing of it, and the line is held
 as before. So is a line that is called, also if the call is known only after that: its words are the whole reading's. A room's lines are heard once, so there it is as it was.
 
+**Whose voice it is takes a moment to say,** and they speak on meanwhile. So a comparison goes to the mind with the words it was
+made in (`name_in_line.after_words`), and the mind tells its model that nobody knows yet whose voice the words after those
+are in. Said of "the latest voice", it made a radio's or a guest's first word behind the caller's the caller's own. An answer about
+a call before this one counts for nothing.
+
 **A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause
 the mind says whether they have finished, and also when somebody else has spoken on after them (`others_follow`, contract
 [0.450](contract/0.450.md)). From then on it goes as above, also when the voice has spoken on before that answer came. Where

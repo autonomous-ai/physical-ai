@@ -1192,9 +1192,13 @@ pub struct NameInLine {
     /// Whether the voice at the start differs from the caller's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub before_other: Option<bool>,
-    /// Whether the latest voice differs from the caller's.
+    /// Whether the latest voice that was compared differs from the caller's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_other: Option<bool>,
+    /// With `after_other`: which words it was compared in, from the first up to, not with, the second number. Of those after
+    /// them nobody has said yet whose voice they are in. Older senders don't say it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_words: Option<(u16, u16)>,
 }
 
 /// A heard line (`hearing/line`): every one heard while the lamp is awake,
@@ -1426,6 +1430,16 @@ impl HearingLine {
                     .is_none())
         {
             return invalid("name_in_line needs a word in the caller reading".into());
+        }
+        if let Some((from, to)) = self.name_in_line.and_then(|name| name.after_words) {
+            let words = self.words.as_deref().unwrap_or_default();
+            let many = words.split_whitespace().count();
+            let compared = self
+                .name_in_line
+                .is_some_and(|name| name.after_other.is_some());
+            if from >= to || usize::from(to) > many || !compared {
+                return invalid("after_words are words of the line that were compared".into());
+            }
         }
         if self.since_name && self.words_before_name {
             return invalid("words_before_name belongs to the whole line".into());

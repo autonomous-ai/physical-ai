@@ -98,7 +98,7 @@ enum Heard {
     /// How sure the ears are that a person speaks in it, up to its pause since then.
     Sure(u64, u8),
     /// Whose voice it is.
-    Voice(Of, Option<u64>),
+    Voice(Of, u64, Option<u64>),
     /// What stands in the sound a stop word was heard in, and why it couldn't be read.
     Word(HearingWord, Option<String>),
 }
@@ -619,14 +619,14 @@ impl Ear {
                     }
                 }
                 Heard::Sure(since_us, sure) => self.lines.sure(&line, since_us, sure),
-                Heard::Voice(Of::Line, voice) => {
+                Heard::Voice(Of::Line, _, voice) => {
                     if let Some(voice) = voice {
                         self.lines.voice(&line, voice);
                     }
                 }
-                Heard::Voice(of, voice) => {
+                Heard::Voice(of, since_us, voice) => {
                     if self.lines.open() == Some(line.as_str()) {
-                        self.voices.told(of, voice);
+                        self.voices.told(of, since_us, voice);
                     }
                 }
                 Heard::Word(word, why) => self.word_read(&line, &word, why),
@@ -878,8 +878,8 @@ pub fn serve(
     };
     let whose = {
         let tells = tells.clone();
-        Asker::of_whose(bus, LAST_WORDS, move |line, of, voice| {
-            let _ = tells.send((line, Heard::Voice(of, voice)));
+        Asker::of_whose(bus, LAST_WORDS, move |line, of, since_us, voice| {
+            let _ = tells.send((line, Heard::Voice(of, since_us, voice)));
         })?
     };
     let says_word =
