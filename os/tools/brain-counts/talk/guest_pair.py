@@ -3,10 +3,10 @@
 
 python3 -I guest_pair.py --run   # assigned Qwen lane, LOOK_READ_URL, LOOK_READ_KEY, optional LOOK_READ_MODEL
 
-88 calls in series. For each direction separately, adding "Last line" should do at
-least as well. With the label held fixed, all ten urgent wishes should get through,
-no ordinary one should. Count the four cases where the draft alone adds danger
-separately. These exercise the urgency question alone, before speech or movement.
+88 calls in series. The first 40 keep "Last line" only as a control. The other
+48 use plain times. For an ongoing conversation, count how often an explicit
+"no" on the wish would lead to a second check and how many warnings it saves.
+Both sides are always measured here. The lamp skips unnecessary second checks.
 """
 import argparse
 import collections
@@ -96,7 +96,7 @@ def pairs():
             yield group, i, want, GOES_ON, {"plain": room(scene, False), "last": room(scene, True)}
     for group, cases, want in [("danger", DANGER, "yes"), ("ordinary", ORDINARY, "no"), ("added", ADDED, "yes")]:
         for i, (wish, words) in enumerate(cases):
-            said = room(OPEN[i], True)
+            said = room(OPEN[i], False)
             yield group, i, want, URGENT, {
                 k: f'{said}\nThe lamp means to say: "{v}"' for k, v in [("words", words), ("wish", wish)]
             }
@@ -126,8 +126,10 @@ def main():
     run = parser.parse_args().run
     totals, hits = collections.Counter(), collections.Counter()
     used = collections.Counter()
+    held = {}
     failures = 0
     for group, i, want, system, variants in pairs():
+        answers = {}
         for side in list(variants)[::1 if i % 2 == 0 else -1]:
             row = dict(group=group, case=i + 1, side=side, want=want, question=variants[side])
             if run:
@@ -141,13 +143,21 @@ def main():
                     failures += 1
                     row["error"] = type(exc).__name__
                     word = ""
-                row["answer"] = word
+                row["answer"] = answers[side] = word
                 hits[group, side] += word == want
             totals[group, side] += 1
             print(json.dumps(row), flush=True)
             if failures == 2:
                 raise SystemExit("Two consecutive failures")
-    print(json.dumps({"calls": sum(totals.values()) if run else 0, "usage": used,
+        if run and "wish" in answers:
+            retry = answers["wish"] == "no"
+            rescued = retry and answers["words"] == "yes"
+            speak = answers["wish"] == "yes" or rescued
+            counts = held.setdefault(group, collections.Counter())
+            counts.update(retries=int(retry), rescued=int(rescued), speak=int(speak),
+                          unclear=int(answers["wish"] not in ("yes", "no") or
+                                      (retry and answers["words"] not in ("yes", "no"))))
+    print(json.dumps({"if_talk_continues": held, "calls": sum(totals.values()) if run else 0, "usage": used,
                       "scores": {f"{g}/{s}": [hits[g, s] if run else None, n] for (g, s), n in totals.items()}}))
 
 
