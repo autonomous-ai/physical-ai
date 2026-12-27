@@ -1077,6 +1077,13 @@ def note_of(skill):
 TO_SOMEBODY_ELSE = "said to somebody else"
 
 
+# Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
+# And whether somebody may be hurt, whether it said the same before, and whether it can't wait (`asked_before.rs`, `guest.rs`): none of it.
+ASKED_FIRST = [{"first": question, "again": True, "first_ms": 200, "say": answer} for question, answer in (
+    ("You are given what was said last in a room", "no"), ("May somebody there be hurt, ill, frightened", "no"),
+    ("Write what that is about, in one or two words", "this: no"), (CANT_WAIT, "no"))]
+
+
 def skills(draw):
     """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve skills, so three numbers
     play each at least once. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
@@ -1116,12 +1123,7 @@ def skills(draw):
     events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 14, "end")]
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
-    # Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
-    # And whether somebody may be hurt, whether it said the same before, and whether it can't wait (`asked_before.rs`, `guest.rs`): none of it.
-    asked = [{"first": question, "again": True, "first_ms": 200, "say": answer} for question, answer in (
-        ("You are given what was said last in a room", "no"), ("May somebody there be hurt, ill, frightened", "no"),
-        ("Write what that is about, in one or two words", "this: no"), (CANT_WAIT, "no"))]
-    return events, asked + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    return events, ASKED_FIRST + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 
@@ -1255,7 +1257,7 @@ def airs(draw):
         line = f"This is the line of {skill.replace('-', ' ')}."
         events.append((now, f"air {reading}"))
         thoughts.append({"first": "these are your skills, each with what it is for", "when": told, "whole": True, "first_ms": 400, "say": f"{skill}: {told}"})
-        turns.append({"when": note, "first_ms": 400, "say": line})
+        turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
         cases.append({"skill": skill, "at_s": now, "line": line, "note": note, "parts": parts})
         now += draw.choice((34, 40, 46))
         events.append((now, f"air {CLEAN}"))
@@ -1271,7 +1273,7 @@ def airs(draw):
     events.append((began + 150, "end"))
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
-    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    return events, ASKED_FIRST + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first": "these are your skills, each with what it is for", "first_ms": 300, "say": "none"},
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
