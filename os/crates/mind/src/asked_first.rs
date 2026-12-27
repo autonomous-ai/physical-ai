@@ -876,7 +876,7 @@ async fn waits_after(
 }
 
 /// All that `pieces` write, on one line; none of an answer that failed.
-async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
+pub(crate) async fn whole_of(mut pieces: mpsc::Receiver<Piece>) -> Option<String> {
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
