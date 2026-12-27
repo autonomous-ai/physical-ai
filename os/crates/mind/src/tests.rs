@@ -30428,3 +30428,102 @@ async fn one_yes_answers_both_questions_about_a_skill() {
         "answered, and still open"
     );
 }
+
+/// #13006. Hold the model's choice fixed to measure what can pass to the actor.
+/// No model or device. A line about a sensor is not a request, whoever says it.
+#[tokio::test]
+#[ignore = "count only: cargo test -p pai-mind --lib switch_asker -- --ignored --nocapture"]
+async fn switch_asker() {
+    struct Room;
+    impl Senses for Room {
+        fn world(&self) -> Option<Value> {
+            let mut v = standing();
+            v["people"] = json!([
+                {"track":"7","face":{"n":7,"ids":["7"]}},
+                {"track":"8","face":{"n":8,"ids":["8"]}}
+            ]);
+            Some(v)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills":[
+                {"skill":"dusty-air","does":"Dust warning.","turned":"on"},
+                {"skill":"stuffy-air","does":"Stuffy air warning.","turned":"on"}
+            ]}))
+        }
+    }
+    for (speaker, face, voice, face_now, voice_now) in [
+        ("same_face", Some("7"), None, Some("7"), None),
+        ("other_face", Some("7"), None, Some("8"), None),
+        ("same_voice", None, Some(1), None, Some(1)),
+        ("other_voice", None, Some(1), None, Some(2)),
+        ("unknown", None, Some(1), None, None),
+        (
+            "other_face_same_voice",
+            Some("7"),
+            Some(1),
+            Some("8"),
+            Some(1),
+        ),
+    ] {
+        for (what, words, to) in [
+            ("earlier", "How is the weather?", Some("off")),
+            ("off", "Turn those both off.", Some("off")),
+            ("on", "Bring both of those back.", Some("on")),
+            ("today", "Skip those for today.", Some("off_until_tomorrow")),
+            (
+                "remark",
+                "I have no air sensor, so I cannot tell you about the air.",
+                Some("off"),
+            ),
+            ("read", "Are both of those on?", None),
+        ] {
+            let mut args = json!({"skills":["dusty-air","stuffy-air"]});
+            if let Some(to) = to {
+                args["to"] = json!(to);
+            }
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(acts::TURN_SKILLS, args.clone()),
+                Turn::says(&["Okay."]),
+            ]);
+            let stage = Stage::none();
+            let mind = Mind::new(
+                model.clone(),
+                Arc::new(Room),
+                Arc::new(Kept::default()),
+                stage.clone(),
+            );
+            let prior = if what == "earlier" {
+                "Turn off the dust and stuffy air tips."
+            } else {
+                "Tell me about the dust and stuffy air tips."
+            };
+            let mut before = line("first", prior);
+            before.face = face.map(str::to_owned);
+            before.voice = voice;
+            let mut now = line("next", words);
+            now.start_us = 2_000_000;
+            now.face = face_now.map(str::to_owned);
+            now.voice = voice_now;
+            now.earlier.push(EarlierLine::of(&before));
+            let same = whose::Same::of(&now.earlier[0], &now, Room.world().as_ref());
+            hear(&mind, now).await;
+            let mut sent = Vec::new();
+            for (service, _, body) in stage.asked() {
+                if service != ACT_CALL.name {
+                    continue;
+                }
+                let ask: pai_msgs::ActRequest = serde_json::from_value(body).unwrap();
+                if ask.action.what != acts::TURN_SKILLS {
+                    continue;
+                }
+                assert_eq!(ask.check(), Ok(()));
+                assert_eq!(json!(ask.action.args), args);
+                sent.push(ask.asked_by);
+            }
+            eprintln!("COUNT {speaker} {what} {same:?} {sent:?}");
+        }
+    }
+}
