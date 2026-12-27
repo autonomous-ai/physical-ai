@@ -24007,7 +24007,7 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
                 heard["called"] = json!({"open": open});
             }
             json!({"kind": "heard", "n": 100 - ago_s, "at_us": at_us, "since_us": at_us,
-                "ref": line, "heard": heard})
+                "ref": line, "to_the_lamp": open, "heard": heard})
         };
         let mut turns = vec![Turn::says(&["[nod] What kind of soup is it?"])];
         let [conversation, urgency] = asked;
@@ -24130,7 +24130,7 @@ async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
         let at = crate::clock::now_us();
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
             "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
-            "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+            "to_the_lamp": false, "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
         }]}}));
         let talk: pai_msgs::MindTalk =
             serde_json::from_value(json!({"id":"s-7-1", "what":"warn them about the pan"}))
@@ -24157,7 +24157,7 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
     let heard = |at| {
         json!({"happened": {"n": 7, "entries": [{
             "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
-            "heard": {"words": "Hello?", "faced": false, "called": {"open": false}}
+            "to_the_lamp": false, "heard": {"words": "Hello?", "faced": false, "called": {"open": false}}
         }]}})
     };
     let now = crate::clock::now_us();

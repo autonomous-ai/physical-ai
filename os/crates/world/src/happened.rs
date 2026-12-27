@@ -24,6 +24,7 @@ struct Line {
     /// `pai-call`'s settled word, and whether an entry has told it.
     called: Option<Called>,
     said_to: Option<pai_msgs::SaidTo>,
+    to_the_lamp: Option<bool>,
 }
 
 /// The list, and what came since it was last told.
@@ -65,6 +66,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         person: None,
         heard: None,
         said_to: None,
+        to_the_lamp: None,
         judged: None,
         said: None,
         went: None,
@@ -193,7 +195,7 @@ impl List {
         }
         known.heard_us = Some(at_us);
         known.care = line.care;
-        let said_to = known.said_to;
+        let (said_to, to_the_lamp) = (known.said_to, known.to_the_lamp);
         let heard = HappenedLine {
             words: line.words.clone(),
             who: line.who,
@@ -211,6 +213,7 @@ impl List {
             face: face_n.map(|n| HappenedFace { n, away_s: None }),
             heard: Some(heard),
             said_to,
+            to_the_lamp,
             ..entry(
                 WorldEventKind::Heard,
                 at_us,
@@ -260,6 +263,7 @@ impl List {
         let known = self.line(&verdict.line);
         let told = known.called.replace(verdict.called).is_some();
         known.said_to = verdict.said_to;
+        known.to_the_lamp = verdict.to_the_lamp();
         if told || known.heard_us.is_none() {
             return;
         }
@@ -272,11 +276,13 @@ impl List {
                 line.called = Some(verdict.called);
             }
             heard.said_to = verdict.said_to;
+            heard.to_the_lamp = verdict.to_the_lamp();
             return;
         }
         self.new.push(Happened {
             judged: Some(verdict.called),
             said_to: verdict.said_to,
+            to_the_lamp: verdict.to_the_lamp(),
             ..entry(
                 WorldEventKind::Judged,
                 verdict.at_us,

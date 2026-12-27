@@ -3826,6 +3826,45 @@ fn a_line_is_read_with_who_the_eyes_saw_saying_it() {
     assert_eq!((seen.who, seen.face.as_deref()), (Some(3), Some("f3")));
 }
 
+/// An older `pai-world` says no more than that a line opened nothing: that may have been a stop. What it says stands with
+/// a judgment alone, and never against it.
+#[test]
+fn whom_a_line_was_for_is_never_guessed_from_what_it_opened() {
+    let list = |judged: serde_json::Value| {
+        let mut entry = json!({"n": 1, "kind": "heard", "at_us": 5, "since_us": 5, "ref": "l-1",
+            "heard": {"words": "Stop.", "faced": false}});
+        for (field, value) in judged.as_object().unwrap() {
+            match field.as_str() {
+                "called" => entry["heard"]["called"] = value.clone(),
+                _ => entry[field] = value.clone(),
+            }
+        }
+        let list: pai_msgs::WorldHappened =
+            serde_json::from_value(json!({"n": 1, "entries": [entry]})).unwrap();
+        let ok = list.check().is_ok();
+        (ok, list.to_the_lamp(&list.entries[0]))
+    };
+    let (open, closed) = (json!({"open": true, "why": "name"}), json!({"open": false}));
+    for (judged, says) in [
+        (json!({}), None),
+        (json!({"called": closed}), None),
+        (json!({"called": closed, "said_to": "phone"}), Some(false)),
+        (json!({"called": closed, "to_the_lamp": true}), Some(true)),
+        (json!({"called": closed, "to_the_lamp": false}), Some(false)),
+        (json!({"called": open}), Some(true)),
+        (json!({"called": open, "to_the_lamp": true}), Some(true)),
+    ] {
+        assert_eq!(list(judged.clone()), (true, says), "{judged}");
+    }
+    for judged in [
+        json!({"to_the_lamp": true}),
+        json!({"called": open, "to_the_lamp": false}),
+        json!({"called": closed, "to_the_lamp": true, "said_to": "phone"}),
+    ] {
+        assert!(!list(judged.clone()).0, "{judged}");
+    }
+}
+
 #[test]
 fn said_to_is_optional_and_only_for_settled_lines_not_addressed_to_the_lamp() {
     let mut v =

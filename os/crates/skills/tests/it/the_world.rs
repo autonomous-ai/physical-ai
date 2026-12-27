@@ -114,6 +114,7 @@ impl Sense {
                             ..HappenedLine::default()
                         }),
                         said_to: None,
+                        to_the_lamp: None,
                         judged: None,
                         said: None,
                         went: None,
