@@ -126,9 +126,12 @@ pub struct WorldSignals {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
     /// The last complete scheduled call, on this boot's clock. No words or identity.
-    /// World leaves it out after a person stirs or speaks.
+    /// World leaves it out after movement or a reply to the lamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
+    /// A reply whose speaker wasn't identified, by its line in `happened` (0.452).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang_reply: Option<String>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
@@ -247,6 +250,11 @@ pub struct AtDesk {
     /// (contract 0.314). None when the lamp saw nobody sit there before, since it began to look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sat_until_us: Option<u64>,
+    /// With somebody sitting there: the eyes stopped looking for a while since `sat_until_us`, or today when
+    /// nobody was seen there (contract 0.454). The slide was shut, the lamp muted or asleep. Then nobody knows
+    /// that the chair was empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwatched: bool,
     /// With the chair empty: the side of the picture they left by, when the eyes saw them stand up and
     /// go (`room/stood_up`). None when it wasn't seen, or was near the middle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -342,6 +350,12 @@ impl WorldSignals {
             .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
         {
             return invalid("signals.arm_seat start or hold is 0".into());
+        }
+        if let Some(line) = &self.rang_reply {
+            if self.rang.is_none() {
+                return invalid("rang_reply needs a call".into());
+            }
+            check_id("signals.rang_reply", line)?;
         }
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;

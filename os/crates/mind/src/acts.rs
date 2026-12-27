@@ -430,6 +430,10 @@ pub trait Actors: Send + Sync + 'static {
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
     }
+    /// The start told by the actor, absent if only the end arrived.
+    fn started_us(&self, _ask: &str) -> Option<u64> {
+        None
+    }
     /// Whether the act asked under `ask` was told to have begun: never by default.
     fn has_begun(&self, _ask: &str) -> bool {
         false
@@ -2135,6 +2139,10 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn started_us(&self, ask: &str) -> Option<u64> {
+        self.outcomes.started_us(ask)
     }
 
     fn has_begun(&self, ask: &str) -> bool {

@@ -1131,6 +1131,16 @@ mod tests {
             ),
             ("asked", json!({"id": 1, "word": 2}), CONTROL),
             (
+                "ask_person",
+                json!({"run":"run-1","skill":"desk","until_us":33,"question":"Send?","say":["Ben"]}),
+                CONTROL,
+            ),
+            (
+                "asked",
+                json!({"run":"run-1","id":1,"word":2,"finish":true}),
+                CONTROL,
+            ),
+            (
                 PERSON_ANSWER,
                 json!({"id": 1, "word": 2, "words": "Yes.", "yes": true, "line_us": 3}),
                 ACT,

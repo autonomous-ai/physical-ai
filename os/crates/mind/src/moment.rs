@@ -1113,6 +1113,12 @@ impl Mind {
         // A sign-in's words are known only below, once its account is.
         let until = by.checked_sub(TO_WORD_IT).unwrap_or(by);
         let known = own_words && !talk.asks_sign_in();
+        // Its own words are for the one it is alone with: whose each line was is told by them.
+        let here = match &talk.answers {
+            Some(_) => sayer.clone(),
+            None => crate::Sayer::alone(world.as_ref()),
+        };
+        let (tell, left_open) = oneshot::channel();
         let own = async {
             let own = match recent {
                 Some(lines) => lines,
@@ -1120,8 +1126,42 @@ impl Mind {
             };
             let alone = Sayer::alone(world.as_ref());
             let since = self.said_since(&own, talk.chosen_us, &alone, world.as_ref());
-            let did = known && self.did_it(&talk, since.as_ref(), until).await;
-            (own, since, did)
+            let lately = self.lately(&own, &here, world.as_ref(), &[], false);
+            // Never give the account of a sign-in to another question.
+            let before = if known {
+                let (remarks, together) = self.remarks().await;
+                crate::asked_before::before(
+                    &own,
+                    &remarks,
+                    &here,
+                    &lately,
+                    world.as_ref(),
+                    together,
+                )
+            } else {
+                None
+            };
+            let Some(before) = before else {
+                let did = known && self.did_it(&talk, since.as_ref(), until).await;
+                return (own, since, lately, did, None);
+            };
+            // The wish and its history are already known. Start checking them beside
+            // "did it?", then carry the very same check on beside the wording.
+            let wish = talk.what.clone();
+            let mut judged = Box::pin(async move {
+                let until = by.checked_sub(MARGIN).unwrap_or(by);
+                let _ = tell.send(self.left_open(before, &wish, until).await);
+            });
+            let (did, pending) = {
+                let did = self.did_it(&talk, since.as_ref(), until);
+                tokio::pin!(did);
+                tokio::select! {
+                    biased;
+                    done = &mut did => (done, Some(judged)),
+                    () = &mut judged => (did.await, None),
+                }
+            };
+            (own, since, lately, did, pending)
         };
         // The pages it tells of are the thinking's to give; without them its own words are told.
         let found = async {
@@ -1129,7 +1169,7 @@ impl Mind {
             let found = tokio::task::spawn_blocking(move || senses.thinking_found(&id)).await;
             found.ok().flatten()
         };
-        let (time, (own, since, did), (remembered, recalled), learned, had, found) = tokio::join!(
+        let (time, (own, since, lately, did, pending), (remembered, recalled), learned, had, found) = tokio::join!(
             self.time(),
             own,
             self.remembered_and(
@@ -1217,31 +1257,7 @@ impl Mind {
         }
         system.push_str(&learned);
         system.push_str(&crate::photo::note(world.as_ref()));
-        // Its own words are for the one it is alone with: whose each line was is told by them.
-        let here = match &talk.answers {
-            Some(_) => sayer.clone(),
-            None => crate::Sayer::alone(world.as_ref()),
-        };
-        let lately = self.lately(&own, &here, world.as_ref(), &[], false);
         system.push_str(&lately);
-        // Not the account of a sign-in: it has to be asked, and it goes into no other prompt.
-        let own_ask = own_words && account.is_none();
-        let (remarks, together) = match own_ask {
-            true => self.remarks().await,
-            false => (Vec::new(), Duration::ZERO),
-        };
-        let before = || {
-            crate::asked_before::before(&own, &remarks, &here, &lately, world.as_ref(), together)
-        };
-        let said_before = own_ask.then(before).flatten();
-        // Judged while the words are written: after them there is no time for all of it.
-        let (tell, left_open) = oneshot::channel();
-        let judged = async {
-            if let Some(before) = said_before {
-                let until = by.checked_sub(MARGIN).unwrap_or(by);
-                let _ = tell.send(self.left_open(before, &talk.what, until).await);
-            }
-        };
         let saying = crate::saying_note(world.as_ref());
         system.push_str(&saying);
         if let Some(aware) = self.aware(world.as_ref()) {
@@ -1329,6 +1345,9 @@ impl Mind {
             reply(taken);
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
+        let Some(judged) = pending else {
+            return said.await;
+        };
         tokio::pin!(said);
         tokio::select! {
             biased;
@@ -1385,10 +1404,9 @@ impl Mind {
         {
             return false;
         }
-        let valid = |state: &pai_msgs::TalkState| {
-            state.rang.is_some_and(|r| r.at_us == at)
-                && at > self.person_line_us.load(Ordering::SeqCst)
-        };
+        // World has the speaker and the settled verdict. A turn arriving
+        // here may be somebody else's, or may predate playback.
+        let valid = |state: &pai_msgs::TalkState| state.rang.is_some_and(|r| r.at_us == at);
         if !consume {
             return self.talk.lock().is_ok_and(|state| valid(&state));
         }
@@ -1396,6 +1414,8 @@ impl Mind {
         let mut taken = false;
         self.talk(|state| {
             if valid(state) {
+                state.rang_since_us = None;
+                state.rang_for = None;
                 taken = state.rang.take().is_some();
             }
         });
@@ -1568,21 +1588,24 @@ impl Mind {
         }
         // Its own words go into a talk of others as a good guest's would ([`crate::guest`]).
         let own_words = marks::split(&first, &library).0;
-        // The voice's answer needs its way back too.
-        let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
         // Its own words bring up nothing twice that somebody left open ([`crate::asked_before`]).
         let left_open = async {
-            let Some(open) = left_open else { return false };
+            let open = left_open?;
             match open.await {
                 // Give the check the whole ask, independent of the earlier wording cutoff.
                 // The voice still accepts nothing past the caller's deadline.
-                Ok(Some(open)) => self.nothing_new(&open, &own_words, by).await,
-                _ => false,
+                Ok(Some(open)) => match self.nothing_new(&open, &own_words, by).await {
+                    Some(true) => Some(quiet::ASKED_BEFORE),
+                    Some(false) => None,
+                    None => Some(quiet::MODEL),
+                },
+                _ => None,
             }
         };
         let unfit = if to != SaidFor::Own {
             None
         } else if in_need {
+            let until = deadline.checked_sub(MARGIN).unwrap_or(deadline);
             let fits = ended
                 && !own_words.is_empty()
                 && self.fits_beside_somebody_in_need(&own_words, until).await;
@@ -1590,10 +1613,11 @@ impl Mind {
         } else if own_words.is_empty() {
             None
         } else {
-            match tokio::join!(self.may_say(&own_words, until), left_open) {
+            // The wording deadline already leaves the voice its margin. Taking it twice
+            // can lose the answer that people are still talking to one another.
+            match tokio::join!(self.may_say(&own_words, deadline), left_open) {
                 (false, _) => Some(quiet::OTHERS_TALK),
-                (true, true) => Some(quiet::ASKED_BEFORE),
-                (true, false) => None,
+                (true, why) => why,
             }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.

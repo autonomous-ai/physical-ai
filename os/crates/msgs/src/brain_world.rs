@@ -500,6 +500,10 @@ pub struct WorldHere {
     /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody_since_us: Option<u64>,
+    /// With someone here: the eyes stopped looking for a while since `since_us`, for longer than a stay is held
+    /// (contract 0.454). Somebody was here then and is now; whether they were in between nobody knows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwatched: bool,
     /// With someone here: when somebody last said something to the lamp whom the eyes didn't see
     /// saying it, so that they may still be there beside whoever is in view. Absent when nobody did
     /// since someone came.

@@ -730,11 +730,16 @@ impl Serve {
         for message in waiting(&mut self.doors.turns) {
             let turn = message.parse::<HearingTurn>().ok();
             if let Some(turn) = turn.filter(|turn| turn.check().is_ok()) {
-                let open = turn.state != TurnState::Ended;
-                self.turn_until = open.then(|| lasts(HearingTurn::LASTS));
-                if open && self.line.as_ref() != Some(&turn.line) {
-                    self.line = Some(turn.line.clone());
-                    begins = true;
+                let newest = self.line.as_ref() == Some(&turn.line);
+                if turn.state != TurnState::Ended {
+                    self.turn_until = Some(lasts(HearingTurn::LASTS));
+                    if !newest {
+                        self.line = Some(turn.line.clone());
+                        begins = true;
+                    }
+                } else if newest {
+                    // An older line's end is told again once its words are read: it ends nobody else's.
+                    self.turn_until = None;
                 }
                 self.desk.talks(Some(turn));
             }
@@ -807,7 +812,8 @@ impl Serve {
         let state = self.desk.state();
         let state = VoiceState {
             state,
-            remark: state == Voice::Speaking && self.desk.remarks(),
+            remark: self.desk.remarks(),
+            holds: self.desk.holds_the_rest(),
         };
         let again = |(told, at): (VoiceState, u64)| {
             told != state || now_us >= at + VoiceState::LASTS.as_micros() as u64 / 3

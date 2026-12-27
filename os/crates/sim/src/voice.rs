@@ -107,6 +107,7 @@ impl State {
         self.say(VoiceState {
             state: Voice::Speaking,
             remark: exact && answers(asked).is_none(),
+            holds: false,
         });
     }
 

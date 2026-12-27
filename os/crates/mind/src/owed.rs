@@ -885,15 +885,21 @@ impl Owed {
         let complete = end.outcome == Went::Did && !half && !silent;
         // A completed correction settles the result, even when it had to be
         // summarised. Another failed check must not keep the same job talking.
-        self.check_result = complete
-            && !self.check_result
-            && matches!(self.of, Of::Work { .. })
-            && !self.asks
-            && !self.sent_plain
-            && !self.sent.is_empty()
-            && self.uncut()["text"]
-                .as_str()
-                .is_some_and(|text| !text.is_empty() && text.trim() != self.sent.trim());
+        // One that never sounded is still to come.
+        let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
+        self.check_result = if unheard {
+            self.check_result
+        } else {
+            complete
+                && !self.check_result
+                && matches!(self.of, Of::Work { .. })
+                && !self.asks
+                && !self.sent_plain
+                && !self.sent.is_empty()
+                && self.uncut()["text"]
+                    .as_str()
+                    .is_some_and(|text| !text.is_empty() && text.trim() != self.sent.trim())
+        };
         self.said = (complete && !self.check_result)
             || end.stopped_by_a_person()
             || self.had
@@ -902,7 +908,6 @@ impl Owed {
                 && (silent || [ALREADY_SAID, UNSAID].contains(&why)))
             // A result that is itself no more than that has nothing to be heard.
             || (silent && self.plain && self.uncut()["delivery"].is_string());
-        let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
         let halfway = end.outcome == Went::Failed && end.heard.is_some_and(|heard| heard > 0);
         // A model that answered with nothing to say was reached: the plain ones can be said whole again.
         let reached = silent || [UNSAID, NO_WORDS].contains(&why);
@@ -2186,7 +2191,15 @@ impl Mind {
                 && !one.sent.is_empty()
                 && let Some(due_unix_ms) = one.item["due_unix_ms"].as_i64()
             {
+                // took_ms includes the wait for the voice. act/progress
+                // tells when this call actually began to sound.
+                let start = self
+                    .actors
+                    .started_us(&one.request.id)
+                    .filter(|at| *at > forgot && *at <= end.at_us);
                 self.talk(|state| {
+                    state.rang_since_us = start;
+                    state.rang_for = one.item["person"].as_str().map(str::to_owned);
                     state.rang = Some(pai_msgs::Rang {
                         at_us: end.at_us,
                         due_unix_ms,
@@ -2615,6 +2628,15 @@ mod tests {
             request.check().unwrap();
             self.0.asked.lock().unwrap().push(request.clone());
         }
+        fn started_us(&self, ask: &str) -> Option<u64> {
+            self.0
+                .asked
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|a| a.id == ask)
+                .then_some(1)
+        }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
             // The mind waits for the end of a telling's words too ([`Mind::until_said`]): `end` is
             // the telling's own, by the id it was asked under, or the end of an answer's words.
@@ -2788,6 +2810,7 @@ mod tests {
             Turn::says(&["Time to wake up."]),
             Turn::says(&["Rise and shine!"]),
         ]);
+        room.named_reminders.store(true, Ordering::SeqCst);
         room.wake.store(true, Ordering::SeqCst);
         mind.due(&one(1));
         let req = room.asked.lock().unwrap()[0].clone();
@@ -2797,6 +2820,14 @@ mod tests {
         mind.due(&one(1));
         let rang = mind.talk.lock().unwrap().rang.unwrap();
         assert_eq!(rang.at_us, 1);
+        // A turn reached Talk, but only World knows if the setter answered.
+        mind.person_line_us.store(2, Ordering::SeqCst);
+        mind.talk_again();
+        let state = mind.talk.lock().unwrap().clone();
+        assert_eq!(state.rang_for.as_deref(), Some(ANA));
+        assert_eq!(state.rang_since_us, Some(1));
+        assert_eq!(state.rang, Some(rang));
+        state.check().unwrap();
         let again = |id: &str, at: u64| {
             let talk: pai_msgs::MindTalk = serde_json::from_value(json!({
                 "id":id, "what":"wake_again", "args":{"rang_us":at,"chosen_us":3}
@@ -2815,6 +2846,7 @@ mod tests {
         assert!(!again("speaking", 1).await.said);
         *room.world.lock().unwrap() = json!({"signals":{"rang":rang}});
         assert!(again("wake-1", 1).await.said);
+        assert!(mind.talk.lock().unwrap().rang_for.is_none());
         assert!(!again("wake-2", 1).await.said);
         assert_eq!(room.said.lock().unwrap().len(), 2);
         assert_eq!(model.asked().len(), 2);
@@ -4218,6 +4250,46 @@ mod tests {
             assert_eq!(room.said.lock().unwrap().len(), 2);
             assert_eq!(model.asked().iter().filter(|a| a.system == HAD).count(), 1);
             assert_eq!(room.told.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// The correction never sounds, as somebody spoke just then: said the next time, it is still the correction.
+    #[tokio::test]
+    async fn a_correction_that_never_sounded_is_still_the_correction() {
+        use pai_msgs::TaskAnswer::{Summary, Verbatim};
+        let report = "The night train is cheapest. It leaves at ten. It arrives at six. There is a cafe. Take a jacket.";
+        for mode in [Summary, Verbatim] {
+            let mut turns = vec![Turn::says(&["Okay."])];
+            for _ in 0..12 {
+                turns.extend([Turn::says(&["no"]), Turn::says(&["It leaves at ten."])]);
+            }
+            let (room, mind, _) = lamp(turns);
+            ana_there(&room);
+            let mut now = works(Some(3));
+            now.tasks[0].note = Some(report.into());
+            now.tasks[0].then = Some(mode);
+            mind.work(&now);
+            let (mut heard, mut said) = (0, Vec::new());
+            for round in 0..6 {
+                if !room.told.lock().unwrap().is_empty() {
+                    break;
+                }
+                let ask = room.asked.lock().unwrap().last().unwrap().clone();
+                if worded(&mind, &ask).await.said {
+                    said.push(room.said.lock().unwrap().last().unwrap().clone());
+                }
+                let end = if round == 1 {
+                    (Went::Dropped, Some("expired"))
+                } else {
+                    heard += 1;
+                    (Went::Did, None)
+                };
+                *room.end.lock().unwrap() = Some(end);
+                mind.work(&now);
+            }
+            assert_eq!(heard, 2, "{mode:?}: {said:?}");
+            let whole = said[1..].iter().all(|words| words == report);
+            assert_eq!(whole, mode == Verbatim, "{said:?}");
         }
     }
 
