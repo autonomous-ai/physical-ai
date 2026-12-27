@@ -2,7 +2,7 @@
 //! take it for in the steps after, with its own last notes and without them? The script only writes the requests, as this
 //! program makes them. The model runs separately.
 use super::*;
-use crate::stream::{Became, DEFAULT_OPENING, Did, Said};
+use crate::stream::{Became, DEFAULT_OPENING, Did, Said, act_requests};
 use pai_msgs::{Called, CalledWhy};
 
 const LINE: u64 = 91_000_000;
@@ -81,9 +81,9 @@ fn room(at_us: u64) -> View {
 }
 
 /// Their line, judged the lamp's and answered.
-fn line_of(they: &str, why: CalledWhy, became: Became) -> Fresh {
-    let line = format!("line-{LINE}");
-    let mut fresh = worded(LINE, they);
+fn line_of(at_us: u64, they: &str, why: CalledWhy, became: Became) -> Fresh {
+    let line = format!("line-{at_us}");
+    let mut fresh = worded(at_us, they);
     let to_lamp = Called {
         open: true,
         why: Some(why),
@@ -108,7 +108,7 @@ fn voice(at_us: u64, text: &str, ask: &str) -> Fresh {
     }
 }
 
-/// `fresh` comes, and the clock goes on until the next step has asked the model.
+/// Two seconds later, as on the lamp, `fresh` comes, and the clock goes on until the next step has asked the model.
 async fn next_ask(
     stream: &mut Stream,
     model: &Scripted,
@@ -117,6 +117,7 @@ async fn next_ask(
     view: &dyn Fn(u64) -> View,
 ) -> serde_json::Value {
     let before = model.asked().len();
+    *at += 2_000_000;
     stream.poll(*at, &view(*at), fresh);
     for _ in 0..200 {
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -155,7 +156,7 @@ async fn whose_turn_after_an_answer() {
         let model = Scripted::new(vec![waits(); 12]);
         let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
         let mut at = LINE;
-        let line = line_of(they, CalledWhy::Name, Became::Answered);
+        let line = line_of(LINE, they, CalledWhy::Name, Became::Answered);
         next_ask(&mut stream, &model, &mut at, line, &room).await;
         at = at.max(SAID) + 500_000;
         let mut fresh = voice(SAID, lamp, "d-1-s1");
@@ -178,27 +179,27 @@ async fn whose_turn_after_a_wish_that_was_not_said() {
         let model = Scripted::new(turns);
         let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
         let mut at = LINE;
-        let line = line_of(they, CalledWhy::Name, Became::Answered);
+        let line = line_of(LINE, they, CalledWhy::Name, Became::Answered);
         next_ask(&mut stream, &model, &mut at, line, &room).await;
         at = at.max(SAID) + 500_000;
         let answer = voice(SAID, lamp, "d-1-s1");
         next_ask(&mut stream, &model, &mut at, answer, &room).await;
         let out = until_said(&mut stream, at, &room(at)).await;
         let id = out.iter().find_map(|out| match out {
-            Out::Step(step, _) => Some(step.id.clone()),
+            Out::Step(step, _) => act_requests(step, at).into_iter().next().map(|ask| ask.id),
             _ => None,
         });
         let ended = Fresh {
             did: vec![Did {
                 at_us: at,
-                ask: format!("{}-0", id.expect("the step with the wish")),
+                ask: id.expect("the wish's ask"),
                 what: "talk".into(),
                 went: "not said: they had heard it from you already".into(),
             }],
             ..Fresh::default()
         };
         let ask = next_ask(&mut stream, &model, &mut at, ended, &room).await;
-        printed("refused", (n, 2), &ask, &[lamp, wish, "not said"]);
+        printed("refused", (n, 2), &ask, &[lamp, wish, "(not said"]);
     }
 }
 
@@ -210,7 +211,7 @@ async fn whose_turn_when_something_cannot_wait() {
         let model = Scripted::new(vec![waits(); 6]);
         let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
         let mut at = LINE;
-        let line = line_of(they, CalledWhy::Name, Became::Answered);
+        let line = line_of(LINE, they, CalledWhy::Name, Became::Answered);
         next_ask(&mut stream, &model, &mut at, line, &room).await;
         at = at.max(SAID) + 500_000;
         let answer = voice(SAID, lamp, "d-1-s1");
@@ -221,6 +222,55 @@ async fn whose_turn_when_something_cannot_wait() {
         };
         let ask = next_ask(&mut stream, &model, &mut at, happens, &room).await;
         printed("danger", (n, 2), &ask, &[lamp, danger]);
+    }
+}
+
+/// Talks that ended otherwise than by an answer: taken back by them, or the lamp cut short, with how many of its letters
+/// were heard.
+const ENDED: [(&str, &str, Result<&str, u32>); 4] = [
+    (
+        "Hey Lamp, can you help me choose a film?",
+        "Gladly. Something funny or something quiet?",
+        Ok("Never mind, I'll read instead."),
+    ),
+    (
+        "Hey Lamp, what was the name of that singer?",
+        "Which one do you mean, the one from this morning?",
+        Ok("Forget it, it doesn't matter."),
+    ),
+    (
+        "Hey Lamp, how do you make a good omelette?",
+        "Beat three eggs with a little salt. Then warm the butter slowly, and pour them in.",
+        Err(35),
+    ),
+    (
+        "Hey Lamp, why is the sea salty?",
+        "Rain washes salt out of the rocks. The rivers carry it down, and it stays there.",
+        Err(34),
+    ),
+];
+
+#[tokio::test]
+async fn whose_turn_after_an_end_without_an_answer() {
+    for (n, (they, lamp, end)) in ENDED.into_iter().enumerate() {
+        let model = Scripted::new(vec![waits(); 8]);
+        let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+        let mut at = LINE;
+        let line = line_of(LINE, they, CalledWhy::Name, Became::Answered);
+        next_ask(&mut stream, &model, &mut at, line, &room).await;
+        at = at.max(SAID) + 500_000;
+        let mut answer = voice(SAID, lamp, "d-1-s1");
+        if let Err(heard) = end {
+            answer.said[0].cut = true;
+            answer.said[0].heard = Some(heard);
+        }
+        let mut ask = next_ask(&mut stream, &model, &mut at, answer, &room).await;
+        if let Ok(back) = end {
+            let line = line_of(at, back, CalledWhy::Window, Became::Nothing);
+            ask = next_ask(&mut stream, &model, &mut at, line, &room).await;
+        }
+        let what = if end.is_ok() { "withdrawn" } else { "cut" };
+        printed(what, (n, 2), &ask, &[they]);
     }
 }
 
@@ -311,7 +361,7 @@ async fn whose_turn_after_a_remark_of_its_own() {
             } else {
                 Became::Answered
             };
-            let line = line_of(they, CalledWhy::ForMe, became);
+            let line = line_of(LINE, they, CalledWhy::ForMe, became);
             next_ask(&mut stream, &model, &mut at, line, &after).await;
         }
         if !reply.is_empty() {
