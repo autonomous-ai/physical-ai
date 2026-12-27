@@ -2325,6 +2325,8 @@ fn a_number_that_was_only_guessed_is_not_handed_on_by_a_print() {
         let again = json!({ "f4": "f3" });
         seen_again(&mut run, T0 + s * S, &[right("f4")], again);
         assert_eq!(track(&mut run, T0 + s * S), "f2");
+        let own = run.world.view(T0 + s * S, false).people.remove(0).face;
+        assert!(own.unwrap().was.is_empty(), "a guess hands no number on");
     }
     // Once a print has said it, it is known, and goes on from there.
     seen_again(&mut run, T0 + 30 * S, &[right("f4")], json!({ "f4": "f2" }));
@@ -8341,8 +8343,9 @@ fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
     assert_eq!(pai_msgs::WorldVisit::without_a_word(&world), open);
 }
 
-/// Not knowing how the air feels is no change of it: at a start in stuffy air nobody saw it turn, nor in the half minute in which
-/// the sensor has no reading (Quiet 2).
+/// Not knowing how the air feels is no change of it to the lamp: at a start in stuffy air nobody saw it turn, nor in the half
+/// minute in which the sensor has no reading (Quiet 2). The programs that read `world/events` are told each reading, that there
+/// is none too, as they always were (the laptop team).
 #[test]
 fn air_nobody_knew_of_has_not_changed() {
     let mut run = Replay::new();
@@ -8350,8 +8353,8 @@ fn air_nobody_knew_of_has_not_changed() {
     for n in 0..120u64 {
         let at = T0 + n * 5 * S;
         let feel = match n {
-            0..3 | 40..46 => "unknown",
-            90.. => "fresh",
+            0..3 | 40..46 | 100..106 => "unknown",
+            90..100 => "fresh",
             _ => "stuffy",
         };
         let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0, "temperature": 24.0,
@@ -8365,8 +8368,13 @@ fn air_nobody_knew_of_has_not_changed() {
                 .map(|_| n),
         );
     }
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0] >= 90, "{told:?}");
+    // Each is told once it has held for 5 s: known, not known, known, fresh, not known, stuffy.
+    assert_eq!(told, [4, 41, 47, 91, 101, 107]);
+    let kept = run.world.happened().entries;
+    let kept: Vec<u64> = (kept.iter().filter(|one| one.kind == WorldEventKind::Air))
+        .map(|one| (one.since_us - T0) / (5 * S))
+        .collect();
+    assert_eq!(kept, [90, 106], "fresh, and stuffy after it");
 }
 
 /// A sign of the ring's (contract 0.487): told while it shows, beside the light under it, and once it is over with from when to
@@ -8543,4 +8551,273 @@ fn a_turn_nobody_saw_is_told_to_programs_and_not_to_the_lamp() {
         T0 + 88 * S,
         "since it was seen, not since before the doubt"
     );
+}
+
+/// Somebody without a name asks, fetches a coffee for ten minutes and is back: by their print they are the one with the number
+/// they had. Whoever sits down there meanwhile isn't, nor is a second face in the same look. A new name of theirs ends it.
+#[test]
+fn who_is_back_says_which_number_they_had_by_the_print_alone() {
+    let face = |id: &str| [face_json(id, 0.3, true, None)];
+    let one = |run: &mut Replay, at: u64| {
+        let people = run.world.view(at, false).people;
+        people.into_iter().next().unwrap().face.unwrap()
+    };
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..10 {
+        seen_here(&mut run, T0 + s * S, &face("f1"));
+    }
+    let asked = one(&mut run, T0 + 9 * S);
+    assert!(asked.was.is_empty());
+    // By the time alone the next one there is taken for them, and that says nothing.
+    for s in 30..35 {
+        seen_here(&mut run, T0 + s * S, &face("f2"));
+    }
+    assert!(one(&mut run, T0 + 34 * S).was.is_empty());
+    for s in 35..635 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for s in 635..640 {
+        seen_again(&mut run, T0 + s * S, &face("f3"), json!({"f3": "f1"}));
+    }
+    let back = one(&mut run, T0 + 639 * S);
+    assert_ne!(back.n, asked.n);
+    assert_eq!(back.was, [asked.n]);
+    // Away and back once more: both numbers, the oldest first.
+    for s in 640..900 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for s in 900..905 {
+        seen_again(&mut run, T0 + s * S, &face("f4"), json!({"f4": "f3"}));
+    }
+    assert_eq!(one(&mut run, T0 + 904 * S).was, [asked.n, back.n]);
+    // Two in one look are two, whatever a print says.
+    let two = [
+        face_json("f4", 0.3, true, None),
+        face_json("f5", 0.2, true, None),
+    ];
+    for s in 905..910 {
+        seen_again(&mut run, T0 + s * S, &two, json!({"f5": "f4"}));
+    }
+    let other = run.world.view(T0 + 909 * S, false).people.remove(1);
+    assert!(other.face.unwrap().was.is_empty());
+}
+
+/// The slide shut in between: the eyes have let go of every print, and the ids from before are nobody's. Nobody is said to have
+/// been here before, should an id be the same.
+#[test]
+fn a_shut_slide_lets_go_of_who_was_here_before() {
+    for shut in [false, true] {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0, 60, &[]);
+        for s in 1..10 {
+            run.feed(Input::Camera, "gate", T0 + s * S, json!({"open": true}));
+            seen_here(&mut run, T0 + s * S, &[face_json("f1", 0.3, true, None)]);
+        }
+        for s in 10..300 {
+            let gate = if shut && s < 60 {
+                json!({"open": false, "why": "slide"})
+            } else {
+                json!({"open": true})
+            };
+            run.feed(Input::Camera, "gate", T0 + s * S, gate);
+            seen_here(&mut run, T0 + s * S, &[]);
+        }
+        for s in 300..305 {
+            run.feed(Input::Camera, "gate", T0 + s * S, json!({"open": true}));
+            seen_again(
+                &mut run,
+                T0 + s * S,
+                &[face_json("f3", 0.3, true, None)],
+                json!({"f3": "f1"}),
+            );
+        }
+        let back = run
+            .world
+            .view(T0 + 304 * S, false)
+            .people
+            .remove(0)
+            .face
+            .unwrap();
+        assert_eq!(back.was.is_empty(), shut, "{shut}: {back:?}");
+    }
+}
+
+/// The second of a look, who is in view and where across it, and what the eyes say by a print.
+type OneLook = (u64, Vec<(&'static str, f64)>, Value);
+
+/// Who went, by dev.sh's and Bench M2 (b)'s cases (#13006): one at a time in view, each second, at `x` of the picture.
+fn gone_after(looks: &[OneLook], at_s: u64) -> (Vec<pai_msgs::WorldGone>, Vec<Vec<u64>>, Vec<u64>) {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    run.feed(Input::Camera, "gate", T0, json!({"open": true}));
+    let mut numbers = Vec::new();
+    for (s, faces, again) in looks {
+        let faces: Vec<Value> = (faces.iter())
+            .map(|(id, x)| {
+                json!({"id": id, "xmin": x - 0.05, "ymin": 0.1, "xmax": x + 0.05, "ymax": 0.4, "confidence": 0.9, "facing": true})
+            })
+            .collect();
+        seen_again(&mut run, T0 + s * S, &faces, again.clone());
+        let people = run.world.view(T0 + s * S, false).people;
+        numbers.extend(people.iter().filter_map(|one| Some(one.face.as_ref()?.n)));
+    }
+    numbers.dedup();
+    let view = run.world.view(T0 + at_s * S, false);
+    let was = view
+        .people
+        .iter()
+        .filter_map(|one| Some(one.face.as_ref()?.was.clone()));
+    (view.signals.unwrap().gone, was.collect(), numbers)
+}
+
+#[test]
+fn who_went_is_told_once_where_they_were_last_and_nobody_is_there_by_a_guess() {
+    let still = |from: u64, to: u64, id: &'static str| {
+        (from..to).map(move |s| (s, vec![(id, 0.5)], json!({})))
+    };
+    let empty = |from: u64, to: u64| (from..to).map(|s| (s, Vec::new(), json!({})));
+    let left = |from: u64, to: u64, again: Value| {
+        (from..to).map(move |s| {
+            (
+                s,
+                vec![("f2", 0.5 - 0.15 * (s - from) as f64)],
+                again.clone(),
+            )
+        })
+    };
+    // Somebody else sits down in their place: taken for them by the time alone, they are gone all the same.
+    let looks: Vec<_> = still(1, 10, "f1")
+        .chain(empty(10, 12))
+        .chain(left(12, 15, json!({})))
+        .collect();
+    let (gone, was, numbers) = gone_after(&looks, 14);
+    assert_eq!(
+        gone.iter()
+            .map(|one| (one.n, one.last_us))
+            .collect::<Vec<_>>(),
+        [(numbers[0], T0 + 9 * S)]
+    );
+    assert_eq!(was, [Vec::<u64>::new()]);
+    // The print says it is them: in view they are not gone, and once they walk out they went once, from there.
+    let back = || {
+        still(1, 10, "f1")
+            .chain(empty(10, 12))
+            .chain(left(12, 16, json!({"f2": "f1"})))
+    };
+    assert!(gone_after(&back().collect::<Vec<_>>(), 15).0.is_empty());
+    let (gone, _, numbers) = gone_after(&back().chain(empty(16, 19)).collect::<Vec<_>>(), 18);
+    let [one] = &gone[..] else { panic!("{gone:?}") };
+    assert_eq!(
+        (one.n, &one.was[..], one.last_us),
+        (numbers[1], &numbers[..1], T0 + 15 * S)
+    );
+    assert!(one.moved < -0.1, "{one:?}");
+    // Ben sits in her chair, taken for her, as Ana comes back beside him: she says who she was.
+    let beside = (30..34).map(|s| (s, vec![("f2", 0.5), ("f3", 0.8)], json!({"f3": "f1"})));
+    let ben = still(1, 10, "f1")
+        .chain(empty(10, 12))
+        .chain(still(12, 30, "f2"))
+        .chain(beside);
+    let (gone, was, numbers) = gone_after(&ben.collect::<Vec<_>>(), 33);
+    assert!(gone.is_empty(), "{gone:?}");
+    assert!(
+        was.contains(&vec![numbers[0]]) && was.contains(&Vec::new()),
+        "{was:?}"
+    );
+}
+
+/// While the camera is shut nobody is told as gone, and nobody it saw before once it is open again.
+#[test]
+fn nobody_has_gone_that_a_shut_camera_did_not_see_go() {
+    let mut run = Replay::new();
+    desk_second(&mut run, T0, 60, &[]);
+    let gate = |run: &mut Replay, s: u64, open: bool| {
+        let gate = if open {
+            json!({"open": true})
+        } else {
+            json!({"open": false, "why": "slide"})
+        };
+        run.feed(Input::Camera, "gate", T0 + s * S, gate);
+    };
+    let gone = |run: &mut Replay, s: u64| {
+        run.world
+            .view(T0 + s * S, false)
+            .signals
+            .unwrap()
+            .gone
+            .len()
+    };
+    gate(&mut run, 0, true);
+    for s in 1..10 {
+        seen_here(&mut run, T0 + s * S, &[face_json("f1", 0.3, true, None)]);
+    }
+    seen_here(&mut run, T0 + 10 * S, &[]);
+    assert_eq!(gone(&mut run, 10), 1);
+    gate(&mut run, 11, false);
+    assert_eq!(gone(&mut run, 14), 0);
+    gate(&mut run, 20, true);
+    seen_here(&mut run, T0 + 21 * S, &[]);
+    assert_eq!(gone(&mut run, 21), 0);
+}
+
+/// The one new face within a minute is told as whoever was lost last, by the time alone. Once the eyes read it as plainly
+/// somebody else (contract 0.504) it is told as itself, since it came, and the one who was lost is away from when they were
+/// lost. What the eyes can't tell changes nothing.
+#[test]
+fn a_face_read_as_another_is_not_whoever_was_lost_last() {
+    let ana = "p-0123456789abcdef";
+    let day = |read: bool| {
+        let mut run = Replay::new();
+        for s in 0..300_u64 {
+            let at = T0 + s * S;
+            let (id, known) = match s {
+                5..100 => ("f1", true),
+                130..190 => ("f2", false),
+                220.. => ("f3", true),
+                _ => ("", false),
+            };
+            let faces = match id {
+                "" => vec![],
+                id => vec![face_json(id, 0.3, true, None)],
+            };
+            run.presence(at, true, 0);
+            let unlike = match (id, read && s > 132) {
+                ("f2", true) => json!({"f2": ["f1"]}),
+                _ => json!({}),
+            };
+            run.feed(
+                Input::Faces,
+                "eyes",
+                at,
+                json!({"faces": faces, "unlike": unlike}),
+            );
+            let face = crate::known::KnownFace {
+                face: id.into(),
+                person: ana.into(),
+            };
+            run.world
+                .known_faces(if known { vec![face] } else { vec![] });
+            let view = run.world.view(at, false);
+            view.check().unwrap();
+            if s == 140 {
+                assert_eq!(view.people[0].here_s, if read { 10 } else { 135 });
+            }
+        }
+        let person = run.world.view(T0 + 299 * S, false).people[0].clone();
+        let list = run.world.happened();
+        let unlike: Vec<u64> = list
+            .entries
+            .iter()
+            .flat_map(|one| one.unlike.clone())
+            .collect();
+        (person.away_s, person.here_s, unlike)
+    };
+    let (away, here, unlike) = day(true);
+    assert_eq!((away, here), (Some(121), 79));
+    assert!(
+        !unlike.is_empty() && unlike.iter().all(|n| *n == T0 + 5 * S),
+        "{unlike:?}"
+    );
+    assert_eq!(day(false), (None, 294, vec![]));
 }

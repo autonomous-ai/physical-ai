@@ -71,6 +71,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         said: None,
         went: None,
         sign: None,
+        unlike: Vec::new(),
     }
 }
 
@@ -157,6 +158,14 @@ impl List {
             person,
             ..entry(kind, at_us, since_us, reference)
         });
+    }
+
+    /// The face `n` is plainly none of `others`: each entry of it says so.
+    pub(crate) fn unlike(&mut self, n: u64, others: &[u64]) {
+        let of_it = |told: &&mut Happened| told.face.is_some_and(|face| face.n == n);
+        for told in (self.entries.iter_mut().chain(&mut self.new)).filter(of_it) {
+            others.clone_into(&mut told.unlike);
+        }
     }
 
     /// A line that is over, and who said it when that is known, or that nobody in view did (`unseen`). The
