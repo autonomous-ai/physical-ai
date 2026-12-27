@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: mended, run: 52026908923, ref: 6295bb9a325464cc362fdc019eb12dd794a0e2cd}
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+          - {name: u7, run: 52033720431, ref: 9b14a9786c9db9a713b4a12c8682dca39ba18026}
+        part: [1, 2, 3, 4]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -38,17 +38,18 @@ jobs:
           sys.path.insert(0, sys.argv[2])
           import check
           rows = check.read(sys.argv[1]); rows = rows[0] if isinstance(rows, tuple) else rows
-          ends = [m for m in rows if m.topic == 'act/progress' and m.payload.get('status') == 'done' and m.payload.get('changes')]
-          bad = [m for m in ends if 'another light' in str(m.payload['changes'][0].get('was'))]
-          print('LOOK ends', len(ends), 'covered', len(bad))
-          for b in bad:
+          for name, words in check.ASKED_STOPS:
+              line = next((m for m in check.heard_lines(rows) if words in m.payload['text'].lower()), None)
+              if not line: print('LOOK', name, 'no line'); continue
               for m in rows:
-                  if b.recv_us - 2500000 <= m.recv_us <= b.recv_us + 100000 and m.topic in ('light/request', 'light/show', 'act/progress', 'hearing/turn'):
-                      p = m.payload
-                      if m.topic == 'light/show': p = {'src': ((p.get('request') or {}).get('claim') or {}).get('source'), 'l': (p.get('request') or {}).get('light'), 'person': p.get('person')}
-                      print('LOOK N', m.recv_us - b.recv_us, m.topic, json.dumps(p)[:330])
+                  d = m.at_us - line.at_us
+                  if not -1500000 <= d <= 7000000: continue
+                  p = m.payload; t = m.topic
+                  if t in ('hearing/line', 'call/verdict', 'mind/decision', 'act/request', 'act/turns', 'gate/hold', 'mind/turn', 'hearing/turn', 'talk/state', 'policy/decisions') or 'stop' in t:
+                      if t == 'act/request' and (p.get('from') == 'expression'): continue
+                      print('LOOK', name, d // 1000, t, json.dumps(p)[:420])
           P
-          for k in 1 2 3 4; do
-            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py light-at-its-lowest --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
-            d=$(ls -dt "$HOME"/.p/rs-* | head -1); python3 -B "$RUNNER_TEMP/a.py" $d/rec.jsonl os/tools/brain-v3-acceptance
+          for k in 1 2 3; do
+            python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-asked-stop --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
+            d=$(ls -dt "$HOME"/.p/rs-* | head -1); echo "LOOK PLAY $k"; python3 -B "$RUNNER_TEMP/a.py" $d/rec.jsonl os/tools/brain-v3-acceptance
           done
