@@ -731,14 +731,13 @@ async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) ->
 /// question goes out. Never expose the source line or unselected facts here.
 #[derive(Default)]
 pub(super) struct Reservations {
-    preparing: Option<Preparing>,
+    preparing: Vec<Preparing>,
     refused: Vec<(TasksRequest, String)>,
 }
 
 pub(super) enum Reservation {
     Queued(String),
     Existing(String),
-    OtherJob,
     Direct,
     Busy,
 }
@@ -770,7 +769,7 @@ impl TaskAsk {
 struct Context {
     words: String,
     before: Vec<pai_msgs::TaskExchange>,
-    wishes: Vec<(Option<usize>, crate::remembered::Wish)>,
+    wishes: Vec<crate::remembered::Wish>,
     let_off: Option<crate::let_off::Asking>,
     forgot: u64,
 }
@@ -828,14 +827,15 @@ impl Context {
                 break;
             }
         }
-        // The wish numbers belong to the list shown to the withdrawal
-        // question. The talk can reorder its own list while that runs.
-        let over = match &self.let_off {
-            Some(question) if !self.wishes.is_empty() => question.removed().await?,
-            _ => Vec::new(),
+        let standing = match &self.let_off {
+            Some(question) if !self.wishes.is_empty() => Some(question.standing().await?),
+            _ => None,
         };
-        for (at, wish) in &self.wishes {
-            if at.is_some_and(|n| over.contains(&n)) {
+        for wish in &self.wishes {
+            if standing
+                .as_ref()
+                .is_some_and(|list| !list.contains(&wish.back))
+            {
                 continue;
             }
             if mind.senses.forgot_us() != self.forgot {
@@ -855,8 +855,16 @@ impl Context {
 }
 
 impl crate::Mind {
-    pub(super) fn preparing(&self) -> Option<TasksRequest> {
-        Some(self.jobs.lock().ok()?.preparing.as_ref()?.request.clone())
+    pub(super) fn preparing(&self) -> Vec<TasksRequest> {
+        self.jobs
+            .lock()
+            .map(|jobs| {
+                jobs.preparing
+                    .iter()
+                    .map(|job| job.request.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Only a stop of this job can withdraw its reservation. The talk can
@@ -874,12 +882,19 @@ impl crate::Mind {
         if number.is_some() {
             return queued.map(|_| missing());
         }
-        let Some(request) = self.preparing() else {
-            return queued.map(|_| missing());
+        let preparing = self.preparing();
+        let request = match (queued, preparing.as_slice()) {
+            (Some(id), list) => match list.iter().find(|one| id.as_str() == Some(&one.id)) {
+                Some(request) => request,
+                None => return Some(missing()),
+            },
+            (None, []) => return None,
+            (None, [only]) => only,
+            (None, list) => {
+                let ids: Vec<_> = list.iter().map(|one| &one.id).collect();
+                return Some(json!({"ok":false,"why":"which","queued":ids}));
+            }
         };
-        if queued.is_some_and(|id| id.as_str() != Some(request.id.as_str())) {
-            return Some(missing());
-        }
         if queued.is_none() {
             let running = |one: &pai_msgs::TaskWork| one.status == pai_msgs::WorkStatus::Started;
             if tasks.unanswered().iter().any(|q| q.id != request.id)
@@ -901,10 +916,10 @@ impl crate::Mind {
         let Ok(mut jobs) = self.jobs.lock() else {
             return Some(json!({"ok":false,"why":"busy"}));
         };
-        let Some(job) = jobs
+        let Some(at) = jobs
             .preparing
-            .as_mut()
-            .filter(|one| one.request.id == request.id)
+            .iter()
+            .position(|one| one.request.id == request.id)
         else {
             return Some(missing());
         };
@@ -913,15 +928,15 @@ impl crate::Mind {
         if line.is_note() {
             return Some(json!({"ok":false,"why":"missing_request"}));
         }
-        let Some(cancel) = job.cancel.take() else {
+        let Some(cancel) = jobs.preparing[at].cancel.take() else {
             return Some(json!({"ok":false,"why":"already_handing_over"}));
         };
-        jobs.preparing = None;
+        jobs.preparing.remove(at);
         let _ = cancel.send(());
         let mut result = json!({"ok":true,"stop":"not_started","begun":false,"state":"cancelled","asked_by":"somebody"});
         if request.person.is_some() && request.person == ask.person {
             result["asked_by"] = "them".into();
-            result["work"] = request.words.into();
+            result["work"] = json!(request.words);
         }
         Some(result)
     }
@@ -962,12 +977,7 @@ impl crate::Mind {
                         .until_unix_ms
                         .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
             })
-            .map(|(_, wish)| {
-                let at = answer.let_off.as_ref().and_then(|(_, numbered)| {
-                    numbered.iter().position(|one| one.back == wish.back)
-                });
-                (at, wish.clone())
-            })
+            .map(|(_, wish)| wish.clone())
             .collect();
         if wishes.is_empty() && answer.before.is_empty() {
             return None;
@@ -1003,7 +1013,7 @@ impl crate::Mind {
             };
             // A look back can repeat the call with a new action number.
             // Check even a bare call and one marked as alongside other work.
-            if let Some(job) = &jobs.preparing {
+            for job in &jobs.preparing {
                 let p = &job.request;
                 let same_action = p.cause.is_some()
                     && p.cause == request.cause
@@ -1011,18 +1021,16 @@ impl crate::Mind {
                     && p.skill == request.skill
                     && p.on == request.on
                     && p.words == request.words;
-                return if p.id == request.id || same_action {
-                    Reservation::Existing(p.id.clone())
-                } else {
-                    Reservation::OtherJob
-                };
+                if p.id == request.id || same_action {
+                    return Reservation::Existing(p.id.clone());
+                }
             }
             let (Some(mind), Some(tasks), Some(context)) =
                 (self.me.upgrade(), self.tasks.clone(), context)
             else {
                 return Reservation::Direct;
             };
-            jobs.preparing = Some(Preparing {
+            jobs.preparing.push(Preparing {
                 request: request.clone(),
                 cancel: Some(cancel),
             });
@@ -1055,8 +1063,8 @@ impl crate::Mind {
                     };
                     let Some(job) = jobs
                         .preparing
-                        .as_mut()
-                        .filter(|job| job.request.id == launch.id)
+                        .iter_mut()
+                        .find(|job| job.request.id == launch.id)
                     else {
                         return Ok(None);
                     };
@@ -1083,12 +1091,12 @@ impl crate::Mind {
             })
             .await;
             if let Ok(mut jobs) = mind.jobs.lock()
-                && jobs
+                && let Some(at) = jobs
                     .preparing
-                    .as_ref()
-                    .is_some_and(|job| job.request.id == request.id)
+                    .iter()
+                    .position(|job| job.request.id == request.id)
             {
-                jobs.preparing = None;
+                jobs.preparing.remove(at);
                 match result {
                     Err(why) => jobs.refused.push((request, why)),
                     Ok(Some(Start::Reported(Report {
