@@ -63,6 +63,10 @@ pub struct Happened {
     /// (contract 0.284).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<HappenedFace>,
+    /// Beside `face`, of what is told of one in view: whose face it was then, by memory's id (contract 0.474). Absent
+    /// when the eyes didn't know them, and once memory forgot. A line heard has its own (`heard.person`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// Given exactly with `heard`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<HappenedLine>,
@@ -297,6 +301,11 @@ impl Happened {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
             }
+        }
+        if let Some(person) = &self.person
+            && (self.face.is_none() || self.heard.is_some() || !crate::known::is_person_id(person))
+        {
+            return invalid("person is memory's id for the face it is about".into());
         }
         match &self.r#ref {
             Some(reference) => check_id("ref", reference)?,

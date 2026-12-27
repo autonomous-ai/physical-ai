@@ -7900,3 +7900,45 @@ fn a_stay_nobody_looked_at_is_not_told_as_seen() {
         }
     }
 }
+
+/// Whose face an event is about is written with it, as nobody can ask once they have gone: by memory's id, never for one
+/// the eyes don't know, and gone with a forget.
+#[test]
+fn what_is_told_of_a_face_says_whose_it_was() {
+    let bo = "p-0000000000000013";
+    let mut run = Replay::new();
+    for s in 0..40 {
+        let faces: &[Value] = match s {
+            5..15 => &[face_json("f1", 0.3, true, None)],
+            _ => &[],
+        };
+        let known = (s >= 6 && !faces.is_empty()).then(|| crate::known::KnownFace {
+            face: "f1".into(),
+            person: bo.into(),
+        });
+        run.world.known_faces(known.into_iter().collect());
+        seen(&mut run, T0 + s * S, faces);
+    }
+    let of = |run: &mut Replay| {
+        let list = run.world.happened();
+        list.check().unwrap();
+        let of = |kind| {
+            let one = list.entries.iter().find(|one| one.kind == kind).unwrap();
+            (one.face.is_some(), one.person.clone())
+        };
+        [
+            WorldEventKind::FaceCame,
+            WorldEventKind::Known,
+            WorldEventKind::FaceGone,
+        ]
+        .map(of)
+    };
+    let bos = (true, Some(bo.to_owned()));
+    assert_eq!(of(&mut run), [bos.clone(), bos.clone(), bos]);
+    run.world.grown.happened.forget(T0 + 41 * S);
+    assert!(
+        of(&mut run)
+            .iter()
+            .all(|(face, person)| *face && person.is_none())
+    );
+}

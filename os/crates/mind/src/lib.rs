@@ -57,6 +57,7 @@ pub mod set_up;
 pub mod sign_in;
 mod skill_yes;
 pub mod status;
+mod stays;
 pub mod tasks;
 pub mod time;
 pub mod timers;

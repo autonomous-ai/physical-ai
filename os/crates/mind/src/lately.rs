@@ -66,6 +66,8 @@ pub struct Told<'a> {
     /// older than the mind's own last lines, or not said to the lamp, are for the one who said them.
     pub private_room: bool,
     pub now_us: u64,
+    /// The names of who was here, by memory's ids ([`crate::stays`]); none where nobody asked for them.
+    pub(crate) names: Option<&'a crate::stays::Names>,
 }
 
 /// One line said lately, by either side.
@@ -138,11 +140,12 @@ impl Mind {
         &self,
         own: &[Own],
         now: &Sayer,
-        world: Option<&Value>,
+        (world, names): (Option<&Value>, &crate::stays::Names),
         answering: &[&str],
         spoke: bool,
     ) -> (String, String) {
         let told = Told {
+            names: Some(names),
             answering,
             spoke,
             deeds_apart: true,
@@ -237,16 +240,17 @@ impl Mind {
         text
     }
 
-    /// [`note`] of `own` and of `world`, for an answer to `now`'s lines `answering`.
+    /// [`note`] of `own` and of `world`, for an answer to `now`'s lines `answering`, with the `names` of who was here.
     pub(crate) fn lately(
         &self,
         own: &[Own],
         now: &Sayer,
-        world: Option<&Value>,
+        (world, names): (Option<&Value>, &crate::stays::Names),
         answering: &[&str],
         spoke: bool,
     ) -> String {
         let told = Told {
+            names: Some(names),
             answering,
             spoke,
             ..self.told_to(now, world)
@@ -511,10 +515,23 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
         }
     });
     let mut all: Vec<(Duration, String)> = lines.chain(happened(own, told, mind)).collect();
-    if all.is_empty() {
+    // Who was here says itself from when to when.
+    let list = told.world.and_then(|world| world.get("happened"));
+    let list = list.and_then(|list| WorldHappened::deserialize(list).ok());
+    let stays = (list.iter()).flat_map(|list| crate::stays::told(list, told));
+    let mut stays: Vec<(Duration, String)> = stays
+        .map(|(at_us, words)| {
+            (
+                Duration::from_micros(told.now_us.saturating_sub(at_us)),
+                words,
+            )
+        })
+        .collect();
+    if all.is_empty() && stays.is_empty() {
         return String::new();
     }
     all.sort_by_key(|(ago, _)| std::cmp::Reverse(*ago));
+    stays.sort_by_key(|(ago, _)| std::cmp::Reverse(*ago));
     let mut text = String::from("\n\nWhat was said and what happened lately, oldest first");
     if all.iter().any(|(_, words)| words.starts_with(SOMEONE)) {
         text.push_str(
@@ -522,8 +539,15 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
         );
     }
     text.push(':');
+    let mut stays = stays.into_iter().peekable();
     for (since, words) in all {
+        while let Some((_, stay)) = stays.next_if(|(began, _)| *began >= since) {
+            text.push_str(&format!("\n- {stay}"));
+        }
         text.push_str(&format!("\n- {}, {words}", ago(since)));
+    }
+    for (_, stay) in stays {
+        text.push_str(&format!("\n- {stay}"));
     }
     text
 }
@@ -612,17 +636,12 @@ fn happened(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> Vec<(Duration,
     };
     let mut all: Vec<(u64, String)> = Vec::new();
     for entry in &list.entries {
-        if entry.at_us <= told.forgot_us {
+        if entry.at_us <= told.forgot_us || crate::stays::is_of_a_stay(entry.kind) {
             continue;
         }
         let Some(words) = in_words(entry, &list, own, told, mind) else {
             continue;
         };
-        // That they have left is told a minute and more after the last sign of them, which is when they went.
-        if entry.kind == WorldEventKind::Left {
-            all.push((entry.since_us.min(entry.at_us), words));
-            continue;
-        }
         match all.last_mut() {
             Some((at, before)) if *at == entry.at_us => {
                 before.push_str("; ");
@@ -712,7 +731,6 @@ fn in_words(
         WorldEventKind::Muted | WorldEventKind::SlideShut => Some(SHUT.to_owned()),
         WorldEventKind::Unmuted => Some(shut_for(WorldEventKind::Muted, entry, list)),
         WorldEventKind::SlideOpen => Some(shut_for(WorldEventKind::SlideShut, entry, list)),
-        WorldEventKind::Known => away_for(entry),
         _ => None,
     };
     if let Some(long) = long {
@@ -756,13 +774,6 @@ fn shut_for(shut: WorldEventKind, entry: &Happened, list: &WorldHappened) -> Str
     };
     let long = for_how_long(entry.at_us.saturating_sub(began.at_us));
     format!(", after {long} in which you heard and saw nothing")
-}
-
-/// How long whoever it recognised had been out of view before this stay. Not "away": they may have sat there behind
-/// the shut slide.
-fn away_for(entry: &Happened) -> Option<String> {
-    let long = for_how_long(u64::from(entry.face?.away_s?) * 1_000_000);
-    Some(format!(", whom you had not seen for {long} before that"))
 }
 
 /// Whose face `entry` is about: by the number `pai-world` wrote with it, since its `id` may be the
@@ -1005,6 +1016,7 @@ mod tests {
             private_room: true,
             now_us: 1_000 * S,
             deeds_apart: false,
+            names: None,
         };
         note(own, &told)
     }
@@ -1312,7 +1324,7 @@ mod tests {
             lines,
             [
                 "What was said and what happened lately, oldest first:",
-                "- 15 min ago, someone arrived; a face came into view: not the one speaking to you now",
+                "- since 15 min ago, somebody else is here, whom you don't know",
                 "- 10 min ago, there was a sudden sound",
                 "- 5 min ago, they said: \"Dance for me\"",
                 "- 4 min ago, you did nod",
@@ -1606,9 +1618,9 @@ mod tests {
                 "- 10 min ago, you were unmuted, after 5 min in which you heard and saw nothing",
                 "- 8 min ago, someone, whose face has gone out of view since, said, not to you: \
                  \"Is nobody here?\"",
-                "- 8 min ago, a face went out of view",
-                "- 1 min ago, you recognised someone, whom you had not seen for 25 min before that: the one speaking to you now",
-                "- 50 s ago, you recognised someone: not the one speaking to you now",
+                "- until 8 min ago, somebody was here; you can't tell whether it was the one speaking to you now",
+                "- since 1 min ago, the one speaking to you now is here",
+                "- since 50 s ago, somebody else is here, whom you don't know",
             ]
         );
     }
@@ -1624,10 +1636,12 @@ mod tests {
         world["happened"]["entries"][2]["since_us"] = json!(700 * S);
         let told = told(&[], &world, &[], 0);
         let lines: Vec<&str> = told.trim().lines().skip(1).collect();
-        assert_eq!(lines.len(), 3, "{told}");
-        assert!(lines[0].ends_with("5 min ago, everyone left"), "{told}");
-        assert!(lines[1].ends_with("a face went out of view"), "{told}");
-        assert!(lines[2].contains("sudden sound"), "{told}");
+        assert_eq!(lines.len(), 2, "{told}");
+        assert!(
+            lines[0].starts_with("- until 5 min ago, somebody was here"),
+            "{told}"
+        );
+        assert!(lines[1].contains("sudden sound"), "{told}");
     }
 
     /// The slide shuts what a mute does. One that began before the list does says so too, only not for how long.
@@ -1697,21 +1711,17 @@ mod tests {
             private_room: true,
             now_us: begun + 1_579 * S,
             deeds_apart: false,
+            names: None,
         };
         let note = note(&[], &told);
-        let known: Vec<&str> = (note.lines())
-            .filter(|line| line.contains("you recognised someone"))
-            .collect();
-        assert_eq!(known.len(), 2, "{note}");
-        assert!(
-            !known[0].contains("back after"),
-            "the first of the day: {note}"
-        );
-        assert!(
-            known[1].contains(
-                "you recognised someone, whom you had not seen for 25 min before that: the one speaking to you now"
-            ),
-            "{note}"
+        let stays: Vec<&str> = note.trim().lines().skip(1).collect();
+        assert_eq!(
+            stays,
+            [
+                "- from 26 to 25 min ago, the one speaking to you now was here",
+                "- from 25 min to 19 s ago, nobody was here that you saw",
+                "- since 19 s ago, the one speaking to you now is here again",
+            ]
         );
     }
 }
