@@ -9,7 +9,6 @@ import urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 MODEL = "qwen/qwen4-35b-a3b"
-URL = "https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1/chat/completions"
 
 
 def ask(row, post):
@@ -48,7 +47,7 @@ def ask(row, post):
 
 
 def qwen(body, usage):
-    req = urllib.request.Request(URL, json.dumps(body).encode(), {
+    req = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
         "Content-Type": "application/json",
         "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]})
     usage.append(None)
@@ -141,8 +140,9 @@ if __name__ == "__main__":
             check_list(row, False)
             check_list(row, True)
     if args.run:
-        if not os.environ.get("LAMP_SENSOR_RELAY_KEY"):
-            raise SystemExit("No relay key configured")
+        for name in ("LAMP_SENSOR_RELAY_BASE", "LAMP_SENSOR_RELAY_KEY"):
+            if not os.environ.get(name):
+                raise SystemExit(f"Missing {name}")
         calls = []
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             for answer in pool.map(run, rows):

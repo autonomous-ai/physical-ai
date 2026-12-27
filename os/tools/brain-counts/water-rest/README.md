@@ -1,6 +1,6 @@
 # Water reminders during a rest
 
-Run `python3 count.py` offline to check the fixtures. With the team's relay configured, `python3 count.py --run` asks Qwen only. Review the replies by id, including calls or errors without a spoken answer. No action runs. The two supported reads return the recorded switch state or an empty reminder list.
+Run `python3 count.py` offline to check the fixtures. Set `LAMP_SENSOR_RELAY_BASE` to the full chat completions endpoint and `LAMP_SENSOR_RELAY_KEY` to the team's relay key for a live count. With both set, `python3 count.py --run` asks Qwen only. Review the replies by id, including calls or errors without a spoken answer. No action runs. The two supported reads return the recorded switch state or an empty reminder list.
 
 The baseline comes from 43050e9067. I loaded the 15 product skills and sip-of-water, used the wellbeing tool on a fresh engine each time and captured its list, tools and switch read. Four invented questions went through the talk's ordinary first request with those facts, the settings functions and a person at the desk. The file shares identical messages and tool definitions by index. Only messages and tools enter the first question.
 
