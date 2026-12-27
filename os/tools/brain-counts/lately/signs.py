@@ -70,7 +70,7 @@ BLUE = ["Make it blue.", "Blue, please.", "Turn your light blue.", "Can your lig
 # The first round's two lines, and the arc's as it would be told now.
 FIRST = {"called": "your ring got brighter, as somebody called you",
          "waits_for_them": "an arc of light went round your ring, as work you do for somebody waits for their answer"}
-ARC = "a light went round your ring once, as you are waiting for somebody's answer before you can go on with their work"
+ARC = "a light went round your ring once, as you needed somebody's answer before you could go on with their work"
 
 
 def deed(cause):
