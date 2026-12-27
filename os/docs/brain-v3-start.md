@@ -50,7 +50,9 @@ Open the new link, wear headphones, click for sound and allow microphone access 
 
 ## 3. On your own lamp (optional)
 
-Skip this until the PM [opens the trial on #13006](https://github.com/autonomous-ai/physical-ai/issues/13006) and the [trial folder](../tools/brain-v3-arm/README.md) contains `on-my-lamp.sh`. Use the name shown by [the SDK](../../sdk/README.md) command `pai robots` in place of `lamp-XXXX`. Read the proposed changes and backup location before confirming.
+Wait for the PM to [open the trial on #13006](https://github.com/autonomous-ai/physical-ai/issues/13006) and for `on-my-lamp.sh` to land in your checkout. First check the [trial prerequisites](https://github.com/autonomous-ai/physical-ai/blob/d32779e53665d4a680030cecc920d52ece3ea0e3/os/tools/brain-v3-arm/README.md). You need access to GitHub Actions and SSH by key as `orangepi` on your own lamp.
+
+Find your lamp in your router’s connected devices. Replace `lamp-XXXX` in all three commands with its **hostname** (for example `lamp-7071` or `lamp-7071.local`) or **IPv4 address**. Leave out any SDK nickname or port. Check the lamp and build before confirming. Press Enter to cancel.
 
 ```sh
 os/tools/brain-v3-arm/on-my-lamp.sh on lamp-XXXX
@@ -58,7 +60,7 @@ os/tools/brain-v3-arm/on-my-lamp.sh check lamp-XXXX
 os/tools/brain-v3-arm/on-my-lamp.sh back lamp-XXXX
 ```
 
-`on` runs the tested branch temporarily. The trial leaves the arm controller disabled and respects mute. `check` tells you which build is running. `back` returns to the usual software, as does a restart. **Data survives the switch.** Going back does not restore a snapshot of your memories or skills.
+`on` runs the tested branch temporarily. The first switch saves a private backup on the lamp and leaves mute in place. `check` tells you which build is running. `back` returns to the usual software, as does a restart. **The motor stays off even after `back` until the lamp restarts.** Both ways keep data changes. Older software may set newer files aside. Going back does not restore the backup.
 
 ## 4. Follow one question
 

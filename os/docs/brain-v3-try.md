@@ -58,10 +58,10 @@ If the first command cannot find `pai-bus`, stop the lamp and rebuild from `firs
 ## Five things to try
 
 1. **A timer.** Ask for one minute. Check the first reply and the notice a minute later separately. If the notice never comes, report that even if the lamp confirmed the timer. With the real voice, try talking when it comes due and listen for the notice during a pause.
-2. **Leaving and returning.** Repeat the `people` command above with 0, wait half a minute, then repeat with 1. With Docker use `os/tools/virtual-lamp-docker.sh sim people 0`, then 1. Watch `world/events` for departure and arrival.
+2. **Leaving and returning.** Watch `world/events`. Repeat the `people` command above with 0 (Docker uses `os/tools/virtual-lamp-docker.sh sim people 0`). Wait for the departure event, allowing about a minute and a half. Then repeat with 1 and look for the arrival.
 3. **Its own body** (real voice). Ask “Hey Lamp, are you standing?” Compare the reply with `body/posture`. Try it again when the lamp is folded.
 4. **A conversation** (real voice). Give it an invented fact, talk about something else, then ask about the first thing.
-5. **Why did it do that?** Look at `act/progress` for the outcome of a request. Follow the id and cause back to a decision in `mind/decision` or a step in `thought/step`.
+5. **Why did it do that?** Look at `act/progress` for the outcome of a request. For the timer, follow its cause to `mind/decision`. An action the lamp started itself can lead to `thought/step`. A turn or light with cause `attention` or `called` can be a direct reaction with no line or thought step to find.
 
 If something breaks, describe the action, expected result and observed result on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Keep raw messages private. They can contain people's words, names and other personal details.
 
