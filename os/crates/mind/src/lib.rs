@@ -973,6 +973,10 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// How loud and fast the speaker is set to talk, when their owners say.
+    fn speech_settings(&self) -> String {
+        String::new()
+    }
     /// The settings that go on by themselves, by their names in `pai_msgs::SETTINGS`, and whether
     /// each is on now ([`set_note`]): none by default, and never one whose program doesn't say.
     fn set_now(&self) -> Vec<(&'static str, bool)> {
@@ -1958,9 +1962,10 @@ impl Mind {
         }
     }
 
-    /// `answer` is given a sign-in's code or account to say.
-    fn may_say_a_sign_in(&self, secret: sign_in::Secret, answer: &mut Answer) {
-        self.withhold_reply(answer, Withheld::SignIn);
+    /// The words of this answer belong to the person asking alone.
+    fn private_answer(&self, secret: sign_in::Secret, answer: &mut Answer) {
+        answer.private_words = true;
+        self.withhold_reply(answer, secret.withheld());
         self.keep_untold(secret, [answer.cause_id.clone(), answer.id.clone()]);
     }
 
@@ -2241,6 +2246,7 @@ impl Mind {
         let asked = std::time::Instant::now();
         let mut answer = Answer {
             out,
+            private_words: false,
             said: false,
             acts: Vec::new(),
             spaced: true,
@@ -2444,7 +2450,7 @@ impl Mind {
             && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
         {
             // One still to be answered is kept with that answer.
-            let said = if answer.telling.sign_in().is_some() {
+            let said = if answer.private_words {
                 ""
             } else {
                 &answer.text
@@ -2463,7 +2469,7 @@ impl Mind {
             && answer.said
             && ended == ended::WHOLE
             && !line.is_note()
-            && !(answer.forgot || answer.names_it || answer.telling.sign_in().is_some())
+            && !(answer.forgot || answer.names_it || answer.private_words)
         {
             let from = Sayer {
                 person: self.still_known(&answer),
@@ -3529,7 +3535,7 @@ impl Mind {
                 continue;
             }
             if call.name == status::NAME {
-                results.push(self.status(line, call).await);
+                results.push(self.status(line, call, answer).await);
                 continue;
             }
             if call.name == remembered::RECALL {
@@ -4317,7 +4323,7 @@ impl Mind {
                 false => blocking(move || tasks.sign_in(&ask, what)).await,
             };
             if let Some(secret) = sign_in::secret_of(&said) {
-                self.may_say_a_sign_in(secret, answer);
+                self.private_answer(secret, answer);
             }
             let setting = match &said {
                 Ok(_) => "accepted".to_owned(),
@@ -4904,9 +4910,59 @@ impl Mind {
         told
     }
 
+    /// The speaker of this line must still be the sole listener when the eyes reply.
+    /// A read has no decision entry. Neither a name nor a person id comes from the model.
+    async fn visit_sharing(&self, answer: &Answer) -> Value {
+        let Some((person, forgot)) = answer.person.clone() else {
+            return status::none(status::PRIVATE);
+        };
+        let senses = self.senses.clone();
+        let actors = self.actors.clone();
+        let face = answer.face_n;
+        let read = tokio::task::spawn_blocking(move || {
+            let alone = || {
+                let world = senses.world();
+                let speaker = person_with(face, world.as_ref());
+                speaker.as_ref() == Some(&person)
+                    && remembered::alone_in_view(world.as_ref()) == speaker
+                    && !moment::on_a_call(&*senses)
+                    && senses.forgot_us() == forgot
+            };
+            if !alone() {
+                return status::none(status::PRIVATE);
+            }
+            let body = serde_json::json!({"visit_sharing":person});
+            let read = actors.ask(acts::EYES_WHO, &new_id("visits"), &body);
+            if !alone() {
+                return status::none(status::PRIVATE);
+            }
+            match read {
+                Ok(reply) if reply["error"].is_null() && reply["visits"].is_boolean() => {
+                    serde_json::json!({"ok":true,"may_tell_others_you_were_here":reply["visits"]})
+                }
+                _ => status::none(status::why::AWAY),
+            }
+        })
+        .await;
+        status::told(read.unwrap_or_else(|_| status::none(status::why::FAILED)))
+    }
+
     /// A `status` the model called: what is set up, as the program that holds it says. A read, as a
     /// search is.
-    async fn status(&self, line: &Line, call: &Call) -> Value {
+    async fn status(&self, line: &Line, call: &Call, answer: &mut Answer) -> Value {
+        if call.args["of"] == status::VISITS {
+            if line.is_note()
+                || answer.several.mixed()
+                || call.args.as_object().is_none_or(|a| a.len() != 1)
+            {
+                return status::none(status::PRIVATE);
+            }
+            let reply = self.visit_sharing(answer).await;
+            if reply["ok"] == true {
+                self.private_answer(sign_in::Secret::Visits, answer);
+            }
+            return reply;
+        }
         let Some(of) = (status::OF.into_iter())
             .chain([status::YOURSELF])
             .find(|of| call.args["of"].as_str() == Some(of))
@@ -5014,6 +5070,8 @@ enum Yes {
 
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
 struct Answer {
+    /// An answer carrying a private result cannot be quoted as context for a later line.
+    private_words: bool,
     out: mpsc::Sender<String>,
     said: bool,
     acts: Vec<Act>,

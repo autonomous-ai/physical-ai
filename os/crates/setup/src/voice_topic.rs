@@ -12,6 +12,28 @@ const MOST_BYTES: u64 = 256;
 /// The voice, as the voice itself picks it at its start: a person's own where that service speaks the lamp's language, else the one kept beside the
 /// `language` file, else the language's. `own` is the folder of their own keys.
 pub fn read(language: &Path, own: &Path) -> SetupVoice {
+    let mut voice = selected(language, own);
+    if voice
+        .own
+        .as_deref()
+        .is_none_or(|name| name == Service::ElevenLabs.name())
+    {
+        voice.speed = Some(speed(language).to_owned());
+    }
+    voice
+}
+
+/// As in the answer to voice/set, no chosen pace means the voice's normal pace.
+pub(crate) fn speed(language: &Path) -> &'static str {
+    let kept = std::fs::read_to_string(language.with_file_name(pai_msgs::SPEECH_SPEED_FILE))
+        .unwrap_or_default();
+    pai_msgs::SPEECH_SPEEDS
+        .into_iter()
+        .find(|speed| *speed == kept.trim())
+        .unwrap_or("normal")
+}
+
+fn selected(language: &Path, own: &Path) -> SetupVoice {
     let store = Store(own.to_owned());
     let code = crate::language_topic::read(language).language;
     if let Some(service) = Service::VOICES
@@ -20,6 +42,7 @@ pub fn read(language: &Path, own: &Path) -> SetupVoice {
         .find(|service| store.has(*service))
     {
         return SetupVoice {
+            speed: None,
             // Gemini's voices go by name; the others by an id that says nothing to a person.
             voice: (service == Service::GeminiVoice)
                 .then(|| store.voice_id(service))
@@ -31,6 +54,7 @@ pub fn read(language: &Path, own: &Path) -> SetupVoice {
         && let Some(voice) = store.phonon()
     {
         return SetupVoice {
+            speed: None,
             voice: Some(voice.name.to_owned()),
             own: Some("Phonon".to_owned()),
         };
@@ -43,6 +67,7 @@ pub fn read(language: &Path, own: &Path) -> SetupVoice {
     let name = chosen
         .unwrap_or_else(|| chosen_voice::of_language(code.as_deref().unwrap_or("en")).to_owned());
     SetupVoice {
+        speed: None,
         voice: Some(name),
         own: None,
     }
@@ -72,6 +97,12 @@ mod tests {
         fs::create_dir_all(&own).unwrap();
         let bus = Bus::new(root.join("bus")).unwrap();
         let language = root.join("language");
+        assert_eq!(read(&language, &own).speed.as_deref(), Some("normal"));
+        fs::write(root.join("speech-speed"), "slow\n").unwrap();
+        assert_eq!(
+            publish(&bus, &language, &own).unwrap().speed.as_deref(),
+            Some("slow")
+        );
         let said = || -> (Option<String>, Option<String>) {
             publish(&bus, &language, &own).unwrap();
             let kept: SetupVoice = bus

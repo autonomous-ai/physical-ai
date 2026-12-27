@@ -57,13 +57,11 @@ pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
     }
     let now = &reply["result"]["level"]["volume"];
     let mut result = json!({"name": pai_msgs::VOLUME, "value": now});
-    if let Some(before) = before {
-        if *now == before {
-            result["already"] = json!(true);
-        }
-        if let Some(now) = now.as_u64() {
-            change(before, now as u8).beside(&mut result);
-        }
+    if reply["result"]["already"] == true || before.is_some_and(|was| *now == was) {
+        result["already"] = json!(true);
+    }
+    if let (Some(before), Some(now)) = (before, now.as_u64()) {
+        change(before, now as u8).beside(&mut result);
     }
     json!({"ok": true, "result": result})
 }
@@ -140,9 +138,8 @@ pub fn call<M: Mixer>(sound: &mut Option<Volume<M>>, name: &str, args: &Value) -
         },
         "volume_to" => match args["volume"].as_u64().filter(|share| *share <= 100) {
             Some(share) => {
-                let before = volume.heard();
                 let now = volume.to_share(share as u8);
-                let same = now.as_ref().ok() == before.as_ref();
+                let same = volume.measured().is_some_and(|(was, now)| was == now);
                 return marked(numbers(now), same);
             }
             None => return refused("volume must be a whole number from 0 to 100"),
@@ -194,6 +191,17 @@ mod tests {
     }
 
     #[test]
+    fn a_volume_step_is_distinct_from_its_target_level() {
+        let ask = |value: Value| setting_asked(&json!({"name":"volume","value":value})).unwrap();
+        assert_eq!(ask(json!("louder")), ("volume_step", json!({"step":"up"})));
+        assert_eq!(
+            ask(json!("quieter")),
+            ("volume_step", json!({"step":"down"}))
+        );
+        assert_eq!(ask(json!(10)), ("volume_to", json!({"volume":10})));
+    }
+
+    #[test]
     fn a_change_asked_as_a_setting_ends_under_the_settings_name() {
         let louder = json!({"name": "volume", "value": "louder"});
         assert_eq!(told_as("set_setting", &louder), "set_setting.volume");
@@ -236,6 +244,19 @@ mod tests {
             },
             100,
         ));
+        // An absolute write can say "already" only with a fresh baseline.
+        let dir = tempfile::Builder::new()
+            .prefix("vol")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = pai_bus::Bus::new(dir.path()).unwrap();
+        let reporter = pai_ipc::action_evidence::Reporter::new(
+            &bus,
+            pai_msgs::ActionServer::Actions,
+            &[pai_msgs::ActionCapability::Volume],
+        )
+        .unwrap();
+        sound = sound.map(|volume| volume.reporting(reporter));
         let mut ask = |name: &str, args: Value| call(&mut sound, name, &args);
         assert_eq!(ask("volume_up", json!({}))["result"]["say"], "Louder.");
         let level = |answer: Value| answer["result"]["level"]["volume"].clone();

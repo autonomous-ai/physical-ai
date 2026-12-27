@@ -26,6 +26,7 @@ use tokio::task::JoinHandle;
 
 /// What the talker reads before its first ask of the model.
 struct Read {
+    speech: String,
     world: Option<Value>,
     /// Memory's id of who said the line, as the world had them when it came.
     person: Option<String>,
@@ -152,6 +153,7 @@ struct InView {
 /// what was begun outlives them.
 #[derive(Debug, PartialEq, Eq)]
 struct Room {
+    speech: String,
     /// Without when it came to be so, and of which ask.
     light: Option<pai_msgs::WorldLight>,
     timers: Option<pai_msgs::ScheduleNext>,
@@ -171,7 +173,7 @@ struct Room {
 }
 
 impl Room {
-    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>) -> Self {
+    fn of(world: Option<&Value>, set: Vec<(&'static str, bool)>, speech: String) -> Self {
         let light = world.and_then(crate::light_of);
         let faces = world.and_then(|world| world["people"].as_array());
         let mut faces: Vec<_> = (faces.into_iter().flatten())
@@ -198,6 +200,7 @@ impl Room {
             work: world.and_then(work::of),
             sign_in: world.and_then(sign_in::of),
             set,
+            speech,
             people: (
                 world.and_then(|world| world["people_in_view"].as_u64()),
                 faces,
@@ -220,6 +223,7 @@ impl Room {
             work,
             sign_in,
             set,
+            speech,
             people,
             up,
             asked,
@@ -231,7 +235,7 @@ impl Room {
             ("a_timer", *timers != now.timers),
             ("the_work", *work != now.work),
             ("a_sign_in", *sign_in != now.sign_in),
-            ("a_setting", *set != now.set),
+            ("a_setting", *set != now.set || *speech != now.speech),
             ("who_is_in_view", *people != now.people),
             ("how_it_stands", *up != now.up),
             ("what_was_asked_of_it", *asked != now.asked),
@@ -357,7 +361,8 @@ impl Mind {
             self.drop_begun(&line.line, "awaiting_address");
             return;
         }
-        let around = self.around(&line, self.senses.world().as_ref());
+        let now = self.senses.speech_settings();
+        let around = self.around(&line, self.senses.world().as_ref(), now);
         if let Ok(mut begun) = self.begun.lock() {
             if let Some(at) = begun.iter().position(|begun| begun.line.line == line.line) {
                 // More was said since it was begun at a pause: that one answers half a line.
@@ -384,12 +389,12 @@ impl Mind {
     }
 
     /// What is around `line` now, as `world` tells it.
-    fn around(&self, line: &Line, world: Option<&Value>) -> Around {
+    fn around(&self, line: &Line, world: Option<&Value>, speech: String) -> Around {
         Around {
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
             whose: whose(line, world),
-            room: Room::of(world, self.senses.set_now()),
+            room: Room::of(world, self.senses.set_now(), speech),
         }
     }
 
@@ -408,7 +413,7 @@ impl Mind {
         let around = Around {
             forgot_us,
             calls,
-            ..self.around(&line, read.world.as_ref())
+            ..self.around(&line, read.world.as_ref(), read.speech.clone())
         };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
@@ -532,7 +537,8 @@ impl Mind {
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            (begun.around).told_otherwise(&self.around(line, world.as_ref()))
+            let now = self.around(line, world.as_ref(), self.senses.speech_settings());
+            (begun.around).told_otherwise(&now)
         };
         if let Some(why) = changed {
             thrown_away(&line.line, why);
@@ -638,6 +644,7 @@ impl Mind {
         let settings = rules::settings(&offered);
         let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
+            speech: self.senses.speech_settings(),
             aware: self.aware(world.0.as_ref()),
             world: world.0,
             person,
@@ -691,7 +698,7 @@ impl Mind {
         if (held.is_some() || !open.is_empty())
             && let Some(secret) = self.untold(last.iter().flatten())
         {
-            self.may_say_a_sign_in(secret, answer);
+            self.private_answer(secret, answer);
         }
         let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
         let act = self.held.act_for_the_next(judged.as_ref(), act);
@@ -1014,6 +1021,11 @@ impl Mind {
                 let here = read.pause_clock.as_ref().filter(|_| clock_set);
                 system.push_str(&acts::skill_note(&read.skill_states, now_us, here));
             }
+            if !read.speech.is_empty() {
+                system.push('\n');
+                system.push_str(&read.speech);
+            }
+            }
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
@@ -1260,7 +1272,7 @@ mod begun_again {
             forgot_us,
             calls,
             whose: (None, ""),
-            room: Room::of(None, Vec::new()),
+            room: Room::of(None, Vec::new(), String::new()),
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),

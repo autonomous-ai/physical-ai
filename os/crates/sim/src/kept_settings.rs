@@ -197,6 +197,7 @@ pub fn serve(bus: &Bus, helper: bool) -> io::Result<()> {
             voice.publish_json(
                 now_us,
                 &SetupVoice {
+                    speed: Some(now.speed.to_owned()),
                     voice: Some(now.voice.to_owned()),
                     own: None,
                 },

@@ -1543,6 +1543,9 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # A quieter step stops at a level that can still be heard. Pace has three possible values.
+    "SpeakerVolume": {"at_floor": True, "volume": 10, "muted": False},
+    "SetupVoice": {"speed": "slow", "voice": "Brian"},
     # A failed save and a completed change are two different outcomes.
     "SkillsTurnReply": {
         "skills": {"sip-of-water": "off"},

@@ -2733,6 +2733,7 @@ Fields of `SpeakerVolume` (`crates/msgs/src/speaker_state.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `at_floor` | boolean (may be absent) | — | The mixer is already at or below the floor for a quieter step. |
 | `volume` | integer | — | — |
 | `muted` | boolean | — | — |
 
@@ -2740,8 +2741,9 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "volume": 1,
-  "muted": true
+  "at_floor": true,
+  "volume": 10,
+  "muted": false
 }
 ```
 
@@ -8266,6 +8268,7 @@ Fields of `SetupVoice` (`crates/msgs/src/setup_voice.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `speed` | string (may be absent) | — | The kept speaking pace, when the selected voice takes it. |
 | `voice` | string (may be absent) | — | Its name; none for a voice of the person's own whose name only their service knows. |
 | `own` | string (may be absent) | — | Whose voice it is when it is the person's own: the service, as they read its name. |
 
@@ -8273,8 +8276,8 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "voice": "example",
-  "own": "example"
+  "speed": "slow",
+  "voice": "Brian"
 }
 ```
 

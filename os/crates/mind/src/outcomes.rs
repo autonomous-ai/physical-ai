@@ -423,6 +423,14 @@ fn each<T: serde::de::DeserializeOwned>(
         .map(|_| ())
 }
 
+/// Volume has an optional measured difference (0.420). Keep uncertainty explicit
+/// in the talk's private answer so a successful write alone cannot finish the turn.
+pub(crate) const UNMEASURED: &str = "whether the volume changed is unknown";
+
+pub(crate) fn volume(what: &str) -> bool {
+    what == "set_setting.volume" || pai_msgs::Actor::VOLUME_CALLS.contains(&what)
+}
+
 /// What the model is told of an act its actor took (`taken`, `{ok: true, ...}`), once its outcome
 /// came or the wait ended: done only on `did`; not done, with the actor's reason or how it went,
 /// otherwise; and started, not done, while no outcome has come. One that waits for another ([`NOT_BEGUN`]) is
@@ -452,8 +460,10 @@ pub fn told(
         Some(outcome) if outcome.outcome == Went::Did => {
             taken["state"] = "done".into();
             // Told where it isn't what "done" says by itself ([`crate::acts::changed`]).
-            if let Some(effect) = outcome.effect.filter(|effect| *effect != Effect::Changed) {
-                taken["effect"] = serde_json::json!(effect);
+            match outcome.effect {
+                None if volume(&outcome.what) => taken["effect"] = UNMEASURED.into(),
+                Some(Effect::Changed) | None => {}
+                Some(effect) => taken["effect"] = serde_json::json!(effect),
             }
         }
         Some(outcome) => {
@@ -746,6 +756,26 @@ mod tests {
                 restarted.reply_to(ask, 1, Instant::now(), &bus),
                 Some(expected)
             );
+        }
+    }
+
+    #[test]
+    fn an_unmeasured_volume_needs_an_answer_even_when_the_call_succeeded() {
+        for name in ["volume_to", "set_setting.volume"] {
+            let mut end = outcome("speaker", Went::Did, None);
+            end.who = Actor::Voice;
+            end.what = name.into();
+            let reply = |end: &RobotOutcome| told(json!({"ok":true}), Some(end), true, None);
+            let unknown = reply(&end);
+            assert_eq!(unknown["state"], "done");
+            assert_eq!(unknown["effect"], UNMEASURED);
+            assert!(!crate::acts::all_did(&[unknown]));
+            end.effect = Some(Effect::Already);
+            assert_eq!(reply(&end)["effect"], "already");
+            end.effect = Some(Effect::Changed);
+            assert!(crate::acts::all_did(&[reply(&end)]));
+            end.outcome = Went::Failed;
+            assert!(reply(&end)["effect"].is_null());
         }
     }
 
