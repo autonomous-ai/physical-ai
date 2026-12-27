@@ -1530,7 +1530,7 @@ impl StopSettled {
 }
 
 /// That a line begun now is for the lamp without its name, as somebody has just touched it (`call/open`, contract
-/// 0.434). Only `pai-mind` knows: a tap that stopped the lamp's words opens nothing. The ring shows it, so that they see
+/// 0.435). Only `pai-mind` knows: a tap that stopped the lamp's words opens nothing. The ring shows it, so that they see
 /// that it listens before they have said a word. A state, said again while it holds.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CallOpen {

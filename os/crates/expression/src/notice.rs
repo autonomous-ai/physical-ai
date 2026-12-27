@@ -44,7 +44,7 @@
 //! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
 //! voice draws no face of its own while it listens, so this is the ring's one sign of it.
 //!
-//! **A touch** that opens its ear (contract 0.434) is answered in the same way, for as long as a line may begin
+//! **A touch** that opens its ear (contract 0.435) is answered in the same way, for as long as a line may begin
 //! that needs no name: `pai-mind` says so, and how long that is stays with it.
 //!
 //! **That it thinks** (contract 0.264) goes on from there: once the line is over and the voice says

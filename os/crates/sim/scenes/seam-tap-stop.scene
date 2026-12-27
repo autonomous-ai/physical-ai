@@ -4,7 +4,7 @@
 # line and lasts 2.2 s; a hand is there 0.1 s before its touch is told, and let go 0.2 s after.
 # 1 and 2: on the last syllable, and told just after it: nothing was stopped. 3: as the answer is about to begin: nothing was
 # stopped either. 4: in the middle of the words: it stops them, and calls nothing.
-# 5: in the quiet, and nobody says a word for five seconds: the ring shows at once that it listens, and until they speak (0.434).
+# 5: in the quiet, and nobody says a word for five seconds: the ring shows at once that it listens, and until they speak (0.435).
 # Run it with `pai-sim run DIR --brain --mind-script seam-tap-stop.model.json --asked-script seam-tap-stop.asked.json`.
 0:05 arrive
 0:08 sit

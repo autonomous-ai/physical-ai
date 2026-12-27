@@ -3488,7 +3488,7 @@ fn a_wait_the_gate_knows_of_is_told_while_the_gate_says_it() {
     assert_eq!(told(&mut run, T0 + 7 * S), None);
 }
 
-/// A touch opened its ear (`call/open`, contract 0.434): told while the mind says so, and no longer than it holds.
+/// A touch opened its ear (`call/open`, contract 0.435): told while the mind says so, and no longer than it holds.
 #[test]
 fn an_ear_a_touch_opened_is_told_until_it_shuts() {
     let mut run = Replay::new();
