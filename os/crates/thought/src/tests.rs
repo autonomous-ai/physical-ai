@@ -4977,6 +4977,7 @@ async fn the_picture_it_described_goes_with_the_newest() {
             jpeg: format!("small {at_us}").into_bytes(),
             changed_pct: Some(changed_pct),
             large: Some(format!("large {at_us}").into_bytes()),
+            pose: None,
         }],
         ..Fresh::default()
     };
@@ -5100,6 +5101,7 @@ async fn no_picture_of_who_has_gone_goes_with_another() {
                     jpeg: format!("small {at}").into_bytes(),
                     changed_pct: Some(0),
                     large: None,
+                    pose: None,
                 }],
                 ..Fresh::default()
             };
@@ -9282,6 +9284,7 @@ fn one(at_us: u64) -> Fresh {
         jpeg: format!("p {at_us}").into_bytes(),
         changed_pct: Some(0),
         large: None,
+        pose: None,
     };
     Fresh {
         frames: vec![frame],
