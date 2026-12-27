@@ -1470,7 +1470,7 @@ pub struct CallPause {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_others: Option<bool>,
     /// By the words, somebody else has spoken on after whoever called the lamp, so the last of them aren't theirs (contract
-    /// 0.446): `pai-hear` then has the caller's words cut out of the line. Only with a `no`, and good after they spoke on too.
+    /// 0.450): `pai-hear` then has the caller's words cut out of the line. Only with a `no`, and good after they spoke on too.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub others_follow: bool,
     pub at_us: u64,

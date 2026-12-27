@@ -279,7 +279,7 @@ and whom did they say it to (`for_me.md`; not of a line its name or a hand has c
 answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
-caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.446). After a "no" it is asked
+caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). After a "no" it is asked
 again while they stay quiet, and told how often it has waited and how long that has been. From then on it has a third
 answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
 and whoever looks for a word mostly finds it when they are left alone. That ends the line as

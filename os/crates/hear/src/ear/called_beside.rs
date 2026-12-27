@@ -3,7 +3,7 @@
 //! said. The better reader hears the line from its start ([`crate::since_name`]), and its words are told to the mind as they come.
 //! The mind reads which of them are the caller's (`call/pause`), and the line is cut where they were said: what came before is a
 //! line of its own, the caller's is over, and the rest belongs to a voice that goes on beside them (contract 0.331).
-//! A voice that begins only after the call is known by the words: the mind's answer at a pause says so (contract 0.446).
+//! A voice that begins only after the call is known by the words: the mind's answer at a pause says so (contract 0.450).
 use super::{Ear, monotonic_us};
 use crate::{
     reading::Sound,
@@ -104,7 +104,7 @@ impl Ear {
         }
     }
 
-    /// By the words at a pause, somebody else has spoken on after whoever called the lamp in this line (contract 0.446).
+    /// By the words at a pause, somebody else has spoken on after whoever called the lamp in this line (contract 0.450).
     pub(super) fn others_follow(&mut self) {
         if !self.called
             && let Some(name_us) = self.calls.first().map(|call| call.began_us)
