@@ -338,10 +338,9 @@ impl Desk {
             && let Some(first) = self.asks.first_mut()
         {
             first.spoken_over = true;
-            // Nobody waits for the rest of a remark that the lamp began by itself, and its moment is over. What is owed to
-            // somebody, or rings, goes on.
-            let ask = &first.ask;
-            if ask.own && ask.whose == ActFor::Own && !ask.rings && first.begun.is_some() {
+            // Nobody waits for the rest of the lamp's own remark, and its moment is over. An answer, news somebody waits for
+            // and what rings go on.
+            if first.ask.own && !first.ask.rings && first.begun.is_some() {
                 first.end("user_interrupted", Some(PERSON.to_owned()));
             }
         }

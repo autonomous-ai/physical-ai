@@ -601,24 +601,28 @@ fn whoever_talks_over_it_is_let_talk_and_only_the_lamps_line_ends_it() {
 }
 
 /// Nobody waits for the rest of a remark of the lamp's own: with somebody's words its moment is over, whoever they were for.
-/// After a noise it goes on, and so does what is owed to somebody.
+/// After a noise it goes on, and so does news somebody waits for, and what rings. Each as `pai-mind` asks for it.
 #[test]
 fn a_remark_that_somebody_talks_into_is_over() {
-    use ActFor::{Owed, Own};
-    for (words, whose, rings) in [
-        (true, Own, false),
-        (false, Own, false),
-        (true, Owed, false),
-        (true, Own, true),
+    let remark = json!({"priority": "skill"});
+    let news = json!({"priority": "person"});
+    for (claim, rings, words, over) in [
+        (&remark, false, true, true),
+        (&remark, false, false, false),
+        (&news, false, true, false),
+        (&remark, true, true, false),
     ] {
-        let mut room = Room::new();
-        let own = Ask {
-            own: true,
-            whose,
-            rings,
-            ..minds("r")
+        let mut claim = claim.clone();
+        (claim["source"], claim["until_us"]) = (json!("pai-mind"), json!(10 * S));
+        claim["clock_id"] = json!(pai_bus::kernel_boot_id().unwrap_or("here"));
+        let body = json!({"skill": "mind", "text": "Oh, rain.", "exact": true, "answers": false,
+            "expires_in_ms": 60_000, "start_before_us": 5 * S, "cause": "d-1", "claim": claim, "rings": rings});
+        let read = crate::door::of(&body, "pai-mind.service", "r", 2 * S);
+        let Ok(crate::door::Read::First(asked, _)) = read else {
+            panic!("not taken: {read:?}");
         };
-        room.desk.ask(own, line("t-r")).unwrap();
+        let mut room = Room::new();
+        room.desk.ask(*asked, line("t-r")).unwrap();
         assert_eq!(room.steps(4), ["r: begun"]);
         room.desk.talks(of_line("l-2", TurnState::Speaking, None));
         assert_eq!(room.steps(20), ["r: begun"]);
@@ -630,11 +634,11 @@ fn a_remark_that_somebody_talks_into_is_over() {
             .talks(of_line("l-2", TurnState::Ended, Some(words)));
         room.desk.judged(&verdict("l-2", false));
         let told = room.steps(100).last().unwrap().clone();
-        if words && whose == Own && !rings {
+        if over {
             assert_eq!(told, "r: Cut user_interrupted person 2");
             assert_eq!(room.heard(), heard);
         } else {
-            assert_eq!(told, "r: Did - - 8");
+            assert_eq!(told, "r: Did - - 8", "{body}");
         }
     }
 }
