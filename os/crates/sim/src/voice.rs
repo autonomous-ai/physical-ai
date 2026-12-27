@@ -467,7 +467,15 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
         return;
     }
     let line = SaidLine {
-        text: text.to_owned(),
+        text: if asked
+            .get(pai_msgs::ActRequest::PRIVATE_READ)
+            .and_then(Value::as_bool)
+            == Some(true)
+        {
+            String::new()
+        } else {
+            text.to_owned()
+        },
         by,
         source: LineSource::Exact,
         app: Some(app.to_owned()),
@@ -1310,6 +1318,13 @@ mod tests {
             }
         );
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
+        let read = json!({"skill":"agenda","text":"An event.", "exact":true,"private_read":true});
+        tell(&lines, &read, Some("read-1"), bus.now().monotonic_us);
+        let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let line: SaidLine = message.parse().unwrap();
+        assert_eq!(line.ask.as_deref(), Some("read-1"));
+        assert!(line.text.is_empty());
+        assert_eq!(read["text"], "An event.");
         // Told once it is over: a skill's line the model words, as a reply; never a computer's, or an exact one again.
         for (skill, exact) in [
             ("welcome-back", false),

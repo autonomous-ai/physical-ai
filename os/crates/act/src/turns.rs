@@ -2767,6 +2767,8 @@ fn paired(request: &ActRequest) -> bool {
 pub struct Whose {
     pub skill: String,
     pub by: Option<String>,
+    /// A linked account read keeps its words off the shared topics.
+    pub private_read: bool,
     /// The recording it plays in place of words.
     pub file: Option<String>,
     /// The voice its words are said in, in place of the lamp's own.
@@ -2798,6 +2800,9 @@ impl Whose {
         Some(Self {
             skill: skill.to_owned(),
             by: by.map(str::to_owned),
+            private_read: request.from == ActFrom::Skill
+                && request.action.args.get(ActRequest::PRIVATE_READ)
+                    == Some(&serde_json::Value::Bool(true)),
             file: request.file().map(str::to_owned),
             voice: request.voice().map(str::to_owned),
             rings: request.rings(),

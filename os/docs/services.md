@@ -1874,14 +1874,18 @@ four product units set it since 5 Nov (`lamp-update`'s install test
 tools socket (`/run/pai-services/tools/call.sock`, or
 `PAI_SKILLS_SERVICES_SOCKET`): `pai-services` tells it by its cgroup and
 takes only `service_read` from it ("The three parts and their sockets",
-above). What the service gives goes to no language model: `pai-skills`
-says it as exact text through the voice's say socket (never a model turn, held while
-someone talks with the lamp, refused while it is paused or muted), so it
-stays quoted data and nothing can act on it, as `AFTER_READ` asks. The
-voice's own send gate is not in this path; the skill's gate below stands in
-for it. The configured speech-synthesis provider may still receive the
-exact spoken text, including event titles, senders and subjects, to render
-it as audio; exact words do not imply local-only speech synthesis.
+above). A `do.read` speaks fixed words. The skill sets
+`private_read: true` on its exact line in the private `act/ask` request.
+The action layer carries that flag to `voice/say`. Speech synthesis still
+gets the words, including senders, subjects and event titles. The configured
+speech provider may receive those words to make audio.
+
+For these lines, `voice/line` carries the skill and ask ID with empty
+`text`. The rest of the lamp can follow the speech and its completion
+without copying the account data into the room state or the next model
+request. Other exact lines keep their text. This covers the skill's own
+read step. An agent answering a person's account question uses its own
+tools and receives their results.
 
 **Which services.** Every service in the catalogue with a read of a
 fixed shape, and none that only sends (`pai_services::spoken::not_readable`):
