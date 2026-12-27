@@ -44,6 +44,7 @@ fn named(words: &ScheduleWords, to: To<'_>) -> String {
     };
     match pai_msgs::ring_label(kind, &words.text) {
         Some(label) => format!("{kind} {}", json!(label)),
+        None if words.kind == ScheduledKind::Timer => "timer without a name".into(),
         None => kind.to_owned(),
     }
 }
@@ -286,6 +287,19 @@ mod tests {
             {"id": 13, "kind": "reminder", "text": "say \"done\"", "set_unix_ms": 0,
              "due_unix_ms": 18_000_000, "due_local": "2026-12-25T15:00", "again": true},
         ], "more": 0}}})
+    }
+
+    #[test]
+    fn the_timer_without_a_name_is_due_and_announced_while_bread_still_has_time() {
+        let words = json!({"kind":"timer","text":"Timer"});
+        let w = json!({"signals":{"due":{"words":words},
+            "told":[{"id":1,"delivery":1,"said_unix_ms":1000,"words":words}]},
+            "self":{"timers":{"items":[{"id":2,"kind":"timer","text":"bread",
+                "set_unix_ms":0,"due_unix_ms":36000,"due_local":"2026-12-25T10:00"}],"more":0}}});
+        assert_eq!(due(&w, To::Room).unwrap(), "The timer without a name");
+        assert!(voices(&of(&w).unwrap(), To::Room, 1000).contains("\"bread\""));
+        let deeds = announced(&w, To::Room, 5000, 9_000_000, 0);
+        assert_eq!(deeds[0].1, "you already announced the timer without a name");
     }
 
     #[test]
