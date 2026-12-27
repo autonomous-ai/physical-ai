@@ -4696,7 +4696,7 @@ async fn what_no_actor_could_take_is_refused_before_any_ask() {
             r#"{"ok":false,"state":"not_done","why":"unknown_act"}"#,
             r#"{"ok":false,"state":"not_done","why":"args_not_facts"}"#,
             r#"{"ok":false,"state":"not_done","why":"unknown_function"}"#,
-            r#"{"now":"I take my coffee black","ok":true,"thing":"something you keep"}"#,
+            r#"{"now":"I take my coffee black","ok":true,"state":"done","thing":"something you keep"}"#,
         ]
     );
     assert_eq!(
@@ -17378,6 +17378,32 @@ async fn a_look_back_ends_with_a_newer_line_and_with_a_cut() {
     }
 }
 
+/// "Got it. The key hangs there.", and it keeps that: these words were the whole answer, and it isn't asked for more, as it
+/// only said them again. What it kept with no word is still to be told, and so is one that wasn't kept.
+#[tokio::test]
+async fn what_it_said_before_it_kept_something_is_said_once() {
+    let wish = json!({"text": "Keep your answers short."});
+    let fact = json!({"text": "The key hangs there."});
+    for (name, args) in [("remember", fact), (acts::FROM_NOW_ON, wish)] {
+        for (words, reply, asks) in [
+            ("Got it.", Ok(json!({"ok": true, "id": 3})), 1),
+            ("", Ok(json!({"ok": true, "id": 3})), 2),
+            ("Got it.", Err("gone".to_owned()), 2),
+        ] {
+            let what = format!("{name}, {words:?}, {reply:?}");
+            let stage = Stage::default().answering(acts::MEMORY_REMEMBER, reply);
+            let turns = vec![
+                Turn::says(&[words]).calling(name, args.clone()),
+                Turn::says(&["Told now."]),
+            ];
+            let (mind, model, _, _) = acting(turns, stage);
+            let (_, out) = hear(&mind, line("l-1", "The key hangs there.")).await;
+            assert_eq!(model.asked().len(), asks, "{what}");
+            assert_eq!(out.concat().contains("Told now."), asks == 2, "{what}");
+        }
+    }
+}
+
 /// The last exchange goes with what was called in it, and with what came of that: in words alone a "Thanks!" did it a
 /// second time (#12992). After a forget nothing of it is there.
 #[tokio::test]
@@ -17386,8 +17412,6 @@ async fn the_last_exchange_is_told_with_what_was_done_in_it() {
     let stage = Stage::default().answering(acts::MEMORY_REMEMBER, kept);
     let model = Scripted::new(vec![
         Turn::says(&["Tea, noted."]).calling("remember", json!({"text": "I like tea"})),
-        // Asked once more, as what it kept has no end to wait for.
-        Turn::says(&[]),
         Turn::says(&["You're welcome."]),
         Turn::says(&["Any time."]),
         Turn::says(&["Sure."]),

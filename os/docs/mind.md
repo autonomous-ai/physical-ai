@@ -239,6 +239,8 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, so each is always worded.
    Work the agent has begun is under way too: said as it was handed over, it isn't announced again, and its end is told by itself. Handed over
    with nothing said, or refused, it is worded.
+   What it keeps, a thing or a wish, is over with memory's reply, so that is told `done` too, unless one it was to take the place of
+   went for it or still holds: that is worded.
    An act that was refused is told as not done: `state: not_done` beside its code `why`
    (contract 0.226).
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
