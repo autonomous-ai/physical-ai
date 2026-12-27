@@ -5880,29 +5880,18 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "store_id": "example",
-  "since_us": 1,
+  "store_id": "00000000000000000000000000000000",
   "tasks": [
     {
       "id": 1,
-      "status": "started",
-      "stop_requested": true,
-      "waits_for": "person",
-      "blocked_by": 1,
-      "ask": "example",
-      "line_us": 1,
-      "cause": "example",
-      "skill": "example",
-      "person": "example",
-      "on": "example",
-      "goal": "example",
-      "note": "example",
-      "why": "example",
-      "untold": 1,
-      "asks": 1,
-      "tell": true,
-      "then": "summary",
-      "for_person": "example"
+      "line_us": 1000,
+      "status": "done",
+      "ended_boot_ms": 3400
+    },
+    {
+      "id": 2,
+      "line_us": 4000000,
+      "status": "started"
     }
   ]
 }
@@ -9888,6 +9877,7 @@ One piece of work a person or the lamp's own thinking started.
 |---|---|---|---|
 | `id` | integer | — | Its number, which its acts on the robot carry as `task`. |
 | `status` | one of `started`, `done`, `failed`, `unsure`, `stopped` | — | — |
+| `ended_boot_ms` | integer (may be absent) | ms | When the task store first observed this end in this boot, by `task_boot_ms`. |
 | `stop_requested` | boolean (may be absent) | — | The person asked to stop this live job. |
 | `waits_for` | one of `person`, `turn` (may be absent) | — | — |
 | `blocked_by` | integer (may be absent) | — | While waiting for a turn, the number of the job whose open question occupies its place at the agent. |
