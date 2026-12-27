@@ -2816,6 +2816,230 @@ async fn a_running_apps_tool_is_called_and_its_answer_worded() {
     );
 }
 
+/// A judge may let the lamp answer a bystander. That opens neither an app tool nor a
+/// phrase, even if the model tries the function anyway. Help still works.
+#[tokio::test]
+async fn paired_tools_need_a_direct_opening() {
+    use crate::app_phrases::{APP_HELP, START_APP, tests as phrases};
+    use pai_msgs::CalledWhy::{Computer, ForMe, Name, Touch, Typed, Window};
+    for (why, direct) in [
+        (ForMe, false),
+        (Window, false),
+        (Name, true),
+        (Touch, true),
+        (Typed, true),
+        (Computer, true),
+    ] {
+        for (function, args) in [
+            (START_APP, json!({"words":"start my english lesson"})),
+            ("gym_coach_set_plan", json!({"days":3})),
+        ] {
+            let mut apps = app_tools::tests::played(Ok(json!({})));
+            apps.phrases = vec![phrases::lessons()];
+            apps.helps = vec![phrases::lessons_help()];
+            let (mind, model, _, stage) = acting(
+                vec![
+                    Turn::says(&[]).calling(function, args),
+                    Turn::says(&["Okay."]),
+                ],
+                Stage {
+                    apps: Some(apps),
+                    ..Stage::default()
+                },
+            );
+            let request = Line {
+                why: Some(why),
+                ..line("l-a", "I'd like to train three days a week.")
+            };
+            let (decision, _) = hear(&mind, request).await;
+            let offered = &model.asked()[0].tools;
+            assert!(offered.iter().any(|n| n == APP_HELP));
+            assert_eq!(
+                offered.iter().any(|n| n == function),
+                direct,
+                "{why:?} {function}"
+            );
+            let apps = stage.apps.as_ref().unwrap();
+            let calls = apps.asked.lock().unwrap().len() + apps.started.lock().unwrap().len();
+            assert_eq!(calls, usize::from(direct), "{why:?} {function}");
+            assert_eq!(decision.acts.iter().any(|act| act.actor == "apps"), direct);
+        }
+    }
+}
+
+#[tokio::test]
+async fn paired_tools_follow_the_settled_call_after_a_pause() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    for (before, after) in [(ForMe, Name), (Name, ForMe)] {
+        let turns = (0..2).map(|_| Turn::says(&["Okay."])).collect();
+        let (mind, model, ..) = acting(
+            turns,
+            Stage {
+                apps: Some(app_tools::tests::played(Ok(json!({})))),
+                says_end: Some(Went::Did),
+                ..Stage::default()
+            },
+        );
+        let mut request = said_ago("h-1.2-3", "I'd like to train three days a week.", 1);
+        request.why = Some(before);
+        mind.begin(request.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        request.why = Some(after);
+        mind.hear_aloud(request).await.expect("answered");
+        let offers: Vec<_> = model
+            .asked()
+            .iter()
+            .map(|ask| ask.tools.iter().any(|name| name == "gym_coach_set_plan"))
+            .collect();
+        assert_eq!(offers, [before == Name, after == Name]);
+    }
+}
+
+#[tokio::test]
+async fn paired_tools_pin_a_known_local_default() {
+    struct Route(&'static str);
+    impl Senses for Route {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn status(&self, of: &str) -> Value {
+            assert_eq!(of, status::COMPUTER);
+            json!({"ok":true,"work_goes_to":self.0})
+        }
+    }
+    for place in ["robot", "office"] {
+        let handed = Handed::answering(Ok(()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"Find my notes"})),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model,
+            Arc::new(Route(place)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        hear(
+            &mind,
+            Line {
+                why: Some(pai_msgs::CalledWhy::ForMe),
+                ..line("l-1", "Find my notes")
+            },
+        )
+        .await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), usize::from(place == "robot"));
+        if place == "robot" {
+            assert_eq!(asks[0].1.on.as_deref(), Some("robot"));
+        }
+    }
+}
+
+/// With no destination, even ordinary work may go to a paired computer. A named
+/// computer and no identifiable speaker cannot leave a question anyone can grant.
+#[tokio::test]
+async fn paired_tools_check_the_default_route_and_the_speaker() {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    for (why, place, sent) in [
+        (ForMe, None, false),
+        (ForMe, Some("office"), false),
+        (ForMe, Some("robot"), true),
+        (Name, None, true),
+        (Name, Some("office"), true),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let turns = vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"Find my notes","on":place})),
+            Turn::says(&["Okay."]),
+        ];
+        let (mind, model, _) = tasked(turns, &handed);
+        let request = Line {
+            why: Some(why),
+            ..line("l-1", "Find my notes")
+        };
+        let (decision, _) = hear(&mind, request).await;
+        assert_eq!(handed.asks().len(), usize::from(sent), "{why:?} {place:?}");
+        if !sent {
+            assert!(decision.acts.is_empty());
+            assert!(
+                model.asked()[1].messages.last().unwrap()["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains(tasks::ASK_FIRST)
+            );
+            assert!(mind.asked_first.lock().unwrap().is_empty());
+        }
+    }
+}
+
+#[tokio::test]
+async fn paired_tools_wait_for_the_same_speakers_yes_to_all_the_work() {
+    for (face, reply, all, sent) in [
+        ("7", "yes", "no", true),
+        ("7", "no", "", false),
+        ("8", "yes", "", false),
+        ("7", "yes", "yes", false),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let mut turns = vec![
+            Turn::says(&[]).calling(
+                START_TASK,
+                json!({"task":"Find my notes","on":"office","args":{"task":"Other work"}}),
+            ),
+            Turn::says(&["Find your notes on the office computer?"]),
+            Turn::says(&["Okay."]),
+        ];
+        if face == "7" {
+            turns.push(Turn::says(&[reply]));
+            if reply == "yes" {
+                turns.push(Turn::says(&[all]));
+                turns.push(Turn::says(&["Okay."]));
+            }
+        }
+        let model = Scripted::new(turns);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Remembers::default()),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let judged = |id: &str, face: &str, words: &str| Line {
+            why: Some(pai_msgs::CalledWhy::ForMe),
+            face: Some(face.into()),
+            ..line(id, words)
+        };
+        let (first, _) = hear(
+            &mind,
+            judged("l-1", "7", "Find my notes on the office computer."),
+        )
+        .await;
+        assert!(first.acts.is_empty() && handed.asks().is_empty());
+        assert_eq!(mind.asked_first.lock().unwrap().len(), 1);
+        hear(&mind, judged("l-2", face, reply)).await;
+        if face != "7" {
+            let next = &model.asked()[2];
+            assert!(!next.system.contains("Run the task"));
+            assert!(
+                !next
+                    .messages
+                    .iter()
+                    .any(|m| m.to_string().contains("Run the task"))
+            );
+        }
+        let asks = handed.asks();
+        assert_eq!(asks.len(), usize::from(sent), "{face} {reply} {all}");
+        if sent {
+            assert_eq!(asks[0].1.on.as_deref(), Some("office"));
+            assert_eq!(asks[0].2, "Find my notes");
+        }
+    }
+}
+
 fn volume_down() -> Value {
     json!({"name": acts::SET_SETTING, "description": pai_msgs::Setting::description(),
            "parameters": pai_msgs::Setting::parameters()})
@@ -14353,8 +14577,11 @@ async fn a_program_that_takes_the_line_speaks_for_itself() {
         });
         let model = Scripted::new(turns);
         let mind = Mind::new(model.clone(), room, kept.clone(), stage.clone());
-        mind.hear_aloud(said_ago("h-1.2-3", "let's do some English", 1))
-            .await;
+        mind.hear_aloud(Line {
+            why: Some(pai_msgs::CalledWhy::Name),
+            ..said_ago("h-1.2-3", "Hey Lamp, let's do some English", 1)
+        })
+        .await;
         let asked = stage.apps.as_ref().unwrap().started.lock().unwrap().clone();
         let start = ("h-1.2-3", "english-lessons", "start my english lesson");
         let start = (start.0.to_owned(), start.1.to_owned(), start.2.to_owned());

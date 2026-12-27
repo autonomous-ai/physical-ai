@@ -206,6 +206,13 @@ impl Line {
         self.note
     }
 
+    /// A verdict lets us answer someone. Only an explicit opening (including typed chat)
+    /// lets us send their words to an app or computer without checking with them first.
+    fn directly_opened(&self) -> bool {
+        use pai_msgs::CalledWhy::{ForMe, Window};
+        !self.is_note() && !matches!(self.why, Some(ForMe | Window))
+    }
+
     /// What an answer to `other`, this same line later, is told otherwise than one to it, as the journal
     /// says it. Nothing when it is told the same: a talk is begun at a pause, before anybody knows that
     /// the line ends there or that its name was heard, and what is only known by then and told to
@@ -3277,6 +3284,11 @@ impl Mind {
                 results.push(acts::not_taken(why));
                 continue;
             }
+            // A model can request a phrase even if start_app was left out of its tools.
+            if of_a_program && !line.directly_opened() {
+                results.push(tasks::ask_directly());
+                continue;
+            }
             if answer.whose_yes(call).is_none()
                 && let Err(which) = answer.several.asked(call)
             {
@@ -3782,7 +3794,8 @@ impl Mind {
             whether: whether.to_owned(),
             will: None,
             whose,
-            while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL].contains(&function),
+            while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL, tasks::START_TASK]
+                .contains(&function),
             line: answer.cause_id.clone(),
             at_us: now_us,
             first_us: now_us,
@@ -4221,6 +4234,66 @@ impl Mind {
                 "now": tasks::WORK_UNDER_WAY});
             let not = Some(why.to_owned());
             return (Some(Act::new("tasks", "run", not)), told);
+        }
+        // Pin a local default before dispatch. If the default changes after the
+        // read, the work still cannot silently move to a paired computer.
+        let confirming = answer.their_yes.as_ref().is_some_and(|(asked, ..)| {
+            asked
+                .call()
+                .is_some_and(|call| call.name == tasks::START_TASK)
+        });
+        let check = !is_skill && (!line.directly_opened() || confirming);
+        if check && ask.on.is_none() {
+            let senses = self.senses.clone();
+            let status = tokio::task::spawn_blocking(move || senses.status(status::COMPUTER)).await;
+            if status.is_ok_and(|s| s["ok"] == true && s["work_goes_to"] == pai_msgs::ROBOT) {
+                ask.on = Some(pai_msgs::ROBOT.to_owned());
+            }
+        }
+        // A spoken yes must be to the exact work and destination, from the same speaker.
+        if check && ask.on.as_deref() != Some(pai_msgs::ROBOT) {
+            let Some(place) = ask.on.as_deref() else {
+                return (None, tasks::ask_directly());
+            };
+            let Some(whose) = person
+                .clone()
+                .map(Whose::Person)
+                .or_else(|| answer.face_n.map(Whose::Face))
+            else {
+                return (None, tasks::ask_directly());
+            };
+            // Only the fields sent to the worker belong in an approval. In particular, an
+            // unrelated nested args object must not become a different call on replay.
+            let mut proposal = call.clone();
+            proposal.args = serde_json::json!({"on": place, "task": task});
+            for key in ["tell", tasks::BESIDE] {
+                if call.args[key] == true {
+                    proposal.args[key] = true.into();
+                }
+            }
+            let will = format!(
+                "Run the task {} on the computer {}.",
+                serde_json::json!(task),
+                serde_json::json!(place)
+            );
+            let whether = format!("whether they want you to do this: {will}");
+            let yes = self.their_yes(
+                &proposal,
+                (tasks::START_TASK, &whether, whose),
+                turn,
+                answer,
+            );
+            match yes {
+                Yes::Said => {}
+                Yes::Already(told) => return (None, told),
+                Yes::Cut => return (None, acts::not_taken(rules::why::CUT)),
+                _ => {
+                    return (
+                        None,
+                        answer.asks_of(&yes, will, asked_first::ask_first(&whether)),
+                    );
+                }
+            }
         }
         ask.tell = !is_skill && call.args["tell"] == true;
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;

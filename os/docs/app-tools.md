@@ -160,17 +160,28 @@ runs the same ones, and the voice runs the link's own again at each read):
   Shall I?"). It is the only app-written text Lamp ever speaks, and only as
   that read-back. See "Rules" below.
 
-## The mind: the same tools, once it answers
+## When the mind offers an app's tools
 
-`pai-mind` offers a running app's tools too, on every line it answers
-(`crates/mind/src/app_tools.rs`; [mind.md](mind.md), "What it asks"). Held as
-below: the same names, checks, frame, bound (1,536 bytes), 5 s wait, `phrases`
-rule and `tools` in a result, and no `outside` tool. Different: there is no
-section in the notes, only each function's own description; a turn is not
-narrowed after a result, since the round that words a result is given no
-function and later lines are not told it; and nothing depends on whose turn it
-is, on the care hold, or on the lamp being private (while it is, no line is
-heard). pai-control doesn't check that last one either.
+`pai-mind` offers a running app's tools and `start_app` when a person calls
+the lamp by name, taps it, types to it or speaks through a paired opening.
+A line admitted by the addressee judge or heard in the window after the
+lamp speaks can still get an answer and app help. To use an app, the
+person can call the lamp by name or tap it and ask again. The settled
+call decides, even if the lamp began thinking during a pause. A program's
+own note and a care turn never open this route.
+
+On those indirect lines, sending a task to a named computer requires the
+lamp to ask the identified speaker about the work and destination. Only
+their yes after hearing the whole proposal can send it. Without a speaker
+or a specific computer, the lamp asks for a direct request. Work explicitly
+routed to the lamp can go ahead, including when the lamp verifies and pins
+a local default.
+
+The app's functions keep the names, checks, frame, 1,536 byte bound, 5 s
+wait, `phrases` rule and `tools` in a result described below. The mind
+omits `outside` tools. Each function has its own description. The round
+that words a result has no functions and later lines are not told the
+result. See `crates/mind/src/app_tools.rs` and [mind.md](mind.md).
 
 ## The voice: a section of their own, beside the skills'
 

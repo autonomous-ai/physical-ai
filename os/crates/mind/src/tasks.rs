@@ -113,6 +113,12 @@ pub fn hands_over(name: &str) -> bool {
 }
 /// Why it didn't, as the model is told it.
 pub const ASK_FIRST: &str = "ask_them_first";
+
+/// Without a particular destination and speaker there is no proposal a yes can identify.
+pub(crate) fn ask_directly() -> Value {
+    json!({"ok":false, "state":"not_done", "why":ASK_FIRST,
+        "next":"Nothing was sent. Ask them to call you by name or tap you and repeat the request, naming the app or computer."})
+}
 /// The action layer, the one server whose answers about work are taken
 /// (`deploy/product/pai-act.service`).
 const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];

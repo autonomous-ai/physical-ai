@@ -55,6 +55,8 @@ pub(crate) struct First {
     pub settings: Vec<Value>,
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
+    /// Whether changing from a judged line to an explicit opening changes the offer.
+    has_app_actions: bool,
     pub world: Option<Value>,
     pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// Who said the line ([`Answer::person`]).
@@ -468,6 +470,10 @@ impl Mind {
         {
             // The request may be the same, but an answer begun for another addressee can greet them by the wrong name.
             Some("called_otherwise")
+        } else if begun.first.has_app_actions
+            && line.directly_opened() != begun.line.directly_opened()
+        {
+            Some("app_tools_changed")
         } else if let Some(what) = as_heard_now.told_otherwise(line) {
             Some(what)
         } else if begun.whose != whose(line, world.as_ref()) {
@@ -751,6 +757,17 @@ impl Mind {
         if self.tasks.is_some() {
             open.extend(self.agents_ask(line, person.as_deref(), world.as_ref()));
         }
+        // A proposed handoff names the computer and the work. Keep it out of
+        // another speaker's prompt as well as refusing their yes.
+        open.retain(|asked| {
+            asked
+                .call()
+                .is_none_or(|call| call.name != tasks::START_TASK)
+                || asked
+                    .whose
+                    .words(line, person.as_deref(), world.as_ref())
+                    .is_some()
+        });
         open.sort_by_key(|asked| {
             let theirs = asked.whose.words(line, person.as_deref(), world.as_ref());
             let last_us = asked.last_us(&own, now_us);
@@ -1013,6 +1030,7 @@ impl Mind {
         if work_read.is_some() {
             tools.push(work::tool());
         }
+        let has_app_actions = !line.care && (!read.running.is_empty() || !read.phrases.is_empty());
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             crate::yours::offer(&mut tools);
@@ -1025,7 +1043,15 @@ impl Mind {
             tools.extend(acts::turn_skills(&read.turnable));
             // In a care turn the lamp answers the person itself: nothing of a program is offered.
             if !line.care {
-                tools.extend(crate::app_phrases::functions(&read.phrases, &read.helps));
+                let phrases = if line.directly_opened() {
+                    read.phrases.as_slice()
+                } else {
+                    &[]
+                };
+                tools.extend(crate::app_phrases::functions(phrases, &read.helps));
+                if has_app_actions && !line.directly_opened() {
+                    system.push_str("\n\nThey haven't called you directly. To use a running app they can call you by name or tap you and ask again. App help is still available where listed.");
+                }
             }
             // A call with nothing in it that can be read is offered nothing, below.
             if !(line.all_words().trim().is_empty() && left.open.is_empty()) {
@@ -1033,7 +1059,7 @@ impl Mind {
             }
         }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
-        let apps = if line.care {
+        let apps = if line.care || !line.directly_opened() {
             Vec::new()
         } else {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
@@ -1101,6 +1127,7 @@ impl Mind {
             settings: read.settings,
             skills: read.skills,
             apps,
+            has_app_actions,
             missing,
             world: read.world,
             work_read,
