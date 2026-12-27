@@ -642,6 +642,7 @@ impl Mind {
 
 /// What one moment or talk has to word and say, and by when.
 struct Wording<'a> {
+    world: Option<&'a Value>,
     /// The decision's id.
     id: &'a str,
     system: String,
@@ -827,6 +828,7 @@ impl Mind {
         system.push_str(&crate::saying_note(world.as_ref()));
         let ids: Vec<String> = taken.iter().map(|impulse| impulse.id.clone()).collect();
         let wording = Wording {
+            world: world.as_ref(),
             id: &id,
             system,
             ask: ask_of(&briefed),
@@ -1283,6 +1285,7 @@ impl Mind {
         let spoken = spoken_in(theirs, set.as_deref().unwrap_or("en"));
         let ring = matches!(owed, Some(Owed::Plain(_)));
         let wording = Wording {
+            world: world.as_ref(),
             id: &id,
             system,
             ask: match &owed {
@@ -1432,6 +1435,7 @@ impl Mind {
         reply: &mut (impl FnMut(Taken) + Send),
     ) -> Decision {
         let Wording {
+            world,
             id,
             system,
             ask,
@@ -1481,6 +1485,11 @@ impl Mind {
                     Ask::line(&system, &ask, tools).of("a moment's words", crate::model::A_TALK);
                 telling.ask(self.model.as_ref(), ask)
             }
+        };
+        let checking = if to == SaidFor::Own && !in_need && !ahead {
+            self.check_talk(world)
+        } else {
+            None
         };
         let mut clauses = Clauses::default();
         let mut calls = Vec::new();
@@ -1606,7 +1615,8 @@ impl Mind {
         } else if own_words.is_empty() {
             None
         } else {
-            let (guest, repeat) = tokio::join!(self.guest_quiet(&own_words, deadline), left_open);
+            let (guest, repeat) =
+                tokio::join!(self.guest_quiet(&own_words, deadline, checking), left_open);
             guest.or(repeat)
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
@@ -1966,7 +1976,7 @@ impl Mind {
         line: pai_msgs::LineFits,
         by: Instant,
     ) -> pai_msgs::MindMomentReply {
-        let why = self.guest_quiet(&line.words, by).await;
+        let why = self.guest_quiet(&line.words, by, None).await;
         pai_msgs::MindMomentReply {
             taken: why.is_none().then_some(line.id).into_iter().collect(),
             why: why.map(str::to_owned),

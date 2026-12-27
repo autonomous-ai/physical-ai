@@ -22121,8 +22121,8 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
 }
 
 /// Two people talk to each other, or one is on the phone, and the thinking chose a remark before anybody
-/// knew that the line wasn't for the lamp. Once it is worded the model is asked two things, by
-/// themselves and side by side: whether their talk goes on, and whether this can't wait. One that goes on
+/// knew that the line wasn't for the lamp. The model is asked whether their talk goes on during
+/// wording, and whether the finished remark can wait once the words are there. One that goes on
 /// and words that can wait leave it unsaid and taken, its nod with it. With a missing answer it needs
 /// a clear reason to speak from the other one. What it asks after is the room as it is by then. With nobody
 /// talking, or the last line said to it, nobody is asked, nor for the answer to a line or for what somebody
@@ -22293,6 +22293,27 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             assert_eq!(asks.len(), 1, "{what}");
         }
     }
+}
+
+/// A second line can have the very same words. The verdict on the first cannot clear the second.
+#[tokio::test]
+async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
+    let turns = ["no", "yes", "no"].map(|word| Turn::says(&[word]));
+    let (mind, model, room, _, _) = in_a_room(Room::default(), None, turns.into());
+    let heard = |at| {
+        json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
+            "heard": {"words": "Hello?", "faced": false, "called": {"open": false}}
+        }]}})
+    };
+    let now = crate::clock::now_us();
+    let checking = mind.check_talk(Some(&heard(now - 1)));
+    assert_eq!(model.asked().len(), 1);
+    *room.world.lock().unwrap() = Some(heard(now));
+    let until = std::time::Instant::now() + Duration::from_secs(1);
+    let why = mind.guest_quiet("Here is an idea.", until, checking).await;
+    assert_eq!(why, Some(moment::quiet::OTHERS_TALK));
+    assert_eq!(model.asked().len(), 3);
 }
 
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of

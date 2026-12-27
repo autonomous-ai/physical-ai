@@ -2,10 +2,10 @@
 //! or somebody on the phone, aren't broken into for what can wait. The question whom a line was said to
 //! ([`crate::for_me`]) has its answer a second after the thinking chose to say something, and the thinking
 //! wasn't told of it: of forty lines between two people it put a remark into ten (the test lamp, 26 Dec;
-//! #12964). So it is asked here, once the words are there, of the room as it is by then, and by itself: a
+//! #12964). So it is asked here, separately, and checked against the room once the words are there: a
 //! model that words a remark and judges at once whether to say it says it.
-use crate::for_me::{To, one_word, quoted};
-use crate::model::{A_WORD, Ask};
+use crate::for_me::{To, first_word_of, quoted};
+use crate::model::{A_WORD, Ask, Piece};
 use crate::moment::quiet;
 use crate::{Mind, ago, clock, lately};
 use pai_msgs::WorldHappened;
@@ -39,14 +39,31 @@ fn whom(to: Option<To>) -> Option<&'static str> {
     })
 }
 
+type Answer = tokio::sync::mpsc::Receiver<Piece>;
+
+/// Compare the time of the sound, not its changing age in the question.
+#[derive(PartialEq)]
+struct Talk(Vec<(u64, &'static str, String)>);
+
+impl Talk {
+    fn question(&self, now_us: u64) -> String {
+        self.0
+            .iter()
+            .map(|(at, whom, words)| {
+                let since = Duration::from_micros(now_us.saturating_sub(*at));
+                format!("- {}, {whom}: {}", ago(since), quoted(words))
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+/// A question already being answered while the lamp finds its words.
+pub(crate) struct Checking(Talk, Answer);
+
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
 /// `to` knows whom each was said to. None when there is nothing.
-fn told(
-    world: &Value,
-    to: impl Fn(&str) -> Option<To>,
-    forgot_us: u64,
-    now_us: u64,
-) -> Option<String> {
+fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Option<Talk> {
     let list = WorldHappened::deserialize(world.get("happened")?).ok()?;
     let mut lines = Vec::new();
     for entry in list.entries.iter().rev() {
@@ -67,12 +84,11 @@ fn told(
         let judged = said_to.is_some_and(To::for_others)
             || lately::said_to_it(entry, heard, &list).is_some();
         if let (Some(words), Some(whom), true) = (words, whom, judged) {
-            let since = Duration::from_micros(now_us.saturating_sub(entry.at_us));
-            lines.push(format!("- {}, {whom}: {}", ago(since), quoted(words)));
+            lines.push((entry.at_us, whom, words.to_owned()));
         }
     }
     lines.reverse();
-    (!lines.is_empty()).then(|| lines.join("\n"))
+    (!lines.is_empty()).then_some(Talk(lines))
 }
 
 impl Mind {
@@ -107,20 +123,47 @@ impl Mind {
         self.senses.said_to(line).or_else(others)
     }
 
-    /// Why the lamp's own words must wait. With no talk to weigh, ask nothing.
-    pub(crate) async fn guest_quiet(&self, words: &str, until: Instant) -> Option<&'static str> {
-        let world = self.world().await?;
+    fn their_talk(&self, world: &Value) -> Option<Talk> {
         let to = |line: &str| {
             let said = self.said_to.lock().ok()?;
             said.iter().find(|(id, _)| id == line).map(|(_, to)| *to)
         };
-        let told = told(&world, to, self.senses.forgot_us(), clock::now_us())?;
+        told(world, to, self.senses.forgot_us())
+    }
+
+    /// This question needs only their lines. Start it alongside the wording.
+    pub(crate) fn check_talk(&self, world: Option<&Value>) -> Option<Checking> {
+        let talk = self.their_talk(world?)?;
+        let said = talk.question(clock::now_us());
+        Some(Checking(
+            talk,
+            self.guest_ask(GOES_ON, format!("Said:\n{said}")),
+        ))
+    }
+
+    /// Why the lamp's own words must wait. With no talk to weigh, ask nothing.
+    pub(crate) async fn guest_quiet(
+        &self,
+        words: &str,
+        until: Instant,
+        checking: Option<Checking>,
+    ) -> Option<&'static str> {
+        let Some(world) = self.world().await else {
+            return checking.map(|_| quiet::MODEL);
+        };
+        let talk = self.their_talk(&world)?;
         let began = Instant::now();
+        let told = talk.question(clock::now_us());
+        // Somebody may have spoken, or the judge settled whom a line was for.
+        // Never use an answer about the earlier talk in that case.
+        let answer = match checking {
+            Some(Checking(prior, answer)) if prior == talk => answer,
+            _ => self.guest_ask(GOES_ON, format!("Said:\n{told}")),
+        };
         let means = format!("Said:\n{told}\nThe lamp means to say: {}", quoted(words));
-        // Side by side: neither needs the other's answer.
         let (goes_on, cant_wait) = tokio::join!(
-            self.guest_word(GOES_ON, format!("Said:\n{told}"), until),
-            self.guest_word(CANT_WAIT, means, until)
+            Self::guest_word(answer, until),
+            Self::guest_word(self.guest_ask(CANT_WAIT, means), until)
         );
         // Only an end to their talk or a warning that cannot wait lets the
         // lamp break in. A missing verdict tells us neither.
@@ -145,8 +188,8 @@ impl Mind {
     pub(crate) async fn fits_beside_somebody_in_need(&self, words: &str, until: Instant) -> bool {
         let means = format!("The lamp means to say: {}", quoted(words));
         let (danger, somebody) = tokio::join!(
-            self.guest_word(IN_DANGER, means.clone(), until),
-            self.guest_word(ABOUT_SOMEBODY, means, until)
+            Self::guest_word(self.guest_ask(IN_DANGER, means.clone()), until),
+            Self::guest_word(self.guest_ask(ABOUT_SOMEBODY, means), until)
         );
         let fits = danger.as_deref() == Some("yes") && somebody.as_deref() == Some("no");
         eprintln!(
@@ -156,11 +199,15 @@ impl Mind {
         fits
     }
 
-    /// The model's yes or no to one of a guest's two questions, or none by `until`.
-    async fn guest_word(&self, question: &str, asked: String, until: Instant) -> Option<String> {
+    fn guest_ask(&self, question: &str, asked: String) -> Answer {
         let ask =
             Ask::line(question.trim_end(), &asked, Vec::new()).of("whether a guest may", A_WORD);
-        let word = tokio::time::timeout_at(until.into(), one_word(&*self.model, ask)).await;
+        self.model.ask(ask)
+    }
+
+    /// The model's yes or no to one of a guest's two questions, or none by `until`.
+    async fn guest_word(answer: Answer, until: Instant) -> Option<String> {
+        let word = tokio::time::timeout_at(until.into(), first_word_of(answer)).await;
         match word {
             Ok(Ok(word)) => ["yes", "no"]
                 .into_iter()
@@ -208,7 +255,7 @@ mod tests {
             ];
             said.iter().find(|(id, _)| *id == line).map(|(_, to)| *to)
         };
-        told(&world, to, forgot_s * S, 100 * S)
+        told(&world, to, forgot_s * S).map(|talk| talk.question(100 * S))
     }
 
     #[test]
