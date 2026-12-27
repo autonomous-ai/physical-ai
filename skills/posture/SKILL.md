@@ -33,7 +33,7 @@ Without the desk noticing, or with the pictures not going out, there is no readi
 nothing. It keeps nothing about you: no picture, no reading after you stand up; off is one line
 with its name.
 
-A core skill, on in the product. Its owner can turn it off.
+Left out of the product until the reading is back (switched off since 30 November 2026).
 
 If asked about it, the lamp says something like: "If you've sat badly for
 a minute, I'll mention what to ease. Say
