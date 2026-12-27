@@ -325,7 +325,7 @@ impl Lookups {
 
     /// Keep completed, unrelated pages by id. A result still on the way
     /// has no checkable text yet and cannot cross this revision.
-    pub fn forget_about(&mut self, change: &pai_msgs::thought_forget::Change) -> Vec<String> {
+    pub fn forget_about(&mut self, change: &pai_msgs::thought_forget::ForgetChange) -> Vec<String> {
         self.since.fetch_add(1, Ordering::AcqRel);
         self.unasked.retain(|(ask, _)| !change.matches(&ask.words));
         let mut lost = Vec::new();
@@ -484,7 +484,7 @@ mod tests {
                 json!([{"text":text}]),
             );
         }
-        let change = pai_msgs::thought_forget::Change {
+        let change = pai_msgs::thought_forget::ForgetChange {
             before: "a".into(),
             after: "b".into(),
             about: vec![vec!["cup".into()]],

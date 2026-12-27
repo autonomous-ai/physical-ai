@@ -4196,7 +4196,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`memory/ahead`](#topic-memory-ahead) | `pai_msgs/MemoryAhead` | latest | at least every 1 s | not seen on the lamp read | Whether memory holds a recall for the open line (contract 0.5): `line` (null when none), `known` (a recall under way or ready is only for a known person; an unknown one's is `none`), `state` (`reca`… |
 | [`memory/forget_calls`](#topic-memory-forget_calls) | `pai_msgs/ServiceCall` | event | as it happens | not seen on the lamp read | One completed request on the restricted forget socket. |
 | [`memory/forgot`](#topic-memory-forgot) | `pai_msgs/MemoryForgot` | event | as it happens | none in 4 s | Memory has forgotten everything it kept under a person, asked by the app or by voice: the person's id only, or none for every person (memory.md). |
-| [`memory/forgot_one`](#topic-memory-forgot_one) | `pai_msgs/MemoryForgotOne` | event | as it happens | not seen on the lamp read | Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. |
+| [`memory/forgot_one`](#topic-memory-forgot_one) | `pai_msgs/MemoryForgotOne` | event | as it happens | not seen on the lamp read | Memory was asked to forget one thing (`forget_about`) and is done, found or not (0.108, 0.493). |
 | [`memory/pages`](#topic-memory-pages) | `pai_msgs/MemoryPages` | latest | at least every 1 s | not seen on the lamp read | How often each of memory's pages was written since memory started (contract 0.115): `run`, `pages` (`person`, `yesterday`, `today`, `place`, `self`, `learned`, `moments`, and `asked`, what was aske… |
 | [`memory/rules`](#topic-memory-rules) | `pai_msgs/Rules` | latest | as it happens | 1 in 4 s | What the people at the lamp asked of it from then on, as a count (contract 0.263): `rules`, how many of the room's wishes hold. |
 | [`memory/today`](#topic-memory-today) | `pai_msgs/MemoryToday` | latest | as it happens | not seen on the lamp read | Today's page and what the room asked of the lamp (contract 0.150): `day` (`YYYY-MM-DD`), `text`, at most 8 KiB, its newest lines when longer, `asked`, each `{id, text}`, and `forgot`, the newest fo… |
@@ -4846,7 +4846,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MemoryForgotOne` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Memory was asked to forget one thing (`forget_about`) and is done, found or not (contract 0.108): `{}`, never what it was about. Said by memory with `--bus-root`, after the asker's answer; `pai-thought` lets the day's picture descriptions go on it, and `pai-mind` all that was said before it. `memory_topics()` lists it
+Memory was asked to forget one thing (`forget_about`) and is done, found or not (0.108, 0.493). Empty or the opaque `{forgot}` mark, never the subject. The thinking keeps unrelated descriptions on a verified private handoff. The talk lets go of the earlier conversation. `memory_topics()` lists it
 
 - **Published by:** Memory, with `--bus-root`
 - **Listened to by:** not said in docs/bus.md

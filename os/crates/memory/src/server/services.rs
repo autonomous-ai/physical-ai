@@ -858,7 +858,7 @@ impl Server {
         }
         let scope = match (before, scoped.as_ref(), subjects) {
             (Some(before), Some(pages), Some(about)) if result.is_ok() => {
-                Some(pai_msgs::thought_forget::Change {
+                Some(pai_msgs::thought_forget::ForgetChange {
                     before,
                     after: pages.forgot(),
                     about,

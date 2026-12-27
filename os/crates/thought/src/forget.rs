@@ -1,13 +1,13 @@
 //! A private copy of memory's own match, for one transition only.
 //! The notice and the page revision can arrive in either order.
 use pai_bus::{Bus, service::Server};
-use pai_msgs::thought_forget::{self, Change};
+use pai_msgs::thought_forget::{self, ForgetChange};
 use std::io;
 use std::sync::mpsc::{self, Receiver};
 
 /// Accept from memory alone. No calls back to memory on this thread: the
 /// store owner can be waiting for this receipt while the stream asks a page.
-pub fn listen(bus: &Bus, source: &str, room: usize) -> io::Result<Receiver<Change>> {
+pub fn listen(bus: &Bus, source: &str, room: usize) -> io::Result<Receiver<ForgetChange>> {
     let server = Server::bind_private(
         bus,
         thought_forget::SERVICE,
@@ -18,7 +18,7 @@ pub fn listen(bus: &Bus, source: &str, room: usize) -> io::Result<Receiver<Chang
     listen_on(server, room)
 }
 
-fn listen_on(server: Server, room: usize) -> io::Result<Receiver<Change>> {
+fn listen_on(server: Server, room: usize) -> io::Result<Receiver<ForgetChange>> {
     let (send, receive) = mpsc::sync_channel(room);
     pai_ipc::spawn_without_signals("forget", move || {
         let mut server = server;
@@ -26,9 +26,9 @@ fn listen_on(server: Server, room: usize) -> io::Result<Receiver<Change>> {
             let Some(mut request) = next else {
                 continue;
             };
-            let result = serde_json::from_value::<Change>(request.body.take())
+            let result = serde_json::from_value::<ForgetChange>(request.body.take())
                 .ok()
-                .filter(Change::valid)
+                .filter(ForgetChange::valid)
                 .and_then(|change| {
                     let receipt = serde_json::json!({"forgot":change.after});
                     send.try_send(change).ok().map(|()| receipt)
@@ -45,7 +45,7 @@ fn listen_on(server: Server, room: usize) -> io::Result<Receiver<Change>> {
 pub enum Forget {
     None,
     All,
-    About(Change),
+    About(ForgetChange),
 }
 
 /// Each private call is issued *after* deletion, before any public notice.
@@ -56,7 +56,7 @@ pub fn resolve(
     page: Option<&str>,
     notices: &[Option<String>],
     all: bool,
-    changes: Vec<Change>,
+    changes: Vec<ForgetChange>,
 ) -> Forget {
     if all || notices.iter().any(Option::is_none) {
         return Forget::All;
@@ -87,8 +87,8 @@ pub fn resolve(
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn change(before: &str, after: &str, word: &str) -> Change {
-        Change {
+    fn change(before: &str, after: &str, word: &str) -> ForgetChange {
+        ForgetChange {
             before: before.into(),
             after: after.into(),
             about: vec![vec![word.into()]],

@@ -2128,7 +2128,7 @@ impl Stream {
     pub fn forget_about(
         &mut self,
         opening: String,
-        change: &pai_msgs::thought_forget::Change,
+        change: &pai_msgs::thought_forget::ForgetChange,
         fresh: &mut Fresh,
         now: u64,
         lost_pages: &[String],
@@ -5116,7 +5116,7 @@ mod stream_state {
 
     #[test]
     fn a_pending_remark_follows_its_source_even_without_the_same_words() {
-        let change = pai_msgs::thought_forget::Change {
+        let change = pai_msgs::thought_forget::ForgetChange {
             before: "a".into(),
             after: "b".into(),
             about: vec![vec!["party".into()]],

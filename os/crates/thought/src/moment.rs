@@ -181,7 +181,7 @@ impl Moments {
 
     /// A picture without a final description cannot be checked. Completed
     /// independent notes still have their own identity.
-    pub fn forget_about(&mut self, change: &pai_msgs::thought_forget::Change) {
+    pub fn forget_about(&mut self, change: &pai_msgs::thought_forget::ForgetChange) {
         self.held.clear();
         self.writing = None;
         self.chosen
@@ -364,7 +364,7 @@ mod tests {
         let mut moments = moments(vec![]);
         moments.keep("s-1", S, "red bicycle", None);
         moments.keep("s-2", 2 * S, "a rose", None);
-        moments.forget_about(&pai_msgs::thought_forget::Change {
+        moments.forget_about(&pai_msgs::thought_forget::ForgetChange {
             before: "a".into(),
             after: "b".into(),
             about: vec![vec!["bicycle".into()]],

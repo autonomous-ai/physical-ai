@@ -55,7 +55,7 @@ impl ForgotOut {
     /// is what remains of the caller's, after its own answer has gone out.
     pub fn offer(
         &self,
-        change: thought_forget::Change,
+        change: thought_forget::ForgetChange,
         deadline: std::time::Instant,
     ) -> Option<thought_forget::Notice> {
         use pai_bus::service::{Client, call_id};

@@ -20,13 +20,13 @@ pub struct Notice {
 /// No Debug: this contains a person's words.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Change {
+pub struct ForgetChange {
     pub before: String,
     pub after: String,
     pub about: Vec<Vec<String>>,
 }
 
-impl Change {
+impl ForgetChange {
     pub fn valid(&self) -> bool {
         let mark =
             |s: &str| !s.is_empty() && s.len() <= 16 && s.bytes().all(|b| b.is_ascii_hexdigit());

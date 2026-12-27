@@ -250,7 +250,10 @@ impl SeenDay {
     /// Only a continuous change is safe to apply selectively. Rewrite the
     /// descriptions before their mark. A failed rewrite must not leave the
     /// previous file usable as the new day.
-    pub fn forget_about(&mut self, change: &pai_msgs::thought_forget::Change) -> io::Result<()> {
+    pub fn forget_about(
+        &mut self,
+        change: &pai_msgs::thought_forget::ForgetChange,
+    ) -> io::Result<()> {
         if self.missed(&change.before) {
             self.forget()?;
         } else {
@@ -544,7 +547,7 @@ mod tests {
         day.add(NOON, None, "two red mugs").unwrap();
         day.add(NOON + 1, None, "the keys on the table").unwrap();
         day.add(NOON + 2, None, "a blue mug").unwrap();
-        let mut change = pai_msgs::thought_forget::Change {
+        let mut change = pai_msgs::thought_forget::ForgetChange {
             before: "a".into(),
             after: "b".into(),
             about: vec![vec!["red".into(), "mug".into()]],

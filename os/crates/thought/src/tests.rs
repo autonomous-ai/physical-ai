@@ -8081,7 +8081,7 @@ async fn forgetting_one_thing_preserves_only_unrelated_exchanges_and_pending_tal
     use crate::stream::{Heard, Said};
     for (word, keep) in [("party", true), ("hello", false)] {
         let (model, mut stream, _) = keeping(&awake()).await;
-        let change = pai_msgs::thought_forget::Change {
+        let change = pai_msgs::thought_forget::ForgetChange {
             before: "a".into(),
             after: "b".into(),
             about: vec![vec![word.into()]],
