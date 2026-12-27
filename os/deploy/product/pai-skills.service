@@ -6,8 +6,8 @@
 # installed off until their lamp checks. A skill speaks only through the voice's say service
 # (PAI_SAY=on in pai-voice.service, its socket in the group lampos); the voice has no hello of its own (#2825), so only
 # Welcome back greets, and its reminders and task news wait for their skills' asks (=skill).
-# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)
-# lets it through at a good moment, or not (docs/skills.md, "The ask"); nothing is done unweighed.
+# A skill's trigger starts nothing by itself but a warning: the thinking (pai-thought) asks for a skill on
+# skills/run when its moment has come (docs/skills.md, "The ask").
 [Unit]
 Description=lampOS skills (pai-skills)
 PartOf=pai.target

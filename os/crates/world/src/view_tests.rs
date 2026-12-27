@@ -3292,38 +3292,16 @@ fn each_part_that_is_not_well_is_told_with_its_words_and_since_when() {
 }
 
 #[test]
-fn the_lamp_waits_on_each_impulse_it_holds_and_on_the_minds_answer() {
+fn the_lamp_waits_on_the_minds_answer() {
     let mut run = Replay::new();
-    run.feed(
-        Input::Impulses,
-        "skills",
-        T0,
-        json!({ "impulses": [
-            { "id": "imp-1", "skill": "reminders", "kind": "owed", "words": true, "plain": true,
-              "person": null, "since_us": T0 - 5 * S, "until_us": T0 + 60 * S, "facts": {} },
-            { "id": "imp-2", "skill": "hello", "kind": "moment", "words": true, "plain": null,
-              "person": null, "since_us": T0, "until_us": T0 + 10 * S, "facts": {} } ] }),
-    );
     run.voice(T0 + S, "thinking");
     let waiting = run.world.view(T0 + S, false).lamp.clone().unwrap().waiting;
     let kinds: Vec<_> = waiting
         .iter()
         .map(|w| (w.kind.as_str(), w.since_us))
         .collect();
-    assert_eq!(
-        kinds,
-        [
-            ("owed:reminders", T0 - 5 * S),
-            ("moment:hello", T0),
-            ("answer", T0 + S)
-        ]
-    );
-    let json = serde_json::to_string(&waiting).unwrap();
-    assert!(
-        !json.contains("plain"),
-        "the impulse itself is not echoed: {json}"
-    );
-    // Impulses not renewed, and the voice speaking: nothing waited on.
+    assert_eq!(kinds, [("answer", T0 + S)]);
+    // The voice speaking: nothing waited on.
     run.voice(T0 + 5 * S, "speaking");
     assert!(
         run.world

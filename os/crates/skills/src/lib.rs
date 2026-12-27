@@ -7675,8 +7675,8 @@ pub struct Run {
     pub events: Vec<SkillEvent>,
     pub calls: Vec<Call>,
     /// What a skill starts by itself: its question (`{skill, act}`, with
-    /// the hello's `away_min` and `there_s`), which the program raises as an
-    /// impulse on `skills/impulses`. The calls wait for the choice's go.
+    /// the hello's `away_min` and `there_s`). Its trigger alone starts nothing: the thinking asks
+    /// for the skill by `skills/run`.
     /// None for what nobody weighs: a tool's run, an add-on.
     pub ask: Option<Value>,
     /// The run is one item's, from a trigger with `each`: with the skill's
@@ -12350,8 +12350,7 @@ fn note_brief(steps: &[(Option<Only>, Step)]) -> Option<String> {
     .map(|()| note.clone())
 }
 
-/// The question of the hello (Welcome back): the one that stays a `moment`
-/// on `skills/impulses`, once an hour to each person.
+/// The question of the hello (Welcome back).
 pub const HELLO: &str = "hello";
 
 /// A trigger held: the run is made with `question`, and the program raises

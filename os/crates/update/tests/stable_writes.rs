@@ -1084,8 +1084,8 @@ const EDITED: &[(&str, &str, &str)] = &[
          # for its hard rules, one hello an hour to each person among them (the first builder, 30 Oct, on the\n\
          # launch testers' findings); unanswered, it is not said. Without PAI_SKILLS_ASK every skill is asked\n\
          # about and refused, and nothing is done.\n",
-        "# What a skill starts by itself is raised as an impulse on skills/impulses, and the choice (pai-choice)\n\
-         # lets it through at a good moment, or not (docs/skills.md, \"The ask\"); nothing is done unweighed.\n",
+        "# A skill's trigger starts nothing by itself but a warning: the thinking (pai-thought) asks for a skill on\n\
+         # skills/run when its moment has come (docs/skills.md, \"The ask\").\n",
     ),
     (
         "product/pai-skills.service",
