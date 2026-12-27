@@ -229,9 +229,9 @@ class topics:
     mind_decision = Topic("mind/decision")
     """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`…"""
     mind_moment_reply = Topic("mind/moment/reply")
-    """`taken` (at most 32, only ids asked, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words;…"""
+    """`taken` (the talk's id or none, `check_answers`), `said` (never of nothing taken), `why` (a short code, only when nothing was said) and `say` (the `voice/say` ask that carries the first words; with…"""
     mind_moment_request = Topic("mind/moment/request")
-    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-choice`: 1 to 32 `impulses` by id, `opening`, `deadline_ms`, and a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own…"""
+    """The ask `mind/moment` (stem `pai_msgs/MindMoment`), from `pai-act`: a step's `talk` (`MindTalk`: `id`, `what` 1 to 480 bytes, a step's own bound, `answers` a line or none; contract 0.33; `args`, it…"""
     name_heard = Topic("name/heard")
     """Something like the lamp's name was heard in what its microphone hears (contract 0.342): `hearing`, which one it is, `score`, how sure `pai-name` is, from 0 to 1, how many milliseconds before this w…"""
     output_caps = Topic("output/caps")

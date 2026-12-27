@@ -42,28 +42,14 @@ failure by its short code: never the words.
 
 ## Moments
 
-`mind/moment` (private, `pai-act.service` as `pai`, and off Linux or in the virtual lamp's container (`LAMPOS_CONTAINER=1`) the mind's own user; `pai_msgs::MindMomentRequest`): the choice lets
-the impulses with words through at an opening (`{impulses, opening, deadline_ms}`) and asks the mind
-to say them. The mind reads the standing impulses (`skills/impulses`, kept),
-takes the asked ones with words that are a `moment` or the lamp's `own` (the hello, its line for
-company), words them in one model call from their skill, kind and facts (numbers and states only)
-and the world view, and says them through the voice (`voice/say`, `skill: mind`, exact). It answers
-`{taken, said}` as soon as the voice has taken the first clause, inside `deadline_ms` less 150 ms;
-the rest follows once written, unless a person's line or a newer moment has begun (one moment at a
-time). The ask to the voice carries the choice's own deadline, so the voice never starts words it
-was asked too late, and words it took past the mind's deadline are stopped (`cancel`): the choice
-then runs the skill, and the lamp never says a hello twice. Each says carries `start_before_us`
-3 s on, so words for a moment that has passed are never said. Only impulses that pass the contract's
-check and are still in date are taken, and the model is told never to recite the facts' numbers. An `owed` impulse is never taken:
-its words (a reminder's) stay with its skill and never travel on the bus, so the choice runs the
-skill plain. Past the deadline, or with the voice refusing, nothing is said and nothing taken: the
-choice runs the skill itself, and the lamp never says one thing twice. The decision goes out with
-`cause: moment` and the first taken impulse as `cause_id`.
-
-`voice/say` takes the mind only once the voice names `pai-mind.service` (as `pai`) among its callers:
-one line in pai-voice, asked of the Vision lead. What a person is doing (`world/doing`, contract 0.5)
-is not read yet: the choice holds an impulse while the person is busy, and it never reaches the
-model.
+`mind/moment` (private, `pai-act.service` as `pai`, and off Linux or in the virtual lamp's container (`LAMPOS_CONTAINER=1`) the mind's own user; `pai_msgs::MindMomentRequest`): `pai-act` asks for a `talk` of the
+thinking's in its turn (`{talk, opening, deadline_ms}`): what to say, never the words. The mind words it in one model call
+with the world view and what memory recalls for it, and says it through the voice (`voice/say`, `skill: mind`, exact). It
+answers `{taken, said}` as soon as the voice has taken the first clause, inside `deadline_ms`; the rest follows once
+written, unless a person's line or a newer moment has begun (one moment at a time). The ask to the voice carries the same
+deadline, so the voice never starts words it was asked too late, and words it took past it are stopped (`cancel`). Past the
+deadline, or with the voice refusing, nothing is said and nothing taken. A talk is said once by its id. While somebody is on
+a call (`world/doing`, contract 0.5) the lamp's own words wait, and what a person is doing never reaches the model.
 
 ## Acts
 
@@ -169,8 +155,8 @@ the voice warms its chat.
 `--clock-file` with `--boot-id` (both or neither) runs it on another clock, as the virtual lamp's
 scripted desk does (`pai-sim scene-clock DIR`: `DIR/scene-clock` and `pai-sim-scene`), as
 `pai-posture`, `pai-attention` and `pai-world` take them: the bus takes the scene's messages as this
-boot's, the decision is stamped on that clock, and the mind's own times (a line's `start_us`, an
-impulse's date) are its. What an actor judges stays on the host's clock, as the actors run on it: a
+boot's, the decision is stamped on that clock, and the mind's own times (a line's
+`start_us`) are its. What an actor judges stays on the host's clock, as the actors run on it: a
 claim's `until_us` and `clock_id` (the kernel's boot id), and `voice/say`'s `start_before_us`. `pai-sim run --brain` passes them when the run's scene
 clock was made ahead (#11949, Brain Loop's).
 
