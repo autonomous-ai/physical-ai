@@ -24,8 +24,8 @@
 //! - **What can be known isn't asked:** the lamp's own lines are those said while whoever is there now was there.
 //!   With none of them there is nothing it can have brought up, and nobody is asked. Nor whether it was taken
 //!   up, when nobody has said a word since.
-//! - **Only the repeat stays unsaid,** and the thinking is told why. Where somebody may be hurt it is asked as
-//!   often as the lamp likes.
+//! - **Only a known repeat is reported as one.** An unanswered last check keeps the remark quiet for
+//!   lack of an answer. Where somebody may be hurt it is asked as often as the lamp likes.
 use crate::for_me::quoted;
 use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
@@ -217,7 +217,7 @@ pub(crate) struct Open {
     /// The last complete line when nothing has been heard or happened since.
     exact: Option<String>,
     /// A subject judged left open, with the lines as the questions have them.
-    subject: Option<(Own, String)>,
+    subject: Option<(Own, String, usize)>,
 }
 
 /// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
@@ -412,19 +412,20 @@ impl Mind {
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
         );
-        check.subject = open.then(|| (line.clone(), its));
+        check.subject = open.then(|| (line.clone(), its, before.its.len()));
         Some(check)
     }
 
     /// A verbatim repeat needs no further question. For different words, only
     /// check a subject already judged left open. A new subject or change lets
     /// the remark through even when the other answer never comes.
-    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, by: Instant) -> bool {
+    /// None when neither establishes news and a last answer is missing.
+    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, by: Instant) -> Option<bool> {
         if open.exact.as_deref() == Some(words) {
-            return true;
+            return Some(true);
         }
-        let Some((line, its)) = &open.subject else {
-            return false;
+        let Some((line, its, count)) = &open.subject else {
+            return Some(false);
         };
         let changed = format!(
             "The lamp said, {}: {}\nIt is about to say: {}",
@@ -432,24 +433,37 @@ impl Mind {
             quoted(&line.text),
             quoted(words)
         );
-        let new_subject = async {
+        let subject = async {
             let same = self.small_answer(SAME, same_of(its, words), by).await;
             let answer = same.as_deref().and_then(|s| s.rsplit_once(':'));
-            answer.and_then(|(_, word)| first(word)).as_deref() == Some("no")
+            let word = answer.and_then(|(_, word)| first(word));
+            if word.as_deref() == Some("no") {
+                return Err(());
+            }
+            let n = word.and_then(|s| s.parse::<usize>().ok());
+            Ok(n.filter(|n| (1..=*count).contains(n)))
         };
-        let news = async { self.small_word(CHANGED, changed, by).await.as_deref() == Some("yes") };
-        // Either answer can establish news even if its companion never comes.
-        tokio::pin!(new_subject, news);
-        let fresh = tokio::select! {
-            biased;
-            new = &mut new_subject => new || news.await,
-            change = &mut news => change || new_subject.await,
+        let change = async {
+            match self.small_word(CHANGED, changed, by).await.as_deref() {
+                Some("yes") => Err(()),
+                Some("no") => Ok(Some(())),
+                _ => Ok(None),
+            }
         };
-        let again = !fresh;
+        // Either piece of news ends the wait. A repeat needs both answers.
+        let again = match tokio::try_join!(biased; subject, change) {
+            Err(()) => Some(false),
+            Ok((Some(_), Some(()))) => Some(true),
+            _ => None,
+        };
         eprintln!(
-            "pai-mind: it has brought this up before, {}: its words are {}",
+            "pai-mind: it has brought this up before, {}: {}",
             ago(line.ago),
-            if again { "left unsaid" } else { "said" }
+            match again {
+                Some(true) => "its words are left unsaid",
+                Some(false) => "its words are said",
+                None => "no conclusive answer about the final words, kept quiet",
+            }
         );
         again
     }
