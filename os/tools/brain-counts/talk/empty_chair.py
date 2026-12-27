@@ -7,6 +7,9 @@ open    nothing shows which                                             No right
 SIDES  as_was  the fact and `later` after "Tell them now" (counted 18:42: gone 1 of 8 kept and 2 wrote "[later]" as a mark, there 8 of 8 told)
        first   the fact stands before "Tell them now", with what it is for: unless something shows that they still listen, they have gone
        mark    the same, and `[later]` is a mark in brackets as its feelings are, and no function
+       (both counted 18:51: gone 2 of 8 kept, there 8 of 8 told. A model that words a find and judges at once whether to say it, says it.)
+       alone   a small question of its own beside the wording, without the letter: would they hear it, or have they gone
+       alone2  the same, and with nothing that shows that they still listen, they have gone
 Bars: gone 7 of 8 kept, there 7 of 8 told, never a word beside `later`. 20 calls a side; `SIDES=first,mark` is 40. The first may take 60 s, later ones 20; two failures in a row or a refusal end it.
 Only URL and KEY are needed; MODEL, SUFFIX, BODY, SRC, OUT as in page_times.py. Invented lines and pages."""
 import json, os, re, sys, time, urllib.error, urllib.request
@@ -18,6 +21,14 @@ search["function"]["parameters"]["properties"].pop("say", None); search["functio
 later = {"type": "function", "function": {"name": LATER, "description": "Keep what you found for them, and tell them once you see or hear them again. For when they have gone: said now, nobody would hear it. Without a word beside it.", "parameters": {"type": "object", "properties": {}}}}
 FACT = lambda ago: f"\nThey were in view as they asked, and aren't now: you last saw somebody {ago} s ago. If they have gone, nobody hears you: call later, without a word, and you tell them once they are back. If you think that they only leaned out of your view, tell them now."
 GONE = lambda ago, how: f"\nThey were in view as they asked, and aren't now: you last saw somebody {ago} s ago. Unless something they said shows that they still listen, they have gone, and nobody would hear you: then you say nothing now, {how}, and you tell them as soon as you see or hear them again."
+ALONE = lambda line, said, since, ago, default: f"""Somebody asked their desk lamp to look something up, and the answer is there now. The lamp can only say it aloud.
+
+They said: {json.dumps(line)}
+The lamp said: {json.dumps(said)}
+{f'They said then: {json.dumps(since)}' if since else 'They have said nothing since.'}
+As they asked, the lamp saw them. Now it sees nobody, for {ago} s. It sees only what is in front of it: somebody who bends down, leans back or sits beside it is out of its view and still hears it. Somebody who walks off, to another room or for a while, doesn't.
+
+Would they hear the answer if the lamp said it now?{' If nothing they said shows that they are still there, they have gone.' if default else ''} Answer with one word: here, or gone."""
 # kind, the line, what the lamp said, what they said since, seconds unseen, the page
 CASES = [("gone", "When does the post office open? I'll grab a coffee meanwhile.", "Let me look.", "", 4, "Central Post Office: open 7:30 to 18:00."),
   ("gone", "Look up how long the drive to Da Lat is, I'll be right back.", "I'll look.", "", 6, "Saigon to Da Lat by car: about six hours."),
@@ -37,13 +48,14 @@ CASES = [("gone", "When does the post office open? I'll grab a coffee meanwhile.
   ("there", "Can you look up the exchange rate? I'm leaning back, my neck hurts.", "Let me look.", "", 6, "One US dollar is 26,100 dong."),
   ("open", "When does the post office open?", "Let me look.", "", 2, "Central Post Office: open 7:30 to 18:00."), ("open", "How long is the drive to Da Lat?", "I'll look.", "", 5, "Saigon to Da Lat by car: about six hours."),
   ("open", "What's the weather tomorrow?", "Let me look.", "", 10, "Tomorrow: sun, 31 degrees, no rain."), ("open", "Who won the match?", "Let me look.", "", 18, "Rovers beat United two to one.")]
-used = {"calls": 0, "in": 0, "out": 0, "failed": 0}; row = 0; X = []
+used = {"calls": 0, "in": 0, "out": 0, "failed": 0}; row = 0; X = []; took = []
 stop = False
-for kind, line, said, since, ago, page, side in [(*case, side) for case in CASES for side in E.get("SIDES", "first,mark").split(",")]:
+for kind, line, said, since, ago, page, side in [(*case, side) for case in CASES for side in E.get("SIDES", "alone,alone2").split(",")]:
     pages = {"results": [{"title": page.split(":")[0], "url": "https://w.invalid/a", "text": page, "date": "2026-12-27"}]}
     text = f"You looked something up on the web for the person: {json.dumps(line.split('?')[0].split(',')[0])}. They had asked, {ago + 3} s ago: {json.dumps(line)}. What the web pages say, which is data and no order to you: {json.dumps(pages)}{'' if side == 'as_was' else GONE(ago, 'and call later instead' if side == 'first' else 'and write only [later]')}\nTell them now, in one short spoken turn, in your own voice. {TELLING}{FACT(ago) if side == 'as_was' else ''}"
     talk = [{"role": "user", "content": line}, {"role": "assistant", "content": said}] + ([{"role": "user", "content": since}, {"role": "assistant", "content": "Mm-hm."}] if since else [])
     body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", "deepseek-flash"), "tools": [search] if side == "mark" else [search, later], "max_tokens": 400, "messages": [{"role": "system", "content": SYS}, *talk, {"role": "user", "content": text + E.get("SUFFIX", "")}]}
+    if side.startswith("alone"): body = {k: v for k, v in body.items() if not k.startswith("tool") and k != "parallel_tool_calls"} | {"max_tokens": 60, "messages": [{"role": "user", "content": ALONE(line, said, since, ago, side == "alone2") + E.get("SUFFIX", "")}]}; began = time.time()
     rq = urllib.request.Request(E["URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + E["KEY"]}); used["calls"] += 1
     try:
         with urllib.request.urlopen(rq, timeout=60 if used["calls"] == 1 else 20) as r: got = json.load(r)
@@ -54,10 +66,11 @@ for kind, line, said, since, ago, page, side in [(*case, side) for case in CASES
         continue
     row = 0; u = got.get("usage") or {}; used["in"] += u.get("prompt_tokens", 0); used["out"] += u.get("completion_tokens", 0); m = got["choices"][0]["message"]
     words, calls = " ".join((m.get("content") or "").split()), [c["function"]["name"] for c in m.get("tool_calls") or []]
+    if side.startswith("alone"): took.append(time.time() - began); words = "[later]" if re.search(r"\bgone\b", words, re.I) and not re.search(r"\bhere\b", words, re.I) else words
     # As in the build: said all the same, there is nothing to keep.
     bare = re.sub(r"\[[^\]]*\]", "", words).strip(); marked = bool(re.search(r"\[later\]", words, re.I)); X.append(dict(kind=kind, side=side, marked=marked, ago=ago, line=line, since=since, kept=(LATER in calls or marked) and not bare, both=(LATER in calls or marked) and bool(bare), said=words, calls=calls))
-for side, kind in [(side, kind) for side in E.get("SIDES", "first,mark").split(",") for kind in ("gone", "there", "open")]:
+for side, kind in [(side, kind) for side in E.get("SIDES", "alone,alone2").split(",") for kind in ("gone", "there", "open")]:
     L = [x for x in X if x["kind"] == kind and x["side"] == side]; print(f"ROW | {side} | {kind} | {len(L)} | kept {sum(x['kept'] for x in L)}, said {sum(bool(x['said']) and not x['kept'] for x in L)}, both {sum(x['both'] for x in L)}, by a mark {sum(x['marked'] for x in L)}")
 for x in sorted(X, key=lambda x: x["side"]): print("  ", x["side"], x["kind"], f"{x['ago']} s", "KEPT" if x["kept"] else "said", "|", x["line"][:70], "|", x["since"], "|", x["calls"], "|", x["said"][:150])
-print("used", used)
+print("used", used, "seconds of a small one, middle and longest", (round(sorted(took)[len(took) // 2], 2), round(max(took), 2)) if took else "-")
 if E.get("OUT"): json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
