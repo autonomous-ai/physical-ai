@@ -13,8 +13,8 @@ const HELP: &str = "Listens to the room microphone and says how loud the room is
 
   --device    the room microphone (plug:device_micro1); bus:mic1 reads mic1/audio off the bus instead
               (a developer's computer beside pai-sim --microphone; privacy route on or no-slide only)
-  --room      bus:mic2: hear the room by mic2/audio, the microphone in the head with the lamp's own sound taken out
-              (pai-sound's), and only pass the one above on; without it the room is heard by --device
+  --room      bus:mic2: tell what a sound is by mic2/audio, the microphone in the head with the lamp's own sound taken
+              out (pai-sound's); how loud it is stays with --device. Without it both are by --device
   --rise-db   how far over the room's quiet a sound must rise to be sudden, 10 to 60 (30)
   --bus-root  the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
 
@@ -57,7 +57,7 @@ fn log(line: &str) {
 #[derive(Debug, PartialEq)]
 struct Arguments {
     device: String,
-    /// The room is heard by `mic2/audio`.
+    /// What a sound is, is heard by `mic2/audio`.
     room: bool,
     rise_db: f32,
     bus: Option<std::path::PathBuf>,

@@ -9,7 +9,8 @@ It hears the room, not the words. It owns microphone 1, in the base, and says:
 - **a sudden sound** (`ears/sudden`), short and far above that quiet;
 - **what kind of sound it is** (`ears/classes`): the likeliest five of
   eleven everyday kinds, by name ("a dog barking", "knocking"), each with how
-  sure it is. It puts no bar on them: who reads them decides. Beside
+  sure it is, heard by microphone 2, in the head, as `pai-sound` gives it. It
+  puts no bar on them: who reads them decides. Beside
   them the scores of speech, music, laughter, a door and footsteps, always.
 
 Asked with a sound attached (`ears/somebody`, from `pai-hear` alone), it answers

@@ -1,9 +1,10 @@
 //! The room, heard by the voice board's microphone in the head: `mic2/audio`, which `pai-sound` publishes with the lamp's
-//! own sound taken out. The one in the base stays the ears' own to open and to pass on (`mic1/audio`); its noise lies so
-//! high that a knock or a dog across the room hardly rose over it (26 Dec, twenty sounds beside a lamp).
+//! own sound taken out. What a sound is, is heard here: a cough or an alarm hardly rose over the noise of the one in the base
+//! (26 Dec, twenty sounds beside a lamp). How loud the room is, and what is sudden, stays with that one: `pai-hear` tells by
+//! its level how near a call is.
 //!
 //! It holds no sound but what the loop takes at once, and none while the senses are shut.
-use crate::{BLOCK, Heard, Listener, Settings};
+use crate::BLOCK;
 use pai_bus::{Bus, Subscriber};
 use pai_msgs::{Audio, MicrophoneSound, OwnVoiceEvidence};
 use std::{io, time::Duration};
@@ -34,21 +35,14 @@ impl Drop for RoomBlock {
 
 pub struct RoomInput {
     sound: Subscriber,
-    settings: Settings,
-    listener: Listener,
-    /// Which start of its publisher the count is of.
-    boot: String,
     /// When a block last came.
     came_us: Option<u64>,
 }
 
 impl RoomInput {
-    pub fn on(bus: &Bus, settings: Settings) -> io::Result<Self> {
+    pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             sound: bus.subscribe_typed(TOPIC, NAME, Audio::TYPE)?,
-            settings,
-            listener: Listener::new(settings),
-            boot: String::new(),
             came_us: None,
         })
     }
@@ -71,10 +65,6 @@ impl RoomInput {
             if !as_heard {
                 continue;
             }
-            if self.boot != message.header.boot {
-                self.boot.clone_from(&message.header.boot);
-                self.listener = Listener::new(self.settings);
-            }
             let mut samples = [0; BLOCK];
             for (sample, pair) in samples.iter_mut().zip(bytes.chunks_exact(2)) {
                 *sample = i16::from_le_bytes([pair[0], pair[1]]);
@@ -95,18 +85,10 @@ impl RoomInput {
         Ok(())
     }
 
-    /// How loud it is and whether it was sudden, against this microphone's own quiet.
-    pub fn hear(&mut self, block: &RoomBlock) -> Heard {
-        let own = block.own == OwnVoiceEvidence::Present;
-        self.listener.block(&block.samples, own)
-    }
-
-    /// The senses are shut: what came is let go unheard, and nothing learned before counts.
+    /// The senses are shut: what came is let go unheard.
     pub fn shut(&mut self) -> io::Result<()> {
         while self.sound.recv(Duration::ZERO)?.is_some() {}
-        if self.came_us.take().is_some() {
-            self.listener = Listener::new(self.settings);
-        }
+        self.came_us = None;
         Ok(())
     }
 

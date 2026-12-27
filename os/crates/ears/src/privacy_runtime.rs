@@ -784,7 +784,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     };
     let mut owner = CaptureOwner::<Device>::new(clock_id.clone(), settings);
     let mut room = match arguments.room {
-        true => Some(RoomInput::on(&bus, settings)?),
+        true => Some(RoomInput::on(&bus)?),
         false => None,
     };
     let export = pai_ears::pcm::export_enabled(
@@ -830,7 +830,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
         })?;
     log("privacy controls on; microphone waits for the gate's word that the senses are open");
     if arguments.room {
-        log("the room is heard by mic2/audio; the microphone here is only passed on");
+        log("what a sound is, is heard by mic2/audio; its loudness here");
     }
     if export {
         log(
@@ -930,13 +930,11 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                     Ok(Some(emission)) => {
                         let permit = owner.maintain(pai_ipc::monotonic_us())?;
                         shared.publication.update(permit, seen_fence);
-                        if !arguments.room
-                            && shared.publication.allows(
-                                emission.permit,
-                                seen_fence,
-                                pai_ipc::monotonic_us(),
-                            )
-                        {
+                        if shared.publication.allows(
+                            emission.permit,
+                            seen_fence,
+                            pai_ipc::monotonic_us(),
+                        ) {
                             let _ = output.try_send(Output::Sound {
                                 emission,
                                 fence: seen_fence,
@@ -980,14 +978,6 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                                     block.own,
                                     now_us,
                                 );
-                            }
-                            let heard = room.hear(&block);
-                            if heard.level.is_some() || heard.sudden.is_some() {
-                                let _ = output.try_send(Output::Sound {
-                                    emission: Emission { heard, permit },
-                                    fence: seen_fence,
-                                    at_us: block.at_us,
-                                });
                             }
                         }
                     }

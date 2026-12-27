@@ -354,8 +354,8 @@ fn the_worker_publishes_scores_then_unavailable_and_the_pump_rechecks_authority(
             )
         })
     };
-    let signal = tone(128);
-    for index in 0..128 {
+    let signal = tone(74);
+    for index in 0..74 {
         let at = pai_ipc::monotonic_us();
         let samples: &[i16; BLOCK] = signal[index * BLOCK..(index + 1) * BLOCK]
             .try_into()
@@ -429,8 +429,8 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
     };
     // The first patch is blocks 0 to 48 and the second begins at block 24:
     // the lamp speaks in blocks 0 to 20 only. From block 72 on somebody knows that nothing of it is there.
-    let signal = tone(74);
-    for index in 0..74 {
+    let signal = tone(128);
+    for index in 0..128 {
         let at = pai_ipc::monotonic_us();
         let samples: &[i16; BLOCK] = signal[index * BLOCK..(index + 1) * BLOCK]
             .try_into()
@@ -441,7 +441,8 @@ fn a_window_the_lamp_spoke_into_is_its_own_and_the_next_is_unknown() {
             _ => OwnVoiceEvidence::Clear,
         };
         assert!(handoff.offer(samples, &gate, stamp(1, index as u64, at), own, at));
-        thread::sleep(Duration::from_millis(1));
+        // Slower than its queue is emptied, also on a busy machine.
+        thread::sleep(Duration::from_millis(4));
     }
     let mut own = Vec::new();
     while own.len() < 4 {
