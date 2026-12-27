@@ -663,6 +663,15 @@ impl Tools {
 
     /// Retire just this question. Never repeat a write if the report is lost.
     pub(crate) fn finish_change(&self, question: &Question, result: &str) {
+        // Expiry already removes an unanswered task. It cannot accept a
+        // cancellation receipt after that point.
+        if result == "cancelled"
+            && question
+                .until_us
+                .is_some_and(|end| pai_bus::monotonic_us() >= end)
+        {
+            return;
+        }
         let finish = json!({"run":question.run,"id":question.task,"word":question.word,"finish":true,"result":result});
         if ask_tasks(&self.asked, finish).is_err() {
             eprintln!("pai-control: could not retire the skill's question");
@@ -2033,6 +2042,15 @@ pub(crate) mod tests {
             }
             assert_eq!(rx.recv_timeout(wait).unwrap(), i == 0);
         }
+        let expired = Question {
+            task: 7,
+            word: 5,
+            run: Some("task-1".into()),
+            until_us: Some(0),
+        };
+        assert_eq!(act.tools.answer_to(&expired).unwrap_err(), "no_answer");
+        act.tools.finish_change(&expired, "cancelled");
+        assert!(asked.recv(Duration::ZERO).unwrap().is_none());
         account.join().unwrap();
     }
 
