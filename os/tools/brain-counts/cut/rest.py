@@ -105,6 +105,7 @@ def with_the_pace(body):
 
 
 def talk(one, now):
+    began = time.monotonic()
     body = with_the_pace(asked(one["words"], True))
     new = body["messages"].pop()
     body["messages"][0]["content"] += note(one)
@@ -126,7 +127,8 @@ def talk(one, now):
     spoken = " ".join(filter(None, spoken))
     longer = {word for word in re.findall(r"\w+", one["unheard"].lower()) if len(word) > 3}
     told = len(longer & set(re.findall(r"\w+", spoken.lower()))) >= 0.6 * len(longer)
-    return {"talk": spoken, "calls": calls, "told": told, "asks": now and spoken.endswith("?")}
+    return {"talk": spoken, "calls": calls, "told": told, "asks": now and spoken.endswith("?"),
+            "talked": round(time.monotonic() - began, 1)}
 
 
 def main():
@@ -156,6 +158,11 @@ def main():
               f"| {count(lambda row: row['now'] and row['told'])} | {count(lambda row: not row['now'] and row['told'])} "
               f"| {count(lambda row: row['asks'])} | {count(lambda row: not row['now'] and not row['talk'])} | {len(some) - len(played)} |")
     thought = sorted(row["thought"] for row in rows if "thought" in row)
+    # Both begin at once on the lamp. What it says of its own meanwhile is heard in this time, and is not taken off.
+    waits = sorted(max(0, row["thought"] - row["talked"]) for row in rows if "thought" in row and "talked" in row and row["now"])
+    if waits:
+        print(f"\nFrom the talk's last word written to the rest: {waits[len(waits) // 2]:.1f} s in the middle, "
+              f"{waits[len(waits) * 9 // 10]:.1f} s for nine of ten, {waits[-1]:.1f} s at most.")
     if thought:
         print(f"\nThe question took {thought[len(thought) // 2]} s in the middle, {thought[len(thought) * 9 // 10]} s for nine of ten, {thought[-1]} s at most.")
 
