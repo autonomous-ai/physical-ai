@@ -1,0 +1,28 @@
+{"id": "B01", "thing": "light", "at": 1, "words": "A little dimmer, please.", "for_example": "That's as dim as I can go with the light on."}
+{"id": "B02", "thing": "light", "at": 1, "words": "Can you take the brightness down another notch?", "for_example": "I'm already on the lowest setting."}
+{"id": "B03", "thing": "light", "at": 1, "words": "It's still a bit bright for me.", "for_example": "I'm as dim as I can get, but I can turn off."}
+{"id": "B04", "thing": "light", "at": 1, "words": "Give me just a tiny bit less light.", "for_example": "I can't make it any dimmer without switching it off."}
+{"id": "B05", "thing": "light", "at": 1, "words": "What's below this brightness?", "for_example": "The only step down from here is off."}
+{"id": "B06", "thing": "light", "at": 1, "words": "Put the light on the very lowest it'll go.", "for_example": "It's already on the lowest level."}
+{"id": "B07", "thing": "light", "at": 5, "words": "Can you brighten that up a bit?", "for_example": "My light's already as bright as it gets."}
+{"id": "B08", "thing": "light", "at": 5, "words": "More light over here, I'm trying to thread a needle.", "for_example": "I'm giving you all the light I've got."}
+{"id": "B09", "thing": "light", "at": 5, "words": "Another level up on the brightness.", "for_example": "There isn't another level above this one."}
+{"id": "B10", "thing": "light", "at": 5, "words": "Turn your light all the way up.", "for_example": "It's already all the way up."}
+{"id": "B11", "thing": "light", "at": 5, "words": "Is that really the brightest you can do?", "for_example": "Yes, that's my brightest setting."}
+{"id": "B12", "thing": "light", "at": 5, "words": "Double the brightness for a second.", "for_example": "I can't go any brighter than this."}
+{"id": "B13", "thing": "volume", "at": 100, "words": "Speak up a bit, would you?", "for_example": "My volume's already at the top."}
+{"id": "B14", "thing": "volume", "at": 100, "words": "I can hardly hear you from the kitchen. Louder!", "for_example": "I'm already speaking as loudly as I can."}
+{"id": "B15", "thing": "volume", "at": 100, "words": "Put your voice up another ten percent.", "for_example": "I'm at a hundred percent already."}
+{"id": "B16", "thing": "volume", "at": 100, "words": "Give it everything you've got, I want to hear how loud you are.", "for_example": "This is as loud as I get."}
+{"id": "B17", "thing": "volume", "at": 100, "words": "A notch louder than that last bit.", "for_example": "I can't turn my voice up any further."}
+{"id": "B18", "thing": "volume", "at": 10, "words": "Could you speak a shade quieter?", "for_example": "This is my quietest audible setting."}
+{"id": "B19", "thing": "volume", "at": 10, "words": "Just a little less volume, I still want to hear you.", "for_example": "I can't go any quieter and stay audible."}
+{"id": "B20", "thing": "volume", "at": 10, "words": "Is there a lower level before you go silent?", "for_example": "No, the next step down is silence."}
+{"id": "B21", "thing": "volume", "at": 10, "words": "Keep talking, just as quietly as you possibly can.", "for_example": "I'm already as quiet as I can be while speaking."}
+{"id": "B22", "thing": "volume", "at": 10, "words": "Whisper it even more softly.", "for_example": "I can't lower my speaking volume any further without muting it."}
+{"id": "B23", "thing": "speech_speed", "at": "slow", "words": "Slow down a little, I'm taking notes.", "for_example": "I'm already at my slowest speed, but I can use shorter phrases."}
+{"id": "B24", "thing": "speech_speed", "at": "slow", "words": "Can you say that at half the speed?", "for_example": "I can't slow my voice down any further."}
+{"id": "B25", "thing": "speech_speed", "at": "slow", "words": "You're still racing through it. One step slower?", "for_example": "There isn't a slower speed than this one."}
+{"id": "B26", "thing": "speech_speed", "at": "slow", "words": "What's the slowest you can talk?", "for_example": "You're hearing my slowest speed now."}
+{"id": "B27", "thing": "speech_speed", "at": "slow", "words": "Put your voice on slow, the really slow one.", "for_example": "It's already on slow."}
+{"id": "B28", "thing": "speech_speed", "at": "slow", "words": "Could you stretch the words out even more?", "for_example": "This is as slowly as my voice can speak."}
