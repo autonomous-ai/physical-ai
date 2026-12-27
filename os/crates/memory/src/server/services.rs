@@ -32,7 +32,8 @@ const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// The stream (the Dec 22 build, contract 0.33), root's as the voice is:
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
 /// `memory/recall` too. Its one write is a moment kept for good with its
-/// picture (`memory/remember`'s `moment`, contract 0.103).
+/// picture (`memory/remember`'s `moment`, contract 0.103). Its one forget takes one back that was asked for once
+/// (`asked_back`, contract 0.433), when somebody has heard it.
 const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 /// The tasks' runner, the night's tidy among its runs: a person's routines (`memory/routines`).
 const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
@@ -79,7 +80,11 @@ impl Operation {
                 "pai_msgs/Recall",
                 &[MIND, THOUGHT, LEARN, CONTROL],
             ),
-            Self::Forget => ("memory/forget", "pai_msgs/Forget", &[CLOUD, CONTROL, MIND]),
+            Self::Forget => (
+                "memory/forget",
+                "pai_msgs/Forget",
+                &[CLOUD, CONTROL, MIND, THOUGHT],
+            ),
             Self::Person => (
                 pai_msgs::memory_person::SERVICE,
                 pai_msgs::memory_person::TYPE,
@@ -118,8 +123,9 @@ impl Operation {
     pub(super) fn line(self, unit: Option<&str>, mut body: Value) -> Result<Vec<u8>, String> {
         let denied = || "not allowed".to_owned();
         // What a person asked of the lamp from then on, and one of it taken back
-        // (`crate::asked`): the mind's alone, each in its one shape.
-        if unit == Some(MIND.unit) {
+        // (`crate::asked`): the mind's, each in its one shape. The stream takes back what was asked for once.
+        let stream = unit == Some(THOUGHT.unit);
+        if unit == Some(MIND.unit) || stream && self == Self::Forget {
             use pai_msgs::memory_asked::{KEEP, TAKE_BACK};
             let own = match (self, body["op"].as_str()) {
                 (Self::Remember, Some(KEEP)) => Some(crate::asked::keep(&body)),
@@ -170,6 +176,7 @@ impl Operation {
                     return Err(denied());
                 }
             }
+            Self::Forget if stream => return Err(denied()),
             Self::Forget
                 if (unit == Some(CLOUD.unit) && op == Some("forget_person"))
                     || (unit == Some(CONTROL.unit)

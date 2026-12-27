@@ -28,6 +28,7 @@ use crate::remembered::alone_in_view;
 use crate::{Decision, Mind, Sayer, new_id, person_with, prompt_remembering};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
+use pai_msgs::memory_asked::TakeBack;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
 use serde_json::{Value, json};
@@ -106,6 +107,8 @@ pub mod quiet {
     pub const HELD: &str = "held";
     /// It would have brought up once more what they left open ([`crate::asked_before`]).
     pub const ASKED_BEFORE: &str = "asked_before";
+    /// It was asked for once, and was taken back meanwhile, or is between the two of them and somebody else is there.
+    pub const NOT_NOW: &str = "not_now";
     /// It answered with a move or a feeling, and no words.
     pub const NO_WORDS: &str = "only_marks";
 }
@@ -204,7 +207,7 @@ pub struct Talk {
     /// The look-up of the thinking's own that it tells of ([`pai_msgs::MindTalk::LOOKED_UP`]).
     pub looked_up: Option<String>,
     /// What was asked of the lamp to be done once, as this does it ([`pai_msgs::MindTalk::ASKED`]).
-    pub asked: Option<pai_msgs::memory_asked::TakeBack>,
+    pub asked: Option<TakeBack>,
 }
 
 impl Talk {
@@ -255,10 +258,6 @@ none.",
     }
     text
 }
-
-/// How long the end of a talk that does something once is waited for. It waits its turn behind others first, and with no
-/// end known by then it stays asked for.
-const ITS_END_WITHIN: Duration = Duration::from_secs(120);
 
 /// Did what the lamp has said already do what its stream chose? A question of its own, as
 /// [`crate::owed`] asks one. Asked in one with the wording, whether it was the same "or better left
@@ -456,12 +455,12 @@ impl Mind {
             heard: (talk.args.get(pai_msgs::MindTalk::HEARD))
                 .and_then(Value::as_str)
                 .map(str::to_owned),
+            asked: (talk.args.get(pai_msgs::MindTalk::ASKED))
+                .and_then(|back| serde_json::from_value(back.clone()).ok())
+                .filter(|back: &TakeBack| back.check().is_ok()),
             looked_up: (talk.args.get(pai_msgs::MindTalk::LOOKED_UP))
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            asked: (talk.args.get(pai_msgs::MindTalk::ASKED))
-                .and_then(|back| serde_json::from_value(back.clone()).ok())
-                .filter(|back: &pai_msgs::memory_asked::TakeBack| back.check().is_ok()),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -668,6 +667,8 @@ struct Wording<'a> {
     /// The feeling the lamp holds as it is asked.
     held: Option<pai_msgs::FeltKind>,
     wake_us: Option<u64>,
+    /// What was asked for once, as these words do it.
+    asked: Option<TakeBack>,
     /// The looked-up answer's own care (0.339): a mark of its own words never names an act of it.
     care: bool,
 }
@@ -840,6 +841,7 @@ impl Mind {
             ahead: false,
             held: crate::holds(world.as_ref()),
             wake_us: None,
+            asked: None,
             care: false,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
@@ -862,34 +864,28 @@ impl Mind {
         by: Instant,
         answer: impl FnOnce(Taken) + Send,
     ) -> Decision {
-        let once = talk.asked.clone().map(|asked| (asked, talk.id.clone()));
-        let decision = self.talk_or_write(talk, by, false, answer).await;
-        if let Some((asked, id)) = once {
-            let said = decision.quiet.as_deref() == Some(quiet::ALREADY_SAID);
-            self.was_done_once(asked, id, said);
-        }
-        decision
+        self.talk_or_write(talk, by, false, answer).await
     }
 
-    /// Takes back what somebody asked the lamp to do once, when the talk `id` has done it: once somebody heard it, or
-    /// at once where the lamp has said it already (`said`). If nobody heard it, it goes on waiting, and the thinking,
-    /// which is told so too, has it said again.
-    fn was_done_once(&self, asked: pai_msgs::memory_asked::TakeBack, id: String, said: bool) {
-        let actors = std::sync::Arc::clone(&self.actors);
-        tokio::task::spawn_blocking(move || {
-            let end = || actors.outcome(&id, Instant::now() + ITS_END_WITHIN);
-            if !said && !end().is_some_and(|end| crate::looked::is_over(&end)) {
-                return;
-            }
-            let took = actors.ask(
-                crate::acts::MEMORY_FORGET,
-                &format!("{id}-done"),
-                &json!(asked),
-            );
-            if let Err(why) = took {
-                eprintln!("pai-mind: {id}: what was asked for once isn't taken back: {why}");
-            }
-        });
+    /// Whether what was `asked` for once is still on memory's list, and may be said to whoever is there now.
+    async fn still_waits(&self, asked: &TakeBack) -> bool {
+        let told = self.remembered(asked.person.clone()).await;
+        let list_missing = match asked.person {
+            Some(_) => told.person.is_none(),
+            None => told.today.is_none(),
+        };
+        // Nothing says that it is gone.
+        if list_missing {
+            return true;
+        }
+        let all = told.takes_back(asked.person.as_deref());
+        let Some(wish) = all.iter().find(|one| one.back == *asked) else {
+            return false;
+        };
+        !wish.secret || {
+            let world = self.world().await.unwrap_or_default();
+            asked.person.is_some() && alone_in_view(Some(&world)) == asked.person
+        }
     }
 
     /// Has the model write, told what it would be told in its turn, what tells the look whose asks begin
@@ -1328,6 +1324,7 @@ impl Mind {
             ahead,
             held: crate::holds(world.as_ref()),
             wake_us: talk.rang_us.filter(|_| wake),
+            asked: talk.asked.clone(),
             care,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
@@ -1449,6 +1446,7 @@ impl Mind {
             ahead,
             mut held,
             wake_us,
+            asked,
             care,
         } = wording;
         let models = telling.by().clone();
@@ -1633,6 +1631,12 @@ impl Mind {
             || !current()
         {
             let decision = decide(false, Some(quiet::SUPERSEDED));
+            return self.quiet(reply, nothing, decision).await;
+        }
+        if let Some(asked) = &asked
+            && !self.still_waits(asked).await
+        {
+            let decision = decide(false, Some(quiet::NOT_NOW));
             return self.quiet(reply, nothing, decision).await;
         }
         // Whatever becomes of this turn, what is due has its words for the next.

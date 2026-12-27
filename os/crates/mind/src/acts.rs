@@ -907,6 +907,8 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
         // With no occasion it is refused, never kept as what holds from now on.
         let when = call.args[WHEN].as_str().unwrap_or_default().trim();
         let between_us = call.args[BETWEEN_US] == true;
+        // Whose line asked for it: without it the wish would be the newest speaker's.
+        let asked_in = call.args.get(crate::whose::ASKED_IN).cloned();
         call.args = match (call.args[EACH_TIME] == true, call.args["text"].as_str()) {
             // What is to be so whenever it happens holds from now on, as any wish does.
             (true, Some(text)) if !when.is_empty() && !text.trim().is_empty() => {
@@ -916,6 +918,9 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
         };
         if between_us {
             call.args[BETWEEN_US] = true.into();
+        }
+        if let Some(asked_in) = asked_in {
+            call.args[crate::whose::ASKED_IN] = asked_in;
         }
         call.name = FROM_NOW_ON.to_owned();
     }
@@ -1020,10 +1025,10 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             REMIND_WHEN,
             "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
              something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
-             know when the music stops\". You notice what happens in this room between your answers too, so you say it \
-             then by yourself: never ask when that will be. What happens anywhere else (\"when I'm at the shop\") you \
-             would never notice, nor what can only be seen while you have no picture: tell them that instead. Saying \
-             that you will keeps nothing: without this you have forgotten it.",
+             know when the music stops\". You see and hear this room all day, also between your answers, so you will \
+             notice it by yourself, and say it then: never ask when that will be. What happens anywhere else (\"when \
+             I'm at the shop\") you would never notice: tell them that instead. Saying that you will keeps nothing: \
+             without this you have forgotten it.",
             json!({"type": "object", "properties": {
                 WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
                     they are back', 'when Ben is here', 'when the music stops'."},

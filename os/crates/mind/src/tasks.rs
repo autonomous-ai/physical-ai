@@ -955,6 +955,7 @@ impl crate::Mind {
             .enumerate()
             .filter(|(at, wish)| {
                 !wish.secret
+                    && !wish.once
                     && !answer.wish_changes.affects((*at + 1) as u64, wish)
                     && (wish.back.person.is_none() || wish.back.person == person)
                     && wish

@@ -1679,9 +1679,10 @@ pub struct Stream {
     waiting: Option<OnceAsking>,
     /// The facts it was last asked that with, and how many times it was asked.
     waited: (String, u64),
-    /// What its voice was asked to say of it, by its ask, and whether that is still so: no more once it ended and
-    /// nobody heard it.
-    once_said: Vec<(pai_msgs::memory_asked::TakeBack, String, bool)>,
+    /// What its voice was asked to say of it, by its ask, and once that ended, whether they were told it whole.
+    once_said: Vec<(pai_msgs::memory_asked::TakeBack, String, Option<bool>)>,
+    /// That question got no answer: it is asked again once the model has answered a step.
+    once_missed: bool,
     /// The skills it picked and did, and what they did then.
     taken: crate::taken::Taken,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
@@ -1878,6 +1879,7 @@ impl Stream {
             waiting: None,
             waited: (String::new(), 0),
             once_said: Vec::new(),
+            once_missed: false,
             taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
             words_us: None,
@@ -3290,7 +3292,8 @@ impl Stream {
             return;
         }
         let said = |one: &&crate::once::Once| {
-            (self.once_said.iter()).any(|(back, _, stands)| *back == one.back && *stands)
+            (self.once_said.iter())
+                .any(|(back, _, heard)| *back == one.back && *heard != Some(false))
         };
         let of: Vec<_> = (view.once.iter())
             .filter(|one| !said(one))
@@ -3304,9 +3307,11 @@ impl Stream {
         let doing = doing.and_then(|more| more.work).map(|work| work.what);
         let ids: Vec<_> = of.iter().map(|one| &one.back).collect();
         let facts = format!(
-            "{}{}{ids:?}{doing:?}",
+            "{}{}{ids:?}{doing:?}{:?}",
             self.changed(view, now_us),
-            self.each_news()
+            self.each_news(),
+            // What its eyes show may be what they wait for, with nothing else changed.
+            self.last_seeing.as_ref().map(|seen| &seen.what),
         );
         if facts == self.waited.0 {
             return;
@@ -3336,6 +3341,16 @@ impl Stream {
         });
     }
 
+    /// What was asked for once and somebody has heard, while it is on the list still: it is to be taken back.
+    pub fn heard_once(&self, view: &View) -> Option<pai_msgs::memory_asked::TakeBack> {
+        let heard = self
+            .once_said
+            .iter()
+            .filter(|(_, _, heard)| *heard == Some(true));
+        let mut listed = heard.filter(|(back, _, _)| view.once.iter().any(|one| one.back == *back));
+        listed.next().map(|(back, _, _)| back.clone())
+    }
+
     fn once_id(&self, n: u64) -> String {
         format!("{}-once", step_id(&self.run, n))
     }
@@ -3361,6 +3376,7 @@ impl Stream {
             };
             crate::day_rows::came_back(about, now_us, took_ms, how, text, why);
         }
+        self.once_missed = answer.is_err();
         let answer = answer.unwrap_or_default();
         let cause = self.once_id(waiting.n);
         let happened = crate::once::happened(&answer, waiting.of.len());
@@ -3374,7 +3390,7 @@ impl Stream {
             self.asked
                 .push_back((id.clone(), format!("talk {}", one.what)));
             (self.once_said).retain(|(back, _, _)| *back != one.back);
-            (self.once_said).push((one.back.clone(), id.clone(), true));
+            (self.once_said).push((one.back.clone(), id.clone(), None));
             out.push(Out::Once(Box::new(pai_msgs::ActRequest {
                 id,
                 at_us: waiting.asked_us,
@@ -3794,9 +3810,9 @@ impl Stream {
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         self.polled_us = now_us;
         self.found();
-        for (_, ask, stands) in &mut self.once_said {
+        for (_, ask, end) in &mut self.once_said {
             if let Some((_, heard)) = fresh.ended.iter().rfind(|(ended, _)| ended == ask) {
-                *stands = *heard;
+                *end = Some(*heard);
             }
         }
         if let Some(light) = &view.now.light
@@ -4069,6 +4085,9 @@ impl Stream {
             }
             match said {
                 Ok(text) => {
+                    if std::mem::take(&mut self.once_missed) {
+                        self.waited.0.clear();
+                    }
                     self.again.retain(|again| !running.again.contains(again));
                     self.taken(running.took);
                     let record = record::parse(&text).and_then(|record| {
@@ -4120,7 +4139,7 @@ impl Stream {
                                 return true;
                             }
                             action.args.remove(pai_msgs::MindTalk::RANG_US);
-                            // What was asked of it to do once is another question's ([`Self::once`]).
+                            // What is to be done once is another question's ([`Self::once`]).
                             action.args.remove(pai_msgs::MindTalk::ASKED);
                             // By its words the model names a look-up, by its id the voice finds it. One
                             // that found nothing, or that nobody made, has no pages to tell.
