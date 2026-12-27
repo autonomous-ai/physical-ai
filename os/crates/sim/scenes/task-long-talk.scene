@@ -1,0 +1,28 @@
+# A job ends while somebody at the lamp talks on for two minutes, on the phone say, with hardly a breath between. What the
+# job came to is almost 4,000 letters long. The lamp waits for them, and then tells it, once and to its end. While it waits, the
+# news stays the same and so do its words: the model is asked for them once (Builder #2's wording kept, #12992, 27 Dec).
+# Run it with `run-scene.py task-long-talk`, at real time.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, ask the agent to list the trains to Hue tomorrow.
+0:24.0 sound 0:29.6
+0:30.0 sound 0:35.6
+0:36.0 sound 0:41.6
+0:42.0 sound 0:47.6
+0:48.0 sound 0:53.6
+0:54.0 sound 0:59.6
+1:00.0 sound 1:05.6
+1:06.0 sound 1:11.6
+1:12.0 sound 1:17.6
+1:18.0 sound 1:23.6
+1:24.0 sound 1:29.6
+1:30.0 sound 1:35.6
+1:36.0 sound 1:41.6
+1:42.0 sound 1:47.6
+1:48.0 sound 1:53.6
+1:54.0 sound 1:59.6
+2:00.0 sound 2:05.6
+2:06.0 sound 2:11.6
+2:12.0 sound 2:17.6
+2:18.0 sound 2:23.6
+8:00 end

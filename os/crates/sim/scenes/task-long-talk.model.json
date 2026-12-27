@@ -1,0 +1,28 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "there is news of a job",
+      "say": "Here are the trains to Hue tomorrow. Train 1 leaves Hanoi at 05:07, stops at Thanh Hoa and Dong Ha, has soft seats and sleepers, and is in Hue 12 hours later, with a kitchen car all the way there. Train 2 leaves Hanoi at 06:14, stops at Vinh and Phu Ly, has soft seats and sleepers, and is in Hue 13 hours later, with a kitchen car all the way there. Train 3 leaves Hanoi at 07:21, stops at Dong Hoi and Nam Dinh, has soft seats and sleepers, and is in Hue 14 hours later, with a kitchen car all the way there. Train 4 leaves Hanoi at 07:28, stops at Dong Ha and Ha Tinh, has soft seats and sleepers, and is in Hue 15 hours later, with a kitchen car all the way there. Train 5 leaves Hanoi at 08:35, stops at Phu Ly and Ninh Binh, has soft seats and sleepers, and is in Hue 16 hours later, with a kitchen car all the way there. Train 6 leaves Hanoi at 09:42, stops at Nam Dinh and Thanh Hoa, has soft seats and sleepers, and is in Hue 17 hours later, with a kitchen car all the way there. Train 7 leaves Hanoi at 09:49, stops at Ha Tinh and Vinh, has soft seats and sleepers, and is in Hue 18 hours later, with a kitchen car all the way there. Train 8 leaves Hanoi at 10:56, stops at Ninh Binh and Dong Hoi, has soft seats and sleepers, and is in Hue 11 hours later, with a kitchen car all the way there. Train 9 leaves Hanoi at 11:03, stops at Thanh Hoa and Dong Ha, has soft seats and sleepers, and is in Hue 12 hours later, with a kitchen car all the way there. Train 10 leaves Hanoi at 11:10, stops at Vinh and Phu Ly, has soft seats and sleepers, and is in Hue 13 hours later, with a kitchen car all the way there. Train 11 leaves Hanoi at 12:17, stops at Dong Hoi and Nam Dinh, has soft seats and sleepers, and is in Hue 14 hours later, with a kitchen car all the way there. Train 12 leaves Hanoi at 13:24, stops at Dong Ha and Ha Tinh, has soft seats and sleepers, and is in Hue 15 hours later, with a kitchen car all the way there. Train 13 leaves Hanoi at 13:31, stops at Phu Ly and Ninh Binh, has soft seats and sleepers, and is in Hue 16 hours later, with a kitchen car all the way there. Train 14 leaves Hanoi at 14:38, stops at Nam Dinh and Thanh Hoa, has soft seats and sleepers, and is in Hue 17 hours later, with a kitchen car all the way there. Train 15 leaves Hanoi at 15:45, stops at Ha Tinh and Vinh, has soft seats and sleepers, and is in Hue 18 hours later, with a kitchen car all the way there. Train 16 leaves Hanoi at 15:52, stops at Ninh Binh and Dong Hoi, has soft seats and sleepers, and is in Hue 11 hours later, with a kitchen car all the way there. Train 17 leaves Hanoi at 16:59, stops at Thanh Hoa and Dong Ha, has soft seats and sleepers, and is in Hue 12 hours later, with a kitchen car all the way there. Train 18 leaves Hanoi at 17:06, stops at Vinh and Phu Ly, has soft seats and sleepers, and is in Hue 13 hours later, with a kitchen car all the way there. Train 19 leaves Hanoi at 17:13, stops at Dong Hoi and Nam Dinh, has soft seats and sleepers, and is in Hue 14 hours later, with a kitchen car all the way there. Train 20 leaves Hanoi at 18:20, stops at Dong Ha and Ha Tinh, has soft seats and sleepers, and is in Hue 15 hours later, with a kitchen car all the way there. Train 21 leaves Hanoi at 19:27, stops at Phu Ly and Ninh Binh, has soft seats and sleepers, and is in Hue 16 hours later, with a kitchen car all the way there. Train 22 leaves Hanoi at 19:34, stops at Nam Dinh and Thanh Hoa, has soft seats and sleepers, and is in Hue 17 hours later, with a kitchen car all the way there. Train 23 leaves Hanoi at 20:41, stops at Ha Tinh and Vinh, has soft seats and sleepers, and is in Hue 18 hours later, with a kitchen car all the way there. Train 24 leaves Hanoi at 21:48, stops at Ninh Binh and Dong Hoi, has soft seats and sleepers, and is in Hue 11 hours later, with a kitchen car all the way there. That was the last of the trains."
+    },
+    {
+      "when": "list the trains",
+      "calls": [
+        {
+          "name": "start_agent_task",
+          "arguments": {
+            "task": "list the trains to Hue tomorrow"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "say": "My agent's on it."
+    },
+    {
+      "again": true,
+      "say": "Okay."
+    }
+  ]
+}

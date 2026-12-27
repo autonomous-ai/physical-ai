@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import act_ends  # noqa: E402
 
 SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered", "company-answered",
-          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-fails", "task-long",
+          "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-fails", "task-long", "task-long-talk",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
           "thought-laugh", "thought-note", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
@@ -1647,6 +1647,26 @@ def scene_task_long(messages, report, args, requests):
     read = [t for r in requests or [] for t in texts(r, newest=True) if last in t and TELLS_WORK not in t]
     report.check(bool(read), "read-whole", "asked for the whole list, the talk was given its end" if read else "the talk was never given the list's end")
     work_told_once(messages, report)
+
+
+def scene_task_long_talk(messages, report, args, requests):
+    """A job ends while somebody talks on for two minutes: its 4,000 letters are told after them, once and to the end, in the
+    words the model was asked for once."""
+    ends = task_ends(messages)
+    sounds = [m for m in on(messages, "hearing/line") if m.payload.get("final") and ends and m.at_us > ends[0][2].at_us]
+    if not report.check(bool(sounds) and sounds[-1].at_us - ends[0][2].at_us > 60_000_000, "talks-on",
+                        "a voice went on for more than a minute after the job had ended" if sounds else "nobody talked after the job ended"):
+        return
+    asked = [r for r in requests or [] if any("there is news of a job" in t for t in texts(r, newest=True))]
+    report.check(len(asked) == 1, "asked-once", f"the model was asked {len(asked)} time(s) for its words")
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.at_us > ends[0][2].at_us]
+    words = " ".join(m.payload.get("text") or "" for m in said)
+    first, last = words.count("Here are the trains"), words.count("That was the last of the trains")
+    report.check(first == 1 and last == 1, "told-to-its-end", f"its beginning was said {first} time(s), its end {last}, in {len(said)} line(s)")
+    missing = [n for n in range(1, 25) if words.count(f"Train {n} leaves") != 1]
+    report.check(not missing, "every-part-once", "each of the 24 trains was told once" if not missing else f"not told once: {missing}")
+    report.check(bool(said) and said[0].at_us > sounds[-1].at_us - 10_000_000, "after-them",
+                 f"it began {(said[0].at_us - sounds[-1].at_us) / 1e6:.1f} s after their last line ended" if said else "it was never told")
 
 
 # The stream (Dec 22 design): `thought/step`, what reaches the actors, and the first minute.
