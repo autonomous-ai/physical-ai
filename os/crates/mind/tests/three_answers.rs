@@ -178,14 +178,15 @@ fn who_leaves_takes_along_whether_the_eyes_could_tell() {
 /// tell says nothing of that time, whichever way it was, and whether they stay or leave. The line is said from second 10 to 12.
 #[test]
 fn a_look_after_a_gap_says_nothing_of_the_time_before_it() {
+    /// How they were seen, each from its second to the next one's.
+    type Looks<'a> = &'a [(u64, Option<bool>)];
     let (to, away, lost) = (Some(true), Some(false), None);
     let (before, as_they_began, off) = (
         Some("was facing you before they spoke too"),
         Some("turned to you as they began"),
         Some("is turned away from you"),
     );
-    // How they were seen, each from its second to the next one's.
-    let rows: [(&[(u64, Option<bool>)], Option<&str>); 13] = [
+    let rows: [(Looks, Option<&str>); 13] = [
         // Lost as they begin, and seen again in the middle: the same way, the other way, and for the first time.
         (&[(0, away), (2, to), (6, lost), (11, to)], None),
         (&[(0, away), (2, to), (6, lost), (11, away)], None),
