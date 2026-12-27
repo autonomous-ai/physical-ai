@@ -399,13 +399,16 @@ def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, 
     return r
 
 
-def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=False, cuts=True):
+def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=False, cuts=True, pieces=False):
     """The trains are begun, the time is asked and told, and the rest is told after it."""
     r = Recording().world(0.5)
     r.add(20.0, "robot/outcome", {"ask": "run-1", "who": "tasks", "what": "run.agent", "outcome": "did"})
     r.add(36.0, "voice/line", {"by": "lamp", "text": "Here are the trains to Hue tomorrow. Train 1 leaves Hanoi.", "cut": cuts})
     r.add(70.0 if late else 39.0, "voice/line", {"by": "lamp", "text": "It's ten in the morning."})
-    if rest:
+    if pieces:
+        r.add(58.0, "voice/line", {"by": "lamp", "text": "Where was I."})
+        r.add(60.0, "voice/line", {"by": "lamp", "text": "Train 2 leaves Hanoi. That was the last of the trains."})
+    elif rest:
         r.add(60.0, "voice/line", {"by": "lamp", "text": "Where was I. Train 2 leaves Hanoi." + (" That was the last of the trains." if whole else "")})
     if again:
         r.add(90.0, "voice/line", {"by": "lamp", "text": "Train 2 leaves Hanoi."})
@@ -5656,13 +5659,15 @@ def main():
         expect(f"task-long-talk: {why}", task_long_talk_scene(**given).run("task-long-talk", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
     for why, given, says in (
             ("the time first, then the rest to its end, passes", {}, "PASS rest-to-its-end"),
+            ("the rest in two lines passes", {"pieces": True}, "PASS over-then"),
+            ("the rest in two lines and told again fails", {"pieces": True, "again": True}, "FAIL over-then"),
             ("asked anew without what was heard fails", {"knows": False}, "FAIL knows-what-was-heard"),
             ("the rest never told fails", {"rest": False}, "FAIL all-three-said"),
             ("the rest without its end fails", {"whole": False}, "FAIL rest-to-its-end"),
             ("the time after the rest fails", {"late": True}, "FAIL answered-first"),
             ("a line that cut nothing fails", {"cuts": False}, "FAIL cut-in-the-middle"),
             ("told again after its end fails", {"again": True}, "FAIL over-then")):
-        expect(f"task-long-cut: {why}", task_long_cut_scene(**given).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
+        expect(f"task-long-cut: {why}", task_long_cut_scene(**given).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), int(says.startswith("FAIL")), says)
     for why, given, says in (
             ("worded anew once they came passes", {}, "PASS anew-for-company-alone"),
             ("worded anew before they came fails", {"asked_at": (23, 40)}, "FAIL anew-for-company-alone"),
