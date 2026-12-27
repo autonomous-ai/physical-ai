@@ -93,7 +93,8 @@ def told(sign, new, second=False):
     elif sign in ("updating", "colour") and new:
         before = "\n" + WORDS["updating"]
     elif sign in WORDS and new:
-        rows.append(("6 min ago", WORDS[sign]))
+        # One that is over is no deed of the lamp's: it stands with what happened (`lately::happened`).
+        return light + said(LATELY, r"String::from\(").replace("\\n", "\n") + ":\n- 6 min ago, " + WORDS[sign]
     text = before + light
     if rows:
         text += said(LATELY, r"const DEEDS: &str = ").replace("\\n", "\n") + "".join(f"\n- {ago}, {words}" for ago, words in rows)
