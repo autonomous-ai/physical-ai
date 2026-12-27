@@ -586,6 +586,10 @@ pub struct WorldAir {
     /// `pai-world` began to hear of the air, or heard of it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
+    /// Since when it has been stuffy at all (contract 0.490), while it is stuffy or very stuffy: `since_us` begins anew as it gets worse or
+    /// better. Absent when nobody heard that begin.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stuffy_since_us: Option<u64>,
 }
 
 /// A hold in force, as `gate/hold` and the actors say it.

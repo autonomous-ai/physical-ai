@@ -277,6 +277,20 @@ impl Talk {
         self.sound_on();
     }
 
+    /// Whoever brings its words is gone: what has come is said, and then it is over, not whole. Half a
+    /// sentence isn't said. Whether there was more to come.
+    pub fn no_more(&mut self) -> bool {
+        if self.written.is_some() || self.stopped || self.way.ended().is_some() {
+            return false;
+        }
+        if let Some(last) = self.cut.last_sentence() {
+            self.part(last);
+        }
+        self.written = Some(false);
+        self.sound_on();
+        true
+    }
+
     /// Nothing more of it is said.
     pub fn stop(&mut self) {
         if self.way.ended().is_none() {
