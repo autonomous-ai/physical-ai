@@ -470,7 +470,9 @@ fn a_blank_lamp_gets_every_part_its_units_and_nothing_started() {
     assert!(lamp.on("/etc/tmpfiles.d/pai.conf").is_file());
     assert!(lamp.on("/etc/pai/controls/controls-pins.json").is_file());
     // The settings file is retained for migration and rollback.
-    assert!(lamp.on("/etc/pai/records.json").is_file());
+    let old: serde_json::Value =
+        serde_json::from_slice(&fs::read(lamp.on("/etc/pai/records.json")).unwrap()).unwrap();
+    assert_eq!(old["enabled"], false);
     assert!(lamp.on("/etc/pai/expression/expression.json").is_file());
     assert_eq!(
         fs::read_to_string(lamp.on("/etc/pai/zone.env"))

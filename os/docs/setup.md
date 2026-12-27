@@ -136,7 +136,9 @@ skills' state `/var/lib/pai-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/pai/skills-dev`, the
 acts added on the lamp `/var/lib/pai-acts`, the
 lasting light and volume limits `/var/lib/pai-output-caps`, schedule `/var/lib/pai-schedule/store`, voice sessions
-`/var/lib/pai/voice/sessions`, each reminder's clip,
+`/var/lib/pai/voice/sessions`, the old language marker `/var/lib/pai/voice/language-said`,
+daily counts `/var/lib/pai/voice/day-tally`, cached speech `/var/lib/pai/voice/tts-cache`,
+each reminder's clip,
 its words as sound, in
 `/var/lib/pai/voice/schedule-delivery/ring-clips` (#8708; the plan wipes
 `schedule-delivery`, #7771), the
@@ -275,7 +277,7 @@ pai-setup reset-now`). That unit, in this order:
    paths outside it (`reset::WRITERS`): `pai-setup.service`, which serves
    for 600 s after setup, its recovery, the loaded `pai-setup-change@`,
    `-keys@` and `-wifi@` instances, `pai-skills-manage@` instances,
-   `pai-records`, the updater with its apply, the boot's Wi-Fi
+   the old records service if still loaded, the updater with its apply, the boot's Wi-Fi
    restore, and `pai`'s own systemd manager, `user@<uid>.service`, its uid
    read from `/etc/passwd` at the reset (`reset::agent_manager_unit`; no
    other user's manager is named, and a lamp without `pai` stops none
@@ -286,7 +288,7 @@ pai-setup reset-now`). That unit, in this order:
    reboot, and the old Hermes kept writing its state (#6343). The manager,
    when it was running, is started again in place, before setup (step 5), so
    the daemon starts fresh on the wiped folders. What starts them
-   (`reset::STARTERS`: the helpers' and the skills' sockets, the records' timer, the updater's way back, its timer
+   (`reset::STARTERS`: the helpers' and the skills' sockets, any old records timer (never restarted), the updater's way back, its timer
    and a worker already running, which can restart the updater for a pending
    self-switch, and the keeper's restart socket) is stopped first, so none
    starts after they are listed, and they
@@ -504,10 +506,10 @@ pai-setup reset-now`). That unit, in this order:
    cloud.md), `/run/pai-eyes-kept` (the eyes' sitting kept
    across a restart, eyes.md), `/run/pai-eyes-image`
    (`camera/image`'s newest frame, a picture of the room, eyes.md), `/run/pai-hermes-pictures`
-   (the pictures the lamp's agent was given, install.md), and the voice's, the records',
-   pai-controls', the eyes' and the camera helper's own folders
-   (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
-   the touch strip's device claim, the eyes'
+   (the pictures the lamp's agent was given, install.md), old reports in
+   `/run/pai-records` and `/run/lamp-records` even after their units are gone,
+   and the controls', eyes' and camera helper's preserved folders
+   (`RuntimeDirectoryPreserve=yes`: the touch strip's device claim, the eyes'
    frames, full look, known name and sockets, and the time the camera
    helper last re-authorized the camera; `/run/pai-eyes` is made at
    boot too and kept across the eyes' stop so pai-seen's and pai-npu's
@@ -1728,7 +1730,7 @@ readlink /etc/localtime
 | `/etc/localtime` | a link to the phone's zone under `/usr/share/zoneinfo`, **when the request carried a zone the lamp's zone data has**; else as install left it | kept (decided on #806, 17 Oct 23:39) |
 | `/etc/timezone` | the phone's zone, on the same condition | kept |
 | `/etc/pai/zone.env` | `PAI_ZONE` and today's offset, 644, on the same condition and only for a zone the parts' own zone data has too; else as install wrote it | kept |
-| `/etc/pai/setup/language` (the owner's language, #4473) | one code, 644 root, when the request named one the lamp speaks; else absent (English) | kept, as the zone, and with it the voice's `/var/lib/pai/voice/language-said`, so the first start after a reset announces no change, and `/var/lib/pai/voice/language-asked` (the out-loud changes' send times, numbers only, #10737) |
+| `/etc/pai/setup/language` (the owner's language, #4473) | one code, 644 root, when the request named one the lamp speaks; else absent (English) | kept, as the zone, along with `/var/lib/pai/voice/language-asked` (the out-loud changes' send times, numbers only, #10737) |
 | `/etc/pai/setup/backend.json` (the app's link) | 600 root, **only when the app's request carried a whole link** | wiped |
 | `/etc/pai/setup/reports.json` (the answer on reports, #1683) | 644 root, at every setup, a no included, unless the write failed | wiped |
 | `/etc/pai/setup/wifi-setup.json` (Wi-Fi joins counted, #6256 F8) | 644 root if present. Setup currently skips this write | wiped |
@@ -1772,7 +1774,7 @@ add-ons, air and its clock, body, cloud, controls, ears, expression, eyes,
 health, memory, mood, name, policy, schedule, the self-test's timer, the
 reset's watcher, skills, tasks and voice, and the change, keys and Wi-Fi
 helpers' sockets. `pai-setup` itself stops being started once the
-marker is there; `lamp-update` and `pai-records` don't wait for it.
+marker is there; `lamp-update` does not wait for it.
 
 **The parts a target already up leaves behind (`pai_setup::parts`).** When
 `pai.target` is already active as the marker comes, the path's start of

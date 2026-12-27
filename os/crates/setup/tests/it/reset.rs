@@ -1291,8 +1291,7 @@ fn a_product_reset_removes_the_photo_faces_staging_copy() {
 /// #8708, the first builder's add 1: the offline ring clips are the
 /// person's reminders as sound, so a product reset takes them all through
 /// their `schedule-delivery` parent (#7771: no plan slot of their own), and
-/// leaves the speech cache's own lines beside
-/// them (the lamp's fixed lines, nobody's words).
+/// clears the old speech cache, language marker and tally as well.
 #[test]
 fn a_product_reset_leaves_no_ring_clips() {
     let plan: Plan =
@@ -1314,6 +1313,11 @@ fn a_product_reset_leaves_no_ring_clips() {
     let cache = voice.join("tts-cache");
     fs::create_dir_all(&cache).unwrap();
     fs::write(cache.join("line.wav"), b"RIFF the lamp's own line").unwrap();
+    let tally = voice.join("day-tally");
+    fs::create_dir_all(&tally).unwrap();
+    fs::write(tally.join("count"), b"1").unwrap();
+    fs::write(voice.join("language-said"), b"en").unwrap();
+    fs::write(voice.join("unrelated"), b"keep").unwrap();
     for path in &plan.wipe {
         reset::wipe(&root.0.join(path.strip_prefix("/").unwrap())).unwrap();
     }
@@ -1321,10 +1325,10 @@ fn a_product_reset_leaves_no_ring_clips() {
         .map(|entries| entries.flatten().map(|entry| entry.file_name()).collect())
         .unwrap_or_default();
     assert!(left.is_empty(), "{left:?}");
-    assert!(
-        cache.join("line.wav").is_file(),
-        "the speech cache is the lamp's"
-    );
+    assert!(!cache.join("line.wav").exists());
+    assert!(!tally.join("count").exists());
+    assert!(!voice.join("language-said").exists());
+    assert_eq!(fs::read(voice.join("unrelated")).unwrap(), b"keep");
 }
 
 /// Harness's real layout under the tasks part's home (Nine on #1016, from
@@ -1596,9 +1600,11 @@ fn every_product_data_folder_is_wiped_by_the_reset_or_kept_for_a_reason() {
 }
 
 /// What `pai-voice` kept of people, and no program names any more since it went (December 2026): a lamp that once ran it
-/// has it still, so the plan goes on wiping it. Its `day-tally`, `language-said`, `tts-cache` and `history-forget.json`
-/// hold numbers and the lamp's own lines, nobody's words, and stay.
-const OF_THE_OLD_VOICE: [&str; 15] = [
+/// has it still, so the plan goes on wiping it. Leave the pending account request in history-forget.json.
+const OF_THE_OLD_VOICE: [&str; 18] = [
+    "/var/lib/pai/voice/language-said",
+    "/var/lib/pai/voice/day-tally",
+    "/var/lib/pai/voice/tts-cache",
     "/var/lib/pai/voice/sessions",
     "/var/lib/pai/voice/onboarding",
     "/var/lib/pai/voice/schedule-delivery",
@@ -3247,6 +3253,12 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
             }
         }
     }
+    // The old services preserved these directories. A reset in the same
+    // boot must also cover a machine where the unit files are already gone.
+    kept.extend([
+        "/run/pai-records".to_owned(),
+        "/run/lamp-records".to_owned(),
+    ]);
     kept.sort();
     kept.dedup();
     let mut named: Vec<String> = reset::VOLATILE
@@ -3258,6 +3270,35 @@ fn what_starting_in_place_empties_is_every_folder_kept_in_run_past_a_stop() {
 }
 
 #[test]
+fn an_in_place_reset_stops_the_old_timer_and_writer_without_restarting_them() {
+    for name in ["pai-records", "lamp-records"] {
+        let root = Root::new();
+        let plan = lamp(&root);
+        let mut fake = product_lamp();
+        fake.starters
+            .push_str(&format!("{name}.timer loaded active waiting Old\n"));
+        fake.writers = format!(
+            "pai-setup.service loaded inactive dead Setup\n{name}.service loaded active running Old\n"
+        );
+        let steps = reset::reset(&plan, &mut fake).unwrap();
+        assert_eq!(steps.last(), Some(&Step::Started));
+        let calls = fake.argvs.borrow();
+        let stop = |kind| {
+            calls
+                .iter()
+                .position(|args| args[1] == "stop" && args.contains(&format!("{name}.{kind}")))
+                .unwrap()
+        };
+        assert!(stop("timer") < stop("service"));
+        assert!(
+            !calls
+                .iter()
+                .any(|args| args[1] == "start" && args.iter().any(|arg| arg.starts_with(name)))
+        );
+    }
+}
+
+#[test]
 fn reset_clears_the_bus_without_removing_its_product_alias() {
     let root = Root::new();
     let bus = root.path("run/lampos-bus");
@@ -3265,6 +3306,12 @@ fn reset_clears_the_bus_without_removing_its_product_alias() {
     fs::create_dir_all(&bus).unwrap();
     symlink("lampos-bus", &alias).unwrap();
     fs::write(alias.join("latest"), b"private").unwrap();
+    let reports =
+        ["pai-records", "lamp-records"].map(|name| root.path(&format!("run/{name}/last.json")));
+    for report in &reports {
+        fs::create_dir_all(report.parent().unwrap()).unwrap();
+        fs::write(report, b"old").unwrap();
+    }
     for folder in reset::VOLATILE {
         reset::wipe(&root.path(folder.trim_start_matches('/'))).unwrap();
     }
@@ -3273,6 +3320,7 @@ fn reset_clears_the_bus_without_removing_its_product_alias() {
         fs::canonicalize(bus).unwrap()
     );
     assert!(!root.path("run/lampos-bus/latest").exists());
+    assert!(reports.iter().all(|path| !path.exists()));
 }
 
 /// The old network and the journal are forgotten best effort: a lamp

@@ -1533,7 +1533,10 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// #10152). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 9] = [
+pub const VOLATILE: [&str; 11] = [
+    // Preserved reports from either side of the product rename can outlive the units.
+    "/run/pai-records",
+    "/run/lamp-records",
     // Wipe the real tmpfiles directory. The product name is a symlink.
     pai_update::UPDATE_BUS_ROOT,
     "/run/pai-apps",
@@ -1786,7 +1789,7 @@ pub const SETUP_UNIT: &str = "pai-setup.service";
 /// before the stop, which a boot starts outside `pai.target`, and
 /// [`SETUP_UNIT`]. None (empty) unless the stop is `systemctl stop` of
 /// `pai.target` and setup's unit is loaded: then the lamp reboots, as
-/// before. The updater's way back is not named: its timer starts it.
+/// before. Its timer starts the updater's way back. Retired timers stay stopped.
 pub fn stop_and_wait_keeping(
     stop: &[String],
     effects: &mut impl Effects,
@@ -1807,7 +1810,15 @@ pub fn stop_and_wait_keeping(
     };
     let mut again: Vec<String> = listed_starters
         .iter()
-        .filter(|(unit, active)| *active && unit != "lamp-update-back.service")
+        // A mixed installation may still have the old timer loaded. Stop
+        // it before listing writers and never start it for the next owner.
+        .filter(|(unit, active)| {
+            *active
+                && !matches!(
+                    unit.as_str(),
+                    "lamp-update-back.service" | "pai-records.timer" | "lamp-records.timer"
+                )
+        })
         .map(|(unit, _)| unit.clone())
         .collect();
     let starters: Vec<String> = listed_starters.into_iter().map(|(unit, _)| unit).collect();
@@ -1913,7 +1924,9 @@ pub fn stop_and_wait_keeping(
 /// pending self-switch (Reviewer-two's P2 on #3579), and the keeper's
 /// restart socket restarts parts: each is stopped here, before the barrier,
 /// so nothing restarts a writer after it.
-pub const STARTERS: [&str; 8] = [
+pub const STARTERS: [&str; 10] = [
+    "pai-records.timer",
+    "lamp-records.timer",
     "pai-skills-manage.socket",
     "pai-apps-manage.socket",
     "pai-setup-change.socket",
@@ -1940,7 +1953,9 @@ pub const STARTERS: [&str; 8] = [
 /// manager ([`agent_manager_unit`], [`Effects::agent_manager`]). Patterns
 /// name only loaded units, and none matches `pai-setup-wipe.service`, the
 /// reset's own unit.
-pub const WRITERS: [&str; 13] = [
+pub const WRITERS: [&str; 15] = [
+    "pai-records.service",
+    "lamp-records.service",
     "pai-setup.service",
     "pai-setup-recover.service",
     "pai-setup-change@*.service",
