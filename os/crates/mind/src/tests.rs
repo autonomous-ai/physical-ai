@@ -30652,8 +30652,7 @@ async fn whose_line_it_was_stands_at_the_line() {
         }
     }
     const NAMED: &str = "you asked: \"What kind?\" (one of your skills: sip-of-water)";
-    const A_NO: &str =
-        "For today alone use off_until_tomorrow. Only for good use off. To anything else you say";
+    const A_NO: &str = "off_until_tomorrow pauses it for today. With off it stays off until somebody turns it on again. To anything else you say";
     for (source, forgotten, named) in [
         (Some("skill:sip-of-water"), false, true),
         (Some("skill:sip-of-water"), true, false),
