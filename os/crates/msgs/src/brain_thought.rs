@@ -1136,7 +1136,7 @@ impl ActRequest {
     /// The `cause` of the light's dip as the lamp starts at a sudden sound (contract 0.464).
     pub const STARTLED: &str = "startled";
     /// The `cause` of the one arc that goes round the ring as work the lamp does for somebody waits for their answer: it
-    /// notices nobody then.
+    /// notices nobody then (contract 0.491).
     pub const WAITS: &str = "waits_for_them";
 
     /// Whether this is the light answering a call, or that it thinks of what was said. It goes with the head's turn
