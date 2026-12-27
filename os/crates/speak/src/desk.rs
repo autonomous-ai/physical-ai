@@ -545,9 +545,10 @@ impl Desk {
             .is_some_and(|hold| hold.holds(whose, Output::Speak))
     }
 
-    /// A due call can be made while the story sounds. Don't hand over
-    /// the following sentence until that call ends. The story keeps its
-    /// place, its marks, its answer and its one eventual outcome.
+    /// A due call can be made while something else sounds. Don't hand over
+    /// the following sentence until that call ends. What sounded keeps its
+    /// place, its marks, its answer and its one eventual outcome. A remark
+    /// of the lamp's own ends there: nobody waits for the rest of it.
     fn between_sentences(&mut self) {
         let Some((story, rest)) = self.asks.split_first_mut() else {
             return;
@@ -555,15 +556,17 @@ impl Desk {
         story.words.way.through = None;
         if story.begun.is_none()
             || story.ended_by.is_some()
-            || !story.ask.answers()
-            || story.ask.answers_nobody
+            || story.ask.rings
             || story.words.unbroken
             || story.words.way.ended().is_some()
         {
             return;
         }
+        let answers = story.ask.answers() && !story.ask.answers_nobody;
         let Some(at) = rest.iter().position(|call| {
+            // An answer lets in all that somebody is owed, anything else what they set to sound at its time.
             call.ask.between
+                && (answers || call.ask.rings)
                 && call.ended_by.is_none()
                 && call.words.way.due().is_some_and(|b| !b.header.drop)
         }) else {
@@ -574,6 +577,11 @@ impl Desk {
         };
         if story.words.way.heard() < end {
             story.words.way.through = Some(end);
+            return;
+        }
+        if story.ask.own {
+            let source = rest[at].ask.source.clone();
+            story.end("outranked", source);
             return;
         }
         rest[at].words.way.before = Some(story.ask.id.clone());

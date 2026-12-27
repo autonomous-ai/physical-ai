@@ -74,14 +74,38 @@ fn a_story_break_is_between_sentences_and_loses_no_samples() {
     play_story(23, false, true);
 }
 
+/// The same player, with something else than an answer sounding: news a person is owed goes on after the timer, sample
+/// for sample, and a remark of the lamp's own ends with its sentence.
+#[test]
+fn what_was_set_breaks_into_news_and_ends_a_remark() {
+    for due in [8, 55, 94, 171] {
+        play(due, false, false, Says::News);
+        play(due, false, false, Says::Remark);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Says {
+    Answer,
+    News,
+    Remark,
+}
+
 fn play_story(due: u64, stop: bool, unbroken: bool) {
+    play(due, stop, unbroken, Says::Answer);
+}
+
+fn play(due: u64, stop: bool, unbroken: bool, says: Says) {
     use pai_msgs::SpeakerPlay;
     use pai_sound::player::Player;
     let mut desk = Desk::default();
     let mut player = Player::default();
     let text = "Once upon a winter morning the owl woke. It snowed. Then it rained. Then came spring. The end.";
     let mut story = answer("story");
-    story.line.as_mut().unwrap().answers = Some("l-1".into());
+    story.line.as_mut().unwrap().answers = (says == Says::Answer).then(|| "l-1".into());
+    story.answers_nobody = says != Says::Answer;
+    story.own = says == Says::Remark;
+    story.between = says == Says::News;
     let mut words = piece("story", 1, text, Some(AnswerEnd::Whole));
     words.unbroken = unbroken;
     desk.ask(story, words).unwrap();
@@ -151,9 +175,10 @@ fn play_story(due: u64, stop: bool, unbroken: bool) {
             match event {
                 Tell::Begun { ask, .. } => order.push(ask.id),
                 Tell::Over(end) => {
+                    let cut = stop || says == Says::Remark && end.ask.id == "story";
                     assert_eq!(
                         end.outcome,
-                        if stop { Went::Cut } else { Went::Did },
+                        if cut { Went::Cut } else { Went::Did },
                         "{end:?}"
                     );
                     ends.push(end.ask.id);
@@ -173,6 +198,13 @@ fn play_story(due: u64, stop: bool, unbroken: bool) {
             heard == expected,
             "the timer split an answer that must stay whole"
         );
+        return;
+    }
+    if says == Says::Remark {
+        assert_eq!(ends, ["story", "timer"]);
+        let at = heard.iter().position(|v| *v == 99).unwrap();
+        assert!(breaks.contains(&at) && heard[..at] == expected[..at]);
+        assert!(heard[at..].iter().all(|sample| *sample == 99));
         return;
     }
     assert_eq!(ends, ["timer", "story"]);

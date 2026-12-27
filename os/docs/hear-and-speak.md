@@ -59,6 +59,9 @@ Another sound is another `telling` there.
 `pai-speak` lets the current sentence finish. The call's first block names the answer in
 `speaker/play.before`. The player keeps the answer's sample position while the call sounds,
 then continues the answer. Each ask reports its own words and ends once.
+It is the same over the news of a job and a skill's line: what somebody set to sound at its time comes after the sentence,
+and the rest follows. A remark of the lamp's own ends with that sentence (`outranked`): nobody waits for the rest of it. A
+timer lets in no other, and news only what was set, never other news.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
 end names which. **What only silences them:** a noise, or a word to somebody else. It goes on from the sample where it stopped. After a noise it does so at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
