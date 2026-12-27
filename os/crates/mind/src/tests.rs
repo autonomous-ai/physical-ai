@@ -5433,6 +5433,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         back_at: None,
         marks: marks::Marks::default(),
         waiting: Vec::new(),
+        picks_up: None,
         goes_on: false,
         marked: 0,
         begun: Vec::new(),
@@ -17857,6 +17858,26 @@ async fn an_acts_sound_goes_to_the_voice_with_its_mark() {
         .map(|(name, _)| name)
         .collect();
     assert_eq!(asked, ["whisper", "nod"]);
+}
+
+/// Move after move and not a word, as Qwen answered once (27 Dec): the lamp makes one move, not one after the other.
+#[tokio::test]
+async fn moves_written_in_a_row_are_one_move() {
+    let library = library::todays();
+    let row: String = (library.acts.iter().map(|act| format!("[{}] ", act.name))).collect();
+    let last = &library.acts.last().unwrap().name;
+    for words in ["", "All set."] {
+        let model = Scripted::new(vec![Turn::says(&[row.as_str(), words])]);
+        let stage = Arc::new(Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        });
+        let mind = bare(&model, &stage);
+        let _ = mind.hear_aloud(line("l-1", "Remind me to stretch")).await;
+        let asked = asked_of_act(&stage);
+        let names: Vec<_> = asked.iter().map(|(name, _)| name).collect();
+        assert_eq!(names, [last], "{words:?}");
+    }
 }
 
 /// "[whisper] I have a secret" of the whisper it has just called: asked once, and still whispered.
