@@ -123,6 +123,10 @@ pub struct Heard {
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
+    /// What the lamp has said that isn't among those before yet, up to where the line began: an answer is in the room's list
+    /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
+    /// (#13006, 27 Dec).
+    pub so_far: Option<String>,
     /// Nobody has said anything since, for so long: told only as the model is asked once more of a line that it took for
     /// somebody else's.
     pub unanswered: Option<Duration>,
@@ -323,6 +327,7 @@ impl Heard {
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
+            so_far: None,
             unanswered: None,
         })
     }
@@ -497,7 +502,9 @@ pub fn told(heard: &Heard) -> String {
         let words = quoted(&said.words);
         let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
     }
-    if before.is_empty() {
+    if let Some(own) = &heard.so_far {
+        let _ = writeln!(text, "- just now, you said: {}", quoted(own));
+    } else if before.is_empty() {
         text.push_str("- nothing\n");
     }
     if let Some((at, score)) = heard.sounds.name_heard() {
@@ -881,6 +888,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
+            so_far: None,
             unanswered: None,
         }
     }
@@ -1285,6 +1293,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
+            so_far: None,
             unanswered: None,
         };
         assert_eq!(
@@ -1420,6 +1429,26 @@ mod tests {
         );
         let without = last(&line(Who::Somebody, None));
         assert_eq!(without, "Just now, somebody said: \"The one on the box.\"");
+    }
+
+    /// "What's yours?" "Why toast?": the answer isn't in the room's list yet as they go on with it.
+    #[test]
+    fn what_it_has_said_of_an_answer_so_far_stands_last_before_the_line() {
+        let own = "I like how toast smells. What's yours?";
+        let mut heard = Heard {
+            so_far: Some(own.to_owned()),
+            ..logo()
+        };
+        let lines =
+            |heard: &Heard| -> Vec<String> { told(heard).lines().map(str::to_owned).collect() };
+        let with = lines(&heard);
+        let last = &with[with.len() - 2..];
+        assert_eq!(last[0], format!("- just now, you said: \"{own}\""));
+        assert!(last[1].starts_with("Just now, voice"), "{last:?}");
+        heard.before.clear();
+        assert!(!told(&heard).contains("- nothing"));
+        heard.so_far = None;
+        assert!(told(&heard).contains("- nothing"));
     }
 
     #[test]
