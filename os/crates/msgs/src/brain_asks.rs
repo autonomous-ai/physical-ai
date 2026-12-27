@@ -930,6 +930,10 @@ pub struct SkillStart {
     /// It asks for something more that no number says, a pat or the lamp's name: that stands in `when` alone.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_words: bool,
+    /// It starts as the first of `needs` that is no `clock` comes to be so, with the others so already, and
+    /// not again while that goes on. With a `clock` alone, as that opens.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once: bool,
     /// At most once in this many seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub between_s: Option<u32>,

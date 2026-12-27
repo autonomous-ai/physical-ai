@@ -101,16 +101,21 @@ pub fn starts(skill: &Skill) -> Vec<SkillStart> {
             needs.push(Some(SkillNeed::Clock { from, to, days }));
         }
         let level = trigger.when != When::Changes && trigger.rise.is_none();
+        let mut once = level && (trigger.when == When::Appears || trigger.rearm);
         if !level {
             needs.push(None);
         } else if trigger.topic != crate::LOCAL_CLOCK_TOPIC {
             let (for_us, away_us) = (trigger.for_us, trigger.absent_for_us);
-            needs.push(need(&trigger.topic, &trigger.test, for_us, away_us));
+            let own = need(&trigger.topic, &trigger.test, for_us, away_us);
+            // What no number says has no beginning to tell.
+            once &= own.is_some();
+            needs.push(own);
         }
         needs.extend(only.iter().cloned());
         let start = SkillStart {
             in_words: needs.contains(&None),
             needs: needs.into_iter().flatten().collect(),
+            once,
             between_s: (trigger.cooldown_us > 0).then(|| whole_s(trigger.cooldown_us)),
             once_a_day: trigger.once_per_day,
         };
@@ -433,6 +438,7 @@ mod tests {
         let back = SkillStart {
             needs: vec![here],
             in_words: false,
+            once: true,
             between_s: Some(1_800),
             once_a_day: false,
         };
@@ -445,6 +451,7 @@ mod tests {
         let left = SkillStart {
             needs: vec![night, SkillNeed::Gone { for_s: 0 }],
             in_words: false,
+            once: true,
             between_s: Some(3_600),
             once_a_day: false,
         };
