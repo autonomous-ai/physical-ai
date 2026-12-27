@@ -1758,7 +1758,12 @@ impl World {
 
     /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
     /// `follows` of that one and no more when it does begin.
+    ///
+    /// Of any other: in which line a person asked for it.
     pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
+        if let Some(by) = &turn.asked_by {
+            self.grown.happened.asked(&turn.id, by);
+        }
         if turn.kind != pai_msgs::ActionKind::Act
             || !matches!(turn.turn.as_str(), "given" | "follows")
             || self.grown.acts.contains(&turn.id)
