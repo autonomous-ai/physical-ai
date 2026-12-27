@@ -5,6 +5,8 @@
 //!   setting is a whole answer, and ended before the mark.
 //! - **Two, side by side, each a yes or no:** do they want the rest, and is there anything to do or answer before it? The
 //!   first alone was right in 69 of 70 lines (the same count).
+//! - **Asked of the talk's own model, which answers without thinking first:** thinking, it was behind the talk's whole
+//!   answer in 19 of 40.
 //! - **The rest has one teller.** Given its words and told that it follows, the talk told it too, in 14 of 39. So where it
 //!   is said, the talk hasn't its words.
 //! - **The rest and nothing else:** it is said as it was written, and nothing of the talk's. **The rest and something
@@ -18,8 +20,9 @@
 //! - **Not before somebody who came in since:** nobody can tell which words are private. It is looked at as they are
 //!   asked, and once more right before the rest is said.
 //! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
+use crate::for_me::first_word_of;
 use crate::held::squeezed;
-use crate::let_off::{answered, quoted};
+use crate::let_off::quoted;
 use crate::model::{Ask, Model, Piece};
 use crate::{Answer, Line, Mind, Own, Sayer, marks, quiet};
 use serde_json::{Value, json};
@@ -162,39 +165,75 @@ fn ask(question: &str, rest: &Rest, words: &str) -> Ask {
     }
 }
 
-/// The answer by its first word, and a reason may stand behind it; none for anything but a yes or a no.
-fn is_yes(answer: &str) -> Option<bool> {
-    let mut words = answer.split(|c: char| !c.is_alphanumeric());
-    let word = words.find(|word| !word.is_empty())?.to_ascii_lowercase();
-    match word.as_str() {
+/// Whether an ask is one of the two questions.
+pub(crate) fn is_asked(ask: &Ask) -> bool {
+    let content = ask
+        .messages
+        .last()
+        .and_then(|last| last["content"].as_str());
+    let opening = |question: &str| {
+        question
+            .split("{about}")
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    content.is_some_and(|content| content.starts_with(&opening(WANTED)))
+}
+
+/// The first word of an answer; none for anything but a yes or a no.
+fn is_yes(word: &str) -> Option<bool> {
+    match word.to_ascii_lowercase().as_str() {
         "yes" => Some(true),
         "no" => Some(false),
         _ => None,
     }
 }
 
+/// The answer to `question`, which is asked at once and over at its first word.
+fn answer(
+    model: &dyn Model,
+    question: &str,
+    rest: &Rest,
+    words: &str,
+) -> impl Future<Output = Option<bool>> + use<> {
+    let pieces = model.ask(ask(question, rest, words));
+    async {
+        match first_word_of(pieces).await {
+            Ok(word) => is_yes(&word),
+            Err(why) => {
+                eprintln!(
+                    "pai-mind: whether they want the rest isn't known: {}",
+                    why.0
+                );
+                None
+            }
+        }
+    }
+}
+
 /// What `words` want of `rest`; none without a yes to it, and then the other question is let go. With no answer to that
 /// one, the talk is asked: what somebody asks for isn't lost.
 async fn wanted_of(model: &dyn Model, rest: &Rest, words: &str) -> Option<Wants> {
-    let wanted = answered(model, ask(WANTED, rest, words));
-    let first = answered(model, ask(FIRST, rest, words));
+    let wanted = answer(model, WANTED, rest, words);
+    let first = answer(model, FIRST, rest, words);
     tokio::pin!(wanted, first);
     let mut before = None;
     let wanted = loop {
         tokio::select! {
             biased;
-            answer = &mut wanted => break answer,
-            answer = &mut first, if before.is_none() => before = Some(answer),
+            yes = &mut wanted => break yes,
+            yes = &mut first, if before.is_none() => before = Some(yes),
         }
     };
-    if is_yes(&wanted?) != Some(true) {
+    if wanted != Some(true) {
         return None;
     }
     let before = match before {
-        Some(answer) => answer,
+        Some(yes) => yes,
         None => first.await,
     };
-    match before.and_then(|answer| is_yes(&answer)) {
+    match before {
         Some(false) => Some(Wants::Rest),
         _ => Some(Wants::Both),
     }
@@ -218,7 +257,7 @@ impl Mind {
         if rests.is_empty() || line.is_note() || line.care || !line.worded() {
             return None;
         }
-        let model = Arc::clone(self.thinks_first.get()?);
+        let model = Arc::clone(&self.model);
         let words = said_now(line);
         let (of, said) = (rests.clone(), words.clone());
         let task = tokio::spawn(async move {
@@ -384,12 +423,12 @@ mod tests {
     }
 
     #[test]
-    fn its_first_word_is_the_answer() {
+    fn only_a_yes_is_one() {
         for (answer, told) in [
             ("yes", Some(true)),
-            ("**Yes**: louder, then the story.", Some(true)),
-            ("No. Yes would be too soon.", Some(false)),
-            ("They may still want it: yes", None),
+            ("Yes", Some(true)),
+            ("No", Some(false)),
+            ("They", None),
             ("", None),
         ] {
             assert_eq!(is_yes(answer), told, "{answer}");

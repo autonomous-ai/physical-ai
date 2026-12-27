@@ -10922,7 +10922,7 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
                 .map(|word| Turn::says(&[word]))
                 .collect(),
         );
-        mind.thinks_first_with(thinks.clone());
+        model.of_a_rest(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         senses.0.keep(&judged_as("l-2", kind));
         let cut = Some(CutHeard {
@@ -11001,7 +11001,7 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
             .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
         );
         let answers = thinks.iter().map(|word| Turn::says(&[word]));
-        mind.thinks_first_with(Scripted::new(answers.collect()));
+        model.of_a_rest(Scripted::new(answers.collect()));
         hear(&mind, line("l-1", "tell me a story")).await;
         let cut = Some(CutHeard {
             line: "l-1".into(),
@@ -11032,7 +11032,7 @@ async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
 /// for the next line.
 #[tokio::test]
 async fn nobody_waits_for_the_question_of_the_rest() {
-    let (mind, _, _, _) = acting(
+    let (mind, model, _, _) = acting(
         vec![
             Turn::says(&["Once upon a time. ", "Then a ship came."]),
             Turn::says(&["Louder now."]),
@@ -11040,7 +11040,7 @@ async fn nobody_waits_for_the_question_of_the_rest() {
         ],
         Stage::default(),
     );
-    mind.thinks_first_with(Scripted::new(vec![
+    model.of_a_rest(Scripted::new(vec![
         Turn::says(&[]).ending(End::Hang),
         Turn::says(&["no"]),
         Turn::says(&["yes"]),
@@ -11067,7 +11067,7 @@ async fn nobody_waits_for_the_question_of_the_rest() {
 #[tokio::test]
 async fn the_question_of_the_rest_goes_out_at_a_pause() {
     for (words, asks) in [("go on", 1), ("go on, louder", 2)] {
-        let (mind, _, _, _) = acting(
+        let (mind, model, _, _) = acting(
             vec![
                 Turn::says(&["Once upon a time. ", "Then a ship came."]),
                 Turn::says(&["Yes!"]).ending(End::Hang),
@@ -11081,7 +11081,7 @@ async fn the_question_of_the_rest_goes_out_at_a_pause() {
                 .map(|word| Turn::says(&[word]))
                 .collect(),
         );
-        mind.thinks_first_with(thinks.clone());
+        model.of_a_rest(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         let over = |words: &str| Line {
             cut: Some(CutHeard {

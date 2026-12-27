@@ -120,7 +120,7 @@ no stop: the person may want the rest.
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
 - **Whether the rest is said now are two questions of their own** (`src/rest.rs`), asked at each line while a rest is kept, of the
-  model that thinks first, side by side and each a yes or no: do they want the rest, and is there anything to change, do or answer
+  talk's own model without thinking first (thinking, it was behind the talk's whole answer in 19 of 40), side by side and each a yes or no: do they want the rest, and is there anything to change, do or answer
   before it? Both are given what they had said, what they heard, what they did not, and what is said now. They go out at a pause in the
   line already, beside the talk that is begun there, and nothing of that is said or done before they are answered. Nobody waits
   longer than the talk itself needs: once its answer is whole and the questions have none, that is a "no". The rest and nothing else: the mind says it as it was
