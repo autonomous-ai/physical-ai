@@ -1521,6 +1521,25 @@ impl Senses for BusSenses {
         self.as_heard(line).map(|heard| as_seen(&self.bus, heard))
     }
 
+    fn heard_since(&self, since_us: u64) -> Vec<pai_msgs::HearingLine> {
+        let Ok(mut said) = self.said.lock() else {
+            return Vec::new();
+        };
+        said.read();
+        // What the second reading found to be no words nobody said.
+        let kept = said.heard_kept.iter().map(|(_, heard)| heard);
+        let since: Vec<_> = kept
+            .filter(|heard| {
+                heard.start_us > since_us && heard.again != Some(pai_msgs::ReadAgain::None)
+            })
+            .cloned()
+            .collect();
+        drop(said);
+        (since.into_iter())
+            .map(|heard| as_seen(&self.bus, heard))
+            .collect()
+    }
+
     fn heard_sound(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let mut said = self.said.lock().ok()?;
         said.read();
