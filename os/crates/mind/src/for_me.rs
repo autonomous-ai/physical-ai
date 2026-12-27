@@ -558,37 +558,12 @@ pub fn told(heard: &Heard) -> String {
     text
 }
 
-/// How long somebody who paused has said nothing.
-#[derive(Clone, Copy, Debug)]
-pub struct Quiet {
-    /// Since their last word.
-    pub word: Duration,
-    /// Since the last sound in the line, where one without a word came after that.
-    pub sound: Option<Duration>,
-}
-
 /// The same at a pause, and, once the model has waited, each time it did and how long the silence is
 /// now. A length alone moved its answer little, and told at the first ask it made whole sentences
 /// look cut (hear-m2, #12964, 25 Dec).
-pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> String {
+pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
     let mut text = told(heard);
     if waited.is_empty() {
-        return text;
-    }
-    if let Some(sound) = quiet.sound {
-        text.push_str("\nThen no word more.");
-        for quiet in waited {
-            let quiet = quiet.as_secs_f32();
-            let _ = write!(
-                text,
-                " After {quiet:.1} s you said middle, and no word came."
-            );
-        }
-        let (word, sound) = (quiet.word.as_secs_f32(), sound.as_secs_f32());
-        let _ = write!(
-            text,
-            " That is {word:.1} s since their last word now, and {sound:.1} s since a sound without one."
-        );
         return text;
     }
     text.push_str("\nThen silence.");
@@ -599,7 +574,7 @@ pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Quiet) -> Stri
             " After {quiet:.1} s you said middle, and it stayed silent."
         );
     }
-    let quiet = quiet.word.as_secs_f32();
+    let quiet = quiet.as_secs_f32();
     let _ = write!(text, " That is {quiet:.1} s of silence now.");
     text
 }
@@ -694,7 +669,7 @@ pub enum AtPause {
     SaySomething,
 }
 
-/// Asks, of a line whose speaker has said no word for `quiet`, whether to answer it now: they have finished, or have
+/// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
 /// `at_first`: the question while the model hasn't said yet that they are in the middle of it. `waited`: how long it had
 /// been each time it said so. `taken` is called as its service has the question.
@@ -703,7 +678,7 @@ pub async fn finished(
     at_first: &str,
     heard: &Heard,
     waited: &[Duration],
-    quiet: Quiet,
+    quiet: Duration,
     taken: Taken,
 ) -> Result<AtPause, NoAnswer> {
     let told = told_at_a_pause(heard, waited, quiet);
@@ -1600,21 +1575,6 @@ mod tests {
         let silence = "\nThen silence. After 0.4 s you said middle, and it stayed silent. \
             That is 1.1 s of silence now.";
         let (first, then) = (&[][..], &[ms(400)][..]);
-        let quiet = |sound| Quiet {
-            word: ms(1_100),
-            sound,
-        };
-        // A sound without a word is told as one, and no silence.
-        assert_eq!(
-            told_at_a_pause(&logo(), then, quiet(Some(ms(500)))),
-            told(&logo())
-                + "\nThen no word more. After 0.4 s you said middle, and no word came. \
-                   That is 1.1 s since their last word now, and 0.5 s since a sound without one."
-        );
-        assert_eq!(
-            told_at_a_pause(&logo(), first, quiet(Some(ms(500)))),
-            told(&logo())
-        );
         for (waited, pieces, answer) in [
             (first, &["done"][..], Ok(AtPause::Finished)),
             (first, &["Mid", "dle."][..], Ok(AtPause::Middle)),
@@ -1631,7 +1591,7 @@ mod tests {
                 AT_A_PAUSE,
                 &logo(),
                 waited,
-                quiet(None),
+                ms(1_100),
                 Arc::new(|_: &str| {}),
             )
             .await;
@@ -1657,10 +1617,7 @@ mod tests {
             AT_A_PAUSE,
             &logo(),
             &[],
-            Quiet {
-                word: Duration::ZERO,
-                sound: None,
-            },
+            Duration::ZERO,
             Arc::new(|_: &str| {}),
         )
         .await;
