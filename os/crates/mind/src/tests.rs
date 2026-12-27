@@ -18202,6 +18202,54 @@ async fn a_lamp_told_to_sleep_tells_what_waits_for_the_voice_first() {
     }
 }
 
+/// "Go to sleep" said twice is one wish: a "No, wait." after it keeps the lamp awake, also when the question what that means
+/// is answered only after the lamp has answered them.
+#[tokio::test]
+async fn sent_to_sleep_twice_it_still_stays_awake_for_a_no() {
+    let good_night = || {
+        Turn::says(&["Good night.", " Tap my head", " to wake me."])
+            .every(Duration::from_millis(200))
+    };
+    let turns = vec![
+        Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+        good_night(),
+        Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+        good_night(),
+        Turn::says(&["Yes.", " All right."]).every(Duration::from_millis(200)),
+    ];
+    let (mind, model, _room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+    mind.thinks_first_with(Scripted::new(vec![
+        Turn::says(&["sleep"]),
+        Turn::says(&["awake"]).every(Duration::from_secs(3)),
+    ]));
+    let speaks = async {
+        let mut answers = Vec::new();
+        asked_times(&model, 2).await;
+        for (id, words, asks) in [
+            ("h-1.2-4", "Go to sleep now!", 4),
+            ("h-1.2-5", "No, wait.", 5),
+        ] {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let (mind, next) = (mind.clone(), said_ago(id, words, 0));
+            answers.push(tokio::spawn(async move { mind.hear_aloud(next).await }));
+            asked_times(&model, asks).await;
+        }
+        for answer in answers {
+            answer.await.unwrap();
+        }
+    };
+    tokio::join!(
+        mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)),
+        speaks
+    );
+    mind.sleep_seen_to().await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let asked = stage.asked();
+    let slept = asked.iter().any(|(service, ..)| *service == "gate/mute");
+    assert!(!slept, "they said no, and it was put to sleep");
+}
+
 /// What they say into the good night is answered first, and the lamp sleeps after that: "Thanks." takes nothing back. It stays
 /// awake where they want it to, where somebody speaks in need, and where somebody muted it since. Where the question has no
 /// answer, what they asked for stands. The talk is told that it still is to sleep, and the last line decides.
