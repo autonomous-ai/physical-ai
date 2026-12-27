@@ -696,6 +696,36 @@ fn it_waits_for_a_call_that_was_cut_out_of_a_longer_line() {
     }
 }
 
+/// The call was for somebody else, and the rest of that line is over too, not judged yet: a line of the lamp's own accord
+/// still waits for it, as it does for people who talk to each other (Radio on #13006).
+#[test]
+fn its_own_words_wait_for_the_rest_of_a_parted_line_too() {
+    let mut room = Room::new();
+    for (line, state) in [
+        ("l-2", TurnState::Speaking),
+        ("l-2", TurnState::Ended),
+        ("l-3", TurnState::Speaking),
+        ("l-3", TurnState::Ended),
+        ("l-4", TurnState::Speaking),
+        ("l-4", TurnState::GoesOn),
+    ] {
+        room.desk.talks(of_line(line, state, None));
+    }
+    room.desk.judged(&verdict("l-2", false));
+    room.desk.judged(&verdict("l-3", false));
+    room.desk
+        .talks(of_line("l-4", TurnState::Ended, Some(true)));
+    let own = Ask {
+        whose: ActFor::Own,
+        waits: true,
+        ..ask("a")
+    };
+    room.desk.ask(own, line("t-a")).unwrap();
+    assert!(room.steps(20).is_empty());
+    room.desk.judged(&verdict("l-4", false));
+    assert_eq!(room.steps(80), ["a: begun", "a: Did - - 8"]);
+}
+
 /// What a person sent from the app, or what the lamp owes, is said beside a radio, though it is no talk. What it says of its
 /// own accord isn't, though it be one: a hello said into the talk of two people.
 #[test]

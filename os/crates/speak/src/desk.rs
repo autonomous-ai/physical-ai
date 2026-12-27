@@ -489,11 +489,11 @@ impl Desk {
             let pauses = saying.answers(&turn.line) && turn.state == TurnState::Pausing;
             !pauses && !there_already(&turn.line)
         });
-        // A call cut out of a longer line is over before the rest of that line begins, a voice that was there already. It is
-        // the call that is waited for then.
+        // A call cut out of a longer line is over before the rest of that line begins, a voice that was there already. Both
+        // are asked about: whoever waits for no such voice still waits for the call.
         let rest = self.newest.is_some() && self.newest == self.goes_on;
-        let last = if rest { &self.before } else { &self.newest };
-        let unsettled = last.as_ref().is_some_and(|line| {
+        let call = self.before.as_ref().filter(|_| rest);
+        let unsettled = self.newest.iter().chain(call).any(|line| {
             !saying.answers(line) && !there_already(line) && self.unsettled.contains(line)
         });
         talks || unsettled
