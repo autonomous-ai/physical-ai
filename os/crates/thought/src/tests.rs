@@ -5811,6 +5811,21 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let words = work(json!({})).await;
     let at_it = "your agent is still at it, for 4 s now, and your voice tells them itself what comes of it.\n";
     assert!(words.contains(&format!("{asked} {at_it}{rest}")), "{words}");
+    for (why, fact) in [
+        (None, "a stop was requested and has not been confirmed"),
+        (
+            Some(pai_msgs::TaskWork::NOT_STOPPED),
+            "the stop failed and the work is still running",
+        ),
+    ] {
+        let agent = work(json!({"stop_requested":true,"why":why})).await;
+        assert!(agent.contains(fact) && !agent.contains(at_it), "{agent}");
+        let skill = work(json!({"skill":"dance","stop_requested":true,"why":why})).await;
+        assert!(
+            skill.contains(&format!("dance: {fact}")) && !skill.contains("under way: dance"),
+            "{skill}"
+        );
+    }
     // It waits its turn: nobody is at it.
     let words = work(json!({"waits_for": "turn"})).await;
     let waits = "it was asked for 4 s ago and hasn't begun, as it waits its turn, and your voice tells them \

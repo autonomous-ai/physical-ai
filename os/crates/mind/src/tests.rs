@@ -9957,6 +9957,63 @@ async fn current_work_reaches_the_next_line_before_the_world_catches_up() {
     );
 }
 
+/// A slow stop is no reason to tell the next line that its replacement already runs.
+#[tokio::test]
+async fn a_stop_without_confirmation_leaves_the_next_line_free_to_start_other_work() {
+    struct SlowStop(Arc<Handed>);
+    impl Tasks for SlowStop {
+        fn start(&self, ask: &TaskAsk, skill: Option<&str>, task: &str) -> Result<Start, String> {
+            self.0.start(ask, skill, task)
+        }
+        fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped> {
+            self.0.stop(ask, task)?;
+            Ok(json!({"stop":"unconfirmed"}))
+        }
+        fn sign_in(&self, _: &TaskAsk, _: Value) -> Result<Value, String> {
+            unreachable!()
+        }
+        fn answer(&self, _: &TaskAsk, _: Value, _: &str) -> Result<(), String> {
+            unreachable!()
+        }
+    }
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(STOP_TASK, json!({"task":7})),
+        Turn::says(&["I asked it to stop."]),
+        Turn::says(&[]).calling(START_TASK, json!({"task":"Look up the trains"})),
+        Turn::says(&["Okay."]),
+    ]);
+    let mut world = standing();
+    world["self"]["tasks"] = json!([{"id":7,"line_us":1,"status":"started","cause":"l-0"}]);
+    let handed = Handed::answering(Ok(()));
+    let mind = Mind::with_tasks(
+        model,
+        Arc::new(Given {
+            world: Some(world),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        }),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        Arc::new(SlowStop(handed.clone())),
+    );
+    hear(&mind, said_by("l-1", "Stop that.", Some(1))).await;
+    let report = serde_json::from_value(json!({"store_id":"a".repeat(32),
+        "tasks":[{"id":7,"line_us":1,"status":"started","cause":"l-0","stop_requested":true}]}))
+    .unwrap();
+    mind.work(&report);
+    hear(
+        &mind,
+        said_by("l-2", "Look up the trains instead.", Some(1)),
+    )
+    .await;
+    let asks = handed.asks();
+    assert_eq!(
+        asks.iter().map(|(verb, ..)| *verb).collect::<Vec<_>>(),
+        ["stop", "start"]
+    );
+    assert_eq!(asks[1].2, "Look up the trains");
+}
+
 /// "Start it again" while it is going: nothing is started, and the model is told what is going, its
 /// number and since when. It starts a second one only by saying that it goes beside the first. Work
 /// this very answer has stopped, another skill's and another person's hold nothing up.
@@ -9982,6 +10039,10 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
     for (one, turns, starts) in [
         held(json!({})),
         held(json!({"waits_for": "turn"})),
+        // The previous line asked for a stop. The worker may be slow
+        // to confirm it, or may already have said it could not stop.
+        begun(json!({"stop_requested":true})),
+        held(json!({"stop_requested":true,"why":pai_msgs::TaskWork::NOT_STOPPED})),
         begun(json!({"status": "done"})),
         begun(json!({"skill": "find"})),
         begun(json!({"cause": "l-2"})),

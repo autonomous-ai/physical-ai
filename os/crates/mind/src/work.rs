@@ -335,7 +335,11 @@ pub fn under_way<'a>(
     work.iter().filter(move |one| {
         let another = another_person(one.person.as_deref(), person);
         let same_line = cause.is_some() && one.cause.as_deref() == cause;
-        one.status == WorkStatus::Started && one.skill.as_deref() == skill && !another && !same_line
+        one.status == WorkStatus::Started
+            && !one.awaiting_stop()
+            && one.skill.as_deref() == skill
+            && !another
+            && !same_line
     })
 }
 

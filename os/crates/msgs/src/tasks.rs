@@ -436,6 +436,14 @@ impl TaskWork {
         Some(kept.chain(['…']).collect())
     }
 
+    /// A replacement need not wait for the worker to confirm a stop.
+    /// If it reports that the stop failed, the job is still in the way.
+    pub fn awaiting_stop(&self) -> bool {
+        self.status == WorkStatus::Started
+            && self.stop_requested
+            && self.why.as_deref() != Some(Self::NOT_STOPPED)
+    }
+
     /// Permission to act ends with the request, even on a slow or failed stop.
     pub fn may_act(&self) -> bool {
         self.status == WorkStatus::Started

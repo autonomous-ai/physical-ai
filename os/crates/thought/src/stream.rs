@@ -202,6 +202,8 @@ pub enum OwedFrom {
     /// Its agent has said something while the work stands so, and they weren't told it yet: they may be out
     /// of the room.
     AgentSaid(pai_msgs::WorkStatus),
+    /// A stop was requested. Its outcome is separate from the job's end.
+    Stop(&'static str),
     /// Its agent asks them something, and they weren't told that yet.
     Question,
     /// Its agent asked them something, and they were told that.
@@ -211,6 +213,16 @@ pub enum OwedFrom {
 /// Told after what its voice will tell them: only that is the voice's. Without it a pan on fire beside a
 /// look-up was spoken of in 1 of 8, with it in 8 of 8 (core-loop-m2, 26 Dec).
 const THE_REST: &str = "Anything else you see or think of is yours to say, now as ever.\n";
+
+fn stop_of(work: &pai_msgs::TaskWork) -> Option<&'static str> {
+    if work.awaiting_stop() {
+        Some("a stop was requested and has not been confirmed")
+    } else if work.why.as_deref() == Some(pai_msgs::TaskWork::NOT_STOPPED) {
+        Some("the stop failed and the work is still running")
+    } else {
+        None
+    }
+}
 
 impl Owed {
     /// Those in `world/state`, the oldest first.
@@ -249,13 +261,15 @@ impl Owed {
                 Some(Self {
                     words,
                     since_us: work.line_us,
-                    from: match (work.untold, work.waits_for) {
-                        (_, Some(Turn)) => OwedFrom::Turn,
-                        (Some(_), Some(Person)) => OwedFrom::Question,
-                        (Some(_), None) => OwedFrom::AgentSaid(work.status),
-                        (None, Some(Person)) => OwedFrom::TheirAnswer,
-                        (None, None) => OwedFrom::Agent,
-                    },
+                    from: stop_of(work).map(OwedFrom::Stop).unwrap_or(
+                        match (work.untold, work.waits_for) {
+                            (_, Some(Turn)) => OwedFrom::Turn,
+                            (Some(_), Some(Person)) => OwedFrom::Question,
+                            (Some(_), None) => OwedFrom::AgentSaid(work.status),
+                            (None, Some(Person)) => OwedFrom::TheirAnswer,
+                            (None, None) => OwedFrom::Agent,
+                        },
+                    ),
                     what: Vec::new(),
                     care,
                 })
@@ -283,6 +297,7 @@ impl Owed {
                 };
                 format!("it has been looking {what} up for {long}, and tells them itself what it finds")
             }
+            OwedFrom::Stop(fact) => fact.to_owned(),
             OwedFrom::Agent => format!(
                 "your agent is still at it, for {long} now, and your voice tells them itself what comes \
                  of it"
@@ -2285,7 +2300,9 @@ impl Stream {
         let going = (view.works.iter())
             .flat_map(|works| &works.tasks)
             .filter(|work| work.status == pai_msgs::WorkStatus::Started)
-            .filter(|work| work.waits_for != Some(pai_msgs::WaitsFor::Turn))
+            .filter(|work| {
+                work.waits_for != Some(pai_msgs::WaitsFor::Turn) && stop_of(work).is_none()
+            })
             .filter_map(|work| {
                 let skill = work.skill.as_deref()?;
                 let since = for_how_long(now_us.saturating_sub(work.line_us));
@@ -2311,10 +2328,16 @@ impl Stream {
             )
         });
         let going: Vec<String> = going.chain(starting).collect();
-        match going.is_empty() {
+        let mut text = match going.is_empty() {
             true => String::new(),
             false => format!("Work of yours under way: {}.\n", going.join("; ")),
+        };
+        for work in view.works.iter().flat_map(|works| &works.tasks) {
+            if let (Some(skill), Some(stop)) = (work.skill.as_deref(), stop_of(work)) {
+                text.push_str(&format!("{skill}: {stop}.\n"));
+            }
         }
+        text
     }
 
     /// What it asked its voice to say and isn't said to its end yet. The clock's next step begins before
@@ -2930,7 +2953,11 @@ impl Stream {
             })
             .filter_map(|work| {
                 let since = for_how_long(now_us.saturating_sub(work.line_us));
-                Some(format!("{}, for {since}\n", work.skill.as_deref()?))
+                let skill = work.skill.as_deref()?;
+                Some(match stop_of(work) {
+                    Some(stop) => format!("{skill}: {stop}\n"),
+                    None => format!("{skill}, for {since}\n"),
+                })
             })
             .collect()
     }
