@@ -294,13 +294,16 @@ class Runs(Bench):
         turns = json.loads(slurp(os.path.join(folder, "made.thought.json")))["turns"]
         cases = json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]
         self.assertEqual(len(cases), 5)
+        # The program's own words for a line that was for another person: they changed, and the scene waited for the old ones.
+        stream = slurp(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "thought", "src", "stream.rs"))
+        told, = re.findall(r'SaidTo::Person => "([^"]+)"', stream)
         for case in cases:
             pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":")]
             self.assertFalse(pick.get("again"))
             words = json.dumps(case["words"])
             self.assertNotIn(pick["when"], "they said: " + words)
             self.assertNotIn(pick["when"], "they said to you: " + words)
-            self.assertIn(pick["when"], "heard in the room: " + words)
+            self.assertIn(pick["when"], f"{told}: " + words)
 
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
