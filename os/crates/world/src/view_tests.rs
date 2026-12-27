@@ -8340,3 +8340,67 @@ fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
     let open = [first.id, back.id];
     assert_eq!(pai_msgs::WorldVisit::without_a_word(&world), open);
 }
+
+/// That it couldn't make out sounds is told, with since when and why; that it can, too; and that nobody says is neither
+/// (contract 0.486). A gap no longer than the ears' own silence is none; a longer one began with the last window it read.
+#[test]
+fn whether_it_could_make_out_sounds_is_told_and_since_when() {
+    use pai_msgs::{CannotListen, Listening};
+    let mut run = Replay::new();
+    let told = |run: &mut Replay, at| {
+        let signals = run.world.view(at, false).signals.unwrap();
+        signals
+            .listening
+            .map(|Listening { since_us, cannot }| (since_us, cannot))
+    };
+    let hears = |run: &mut Replay, at: u64| {
+        run.feed(
+            Input::Sound,
+            "ears",
+            at,
+            json!({"status": "scored", "model_id": "yamnet", "own_voice": "clear", "kinds": [],
+                "scores": {"speech": 0.0, "music": 0.0, "laughter": 0.0},
+                "window": {"start_us": at - S, "end_us": at - 20 * MS, "completed_us": at, "capture_epoch": 1}}),
+        );
+    };
+    let cannot = |run: &mut Replay, at, why: &str| {
+        let why = json!({"status": "unavailable", "reason": why});
+        run.feed(Input::Sound, "ears", at, why);
+    };
+    assert_eq!(told(&mut run, T0), None, "nobody has said");
+    cannot(&mut run, T0, "warming_up");
+    assert_eq!(told(&mut run, T0), Some((T0, Some(CannotListen::Starting))));
+    for n in 0..8 {
+        hears(&mut run, T0 + S + n * 500 * MS);
+    }
+    let last = T0 + S + 7 * 500 * MS;
+    assert_eq!(told(&mut run, last), Some((T0 + S, None)), "it listens");
+    for why in ["own_voice", "own_voice_unknown", "overloaded", "device_gap"] {
+        cannot(&mut run, last + S, why);
+        assert_eq!(
+            told(&mut run, last + S),
+            Some((T0 + S, None)),
+            "{why}: a moment"
+        );
+    }
+    cannot(&mut run, last + 4 * S, "overloaded");
+    assert_eq!(
+        told(&mut run, last + 4 * S),
+        Some((last, Some(CannotListen::Busy)))
+    );
+    cannot(&mut run, last + 5 * S, "privacy");
+    let shut = Some((last, Some(CannotListen::Shut)));
+    assert_eq!(
+        told(&mut run, last + 5 * S),
+        shut,
+        "still since the last window"
+    );
+    let again = last + 6 * S;
+    hears(&mut run, again);
+    assert_eq!(told(&mut run, again), Some((again, None)));
+    assert_eq!(
+        told(&mut run, again + 4 * S),
+        None,
+        "the ears are gone: nobody knows"
+    );
+}
