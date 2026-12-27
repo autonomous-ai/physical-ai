@@ -25150,3 +25150,42 @@ async fn a_reply_over_a_question_is_judged_with_only_what_played() {
         "actions for other, last-word replies, whole questions"
     );
 }
+
+/// "How was your day?" "Mine was quiet, and yours?" "Mine too." Heard to its end, that answer is no longer under way: nobody
+/// asks whether the short line changes it, so it is never taken for a small word. The talk answers it, and is told what the
+/// lamp said in between. While it still sounds, the small question is told the same.
+#[tokio::test]
+async fn a_short_line_after_an_answer_is_answered_knowing_what_the_lamp_said() {
+    for still_sounds in [false, true] {
+        let turns = vec![
+            Turn::says(&["Mine was quiet, ", "and yours?"]).every(Duration::from_millis(200)),
+            Turn::says(&["Two quiet ones, then."]),
+        ];
+        let (mind, model, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let small = Scripted::new(vec![Turn::says(&["more"])]);
+        mind.asks_what_more_does(small.clone());
+        let first = mind.hear_aloud(said_ago("h-1.2-3", "how was your day?", 3));
+        if still_sounds {
+            let newer = async {
+                while (mind.held.words_of("h-1.2-3")).is_none_or(|(_, words)| words.is_empty()) {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                mind.hear_aloud(said_ago("h-1.2-4", "mine too", 0)).await
+            };
+            let (_, second) = tokio::join!(first, newer);
+            assert!(second.is_some(), "it has an answer");
+            let asked = small.asked().pop().unwrap().words;
+            assert!(asked.contains("Mine was quiet"), "{asked}");
+        } else {
+            first.await;
+            let second = mind.hear_aloud(said_ago("h-1.2-4", "mine too", 0)).await;
+            assert!(second.is_some(), "it has an answer");
+            assert_eq!(small.asked().len(), 0, "nothing is under way any more");
+        }
+        let talk = format!("{:?}", model.asked().pop().unwrap());
+        assert!(
+            talk.contains("and yours?") && talk.contains("mine too"),
+            "{still_sounds}: {talk}"
+        );
+    }
+}
