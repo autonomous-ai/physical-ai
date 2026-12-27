@@ -2038,6 +2038,25 @@ fn a_remark_never_begins_into_a_talk_between_others() {
     }
 }
 
+/// Somebody talks on for 25 s: a warning isn't said over them, and is once they are done.
+#[test]
+fn a_warning_waits_for_whoever_is_talking() {
+    let mut room = Room::new();
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    let warning = Ask {
+        warns: true,
+        whose: ActFor::Owed,
+        by_us: 31 * S,
+        ..waits("smoke")
+    };
+    room.desk.ask(warning, line("t-smoke")).unwrap();
+    assert_eq!(room.steps(1_250), [""; 0], "over them");
+    room.desk
+        .talks(of_line("l-1", TurnState::Ended, Some(true)));
+    room.desk.judged(&verdict("l-1", false));
+    assert_eq!(room.steps(400)[0], "smoke: begun");
+}
+
 /// A radio that was on already, or a noise with no word, keeps back no hello, and stops none that has begun.
 #[test]
 fn a_remark_waits_for_no_radio_and_no_noise() {
