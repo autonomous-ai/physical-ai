@@ -300,3 +300,38 @@ async fn a_wake_up_call_nobody_answered_has_told_nobody() {
         assert!(asked.contains("nobody has answered yet"), "{asked}");
     }
 }
+
+/// A step has chosen to call them once more. Until that call sounds they are as asleep as before.
+#[tokio::test]
+async fn a_sleeper_about_to_be_called_again_has_not_been_told() {
+    let again = Turn::says(&["thought: call again\nactions:\n- talk: wake_again"]);
+    let wait = Turn::says(&["thought: listen\nactions: none"]);
+    let model = Scripted::new(vec![again, wait.clone(), wait.clone(), wait]);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let world = json!({"people_in_view": 0, "here": {"someone": true},
+        "signals": {"rang": {"at_us": S, "due_unix_ms": 1_798_354_800_000_i64}}});
+    let mut view = crate::stream::view(Some(&world), Some(true));
+    view.scheduled_call(&pai_local_time::LocalTime::Offset(0));
+    let fresh = Fresh {
+        said: vec![Said {
+            at_us: S,
+            text: "Seven o'clock. Time to get up!".into(),
+            cut: false,
+            heard: None,
+            ask: None,
+            own: true,
+            due: true,
+        }],
+        ..Fresh::default()
+    };
+    stream.poll(2 * S, &view, fresh);
+    for later in 3..6 {
+        until_said(&mut stream, later * S, &view).await;
+    }
+    for ask in &model.asked()[1..3] {
+        let asked = json!(ask.messages[1..]).to_string();
+        assert!(asked.contains("Time to get up!"), "{asked}");
+        assert!(!asked.contains("they have been told now"), "{asked}");
+        assert!(asked.contains("nobody has answered yet"), "{asked}");
+    }
+}

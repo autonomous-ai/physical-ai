@@ -2821,6 +2821,16 @@ impl Stream {
         .then_some(*at)
     }
 
+    /// The scheduled call of `call_us` woke nobody: it stays a line of the lamp's that nobody has answered.
+    fn nobody_had(&mut self, call_us: u64) {
+        for past in &mut self.past {
+            if let What::Said(said) = &mut past.what {
+                said.due &= said.at_us != call_us;
+            }
+        }
+        self.spoke_own |= self.spoke_us == Some(call_us);
+    }
+
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> String {
         let mut text = format!("A new moment ({}).\n", cause_name(cause));
@@ -3842,11 +3852,7 @@ impl Stream {
             said.due &= !view.nobody_here;
             // Called once more, a sleeper hadn't had the call before.
             if let Some(call) = self.unanswered_call.take_if(|_| said.due) {
-                for past in &mut self.past {
-                    if let What::Said(before) = &mut past.what {
-                        before.due &= before.at_us != call;
-                    }
-                }
+                self.nobody_had(call);
             }
             if self.spoke_us <= Some(said.at_us) {
                 self.spoke_us = Some(said.at_us);
@@ -4166,6 +4172,8 @@ impl Stream {
                                 return false;
                             };
                             self.called_again_us = at;
+                            // Until the next one sounds they sleep on.
+                            self.nobody_had(at);
                             action.args.clear();
                             action
                                 .args

@@ -741,6 +741,8 @@ can still put it to sleep, which is the gate's and the voice's.
 **A timer or a reminder that sounded to its end** stands in its list with the fact that they have been told (`Said::due`,
 from `voice/line`'s `own: reminder`), and nobody owes it an answer. As a line like any other it left the thinking with half of it:
 "oven timer rang" went on in its notes, and 39 s later it told them once more, in the middle of a story (#13006, 27 Dec).
+Not said of one that rang in an empty room, nor of a wake-up call as long as nobody has answered it, also when a step has chosen to
+call again (`Stream::nobody_had`).
 
 **Sent to sleep, it doesn't think on by the clock** (`Stream::rests`, the PM's on #13006, 27 Dec). With its eyes and ears shut
 because somebody told it to sleep (`gate/senses`, `why: "put_to_sleep"`), nothing in the room is new to it, and each step
