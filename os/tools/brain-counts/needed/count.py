@@ -4,6 +4,9 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3 -B count.py --half 1     142 calls, some 130,000 tokens in
     … --half 2                                                                                    112 calls, some 108,000
     … --met                                                                                        60 calls, some 55,000: only those that can be
+    … --made                                                                                       60 calls: `today` and `numbers` once more
+It thinks (`reasoning_effort: low`), as the lamp does for this question. A runner that switches that off measures another question: then the line at
+the end says so.
     python3 -B count.py --check                                                                   what is asked; no model
 
 `ready.json` holds each question whole, made by the tool that made the first count; everything in it is invented. `made`: skills somebody made by
@@ -55,13 +58,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--half", type=int, choices=(1, 2))
     parser.add_argument("--met", action="store_true")
+    parser.add_argument("--made", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     rows = [row for row in KEPT["rows"] if args.half in (None, row["half"])]
     if args.met:
         rows = [met(row) for row in rows if row["side"] == "numbers"]
-    if args.check or not (args.half or args.met):
-        print("\n\n".join(one["content"] for one in asked(next(row for row in rows if row["side"] == ("only met" if args.met else "one more")))))
+    if args.made:
+        rows = [row for row in KEPT["rows"] if row["half"] == 1 and row["kind"] == "made" and row["side"] != "one more"]
+    if args.check or not (args.half or args.met or args.made):
+        print("\n\n".join(one["content"] for one in asked(next(row for row in rows if row["side"] == ("only met" if args.met else "numbers" if args.made else "one more")))))
         print(collections.Counter((row["half"], row["side"], row["kind"]) for row in rows))
         return
     sums, spent, late, in_a_row = collections.defaultdict(collections.Counter), collections.Counter(), 0, 0
@@ -97,6 +103,8 @@ def main():
               flush=True)
     for (kind, side), one in sorted(sums.items()):
         print(f"{kind}, {side}: starts {one['starts']} of {one['starts of']}, quiet {one['quiet']} of {one['quiet of']}, no answer {one['no answer']}")
+    if spent["out"] < 60 * spent["calls"]:
+        print(f"IT DIDN'T THINK: {spent['out'] // max(spent['calls'], 1)} tokens an answer. The lamp's own question thinks; this count doesn't stand for it.")
     print(f"{spent['calls']} calls, tokens in {spent['told']}, out {spent['out']}; {late} out of time")
 
 
