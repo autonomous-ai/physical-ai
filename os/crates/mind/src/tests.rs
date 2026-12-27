@@ -3550,6 +3550,13 @@ async fn an_ask_nobody_answered_for_is_done_once_its_end_says_so() {
         let (mind, model, _, _) = acting(turns, stage);
         hear(&mind, line("l-27", "a bit quieter")).await;
         assert_eq!(told_of_acts(&model)[0]["ok"], ok, "{reply:?} {went:?}");
+        // Nor is it kept as not done, for whoever speaks next.
+        let kept = mind.held.not_done_of("l-27");
+        assert_eq!(
+            kept.is_empty(),
+            ok == json!(true),
+            "{reply:?} {went:?}: {kept:?}"
+        );
     }
 }
 

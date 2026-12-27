@@ -3901,7 +3901,14 @@ impl Mind {
             return results;
         }
         let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
+        let open = (results.iter().map(outcomes::is_open)).collect::<Vec<_>>();
         self.came_to(awaited, &mut results).await;
+        // Kept as not done above, for want of an answer: it was done, or goes on.
+        for (at, _) in
+            (open.iter().enumerate()).filter(|(at, open)| **open && results[*at]["ok"] == true)
+        {
+            self.held.done(cause, &calls[at].id);
+        }
         if changed {
             answer.view_us = clock::now_us();
         }
