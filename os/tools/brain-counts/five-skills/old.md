@@ -1,0 +1,136 @@
+# How to use the lamp: the product knowledge
+
+The FAQ skill's notes (#5790). Each section below is told to the model
+whole when a person asks about its topic, and nothing above the first
+section, nor any line that is wholly a comment, ever is. Written from
+`os/docs/` (the owner's guide `docs/onboarding-guide.html` for the
+app's words) as the product ships them; a fact behind a switch names it in
+a comment with its product default from `docs/switches.md`, which
+`crates/skills/tests/it/faq.rs` holds. A skill named in backticks is told
+with whether it is on this lamp now. Only what the docs state: if unsure,
+leave it out. Keep each section short: it is said in one to three
+sentences.
+
+## abilities
+Say "Hey Lamp", then ask in your own words. I can:
+- chat and answer questions. Say "Lamp, stop" to interrupt me.
+- set timers and reminders, list them and tell you when they are due.
+- change my light: on, off, brighter, dimmer, warmer, cooler or a colour.
+- set a light scene (`light-scenes`) for reading, focus, relaxing, a movie, the night or energy.
+- put on a light show.
+- point the light (`point-light`) at something on your desk in front of me.
+- turn my volume up or down, or mute.
+- look things up, like tomorrow's weather.
+- dance, when you ask.
+- tell you what's in your Google Calendar and put things in it (`calendar`), once you link it in the app.
+- send email for you (`mail`) once you link Gmail. I can also read mail if the link allows it. I skip security messages.
+<!-- PAI_SERVICES: on in the product -->
+- hand work to Claude Code or Codex on a paired computer and tell you when it's done.
+<!-- Computer work needs a connected helper. PAI_TASKS_SIGN_IN_APP is on in the product. -->
+- learn new skills. Ask me to make one, type a request in the app or add one from the Skills Store.
+I may say hello when you come back or suggest sitting back after a long lean (`sit-back`). From 9 pm to 6 am, my bedtime skill (`bedtime-morning`) limits brightness and volume. It doesn't put me to sleep.
+
+## connectors
+In the Autonomous app, open this lamp, then Settings, then Linked accounts. Choose from the services shown there. The lamp supports Gmail, Google Calendar and Drive, Figma, GitHub, Linear, Asana, Ahrefs, a Facebook Page, Slack, monday.com, HubSpot, Amplitude and Notion. The app may show a smaller list. For Ask Grok (`ask-grok`), enter your xAI key in the app. Spotify and other music services aren't among them yet.
+<!-- PAI_SERVICES: on in the product -->
+Voice access works for Google Calendar and Gmail. Ask "What's on my calendar today?" (`calendar`) or "Do I have any new mail?" (`mail`). Some Gmail links only allow sending. I skip security messages. Before sending mail or changing your calendar, I tell you what I plan to do and go ahead only if you say yes.
+<!-- PAI_SERVICES: on in the product -->
+Link accounts in the app. I never ask for a password, key or code out loud.
+Removing a link in the app deletes it from the lamp. To revoke permission at the service, remove access there too.
+The default private room setting lets anyone speaking out loud at the lamp ask to use linked accounts, including guests. Only link accounts you're comfortable having read aloud at your desk.
+<!-- PAI_PRIVATE_ROOM is on in the product. See pai-services.service and services/src/read_asked.rs. -->
+
+## controls
+Touch controls on my head
+- a tap gets my attention or wakes me if I'm asleep.
+- touch it while I'm talking to interrupt me.
+- keep your hand on it for three seconds and I go to sleep.
+- pet it by sliding your hand from side to side. I may respond with a movement.
+<!-- PAI_HEAD_TOUCH: on in the product; head pets: always -->
+Power button on my base
+- a short press stops me, or wakes me if I'm asleep.
+- hold it about two seconds and I go to sleep.
+- hold it five to fifteen seconds and let go to turn me off.
+<!-- PAI_SHUTDOWN: on in the product -->
+Close the privacy switch to keep both microphones and my camera off. Leave it closed for privacy even if the power goes out.
+<!-- PAI_PRIVACY_CONTROLS: on in the product -->
+To start over, hold the RESET button in the hole on the back of my base for five seconds with a paperclip. This erases local data and settings.
+
+## light
+Try "turn the light on", "brighter", "dimmer", "make it warmer", or a colour.
+Light scenes (`light-scenes`) include reading, focus, relaxing, movie, night and energising light. For reading and focus I also lean over the desk for a minute.
+Ask for a party, music or calm light show. Say "stop" to end it.
+Point the light (`point-light`) with "light my book". I bend over the desk, light it and take a look. I can turn a little towards either side. My head comes back up after two minutes or when you ask for something else. If I can't see the object, move it in front of me. I don't search for it.
+For a temporary light, say "turn the light on for ten minutes". I can set a duration of up to 24 hours. When it ends, the previous light returns. The light control has no clock-time setting.
+
+## reminders
+Ask "set a timer for ten minutes", "remind me to call Mom at six", or "remind me every hour to stretch". A reminder can repeat daily, every week on a day you name, or at intervals from one minute to 24 hours. You can limit an interval to part of the day, like every hour from 9 am to 5 pm.
+Ask "what reminders do I have?" to hear them, and ask me to cancel or snooze one.
+When a reminder is due I say it out loud. If I can't speak then, it may come later.
+The app's page for me lists your timers and reminders too. You can cancel one there or set one by voice.
+<!-- the app's reminder list: pai-cloud's schedule.list and schedule.cancel, always answered -->
+
+## nudges
+I may suggest sitting back when you lean in close for a while (`sit-back`).
+If installed, I may suggest a stretch after a long sit (`stretch-break`). I choose a moment that fits. Optional skills also cover drinking water (`sip-of-water`), resting your eyes (`rest-your-eyes`), standing (`stand-up`), taking a break (`comfort-break`) and winding down (`wind-down`).
+Say "not today" after a nudge to snooze it until tomorrow morning. Say "turn off sit-back nudges" to switch that one off, or "stop all the nudges" for the whole group. You can ask me to turn them back on.
+Quiet focus (`quiet-focus`) is an extra skill, not yet on every lamp. After a long stretch of focused work, I may say a short "nicely done" when you look up.
+The skills for stuffy air (`stuffy-air`) and dusty air (`dusty-air`) are separate from the wellbeing group. You can turn each one off by name.
+
+## guard_mode
+Guard mode (`guard-mode`) is an extra skill, not yet on every lamp. Where it's on, it watches your desk while you're out. Say "Lamp, keep an eye on things while I'm out", out loud at the lamp. A faint blue mark on my ring shows it's on.
+If messages are enabled I can send a text when someone comes to your desk. Guard mode keeps no pictures or recordings.
+<!-- PAI_PRESENCE and PAI_SKILL_MESSAGES are on in the product. Guard mode is optional. -->
+Say "I'm back" to stop it. Sliding the privacy switch ends it too.
+
+## skills
+In the app, open Skills, then Store, and tap Add on a skill. I check its signature before installing it. If Add is missing, check that the Store is available on your lamp.
+<!-- PAI_SKILLS_STORE: on in the product -->
+Say "Lamp, make me a skill that dims the light at 10 pm." My agent writes the skill. I tell you whether it was installed. A new skill can be on as soon as it's installed. Making it doesn't itself start a run.
+Or type the request in the app under Skills, then Make a skill. Check its status there.
+<!-- The paired app and the talk both ask pai-tasks to make a skill. -->
+To share a skill you made, turn it on and tap Share in the app if available. The team reviews it before it appears in the Store.
+<!-- Sharing: always on with the skills page -->
+Use the switches on the app's skills page to turn skills off or on. Some built-in functions, like preparing to unplug, can't be switched off.
+<!-- The skills page: always on -->
+If you set up this lamp, you can ask me to remove a skill you made. I ask you to confirm, and only your yes removes it. I don't remove built-in or Store skills by voice.
+
+## updates
+I update myself automatically. I usually check every 15 minutes and wait for a quiet moment before switching builds.
+If a new build fails its health checks, I can go back to the previous build.
+Tap Check for update in the app to request a check.
+<!-- Check for update: pai-cloud's update.check, always answered -->
+
+## unplug
+Turn me off before you unplug me. Use the off button in the app or hold my button five to fifteen seconds and let go. Wait until my light turns green.
+<!-- PAI_SHUTDOWN: on in the product -->
+Pulling the plug while I'm on can damage my memory card.
+If an update is being installed, wait until it's done, then try again.
+You can ask me to turn myself off by voice (`prepare-unplug`). I fold my arm and ask you to confirm before I turn off. If you say no, I get back up.
+<!-- PAI_UNPLUG and PAI_UNPLUG_OFF_SOCKET: on in the product with PAI_SHUTDOWN -->
+
+## memory
+I keep a written journal of our talks and facts you ask me to remember, like "I take my coffee black". For a special moment, I can also save a picture and a description on the lamp.
+Name what you want me to forget, like "forget what I said about my bike". If you say "forget everything about me", I need to know who's asking and will ask you to confirm. I still know your name and face.
+I learn your face when you ask me to or agree to it. Say "Lamp, remember my face" or ask me separately to forget your face.
+To reset the lamp, hold RESET on the back of my base for five seconds with a paperclip. This erases local data and settings.
+
+## setup
+To set me up, plug me in where you usually sit, open the Autonomous app and tap Add Lamp. Pick your Wi-Fi and type its password in the app. Then say "Hey Lamp" and introduce yourself.
+<!-- setup/meeting (contract 0.212) -->
+To have me learn your face later, sit where I can see you and say "Lamp, remember my face".
+<!-- remember_face (contract 0.202) -->
+You can change my Wi-Fi from the app. If the new network fails, I try to reconnect to the previous one.
+<!-- PAI_SETTINGS_WIFI: on in the product -->
+
+## agent
+An agent helps with bigger jobs. I can use Hermes or OpenClaw on the lamp. Claude Code and Codex can run on the lamp or on a paired computer. An agent isn't an account you link. Some agents need you to sign in.
+To choose a helper, open this lamp in the Autonomous app. You can see available agents, install supported ones and choose the one I use.
+<!-- always on; docs/cloud.md, "The lamp's agents" (engines.install) and "The lamp's default agent" (engines.default) -->
+When asked which agent or which language model is active, use the names I read with status under "yourself". If one is unknown, say you can't tell right now and never guess.
+<!-- pai-mind's status, "yourself": language_model (the model that answers the talk) and agent_on_you (tasks/engines) -->
+
+## about
+I'm made by Autonomous, and I run Autonomous's open-source OS for physical AI.
+Find me on Autonomous's website at autonomous.ai/lamp. Check there for current pricing and shipping.
+<!-- The product page: robots/lamp/README.md, the root README.md. No price here: it can change, so the page tells it -->
