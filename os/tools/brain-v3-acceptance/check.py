@@ -6725,6 +6725,10 @@ def scene_made_skills(messages, report, args, requests):
                         if "last run " in told else "you last did it" in told)
         if not ran:
             wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
+        # Its movement and its light, as its file has them, each done to its end.
+        for part in case.get("parts", []) if told and "last run " in told else []:
+            if f"{part} completed" not in told.split("last run ", 1)[1]:
+                wrong.append(f"its {part} wasn't done: {told.split('last run ', 1)[1]}")
         one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")

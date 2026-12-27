@@ -1055,11 +1055,14 @@ GOES_ON, CANT_WAIT = "Is that talk still going on?", "what the lamp means to say
 
 
 def note_of(skill):
-    """The first words of what `skill` asks the talk to say, and which of its kinds that is, if it has several."""
+    """The first words of what `skill` asks the talk to say, which of its kinds that is, if it has several, and what else is to come of it,
+    as the thinking is told of a part of it."""
     with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
-        step = next(step for step in tomllib.load(page)["do"] if "say" in step)
-    say = step["say"]
-    return (say if isinstance(say, str) else say["note"])[:60], step.get("on")
+        steps = tomllib.load(page)["do"]
+    step = next(step for step in steps if "say" in step)
+    say, its = step["say"], [other for other in steps if other.get("on") == step.get("on")]
+    parts = [told for key, told in (("body", "movement"), ("light", "light")) if any(key in other for other in its)]
+    return (say if isinstance(say, str) else say["note"])[:60], step.get("on"), parts
 
 
 # How `pai-thought` tells a line that was for another person (`Stream::addressed_to`); `run-scene-test.py` reads it there.
@@ -1075,7 +1078,7 @@ def skills(draw):
     company, up = draw.sample(range(1, FITS_EACH), 2)
     events, turns, thoughts, cases, now = [(4, "arrive"), (7, "sit"), (9, "look away")], [], [], [], 16.0
     for k, skill in enumerate(picked):
-        note, kind = note_of(skill)
+        note, kind, parts = note_of(skill)
         if k == company:
             events += [(now - 5, "another arrives"), (now + 18, "another leaves")]
         if k == up:
@@ -1091,7 +1094,7 @@ def skills(draw):
             thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
         turns.append({"when": note, "first_ms": 400, "say": line})
-        cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line,
+        cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "parts": parts,
                       "with": "somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk"})
         now += draw.choice((26, 29, 32))
     # One last thing he says, for which there is no skill: by then the question tells when each was done.
