@@ -89,32 +89,46 @@ fn speed(clip: &pai_body::clips::Clip) -> f32 {
     gone * 1_000.0 / (count * f32::from(clip.step_ms))
 }
 
-/// Of each joint of `clip`: how far apart the two ends of its travel are, in counts, and the most it
-/// goes in one step, in counts a second.
-fn reach(clip: &pai_body::clips::Clip) -> [(f32, f32); 5] {
+/// Of each joint of `clip`: the two ends of its travel, in counts, and the most it goes in one step,
+/// in counts a second.
+fn reach(clip: &pai_body::clips::Clip) -> [(f32, f32, f32); 5] {
     std::array::from_fn(|joint| {
         let at = || clip.frames.iter().map(move |frame| f32::from(frame[joint]));
         let low = at().fold(f32::INFINITY, f32::min);
         let high = at().fold(f32::NEG_INFINITY, f32::max);
         let steps = at().zip(at().skip(1)).map(|(from, to)| (to - from).abs());
         let most = steps.fold(0.0, f32::max);
-        (
-            (high - low).max(0.0),
-            most * 1_000.0 / f32::from(clip.step_ms),
-        )
+        (low, high, most * 1_000.0 / f32::from(clip.step_ms))
     })
 }
 
-/// Whether `one` goes no farther and no faster than `other`, joint by joint. False where a move has
-/// no clip here to tell by.
+/// [`reach`] of each side the body plays `name` to. A felt move goes to the other side every other
+/// time, its second and third joints mirrored ([`pai_body::felt_moves`]).
+fn sides(name: &str, clip: &pai_body::clips::Clip) -> [[(f32, f32, f32); 5]; 2] {
+    let one = reach(clip);
+    let mut other = one;
+    if pai_msgs::BodyMoveRequest::FELT.contains(&name) {
+        for (low, high, _) in &mut other[1..3] {
+            (*low, *high) = (-*high, -*low);
+        }
+    }
+    [one, other]
+}
+
+/// Whether `one` goes no farther and no faster than `other`, joint by joint, to whichever side
+/// either is played. False where a move has no clip here to tell by.
 pub(crate) fn no_bigger(one: &str, other: &str) -> bool {
     let clip = |name| {
         pai_body::v1_moves::played(name, None).or_else(|| pai_body::felt_moves::played(name))
     };
     let both = clip(one).zip(clip(other));
-    both.is_some_and(|(one, other)| {
-        (reach(one).iter().zip(reach(other)))
-            .all(|(one, other)| one.0 <= other.0 && one.1 <= other.1)
+    both.is_some_and(|(a, b)| {
+        let others = sides(other, b);
+        sides(one, a).iter().all(|a| {
+            others
+                .iter()
+                .all(|b| (a.iter().zip(b)).all(|(a, b)| a.0 >= b.0 && a.1 <= b.1 && a.2 <= b.2))
+        })
     })
 }
 
@@ -186,6 +200,71 @@ fn by_nearness(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A move as wide as another, or narrower, can still end farther out: it does not stand in.
+    #[test]
+    fn a_stand_in_goes_no_farther_out_than_the_move_it_is_for() {
+        for other_way in ["stretching", "goodbye", "startle"] {
+            assert!(!no_bigger(other_way, "greeting"), "{other_way}");
+        }
+        // To one of its two sides `shrink` goes farther than `curious`: asked twice, for both.
+        for _ in 0..2 {
+            assert!(!no_bigger("shrink", "curious"));
+        }
+        assert!(no_bigger("greeting", "greeting"));
+    }
+
+    /// Over every pair of the lamp's acts: what may stand in stays, joint by joint, between the ends
+    /// of the frames of the move it is for, and steps no faster.
+    #[test]
+    fn whatever_may_stand_in_stays_inside_the_ends_of_every_joint() {
+        let clip = |name: &str| {
+            pai_body::v1_moves::played(name, None).or_else(|| pai_body::felt_moves::played(name))
+        };
+        let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+        let mut names: Vec<String> = std::fs::read_dir(files)
+            .unwrap()
+            .filter_map(|file| {
+                let name = file.unwrap().file_name().into_string().unwrap();
+                Some(name.strip_suffix(".py")?.to_owned())
+            })
+            .chain(["excited", "greeting", "scanning"].map(String::from))
+            .filter(|name| clip(name).is_some())
+            .collect();
+        names.sort();
+        let mut wrong = Vec::new();
+        let mut may = 0;
+        for one in &names {
+            for other in names.iter().filter(|other| *other != one) {
+                if !no_bigger(one, other) {
+                    continue;
+                }
+                may += 1;
+                // Each played twice: a felt move goes to its other side the second time.
+                let (a, b) = ([clip(one), clip(one)], [clip(other), clip(other)]);
+                for (joint, side) in (0..5).flat_map(|joint| (0..4).map(move |side| (joint, side)))
+                {
+                    let ends = |clip: &pai_body::clips::Clip| {
+                        let at = clip.frames.iter().map(|frame| frame[joint]);
+                        (at.clone().min().unwrap(), at.max().unwrap())
+                    };
+                    let (a, b) = (ends(a[side / 2].unwrap()), ends(b[side % 2].unwrap()));
+                    if a.0 < b.0 || a.1 > b.1 {
+                        wrong.push(format!(
+                            "{one} for {other}, joint {joint}: {a:?} past {b:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        eprintln!("{} acts, {may} pairs may stand in", names.len());
+        assert!(
+            wrong.is_empty(),
+            "{} joints go past:\n{}",
+            wrong.len(),
+            wrong.join("\n")
+        );
+    }
 
     fn dials(energy: f32, warmth: f32, direction: f32) -> Dials {
         Dials {
