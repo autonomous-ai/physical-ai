@@ -1499,6 +1499,8 @@ pub struct Asked {
 pub struct Scripted {
     turns: Mutex<VecDeque<Turn>>,
     asked: Mutex<Vec<Asked>>,
+    /// Who answers whether they want the rest of what was cut ([`crate::rest`]).
+    of_a_rest: std::sync::OnceLock<Arc<Scripted>>,
 }
 
 impl Scripted {
@@ -1506,7 +1508,12 @@ impl Scripted {
         Arc::new(Self {
             turns: Mutex::new(turns.into()),
             asked: Mutex::default(),
+            of_a_rest: std::sync::OnceLock::new(),
         })
+    }
+    /// Has `other` answer whether they want the rest of what was cut. Without one, that has no answer.
+    pub fn of_a_rest(&self, other: Arc<Self>) {
+        let _ = self.of_a_rest.set(other);
     }
     pub fn asked(&self) -> Vec<Asked> {
         self.asked
@@ -1522,11 +1529,23 @@ impl Model for Scripted {
         let undone = crate::undone::is_shown(&ask);
         let next_is =
             (self.turns.lock()).is_ok_and(|turns| turns.front().is_some_and(|t| t.undone));
-        if undone && !next_is {
+        if crate::rest::is_asked(&ask)
+            && let Some(other) = self.of_a_rest.get()
+        {
+            return other.ask_as_scripted(ask);
+        }
+        if undone && !next_is || crate::rest::is_asked(&ask) {
             let (tx, rx) = mpsc::channel(1);
             let _ = tx.try_send(Piece::Done);
             return rx;
         }
+        self.ask_as_scripted(ask)
+    }
+}
+
+impl Scripted {
+    /// The script's next turn, whatever was asked.
+    fn ask_as_scripted(&self, ask: Ask) -> mpsc::Receiver<Piece> {
         let text = |role: &str, last: bool| {
             let mut found = ask.messages.iter().filter(|m| m["role"] == role);
             let message = if last {

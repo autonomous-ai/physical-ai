@@ -89,7 +89,7 @@ impl Asking {
     }
 }
 
-fn quoted(words: &str) -> String {
+pub(crate) fn quoted(words: &str) -> String {
     let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
     format!("\"{words}\"")
 }
