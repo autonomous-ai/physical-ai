@@ -366,7 +366,9 @@ def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, 
     trains = [f"Train {n} leaves Hanoi." for n in range(1, 25)]
     pieces = ["Here are the trains to Hue tomorrow. " + " ".join(trains[:12]), " ".join(trains[12:]) + " That was the last of the trains."]
     for n, text in enumerate(pieces[:1] if cut else pieces * 2 if twice else pieces):
-        r.add((40.0 if early else 103.0) + 30 * n, "voice/line", {"by": "lamp", "text": text})
+        over = (40.0 if early else 103.0) + 30 * n
+        r.add(over, "voice/line", {"by": "lamp", "text": text, "ask": f"told-{n}"})
+        r.add(over, "act/progress", {"id": f"told-{n}", "status": "done", "kind": "speech", "what": "say", "heard": len("".join(text.split())), "took_ms": 2000})
     if plain:
         r.add(170.0, "voice/line", {"by": "lamp", "text": "What you asked for is done. These are the trains."})
     for n in range(tries):
