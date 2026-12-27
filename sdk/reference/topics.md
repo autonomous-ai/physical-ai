@@ -6660,6 +6660,7 @@ Topics no group above takes.
 | [`act/request`](#topic-act-request) | `pai_msgs/ActRequest` | event | as it happens | not seen on the lamp read | One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service`, `pai-attention.service` and `pai-expression.service` as `pai`; e… |
 | [`act/turns`](#topic-act-turns) | `pai_msgs/ActTurn` | event | as it happens | not seen on the lamp read | What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `asked_by` (who asked for it, where a person did), `from`, `kind`, `turn` (… |
 | [`agent/step`](#topic-agent-step) | `pai_msgs/AgentStep` | event | as it happens | not seen on the lamp read | One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`o`… |
+| [`call/open`](#topic-call-open) | `pai_msgs/CallOpen` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether a line begun now is for the lamp without its name (0.435), from `pai-mind.service` alone (`WRITERS`): `open` (`why`: `touch`; `since_us`; `until_us`), absent while it isn't so. |
 | [`call/pause`](#topic-call-pause) | `pai_msgs/CallPause` | event | as it happens | not seen on the lamp read | Whether somebody who paused in a line still open has finished (0.249), from `pai-mind.service` alone (`CallPause::WRITERS`), the answer to `hearing/line`'s `until_us`: `line`, `until_us` (the pause… |
 | [`call/verdict`](#topic-call-verdict) | `pai_msgs/CallVerdict` | latest | as it happens | not seen on the lamp read | Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`… |
 | [`consent/state`](#topic-consent-state) | `pai_msgs/ConsentState` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… |
@@ -7122,6 +7123,32 @@ Example values (made up from the type, not from a lamp):
   "bytes_out": 1,
   "ms": 1,
   "at_unix_ms": 1
+}
+```
+
+<a id="topic-call-open"></a>
+
+### `call/open`
+
+**Type** `pai_msgs/CallOpen` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
+
+Whether a line begun now is for the lamp without its name (0.435), from `pai-mind.service` alone (`WRITERS`): `open` (`why`: `touch`; `since_us`; `until_us`), absent while it isn't so. `pai-world` passes it on as `signals.open`
+
+Fields of `CallOpen` (`crates/msgs/src/brain_v3.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `open` | object, see [`EarOpen`](#type-earopen) (may be absent) | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "open": {
+    "why": "name",
+    "since_us": 1,
+    "until_us": 1
+  }
 }
 ```
 
@@ -8842,6 +8869,18 @@ A move sent whole on `BodyMoveRequest`: how far each joint is from the lamp's po
 | `hand_over_at_ms` | integer (may be absent) | ms | From here on, in ms, the move is on its way home and a newer one may take over. |
 | `path` | one of `smooth`, `straight` (may be absent) | — | How it goes from one frame to the next (0.197). |
 | `as_it_is` | boolean (may be absent) | — | It is for the lamp as it is: it never stands a folded lamp up, nor turns one round that is folding. |
+
+<a id="type-earopen"></a>
+
+### `EarOpen`
+
+Since when the ear is open to them, and until when a line may begin.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `why` | one of `name`, `window`, `touch`, `computer`, `for_me`, `typed` | — | Why it needs no name: `touch` is the one told so far. |
+| `since_us` | integer | µs | — |
+| `until_us` | integer | µs | — |
 
 <a id="type-engineinstall"></a>
 

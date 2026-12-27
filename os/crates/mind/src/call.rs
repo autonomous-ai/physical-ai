@@ -52,8 +52,8 @@ use crate::{
     for_me::{Room, Sounds, noise_likelier},
 };
 use pai_msgs::{
-    CallKind, CallPause, CallVerdict, Called, CalledWhy, Finished, HearingLine, HearingWord,
-    NameHeard, OpenedBy, OverWhat, ReadAgain, StopOver, TurnState, Voice,
+    CallKind, CallPause, CallVerdict, Called, CalledWhy, EarOpen, Finished, HearingLine,
+    HearingWord, NameHeard, OpenedBy, OverWhat, ReadAgain, StopOver, TurnState, Voice,
 };
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -1615,6 +1615,17 @@ impl Call {
             self.taps.pop_front();
         }
         true
+    }
+
+    /// Until when a line may begin that the newest tap calls, if it still may at `now_us`.
+    pub fn open(&self, now_us: u64) -> Option<EarOpen> {
+        let since_us = *self.taps.back()?;
+        let until_us = since_us.saturating_add(TAPPED_BEFORE_US);
+        (now_us < until_us).then_some(EarOpen {
+            why: CalledWhy::Touch,
+            since_us,
+            until_us,
+        })
     }
 
     /// What the voice is doing (`voice/state`), said at `at_us` by its own clock, as a line's start

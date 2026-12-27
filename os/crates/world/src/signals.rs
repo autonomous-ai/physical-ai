@@ -1,12 +1,12 @@
 //! `world/state`'s `signals` (contract 0.149): the newest of each message, as it was said. What
 //! its writer would no longer say is left out, by the time the writer itself gives it.
 use pai_msgs::{
-    Activity, AtDesk, Bodies, BodyNow, CallVerdict, ControlGesture, ControlsState, DeskWork,
-    FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown, HeadFelt, HeadPet, HearingLine,
-    HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState, NameHeard,
-    NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore, SlideSaid, StoodUp,
-    StopAsked, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource, TouchState, TurnState,
-    VoiceMute, VoiceNow, WorldSignals, WorldTalk,
+    Activity, AtDesk, Bodies, BodyNow, CallOpen, CallVerdict, ControlGesture, ControlsState,
+    DeskWork, FacesAged, GateHold, GateSenses, GateStop, HandHeld, HeadDown, HeadFelt, HeadPet,
+    HearingLine, HearingTurn, HumanDoing, HumanDoingMore, HumanPosture, LastSeen, Light, MindState,
+    NameHeard, NameSaid, PatNow, RoomActivity, SaidAt, ScheduleDue, SeenAtWork, SeenMore,
+    SlideSaid, StoodUp, StopAsked, StopHeard, SuddenSound, TalkState, TouchEvent, TouchSource,
+    TouchState, TurnState, VoiceMute, VoiceNow, WorldSignals, WorldTalk,
 };
 
 /// The newest of each, and when those that run out were said.
@@ -22,6 +22,7 @@ pub struct Signals {
     head_left_us: Option<u64>,
     camera_at: u64,
     hold_at: u64,
+    open_at: u64,
     mind_at: u64,
     /// The talk's newest word, when it came, and since when it is about that line.
     talk: TalkState,
@@ -143,6 +144,10 @@ impl Signals {
             sure_percent: (heard.score.clamp(0.0, 1.0) * 100.0 + 0.001) as u8,
             rising: heard.rising,
         });
+    }
+
+    pub fn opens(&mut self, said: &CallOpen, at_us: u64) {
+        (self.now.open, self.open_at) = (said.open, at_us);
     }
 
     pub fn verdict(&mut self, verdict: &CallVerdict) {
@@ -535,6 +540,8 @@ impl Signals {
         }
         let mute = holds(self.mute_at, lasts(&VoiceMute::declaration()));
         now.mute = now.mute.filter(|_| mute);
+        let open = holds(self.open_at, us(CallOpen::LASTS));
+        now.open = now.open.filter(|ear| open && now_us < ear.until_us);
         now.told_to_wait
             .take_if(|_| !holds(self.hold_at, us(GateHold::LASTS)));
         if !holds(self.camera_at, us(GateSenses::LASTS)) {
