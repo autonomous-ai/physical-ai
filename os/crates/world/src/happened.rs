@@ -67,10 +67,6 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
     }
 }
 
-fn is_say(what: &str) -> bool {
-    what == "say" || what.starts_with("say.")
-}
-
 /// Replies arrive already marked cut. Announcements arrive at the start with all
 /// their planned words. Only the voice knows how far it played, in non-space characters.
 /// With no whole word played, keep just the outcome: there is no `said` to quote.
@@ -349,7 +345,8 @@ impl List {
     /// A cut read with its words is one entry. After publication the end keeps its own
     /// number too, for readers already past the announcement (contract 0.234).
     pub(crate) fn finish_say(&mut self, outcome: &RobotOutcome) {
-        if !is_say(&outcome.what) || outcome.outcome != Went::Cut {
+        // A cut is measured on a single line. The enclosing talk has its own ask.
+        if outcome.verb() != RobotOutcome::SAY || outcome.outcome != Went::Cut {
             return;
         }
         let ended = HappenedCut::from(outcome);
@@ -468,7 +465,7 @@ impl List {
         told.at_us <= self.forgot_us || line_us.is_some_and(|at| at <= self.forgot_us)
     }
 
-    /// The words of this say were told by its `said`: its end adds nothing.
+    /// A talk and its lines have already been told by their words.
     fn told_by_its_words(&self, told: &Happened) -> bool {
         let Some(went) = &told.went else { return false };
         let cut = || {
@@ -476,7 +473,7 @@ impl List {
                 .as_ref()
                 .is_some_and(|ask| self.cut.contains(ask))
         };
-        is_say(&went.what) && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
+        went.is_speech() && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
     }
 
     /// The list now: what is new is numbered in the order of its time.
