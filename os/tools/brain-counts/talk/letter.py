@@ -21,6 +21,12 @@ than our Qwen, which is then told not to think in its own way. One call at a tim
 The first call may take 60 s, every later one 20 s. One that runs out of time is left out and counted apart: a minute's wait, a
 small question, and on; two in a row end it. A refusal ends it at once. It prints what it has.
 letter.py        96 calls, none over 20,000 tokens
+letter.py apart  103 calls: what made the first count of B on our Qwen (27 Dec, 15:08) miss two bars. It asked back after what
+                 they told in 14 of 20, A in 12, and called for 1 deed of 7, A for 4. Two texts more, each with one thing changed:
+                 C  B, with 8b's sentence on what goes with a call: the 7 deeds, three times each, A, B and C
+                 E  B, without what it answered on earlier days, in the memory: T, G and L, once each, B and E
+                 Written before the run: the sentence is the cause if C calls in 5 of 21 more than B; the old answers are, if E
+                 asks back in 5 of 20 fewer than B. If neither, both guesses were wrong.
 letter.py dry    sends nothing: checks that both letters fit the request, and prints the new one"""
 import json, os, pathlib, re, statistics, sys, time, urllib.error, urllib.request
 
@@ -178,19 +184,35 @@ def told(out):
         print("calls", len(USED), "tokens in", sum(u[0] for u in USED), "out", sum(u[1] for u in USED), "longest %.0f s" % max(u[2] for u in USED))
 
 
-def main(out):
-    for at, case in enumerate(CASES["lines"]):
+def plan():
+    lines = CASES["lines"]
+    if sys.argv[1:] != ["apart"]:
         # Each letter goes first as often as the other.
-        for way in ("AB", "BA")[at % 2]:
-            try:
-                said, calls = post(case, way)
-            except Late:
-                continue
-            out.append((case, way, said, calls))
+        return [(case, way) for at, case in enumerate(lines) for way in ("AB", "BA")[at % 2]]
+    deeds = [case for case in lines if case["kind"] == "D"]
+    others = [case for case in lines if case["kind"] in "TGL"]
+    first = [(case, way) for order in ("ABC", "BCA", "CAB") for case in deeds for way in order]
+    return first + [(case, way) for at, case in enumerate(others) for way in ("BE", "EB")[at % 2]]
+
+
+def main(out):
+    for case, way in plan():
+        try:
+            said, calls = post(case, way)
+        except Late:
+            continue
+        out.append((case, way, said, calls))
 
 
 LETTERS = {"A": CASES["old"], "B": standing()}
 SYSTEMS = {way: system(letter) for way, letter in LETTERS.items()}
+if sys.argv[1:] == ["apart"]:
+    was, now = ("a few words go with it. You hear", "a few words go with it: what they can see or hear for themselves needs no more. You hear")
+    assert SYSTEMS["B"].count(now) == 1 and SYSTEMS["A"].count(was) == 1
+    answered = re.compile(r" \(you answered then: .*\)$", re.M)
+    assert answered.search(SYSTEMS["B"])
+    LETTERS |= {"C": LETTERS["B"], "E": LETTERS["B"]}
+    SYSTEMS |= {"C": SYSTEMS["B"].replace(now, was), "E": answered.sub("", SYSTEMS["B"])}
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["dry"]:
