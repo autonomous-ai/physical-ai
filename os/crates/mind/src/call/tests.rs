@@ -332,6 +332,13 @@ fn what_the_line_was_read_as_before_is_kept_for_the_judge() {
             None,
         ),
         ("The lamp is new.", "The lab is new.", Some(0.87), None),
+        // Nobody wrote "Lamp" there, and Lâm is a name.
+        (
+            "Hey Lam, what's new?",
+            "Hey, Lâm, what's new?",
+            Some(0.87),
+            None,
+        ),
         // A reader with next to nothing to read writes what it was told to expect.
         ("Hey Lamp.", "Yeah.", None, None),
         // `pai-hear` itself may have written the name for a sound so sure.
