@@ -851,6 +851,18 @@ fn stands(result: &mut Value, thing: &str, now: &str) {
     result["thing"] = thing.into();
     result["now"] = now.into();
 }
+/// Such a deed is over with this reply, and it says so as every other does: what it said before it called is then the
+/// whole answer ([`said_already`]). Asked once more it only said it again ("Got it. The key hangs there. Kept it. The key
+/// hangs there."). Not where an old one went for it, or was to go and still holds: that is told yet.
+fn over(result: &mut Value) {
+    if result["ok"] == true && result[WAS].is_null() && result[STILL_HOLDS].is_null() {
+        result["state"] = "done".into();
+    }
+}
+
+/// Where it is told that an old one was to go, and holds.
+const STILL_HOLDS: &str = "the_old_one";
+
 /// The two things that are kept so.
 const KEPT: &str = "something you keep";
 const WISH: &str = "what they asked of you";
@@ -1377,7 +1389,11 @@ pub fn act(
                     result
                 }
             };
-            let plainly = |ask: &str| kept(ask, &body);
+            let plainly = |ask: &str| {
+                let mut result = kept(ask, &body);
+                over(&mut result);
+                result
+            };
             let Some(old) = call.args["number"].as_u64().filter(|_| name == CORRECT) else {
                 return (None, plainly(ask));
             };
@@ -1464,8 +1480,9 @@ pub fn act(
                     result[WAS] = call.args[WAS].clone();
                 }
                 if named && keep.takes.is_none() {
-                    result["the_old_one"] = "still_holds".into();
+                    result[STILL_HOLDS] = "still_holds".into();
                 }
+                over(&mut result);
                 between_us(&mut result, call);
             }
             (None, result)
