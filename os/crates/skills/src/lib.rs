@@ -9777,6 +9777,36 @@ impl Engine {
         self.observe(PRIVACY_TOPIC, now_us, told.as_bytes(), None)
     }
 
+    /// The same deadlines the engine enforces. If two overlap, the later
+    /// one is when the skill can next suggest anything. A switch off wins.
+    pub fn skill_rest(&self, skill: &Skill, now_us: u64) -> Option<pai_msgs::SkillRest> {
+        use pai_msgs::{SkillRest, SkillRestReason};
+        let name = &skill.name;
+        if self.off.contains(name) {
+            return None;
+        }
+        let snooze = self.snoozed.get(name).copied().filter(|end| *end > now_us);
+        if let Some(until_us) = self.resting_until(name, now_us)
+            && Some(until_us) > snooze
+        {
+            return Some(SkillRest {
+                until_us,
+                reason: SkillRestReason::Unnoticed,
+            });
+        }
+        let until_us = snooze?;
+        let done = skill
+            .stop
+            .as_ref()
+            .and_then(|stop| stop.done.as_ref())
+            .filter(|_| self.done_until.get(name) == Some(&until_us));
+        let reason = match done {
+            Some(done) => SkillRestReason::Done(done.how.clone()),
+            None => SkillRestReason::Snoozed,
+        };
+        Some(SkillRest { until_us, reason })
+    }
+
     /// Until when `skill` rests after runs nobody noticed, if it does.
     pub fn resting_until(&self, skill: &str, now_us: u64) -> Option<u64> {
         self.nudges
@@ -15084,6 +15114,16 @@ task = { task = "Start a focus session.", run = "scripts/SKILL.md" }
                 "{}",
                 skill.name
             );
+            if let Some(end) = engine.resting_until(&skill.name, 20_000_000) {
+                assert_eq!(
+                    engine.skill_rest(&skill, 20_000_000),
+                    Some(pai_msgs::SkillRest {
+                        until_us: end,
+                        reason: pai_msgs::SkillRestReason::Unnoticed
+                    })
+                );
+                assert!(engine.skill_rest(&skill, end).is_none());
+            }
             // Back: its cooldown, gap, hour and day's one are its own again.
             assert_eq!(
                 ran(&mut engine, 40, true).len(),

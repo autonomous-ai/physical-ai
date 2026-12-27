@@ -3688,6 +3688,17 @@ impl Mind {
             .await;
             match done {
                 Ok((act, mut result)) => {
+                    if name == acts::TURN_SKILLS
+                        && calls[at].args["to"].is_null()
+                        && result["result"]["skills"].is_object()
+                    {
+                        let (list, here) = self.skills_listed().await;
+                        list.explain_switches(
+                            &mut result["result"]["skills"],
+                            clock::now_us(),
+                            here.as_ref(),
+                        );
+                    }
                     if name == remembered::CORRECT && result["ok"] == true {
                         result[acts::WAS] = put_aside(&result, &answer.kept);
                     }
@@ -4391,7 +4402,7 @@ impl Mind {
             return (None, serde_json::json!({"ok":false, "why":"private"}));
         }
         if let Some((skill, when)) = skill.clone().zip(call.args.get("when").cloned()) {
-            let pages = self.skills_listed().await.paged;
+            let pages = self.skills_listed().await.0.paged;
             if !pages
                 .iter()
                 .any(|page| page.skill == skill && !page.camera_waits)
@@ -4592,11 +4603,15 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    async fn skills_listed(&self) -> acts::Listed {
+    async fn skills_listed(&self) -> (acts::Listed, Option<acts::PauseClock>) {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.skills_listed())
-            .await
-            .unwrap_or_default()
+        tokio::task::spawn_blocking(move || {
+            let list = senses.skills_listed();
+            let here = list.pause_clock();
+            (list, here)
+        })
+        .await
+        .unwrap_or_default()
     }
 
     async fn settings(&self) -> Vec<Value> {
