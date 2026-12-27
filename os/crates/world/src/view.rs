@@ -407,8 +407,21 @@ impl Grown {
         }
         // An outcome is told there with what it came to ([`Self::outcome`]).
         if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
-            self.happened
-                .room(kind, at_us, reference.clone(), since_us.min(at_us), face);
+            // Whose it was, as nobody can ask once they have gone: a number is one person's alone. Never by a guess.
+            let theirs = |n: u64| {
+                let sure = (self.tracks.iter()).filter(|kept| kept.n == n && !kept.guessed);
+                sure.max_by_key(|kept| kept.seen)?.person()
+            };
+            let person = (face.and_then(|face| theirs(face.n)))
+                .filter(|id| pai_msgs::known::is_person_id(id))
+                .map(str::to_owned);
+            self.happened.room(
+                kind,
+                at_us,
+                reference.clone(),
+                since_us.min(at_us),
+                (face, person),
+            );
         }
         self.events.push(WorldEvent {
             kind,
