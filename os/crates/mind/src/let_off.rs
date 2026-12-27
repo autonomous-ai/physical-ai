@@ -23,6 +23,7 @@
 use crate::acts::{self, NOT_ANY_MORE};
 use crate::model::{Ask, Call, Model, Piece};
 use crate::remembered::Wish;
+use crate::said::one_persons;
 use crate::{Line, Mind};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -41,30 +42,6 @@ pub(crate) struct Open {
     pub face: Option<String>,
     pub voice: Option<u64>,
     pub said: Vec<(String, String)>,
-}
-
-/// Whether two lines are taken for one person's, by their face and else by their voice. Of two nobody has seen or can
-/// tell apart by voice they are: "No, wait" is too short for a voice to be known by.
-fn one_persons(one: (&Option<String>, Option<u64>), other: (&Option<String>, Option<u64>)) -> bool {
-    match (one, other) {
-        ((Some(one), _), (Some(other), _)) => one == other,
-        ((_, Some(one)), (_, Some(other))) => one == other,
-        ((one, _), (other, _)) => one == other,
-    }
-}
-
-/// What of a line's `words` was said to the lamp for certain, as `why` it is for it. Words before the call may have
-/// been for somebody else: "You don't have to whisper any more, sweetheart. Hey Lamp, what time is it?" ended the
-/// lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the question still ended it in 4 of 11, or
-/// thought on without an end.
-fn said_to_it(words: &str, why: Option<pai_msgs::CalledWhy>) -> &str {
-    use pai_msgs::CalledWhy::{ForMe, Name};
-    let call = match why {
-        Some(Name) => crate::call::within(words, true),
-        Some(ForMe) => crate::call::within(words, false),
-        _ => None,
-    };
-    call.map_or(words, |call| crate::call::from_the_call(words, &call))
 }
 
 /// Which of the wishes a line was told with it lets the lamp off, as places in their list.
@@ -153,12 +130,11 @@ impl Mind {
         let model = Arc::clone(self.thinks_first.get()?);
         // The list is of whoever said the newest line: what somebody else said before it lets nothing on it go.
         let by = (&line.face, line.voice);
-        let pieces = line.said().pieces.into_iter();
-        let now: Vec<_> = pieces
-            .filter(|piece| one_persons((&piece.face, piece.voice), by))
+        let theirs = line.said().theirs().pieces.into_iter();
+        let now: Vec<_> = (theirs)
             .map(|piece| {
-                let words = said_to_it(&piece.words, piece.called.why);
-                (piece.line, words.to_owned())
+                let words = piece.to_it().to_owned();
+                (piece.line, words)
             })
             .collect();
         let words = {

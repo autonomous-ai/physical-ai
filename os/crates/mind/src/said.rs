@@ -12,6 +12,19 @@ pub(crate) struct Said {
     pub pieces: Vec<EarlierLine>,
 }
 
+/// Whether two lines are taken for one person's, by their face and else by their voice. Of two nobody has seen or can
+/// tell apart by voice they are: "No, wait" is too short for a voice to be known by.
+pub(crate) fn one_persons(
+    one: (&Option<String>, Option<u64>),
+    other: (&Option<String>, Option<u64>),
+) -> bool {
+    match (one, other) {
+        ((Some(one), _), (Some(other), _)) => one == other,
+        ((_, Some(one)), (_, Some(other))) => one == other,
+        ((one, _), (other, _)) => one == other,
+    }
+}
+
 impl EarlierLine {
     /// `line` itself, without those that wait beside it.
     pub(crate) fn of(line: &Line) -> Self {
@@ -29,6 +42,21 @@ impl EarlierLine {
             face: line.face.clone(),
         }
     }
+
+    /// What of its words was said to the lamp for certain, as `called.why` it is for it. Words before the call may have
+    /// been for somebody else: "You don't have to whisper any more, sweetheart. Hey Lamp, what time is it?" ended the
+    /// lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the question still ended it in 4 of 11, or
+    /// thought on without an end.
+    pub(crate) fn to_it(&self) -> &str {
+        use pai_msgs::CalledWhy::{ForMe, Name};
+        let words = self.words.as_str();
+        let call = match self.called.why {
+            Some(Name) => crate::call::within(words, true),
+            Some(ForMe) => crate::call::within(words, false),
+            _ => None,
+        };
+        call.map_or(words, |call| crate::call::from_the_call(words, &call))
+    }
 }
 
 impl Line {
@@ -41,11 +69,12 @@ impl Line {
 }
 
 impl Said {
-    /// Only those of whoever said the newest: what somebody else said before it is no word of theirs. Where no face
-    /// was seen, those with none seen either, as nobody can tell these apart.
+    /// Only those of whoever said the newest ([`one_persons`]): what somebody else said before it is no word of theirs.
     pub(crate) fn theirs(mut self) -> Self {
-        let face = self.pieces.last().and_then(|newest| newest.face.clone());
-        self.pieces.retain(|piece| piece.face == face);
+        let newest = (self.pieces.last()).map(|newest| (newest.face.clone(), newest.voice));
+        if let Some((face, voice)) = newest {
+            (self.pieces).retain(|piece| one_persons((&piece.face, piece.voice), (&face, voice)));
+        }
         self
     }
 

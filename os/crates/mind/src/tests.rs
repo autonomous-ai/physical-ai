@@ -22801,6 +22801,61 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
     }
 }
 
+/// One line in three pieces with a second person between them: the talk is told all three, and every question asked of
+/// whoever speaks gets both of theirs and not the other's.
+#[tokio::test]
+async fn every_question_gets_the_same_pieces_of_what_was_said() {
+    let (mind, model, _, _) = remembering(vec![Turn::says(&["Okay."])], Stage::default());
+    let thinks = Scripted::new(vec![Turn::says(&["1 stands"])]);
+    mind.thinks_first_with(thinks.clone());
+    let (first, bens, last) = ("For the children, um,", "Is it late?", "make a handout.");
+    let piece = |id: &str, face: &str, words: &str| {
+        EarlierLine::of(&Line {
+            line: id.into(),
+            ..from(face, words)
+        })
+    };
+    let line = Line {
+        line: "l-3".into(),
+        earlier: vec![piece("l-1", "7", first), piece("l-2", "8", bens)],
+        ..from("7", last)
+    };
+    let theirs = format!("{first}\n{last}");
+    assert_eq!(line.all_words(), format!("{first}\n{bens}\n{last}"));
+    // What goes with a job, and any question of whoever speaks now.
+    assert_eq!(line.said().theirs().words(), theirs);
+    // With no face seen, two voices the ears can tell apart are two people.
+    let mut unseen = line.clone();
+    unseen.face = None;
+    unseen.voice = Some(5);
+    for (piece, voice) in unseen.earlier.iter_mut().zip([5, 9]) {
+        (piece.face, piece.voice) = (None, Some(voice));
+    }
+    assert_eq!(unseen.said().theirs().words(), theirs);
+    // The answer to a question of the lamp's, whether they are in view still or not.
+    let ana = asked_first::Whose::Person(ANA.into());
+    let there = json!({"people": [
+        {"track": "7", "person": ANA, "face": {"n": 7, "ids": ["7"]}},
+        {"track": "8", "face": {"n": 8, "ids": ["8"]}}]});
+    for world in [Some(&there), None] {
+        let answer = ana.words(&line, Some(ANA), world);
+        assert_eq!(answer.as_deref(), Some(theirs.as_str()));
+    }
+    hear(&mind, line).await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    // The talk: each on a row of its own, in their order.
+    let talk = &model.asked()[0].words;
+    let at = [first, bens, last].map(|words| talk.find(words).expect(words));
+    assert!(at.is_sorted(), "{talk}");
+    // What it lets the lamp off.
+    let question = &thinks.asked()[0].words;
+    assert!(
+        question.contains(&format!("\"{first} {last}\"")),
+        "{question}"
+    );
+    assert!(!question.contains(bens), "{question}");
+}
+
 /// Nor do they come back with the line after it, which is asked together with the one before.
 #[tokio::test]
 async fn what_was_said_before_the_name_stays_out_of_the_next_question_too() {
@@ -22829,53 +22884,6 @@ async fn what_was_said_before_the_name_stays_out_of_the_next_question_too() {
     let question = thinks.asked()[0].words.clone();
     let told = "says to the robot: \"Hey Lamp, what time is it? And what day?\"\n";
     assert!(question.contains(told), "{question}");
-}
-
-/// One line in three pieces with a second person between them: the talk is told all three, and every question asked of
-/// whoever speaks gets both of theirs and not the other's.
-#[tokio::test]
-async fn every_question_gets_the_same_pieces_of_what_was_said() {
-    let (mind, model, _, _) = remembering(vec![Turn::says(&["Okay."])], Stage::default());
-    let thinks = Scripted::new(vec![Turn::says(&["1 stands"])]);
-    mind.thinks_first_with(thinks.clone());
-    let (first, bens, last) = ("For the children, um,", "Is it late?", "make a handout.");
-    let piece = |id: &str, face: &str, words: &str| {
-        EarlierLine::of(&Line {
-            line: id.into(),
-            ..from(face, words)
-        })
-    };
-    let line = Line {
-        line: "l-3".into(),
-        earlier: vec![piece("l-1", "7", first), piece("l-2", "8", bens)],
-        ..from("7", last)
-    };
-    let theirs = format!("{first}\n{last}");
-    assert_eq!(line.all_words(), format!("{first}\n{bens}\n{last}"));
-    // What goes with a job, and any question of whoever speaks now.
-    assert_eq!(line.said().theirs().words(), theirs);
-    // The answer to a question of the lamp's, whether they are in view still or not.
-    let ana = asked_first::Whose::Person(ANA.into());
-    let there = json!({"people": [
-        {"track": "7", "person": ANA, "face": {"n": 7, "ids": ["7"]}},
-        {"track": "8", "face": {"n": 8, "ids": ["8"]}}]});
-    for world in [Some(&there), None] {
-        let answer = ana.words(&line, Some(ANA), world);
-        assert_eq!(answer.as_deref(), Some(theirs.as_str()));
-    }
-    hear(&mind, line).await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    // The talk: each on a row of its own, in their order.
-    let talk = &model.asked()[0].words;
-    let at = [first, bens, last].map(|words| talk.find(words).expect(words));
-    assert!(at.is_sorted(), "{talk}");
-    // What it lets the lamp off.
-    let question = &thinks.asked()[0].words;
-    assert!(
-        question.contains(&format!("\"{first} {last}\"")),
-        "{question}"
-    );
-    assert!(!question.contains(bens), "{question}");
 }
 
 /// Words before the lamp's name may have been for somebody else, and let it off nothing. What stays between the two of
