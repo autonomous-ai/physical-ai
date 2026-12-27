@@ -1277,7 +1277,8 @@ impl Mind {
         // Of a line the voice's telling of is gone, nobody can say whether its face was seen.
         if let Some(told) = &told {
             let why = told.called.why;
-            system.push_str(crate::who_note(&told.line, face, why, world.as_ref()));
+            let who = crate::who_note(&told.line, face, why, world.as_ref());
+            system.push_str(&crate::who_named(who, remembered.person.as_ref()));
         }
         let senses = self.senses.clone();
         let set = tokio::task::spawn_blocking(move || senses.place().1).await;
