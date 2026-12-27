@@ -12,13 +12,14 @@
 //! after); nothing deploys it.
 //!
 //!     cargo run --release -p pai-eyes --example gaze_replay -- \
-//!         --recording DIR --models DIR [--gaze-model ONNX] --out JSONL [--threads N]
+//!         --recording DIR --models DIR [--gaze-model ONNX] --out JSONL [--threads N] [--least PX]
 //!
 //! `--recording` holds `looks.jsonl` (one look a line: `frame`, `at_us`,
 //! `at_unix_ms`) and `frames/`. `--models` holds
 //! `face_detection_yunet_2023mar.onnx` and `face_mesh_v2.onnx`;
 //! `--gaze-model` is the ETH-XGaze ResNet-18 ONNX (`[1, 3, 224, 224]` in,
-//! ImageNet's mean and deviation, `[1, 2]` out).
+//! ImageNet's mean and deviation, `[1, 2]` out). `--least` reads faces from that many pixels between the eyes in the
+//! picture, where the eyes read from `npu::MESH_LEAST_EYES_PX`.
 use pai_eyes::{
     faces::Detector,
     gaze::{self, Reader},
@@ -75,6 +76,7 @@ fn one(
     mesh: &mut Mesh,
     model: Option<&Arc<TypedRunnableModel>>,
     jpeg: &Path,
+    least: f32,
 ) -> Result<Looked> {
     // A frame the camera sent broken is a look with no face, as on the lamp.
     let Ok((picture, frame)) = Picture::from_jpeg_full(&std::fs::read(jpeg)?) else {
@@ -92,7 +94,7 @@ fn one(
         face: Some([face.x, face.y, face.width, face.height, face.score]),
         ..Looked::default()
     };
-    if eyes < pai_eyes::npu::MESH_LEAST_EYES_PX {
+    if eyes < least {
         return Ok(looked);
     }
     let Some(input) = mesh::crop_full(&frame, face) else {
@@ -135,10 +137,12 @@ fn main() -> Result<()> {
     let (Some(recording), Some(models), Some(out)) =
         (value("--recording"), value("--models"), value("--out"))
     else {
-        return Err("usage: gaze_replay --recording DIR --models DIR [--gaze-model ONNX] --out JSONL [--threads N]".into());
+        return Err("usage: gaze_replay --recording DIR --models DIR [--gaze-model ONNX] --out JSONL [--threads N] [--least PX]".into());
     };
     let gaze_model = value("--gaze-model").map(PathBuf::from);
     let threads: usize = value("--threads").map_or(Ok(6), |n| n.parse())?;
+    let least: f32 =
+        value("--least").map_or(Ok(pai_eyes::npu::MESH_LEAST_EYES_PX), |px| px.parse())?;
     let recording = PathBuf::from(recording);
     let mut looks = Vec::new();
     for line in std::io::BufReader::new(std::fs::File::open(recording.join("looks.jsonl"))?).lines()
@@ -188,7 +192,7 @@ fn main() -> Result<()> {
                 else {
                     return Ok(());
                 };
-                let look = one(&detector, &mut mesh, model.as_ref(), &jpeg)?;
+                let look = one(&detector, &mut mesh, model.as_ref(), &jpeg, least)?;
                 reads.lock().map_err(|_| "poisoned")?.insert(
                     index,
                     Read {
