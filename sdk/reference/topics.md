@@ -7574,7 +7574,7 @@ Fields of `HearingLine` (`crates/msgs/src/brain_v3.rs`):
 | `words` | string (may be absent) | — | What was said. |
 | `until_us` | integer (may be absent) | µs | On a line not final yet, at a pause: `words` are all that whoever began the line had said by this moment, and they have said nothing since. |
 | `words_before_name` | boolean (may be absent) | — | On the whole line, including a pause: its reader already had words in the sound before a sure hearing of the name. |
-| `name_in_line` | object, see [`NameInLine`](#type-nameinline) (may be absent) | — | With `since_name`, a timed reading from the beginning of speech (0.412). |
+| `name_in_line` | object, see [`NameInLine`](#type-nameinline) (may be absent) | — | Which of `words` the name's sound began in, by a reading that has the time of each word: on any line, also of a sound that was only like the name (`name/heard` says how much). |
 | `since_name` | boolean (may be absent) | — | With `until_us`, but at no pause: whose words are they beside other speech? |
 | `another_voice` | boolean (may be absent) | — | With `since_name`: by its sound the voice that speaks there is another than the one that called the lamp (`voices/whose`). |
 | `sound` | object, see [`HeardSound`](#type-heardsound) (may be absent) | — | How it sounded: with the final line, and at a pause (`until_us`), so far (contract 0.332). |

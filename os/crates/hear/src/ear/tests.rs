@@ -48,6 +48,8 @@ const OVER_ITS_VOICE: u8 = 3;
 
 /// A chair, twice: in pieces speech to text makes a word of each time, and in one piece none.
 const A_CHAIR: u8 = 7;
+/// Somebody whose words the reader gives the time of.
+const IN_TIME: u8 = 5;
 
 /// The word a loud block of this byte is part of, for voices that are told apart by their words: one each half second.
 fn word_of(byte: u8) -> Option<&'static str> {
@@ -149,14 +151,19 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
                         let words = match to - from > 0.6 {
                             true if all_from(OVER_ITS_VOICE) => "words over its voice",
                             true if all_from(A_CHAIR) && to - from > 3.0 => "",
+                            true if all_from(IN_TIME) => "two words",
                             true => "words",
                             false => "",
                         };
+                        // Half a second each, from the first of its sound on.
+                        let each: Vec<_> = (words.split(' ').enumerate().filter(|_| all_from(IN_TIME) && !words.is_empty()))
+                            .map(|(n, word)| serde_json::json!({"word": word, "start": n as f64 / 2.0, "end": (n + 1) as f64 / 2.0}))
+                            .collect();
                         speech.clear();
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
                             "start": from, "duration": to - from,
-                            "channel": {"alternatives": [{"transcript": words}]},
+                            "channel": {"alternatives": [{"transcript": words, "words": each}]},
                         });
                         from = to;
                         let _ = socket.send(Frame::text(result.to_string())).await;
@@ -903,6 +910,50 @@ fn a_line_called_in_its_pause_has_its_better_words_there() {
         while room.asked.try_recv().is_ok() {
             assert!(!named, "read a second time");
         }
+    }
+}
+
+/// In a talk the reader has the time of each word, so the line says which of them a sound like the name began in, at its pause and
+/// as it is over. The room's reader has none, and nothing is said.
+#[test]
+fn a_sound_like_the_name_is_told_with_the_word_it_began_in() {
+    for (name, talk) in [("which-word", true), ("no-times", false)] {
+        let mut room = Room::new(name);
+        let bus = Bus::new(&room.root).unwrap();
+        let _judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        room.senses(true);
+        room.voice = if talk { IN_TIME } else { called_beside::CALLER };
+        let declared = WorldState::declaration();
+        let mut world = (bus.publisher_declared(WorldState::TOPIC, &declared, "world")).unwrap();
+        let state = serde_json::json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": talk,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1, "people": [],
+        });
+        world.publish_json(monotonic_us(), &state).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        room.clock = Some(monotonic_us());
+        room.hears(1_000, true);
+        // Heard once the line is open, as each of its reports is.
+        thread::sleep(Duration::from_millis(100));
+        // Its first sign was 0.4 s ago: in the second half second.
+        let now_us = room.clock.unwrap();
+        let sound = serde_json::json!({"hearing": now_us - 400_000, "score": 0.7, "ago_ms": 100});
+        names.publish_json(now_us, &sound).unwrap();
+        thread::sleep(Duration::from_millis(50));
+        room.hears(400, false);
+        let line = loop {
+            let line = room.line().expect("the words at the pause");
+            if line.until_us.is_some() {
+                break line;
+            }
+        };
+        assert_eq!(line.name_in_line.map(|name| name.word), talk.then_some(1));
+        line.check().unwrap();
     }
 }
 

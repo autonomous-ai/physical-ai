@@ -2,7 +2,7 @@
 //! Keep its position with this recording across the live and whole readings.
 use crate::words::Word;
 use pai_msgs::address::{GREETINGS, address};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 #[derive(Default, Clone)]
 pub(crate) struct Address(Arc<Position>);
@@ -12,7 +12,14 @@ struct Position {
     name: OnceLock<u64>,
     timed: OnceLock<f64>,
     first_words: OnceLock<f64>,
+    /// What sounded most like the name, sure or not: how much, and its first sign, in seconds.
+    like: Mutex<Option<(f32, f64)>>,
+    /// The newest live reading and the whole one, as they were written, with the times of their words.
+    live: Mutex<Timed>,
+    whole: Mutex<Timed>,
 }
+
+type Timed = Option<(String, Vec<Word>)>;
 
 impl Address {
     /// Even an interim reading can place speech before the call. For an
@@ -43,16 +50,44 @@ impl Address {
             .any(|&to| to <= from as f64 / 1_000_000.0)
     }
 
+    /// Something was heard that is like the name by `score`, its first sign at `offset_us`.
+    pub fn sounded(&self, score: f32, offset_us: u64) {
+        let mut like = self.0.like.lock().unwrap_or_else(PoisonError::into_inner);
+        if like.is_none_or(|(was, _)| score > was) {
+            *like = Some((score, offset_us as f64 / 1_000_000.0));
+        }
+    }
+
+    /// Which of `words` that began in; none where nothing was like the name, or the reading of these words has no times.
+    pub fn word_of_the_sound(&self, words: &str) -> Option<u16> {
+        let (_, at) = (*self.0.like.lock().unwrap_or_else(PoisonError::into_inner))?;
+        let word = |read: &Mutex<Timed>| {
+            let read = read.lock().unwrap_or_else(PoisonError::into_inner);
+            let (_, each) = read.as_ref().filter(|(written, _)| written == words)?;
+            // Between two words it is the beginning of the next.
+            each.iter().position(|word| word.to > at)
+        };
+        u16::try_from(word(&self.0.live).or_else(|| word(&self.0.whole))?).ok()
+    }
+
     /// Only the first call opens the line. Rising and final reports name the same sound.
     pub fn heard(&self, offset_us: u64) -> bool {
         self.0.name.set(offset_us).is_ok()
     }
 
     pub fn write(&self, text: &str, each: &[Word]) -> String {
-        self.live(text, each, &[])
+        let written = self.with_its_name(text, each, &[]);
+        keep(&self.0.whole, &written, each);
+        written
     }
 
     pub fn live(&self, text: &str, each: &[Word], after: &[Word]) -> String {
+        let written = self.with_its_name(text, each, after);
+        keep(&self.0.live, &written, each);
+        written
+    }
+
+    fn with_its_name(&self, text: &str, each: &[Word], after: &[Word]) -> String {
         let Some(&at) = self.0.name.get() else {
             return text.to_owned();
         };
@@ -104,6 +139,14 @@ impl Address {
         }
         let rest = text.trim_start()[first.len()..].trim_start();
         format!("Hey Lamp, {rest}")
+    }
+}
+
+/// Keeps a reading, unless a name was written there for several words or a word has no time: nobody can say then which is which.
+fn keep(read: &Mutex<Timed>, written: &str, each: &[Word]) {
+    if !each.is_empty() && written.split_whitespace().count() == each.len() {
+        let mut read = read.lock().unwrap_or_else(PoisonError::into_inner);
+        *read = Some((written.to_owned(), each.to_vec()));
     }
 }
 
@@ -313,5 +356,39 @@ mod tests {
             let text = if end == 1 { text } else { "Đèn ơi!" };
             assert_eq!(call().write(text, &each), "Hey Lamp, Đèn ơi!");
         }
+    }
+
+    /// Which word a sound like the name began in goes by the times of the very reading that is told.
+    #[test]
+    fn a_sound_like_the_name_has_its_word_where_the_reader_has_times() {
+        let words = "Yes. Hey, Lance. What time is it?";
+        let each = timed(words);
+        for (at_us, word) in [(100_000, 0), (900_000, 2), (800_000, 2), (2_700_000, 6)] {
+            let address = Address::default();
+            address.sounded(0.7, at_us);
+            address.write(words, &each);
+            assert_eq!(address.word_of_the_sound(words), Some(word), "{at_us}");
+        }
+        let address = Address::default();
+        address.write(words, &each);
+        assert_eq!(address.word_of_the_sound(words), None, "no such sound");
+        // The one most like it counts, whichever came first.
+        address.sounded(0.8, 900_000);
+        address.sounded(0.6, 100_000);
+        assert_eq!(address.word_of_the_sound(words), Some(2));
+        assert_eq!(address.word_of_the_sound("Yes. Hey."), None, "not read so");
+        // The live reading has other words, and the whole one is still known.
+        let better = "Yes. Hey Lamp, what time is it?";
+        address.live(better, &timed(better), &[]);
+        assert_eq!(address.word_of_the_sound(better), Some(2));
+        assert_eq!(address.word_of_the_sound(words), Some(2));
+        let untimed = Address::default();
+        untimed.sounded(0.8, 900_000);
+        untimed.write(words, &[]);
+        untimed.write(words, &each[..3]);
+        assert_eq!(untimed.word_of_the_sound(words), None);
+        untimed.sounded(0.9, 60_000_000);
+        untimed.write(words, &each);
+        assert_eq!(untimed.word_of_the_sound(words), None, "after them all");
     }
 }
