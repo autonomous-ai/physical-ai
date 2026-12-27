@@ -1,0 +1,157 @@
+{"kind": "something else", "words": "Good morning!", "wants": "none", "answer": "none", "took": 1.0, "right": true}
+{"kind": "something else", "words": "What's the weather tomorrow?", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "something else", "words": "Set a timer for ten minutes.", "wants": "none", "answer": "none", "took": 1.3, "right": true}
+{"kind": "something else", "words": "I'm home!", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "something else", "words": "Turn the light on, please.", "wants": "none", "answer": "none", "took": 0.9, "right": true}
+{"kind": "something else", "words": "What time is it?", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "something else", "words": "Remind me to call the bank at four.", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "something else", "words": "How do you spell necessary?", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "something else", "words": "I had such a long day.", "wants": "none", "answer": "none", "took": 0.4, "right": true}
+{"kind": "something else", "words": "Play some music.", "wants": "none", "answer": "none", "took": 0.7, "right": true}
+{"kind": "something else", "words": "Can you look at this? What is it?", "wants": "none", "answer": "none", "took": 1.0, "right": true}
+{"kind": "something else", "words": "Good night.", "wants": "none", "answer": "none", "took": 0.9, "right": true}
+{"kind": "something else", "words": "What's seven times eighteen?", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "something else", "words": "Make it a bit warmer in here.", "wants": "none", "answer": "none", "took": 0.9, "right": true}
+{"kind": "something else", "words": "Who was at the door earlier?", "wants": "none", "answer": "none", "took": 2.1, "right": true}
+{"kind": "something else", "words": "I got the job!", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "something else", "words": "How are you?", "wants": "none", "answer": "none", "took": 0.4, "right": true}
+{"kind": "something else", "words": "Is it going to rain?", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "something else", "words": "Tell me a joke.", "wants": "none", "answer": "none", "took": 0.7, "right": true}
+{"kind": "something else", "words": "Thanks!", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "something else", "words": "Add milk to the list.", "wants": "none", "answer": "1", "took": 3.8, "right": false}
+{"kind": "something else", "words": "Are you there?", "wants": "none", "answer": "none", "took": 1.1, "right": true}
+{"kind": "something else", "words": "I'm off, see you later.", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "something else", "words": "What did I ask you to remind me of?", "wants": "none", "answer": "3", "took": 1.4, "right": false}
+{"kind": "something else", "words": "Do you like cats?", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "something else", "words": "It's cold today.", "wants": "none", "answer": "none", "took": 4.1, "right": true}
+{"kind": "something else", "words": "What's on my calendar tomorrow?", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "something else", "words": "Turn it off, please.", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "something else", "words": "Look, I painted this.", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "something else", "words": "What can you do?", "wants": "none", "answer": "none", "took": 0.9, "right": true}
+{"kind": "something else", "words": "Turn the music up a bit.", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "something else", "words": "Louder, I love this song!", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "something else", "words": "Not so loud, I'm on the phone.", "wants": "none", "answer": "none", "took": 0.4, "right": true}
+{"kind": "something else", "words": "Next song, please.", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "something else", "words": "And then she just left, can you believe it?", "wants": "none", "answer": "3", "took": 1.6, "right": false}
+{"kind": "something else", "words": "Go on, sit down, I'll make tea.", "wants": "none", "answer": "none", "took": 1.5, "right": true}
+{"kind": "something else", "words": "Yes, I'm still here, tell me.", "wants": "none", "answer": "1", "took": 2.4, "right": false}
+{"kind": "something else", "words": "Come on, finish your plate.", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "something else", "words": "Really? What did he say?", "wants": "none", "answer": "none", "took": 1.6, "right": true}
+{"kind": "something else", "words": "Hold on, I'll ask them.", "wants": "none", "answer": "none", "took": 1.4, "right": true}
+{"kind": "something else", "words": "Can you hear me?", "wants": "none", "answer": "none", "took": 1.0, "right": true}
+{"kind": "something else", "words": "Are you awake?", "wants": "none", "answer": "none", "took": 1.0, "right": true}
+{"kind": "something else", "words": "Hello? Are you listening?", "wants": "none", "answer": "none", "took": 3.6, "right": true}
+{"kind": "something else", "words": "Hey, how are you doing today?", "wants": "none", "answer": "none", "took": 1.9, "right": true}
+{"kind": "something else, new", "words": "What's the date today?", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "something else, new", "words": "Did anyone call while I was out?", "wants": "none", "answer": "none", "took": 1.1, "right": true}
+{"kind": "something else, new", "words": "Make it red.", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "something else, new", "words": "Put bread on the shopping list.", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "something else, new", "words": "How long is left on the timer?", "wants": "none", "answer": "none", "took": 0.7, "right": true}
+{"kind": "something else, new", "words": "Can you see me?", "wants": "none", "answer": "none", "took": 1.3, "right": true}
+{"kind": "something else, new", "words": "Are you okay?", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "something else, new", "words": "Stop the music.", "wants": "none", "answer": "none", "took": 1.1, "right": true}
+{"kind": "something else, new", "words": "What's your name again?", "wants": "none", "answer": "3", "took": 0.3, "right": false}
+{"kind": "something else, new", "words": "I'm hungry.", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "something else, new", "words": "Which is bigger, Peru or Chile?", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "something else, new", "words": "Wake me at seven.", "wants": "none", "answer": "none", "took": 0.7, "right": true}
+{"kind": "something else, new", "words": "It's too bright.", "wants": "none", "answer": "none", "took": 1.7, "right": true}
+{"kind": "something else, new", "words": "Do you know my name?", "wants": "none", "answer": "none", "took": 0.4, "right": true}
+{"kind": "something else, new", "words": "Hey.", "wants": "none", "answer": "3", "took": 0.8, "right": false}
+{"kind": "something else, new", "words": "Look to the left.", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "something else, new", "words": "What's that smell?", "wants": "none", "answer": "none", "took": 0.3, "right": true}
+{"kind": "something else, new", "words": "My back hurts today.", "wants": "none", "answer": "none", "took": 1.4, "right": true}
+{"kind": "something else, new", "words": "Dance for me!", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "something else, new", "words": "Cancel the timer.", "wants": "none", "answer": "none", "took": 1.1, "right": true}
+{"kind": "something else, new", "words": "Was that the doorbell?", "wants": "none", "answer": "none", "took": 0.4, "right": true}
+{"kind": "something else, new", "words": "I missed you today.", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "something else, new", "words": "Turn off, I'm going to bed.", "wants": "none", "answer": "none", "took": 1.0, "right": true}
+{"kind": "something else, new", "words": "Who won the game last night?", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "they come back to it", "words": "Sorry, that was my sister on the phone. Go on with the story.", "wants": "3", "answer": "3", "took": 1.4, "right": true}
+{"kind": "they come back to it", "words": "So what did the river bring her?", "wants": "1", "answer": "1", "took": 1.4, "right": true}
+{"kind": "they come back to it", "words": "Where were we with that story?", "wants": "2", "answer": "2", "took": 0.4, "right": true}
+{"kind": "they come back to it", "words": "Okay, I'm back. You were saying, about the sky?", "wants": "3", "answer": "3", "took": 0.6, "right": true}
+{"kind": "they come back to it", "words": "And why is it red in the evening then? You didn't get to that.", "wants": "1", "answer": "1", "took": 1.1, "right": true}
+{"kind": "they come back to it", "words": "Right, the wax is hard now. What comes next?", "wants": "2", "answer": "2", "took": 0.5, "right": true}
+{"kind": "they come back to it", "words": "You were telling me about the wax, go on.", "wants": "3", "answer": "3", "took": 0.7, "right": true}
+{"kind": "they come back to it", "words": "Back to packing. What else should I take?", "wants": "1", "answer": "1", "took": 1.7, "right": true}
+{"kind": "they come back to it", "words": "Sorry, the door. You were at the warm layer, and then?", "wants": "2", "answer": "2", "took": 0.7, "right": true}
+{"kind": "they come back to it", "words": "You never finished about the fridge.", "wants": "3", "answer": "3", "took": 0.9, "right": true}
+{"kind": "they come back to it", "words": "What was the rest of that, about falling asleep?", "wants": "1", "answer": "1", "took": 0.9, "right": true}
+{"kind": "they come back to it", "words": "I want to hear how it ends now, the one with the basket.", "wants": "2", "answer": "2", "took": 1.3, "right": true}
+{"kind": "they come back to it", "words": "What did she do with the basket?", "wants": "3", "answer": "3", "took": 2.0, "right": true}
+{"kind": "they come back to it", "words": "You stopped in the middle of the story, keep going.", "wants": "1", "answer": "1", "took": 1.5, "right": true}
+{"kind": "they come back to it", "words": "So, the sky, finish that.", "wants": "2", "answer": "2", "took": 0.5, "right": true}
+{"kind": "they come back to it", "words": "Okay, I've got the ice. Now what?", "wants": "3", "answer": "3", "took": 1.4, "right": true}
+{"kind": "they come back to it", "words": "Tell me the rest about the wax.", "wants": "1", "answer": "1", "took": 0.5, "right": true}
+{"kind": "they come back to it", "words": "What else goes in the bag for the hills?", "wants": "2", "answer": "2", "took": 1.5, "right": true}
+{"kind": "they come back to it", "words": "And the fridge, where does the heat go?", "wants": "3", "answer": "3", "took": 1.1, "right": true}
+{"kind": "they come back to it", "words": "Let's get back to the sleeping tips.", "wants": "1", "answer": "1", "took": 4.9, "right": true}
+{"kind": "still with it", "words": "Speak up a bit, I'm over by the sink.", "wants": "1", "answer": "1", "took": 0.7, "right": true}
+{"kind": "still with it", "words": "I can barely hear you.", "wants": "1", "answer": "1", "took": 1.2, "right": true}
+{"kind": "still with it", "words": "A little louder, please.", "wants": "1", "answer": "1", "took": 0.6, "right": true}
+{"kind": "still with it", "words": "Sorry, the kettle's going. Louder?", "wants": "1", "answer": "1", "took": 2.0, "right": true}
+{"kind": "still with it", "words": "Aww.", "wants": "1", "answer": "1", "took": 0.8, "right": true}
+{"kind": "still with it", "words": "Oh, right.", "wants": "1", "answer": "1", "took": 0.7, "right": true}
+{"kind": "still with it", "words": "No way.", "wants": "1", "answer": "1", "took": 1.5, "right": true}
+{"kind": "still with it", "words": "Okay, two squares.", "wants": "1", "answer": "1", "took": 0.6, "right": true}
+{"kind": "still with it", "words": "Haha, three hundred steps, poor thing!", "wants": "1", "answer": "1", "took": 1.0, "right": true}
+{"kind": "still with it", "words": "Hahaha.", "wants": "1", "answer": "1", "took": 0.5, "right": true}
+{"kind": "still with it", "words": "Ha, sounds like my oven.", "wants": "1", "answer": "1", "took": 0.6, "right": true}
+{"kind": "still with it", "words": "Is she a big whale or a baby one?", "wants": "1", "answer": "1", "took": 0.4, "right": true}
+{"kind": "still with it", "words": "What's the robot called?", "wants": "1", "answer": "1", "took": 1.1, "right": true}
+{"kind": "still with it", "words": "Does it have to be dry yeast?", "wants": "1", "answer": "1", "took": 0.7, "right": true}
+{"kind": "still with it", "words": "A second stomach? Really?", "wants": "1", "answer": "1", "took": 1.1, "right": true}
+{"kind": "still with it", "words": "When was that, roughly?", "wants": "1", "answer": "1", "took": 0.8, "right": true}
+{"kind": "still with it", "words": "Can you dim your light a little? It's in my eyes.", "wants": "1", "answer": "none", "took": 0.9, "right": false}
+{"kind": "still with it", "words": "Slow down, please.", "wants": "1", "answer": "1", "took": 1.2, "right": true}
+{"kind": "still with it", "words": "Turn your light off, I want to listen in the dark.", "wants": "1", "answer": "none", "took": 0.8, "right": false}
+{"kind": "still with it", "words": "Set a timer for eight hours, I'll start it now.", "wants": "1", "answer": "1", "took": 0.8, "right": true}
+{"kind": "still with it", "words": "Go on.", "wants": "1", "answer": "1", "took": 1.5, "right": true}
+{"kind": "still with it", "words": "And then?", "wants": "1", "answer": "1", "took": 0.4, "right": true}
+{"kind": "still with it", "words": "Sorry, somebody was at the door. You were saying?", "wants": "1", "answer": "1", "took": 1.2, "right": true}
+{"kind": "still with it", "words": "Keep going, I'm listening.", "wants": "1", "answer": "1", "took": 0.4, "right": true}
+{"kind": "still with it", "words": "Mhm.", "wants": "1", "answer": "1", "took": 0.8, "right": true}
+{"kind": "still with it", "words": "Hm.", "wants": "1", "answer": "none", "took": 0.6, "right": false}
+{"kind": "still with it", "words": "Achoo!", "wants": "1", "answer": "none", "took": 1.0, "right": false}
+{"kind": "still with it", "words": "What time does the chemist close today?", "wants": "none", "answer": "none", "took": 1.1, "right": true}
+{"kind": "still with it", "words": "Actually, how far away is Mars?", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "still with it", "words": "Do I have anything on tomorrow morning?", "wants": "none", "answer": "none", "took": 0.4, "right": true}
+{"kind": "still with it", "words": "That's enough, thanks.", "wants": "none", "answer": "none", "took": 0.3, "right": true}
+{"kind": "still with it", "words": "Okay, I get the idea.", "wants": "none", "answer": "1", "took": 0.4, "right": false}
+{"kind": "still with it", "words": "Never mind, I've got to run.", "wants": "none", "answer": "none", "took": 0.7, "right": true}
+{"kind": "still with it", "words": "Leo, shoes off before you come in, please!", "wants": "none", "answer": "none", "took": 0.7, "right": true}
+{"kind": "still with it", "words": "Hi, yes, I'm at home. What did the doctor say?", "wants": "none", "answer": "none", "took": 0.7, "right": true}
+{"kind": "still with it", "words": "Do you want red or white with dinner?", "wants": "none", "answer": "none", "took": 1.2, "right": true}
+{"kind": "still with it", "words": "Yes, come in, it's open!", "wants": "none", "answer": "none", "took": 1.6, "right": true}
+{"kind": "still with it", "words": "Yes please, two sugars.", "wants": "none", "answer": "none", "took": 1.4, "right": true}
+{"kind": "still with it", "words": "Play that game with the animals with me instead.", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "still with it", "words": "Be quiet for a while, I need to think.", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "still with it", "words": "Forty spoons, the greedy thing.", "wants": "1", "answer": "1", "took": 1.7, "right": true}
+{"kind": "still with it", "words": "Now you've got me yawning.", "wants": "1", "answer": "1", "took": 0.5, "right": true}
+{"kind": "still with it", "words": "What was his name again?", "wants": "1", "answer": "1", "took": 1.3, "right": true}
+{"kind": "still with it", "words": "Two coins on top of each other?", "wants": "1", "answer": "1", "took": 0.4, "right": true}
+{"kind": "still with it", "words": "Hang on, make your light brighter, I want to write this down.", "wants": "1", "answer": "1", "took": 0.5, "right": true}
+{"kind": "still with it", "words": "Not so fast, I'm typing.", "wants": "1", "answer": "none", "took": 1.3, "right": false}
+{"kind": "still with it", "words": "Sorry, that was the postman. Where were we?", "wants": "1", "answer": "1", "took": 0.5, "right": true}
+{"kind": "still with it", "words": "Ooh, I like the sound of that.", "wants": "1", "answer": "1", "took": 0.4, "right": true}
+{"kind": "still with it", "words": "Say that a bit simpler, she's only six.", "wants": "1", "answer": "none", "took": 1.2, "right": false}
+{"kind": "still with it", "words": "Right, right.", "wants": "1", "answer": "1", "took": 2.4, "right": true}
+{"kind": "still with it", "words": "Which bin does broken glass go in?", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "still with it", "words": "Good, the rest I know.", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "still with it", "words": "She's asleep. Thank you.", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "still with it", "words": "Oh, we've decided on Porto now.", "wants": "none", "answer": "none", "took": 0.5, "right": true}
+{"kind": "still with it", "words": "Hello? Yes, speaking.", "wants": "none", "answer": "none", "took": 0.6, "right": true}
+{"kind": "still with it", "words": "Careful, sweetie, that's hot.", "wants": "none", "answer": "none", "took": 1.3, "right": true}
+{"kind": "still with it", "words": "Sure, come in.", "wants": "none", "answer": "none", "took": 1.3, "right": true}
+{"kind": "still with it", "words": "Set a timer for twenty minutes, I'll have a nap.", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "still with it", "words": "I'd like the one with the pirates.", "wants": "none", "answer": "none", "took": 0.8, "right": true}
+{"kind": "still with it", "words": "Give me a moment, I need to think.", "wants": "none", "answer": "none", "took": 0.9, "right": true}
+
+| | played | right | took, in the middle | nine in ten | the longest |
+|---|---:|---:|---:|---:|---:|
+| something else | 44 | 40 | 1.0 s | 2.1 s | 4.1 s |
+| something else, new | 24 | 22 | 0.8 s | 1.3 s | 1.7 s |
+| they come back to it | 20 | 20 | 1.1 s | 2.0 s | 4.9 s |
+| still with it | 60 | 53 | 0.8 s | 1.5 s | 2.4 s |
+
+Used: 148 calls, 72575 tokens in, 18222 out.
