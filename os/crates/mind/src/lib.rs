@@ -3779,8 +3779,8 @@ impl Mind {
                     let said = match self.their_yes(call, asked, turn, answer) {
                         Yes::Said => Some(true),
                         Yes::SaidNo => Some(false),
-                        Yes::AskFirst | Yes::TooSoon | Yes::HeldBack => {
-                            ask_them.push((results.len(), whether));
+                        not_yet @ (Yes::AskFirst | Yes::TooSoon | Yes::HeldBack) => {
+                            ask_them.push((results.len(), whether, not_yet));
                             None
                         }
                         Yes::Already(told) => {
@@ -3961,10 +3961,10 @@ impl Mind {
                 results[at] = outcomes::not_known(results[at].take());
             }
         }
-        for (at, whether) in ask_them {
+        for (at, whether, not_yet) in ask_them {
             // What didn't begin leaves nothing to ask.
             if results[at]["ok"] == true {
-                results[at] = asked_first::ask_them(results[at].take(), &whether);
+                results[at] = not_yet.asks(asked_first::ask_them(results[at].take(), &whether));
             } else {
                 answer.asks_first = None;
             }
@@ -4155,7 +4155,7 @@ impl Mind {
         if let Some(args) = args.as_object_mut() {
             args.remove(whose::ASKED_IN);
         }
-        let mut too_soon = None;
+        let (mut too_soon, mut their_no) = (None, None);
         if let Some((asked, reply, done)) = &mut answer.their_yes
             && (asked.call()).is_some_and(|asked| asked.name == function && asked.args == args)
             && asked.whose == whose
@@ -4184,6 +4184,10 @@ impl Mind {
                     _ => Yes::SaidNo,
                 };
             }
+            // Put to them again, it does the same with their no.
+            if let For::Call { on_no, .. } = &asked.of {
+                their_no = on_no.clone();
+            }
         }
         let kept = Call {
             id: call.id.clone(),
@@ -4197,7 +4201,7 @@ impl Mind {
             } else {
                 For::Call {
                     call: kept,
-                    on_no: None,
+                    on_no: their_no,
                 }
             },
             whether: whether.to_owned(),
@@ -5422,6 +5426,17 @@ enum Yes {
     HeldBack,
 }
 
+impl Yes {
+    /// What the talk is told to ask them, `ask`, with why it asks again.
+    fn asks(&self, ask: Value) -> Value {
+        match self {
+            Self::TooSoon => asked_first::ask_again(ask),
+            Self::HeldBack => asked_first::ask_after_a_no(ask),
+            _ => ask,
+        }
+    }
+}
+
 /// One answer as it is made: where its clauses go, what is still to be cut, and what it did.
 struct Answer {
     /// An answer carrying a private result cannot be quoted as context for a later line.
@@ -5756,11 +5771,7 @@ impl Answer {
         if let Some(asked) = &mut self.asks_first {
             asked.will = Some(will);
         }
-        match yes {
-            Yes::TooSoon => asked_first::ask_again(ask),
-            Yes::HeldBack => asked_first::ask_after_a_no(ask),
-            _ => ask,
-        }
+        yes.asks(ask)
     }
 
     /// Its decision as its first words go: what it has done so far.

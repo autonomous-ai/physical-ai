@@ -9476,6 +9476,86 @@ async fn a_face_from_a_photo_is_kept_with_their_own_yes_to_the_question_alone() 
     }
 }
 
+/// They say yes, somebody says no behind it, and they are asked again, and told why. Their own no to that is kept as it would
+/// have been the first time: the face goes, and the skill stands as refused (Arena and Reviewer 1 on #13006, 28 Dec).
+#[tokio::test]
+async fn a_no_to_a_question_put_again_is_kept_as_the_first_would_have_been() {
+    const NO: &str = "right behind it somebody said no";
+    let files = "ab".repeat(32);
+    let needs = json!({"stands": "waiting", "sha256": files, "may": ["uses the camera"]});
+    let skill = serde_json::from_value(needs.clone()).unwrap();
+    for (what, mut question, again) in [
+        ("the photo", photo::asked(1, "d-7"), None),
+        (
+            "the skill",
+            skill_yes::asked("photo-booth", &skill, ANA, "d-7"),
+            // Nothing was left out.
+            Some("no"),
+        ),
+    ] {
+        question.question = "Shall I?".into();
+        question.at_us = question.at_us.saturating_sub(5_000_000);
+        let mut turns = vec![Turn::says(&["All right."]), Turn::says(&["yes"])];
+        turns.extend(again.map(|word| Turn::says(&[word])));
+        turns.extend([
+            Turn::says(&["Somebody said no. Shall I?"]),
+            Turn::says(&["Okay."]),
+            Turn::says(&["no"]),
+            Turn::says(&["I won't."]),
+        ]);
+        let room = Arc::new(Room::default());
+        let mut world = standing();
+        world["people"] = json!([{"person": ANA, "track": "f1", "ids": ["f1"], "here_s": 60, "photo": "asked",
+            "face": {"n": 1, "ids": ["f1"]}}]);
+        *room.world.lock().unwrap() = Some(world);
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        };
+        let stage = Arc::new(
+            stage
+                .answering(acts::SKILL_YES, Ok(needs.clone()))
+                .answering(acts::CHECK_OWNER, Ok(json!({"owner": true})))
+                .answering(ACT_CALL, Ok(json!({"ok": true})))
+                .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None),
+        );
+        let model = Scripted::new(turns);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), room.clone(), kept, stage.clone());
+        mind.asked_first.lock().unwrap().push(question);
+        // What is kept of their answer: whether the face stays, or whether the skill may run.
+        let did = || -> Vec<Value> {
+            let asked = stage.asked().into_iter().map(|(_, _, body)| body);
+            let of = asked.filter_map(|body| match body["op"] == "said" {
+                true => Some(body["yes"].clone()),
+                false => (body["action"]["what"] == acts::KEEP_PHOTO_FACE)
+                    .then(|| body["action"]["args"]["keep"].clone()),
+            });
+            of.collect()
+        };
+        let theirs = |id: &str, words: &str| Line {
+            face: Some("f1".into()),
+            start_us: clock::now_us(),
+            ..line(id, words)
+        };
+        let yes = theirs("l-1", "Yes.");
+        let no = json!({"line": "l-2", "start_us": yes.start_us + 1, "final": true, "called": {"open": false},
+            "words": "No, don't!"});
+        room.heard
+            .lock()
+            .unwrap()
+            .push(serde_json::from_value(no).unwrap());
+        hear(&mind, yes).await;
+        assert!(did().is_empty(), "{what}: {:?}", did());
+        let told = |asked: &crate::model::Asked| json!(asked.messages).to_string().contains(NO);
+        assert!(model.asked().iter().any(told), "{what}: not told why");
+        assert_eq!(mind.asked_first.lock().unwrap().len(), 1, "{what}");
+        hear(&mind, theirs("l-3", "No.")).await;
+        assert_eq!(did(), [json!(false)], "{what}");
+        assert!(mind.asked_first.lock().unwrap().is_empty(), "{what}");
+    }
+}
+
 /// Words that may mean harm wait for nothing: they aren't judged against what somebody was asked, and it
 /// isn't asked of them any more (Reviewer 1 on #12964).
 #[tokio::test]

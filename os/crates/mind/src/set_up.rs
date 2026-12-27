@@ -75,14 +75,14 @@ impl Mind {
             Yes::SaidNo => false,
             Yes::Already(told) => return told,
             Yes::Cut => return acts::not_taken(rules::why::CUT),
-            Yes::AskFirst | Yes::TooSoon | Yes::HeldBack => {
+            not_yet @ (Yes::AskFirst | Yes::TooSoon | Yes::HeldBack) => {
                 // Their no is kept as well.
                 if let Some(asked) = &mut answer.asks_first
                     && let For::Call { call, on_no } = &mut asked.of
                 {
                     *on_no = Some(call.clone());
                 }
-                return asked_first::ask_first(WHETHER);
+                return not_yet.asks(asked_first::ask_first(WHETHER));
             }
         };
         let actors = self.actors.clone();
