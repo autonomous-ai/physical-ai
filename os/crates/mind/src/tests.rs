@@ -30517,6 +30517,22 @@ async fn two_skills_asked() {
             "Have you had lunch yet?",
             "asking me about lunch and dinner",
         ),
+        // For `three-airs`: the same questions, and their own words below.
+        (
+            "stuffy-air",
+            "It's getting a bit stuffy in here, some fresh air would be nice.",
+            "telling me about the stuffy air",
+        ),
+        (
+            "dusty-air",
+            "The air's gotten pretty dusty in here.",
+            "telling me about the dust",
+        ),
+        (
+            "smoky-air",
+            "The air reads like smoke. If something's burning, please check it.",
+            "the smoke warning",
+        ),
     ];
     for (skill, line, called) in skills {
         let words = [
@@ -30537,7 +30553,14 @@ async fn two_skills_asked() {
             (false, "what", "What do you do there, exactly?".to_owned()),
             (false, "what", format!("How do {called} work?")),
             (true, "is_it_on", format!("Did I turn off {called}?")),
-            (false, "nothing", "I just had some.".to_owned()),
+            (
+                false,
+                "nothing",
+                match skill.ends_with("-air") {
+                    true => "I know, I've just been cooking.".to_owned(),
+                    false => "I just had some.".to_owned(),
+                },
+            ),
         ];
         for (off, wants, words) in words {
             let model = whole();
@@ -30573,6 +30596,53 @@ async fn two_skills_asked() {
         };
         let page = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
         let page = std::fs::read_to_string(format!("{page}/{skill}/skill.toml")).unwrap();
+        // The airs' notes, for five reasons each that the thinking may have had. The smoke warning's words are its page's.
+        if let Some(what) = (page.lines())
+            .find_map(|line| line.strip_prefix("say = { note = \"")?.split('"').next())
+        {
+            for (n, why) in [
+                "they have sat in it for an hour and nobody has said a word of it",
+                "it turned just now, and they have put the phone down",
+                "they yawn and rub their forehead between two mails",
+                "they came back to the desk and sat down in it",
+                "somebody else came in, and they both sit in it",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let model = whole();
+                let senses = Arc::new(Nudged {
+                    skill,
+                    off: false,
+                    line: "Good morning!",
+                    ago_s: 3_600,
+                });
+                let mind = Mind::new(
+                    model.clone(),
+                    senses,
+                    Arc::new(Kept::default()),
+                    Stage::none(),
+                );
+                let args = std::collections::BTreeMap::from([(
+                    pai_msgs::MindTalk::WHY.to_owned(),
+                    json!(why),
+                )]);
+                let mut talk: moment::Talk = mind.talk_of(
+                    &serde_json::from_value(json!({"id": "s-7-1", "what": what})).unwrap(),
+                );
+                talk.with = moment::with_it(&args, &Arc::default());
+                let by = std::time::Instant::now() + Duration::from_secs(5);
+                mind.talk_by(talk, by, |_| {}).await;
+                let ask = model.1.lock().unwrap()[0].clone();
+                println!(
+                    "WORDS {}",
+                    json!({"skill": skill, "n": n, "why": why, "messages": ask.messages, "tools": ask.tools})
+                );
+            }
+        }
+        if skill.ends_with("-air") {
+            continue;
+        }
         let says: Vec<&str> = (page.lines())
             .filter_map(|line| line.strip_prefix("say = \"")?.strip_suffix('"'))
             .collect();
