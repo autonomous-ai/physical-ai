@@ -73,10 +73,8 @@ jobs:
           # For this branch alone: hands on the pads, in the computer's own time.
           set -o pipefail
           mkdir -p "$HOME/.m" && sudo mount -t tmpfs -o "mode=700,uid=$(id -u),gid=$(id -g),size=2g" tmpfs "$HOME/.m"
-          for part in quiet asked talking sleep pushed; do
-            # In memory, as the bus is on a lamp: on this disk one write held a program up to 0.6 s.
-            python3 -B -I os/tools/touch-plays/row.py play "$HOME/.m/$part$MACHINE" --bin os/target/release --part "$part" --seed "$MACHINE" | tee "$HOME/.p/$part$MACHINE.txt"
-            mv "$HOME/.m/$part$MACHINE" "$HOME/.p/"
+          for n in $(seq "$MACHINE" 8 19); do
+            python3 -B -I os/tools/touch-plays/first_hand.py "$HOME/.m/p$n" "$n" os/target/release "$HOME/.p/p$n" | tee -a "$HOME/.p/first.txt"
           done
       - name: keep the logs and the recordings
         if: always()
