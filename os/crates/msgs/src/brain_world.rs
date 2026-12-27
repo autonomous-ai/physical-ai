@@ -1115,6 +1115,8 @@ impl GateSenses {
     /// `why` as the gate is stopped on purpose: nobody reads the slide or a
     /// person's mute from then on.
     pub const STOPPING: &str = "gate_stopping";
+    /// `why` while the lamp sleeps because somebody sent it to sleep.
+    pub const PUT_TO_SLEEP: &str = "put_to_sleep";
     /// The one unit a sense takes it from: `pai-gate.service`, run as `pai`
     /// (`deploy/product/pai-gate.service`). Any other part, root in another
     /// unit and a login shell are refused, so nothing but the gate can open
