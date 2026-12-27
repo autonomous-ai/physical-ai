@@ -885,6 +885,9 @@ pub struct SkillListed {
     /// picker uses `when` independently. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked: bool,
+    /// It is a warning: it starts itself, and only the app turns it off. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warns: bool,
     /// An agent does it by its page (contract 0.200): it is started as work
     /// (`tasks/request {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

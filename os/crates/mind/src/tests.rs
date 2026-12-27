@@ -30371,6 +30371,18 @@ fn a_cached_pause_counts_down_and_never_promises_a_reminder() {
         {"skill":"pose","does":"Gets lower when asked.","turned":"on","asked":true}
     ]}));
     assert!(acts::skill_note(&asked.states, &asked.by_itself, 0, None).is_empty());
+    // Nobody picks the moment of a warning, so it has no such sentence. Not told of it, the lamp said "Yes, you did" to "Did I
+    // turn off the smoke warning?" (Stage's count, 27 Dec).
+    let warns = acts::Listed::of(&json!({"skills":[
+        {"skill":"smoky-air","does":"When the air reads like smoke, says so once.","turned":"on","warns":true},
+        {"skill":"startle","does":"Starts at a bang.","turned":"on"}
+    ]}));
+    let told = acts::skill_note(&warns.states, &warns.by_itself, 0, None);
+    assert!(
+        told.contains("\n- smoky-air: When the air reads like smoke, says so once."),
+        "{told}"
+    );
+    assert!(!told.contains("startle"), "{told}");
     let later = acts::skill_note(&listed.states, &listed.by_itself, 23 * minute, None);
     assert!(later.contains("7 min left") && !later.contains("14:55"));
     // Its pause over, it is simply on.

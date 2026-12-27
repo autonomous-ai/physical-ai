@@ -799,7 +799,11 @@ impl Listed {
                 .collect(),
             by_itself: (listed.iter())
                 .filter(|row| row.turned.is_some())
-                .filter_map(|row| Some((row.skill.clone(), row.when.clone()?)))
+                .filter_map(|row| {
+                    // Nobody picks the moment of a warning: what it does is told.
+                    let when = row.when.clone().or(row.warns.then(|| row.does.clone()))?;
+                    Some((row.skill.clone(), when))
+                })
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .map(|listed| (listed.skill, listed.does))

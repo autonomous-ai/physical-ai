@@ -3009,6 +3009,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             does,
             when,
             asked: skill.tool.is_some(),
+            warns: pai_skills::gate::warning(&skill.name),
             page: skill.page,
             rest: engine.skill_rest(skill, now_us),
             did_ms: engine.did_ms(&skill.name),
