@@ -1,4 +1,4 @@
-//! What a skill's own file asks for in numbers (`skills/brief`'s `starts`, contract 0.478), told beside what
+//! What a skill's own file asks for in numbers (`skills/brief`'s `starts`, contract 0.481), told beside what
 //! is so now: "in view for 75 s, it asks for 60 s (met)". The model that picks a skill read 80 s as not yet
 //! a minute, and that is a sum, no judgment. Which skill fits stays its own: nothing starts by this.
 use pai_msgs::{SkillNeed, SkillStart};
