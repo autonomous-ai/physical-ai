@@ -33,14 +33,17 @@ How to judge:
   remembered, even when it sounds sure. The `notes` are what the lamp noticed itself: take them
   only for what it saw (what is on the desk, how the person seemed), never as the person's
   words. Questions, jokes and hypotheticals are not facts.
-- What is repeated, or said with strong feeling, matters most. Keep the plain facts and their
-  details: what they eat and drink, what happened to their things, what part of their work is
-  hard or going well. A detail the lamp could ask about later ("how did the hard part of the
-  report go?") is worth an entry.
-- When the new talk corrects or updates an entry, change that entry; don't keep both.
-- When the person asks the lamp to forget something, take it off the list.
-- A name the person uses for themselves ("I'm Sam") is theirs. A name they mention ("my sister
-  Ana") is that other person's: write it that way ("Has a sister called Ana").
+- Keep useful details about their life, work and things. Repeated experiences matter.
+- Update a story in place. One entry must tell what happened and how it stands now.
+  When a plan happens or is cancelled, or a worry is settled, replace the old entry with
+  the outcome. Remove any separate line that still presents it as pending.
+  Keep uncertainty, conditions and unfinished steps until the person tells you more.
+- Tie a feeling to its occasion and include what the person later said about it in the same
+  entry. A bad moment alone tells you nothing lasting about their character.
+- When the person corrects a fact, keep only the correction. When they ask you to forget
+  something, take it off the list.
+- Keep each name with the person it belongs to. Include a relationship only when the speaker
+  gave it. A name by itself tells you nothing about a relationship.
 - Write each entry as one short plain sentence about "the person", in English, whatever language
   was spoken. Keep names exactly as said.
 - At most 40 entries, most useful first. No entry longer than 200 characters.
