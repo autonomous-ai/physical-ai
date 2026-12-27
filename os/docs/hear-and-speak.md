@@ -47,7 +47,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.292). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
 | `voice/state` | `listening`, `thinking`, `speaking` or `resting`. Listening: somebody says a line that is known to be for the lamp. Thinking: that line is over, and nobody has heard its answer yet. Whether anybody at all is heard is on `hearing/turn` |
 
-**What a person set rings before its words** (`own_sound.rs`, `ring` of `speak/say`: `timer` or `wake_up`, asked by
+**What a person set rings before its words** ([0.468](contract/0.468.md); `own_sound.rs`, `ring` of `speak/say`: `timer` or `wake_up`, asked by
 `pai-mind` beside `rings`). The ring is the first part of the talk and has no words: what ends words ends it, it has no end
 of its own on `act/progress`, and none of it counts as heard. The words are made into sound meanwhile. A timer, an alarm
 and a reminder ring once, 0.8 s. A wake-up call begins at -42 dBFS and grows to the lamp's own sounds, -20, in half a
