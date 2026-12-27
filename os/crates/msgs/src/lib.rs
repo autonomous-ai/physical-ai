@@ -157,6 +157,8 @@ pub use memory_told::{
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
     BodySound::TOPIC,
     LampDid::TOPIC,
+    // How a face seemed (#1671). Nothing says it since 24 Dec 2026 and its type is gone; the name stays closed.
+    "humans/seems",
     HumanDoingNow::TOPIC,
     WorldDoing::TOPIC,
     ThoughtStep::TOPIC,
@@ -4078,6 +4080,7 @@ mod tests {
             [
                 super::BodySound::TOPIC,
                 super::LampDid::TOPIC,
+                "humans/seems",
                 super::HumanDoingNow::TOPIC,
                 super::WorldDoing::TOPIC,
                 super::ThoughtStep::TOPIC,
