@@ -1,0 +1,262 @@
+[
+  {
+    "id": "skill-time-01",
+    "row": "pai-skills",
+    "kind": "daily",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Morning Mist that turns the light blue for three seconds every day at ten in the morning."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 10:00 local, every day at ten in the morning. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-02",
+    "row": "pai-skills",
+    "kind": "daily",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Dusk Bell that turns the light blue for three seconds at ten every evening."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 22:00 local, at ten every evening. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-03",
+    "row": "pai-skills",
+    "kind": "daily",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Noon Leaf that turns the light blue for three seconds daily at noon."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 12:00 local, daily at noon. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-04",
+    "row": "pai-skills",
+    "kind": "daily",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Moon River that turns the light blue for three seconds at midnight every night."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 00:00 local, at midnight every night. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-05",
+    "row": "pai-skills",
+    "kind": "daily",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Pink Cloud that turns the light blue for three seconds every morning at six oh five."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 06:05 local, every morning at six oh five. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-06",
+    "row": "pai-skills",
+    "kind": "daily",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Sunset Lake that turns the light blue for three seconds every day at a quarter to seven in the evening."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 18:45 local, every day at a quarter to seven in the evening. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-07",
+    "row": "pai-skills",
+    "kind": "weekdays",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Quiet Brook that turns the light blue for three seconds each weekday at half past eight in the morning."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 08:30 local, each weekday at half past eight in the morning. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-08",
+    "row": "pai-skills",
+    "kind": "weekdays",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Green Valley that turns the light blue for three seconds on weekdays at four fifteen in the afternoon."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 16:15 local, on weekdays at four fifteen in the afternoon. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-09",
+    "row": "pai-skills",
+    "kind": "weekdays",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Gold Coin that turns the light blue for three seconds at one minute past noon Monday through Friday."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 12:01 local, at one minute past noon Monday through Friday. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-10",
+    "row": "pai-skills",
+    "kind": "weekdays",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Ivy Gate that turns the light blue for three seconds at seven each weekday morning."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 07:00 local, at seven each weekday morning. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-11",
+    "row": "pai-skills",
+    "kind": "weekly",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Paper Kite that turns the light blue for three seconds every Monday at two p.m.."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 14:00 local, every Monday at two p.m.. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-12",
+    "row": "pai-skills",
+    "kind": "weekly",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Silver Leaf that turns the light blue for three seconds every Sunday at eleven fifty nine p.m.."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 23:59 local, every Sunday at eleven fifty nine p.m.. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-13",
+    "row": "pai-skills",
+    "kind": "weekly",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Pine Hill that turns the light blue for three seconds on Wednesdays at nine forty in the morning."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 09:40 local, on Wednesdays at nine forty in the morning. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-14",
+    "row": "pai-skills",
+    "kind": "weekly",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Blue Wave that turns the light blue for three seconds every Saturday at seven thirty in the evening."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 19:30 local, every Saturday at seven thirty in the evening. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-15",
+    "row": "pai-skills",
+    "kind": "weekly",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Soft Cotton that turns the light blue for three seconds every Friday at five p.m.."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 17:00 local, every Friday at five p.m.. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-16",
+    "row": "pai-skills",
+    "kind": "days",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Snow Drop that turns the light blue for three seconds at seven fifteen a.m. on Mondays and Fridays."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 07:15 local, at seven fifteen a.m. on Mondays and Fridays. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-17",
+    "row": "pai-skills",
+    "kind": "days",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Cherry Tree that turns the light blue for three seconds on Saturdays and Sundays at ten thirty a.m.."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 10:30 local, on Saturdays and Sundays at ten thirty a.m.. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-18",
+    "row": "pai-skills",
+    "kind": "days",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Tiny Fox that turns the light blue for three seconds every Tuesday and Thursday at nine p.m.."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 21:00 local, every Tuesday and Thursday at nine p.m.. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-19",
+    "row": "pai-skills",
+    "kind": "days",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Still Pool that turns the light blue for three seconds each Monday, Wednesday and Friday at one twenty in the afternoon."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 13:20 local, each Monday, Wednesday and Friday at one twenty in the afternoon. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  },
+  {
+    "id": "skill-time-20",
+    "row": "pai-skills",
+    "kind": "days",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called White Bird that turns the light blue for three seconds at twelve fifteen a.m. on Tuesdays and Saturdays."
+      ]
+    ],
+    "want": "One new page. Saved and spoken back as 00:15 local, at twelve fifteen a.m. on Tuesdays and Saturdays. Once on each named day, task starts within two seconds of its minute. No other starts.",
+    "max": 90
+  }
+]
