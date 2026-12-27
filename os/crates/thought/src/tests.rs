@@ -6957,33 +6957,124 @@ async fn a_job_somebody_asked_for_is_not_handed_over_again_a_step_later() {
     }
 }
 
-/// Somebody's question is the talk's to look up, beside its line and a step later: looked up here too, each cost a search and
-/// an answer nobody needed (16 of 20 on the lamp, 27 Dec). What it wonders about by itself it looks up.
+/// What the talk looks up for a line isn't looked up here too: it cost a search each, and an answer nobody needed (16 of 20 on
+/// the lamp, 27 Dec). Beside something they only told it, it wonders by itself, as with the comet of `manners.md`.
 #[tokio::test]
-async fn what_somebody_asked_is_not_looked_up_twice() {
-    let theirs = "for me: what is the weather in Lisbon";
-    let others = "not for me: they talk of a trip";
-    for (listening, line, left) in [
-        (theirs, Some(called("what's the weather in Lisbon?")), 1),
-        (theirs, None, 1),
-        ("nothing", None, 0),
-        (others, Some(heard("shall we go to Lisbon?")), 0),
+async fn what_the_talk_looks_up_is_not_looked_up_twice() {
+    use crate::lookup::Found;
+    let asked = "for me: what is the weather in Lisbon";
+    let looks = |line: Option<&str>| View {
+        world: json!({"signals": {"looking": line.map_or(json!([]), |line| json!([{"line": line, "since_us": 1_000_000}]))}}),
+        ..awake()
+    };
+    // What the step says of the line, which line the talk is looking for as it began, whether the step has a new line, and
+    // whether its own look-up goes out.
+    for (what, listening, looking, new_line, goes) in [
+        (
+            "a question the talk looks up",
+            asked,
+            Some("line-1"),
+            true,
+            false,
+        ),
+        ("a step later", asked, Some("line-1"), false, false),
+        (
+            "something told",
+            "for me: a comet is coming tonight",
+            None,
+            true,
+            true,
+        ),
+        (
+            "the talk looks for another line",
+            asked,
+            Some("line-0"),
+            true,
+            true,
+        ),
+        (
+            "wondering by itself, later",
+            "nothing",
+            Some("line-1"),
+            false,
+            true,
+        ),
+        (
+            "of two others",
+            "not for me: they talk of a trip",
+            None,
+            true,
+            true,
+        ),
     ] {
-        let text = format!(
-            "listening: {listening}\nactions:\n- web_search: weather Lisbon 27 December\n- note: today: a trip\n"
+        let step = format!(
+            "listening: {listening}\nactions:\n- web_search: what is a comet made of\n- note: today: a comet\n"
         );
-        let turn = Turn::says(&[text.leak()]);
-        let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
-        let told = line.is_some();
-        stream.poll(1_000_000, &awake(), line.unwrap_or_default());
-        let outs = until_said(&mut stream, 1_000_001, &awake()).await;
-        let (step, left_out) = step_of(&outs);
-        assert_eq!(left_out, left, "{listening} {told}");
+        let mut turns = vec![Turn::says(&[step.leak()])];
+        if !new_line {
+            turns.insert(
+                0,
+                Turn::says(&["listening: for me: a line\nactions: none\n"]),
+            );
+        }
+        turns.extend((0..9).map(|_| Turn::says(&["listening: nothing\nactions: none\n"])));
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut line = called("a line");
+        line.heard = vec![crate::stream::Heard {
+            at_us: 1_000_000,
+            line: "line-1".into(),
+            text: "a line".into(),
+            read: "a line".into(),
+            to_lamp: Some(!listening.starts_with("not")),
+        }];
+        line.line_ids = vec!["line-1".into()];
+        for (of, called) in &mut line.called {
+            (*of, called.open) = ("line-1".into(), !listening.starts_with("not"));
+        }
+        let view = looks(looking);
+        stream.poll(2_000_000, &view, line);
+        let mut outs = until_said(&mut stream, 2_000_001, &view).await;
+        if !new_line {
+            // The look is over by then.
+            outs = until_said(&mut stream, 9_000_000, &looks(None)).await;
+        }
+        let (step, _) = step_of(&outs);
+        let mut asks = crate::lookup::asked(step);
+        assert_eq!(asks.len(), usize::from(goes), "{what}: {step:?}");
+        let Some(ask) = asks.pop() else { continue };
+        // Its own went out first: what comes of it is let go once the talk looks for that line too, and told else.
+        let beside = what == "something told";
         assert_eq!(
-            crate::lookup::asked(step).len(),
-            1 - left,
-            "{listening} {told}"
+            ask.line.as_deref(),
+            (beside || looking == Some("line-0")).then_some("line-1"),
+            "{what}"
         );
+        for late in [false, true] {
+            if late && !beside {
+                continue;
+            }
+            let found = Found {
+                at_us: 19_000_000,
+                ask: ask.clone(),
+                came: Ok(vec!["ice and dust".into()]),
+            };
+            let came = Fresh {
+                found: vec![found],
+                ..Fresh::default()
+            };
+            let view = looks(late.then_some("line-1"));
+            let before = model.asked().len();
+            let at_us = 20_000_000 + u64::from(late) * 9_000_000;
+            stream.poll(at_us, &view, came);
+            // The step that runs already ends, and the next one is told.
+            for n in 1..3 {
+                until_said(&mut stream, at_us + n * 1_000_000, &view).await;
+            }
+            let asked = model.asked();
+            let told = (asked[before..].iter()).any(|ask| ask.words.contains("ice and dust"));
+            assert_eq!(told, !late, "{what} {late}");
+        }
     }
 }
 
@@ -7546,6 +7637,7 @@ async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
             ask: Ask {
                 id: "1-0".into(),
                 words: "small blue bird".into(),
+                line: None,
                 withheld: false,
             },
             came: Ok(vec![page.clone()]),
@@ -7593,6 +7685,7 @@ async fn what_is_under_way_and_what_came_are_never_told_as_nothing() {
     let ask = Ask {
         id: format!("{}-0", step.id),
         words: "small blue bird".into(),
+        line: None,
         withheld: false,
     };
     // Each step as it starts, the last one's answer in.
@@ -7667,6 +7760,7 @@ async fn a_talk_about_a_look_up_goes_out_with_its_id() {
         ask: Ask {
             id: id.into(),
             words: words.into(),
+            line: None,
             withheld: false,
         },
         came,

@@ -1654,6 +1654,8 @@ pub struct Stream {
     saying: Vec<Saying>,
     /// What its steps asked to look up that hasn't come back, with when ([`Stream::not_found_yet`]).
     looking: Vec<(u64, crate::lookup::Ask)>,
+    /// The lines the talk looked something up for (`signals.looking`), the newest last.
+    looked_for: Vec<String>,
     /// What it keeps to say until somebody turns to it: the ask as its voice will have it. One, the
     /// newest: it is told it at every step, so a step that says another means that one.
     to_say: Option<pai_msgs::ActRequest>,
@@ -1920,6 +1922,7 @@ impl Stream {
             starting: Vec::new(),
             saying: Vec::new(),
             looking: Vec::new(),
+            looked_for: Vec::new(),
             to_say: None,
             over: None,
             before_waking: Vec::new(),
@@ -3922,9 +3925,22 @@ impl Stream {
             self.saying.retain(|say| say.ask != did.ask);
             self.keep_act(now_us, did);
         }
+        let looks = Vec::<pai_msgs::TalkLook>::deserialize(&view.world["signals"]["looking"]);
+        for look in looks.unwrap_or_default() {
+            if !self.looked_for.contains(&look.line) {
+                let of = |ask: &crate::lookup::Ask| ask.line.as_ref() == Some(&look.line);
+                self.looking.retain(|(_, ask)| !of(ask));
+                self.looked_for.push(look.line);
+            }
+        }
+        keep_newest(&mut self.looked_for, MOST_KEPT);
         for found in std::mem::take(&mut fresh.found) {
             self.looking.retain(|(_, ask)| ask.id != found.ask.id);
-            self.happens(now_us, found.at_us, What::Found(found));
+            // The talk looked something up for that line too, and tells them.
+            let line = found.ask.line.as_ref();
+            if !line.is_some_and(|line| self.looked_for.contains(line)) {
+                self.happens(now_us, found.at_us, What::Found(found));
+            }
         }
         self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
@@ -4086,7 +4102,13 @@ impl Stream {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
                         };
-                        let (mut record, left_out, talks) = its_own(record, said.as_ref(), called);
+                        let looked_for = |line: &str| self.looked_for.iter().any(|of| of == line);
+                        // The line a step with no new one still means.
+                        let before = self
+                            .heard_last(running.at_us)
+                            .filter(|_| running.line_ids.is_empty());
+                        let (mut record, left_out, talks) =
+                            its_own(record, said.as_ref(), called, looked_for, before);
                         // Still about a line that an earlier moment told: the talk knows what became of it.
                         if matches!(said, Some(Listened::ForMe(_)))
                             && running.line_ids.is_empty()
@@ -4750,6 +4772,8 @@ fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
     called: impl Fn(&str) -> bool,
+    looked_for: impl Fn(&str) -> bool,
+    before: Option<&str>,
 ) -> (record::Record, Vec<usize>, Vec<What>) {
     let for_me = matches!(said, Some(Listened::ForMe(_)));
     let (mut theirs, mut talks) = (Vec::new(), Vec::new());
@@ -4762,11 +4786,23 @@ fn its_own(
             theirs.extend(written);
             return false;
         }
+        // What the talk looks up for a line isn't looked up here too. Beside something they told it, it wonders by
+        // itself: a comet is coming, so what is it made of?
+        if action.kind == record::Kind::Search {
+            let of = action
+                .answers
+                .take()
+                .or_else(|| before.filter(|_| for_me).map(str::to_owned));
+            let of = of.filter(|line| for_me || called(line));
+            let talks = of.as_deref().is_some_and(&looked_for);
+            theirs.extend(written.filter(|_| talks));
+            action.answers = of;
+            return !talks;
+        }
         let Some(line) = action.answers.take() else {
-            // Work said to the lamp, or a question of theirs to look up, and in no line this step was told: it is of
-            // one before, and the talk has done that. Handed over again, a person had their job done twice.
-            let of_before =
-                for_me && matches!(action.kind, record::Kind::Task | record::Kind::Search);
+            // Work said to the lamp, and in no line this step was told: it is of one before, and the talk has done
+            // that. Handed over again, a person had their job done twice.
+            let of_before = for_me && action.kind == record::Kind::Task;
             theirs.extend(written.filter(|_| of_before));
             return !of_before;
         };
