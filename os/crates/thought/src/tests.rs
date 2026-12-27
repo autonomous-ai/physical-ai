@@ -4999,7 +4999,12 @@ async fn the_picture_it_described_goes_with_the_newest() {
     // Which pictures each step was sent, by when they were taken.
     let sent = |n: usize| -> Vec<u64> {
         let asked = json!(model.asked()[n].messages).to_string();
-        let of = |at: &u64| asked.contains(&base64(format!("large {at}").as_bytes()));
+        // The newest is sent large, the one before it small.
+        let of = |at: &u64| {
+            ["large", "small"]
+                .iter()
+                .any(|size| asked.contains(&base64(format!("{size} {at}").as_bytes())))
+        };
         (1..=9)
             .map(|second| second * 10_000_000)
             .filter(of)
@@ -5046,39 +5051,88 @@ async fn the_picture_it_described_goes_with_the_newest() {
         "{}",
         told.words
     );
-    // Something moves: the ten, and no other.
+    // Something moves: it goes before those too.
     let mut moves = picture(60_000_000, 9);
-    moves
-        .frames
-        .insert(0, picture(59_700_000, 0).frames.remove(0));
+    (moves.frames).insert(0, picture(59_700_000, 0).frames.remove(0));
     stream.poll(60_000_000, &awake(), moves);
     until_said(&mut stream, 60_000_001, &awake()).await;
     until_said(&mut stream, 60_000_002, &awake()).await;
-    let words = model
-        .asked()
-        .iter()
-        .rev()
-        .find(|ask| ask.words.contains("last 2 pictures"))
-        .map(|ask| ask.words.clone());
-    assert!(words.is_some_and(|words| words.contains("What you saw before, ")));
+    let told = |words: &str| {
+        let asked = model.asked();
+        let ask = asked.iter().rfind(|ask| ask.words.contains(words));
+        ask.map(|ask| ask.words.clone())
+    };
+    let moving = told("then the last 2, oldest first").expect("before the moving ones");
+    assert!(
+        moving.contains("3 pictures from your camera are attached: the one of 30 s ago"),
+        "{moving}"
+    );
     // Shut eyes let it go.
     stream.eyes_closed();
     let before = model.asked().len();
     stream.poll(70_000_000, &awake(), picture(70_000_000, 0));
     until_said(&mut stream, 70_000_001, &awake()).await;
     until_said(&mut stream, 70_000_002, &awake()).await;
-    let first = model.asked()[before..]
-        .iter()
-        .find(|ask| ask.words.contains("picture"))
-        .unwrap()
-        .words
-        .clone();
+    let asked = model.asked();
+    let first = (asked[before..].iter()).find(|ask| ask.words.contains("picture"));
+    let first = &first.unwrap().words;
     assert!(!first.contains("Two pictures"), "{first}");
+}
+
+/// The picture of who has gone doesn't go out beside somebody else's, though the words are true of both. Whoever joins them,
+/// or is out of view for a moment, ends nothing; an empty desk's picture stays for whoever comes with something.
+#[tokio::test]
+async fn no_picture_of_who_has_gone_goes_with_another() {
+    let view = |faces: &[u64], nobody_here: bool| View {
+        nobody_here,
+        world: json!({"people": faces.iter().map(|n| json!({"face": {"n": n}})).collect::<Vec<_>>()}),
+        ..awake()
+    };
+    for (what, first, then, nobody_here, kept) in [
+        ("the same one", vec![4], vec![4], false, true),
+        ("somebody else", vec![4], vec![5], false, false),
+        ("one joins them", vec![4], vec![4, 5], false, true),
+        ("out of view for a moment", vec![4], vec![], false, true),
+        ("nobody is here", vec![4], vec![], true, false),
+        (
+            "somebody comes to an empty desk",
+            vec![],
+            vec![5],
+            false,
+            true,
+        ),
+    ] {
+        let says = "seeing: somebody at the desk, typing\nlistening: nothing\nactions: none\n";
+        let model = Scripted::new((0..8).map(|_| Turn::says(&[says])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        for (at, faces, nobody_here) in [
+            (10_000_000, &first, false),
+            (20_000_000, &then, nobody_here),
+        ] {
+            let view = view(faces, nobody_here);
+            let picture = Fresh {
+                frames: vec![Frame {
+                    at_us: at,
+                    jpeg: format!("small {at}").into_bytes(),
+                    changed_pct: Some(0),
+                    large: None,
+                }],
+                ..Fresh::default()
+            };
+            stream.poll(at, &view, picture);
+            until_said(&mut stream, at + 1, &view).await;
+            until_said(&mut stream, at + 2, &view).await;
+        }
+        let asked = model.asked();
+        let two = asked.iter().any(|ask| ask.words.contains("Two pictures"));
+        assert_eq!(two, kept, "{what}");
+    }
 }
 
 /// A moment shows only pictures of now: the newest alone when nothing changes, the last ten when
 /// something moves in them or someone spoke; an empty or oversized one never, one past
-/// `PICTURE_KEEPS` never, and none stays in the history (the PM's 23:49 on #12464, point 5).
+/// `PICTURE_KEEPS` never, and none stays in the history (the PM's 23:49 on #12464, point 5). Before them goes the one it
+/// described last (#13006).
 #[tokio::test]
 async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothing_does() {
     let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
@@ -5159,11 +5213,16 @@ async fn ten_pictures_when_something_moves_or_someone_speaks_and_one_when_nothin
         "{}",
         asked[0].words
     );
-    let ten = "Your camera's last 10 pictures are attached, oldest first, about a third of a \
-                second apart; the last is the newest (0 s ago).\n";
-    for (at, to_us) in [(1, 8_000_000), (2, 12_000_000)] {
-        assert_eq!(pictured(at), urls(to_us, 1), "step {}", at + 1);
-        assert!(asked[at].words.contains(ten), "{}", asked[at].words);
+    // All three say the same of what they see: the first one's picture stays.
+    for (at, to_us, first) in [(1, 8_000_000, "4 s"), (2, 12_000_000, "8 s")] {
+        let ten = format!(
+            "11 pictures from your camera are attached: the one of {first} ago, then the last 10, oldest first, about a \
+             third of a second apart; the last is the newest (0 s ago).\n"
+        );
+        let mut both = urls(4_000_000, 10);
+        both.extend(urls(to_us, 1));
+        assert_eq!(pictured(at), both, "step {}", at + 1);
+        assert!(asked[at].words.contains(&ten), "{}", asked[at].words);
     }
     assert!(pictured(3).is_empty());
     assert!(
