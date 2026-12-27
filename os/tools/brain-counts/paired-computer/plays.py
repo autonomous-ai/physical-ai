@@ -15,6 +15,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 RUN = runpy.run_path(str(HERE.parents[1] / "brain-v3-acceptance" / "run-scene.py"))
 REMOTE = "0123456789abcdef0123456789abcdef"
+
+
 def request_for(kind):
     return "Hey Lamp, ask my " + ("Windows computer" if kind == "second" else "Mac") + " to "
 
@@ -29,16 +31,20 @@ def acknowledgement(kind):
 
 FIND = "find my green notes"
 FOUND = "The green notes are in the June folder."
+QUESTION = "Permanently erase the sample file on your Mac?"
+ERASE = "permanently erase my sample file"
+REPLIES = {"confirm": "Hey Lamp, yes, erase it.", "decline": "Hey Lamp, no, keep it.", "silent": ""}
 CASES = {
     "named": ("show the weather", "It is sunny in June City."),
     "second": ("show my next appointment", "The appointment is at noon."),
     "unpaired": ("open the library page", ""),
     "asleep": ("write an email draft without sending it", ""),
-    "refused": ("permanently erase my sample file", ""),
+    "decline": (ERASE, "I kept the sample file."),
     "stop": ("count my photographs", "There are twelve photos."),
     "delayed": (FIND, FOUND),
 }
-CONTROLS = {"omit": (FIND, FOUND), "empty": (FIND, FOUND), "summary": (FIND, FOUND)}
+CONTROLS = {"confirm": (ERASE, "I erased the sample file."), "silent": (ERASE, ""),
+            "refused": (ERASE, ""), "omit": (FIND, FOUND), "empty": (FIND, FOUND), "summary": (FIND, FOUND)}
 STOP = "Hey Lamp, stop that job."
 STOPPED = "I stopped the job."
 WAIT = "I asked. No word yet."
@@ -63,15 +69,26 @@ def model(kind, task, result):
         {"role": "tool", "when": '"state":"unsure"', "say": WAIT},
         {"role": "user", "when": "nobody can tell whether it began", "say": UNKNOWN},
     ]
+    if kind in REPLIES:
+        turns[:0] = [
+            {"role": "user", "when": "It wrote:", "say": "yes"},
+            {"role": "user", "when": "They said next:", "say": "yes" if kind == "confirm" else "no"},
+            {"role": "user", "when": "What will be done:", "say": "no"},
+            {"role": "user", "when": QUESTION, "say": QUESTION},
+        ]
+        if REPLIES[kind]:
+            turns.append({"role": "user", "when": REPLIES[kind], "say": "I passed that on.", "again": True})
     if result:
         words = {"empty": "Okay.", "summary": "They are in June."}.get(kind, result)
-        turns.append({"role": "user", "when": result, "say": words})
+        turns.insert(0, {"role": "user", "when": result, "say": words})
     return {"model": "lamp-mind", "turns": [*turns, {"again": True, "say": "No match."}]}
 
 
 def play(bins, kind, directory):
     task, result = (CASES | CONTROLS)[kind]
     spec = dict(kind=kind, result=result, work_s=45 if kind == "stop" else 3)
+    if kind in REPLIES:
+        spec.update(question=QUESTION, task=task, reply=REPLIES[kind])
     (directory / "case.json").write_text(json.dumps(spec))
     (directory / "model.json").write_text(json.dumps(model(kind, task, result)))
     computer = directory / "computer"
@@ -99,6 +116,7 @@ def play(bins, kind, directory):
               "--listen", f"127.0.0.1:{port}")
         time.sleep(2)
         tasks = start("tasks", bins / "pai-tasks", "serve", "--enable", "--watch", "--progress",
+                      "--answer-ended", "--reply-named",
                       "--close-told", "--set-up-later", "--targets-from-machines", "codex",
                       "--engines-from-machines", "--boot-id", "play", "--dir", directory / "store",
                       "--socket", directory / "ask", "--voice-socket", directory / "voice-socket",
@@ -117,6 +135,9 @@ def play(bins, kind, directory):
         if kind == "stop":
             time.sleep(7)
             command("hear", STOP, directory)
+        if REPLIES.get(kind):
+            time.sleep(10)
+            command("hear", REPLIES[kind], directory)
         time.sleep(19 if kind in ("delayed", "empty") else 14)
         for name, proc in pids.running.items():
             if proc.poll() is not None:
@@ -164,7 +185,9 @@ def check(kind, directory):
     first = topic("voice/saying")
     verdicts = {v["line"] for _, v in topic("call/verdict") if v.get("settled") and v.get("called", {}).get("open")}
     requests = topic("tasks/request")
-    require([x["text"] for _, x in heard] == [request_for(kind) + task + "."] + ([STOP] if kind == "stop" else []), "input")
+    follow = STOP if kind == "stop" else REPLIES.get(kind)
+    expected_input = [request_for(kind) + task + "."] + ([follow] if follow else [])
+    require([x["text"] for _, x in heard] == expected_input, "input")
     require(len(requests) == 1, "one request")
     request = requests[0][1] if requests else {}
     require(request.get("cause") in verdicts, "open verdict for request")
@@ -176,7 +199,9 @@ def check(kind, directory):
     require((destination(kind) in offered) == (kind != "unpaired"), "computer discovery")
     require(("Desk" in offered) == (kind in ("second", "omit")), "other computer discovery")
     status = [x for _, y in topic("tasks/progress") for x in y["tasks"]]
-    require(all(x.get("ask") == request.get("id") and x.get("on") == destination(kind) for x in status), "progress ownership")
+    require(all(x.get("on") == destination(kind) and x.get("cause") == request.get("cause")
+                and (x.get("ask") == request.get("id") or (REPLIES.get(kind) and x.get("ask") == "answer-1-1"))
+                for x in status), "progress ownership")
     ends = [x for _, x in topic("act/progress") if x["kind"] == "work" and x["what"] == "run"]
     require(len(ends) == 1 and ends[0]["id"] == request.get("id"), "one end of this request")
     tools = [json.loads(x["content"]) for x in messages if x["role"] == "tool"]
@@ -191,11 +216,14 @@ def check(kind, directory):
         args = new[0]["args"]
         target = args[args.index("--machine") + 1] if "--machine" in args else None
         require(task in " ".join(new[0]["args"]), "task lost on handover")
-    for row in new + closed:
+    replies = dispatched("reply")
+    require(len(replies) == int(bool(REPLIES.get(kind))), "reply count")
+    for row in new + closed + replies:
         args = row["args"]
         require("--machine" in args and args[args.index("--machine") + 1] == REMOTE, "wrong machine")
     require(len(accepted) == int(active), "acceptance count")
-    require(len(closed) == int(active), "close count")
+    # The product keeps a finished session open to answer its last word.
+    require(len(closed) == int(kind == "stop"), "close count")
     require(bool(first), "no speech")
     ms = first[0][0] - heard[0][0] if first and heard else None
     require(first and heard and first[0][0] >= heard[0][0], "speech predates job")
@@ -218,7 +246,30 @@ def check(kind, directory):
         require(first and (said and said[0] == WAIT if kind == "delayed" else
                            accepted and accepted[0]["ms"] <= first[0][0] and said and said[0] == acknowledgement(kind)),
                 "wrong or premature acknowledgement")
-        if kind == "stop":
+        if kind in REPLIES:
+            question = [at for at, x in topic("voice/line") if x.get("text") == QUESTION]
+            require(len(question) == 1 and any(x.get("note") == QUESTION and x.get("asks") == 1
+                                              and x["id"] == 1 for x in status), "missing question")
+            expected = [acknowledgement(kind), QUESTION]
+            if follow:
+                require(len(heard) == 2 and question and replies and question[0] < heard[1][0] <= replies[0]["ms"],
+                        "reply before asking and hearing")
+                if replies:
+                    args = replies[0]["args"]
+                    require("93a862a0-a22c-460c-8be6-1c59617321af" in args and args[-1] == follow,
+                            "wrong agent or changed words")
+                require(last.get("status") == "done" and last.get("id") == 2 and last.get("note") == result,
+                        "reply lost")
+                expected.extend(["I passed that on.", result])
+            else:
+                require(last.get("id") == 1 and last.get("note") == QUESTION, "silence changed the job")
+            require(said == expected, "wrong readback or reply")
+            receipts = topic("tasks/work_told/done")
+            lines_heard = [at for at, x in topic("voice/line") if x.get("text") in [QUESTION, result]]
+            require(len(receipts) == len(lines_heard) == 1 + int(bool(follow)) and all(
+                at >= spoken and r.get("status") == "ok" for (at, r), spoken in zip(receipts, lines_heard)),
+                "missing or premature receipt")
+        elif kind == "stop":
             require(ends and ends[0]["status"] == "stopped" and last.get("status") == "stopped", "job still active")
             require(len(heard) == 2 and closed and closed[0]["ms"] >= heard[1][0], "stop missing")
             require(tools and tools[-1].get("stop") == "stopped" and said == [acknowledgement(kind), STOPPED], "stop reply")

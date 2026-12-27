@@ -34,8 +34,11 @@ def show():
     over = time.time() >= item.pop("end")
     stopped = (home / "closed").exists()
     state = "stopped" if stopped else "idle" if over else "working"
-    return dict(**item, state=state, ask=None, truncated=False, tools=1,
-                answer=case["result"] if state == "idle" else "")
+    ask = None
+    if case.get("question") and state == "idle" and not (home / "reply").exists():
+        state, ask = "idle", case["task"]
+    return dict(**item, state=state, ask=ask, truncated=False, tools=1,
+                answer=case["question"] if ask else case["result"] if state == "idle" else "")
 
 
 mark(op)
@@ -76,6 +79,12 @@ elif op == "watch" and job.exists() and show()["id"] in args:
     emit(event="done", id=show()["id"])
 elif op == "show" and job.exists() and show()["id"] in args:
     emit(**show())
+elif op == "reply" and job.exists() and show()["id"] in args and show()["ask"]:
+    if flag("--machine") != mac or not case["reply"] or args[-1] != case["reply"]:
+        sys.exit(2)
+    with (home / "reply").open("x") as out:
+        out.write(args[-1])
+    emit(ok=True, id=show()["id"], state="working")
 elif op == "close" and job.exists() and show()["id"] in args:
     (home / "closed").touch()
     emit(ok=True, id=show()["id"], state="stopped")
