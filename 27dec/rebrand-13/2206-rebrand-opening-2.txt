@@ -1,0 +1,22 @@
+10 lines, 44 functions, 2 openings
+{"n": "day-14", "variant": "after", "step": 1, "said": "[feel calm] Lima.", "written": [], "calls": []}
+{"n": "day-14", "variant": "before", "step": 1, "said": "", "written": [], "calls": [["look_up_web", {"query": "capital of Peru", "here": false, "say": "one sec"}]]}
+{"n": "day-15", "variant": "before", "step": 1, "said": "[feel happy] [greeting] Oh, hi! I was just sitting here. It's good to see you.", "written": [], "calls": []}
+{"n": "day-15", "variant": "after", "step": 1, "said": "[feel happy] [greeting] Oh, hi! I was just sitting here. How was your day?", "written": [], "calls": []}
+{"n": "day-16", "variant": "after", "step": 1, "said": "[feel happy] [greeting] I'm doing great! It's nice to see you. How are you doing today?", "written": [], "calls": []}
+{"n": "day-16", "variant": "before", "step": 1, "said": "[feel happy] [greeting] I'm doing well! It's nice to see you. How are you?", "written": [], "calls": []}
+{"n": "day-17", "variant": "before", "step": 1, "said": "[feel calm] [lean] I'm here. What's making it hard to focus?", "written": [], "calls": []}
+{"n": "day-17", "variant": "after", "step": 1, "said": "[feel calm] [lean] I'm here. What's making it hard to focus?", "written": [], "calls": []}
+{"n": "day-18", "variant": "after", "step": 1, "said": "[feel happy] [lean] You're welcome. I'm glad you liked it.", "written": [], "calls": []}
+{"n": "day-18", "variant": "before", "step": 1, "said": "[feel happy] [greeting] You're welcome!", "written": [], "calls": []}
+{"n": "day-19", "variant": "before", "step": 1, "said": "[feel calm] You said my name. That's all I heard.", "written": [], "calls": []}
+{"n": "day-19", "variant": "after", "step": 1, "said": "[feel calm] You said my name.", "written": [], "calls": []}
+{"n": "day-20", "variant": "after", "step": 1, "said": "[feel calm] Okay. I'll be right here.", "written": [], "calls": []}
+{"n": "day-20", "variant": "before", "step": 1, "said": "[feel calm] Okay. [greeting] Goodnight!", "written": [], "calls": []}
+{"n": "old-7", "variant": "before", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "old-7", "variant": "after", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "old-25", "variant": "after", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "old-25", "variant": "before", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "old-28", "variant": "before", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "old-28", "variant": "after", "step": 1, "said": "[feel calm]", "written": ["[prepare_to_unplug]"], "calls": []}
+{"n": "old-28", "variant": "after", "step": 2, "said": "I need to call the function first.", "written": [], "calls": [["prepare_to_unplug", {}]]}
