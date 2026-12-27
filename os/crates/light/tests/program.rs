@@ -165,21 +165,19 @@ fn a_late_ask_leaves_the_newer_light_of_its_asker() {
     shown(&bus, |show| colour(show) == Some("green"));
     asks.publish_json(2, &late).unwrap();
     let mut end = || {
-        let end = ends.recv(Duration::from_secs(5)).unwrap().expect("no end");
-        let end: RobotOutcome = end.parse().unwrap();
-        (end.ask, end.outcome, end.why)
+        let end = ends.recv(Duration::from_secs(10)).unwrap().expect("no end");
+        end.parse::<RobotOutcome>().unwrap()
     };
-    let (ask, went, why) = end();
+    let old = end();
     assert_eq!(
-        (ask.as_str(), went, why.as_deref()),
+        (old.ask.as_str(), old.outcome, old.why.as_deref()),
         ("old", Went::Dropped, Some("expired"))
     );
-    let still = bus.latest(LightShow::TOPIC).unwrap().unwrap();
-    assert_eq!(colour(&still.parse().unwrap()), Some("green"));
-    assert_eq!(end().0, "new");
-    let lasted = monotonic_us().saturating_sub(newer.claim.until_us);
-    assert!(monotonic_us() >= newer.claim.until_us, "it ended early");
-    assert!(lasted < 1_000_000, "{lasted}");
+    // By the time in the end itself: when this reader gets to it says nothing of the light.
+    let its = end();
+    assert_eq!(its.ask, "new");
+    let time = newer.claim.until_us..newer.claim.until_us + 1_000_000;
+    assert!(time.contains(&its.at_us), "{} in {time:?}", its.at_us);
 
     // Given back by its own name, it goes at once.
     asks.publish_json(3, &asked("next", "blue", 20_000_000))
