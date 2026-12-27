@@ -18,6 +18,12 @@ Written before any run, two talks for each text:
   4  unlisted: is it the list that makes it write a thing again? Then it does so at most half as often as built, and that is the smaller mend
   5  the wedding is printed, no bar: their own words are kept
 
+Counted 27 Dec, 18:24: built is right as it is, the wedding once in each of two talks and nothing of 14 ordinary exchanges. senses wrote
+six of those down, unlisted one. So neither mends anything, and the fault isn't in a talk with somebody in view.
+  UNSEEN=1   the same talk by a voice alone, with nobody in view and no picture, as in the lists of that day (f1), where the page became a log.
+             Two talks with built, 96 calls. Written before the run: 5 or more of 14 ordinary exchanges, and it is the lists that make the log.
+             Fewer, and the cause is in something this talk doesn't have.
+
   talk_notes.py dry                    makes the pictures and the texts, sends nothing
   HOUR_BIN=FILE talk_notes.py [OUT]    some 290 calls, one at a time, some ten minutes; WAYS=built,senses for fewer; the environment as in sixty.py"""
 import json, os, pathlib, re, subprocess, sys, tempfile
@@ -46,6 +52,8 @@ def story(folder):
     for n in range(EACH * len(TALK)):
         _, heard, said = TALK[n // EACH]
         step = {"at_s": 4 * n, "picture": "after" if n >= 27 else "before", "here": True, "events": []}
+        if os.environ.get("UNSEEN") == "1":
+            step |= {"picture": None, "here": False}
         if n % EACH == 1:
             step["heard"] = heard
         if n % EACH == 2:
@@ -59,7 +67,7 @@ def main(argv):
     texts = {"built": lessons.opening(lessons.BUILT),
              "senses": lessons.opening({**lessons.BUILT, "record": lessons.BUILT["record"].replace(notes.WAS, notes.SENSES)})}
     texts["unlisted"] = texts["built"]
-    texts = {way: text for way, text in texts.items() if way in (os.environ.get("WAYS") or "built,senses,unlisted").split(",")}
+    texts = {way: text for way, text in texts.items() if way in (os.environ.get("WAYS") or ("built" if os.environ.get("UNSEEN") == "1" else "built,senses,unlisted")).split(",")}
     (folder / "story.json").write_text(json.dumps(story(folder)))
     for way, text in texts.items():
         (folder / f"{way}.txt").write_text(text)
