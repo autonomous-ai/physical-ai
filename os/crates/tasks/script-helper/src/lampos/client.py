@@ -16,6 +16,7 @@ import base64
 import contextlib
 import hashlib
 import inspect
+import io
 import json
 import logging
 import os
@@ -23,6 +24,7 @@ import re
 import socket
 import ssl
 import stat
+import struct
 import sys
 import time
 import unicodedata
@@ -39,6 +41,7 @@ from . import debug, errors, schema
 from .errors import BY_CODE, LampError, NotPaired, SecureConnectionFailed, Unreachable, WrongLamp, from_reply
 from .keys import Keyring, Pairing, b64, is_pin, pin_of, proof, unb64
 from .moves import POSES_STEP_MS, poses_to_frames
+from .skillcheck import SOUND_LOUDEST_BEFORE_DBFS, SOUND_PEAK_DBFS, too_loud
 
 Handler = Callable[[dict], Any]
 
@@ -696,6 +699,29 @@ class LightHold:
 
     def stop(self) -> None:
         self._task.cancel()
+
+
+def _turned_down(data: bytes, loudest: float, peak: float) -> tuple[bytes, float]:
+    """A clip no louder than these, and by how many dB it was turned down: 0 and as it came when it is soft enough, or
+    no clip the lamp takes anyway, which the lamp then says why."""
+    try:
+        with wave.open(io.BytesIO(data)) as clip:
+            shape = (clip.getsampwidth(), clip.getnchannels(), clip.getframerate())
+            frames = clip.getnframes()
+            pcm = clip.readframes(frames)
+    except (wave.Error, EOFError):
+        return data, 0.0
+    over = too_loud(pcm, loudest, peak) if shape == (2, 1, 24_000) and len(pcm) == 2 * frames else None
+    if over is None:
+        return data, 0.0
+    gain = 10 ** (-over[1] / 20)
+    # Towards zero, so that rounding never makes it louder again.
+    softer = [int(sample * gain) for sample in struct.unpack(f"<{frames}h", pcm)]
+    out = io.BytesIO()
+    with wave.open(out, "wb") as clip:
+        clip.setparams((1, 2, 24_000, frames, "NONE", "not compressed"))
+        clip.writeframes(struct.pack(f"<{frames}h", *softer))
+    return out.getvalue(), over[1]
 
 
 class Lamp:
@@ -1639,12 +1665,16 @@ class Lamp:
     async def upload_sound(self, name: str, wav: bytes | str | os.PathLike) -> dict:
         """Keep a clip on the lamp as `name`, over one of the same name, to
         play with `sound(name)`: a WAV of 16-bit mono PCM at 24 kHz, at most
-        30 s, within the voice's loudness cap: no sample past -12 dBFS and no
-        10 ms past -20 dBFS RMS (so a steady tone peaks near -17 dBFS at most).
-        `wav` is its bytes or a path.
+        30 s. `wav` is its bytes or a path. One louder than this lamp takes
+        (`limits["sounds"]`: `loudest_dbfs`, `peak_dbfs`) is turned down to
+        that as a whole, and `turned_down_db` in the answer says by how much.
         Sent in parts, as the lamp takes them; the lamp checks it whole and
         refuses it with why. Returns the clip as kept: name, bytes, ms."""
         data = wav if isinstance(wav, bytes) else Path(wav).read_bytes()
+        said = self.limits.get("sounds") or {}
+        data, down = _turned_down(
+            data, said.get("loudest_dbfs", SOUND_LOUDEST_BEFORE_DBFS), said.get("peak_dbfs", SOUND_PEAK_DBFS)
+        )
         sha256 = hashlib.sha256(data).hexdigest()
         # 36 KiB a part: 48 Ki characters of base64, a part's most.
         step = 36 * 1024
@@ -1660,7 +1690,8 @@ class Lamp:
                 parts=len(pieces),
                 data=base64.b64encode(piece).decode(),
             )
-        return reply.get("sound", {})
+        kept = reply.get("sound", {})
+        return {**kept, "turned_down_db": round(down, 1)} if down else kept
 
     async def sounds(self) -> list[dict]:
         """This computer's clips on the lamp: each its name, bytes and ms."""

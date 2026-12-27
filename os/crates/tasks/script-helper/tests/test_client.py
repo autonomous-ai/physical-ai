@@ -2759,6 +2759,43 @@ def _wav(seconds: float, level: int = 1_000) -> bytes:
     return out.getvalue()
 
 
+async def _sent_as_it_is(lamp, clip: bytes) -> dict:
+    return await lamp.request(
+        "sound.upload", name="loud", sha256=hashlib.sha256(clip).hexdigest(), size=len(clip), part=0, parts=1,
+        data=base64.b64encode(clip).decode(),
+    )
+
+
+@pytest.mark.parametrize("says_its_bound, loudest, down", [(True, -20.0, 0.6), (False, -30.0, 10.6)])
+def test_a_clip_is_turned_down_to_what_this_lamp_takes(tmp_path, monkeypatch, says_its_bound, loudest, down):
+    from lampos import testing
+
+    # A lamp from before the bound was said takes less, and says none.
+    monkeypatch.setattr(testing, "CLIP_LOUDEST_DBFS", loudest)
+    if not says_its_bound:
+        old = {k: v for k, v in testing.LIMITS["sounds"].items() if not k.endswith("_dbfs")}
+        monkeypatch.setitem(testing.LIMITS, "sounds", old)
+
+    async def go():
+        async with FakeLamp(grants=("speak",)) as fake:
+            ring = await paired(fake, tmp_path)
+            async with await Lamp.connect(keyring=ring) as lamp:
+                loud = _wav(0.5, level=3_500)
+                with pytest.raises(errors.BY_CODE["bad_request"], match="louder than"):
+                    await _sent_as_it_is(lamp, loud)
+                kept = await lamp.upload_sound("chime", loud)
+                assert kept == {"name": "chime", "bytes": len(loud), "ms": 500, "turned_down_db": down}
+                # A single click counts too, and a soft one goes as it is.
+                click = bytearray(_wav(0.5, level=0))
+                click[44:46] = (9_000).to_bytes(2, "little", signed=True)
+                assert (await lamp.upload_sound("click", bytes(click)))["turned_down_db"] > 0
+                soft = _wav(0.5, level=900)
+                assert "turned_down_db" not in await lamp.upload_sound("soft", soft)
+                assert base64.b64decode(fake.asked("sound.upload")[-1]["data"]) == soft
+
+    run(go())
+
+
 def test_notes_are_set_read_listed_and_deleted_as_this_computers_own(tmp_path):
     async def go():
         async with FakeLamp(grants=("notes",)) as fake:
@@ -2861,14 +2898,14 @@ def test_a_clip_is_uploaded_in_parts_played_listed_and_removed(tmp_path):
                 with pytest.raises(errors.BY_CODE["bad_request"], match="not a WAV"):
                     await lamp.upload_sound("bad", b"not a wav")
                 # The lamp's loudness cap, in its words (sounds.rs `check_clip`;
-                # lamp-75c9 refused a louder clip so, 9 Nov).
+                # lamp-75c9 refused a louder clip so, 9 Nov), for one sent as it is.
                 with pytest.raises(errors.BY_CODE["bad_request"]) as raised:
-                    await lamp.upload_sound("loud", _wav(0.5, level=3_500))
+                    await _sent_as_it_is(lamp, _wav(0.5, level=3_500))
                 assert raised.value.why == "clip: louder than -20 dBFS RMS over 10 ms"
                 click = bytearray(_wav(0.5, level=0))
                 click[44:46] = (9_000).to_bytes(2, "little", signed=True)
                 with pytest.raises(errors.BY_CODE["bad_request"]) as raised:
-                    await lamp.upload_sound("click", bytes(click))
+                    await _sent_as_it_is(lamp, bytes(click))
                 assert raised.value.why == "clip: a peak past -12 dBFS"
                 assert await lamp.sounds() == []
                 # A file shorter than its header says, by an odd or an even count

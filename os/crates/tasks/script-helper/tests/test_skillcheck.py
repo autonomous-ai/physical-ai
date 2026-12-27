@@ -24,13 +24,13 @@ def skill(folder: Path, *, name: str | None = None, rules: str = 'version = "1.0
     return folder
 
 
-def sound(path: Path, *, seconds: float, rate: int = 24_000, channels: int = 1) -> None:
+def sound(path: Path, *, seconds: float, rate: int = 24_000, channels: int = 1, level: int = 0) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with wave.open(str(path), "wb") as out:
         out.setnchannels(channels)
         out.setsampwidth(2)
         out.setframerate(rate)
-        out.writeframes(b"\0\0" * channels * int(rate * seconds))
+        out.writeframes(level.to_bytes(2, "little") * channels * int(rate * seconds))
 
 
 def move(name: str, *, step_ms: int = 500, frames: list | None = None) -> dict:
@@ -84,6 +84,20 @@ def plays(*names: str) -> str:
     """Rules whose `[[do]]` play these moves: the lamp loads them with the
     skill, so a move that fails refuses the skill."""
     return 'version = "0.1.0"\n[permissions]\nlight = true\n' + "".join(f'[[do]]\nbody = {{ move = "{name}" }}\n' for name in names)
+
+
+def test_a_sound_too_loud_is_told_here_and_by_how_much(tmp_path):
+    folder = skill(tmp_path / "chime")
+    for name, level in (("soft", 1_000), ("new", 3_000), ("loud", 5_000), ("crack", 12_000)):
+        sound(folder / "sounds" / f"{name}.wav", seconds=0.5, level=level)
+    report = check(folder)
+    assert [line for line in report.errors if line.startswith("sounds/")] == [
+        "sounds/crack.wav: a peak past -12 dBFS: turn it down by 12 dB",
+        "sounds/loud.wav: louder than -20 dBFS RMS over 10 ms: turn it down by 4 dB",
+    ]
+    assert [line for line in report.warnings if line.startswith("sounds/")] == [
+        "sounds/new.wav: louder than -30 dBFS RMS over 10 ms: a lamp that isn't updated yet refuses the skill for it"
+    ]
 
 
 def test_sounds_and_moves_are_held_to_the_lamps_bounds(tmp_path):

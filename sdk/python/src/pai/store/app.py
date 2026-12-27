@@ -31,7 +31,6 @@ import io
 import json
 import math
 import re
-import struct
 import tarfile
 import tempfile
 import wave
@@ -43,7 +42,7 @@ from ..upload_guard import credential_error
 from ._tar import MANIFEST, _entry
 from .client import read_upload_file
 from .errors import AppError
-from .skillcheck import Report
+from .skillcheck import Report, too_loud
 from .skillcheck import check as check_skill
 
 SOURCE = "app.json"
@@ -69,10 +68,6 @@ MOST_SETTINGS = 16
 MOST_ASSETS = 20
 ASSET_RATE = 24_000
 ASSET_MOST_FRAMES = 240_000
-# pai-voice's `decode_sound_with_limit`: no sample past -12 dBFS, no 10 ms louder than -20 dBFS RMS.
-ASSET_PEAK_DBFS = -12.0
-ASSET_LOUDEST_DBFS = -20.0
-ASSET_WINDOW = 240
 # The manifest's fields, in the order `pack` writes them.
 FIELDS = (
     "format", "kind", "name", "title", "version", "min_build", "runtime", "grants", "net", "logs",
@@ -364,15 +359,8 @@ def asset_error(data: bytes) -> str | None:
         return f"not 16-bit mono PCM at {ASSET_RATE} Hz"
     if not 1 <= frames <= ASSET_MOST_FRAMES:
         return f"not 1 to {ASSET_MOST_FRAMES} frames ({ASSET_MOST_FRAMES // ASSET_RATE} s at most)"
-    samples = struct.unpack(f"<{len(pcm) // 2}h", pcm[: len(pcm) // 2 * 2])
-    full = 32_767.0
-    if max((abs(s) for s in samples), default=0) > full * 10 ** (ASSET_PEAK_DBFS / 20):
-        return f"a peak past {ASSET_PEAK_DBFS:g} dBFS"
-    for at in range(0, len(samples), ASSET_WINDOW):
-        window = samples[at : at + ASSET_WINDOW]
-        if math.sqrt(sum(s * s for s in window) / len(window)) > full * 10 ** (ASSET_LOUDEST_DBFS / 20):
-            return f"louder than {ASSET_LOUDEST_DBFS:g} dBFS RMS over 10 ms"
-    return None
+    over = too_loud(pcm)
+    return over[0] if over else None
 
 
 def _content(manifest: dict[str, Any], files: dict[str, bytes], report: Report) -> None:

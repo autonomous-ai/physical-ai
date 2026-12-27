@@ -16,6 +16,7 @@ from test_store import make_app, wav
 from pai.store import app as kit_app
 from pai.store import client as kit_client
 from pai.store import moves as kit_moves
+from pai.store import skillcheck as kit_skillcheck
 
 REPO = Path(__file__).resolve().parents[3]
 SDK = REPO / "os" / "crates" / "tasks" / "script-helper" / "src"
@@ -28,7 +29,7 @@ _SDK_WORDS = (("the robot ", "the lamp "), ("the robot's", "the lamp's"), ("remo
 
 _RUN_SDK = """
 import json, sys
-from lampos import app, moves, store
+from lampos import app, moves, skillcheck, store
 asked = json.loads(sys.argv[1])
 said = {"checks": [], "packs": []}
 for path in asked["check"]:
@@ -37,7 +38,7 @@ for path in asked["check"]:
 for path in asked["pack"]:
     said["packs"].append(app.pack(path).sha256)
 said["constants"] = {
-    name: value for module, prefix in ((app, "app."), (store, "store."), (moves, "moves."))
+    name: value for module, prefix in ((app, "app."), (store, "store."), (moves, "moves."), (skillcheck, "skillcheck."))
     for name, value in vars(module).items()
     if name.isupper() and isinstance(value, (int, float, str, tuple))
     for name in [prefix + name]
@@ -107,7 +108,7 @@ def test_the_bounds_are_the_sdks():
     theirs = _sdk([], [])["constants"]
     mine = {
         prefix + name: list(value) if isinstance(value, tuple) else _in_sdk_words([value])[0] if isinstance(value, str) else value
-        for module, prefix in ((kit_app, "app."), (kit_client, "store."), (kit_moves, "moves."))
+        for module, prefix in ((kit_app, "app."), (kit_client, "store."), (kit_moves, "moves."), (kit_skillcheck, "skillcheck."))
         for name, value in vars(module).items()
         if name.isupper() and isinstance(value, (int, float, str, tuple))
     }

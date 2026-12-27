@@ -12,9 +12,11 @@ folder that passes here can still be refused there.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import stat
+import struct
 import sys
 import wave
 from dataclasses import dataclass, field
@@ -51,6 +53,12 @@ SERVICE_CODES = (
 )
 SOUND_MOST_S = 3.0
 SOUND_RATE = 24_000
+# How loud the robot takes a sound (pai_skills::wav): no sample past the first, no 10 ms louder than the second as RMS.
+SOUND_PEAK_DBFS = -12.0
+SOUND_LOUDEST_DBFS = -20.0
+# A robot from before that number says none of its own in `limits.sounds`, and takes this at most.
+SOUND_LOUDEST_BEFORE_DBFS = -30.0
+SOUND_WINDOW = 240
 # A move, as pai-body's `moves::check` holds it (crates/body/src/moves.rs).
 MOVE_MOST_BYTES = 256 * 1024
 MOVE_NAME = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -337,13 +345,30 @@ def _files(folder: Path, report: Report, referenced: frozenset[str] | set[str] =
             with wave.open(str(path), "rb") as sound:
                 shape = (sound.getsampwidth(), sound.getnchannels(), sound.getframerate())
                 seconds = sound.getnframes() / max(sound.getframerate(), 1)
+                pcm = sound.readframes(sound.getnframes())
         except (wave.Error, EOFError, OSError) as error:
             report.errors.append(f"{where}: not a WAV the robot reads: {error}")
             continue
         if shape != (2, 1, SOUND_RATE):
             report.errors.append(f"{where}: must be 16-bit mono PCM at 24 kHz")
+        elif over := too_loud(pcm):
+            report.errors.append(f"{where}: {over[0]}: turn it down by {math.ceil(over[1])} dB")
+        elif over := too_loud(pcm, loudest=SOUND_LOUDEST_BEFORE_DBFS):
+            report.warnings.append(f"{where}: {over[0]}: a robot that isn't updated yet refuses the skill for it")
         if seconds > SOUND_MOST_S:
             report.errors.append(f"{where}: {seconds:.1f} s, longer than 3 s")
+
+
+def too_loud(pcm: bytes, loudest: float = SOUND_LOUDEST_DBFS, peak: float = SOUND_PEAK_DBFS) -> tuple[str, float] | None:
+    """Why 16-bit mono PCM is too loud for the robot, in its own words, and by how many dB in all; None when it isn't."""
+    samples = struct.unpack(f"<{len(pcm) // 2}h", pcm[: len(pcm) // 2 * 2])
+    windows = (samples[at : at + SOUND_WINDOW] for at in range(0, len(samples), SOUND_WINDOW))
+    power = max((sum(s * s for s in window) / len(window) for window in windows), default=0.0)
+    level = [20 * math.log10(max(of, 1e-9) / 32_767.0) for of in (max(map(abs, samples), default=0), math.sqrt(power))]
+    over = max(level[0] - peak, level[1] - loudest)
+    if over <= 0:
+        return None
+    return (f"a peak past {peak:g} dBFS" if level[0] > peak else f"louder than {loudest:g} dBFS RMS over 10 ms"), over
 
 
 def _look_steps(value: Any, inside_do: bool = False) -> int:

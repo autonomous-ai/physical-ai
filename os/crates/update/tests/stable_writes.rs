@@ -516,7 +516,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11854: keep_connected(app=True) reconnects an installed app through pai-control's restart.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "1ea0e70415d63079aeb65ac21c572bb34f55012676aaf05088cd2e6e514a6265",
+            "e0a22649d688e14f54afc442a470250411b5c5ef7f350ebe2533565e4c753542",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
@@ -568,7 +568,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `testing.py` above moved with it. Text only.
         "sdk-python/lampos/app.py" => Some((
             "5e9a11c7eed9bf31a48a268d8bca595c8d77c1a1ba82378fbd32a7daa09bed4b",
-            "bab50a193cff07038b4db38adc4f25fba24644f6324a44ab03ec7cf4f5fc05ae",
+            "2bcb080c1ffda0f89fd547f91540f16ab1a5b1f4e3face650ab09cd49160c97d",
         )),
         "sdk-python/lampos/cli.py" => Some((
             "df10a4e74c075f76e80bb463868830c6143ee8865a3040e4f4ddff28b94aaa21",
@@ -581,7 +581,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11312: the Store check's service codes name grokbot.
         "sdk-python/lampos/skillcheck.py" => Some((
             "ea3f70b2f636d6ca44bb60d2c509fc1e90f98a1b3d29c87700c4e4589d6803f0",
-            "e399b16035913b6d3585a3201474562cb241419901ac279a463673b629f91b77",
+            "5e9dbcec1baa0a6a6409b504ac052dd08ecd2000934cbb90bed86f2afdbbd466",
         )),
         "sdk-python/lampos/studio.py" => Some((
             "1bd2297088844e109cc1f8fd3aff872cb86debf54aacdcdb4dc29a47bbc06c83",
