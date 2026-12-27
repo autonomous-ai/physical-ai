@@ -440,7 +440,7 @@ discover the topic; `first_topics()` remains the original seventeen topics.
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
-| `ScheduleDue` | `schedule/due` | latest | 1 / 3 s | Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and of all that the talk is to do itself (`yours`, contract 0.382; not in `pending`). `missed_skill` signals a missed page time. No words or names |
+| `ScheduleDue` | `schedule/due` | latest | 1 / 3 s | Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and of all that the talk is to do itself (`yours`, contract 0.382; not in `pending`). `missed_skill` signals a missed page time. On the lamp alone, `oldest.words` identifies the spoken timer or reminder and `told` lists acknowledged deliveries ([0.430](contract/0.430.md)). |
 | `ScheduleNext` | `schedule/next` | latest | 1 / 3 s | Up to 16 upcoming timers, reminders and skills in order, plus the number of later items in `more`. Each has `id`, `kind` (`timer`, `reminder` or `skill`), `text` (the skill name for work), `person` (memory's id; absent is everyone's), `set_unix_ms`, `due_unix_ms`, `due_local`, `again` and `yours` (the talk does it itself then, contract 0.382). It stays on the lamp (contract 0.189) |
 
 `ScheduleDue` is version 1 of `pai_msgs/ScheduleDue`. It carries a

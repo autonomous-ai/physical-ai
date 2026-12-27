@@ -152,7 +152,8 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `touch`, `press` | the newest touch and the newest press, as they are | `controls/touch`, `controls/gesture` |
 | `held` | `[{source, name, contact_id, began_us}]`: where a hand is on the lamp now | `controls/touch_state` |
 | `head` | `{hand, since_us}` ([contract 0.360](contract/0.360.md)): whether a hand is on its head, and since when it is so. Both are left out while nobody can say: the pads aren't read, touch is switched off, or the body pushes its head against something. A tap too short for a state begins the time without one anew | `controls/touch_state`, `controls/touch` |
-| `sudden`, `due` | the newest sudden sound; the reminder that is due | `ears/sudden`, `schedule/due` |
+| `sudden` | the newest sudden sound | `ears/sudden` |
+| `due`, `told` | the timer or reminder due now and the deliveries the voice acknowledged ([0.430](contract/0.430.md)) | `schedule/due` |
 | `mute` | who muted the lamp, and why | `gate/muted` |
 | `camera` | whether the camera may be open now: false unless the gate says so | `gate/senses`, from `pai-gate` alone |
 | `own_light` | the light a person set, also while a feeling or a skill has the ring | `light/command` |
