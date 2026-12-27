@@ -612,9 +612,9 @@ pub fn ask_first(whether: &str) -> Value {
 }
 
 /// How the talk tells what its yes is to.
-const WITH_MARKS: &str = "Tell them each part in your own few and plain words, and write its mark, as [part 1], right \
-                          before your words for it. The marks are never heard. Their yes counts only once they \
-                          heard every part.";
+const WITH_MARKS: &str = "Tell them all of it in one or two sentences, each part in a few plain words of your own with its \
+                          mark right before them: \"What goes is [part 1] …, [part 2] … and [part 3] ….\" The marks \
+                          are never heard. Their yes counts only once they heard every part.";
 
 /// `ask`, with all of what will be done, by its parts.
 pub fn with_parts(mut ask: Value, parts: &[String]) -> Value {

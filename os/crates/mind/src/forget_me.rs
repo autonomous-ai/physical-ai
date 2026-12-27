@@ -87,7 +87,9 @@ const EVERYBODYS: &[&str] = &[
     "every day you wrote down",
     "every picture you kept",
     "what you learned of the home",
-    "these days, pictures and the home for everybody who lives here too, not only for them",
+    // Told as "these for everybody who lives here too", the lamp said in 11 of 31 that the others would keep them or be
+    // given them (27 Dec).
+    "the days and the pictures of everybody else who lives here",
 ];
 /// These go besides when it is the one who set the lamp up.
 const TOWN: &str = "the town they set in the app";
