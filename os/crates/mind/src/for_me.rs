@@ -10,7 +10,9 @@
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{A_WORD, Ask, Model, Piece, Taken};
-use pai_msgs::{CallKind, FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
+use pai_msgs::{
+    CallKind, FACED_BEFORE_US, HearingLine, SaidBy, SeenTurned, WorldEventKind, WorldView,
+};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -263,7 +265,7 @@ impl Heard {
             let (who, words) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
                     let voice = heard.sound.and_then(|sound| sound.voice);
-                    let who = who_said(heard.face.as_deref(), voice, world);
+                    let who = who_said(heard.said_by(), voice, world);
                     (who, heard.words.clone()?)
                 }
                 // The voice's own line of care is in the list without its words.
@@ -280,7 +282,7 @@ impl Heard {
             })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
-        let who = who_said(line.face.as_deref(), voice, world);
+        let who = who_said(line.said_by(), voice, world);
         let turned = || {
             // Of the face seen saying this very line: a voice alone can be another's, much alike.
             line.face.as_ref()?;
@@ -291,6 +293,11 @@ impl Heard {
                     WorldEventKind::Facing | WorldEventKind::FacingAway
                 ) && entry.r#ref.as_ref() == Some(track)
             });
+            // Which way they are turned while they speak the eyes can't tell: what they saw before says nothing of it.
+            let them = world.people.iter().find(|person| person.track == *track);
+            if them.is_some_and(|them| them.seen_turned().is_none()) {
+                return None;
+            }
             let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
                 Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
@@ -300,14 +307,11 @@ impl Heard {
                 Some((_, false)) => Some(Turned::Away),
                 // No turn is told any more: as they stand now is how they stood.
                 None => {
-                    let them = world.people.iter().find(|person| person.track == *track);
-                    them.map(|person| {
-                        if person.facing {
-                            Turned::Already
-                        } else {
-                            Turned::Away
-                        }
-                    })
+                    them.and_then(pai_msgs::WorldPerson::seen_turned)
+                        .map(|turned| match turned {
+                            SeenTurned::To => Turned::Already,
+                            SeenTurned::Away => Turned::Away,
+                        })
                 }
             }
         };
@@ -337,9 +341,15 @@ impl Heard {
 /// lost and found again another id.
 ///
 /// With no face seen saying it, whose voice it was: the face that voice was seen with on another
-/// line, so one person is never told as two, or else its number.
-fn who_said(face: Option<&str>, voice: Option<u64>, world: &WorldView) -> Who {
-    let Some(face) = face.or_else(|| face_of(voice?, world)) else {
+/// line, so one person is never told as two, or else its number. Also where that face was in view and was
+/// seen not to say it (`not_by`): told as another voice then, it lost 2 of 10 calls from behind the lamp and
+/// won 3 of 8 lines from the hall (core-loop-m2, 27 Dec), too few to go by.
+fn who_said(by: SaidBy<'_>, voice: Option<u64>, world: &WorldView) -> Who {
+    let face = match by {
+        SaidBy::Somebody { face, .. } => Some(face),
+        SaidBy::NobodyInView | SaidBy::CantTell => voice.and_then(|voice| face_of(voice, world)),
+    };
+    let Some(face) = face else {
         return voice.map_or(Who::Somebody, |voice| Who::Voice(format!("voice {voice}")));
     };
     let them = world
@@ -355,7 +365,10 @@ fn face_of(voice: u64, world: &WorldView) -> Option<&str> {
     entries.find_map(|entry| {
         let heard = entry.heard.as_ref()?;
         let said_by = heard.sound.and_then(|sound| sound.voice);
-        (said_by == Some(voice)).then_some(heard.face.as_deref()?)
+        let SaidBy::Somebody { face, .. } = heard.said_by() else {
+            return None;
+        };
+        (said_by == Some(voice)).then_some(face)
     })
 }
 

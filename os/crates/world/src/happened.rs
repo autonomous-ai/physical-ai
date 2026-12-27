@@ -5,8 +5,8 @@ use crate::speaker::SaidBy;
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
-    HappenedSaid, HearingLine, MindDecision, OwnLine, ReadAgain, RobotOutcome, SaidLine, Went,
-    WorldEventKind, WorldHappened, WorldPicture,
+    HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, ReadAgain,
+    RobotOutcome, SaidLine, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -48,6 +48,8 @@ pub(crate) struct List {
     ends: VecDeque<(String, u64, HappenedCut)>,
     /// Who asked for an act, by its id, as `act/turns` said it.
     asked: VecDeque<(String, String)>,
+    /// How the ring looked for an act whose end isn't told yet, by its ask.
+    looked: VecDeque<(String, SignLooks)>,
     /// The asks whose cut end is told with their words.
     cut: VecDeque<String>,
     /// What was said by then goes: when the last forget was read here.
@@ -71,6 +73,8 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         judged: None,
         said: None,
         went: None,
+        sign: None,
+        unlike: Vec::new(),
     }
 }
 
@@ -162,6 +166,14 @@ impl List {
         });
     }
 
+    /// The face `n` is plainly none of `others`: each entry of it says so.
+    pub(crate) fn unlike(&mut self, n: u64, others: &[u64]) {
+        let of_it = |told: &&mut Happened| told.face.is_some_and(|face| face.n == n);
+        for told in (self.entries.iter_mut().chain(&mut self.new)).filter(of_it) {
+            others.clone_into(&mut told.unlike);
+        }
+    }
+
     /// A line that is over, and who said it when that is known, or that nobody in view did (`unseen`). The
     /// voice says one again when `pai-call` comes back: it was said once.
     pub(crate) fn heard(
@@ -207,6 +219,8 @@ impl List {
             face: line.face.clone(),
             person,
             unseen,
+            seen_by: line.seen_by,
+            not_by: line.not_by.clone(),
             faced: line.faced,
             called: known.called,
             opened: line.opened,
@@ -243,8 +257,8 @@ impl List {
         &mut self,
         line: &str,
         by: &SaidBy,
-        face_n: Option<u64>,
-        person: Option<String>,
+        (face_n, person): (Option<u64>, Option<String>),
+        not_by: Vec<u64>,
     ) {
         let mut its = (self.entries.iter_mut().chain(&mut self.new))
             .filter(|told| told.r#ref.as_deref() == Some(line));
@@ -256,7 +270,9 @@ impl List {
         if let Some(entry) = entry
             && let Some(heard) = &mut entry.heard
         {
-            heard.unseen = *by == SaidBy::Unseen;
+            heard.unseen = matches!(by, SaidBy::Unseen(_));
+            heard.not_by = not_by;
+            heard.seen_by = by.told();
             if let SaidBy::Face { face, who, .. } = by {
                 (heard.face, heard.who, heard.person) = (Some(face.clone()), *who, person);
                 entry.face = face_n.map(|n| HappenedFace { n, away_s: None });
@@ -456,6 +472,9 @@ impl List {
         if let Some(at) = self.asked.iter().position(|(id, _)| *id == outcome.ask) {
             went.asked_by = self.asked.remove(at).map(|(_, by)| by);
         }
+        if let Some(at) = self.looked.iter().position(|(id, _)| *id == outcome.ask) {
+            went.looks = self.looked.remove(at).map(|(_, looks)| looks);
+        }
         self.new.push(Happened {
             went: Some(went),
             ..entry(
@@ -468,6 +487,40 @@ impl List {
                 Some(outcome.ask.clone()),
             )
         });
+    }
+
+    /// The ring showed `sign` until `until_us`. One that came of an ask is that ask's act, which has or gets its own entry:
+    /// how it looked goes there. What its voice and a hand on its head showed is told by themselves.
+    pub(crate) fn signed(&mut self, sign: LightSign, until_us: u64) {
+        let LightSign {
+            what: Some(what),
+            since_us: Some(since_us),
+            looks: Some(looks),
+            of,
+        } = sign
+        else {
+            return;
+        };
+        if matches!(what, SignWhat::Speaks | SignWhat::Hand) {
+            return;
+        }
+        let Some(ask) = of else {
+            self.new.push(Happened {
+                sign: Some(HappenedSign { what, looks }),
+                ..entry(WorldEventKind::Sign, until_us.max(since_us), since_us, None)
+            });
+            return;
+        };
+        let mut ends = self.entries.iter_mut().chain(&mut self.new);
+        let its = ends.find(|told| told.went.is_some() && told.r#ref.as_ref() == Some(&ask));
+        if let Some(went) = its.and_then(|told| told.went.as_mut()) {
+            went.looks = Some(looks);
+            return;
+        }
+        if self.looked.len() == LINES_KEPT {
+            self.looked.pop_front();
+        }
+        self.looked.push_back((ask, looks));
     }
 
     /// Lets go of the ends of `act`'s pieces, and gives their asks.

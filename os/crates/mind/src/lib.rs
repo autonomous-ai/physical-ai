@@ -30,6 +30,7 @@ pub mod forget_me;
 mod guest;
 pub mod held;
 pub mod http;
+pub mod last_seen;
 pub mod lately;
 mod let_off;
 pub mod library;
@@ -55,6 +56,7 @@ pub(crate) mod say_again;
 pub mod search;
 pub mod see;
 pub mod set_up;
+pub mod sign;
 pub mod sign_in;
 mod skill_yes;
 pub mod status;
@@ -1485,7 +1487,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 35] = [
+const NOT_TOLD: [&str; 36] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1522,6 +1524,8 @@ const NOT_TOLD: [&str; 35] = [
     "/self/doing",
     "/self/posture",
     "/self/light",
+    // In words, for whoever asks ([`sign`]).
+    "/self/sign",
     "/self/hand",
     "/self/unwell",
     // One code for the worst of those.
@@ -1554,6 +1558,12 @@ fn told_world(world: &Value) -> Value {
             // How long they had been away is the thinking's, in words (contract 0.245).
             for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
+            }
+            // Not turned to it is told only where that was seen.
+            if person.remove("turned").is_none()
+                && person.get("facing") == Some(&Value::Bool(false))
+            {
+                person.remove("facing");
             }
         }
     }
