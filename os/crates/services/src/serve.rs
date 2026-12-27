@@ -7392,6 +7392,37 @@ pub(crate) mod tests {
         .to_string()
     }
 
+    #[test]
+    fn a_skill_can_move_an_event_only_after_the_question_names_its_guests() {
+        let dir = tempfile::tempdir().unwrap();
+        let services = calendar(dir.path(), EVENTS_SCOPE).in_private_room(true);
+        let request = json!({"op":"call","name":"service_write","ask_person":true,
+            "run":"task-9","skill":"meeting","args":{"service":"google_calendar",
+            "action":"update_event","event_id":"evnt1","start":"2026-11-12T20:00:00+07:00",
+            "end":"2026-11-12T21:00:00+07:00"}})
+        .to_string();
+        services.http.answer(200, PARTY);
+        let reply = run(services.run_tool(&request));
+        assert_eq!(reply["result"]["held"], true, "{reply}");
+        assert_eq!(reply["question"]["goes_to"], json!(["octavia@b.test"]));
+        let back = reply["result"]["read_back"].as_str().unwrap();
+        assert!(back.contains("Hamburger party") && back.contains("octavia@b.test"));
+        assert_eq!(services.http.calls().len(), 1);
+        let answer = json!({"op":"answer_person","run":"task-9","skill":"meeting",
+            "receipt":reply["question"]["receipt"],"yes":true,"sha256":read_back_sha256(back)})
+        .to_string();
+        services.http.answer(200, r#"{"id":"evnt1"}"#);
+        assert_eq!(
+            run(services.run_tool(&answer))["result"]["event_id"],
+            "evnt1"
+        );
+        assert_eq!(run(services.run_tool(&answer))["ok"], false);
+        let calls = services.http.calls();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[0].method, Method::Get);
+        assert_eq!(calls[1].method, Method::Patch);
+    }
+
     /// lamp-3e83, 10 Nov: an event the lamp made could not be changed.
     /// Moved, then cancelled, by its id: the event is read first and the
     /// change read back from it; nothing is changed until "send", and then
