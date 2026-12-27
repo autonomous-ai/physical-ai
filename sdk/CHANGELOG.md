@@ -29,6 +29,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 ## 0.1.113rc16.dev0 · not released
 
 - `pai env ls` shows FILAMENT and The Low Ceiling. Shadow Story is no longer in this repository.
+- FILAMENT's official run is one night, a new one each time. The floor is worth 35 of its 100 points, music included.
 
 ## 0.1.113rc15 · release candidate 15
 
