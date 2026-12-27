@@ -21789,7 +21789,7 @@ async fn a_question_nobody_answered_is_gone_once_the_talk_is_over() {
 async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
     const HALF: &str = "All you told me goes, for good?";
     const REST: &str = "Everybody's days and pictures too. Shall I?";
-    const LAST: &str = "And what my old monitor kept of everybody's talks. Shall I?";
+    const LAST: &str = "And your reminders and timers. Shall I?";
     let stage = Stage::default()
         .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
         .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
@@ -21800,12 +21800,12 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
         // The answer beside their yes, what that was, and what of it was left out.
         says("It's gone."),
         says("yes"),
-        says("1 done\n2 done\n3 missing\n4 done"),
+        says("1 done\n2 done\n3 missing"),
         says(REST),
-        // Now it is seen that the old monitor's talks weren't told either.
+        // Now it is seen that their reminders weren't told either.
         says("It's gone."),
         says("yes"),
-        says("1 done\n2 done\n3 done\n4 missing"),
+        says("1 done\n2 missing\n3 done"),
         says(LAST),
         says("It's gone."),
         says("yes"),
@@ -21855,7 +21855,7 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
     assert!(stage.asked().is_empty(), "{:?}", stage.asked());
     let asked = model.asked();
     assert_eq!(asked.len(), 10);
-    left_out_alone(&asked[9], "your old monitor kept");
+    left_out_alone(&asked[9], "their reminders");
     tokio::time::sleep(Duration::from_millis(50)).await;
     *senses.own.lock().unwrap() = vec![
         heard(60, HALF, "l-0"),
@@ -21871,7 +21871,6 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
             "1. what they told you",
             "2. their reminders",
             "3. every day",
-            "4. ",
         ];
         for one in told.into_iter().chain(parts) {
             assert!(words.contains(one), "{words}");
