@@ -247,3 +247,67 @@ async fn a_turn_while_the_wake_decision_is_out_takes_it_back() {
     };
     assert!(act_requests(step, RANG + 1).is_empty());
 }
+
+#[tokio::test]
+async fn a_wake_call_waits_for_world_to_match_each_line_to_the_call() {
+    let at = RANG + 1_000_000;
+    for (kind, open, settled, covered, repeat) in [
+        ("radio", false, true, false, true),
+        ("pending", false, false, false, false),
+        ("newer than World", true, true, false, false),
+        ("other speaker", true, true, true, true),
+        ("late transcript", true, true, true, true),
+        ("stop", false, true, true, false),
+        ("pause", false, true, true, false),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&["thought: listen\nactions: none"]),
+            Turn::says(&[AGAIN]),
+        ]);
+        let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+        let (mut view, mut fresh) = situation(CASES[0].0, Some("Good morning."));
+        view.rang = Some((RANG, "seven".into()));
+        if kind == "other speaker" {
+            fresh.said.push(Said {
+                at_us: at + 1,
+                text: "Good morning to you.".into(),
+                ask: Some("other-turn".into()),
+                own: false,
+                ..fresh.said[0].clone()
+            });
+        }
+        let id = fresh.heard[0].line.clone();
+        let mut verdict = json!({"line":id,"called":{"open":open},
+            "waited_ms":20,"at_us":at,"settled":settled});
+        if matches!(kind, "stop" | "pause") {
+            verdict["kind"] = json!(kind);
+        }
+        fresh.judged(serde_json::from_value(verdict).unwrap());
+        if covered {
+            let start = if kind == "late transcript" {
+                RANG - 1
+            } else {
+                at
+            };
+            view.world["happened"] = json!({"entries":[
+                {"n":1, "kind":"heard","ref":id,"since_us":start,"heard":{"words":"Good morning."}},
+                {"n":2, "kind":"judged","ref":id,"judged":{"open":open}}
+            ]});
+        }
+        stream.poll(at + 1, &view, fresh);
+        // The current turn belongs to Talk. A later step can consider the
+        // call again, even if Talk answered somebody else in between.
+        until_said(&mut stream, at + 1, &view).await;
+        let out = until_said(&mut stream, at + 1_000_000, &view).await;
+        let Some(Out::Step(step, _)) = out.last() else {
+            panic!("{kind} {out:?}")
+        };
+        assert_eq!(
+            act_requests(step, at + 1_000_000).iter().any(|r| r.rings()),
+            repeat,
+            "{kind}"
+        );
+        let text = json!(model.asked()[1].messages).to_string();
+        assert!(!text.contains("heard anyone speak"), "{kind}");
+    }
+}

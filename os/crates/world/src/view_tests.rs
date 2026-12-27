@@ -317,6 +317,129 @@ fn the_motors_are_told_beside_what_they_read_when_it_stood_up() {
 }
 
 #[test]
+fn the_wake_call_survives_unrelated_speech_in_either_delivery_order() {
+    let rang = T0 + 2 * S;
+    let at = rang + 2 * S;
+    let mut seen = Vec::new();
+    for (words, open, before) in [
+        ("Here is the weather.", false, false),
+        ("Where are your keys?", false, false),
+        ("I heard you.", true, true),
+        ("I'm awake.", true, false),
+    ] {
+        for verdict_first in [false, true] {
+            let mut run = Replay::new();
+            run.world.view(T0, false);
+            let says =
+                |run: &mut Replay, at| {
+                    run.feed(Input::Talk, "mind", at,
+                    json!({"at_us":at,"rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64}}));
+                };
+            says(&mut run, rang);
+            assert!(run.world.view(rang, false).signals.unwrap().rang.is_some());
+            let mut line = over("l-1", Some(words), at);
+            if before {
+                line["start_us"] = json!(T0);
+            }
+            let said_to = verdict("l-1", open, true, at);
+            if verdict_first {
+                run.feed(Input::Verdict, "mind", at, said_to.clone());
+            }
+            run.feed(Input::HearingLine, "voice", at, line);
+            if !verdict_first {
+                run.feed(Input::Verdict, "mind", at, said_to);
+            }
+            says(&mut run, at + MS);
+            seen.push(
+                run.world
+                    .view(at + MS, false)
+                    .signals
+                    .unwrap()
+                    .rang
+                    .is_some(),
+            );
+        }
+    }
+    assert_eq!(seen, [true, true, true, true, true, true, false, false]);
+}
+
+#[test]
+fn only_the_right_speakers_settled_reply_answers_a_named_call() {
+    let rang = T0 + S;
+    let at = rang + 2 * S;
+    let ana = "p-0123456789abcdef";
+    let bo = "p-0000000000000013";
+    for (face, to_lamp, answered) in [
+        ("f1", true, true),
+        ("f2", true, false),
+        ("f3", true, false),
+        ("f1", false, false),
+    ] {
+        let mut run = Replay::new();
+        run.feed(
+            Input::Faces,
+            "eyes",
+            T0,
+            json!({"faces":[
+            face_json("f1", 0.3, true, None), face_json("f2", 0.2, true, None)]}),
+        );
+        run.world.known_faces(
+            [("f1", ana), ("f2", bo)]
+                .into_iter()
+                .map(|(face, person)| crate::known::KnownFace {
+                    face: face.into(),
+                    person: person.into(),
+                })
+                .collect(),
+        );
+        run.world.view(T0, false);
+        let says = |run: &mut Replay, now| {
+            run.feed(
+                Input::Talk,
+                "mind",
+                now,
+                json!({"at_us":now,
+                "rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64},"rang_for":ana}),
+            );
+        };
+        says(&mut run, rang);
+        let mut line = over("l-1", Some("I'm up."), at);
+        line["face"] = json!(face);
+        line["who"] = json!(1);
+        run.feed(Input::HearingLine, "voice", at, line);
+        run.feed(Input::Verdict, "mind", at, verdict("l-1", true, false, at));
+        says(&mut run, at);
+        let mut pending = run.world.view(at, false);
+        let signals = pending.signals.take().unwrap();
+        assert!(signals.rang.is_some());
+        assert!(!serde_json::to_string(&signals).unwrap().contains(ana));
+        // The verdict comes in a later view than the words.
+        run.feed(
+            Input::Verdict,
+            "mind",
+            at + MS,
+            verdict("l-1", to_lamp, true, at + MS),
+        );
+        let closed =
+            |run: &mut Replay, now| run.world.view(now, false).signals.unwrap().rang.is_none();
+        assert_eq!(closed(&mut run, at + MS), answered, "{face} {to_lamp}");
+        // A heartbeat cannot bring back an answered call after the words age out.
+        for n in 0..=pai_msgs::WorldHappened::ENTRIES_MOST {
+            let time = at + (n as u64 + 2) * MS;
+            run.feed(
+                Input::HearingLine,
+                "voice",
+                time,
+                over(&format!("l-next-{n}"), Some("News."), time),
+            );
+        }
+        run.world.happened();
+        says(&mut run, at + S);
+        assert_eq!(closed(&mut run, at + S), answered, "{face} {to_lamp}");
+    }
+}
+
+#[test]
 fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
     let rang = T0 + MS;
     for hand in [true, false] {
@@ -344,7 +467,7 @@ fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
             json!({"name":"nod","state":"began","source":"skill:hello"}),
         );
         assert!(unanswered(&mut run, rang + MS));
-        let at = rang + 5 * MS;
+        let at = rang + 2 * S;
         if hand {
             run.feed(
                 Input::Hand,
@@ -359,6 +482,7 @@ fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
                 at,
                 over("l-1", Some("I'm up."), at),
             );
+            run.feed(Input::Verdict, "mind", at, verdict("l-1", true, true, at));
         }
         says(&mut run, at + MS);
         assert!(!unanswered(&mut run, at + MS), "hand {hand}");

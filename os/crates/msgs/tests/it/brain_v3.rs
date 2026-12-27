@@ -3605,6 +3605,28 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
     );
 }
 
+#[test]
+fn the_wake_setter_belongs_only_to_the_private_call() {
+    let mut state: pai_msgs::TalkState = serde_json::from_value(json!({
+        "at_us":15, "rang":{"at_us":10, "due_unix_ms":1000},
+        "rang_for":"p-0123456789abcdef"
+    }))
+    .unwrap();
+    state.check().unwrap();
+    assert_eq!(
+        serde_json::to_value(state.rang).unwrap(),
+        json!({"at_us":10, "due_unix_ms":1000})
+    );
+    let mut invalid = state.clone();
+    invalid.rang_for = Some("Ana".into());
+    assert!(invalid.check().is_err());
+    invalid = state.clone();
+    invalid.rang = None;
+    assert!(invalid.check().is_err());
+    state.forget();
+    assert!(state.rang_for.is_none() && state.rang.is_none());
+}
+
 /// What the talk says back to the world, and what the world makes of it (0.162).
 #[test]
 fn the_talk_says_which_line_it_answers_and_how_far_it_is() {

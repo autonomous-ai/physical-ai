@@ -126,7 +126,7 @@ pub struct WorldSignals {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
     /// The last complete scheduled call, on this boot's clock. No words or identity.
-    /// World leaves it out after a person stirs or speaks.
+    /// World leaves it out after movement or a reply to the lamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).

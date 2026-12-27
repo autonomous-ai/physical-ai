@@ -215,6 +215,27 @@ impl List {
         });
     }
 
+    /// Did the person who asked for the call speak to the lamp after it sounded?
+    /// The line has the time and speaker. Its settled verdict can precede it or
+    /// arrive after its entry was published, so look it up by the same line id.
+    pub(crate) fn answered(&self, since_us: u64, person: Option<&str>) -> bool {
+        self.entries.iter().chain(&self.new).any(|event| {
+            let Some(heard) = &event.heard else {
+                return false;
+            };
+            event.since_us >= since_us
+                && heard
+                    .words
+                    .as_deref()
+                    .is_some_and(|words| !words.trim().is_empty())
+                && person.is_none_or(|id| heard.person.as_deref() == Some(id))
+                && self
+                    .known(event.r#ref.as_ref())
+                    .and_then(|line| line.called)
+                    .is_some_and(|called| called.open)
+        })
+    }
+
     /// Whether `line` was over before.
     pub(crate) fn was_heard(&self, line: &str) -> bool {
         (self.lines.iter()).any(|known| known.id == line && known.heard_us.is_some())
