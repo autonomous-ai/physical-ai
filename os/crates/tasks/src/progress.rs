@@ -309,6 +309,8 @@ pub struct Tracker {
     /// Every task being watched, read or not: those not in `tasks` are
     /// published as unread (#793 review, 2026-10-15).
     watched: BTreeSet<u64>,
+    /// The watched tasks whose computer the newest read got no answer from.
+    unanswered: BTreeSet<u64>,
     reads: Reads,
     /// Tasks let go because their agent settled, for [`SETTLED_FOR_MS`].
     settled: Vec<TaskSettled>,
@@ -329,6 +331,7 @@ impl Tracker {
             asked: BTreeMap::new(),
             asked_for: BTreeSet::new(),
             watched: BTreeSet::new(),
+            unanswered: BTreeSet::new(),
             reads: Reads::default(),
             settled: Vec::new(),
             fresh: true,
@@ -398,6 +401,7 @@ impl Tracker {
         self.asked_for
             .retain(|id| watched.iter().any(|w| w.task_id == *id));
         let now: BTreeSet<u64> = watched.iter().map(|w| w.task_id).collect();
+        self.unanswered.retain(|id| now.contains(id));
         if self.tasks.len() != before || now != self.watched {
             self.watched = now;
             self.fresh = true;
@@ -412,6 +416,11 @@ impl Tracker {
     /// Whether `task` is watched but its progress has not been read yet.
     pub fn unread(&self, task: u64) -> bool {
         self.watched.contains(&task) && !self.tasks.contains_key(&task)
+    }
+
+    /// Whether the newest read of `task`'s computer got no answer, or said that it is offline.
+    pub fn out_of_reach(&self, task: u64) -> bool {
+        self.unanswered.contains(&task)
     }
 
     /// The machine whose `ps` is due, if any. At once for a machine with a
@@ -493,6 +502,18 @@ impl Tracker {
             Ok(listed) => listed,
             Err(code) => {
                 self.reads.failures = self.reads.failures.saturating_add(1);
+                // `busy`: the lamp's own CLI was taken, so that computer was never asked.
+                if code != "busy" {
+                    let there = watched.iter().filter(|task| {
+                        task.machine_id == machine
+                            && !crate::direct::lamp_path(
+                                &task.engine,
+                                &task.machine_id,
+                                &task.agent_id,
+                            )
+                    });
+                    self.unanswered.extend(there.map(|task| task.task_id));
+                }
                 return format!(
                     "progress read of {machine} failed after {took_ms} ms ({code}); {} as before",
                     tasks_named(&ours)
@@ -509,6 +530,11 @@ impl Tracker {
         for task in watched.iter().filter(|w| w.machine_id == machine) {
             let row = listed.iter().find(|row| row.agent_id == task.agent_id);
             let state = row.map_or(AgentState::Missing, |row| agent_state(&row.state));
+            if state == AgentState::Offline {
+                self.unanswered.insert(task.task_id);
+            } else {
+                self.unanswered.remove(&task.task_id);
+            }
             let working_s = task.accepted_ago_ms.map(|ms| ms / 1_000);
             // `ps` is per agent: on a kept session the agent's line and its
             // last activity may be an earlier task's (c0a4-17 HW: task 224's
@@ -1040,6 +1066,30 @@ mod tests {
         tracker.watching(&[]);
         let none = tracker.take(&store).unwrap();
         assert!(none.tasks.is_empty() && none.unread.is_empty());
+    }
+
+    /// 0.473: out of reach is what the newest try found, of that computer's work alone.
+    #[test]
+    fn work_is_out_of_reach_while_its_computer_gives_no_answer() {
+        let mut tracker = Tracker::started(RUN);
+        let both = vec![watched(4, OFFICE, A, Some(0)), watched(5, HOME, B, Some(0))];
+        let at_work = |id| Ok(vec![listed(id, "working", None)]);
+        let _ = tracker.read(OFFICE, at_work(A), &both, 1, 1);
+        let _ = tracker.read(HOME, at_work(B), &both, 1, 1);
+        assert!(!tracker.out_of_reach(4) && !tracker.out_of_reach(5));
+        // The lamp's own CLI was taken: nobody asked that computer.
+        let _ = tracker.read(OFFICE, Err("busy".into()), &both, 2, 1);
+        assert!(!tracker.out_of_reach(4));
+        let _ = tracker.read(OFFICE, Err("timeout".into()), &both, 3, 10_000);
+        assert!(tracker.out_of_reach(4) && !tracker.out_of_reach(5));
+        // It answers again, then Harness says it is offline.
+        let _ = tracker.read(OFFICE, at_work(A), &both, 4, 1);
+        assert!(!tracker.out_of_reach(4));
+        let _ = tracker.read(OFFICE, Ok(vec![listed(A, "offline", None)]), &both, 5, 1);
+        assert!(tracker.out_of_reach(4));
+        // Work that left the watch is let go.
+        tracker.watching(&both[1..]);
+        assert!(!tracker.out_of_reach(4));
     }
 
     #[test]

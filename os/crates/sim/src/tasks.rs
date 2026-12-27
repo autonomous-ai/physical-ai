@@ -239,6 +239,7 @@ impl Work {
             },
             waits_for: self.waits().then_some(WaitsFor::Turn),
             blocked_by: None,
+            out_of_reach: false,
             ask: self.ask.clone(),
             line_us: self.line_us,
             cause: self.cause.clone(),

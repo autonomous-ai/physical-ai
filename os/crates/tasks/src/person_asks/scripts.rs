@@ -114,6 +114,7 @@ impl Pending {
             ask: None,
             waits_for: None,
             blocked_by: None,
+            out_of_reach: false,
             on: None,
             why: None,
             untold: None,
