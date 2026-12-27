@@ -3,19 +3,20 @@ python3 -I two_voices.py [--said FILE]... RUN... : RUN is a run's folder (bus.js
 `pai-bus record-all`. FILE holds what the list played: json, jsonl, tsv or plain lines. Several may be given; a list's own file in the RUN
 folder (played.json, lines.json, lines.tsv, cases.json, said.jsonl) is taken by itself.
 **The first table needs the bus alone:** of the called lines, in how many the mind was asked whose words they are (`since_name`), and what
-it said. **The second needs what was played:** each called line is laid against the played text it has most words of. Words before the
+it said. **The others need what was played:** each called line is laid against the played text it has most words of. Words before the
 first and behind the last it shares with that text are another's, less as many as the text itself is missing there (a name read as
 "Kayla" is no other person). A line that has under half of any text's words is "not placed" and counts nowhere."""
 import base64, collections, difflib, gzip, json, os, re, sys
 OWN = ("played.json", "played.jsonl", "lines.json", "lines.tsv", "cases.json", "said.jsonl")
 KEYS = ("said", "text", "words", "line", "say", "speak", "prompt")
+SURE, BEFORE_US = 0.9, 500_000  # `NameHeard::ITS_NAME` and `SAID_BEFORE_US`
 bare = lambda text: [w for w in (re.sub(r"[^\w]", "", w.lower()) for w in (text or "").replace("’", "").replace("'", "").split()) if w]
 opened = lambda name: gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")
 def rows(name):
     if os.path.isdir(name): name = next((p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p)), name)
     with opened(name) as lines:
         for line in lines:
-            if not any(t in line for t in ("hearing/line", "call/pause", "call/verdict")): continue
+            if not any(t in line for t in ("hearing/line", "call/pause", "call/verdict", "name/heard")): continue
             try: m = json.loads(line)
             except ValueError: continue
             if isinstance(m.get("b"), dict) and "t" in m: yield m["t"], m["b"]
@@ -54,16 +55,18 @@ def main(args):
     given, runs = [], []
     args = iter(args)
     for arg in args: given.append(next(args)) if arg == "--said" else runs.append(arg)
-    bus, n, cut, read = collections.Counter(), collections.Counter(), collections.Counter(), 0
+    bus, n, cut, why, read = collections.Counter(), collections.Counter(), collections.Counter(), collections.Counter(), 0
     for run in runs:
         said = [t for f in given + ([os.path.join(run, f) for f in OWN if os.path.exists(os.path.join(run, f))] if os.path.isdir(run) else []) for t in texts(f)]
         said = [list(t) for t in {tuple(bare(t)) for t in said} if len(t) >= 3]
-        final, called, asks, answers = {}, set(), {}, {}
+        final, called, asks, answers, names, another, says = {}, set(), {}, {}, {}, set(), collections.defaultdict(set)
         for t, b in rows(run):
             if t == "call/verdict": (called.add if (b.get("called") or {}).get("open") else called.discard)(b.get("line"))
             elif t == "hearing/line" and b.get("since_name"): asks[b["line"], b.get("until_us")] = b
             elif t == "hearing/line" and b.get("final") and b.get("words"): final[b["line"]] = b
-            elif t == "call/pause" and (b.get("line"), b.get("until_us")) in asks: answers[b["line"], b["until_us"]] = b
+            elif t == "name/heard": names[b.get("hearing", 0)] = max(names.get(b.get("hearing", 0), 0), b.get("score", 0))
+            if t == "call/pause": says[b.get("line")].add(b.get("finished")); another.update([b.get("line")] if b.get("others_follow") else [])
+            if t == "call/pause" and (b.get("line"), b.get("until_us")) in asks: answers[b["line"], b["until_us"]] = b
         read += bool(final)
         asked, lines = {line for line, _ in asks}, [b for line, b in final.items() if line in called]
         bus["called lines"] += len(lines); bus["in which the mind was asked whose words"] += len(asked)
@@ -77,6 +80,12 @@ def main(args):
             if laid is None: n["not placed"] += 1; continue
             *_, before, behind = laid
             kind = "before and behind" if before and behind else "before" if before else "behind" if behind else "none"
+            if kind != "none":
+                start = b.get("start_us", 0); end = start + (b.get("sound") or {}).get("for_ms", 0) * 1000
+                like = max([s for at, s in names.items() if start - BEFORE_US <= at <= end], default=0)
+                why["asked" if b["line"] in asked else "a sure sound of the name" if like >= SURE else "one that wasn't sure" if like else "no sound of the name",
+                    "behind" if kind == "behind" else "before"] += 1
+                why["another"] += b["line"] in another; why["said before the name"] += bool(b.get("words_before_name")); why["the talk's reader"] += (b.get("sound") or {}).get("heard_by") == "nova"
             n[kind] += 1; n[kind, "words"] += before + behind; n[kind, "asked"] += b["line"] in asked
         for key, b in asks.items():
             words = b.get("words", "").split(); plain = [bare(w) for w in words]
@@ -95,5 +104,7 @@ def main(args):
     for kind in ("none", "before", "behind", "before and behind"): print(f"| {kind} | {n[kind]} | {n[kind, 'words']} | {n[kind, 'asked']} |")
     print(f"| not placed | {n['not placed']} | | |\n\n| `caller_words`, each question | asked | right | loses the caller's | keeps another's | not cut |\n|---|---:|---:|---:|---:|---:|")
     for kind in ("somebody else behind them", "only the caller, up to here"): print(f"| {kind} | {cut[kind]} | " + " | ".join(str(cut[kind, k]) for k in ("right", "loses the caller's", "keeps another's", "not cut")) + " |")
-    print(f"| not placed | {cut['not placed']} | | | | |")
+    print(f"| not placed | {cut['not placed']} | | | | |\n\n| of the lines with another's words | before them, or on both sides | behind alone |\n|---|---:|---:|")
+    for what in ("asked", "a sure sound of the name", "one that wasn't sure", "no sound of the name"): print(f"| {what}{'' if what == 'asked' else ', not asked'} | {why[what, 'before']} | {why[what, 'behind']} |")
+    print("\nOf them all: " + ", ".join(f"{why[k]} {text}" for k, text in (("said before the name", "told with words before the name"), ("another", "at a pause of which the judge said that another had spoken on"), ("the talk's reader", "read by the talk's reader"))) + ".")
 if __name__ == "__main__": main(sys.argv[1:])
