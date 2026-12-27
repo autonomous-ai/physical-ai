@@ -32,14 +32,28 @@ def main():
     parser.add_argument("--run", action="store_true")
     jobs = list(pairs())
     print(len(jobs), "requests")
-    if not parser.parse_args().run:
+    parser.add_argument("--qwen", action="store_true", help="use the Qwen route in deploy/robots/lamp/models")
+    args = parser.parse_args()
+    if args.qwen:
+        # Like ChatModel::in_its_names, keep the relay from doing its own web search.
+        for _, _, _, body in jobs:
+            for key in ("tools", "messages"):
+                body[key] = json.loads(json.dumps(body[key]).replace("web_search", "look_up_web"))
+            body["messages"][-1]["content"] += "\n/no_think"
+            assert "web_search" not in json.dumps(body)
+    if not args.run:
         return
     usage = Counter()
     for to, words, side, body in jobs:
-        body.update(model=os.environ["TALK"], temperature=0.3, stream=False,
-                    thinking={"type": "disabled"})
+        body.update(temperature=0.3, stream=False)
+        if args.qwen:
+            body.update(model="qwen/qwen4-35b-a3b", reasoning_effort="none")
+            url = "https://campaign-api.autonomous.ai/api/v1/ai/v1/qwen/v1/chat/completions"
+        else:
+            body.update(model=os.environ["TALK"], thinking={"type": "disabled"})
+            url = os.environ["LAMP_SENSOR_RELAY_BASE"]
         req = urllib.request.Request(
-            os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+            url, json.dumps(body).encode(),
             {"Content-Type": "application/json",
              "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]})
         with urllib.request.urlopen(req, timeout=90) as res:
