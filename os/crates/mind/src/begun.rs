@@ -192,7 +192,8 @@ impl Room {
             light: light.map(|light| pai_msgs::WorldLight {
                 since_us: None,
                 ask: None,
-                asked_by: None,
+                // Whether somebody asked for it is told, who it was not.
+                asked_by: light.asked_by.map(|_| String::new()),
                 drawn: true,
                 ..light
             }),
@@ -264,6 +265,11 @@ struct Around {
     calls: u64,
     whose: Whose,
     room: Room,
+    /// The jobs handed over that the room doesn't show yet: being prepared, or not answered by the task service. One that
+    /// comes to nothing there leaves the room as it was.
+    jobs: Vec<String>,
+    /// The skills that are off or paused.
+    paused: Vec<crate::acts::SkillState>,
 }
 
 impl Around {
@@ -277,6 +283,10 @@ impl Around {
             // The answer before did something behind its words since ([`crate::undone`]): told without it, this one would do
             // it again.
             Some("something_done")
+        } else if self.jobs != now.jobs {
+            Some("a_job")
+        } else if self.paused != now.paused {
+            Some("a_skill")
         } else {
             self.room.told_otherwise(&now.room)
         }
@@ -394,11 +404,10 @@ impl Mind {
 
     /// [`Self::begin`], for a line that is known to be for the lamp, whomever it called.
     pub(crate) fn begin_now(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
-        let around = self.around(
-            &line,
-            self.senses.world().as_ref(),
-            self.senses.speech_settings(),
-        );
+        let now = self.senses.speech_settings();
+        // Which skills are paused may have to be asked for, and nobody waits here: it is held against once the answer is
+        // taken up.
+        let around = self.around(&line, self.senses.world().as_ref(), now, &[]);
         if let Ok(mut begun) = self.begun.lock() {
             if let Some(at) = begun.iter().position(|begun| begun.line.line == line.line) {
                 // More was said since it was begun at a pause: that one answers half a line.
@@ -427,8 +436,24 @@ impl Mind {
     }
 
     /// What is around `line` now, as `world` tells it.
-    fn around(&self, line: &Line, world: Option<&Value>, speech: String) -> Around {
+    fn around(
+        &self,
+        line: &Line,
+        world: Option<&Value>,
+        speech: String,
+        skills: &[crate::acts::SkillState],
+    ) -> Around {
+        let shown = world.and_then(work::of).unwrap_or_default();
+        let unanswered = self.tasks.iter().flat_map(|tasks| tasks.unanswered());
+        let mut jobs: Vec<String> = (self.preparing().into_iter().chain(unanswered))
+            .map(|ask| ask.id)
+            .filter(|id| !shown.iter().any(|job| job.ask.as_ref() == Some(id)))
+            .collect();
+        jobs.sort();
+        jobs.dedup();
         Around {
+            jobs,
+            paused: crate::acts::paused(skills, clock::now_us()),
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
             whose: whose(line, world),
@@ -451,7 +476,12 @@ impl Mind {
         let around = Around {
             forgot_us,
             calls,
-            ..self.around(&line, read.world.as_ref(), read.speech.clone())
+            ..self.around(
+                &line,
+                read.world.as_ref(),
+                read.speech.clone(),
+                &read.skill_states,
+            )
         };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
@@ -569,7 +599,11 @@ impl Mind {
         // Read again before what is left is taken: a forget read with them empties it.
         // The eyes may have known who it is only since: a pause can last.
         let answering = of(line);
-        let (mut own, world) = tokio::join!(self.last_lines(&answering), self.world());
+        let (mut own, world, (skills, _)) = tokio::join!(
+            self.last_lines(&answering),
+            self.world(),
+            self.skills_listed()
+        );
         let left = self.take_left(line, world.as_ref(), answer);
         let care = self.care_for(line);
         // How the answer before ended is compared by itself ([`Line::cut`]): what was heard of it is no news besides.
@@ -592,7 +626,12 @@ impl Mind {
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            let now = self.around(line, world.as_ref(), self.senses.speech_settings());
+            let now = self.around(
+                line,
+                world.as_ref(),
+                self.senses.speech_settings(),
+                &skills.states,
+            );
             (begun.around).told_otherwise(&now)
         };
         if let Some(why) = changed {
@@ -1327,6 +1366,8 @@ mod begun_again {
             calls,
             whose: (None, ""),
             room: Room::of(None, Vec::new(), String::new()),
+            jobs: Vec::new(),
+            paused: Vec::new(),
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),

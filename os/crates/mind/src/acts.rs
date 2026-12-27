@@ -195,6 +195,7 @@ pub fn said_already(calls: &[Call], results: &[Value]) -> bool {
             result["next"].is_null()
                 && result[CLOSEST].is_null()
                 && (all_did(std::slice::from_ref(result))
+                    || crate::tasks::is_preparing(&call.name, result)
                     // A later report can tell how a job ended. A refusal to start
                     // can contradict the words just spoken and needs a reply now.
                     || (call.name == crate::tasks::START_TASK
@@ -654,6 +655,14 @@ impl SkillState {
         };
         Some(format!("paused because {reason}, {end}about {left} left"))
     }
+}
+
+/// Those of `states` an answer is told of at `now_us`: a pause that is over is none.
+pub(crate) fn paused(states: &[SkillState], now_us: u64) -> Vec<SkillState> {
+    (states.iter())
+        .filter(|state| state.status(now_us, None).is_some())
+        .cloned()
+        .collect()
 }
 
 pub(crate) fn skill_note(states: &[SkillState], now_us: u64, here: Option<&PauseClock>) -> String {

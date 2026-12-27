@@ -5492,12 +5492,14 @@ pub const MOST_ROUNDS: usize = 8;
 
 /// Whether an answer is shown what it has done once its words are out ([`Mind::left_undone`]): one to a person's line,
 /// with functions to call. Not beside a question that waits for their yes ([`asked_first`]), before this line or from
-/// this answer, nor in a care turn, where nothing is to be done but stay with them.
+/// this answer, nor in a care turn, where nothing is to be done but stay with them. Nor one whose words aren't kept
+/// (`private_words`): [`undone::counts_on`] sends them to another model.
 fn looks_back(line: &Line, ask: &Ask, answer: &Answer) -> bool {
     answer.stopped.is_none()
         && !answer.goes_on
         && answer.was_asked.is_none()
         && answer.asks_first.is_none()
+        && !answer.private_words
         && !ask.tools.is_empty()
         && !line.is_note()
         && !line.care
