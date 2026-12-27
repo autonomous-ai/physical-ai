@@ -1,4 +1,4 @@
-# `pai-act`: the shared action layer: one turn per device by rank
+# `pai-act`: gives each device a turn and reports how each request ended
 
 ## What it owns
 
@@ -22,19 +22,28 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/now` | – | – |
-| `act/progress` | event | `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/holds/act` | – | `pai-act` |
+| `act/holds/body` | – | `pai-body` |
+| `act/holds/light` | – | `pai-light` |
+| `act/holds/mind` | – | `pai-mind` |
+| `act/holds/schedule` | – | `pai-schedule` |
+| `act/holds/skills` | – | `pai-skills` |
+| `act/holds/sound` | – | `pai-sound` |
+| `act/holds/speak` | – | `pai-speak` |
+| `act/holds/tasks` | – | `pai-tasks` |
+| `act/now` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `body/stand_asked` | – | – |
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
+| `body/stand_asked` | – | `pai-act` |
+| `call/verdict` | kept | `pai-mind` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/may_say` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
+| `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `light/show` | kept | `pai-light` |
-| `light/state` | – | – |
+| `light/state` | – | `pai-light` |
 | `mind/decision` | event | `pai-mind` |
 | `name/heard` | – | `pai-name` |
 | `reports/state` | – | `pai-cloud` |
@@ -43,30 +52,31 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/now` | – | `pai-speak`, `pai-voice` |
-| `voice/phrase` | event | `pai-speak`, `pai-voice` |
+| `voice/line` | – | `pai-speak` |
+| `voice/now` | – | `pai-speak` |
+| `voice/phrase` | event | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/library` | – | `pai-control`, `pai-expression`, `pai-mind`, `pai-voice` |
-| `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
-| `act/progress` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
+| `act/holds/act` | – | `pai-act` |
+| `act/library` | – | `pai-control`, `pai-expression`, `pai-mind` |
+| `act/now` | – | `pai-act`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
+| `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `act/turns` | event | `pai-world` |
 | `body/request` | – | `pai-body` |
-| `body/stand_asked` | – | `pai-body`, `pai-posture` |
+| `body/stand_asked` | – | `pai-act`, `pai-body`, `pai-posture` |
 | `light/request` | event | `pai-light` |
-| `policy/decisions` | event | no program |
+| `policy/decisions` | event | – |
 | `reports/request` | – | `pai-cloud` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks` |
+| `act/ask` | `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-schedule`, `pai-skills`, `pai-tasks` |
 
 | It asks | Answered by |
 |---|---|
@@ -75,20 +85,32 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `eyes/who` | `pai-eyes` |
 | `light/call` | `pai-light` |
 | `memory/note` | `pai-memory` |
+| `memory/record` | `pai-memory` |
 | `mind/moment` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
 | `skills/run` | `pai-skills` |
 | `skills/turn` | `pai-skills` |
+| `speak/say` | `pai-speak` |
+| `tasks/answer_ask` | `pai-tasks` |
+| `tasks/get_task` | `pai-tasks` |
+| `tasks/remote_default` | `pai-tasks` |
+| `tasks/remote_default_clear` | `pai-tasks` |
+| `tasks/sign_in_confirm` | `pai-tasks` |
+| `tasks/sign_in_start` | `pai-tasks` |
+| `tasks/sign_in_state` | `pai-tasks` |
+| `tasks/status` | `pai-tasks` |
 | `tasks/stop` | `pai-tasks` |
+| `tasks/targets` | `pai-tasks` |
+| `tasks/tasks_now` | `pai-tasks` |
 | `voice/set` | `pai-setup` |
-| `volume/call` | – |
+| `volume/call` | `pai-sound` |
 
 ## Its code and tests
 
-- **Code:** `os/crates/act`
+- Start in [`os/crates/act/src/main.rs`](../../../os/crates/act/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-act.service`
 - **Tests:** beside the code and in `os/crates/act/tests/full_log.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-act`
+- From `os/` run `cargo test --locked -p pai-act --lib`.
 - **Scenes that check a topic it writes:** `act-added`, `act-dance-called`, `act-nod-called`, `act-turns`, `act-two-marks`, `company-answered`, `first-joke`, `light-at-its-lowest`, `seam-asks-end`, `seam-one-giver`, `seam-stand-fold`, `task-long-talk`, `thought-feeling-acts`, `thought-gave-way`, `thought-waited`, `thought-welcome`
 
 <!-- /facts -->

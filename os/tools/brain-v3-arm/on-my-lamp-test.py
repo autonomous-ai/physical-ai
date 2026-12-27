@@ -83,7 +83,7 @@ class Home(unittest.TestCase):
         (slot / "build.json").write_text("{}")
         with patch.object(sys, "stdin") as stream, self.assertRaises(SystemExit):
             stream.buffer = io.BytesIO(b"broken packet")
-            lamp.receive("0" * 64)
+            lamp.receive("0" * 64, 13)
         self.assertEqual((slot / "build.json").read_text(), "{}")
 
     def test_bad_source_tree_never_connects(self):
@@ -113,10 +113,11 @@ class Home(unittest.TestCase):
                 host.model(spec, self.root / "bad-archive")
 
     def test_failed_backup_prevents_switch_and_mask(self):
-        with patch.object(lamp, "receive"), patch.object(lamp, "backup", side_effect=OSError), \
+        with patch.object(lamp, "archive_size", return_value=0), patch.object(lamp, "capacity"), \
+                patch.object(lamp, "receive"), patch.object(lamp, "backup", side_effect=OSError), \
                 patch.object(lamp, "switch") as switch, patch.object(lamp, "hold_body") as hold:
             with self.assertRaises(OSError):
-                lamp.run("on", "digest")
+                lamp.run("on", "digest", "4")
             switch.assert_not_called()
             hold.assert_not_called()
 
@@ -142,6 +143,75 @@ class Home(unittest.TestCase):
         self.assertTrue(lamp.muted(lamp.VOICE))
         guard.write_text("now\n42\n")
         self.assertFalse(lamp.muted(lamp.VOICE))
+
+    def test_space_before_first_write_and_backup_counted_once(self):
+        with patch.object(lamp, "archive_size", return_value=8 * lamp.GIB), \
+                patch.object(lamp.shutil, "disk_usage") as disk, patch.object(lamp, "receive") as receive:
+            disk.return_value.free = 3 * lamp.GIB
+            with self.assertRaisesRegex(SystemExit, "12.00 GiB"):
+                lamp.run("on", "digest", str(lamp.GIB))
+            receive.assert_not_called()
+            self.assertFalse(lamp.TRIAL.exists())
+            disk.return_value.free = 4 * lamp.GIB
+        with patch.object(lamp.shutil, "disk_usage", disk):
+            lamp.BACKUP.parent.mkdir()
+            lamp.BACKUP.write_bytes(b"first backup")
+            self.assertEqual(lamp.archive_size(), 0)
+            lamp.capacity(lamp.GIB, lamp.archive_size())
+
+    def test_exclusions_leave_sign_ins_and_authored_skills(self):
+        import fnmatch
+        def skipped(path):
+            return any(fnmatch.fnmatchcase(str(parent), rule) for parent in Path(path).parents
+                       for rule in lamp.exclusions())
+        for prefix in ("var/lib/pai-", "var/lib/lampos-"):
+            for path in ("tasks/.local/state/harness/runtime/node", "tasks/.harness/cli/0.7.80/cli.js",
+                         "hermes.old/.hermes/hermes-agent/venv", "openclaw/node/bin/node"):
+                self.assertTrue(skipped(prefix + path), path)
+            for path in ("tasks/.local/share/harness/cli/data/auth", "tasks/.harness/cli/data/id",
+                         "openclaw/state/openclaw.json", "hermes/.hermes/skills/mine/skill.toml"):
+                self.assertFalse(skipped(prefix + path), path)
+
+    def test_only_our_masks_leave_and_only_running_units_resume(self):
+        lamp.STATE.parent.mkdir()
+        lamp.MASK.parent.mkdir()
+        timer, rollback, updater = lamp.UPDATES
+        owner = lamp.MASK.parent / rollback
+        owner.symlink_to("/dev/null")
+        before = owner.lstat().st_ino
+        info = {}
+        with patch.object(lamp, "prop", side_effect=lambda u, _: "active" if u == updater else "inactive"), \
+                patch.object(lamp, "hold_body"), patch.object(lamp, "updates_off"), \
+                patch.object(subprocess, "run") as call:
+            lamp.pause_updates(info)
+            for unit in lamp.UPDATES:
+                self.assertEqual(str((lamp.MASK.parent / unit).readlink()), "/dev/null")
+            self.assertEqual(json.loads(lamp.STATE.read_bytes())["resume"], [updater])
+            lamp.resume_updates(info)
+            call.assert_called_with(["systemctl", "start", updater], check=True)
+        self.assertFalse((lamp.MASK.parent / updater).is_symlink())
+        self.assertFalse((lamp.MASK.parent / timer).is_symlink())
+        self.assertEqual(owner.lstat().st_ino, before)
+
+    def test_running_timer_is_stopped_before_its_mask(self):
+        lamp.STATE.parent.mkdir()
+        timer = "lamp-update-back.timer"
+        seen = []
+        def control(argv, check):
+            if argv == ["systemctl", "stop", timer]:
+                seen.append((lamp.MASK.parent / timer).is_symlink())
+        with patch.object(lamp, "prop", side_effect=lambda u, _: "active" if u == timer else "inactive"), \
+                patch.object(lamp, "hold_body"), patch.object(lamp, "updates_off"), \
+                patch.object(subprocess, "run", side_effect=control):
+            lamp.pause_updates({})
+        self.assertEqual(seen, [False])
+        self.assertTrue((lamp.MASK.parent / timer).is_symlink())
+
+    def test_active_rollback_blocks_trial_without_masking(self):
+        with patch.object(lamp, "prop", return_value="active"), self.assertRaises(SystemExit):
+            lamp.pause_updates({})
+        self.assertFalse(lamp.STATE.exists())
+        self.assertEqual(list(lamp.MASK.parent.iterdir()), [])
 
     def test_foreign_override_is_preserved(self):
         lamp.MASK.parent.mkdir()

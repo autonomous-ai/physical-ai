@@ -1,4 +1,4 @@
-# `pai-stop`: hears "stop", "wait" and "hold on" in the sound
+# `pai-stop`: detects spoken requests to stop
 
 ## What it owns
 
@@ -13,9 +13,9 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 ## What it never does
 
 - It does not decide that a person said stop. That is `pai-mind`, which reads the words, and `pai-gate` while `pai-mind` is away. Without `pai-stop` the lamp still stops, later, by the words.
-- It does not stop anything. `pai-gate` holds the motors as soon as it hears a word, and asks the stop on `act/request`; `pai-voice` cuts the speech, `pai-body` the move.
+- It does not stop anything. `pai-gate` holds the motors as soon as it hears a word, and asks the stop on `act/request`; `pai-speak` cuts the speech, `pai-body` the move.
 - It does not hear the lamp's name. That is `pai-name`; the two share its listening code.
-- It does not hold the microphone, or take the lamp's own voice out of the sound. That is `pai-voice`.
+- It does not hold the microphone, or take the lamp's own voice out of the sound. That is `pai-sound`.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -27,27 +27,34 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
-| `mic2/over_voice` | – | `pai-sound`, `pai-voice` |
+| `mic2/over_voice` | – | `pai-sound` |
 | `skills/events` | – | `pai-skills` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/playout` | – | `pai-voice` |
-| `voice/said` | – | `pai-voice` |
+| `voice/line` | – | `pai-speak` |
+| `voice/playout` | – | – |
+| `voice/said` | – | – |
 | `voice/saying` | event | `pai-speak` |
-| `voice/sentence` | event | `pai-voice` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `voice/sentence` | event | – |
+| `voice/state` | – | `pai-speak` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `stop/heard` | event | `pai-gate`, `pai-hear`, `pai-mind`, `pai-voice`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
+| `stop/heard` | event | `pai-gate`, `pai-hear`, `pai-mind`, `pai-world` |
+
+## Services and actions
+
+No fixed bus service or action provided.
+
+No fixed bus service or action called.
 
 ## Its code and tests
 
-- **Code:** `os/crates/stop`
+- Start in [`os/crates/stop/src/main.rs`](../../../os/crates/stop/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-stop.service`
 - **Tests:** beside the code and in `os/crates/stop/tests/count.rs`, `os/crates/stop/tests/program.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-stop`
+- From `os/` run `cargo test --locked -p pai-stop --lib`.
 - **Scenes that check a topic it writes:** `act-turns`, `split-stop`
 
 <!-- /facts -->

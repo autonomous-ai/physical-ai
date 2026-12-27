@@ -1,4 +1,4 @@
-# `pai-name`: hears its name
+# `pai-name`: detects the lamp’s name in microphone audio
 
 ## What it owns
 
@@ -10,8 +10,8 @@ words. It owns:
   `name/heard` from its first sign, while the word is still being said, again
   each time it is surer, and once when it is over.
 
-It has no bar for what is a name: it says how sure it is, and who reads it
-decides what is sure enough for the light, the head or the talk.
+The product unit sets the detector’s `--least` score. Readers use the reported
+confidence to decide how the light, head or conversation should respond.
 
 It keeps no sound: a fraction of a second, then only numbers.
 
@@ -25,7 +25,7 @@ It keeps no sound: a fraction of a second, then only numbers.
   told on none of its topics.
 - It does not hear "stop". `pai-stop` does, with its own model and this crate's
   code.
-- It does not open the microphone. `pai-voice` does, and shares the sound.
+- It does not open the microphone. `pai-sound` does, and shares the sound.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -33,27 +33,33 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `mic2/audio` | – | `pai-sound`, `pai-voice` |
-| `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `voice/line` | – | `pai-speak`, `pai-voice` |
-| `voice/playout` | – | `pai-voice` |
-| `voice/said` | – | `pai-voice` |
+| `mic2/audio` | – | `pai-sound` |
+| `speaker/played` | – | `pai-sound` |
+| `voice/line` | – | `pai-speak` |
+| `voice/playout` | – | – |
+| `voice/said` | – | – |
 | `voice/saying` | event | `pai-speak` |
-| `voice/sentence` | event | `pai-voice` |
+| `voice/sentence` | event | – |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `name/heard` | – | `pai-act`, `pai-hear`, `pai-mind`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-body` |
-| `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-voice`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
+| `name/heard` | – | `pai-act`, `pai-hear`, `pai-mind`, `pai-world` |
+
+## Services and actions
+
+No fixed bus service or action provided.
+
+No fixed bus service or action called.
 
 ## Its code and tests
 
-- **Code:** `os/crates/name`
+- Start in [`os/crates/name/src/main.rs`](../../../os/crates/name/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-name.service`
 - **Tests:** beside the code and in `os/crates/name/tests`
-- **Run them,** from `os/`: `cargo test --locked -p pai-name`
+- From `os/` run `cargo test --locked -p pai-name`.
 - **Scenes that check a topic it writes:** none
 
 <!-- /facts -->
