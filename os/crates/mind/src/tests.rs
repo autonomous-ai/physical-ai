@@ -10243,7 +10243,7 @@ async fn handover_the_stop_follows_only_the_published_request_to_its_number() {
 
 #[tokio::test]
 async fn handover_a_stop_before_publication_keeps_the_mail_off_the_bus() {
-    for named in [true, false] {
+    for (named, older) in [(true, false), (false, false), (false, true)] {
         use pai_msgs::TasksRequest;
         let root = bus_root();
         let bus = pai_bus::Bus::new(root.path()).unwrap();
@@ -10296,7 +10296,19 @@ async fn handover_a_stop_before_publication_keeps_the_mail_off_the_bus() {
                             json!({})
                         },
                     };
-                    result = mind.stop_preparing(&line, &ask, &call, None, act.as_ref(), &[]);
+                    let morning = serde_json::from_value(
+                        json!({"id":3,"ask":"d-0-a1","line_us":1,"status":"unsure"}),
+                    )
+                    .unwrap();
+                    let works = older.then_some(morning);
+                    result = mind.stop_preparing(
+                        &line,
+                        &ask,
+                        &call,
+                        None,
+                        act.as_ref(),
+                        works.as_slice(),
+                    );
                 });
                 result.unwrap()
             })

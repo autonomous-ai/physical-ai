@@ -947,7 +947,9 @@ impl crate::Mind {
         if queued.is_none() {
             let theirs = |by: &Option<String>| by.is_some() && *by == ask.person;
             let going = (works.iter())
-                .filter(|one| stoppable(one.status))
+                // An old, unresolved request is addressable by id but is
+                // no evidence that another job is running beside this one.
+                .filter(|one| one.status == pai_msgs::WorkStatus::Started)
                 .map(|one| {
                     let work = one.goal.as_deref().unwrap_or_default();
                     one_going(("task", one.id.into()), theirs(&one.person), work)
