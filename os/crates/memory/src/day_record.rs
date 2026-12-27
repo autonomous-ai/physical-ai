@@ -188,6 +188,7 @@ impl Day {
                 Withheld::Forgot => "forgot",
                 Withheld::SignIn => "sign_in",
                 Withheld::BetweenUs => "between_us",
+                Withheld::PrivateRead => "private_read",
             })
         } else if row.began_us <= self.forgot_us
             || (row.forgot_us).is_some_and(|knows_us| self.untold || knows_us < self.told_us)

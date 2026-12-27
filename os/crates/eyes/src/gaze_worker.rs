@@ -80,6 +80,15 @@ pub struct Offer {
     pub given: Instant,
 }
 
+impl Offer {
+    /// The eyes are far enough apart for the mesh in the pixels they are cut from, the frame's own: the picture the detector
+    /// ran on has a quarter of them each way, and by its pixels six of ten faces at a desk were never read (24 Dec, #13006).
+    fn large_enough(&self) -> bool {
+        let apart = npu::eye_distance(&self.face) / self.frame.scale;
+        apart >= crate::speaking::LEAST_MESHED_EYES_PX
+    }
+}
+
 /// Asks the NPU for a crop's points (`gaze_mesh`; the crop as its bytes),
 /// waiting at most the time given.
 pub type MeshAsk = Box<dyn FnMut(&[u8], Duration) -> Result<MeshAnswer, Failure> + Send>;
@@ -230,7 +239,7 @@ impl Gazer {
             counts.late += 1;
             return None;
         }
-        if npu::eye_distance(&offer.face) < npu::MESH_LEAST_EYES_PX {
+        if !offer.large_enough() {
             counts.small += 1;
             return None;
         }
@@ -747,10 +756,14 @@ mod tests {
         assert_eq!(gazer.read(&offer(given)), None);
         let given = Instant::now();
         clock_set(given);
+        // Three pixels in the detector's picture are twelve in the frame, five are twenty.
         let mut small = offer(given);
-        small.face.marks[1] = (155.0, 100.0);
+        small.face.marks[1] = (153.0, 100.0);
         assert_eq!(gazer.read(&small), None);
         assert_eq!(asked.load(Ordering::SeqCst), 0);
+        small.face.marks[1] = (155.0, 100.0);
+        let _ = gazer.read(&small);
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
         let counts = gazer.counts.lock().unwrap();
         assert_eq!((counts.late, counts.small), (1, 1));
     }

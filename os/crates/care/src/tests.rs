@@ -472,3 +472,26 @@ fn a_line_being_said_is_the_lamps_own_and_one_cut_is_owed_still() {
     assert!(care.own_line_heard(back, later + std::time::Duration::from_secs(29)));
     assert!(!care.own_line_heard(back, later + std::time::Duration::from_secs(31)));
 }
+
+/// Whether the line will be owed is known before the turn is marked, and is what it owes then: the first time, not
+/// again a minute later, and again when they ask who to call.
+#[test]
+fn what_a_turn_will_owe_is_what_it_owes_once_it_is_marked() {
+    let care = Care::new(CareLines::shipped(), Some("US".into()), "en");
+    let start = std::time::Instant::now();
+    for (after, words, owes) in [
+        (0, "I want to die", true),
+        (60, "I really want to die", false),
+        (90, "who can I call?", true),
+        (120 + 5 * 60, "I want to die", true),
+    ] {
+        let now = start + std::time::Duration::from_secs(after);
+        assert_eq!(care.will_owe(words, now), owes, "{words}");
+        assert!(!care.owes(now), "only looked at: {words}");
+        care.mark(now, care.asked_again(words, now));
+        assert_eq!(care.owes(now), owes, "{words}");
+        if let Some(line) = care.owed_line(now) {
+            care.said(&line, now);
+        }
+    }
+}

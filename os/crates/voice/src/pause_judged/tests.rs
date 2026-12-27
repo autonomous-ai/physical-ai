@@ -5,6 +5,7 @@ pub(crate) fn judged(line: &str, until_us: u64, finished: Finished) -> CallPause
         theirs: None,
         to_others: None,
         others_follow: false,
+        leaves: None,
         line: line.into(),
         until_us,
         finished,

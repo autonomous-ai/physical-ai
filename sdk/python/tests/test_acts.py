@@ -338,7 +338,7 @@ def test_the_list_has_what_an_act_says_itself(tmp_path):
 
 def test_a_reflex_sounds_without_words_and_says_what_it_is():
     told = {act["name"]: act for act in acts(motion.Library(LAMP))}
-    for name, sound in [("hm", "hm"), ("falling_asleep", "breath"), ("waking", "hm")]:
+    for name, sound in [("hm", "hm"), ("falling_asleep", "breath"), ("waking", "waking")]:
         assert told[name]["reflex"] and "voice_only" not in told[name]
         with Script(LAMP, act=name) as script:
             asked = script.hear()

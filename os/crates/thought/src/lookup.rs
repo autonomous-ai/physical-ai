@@ -326,6 +326,38 @@ impl Lookups {
         }
     }
 
+    /// Keep completed, unrelated pages by id. A result still on the way
+    /// has no checkable text yet and cannot cross this revision.
+    pub fn forget_about(&mut self, change: &pai_msgs::thought_forget::ForgetChange) -> Vec<String> {
+        self.since.fetch_add(1, Ordering::AcqRel);
+        self.unasked.retain(|(ask, _)| !change.matches(&ask.words));
+        let mut lost = Vec::new();
+        if let Ok(mut kept) = self.shelf.0.lock() {
+            kept.retain(|(id, _, result)| {
+                let content = result["results"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_object)
+                    .flat_map(|fields| fields.values())
+                    .filter_map(Value::as_str);
+                let words = result["query"]
+                    .as_str()
+                    .into_iter()
+                    .chain(content)
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if change.matches(&words) {
+                    lost.push(id.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        lost
+    }
+
     /// Something was forgotten, or the conversation that asked is gone: what still waits is never
     /// asked, and no answer to what was asked before is told.
     pub fn forget(&mut self) {
@@ -437,6 +469,36 @@ mod tests {
         assert_eq!(
             found.told(),
             "you wanted to look up \"comets\" on the web: not asked: what was said here stays here"
+        );
+    }
+
+    #[test]
+    fn a_forgotten_result_takes_its_page_but_not_the_next_look_up() {
+        let mut lookups = Lookups::start_with(|_| Ok(vec![]));
+        for (id, words, text) in [
+            ("a", "tea", "a green cup"),
+            ("b", "cups", "blue"),
+            ("c", "rice", "a bowl"),
+        ] {
+            lookups.shelf.put(
+                &Ask {
+                    id: id.into(),
+                    ..ask(words)
+                },
+                json!([{"text":text}]),
+            );
+        }
+        let change = pai_msgs::thought_forget::ForgetChange {
+            before: "a".into(),
+            after: "b".into(),
+            about: vec![vec!["cup".into()]],
+        };
+        assert_eq!(lookups.forget_about(&change), ["a", "b"]);
+        assert!(lookups.shelf.answer(&json!({"id":"a"})).is_err());
+        assert!(lookups.shelf.answer(&json!({"id":"b"})).is_err());
+        assert_eq!(
+            lookups.shelf.answer(&json!({"id":"c"})).unwrap()["query"],
+            "rice"
         );
     }
 

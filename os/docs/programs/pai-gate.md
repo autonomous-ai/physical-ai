@@ -1,4 +1,4 @@
-# `pai-gate`: the hard stops
+# `pai-gate`: controls permission to sense, speak and stop
 
 ## What it owns
 
@@ -8,15 +8,13 @@ The hard stops: what the lamp must not do now, whatever any model wants. It can 
 - **A person's stop,** asked once on `act/request`, from a line `pai-mind` judged a stop or from a press. Also from a stop heard in the sound while `pai-mind` is away, since nobody can then say that it was none.
 - **`gate/may_say`:** what may the lamp say? All of it awake, only what a person set to sound at its time once put to sleep, nothing while muted or behind a closed slide ([0.367](../contract/0.367.md)). Begun again, it says nothing of it until it knows.
 - **`gate/hold`:** what the others must hold back. Everything for three seconds after a stop. Its moves and its own words, from the moment `pai-stop` hears what may be a stop until `pai-mind` says what it was.
-- **The record of a person's mute,** on disk, so it is still there after a restart. Today it follows `voice/mute`.
-
-The design also gives it `voice/say` to ask, which is not in the code yet.
+- **The mute record.** The gate restores the person’s choice from disk at startup and publishes `gate/muted`. Until migration finishes, it also checks the old voice record. An unreadable record keeps the lamp muted.
 
 ## What it never does
 
 - It does not hear a stop or judge one. `pai-stop` hears the sound, `pai-mind` judges the words.
 - It does not read the slide or the buttons. That is `pai-controls`.
-- It does not end a move or a sentence itself. `pai-body`, `pai-voice`, `pai-skills` and `pai-act` each do, when they read the stop.
+- It does not end a move or a sentence itself. `pai-body`, `pai-speak`, `pai-skills` and `pai-act` each do, when they read the stop.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -24,40 +22,42 @@ The design also gives it `voice/say` to ask, which is not in the code yet.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
+| `call/verdict` | kept | `pai-mind` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch` | – | `pai-controls` |
-| `gate/hold` | kept | – |
-| `gate/may_say` | kept | – |
-| `gate/muted` | kept | – |
-| `stop/heard` | event | `pai-hear`, `pai-stop` |
+| `gate/hold` | kept | `pai-gate` |
+| `gate/may_say` | kept | `pai-gate` |
+| `gate/muted` | kept | `pai-gate` |
+| `stop/heard` | event | `pai-stop` |
 | `stop/settled` | kept | `pai-mind` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `voice/state` | – | `pai-speak` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
-| `gate/hold` | kept | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-voice`, `pai-world` |
-| `gate/may_say` | kept | `pai-act`, `pai-mind`, `pai-speak` |
-| `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
-| `gate/senses` | kept | `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-voice`, `pai-world` |
-| `voice/say` (the design's; not seen in the code) | – | `pai-voice`; by the design, not seen in the code: `pai-expression`, `pai-mind`, `pai-skills`, `pai-world` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
+| `gate/hold` | kept | `pai-act`, `pai-body`, `pai-bridge`, `pai-gate`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world` |
+| `gate/may_say` | kept | `pai-act`, `pai-gate`, `pai-mind`, `pai-speak` |
+| `gate/muted` | kept | `lamp-update`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-controls`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `gate/senses` | kept | `lamp-update`, `pai-cloud`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-mind`, `pai-npu`, `pai-same-voice`, `pai-seen`, `pai-skills`, `pai-sound`, `pai-thought`, `pai-world` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
 | `gate/ask_stop` | `pai-mind` |
 | `gate/mute` | `pai-cloud`, `pai-control`, `pai-controls`, `pai-mind` |
 
+No fixed bus service or action called.
+
 ## Its code and tests
 
-- **Code:** `os/crates/gate`
+- Start in [`os/crates/gate/src/main.rs`](../../../os/crates/gate/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-gate.service`
 - **Tests:** beside the code and in `os/crates/gate/tests/full_log.rs`, `os/crates/gate/tests/program.rs`, `os/crates/gate/tests/who_tells_the_slide.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-gate`
+- From `os/` run `cargo test --locked -p pai-gate --lib`.
 - **Scenes that check a topic it writes:** `act-dance-wait`, `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `asleep-called-off`, `first-hold-new-wish`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `see-unwatched`, `sleeps-and-rings`, `slide-sleeps`, `thought-feeling-acts`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-waited`, `thought-welcome`, `told-to-sleep`
 
 <!-- /facts -->

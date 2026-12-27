@@ -370,6 +370,8 @@ fn as_said(word: &HearingWord) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: word.from_us,
         words: word.words.clone(),
@@ -414,6 +416,18 @@ pub(super) fn said_from(line: &HearingLine, now_us: u64) -> (u64, u64) {
     (line.start_us, until_us)
 }
 
+/// `line`, over, as the judge is told it, whether it is asked about it or not.
+fn as_judged(bus: &Bus, line: &HearingLine, own: &Saying, now_us: u64) -> Option<String> {
+    let (line, world) = (as_seen(bus, line.clone()), room_now(bus)?);
+    let (from_us, until_us) = said_from(&line, now_us);
+    let heard = Heard {
+        saying: own.between(from_us, until_us),
+        so_far: own.so_far(world.happened.as_ref(), now_us, line.start_us),
+        ..Heard::of(&line, now_us, &world)?
+    };
+    Some(for_me::told(&heard))
+}
+
 /// How a line nothing called is asked about: the model, and the runtime its answers come on.
 pub struct Asking {
     pub model: Arc<dyn Model>,
@@ -435,6 +449,8 @@ struct Beside<'a> {
     sounds: Sounds,
     /// What the lamp itself was saying meanwhile.
     saying: Option<String>,
+    /// Whether that was a question.
+    asking: bool,
     /// All it has said of late, for what the room's list doesn't have yet.
     own: &'a Saying,
     /// Nobody has answered it, for so long: it is asked about once more.
@@ -461,6 +477,7 @@ impl Asking {
         let heard = Heard {
             sounds: beside.sounds,
             saying: beside.saying,
+            asking: beside.asking,
             so_far: beside
                 .own
                 .so_far(world.happened.as_ref(), now_us, line.start_us),
@@ -505,12 +522,20 @@ impl Asking {
                     let to = if by_sound {
                         for_me::To::Lamp
                     } else {
-                        match for_me::ask_in(question, &*judge, &heard).await {
-                            Err(why) if by_talks && !why.in_reach() => {
-                                eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
-                                for_me::ask(&*model, &heard).await?
+                        let whom = async {
+                            match for_me::ask_in(question, &*judge, &heard).await {
+                                Err(why) if by_talks && !why.in_reach() => {
+                                    eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
+                                    for_me::ask(&*model, &heard).await
+                                }
+                                said => said,
                             }
-                            said => said?,
+                        };
+                        // Beside it, whether it heard its own voice. A stop's question has that in it already.
+                        let own = async { !heard.sounds.stop && for_me::own_words(&*judge, &heard).await };
+                        match for_me::whom_or_own(whom, own).await? {
+                            (_, true) => for_me::To::Own,
+                            (to, false) => to,
                         }
                     };
                     let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
@@ -773,6 +798,25 @@ fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause,
     let _ = pauses.publish_json(now_us, said);
 }
 
+/// Tells the voice whose answer `line`, which is over, leaves alone, if one is under way ([`crate::behind`]).
+fn tell_what_it_leaves(
+    pauses: &mut Publisher,
+    answering: Option<&Answering>,
+    line: &HearingLine,
+    now_us: u64,
+) {
+    let Some((mind, _)) = answering else { return };
+    let Some(leaves) = aloud::leaves(mind, line.clone()) else {
+        return;
+    };
+    let nobody = Err(NoAnswer("not asked".into()));
+    let said = CallPause {
+        leaves: Some(leaves),
+        ..whose(line.line.clone(), line.start_us.max(1), nobody, now_us)
+    };
+    let _ = pauses.publish_json(now_us, &said);
+}
+
 /// What the voice is told of a line with others in it.
 fn whose(
     line: String,
@@ -791,6 +835,7 @@ fn whose(
         theirs: said.unwrap_or_default(),
         to_others: None,
         others_follow: false,
+        leaves: None,
         at_us: now_us,
     }
 }
@@ -1038,6 +1083,12 @@ pub fn serve(
                         heard.sounds = sounds;
                         Some(heard.room(&world))
                     });
+                    if line.r#final
+                        && let Some((mind, _)) = answering
+                        && let Some(told) = as_judged(bus, &line, &own, now_us)
+                    {
+                        mind.heard_so(&line.line, told);
+                    }
                     // Why a near hearing called or didn't: how its words open, by
                     // kind, never which words (hear-m2, #12464, 24 Dec: 0.899 and
                     // 0.843 didn't, and nothing told why).
@@ -1296,6 +1347,7 @@ pub fn serve(
                     let beside = Beside {
                         sounds,
                         saying,
+                        asking: own.asks_between(from_us, to_us),
                         own: &own,
                         unanswered: None,
                     };
@@ -1375,6 +1427,7 @@ pub fn serve(
                 let beside = Beside {
                     sounds,
                     saying: own.between(from_us, until_us),
+                    asking: own.asks_between(from_us, until_us),
                     own: &own,
                     unanswered: None,
                 };
@@ -1408,6 +1461,7 @@ pub fn serve(
             let beside = Beside {
                 sounds: call.sounds(&id),
                 saying: own.between(line.start_us, until_us),
+                asking: own.asks_between(line.start_us, until_us),
                 own: &own,
                 unanswered: Some(Duration::from_micros(now_us.saturating_sub(until_us))),
             };
@@ -1424,9 +1478,13 @@ pub fn serve(
                 mind.begin(talk, &asking.runtime);
             }
         }
-        over.clear();
+        // Before anybody has judged whom it was for: an answer owed to somebody else waits for that no longer.
+        for line in over.iter().filter(|line| line.r#final) {
+            tell_what_it_leaves(&mut pauses, answering, line, now_us);
+        }
         settled.coming.retain(|(line, _)| call.knows(&line.line));
         settled.writers_gone(bus, answering);
+        over.clear();
         for had in settled.had.drain(..) {
             let _ = out.publish_json(now_us, &had);
         }
@@ -1483,6 +1541,14 @@ pub fn serve(
                     .any(|line| line.id == verdict.line && line.answer == Some(Answer::ByName))
             {
                 mind.called_by_name(&verdict.line);
+            }
+            // Once more, as another answer may be under way by now: read before the verdict, which would end that one.
+            if verdict.settled
+                && verdict.called.open
+                && let Some((mind, _)) = answering
+                && let Some(line) = mind.line_heard(&verdict.line)
+            {
+                tell_what_it_leaves(&mut pauses, answering, &line, now_us);
             }
             let _ = out.publish_json(now_us, &verdict);
         }

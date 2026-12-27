@@ -1,133 +1,166 @@
-//! The lamp's sounds with no words: "hm?" to a tap on its head, the breath it falls asleep with, and the ring before
-//! the words of what somebody set. Made here, the same every time.
+//! The lamp's sounds with no words: "hm?" to a tap on its head, another as it is woken, the breath it falls asleep with,
+//! and the ring before the words of what somebody set. Made here.
 use pai_msgs::{OwnSound, Ring};
 
-/// The samples of `sound`, 24 kHz, one channel.
-pub fn samples(sound: OwnSound) -> Vec<i16> {
-    match sound {
-        OwnSound::Hm => hum(DBFS),
-        OwnSound::Breath => breath(DBFS),
-    }
+/// The samples of `sound`, 24 kHz, one channel. Each `telling` is a little another one, as nobody says "hm?" twice alike.
+pub fn samples(sound: OwnSound, telling: &str) -> Vec<i16> {
+    let shape = match sound {
+        OwnSound::Hm => &HM,
+        OwnSound::Waking => &WAKING,
+        OwnSound::Breath => &BREATH,
+    };
+    let mut samples = as_loud_as(&throat(shape, telling), DBFS);
+    samples.resize(samples.len().div_ceil(CHUNK) * CHUNK, 0);
+    samples
 }
 
 /// Speaker samples a second.
 pub const RATE: u32 = 24_000;
 /// Samples in one speaker chunk.
 pub const CHUNK: usize = 240;
-/// The two tones, the second a major third above the first, as a voice
-/// rises on a question. Their overtones carry them on a small speaker.
-pub const TONES_HZ: [f64; 2] = [330.0, 415.0];
-/// How long each tone lasts, and the breath between them.
-pub const TONE_MS: [u32; 2] = [110, 160];
-pub const BETWEEN_MS: u32 = 30;
-/// Each tone glides up this much across its length: a hum, not a beep.
-pub const GLIDE: f64 = 0.04;
-/// Fade in and out of each tone, so neither starts or ends with a click.
-pub const FADE_MS: u32 = 25;
 /// How loud while it sounds, as RMS.
 pub const DBFS: f64 = OwnSound::DBFS;
-/// The hum at `dbfs` RMS while it sounds: a whole number of chunks, zero
-/// after the end of the sound.
-pub fn hum(dbfs: f64) -> Vec<i16> {
-    // A fundamental with two soft overtones, scaled so that a steady stretch
-    // of it has the asked-for RMS.
-    const OVERTONES: [f64; 3] = [1.0, 0.35, 0.12];
-    let power: f64 = OVERTONES.iter().map(|a| a * a / 2.0).sum();
-    let amplitude = 32_767.0 * 10f64.powf(dbfs / 20.0) / power.sqrt();
-    let samples_of = |ms: u32| (RATE * ms / 1_000) as usize;
-    let fade = samples_of(FADE_MS);
-    let mut samples = Vec::new();
-    for (index, (hertz, ms)) in TONES_HZ.iter().zip(TONE_MS).enumerate() {
-        if index > 0 {
-            samples.resize(samples.len() + samples_of(BETWEEN_MS), 0);
-        }
-        let length = samples_of(ms);
-        let mut phase = 0.0_f64;
-        for n in 0..length {
-            let edge = n.min(length - 1 - n);
-            let gain = if edge < fade {
-                0.5 - 0.5 * (std::f64::consts::PI * edge as f64 / fade as f64).cos()
-            } else {
-                1.0
-            };
-            let pitch = hertz * (1.0 + GLIDE * n as f64 / length as f64);
-            phase += 2.0 * std::f64::consts::PI * pitch / f64::from(RATE);
-            let value: f64 = OVERTONES
-                .iter()
-                .enumerate()
-                .map(|(k, a)| a * ((k + 1) as f64 * phase).sin())
-                .sum();
-            samples.push((amplitude * gain * value).round() as i16);
-        }
-    }
-    samples.resize(samples.len().div_ceil(CHUNK) * CHUNK, 0);
-    samples
+
+/// A course over the sound: where along it, from 0 to 1, and how much there.
+type Course = &'static [[f64; 2]];
+
+/// A sound of a throat, by what can be measured on a person's. Two pure notes with a gap between them, as "hm?" was, are
+/// a busy signal to a model that names sounds, and a tone from end to end is no breath (27 Dec 2026, #13006).
+struct Shape {
+    lasts_ms: u32,
+    /// The pitch in Hz. The lamp's voice speaks around 250, from 200 to 360.
+    pitch: Course,
+    loud: Course,
+    /// How much of it is air, from 0, all voice, to 1, all breath.
+    air: Course,
+    /// What the mouth lets through: the pitch of each place where it rings, how wide that is, and how much of it.
+    mouth: &'static [[f64; 3]],
 }
 
-/// The falling breath as a hand's sleep settles (#1362): a sigh, an exhale
-/// whose breathy noise darkens as it fades, with a faint hum under it
-/// falling from [`SIGH_HZ`]'s first to its second, so a small speaker
-/// carries it as a creature's and not as a hiss. Never a tone that stands
-/// alone: a breath, not a beep.
-pub const BREATH_MS: u32 = OwnSound::BREATH_MS;
-/// It comes in over this, then fades over the rest.
-pub const BREATH_IN_MS: u32 = 120;
-/// The hum under it, falling a fourth, as a voice falls settling down.
-pub const SIGH_HZ: [f64; 2] = [247.0, 185.0];
-/// Where the breathy noise is brightest at its start, and its end.
-pub const BREATH_BRIGHT_HZ: [f64; 2] = [1_400.0, 350.0];
-/// The hum's share of the sound, by amplitude: under the breath.
-const SIGH_SHARE: f64 = 0.35;
+/// The lips nearly closed.
+const HUMS: &[[f64; 3]] = &[
+    [380.0, 90.0, 1.0],
+    [1_150.0, 160.0, 0.35],
+    [2_500.0, 250.0, 0.15],
+    [3_500.0, 350.0, 0.06],
+];
+/// A little open, as somebody breathes out.
+const BREATHES: &[[f64; 3]] = &[
+    [620.0, 160.0, 1.0],
+    [1_350.0, 220.0, 0.5],
+    [2_700.0, 350.0, 0.25],
+];
 
-/// The sigh at `dbfs` RMS over its loudest tenth of a second: a whole
-/// number of chunks, zero after the end of the sound. The same every time.
-pub fn breath(dbfs: f64) -> Vec<i16> {
-    let length = (RATE * BREATH_MS / 1_000) as usize;
-    let rise = (RATE * BREATH_IN_MS / 1_000) as usize;
-    // A small fixed noise source (xorshift), so the sound is the same
-    // every time and a test can hold it.
-    let mut state: u32 = 0x9E37_79B9;
-    let mut noise = move || {
+/// "Hm?": one breath, a small dip and then up, as a question. A person's is 0.27 s long (64 of 17 people).
+const HM: Shape = Shape {
+    lasts_ms: 360,
+    pitch: &[[0.0, 262.0], [0.35, 222.0], [1.0, 330.0]],
+    loud: &[[0.0, 0.0], [0.12, 0.8], [0.6, 1.0], [0.8, 0.8], [1.0, 0.0]],
+    air: &[[0.0, 0.6], [0.15, 0.12], [0.8, 0.12], [1.0, 0.7]],
+    mouth: HUMS,
+};
+/// "Mmm?" out of a sleep: lower, slower and with more air, and only its end asks.
+const WAKING: Shape = Shape {
+    lasts_ms: 620,
+    pitch: &[[0.0, 205.0], [0.35, 185.0], [0.6, 188.0], [1.0, 250.0]],
+    loud: &[[0.0, 0.0], [0.2, 0.7], [0.55, 1.0], [0.8, 0.7], [1.0, 0.0]],
+    air: &[[0.0, 0.6], [0.3, 0.2], [0.75, 0.18], [1.0, 0.7]],
+    mouth: HUMS,
+};
+/// The breath as a hand puts it to sleep: some voice as it begins to fall, and then air alone. A person's sigh is 0.76 s
+/// long, there in 0.06 s and gone over 0.4, with a voice in a quarter of it (281 people).
+const BREATH: Shape = Shape {
+    lasts_ms: OwnSound::BREATH_MS,
+    pitch: &[[0.0, 240.0], [0.4, 205.0], [1.0, 175.0]],
+    loud: &[
+        [0.0, 0.0],
+        [0.09, 1.0],
+        [0.25, 0.8],
+        [0.6, 0.35],
+        [1.0, 0.0],
+    ],
+    air: &[
+        [0.0, 0.75],
+        [0.12, 0.55],
+        [0.3, 0.8],
+        [0.5, 1.0],
+        [1.0, 1.0],
+    ],
+    mouth: BREATHES,
+};
+/// How far one telling's pitch lies from another's at the most, and how much each period differs from the one before.
+const TELLINGS_DIFFER: f64 = 0.05;
+const PERIODS_DIFFER: f64 = 0.02;
+/// The share of each period in which the throat is open.
+const OPEN: f64 = 0.6;
+
+/// How much of `course` there is at `along`, with no corner in it.
+fn at(course: Course, along: f64) -> f64 {
+    let next = course.iter().position(|[to, _]| *to >= along);
+    let next = next.unwrap_or(course.len() - 1).max(1);
+    let ([from, was], [to, will]) = (course[next - 1], course[next]);
+    let share = ((along - from) / (to - from)).clamp(0.0, 1.0);
+    was + (will - was) * (0.5 - 0.5 * (std::f64::consts::PI * share).cos())
+}
+
+/// `shape` as a throat makes it: a pulse for each period, no two of them quite alike, and air, through the mouth.
+fn throat(shape: &Shape, telling: &str) -> Vec<f64> {
+    use std::f64::consts::{PI, TAU};
+    let rate = f64::from(RATE);
+    let length = (RATE * shape.lasts_ms / 1_000) as usize;
+    // Chance that is the same for the same telling (FNV, then xorshift).
+    let mut state = (telling.bytes()).fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+        (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    }) | 1;
+    let mut chance = move || {
         state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        f64::from(state) / f64::from(u32::MAX) * 2.0 - 1.0
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1_u64 << 53) as f64 * 2.0 - 1.0
     };
-    let mut shaped = Vec::with_capacity(length);
-    let (mut low, mut phase) = (0.0_f64, 0.0_f64);
+    let higher = 1.0 + TELLINGS_DIFFER * chance();
+    // Of each place where the mouth rings: what it keeps of its last two samples, and those.
+    let mut rings: Vec<([f64; 3], [f64; 2])> = (shape.mouth.iter())
+        .map(|[hertz, wide, _]| {
+            let keeps = (-PI * wide / rate).exp();
+            let (one, two) = (2.0 * keeps * (TAU * hertz / rate).cos(), -keeps * keeps);
+            ([1.0 - one - two, one, two], [0.0; 2])
+        })
+        .collect();
+    let (mut phase, mut pulse) = (0.0_f64, 0.0_f64);
+    let (mut differs, mut louder) = (1.0, 1.0);
+    let mut made = Vec::with_capacity(length);
     for n in 0..length {
         let along = n as f64 / length as f64;
-        // In fast, out slowly, as breath leaves.
-        let gain = if n < rise {
-            0.5 - 0.5 * (std::f64::consts::PI * n as f64 / rise as f64).cos()
-        } else {
-            let out = (n - rise) as f64 / (length - rise) as f64;
-            (1.0 - out).powi(2)
-        };
-        // The noise through a one-pole low-pass whose corner falls.
-        let corner = BREATH_BRIGHT_HZ[0] * (BREATH_BRIGHT_HZ[1] / BREATH_BRIGHT_HZ[0]).powf(along);
-        let pole = (-2.0 * std::f64::consts::PI * corner / f64::from(RATE)).exp();
-        low = (1.0 - pole) * noise() + pole * low;
-        let pitch = SIGH_HZ[0] * (SIGH_HZ[1] / SIGH_HZ[0]).powf(along);
-        phase += 2.0 * std::f64::consts::PI * pitch / f64::from(RATE);
-        shaped.push(gain * ((1.0 - SIGH_SHARE) * low + SIGH_SHARE * phase.sin()));
+        let hertz = at(shape.pitch, along) * higher * differs;
+        phase += hertz / rate;
+        if phase >= 1.0 {
+            phase -= 1.0;
+            differs = 1.0 + PERIODS_DIFFER * chance();
+            louder = 1.0 + 4.0 * PERIODS_DIFFER * chance();
+        }
+        let is_open = phase < OPEN;
+        let was = std::mem::replace(
+            &mut pulse,
+            if is_open {
+                (PI * phase / OPEN).sin().powi(2)
+            } else {
+                0.0
+            },
+        );
+        let voice = (pulse - was) * rate / hertz / 6.0 * louder;
+        let breath = chance() * 0.87 * if is_open { 1.0 } else { 0.35 };
+        let air = at(shape.air, along);
+        let given = voice * (1.0 - air) + breath * air;
+        let mut sample = 0.0;
+        for (([takes, one, two], last), [.., much]) in rings.iter_mut().zip(shape.mouth) {
+            let now = *takes * given + *one * last[0] + *two * last[1];
+            *last = [now, last[0]];
+            sample += much * now;
+        }
+        made.push(sample * at(shape.loud, along));
     }
-    // Scaled so that its loudest tenth of a second has the asked-for RMS.
-    let window = (RATE / 10) as usize;
-    let loudest = (0..=length - window)
-        .step_by(CHUNK)
-        .map(|start| {
-            let sum: f64 = shaped[start..start + window].iter().map(|v| v * v).sum();
-            (sum / window as f64).sqrt()
-        })
-        .fold(0.0_f64, f64::max);
-    let scale = 32_767.0 * 10f64.powf(dbfs / 20.0) / loudest;
-    let mut samples: Vec<i16> = shaped
-        .iter()
-        .map(|value| (value * scale).round() as i16)
-        .collect();
-    samples.resize(length.div_ceil(CHUNK) * CHUNK, 0);
-    samples
+    made
 }
 
 /// A ring, and where each telling of it ends: it may end early at any of these places, and at no other.
@@ -225,6 +258,37 @@ mod tests {
         };
         let parts = samples.windows((RATE / 10) as usize).step_by(CHUNK);
         20.0 * (parts.map(power).fold(0.0, f64::max).sqrt() / 32_767.0).log10()
+    }
+
+    const ALL: [OwnSound; 3] = [OwnSound::Hm, OwnSound::Waking, OwnSound::Breath];
+
+    /// As loud as the others, with no click at either end and no hole within, and gone once it says so.
+    #[test]
+    fn each_is_one_sound_from_its_begin_to_its_end() {
+        for sound in ALL {
+            let told = samples(sound, "a-1");
+            assert_eq!(told.len() % CHUNK, 0);
+            assert!((loudest_dbfs(&told) - DBFS).abs() < 0.1, "{sound:?}");
+            let ends = told[..24].iter().chain(&told[told.len() - 24..]);
+            assert!(ends.clone().all(|one| one.unsigned_abs() < 40), "{sound:?}");
+            // Its middle, in pieces of 20 ms.
+            let middle = &told[told.len() / 10..told.len() * 4 / 5];
+            for piece in middle.chunks_exact(480) {
+                let most = piece.iter().map(|one| one.unsigned_abs()).max();
+                assert!(most > Some(300), "{sound:?}: {most:?}");
+            }
+        }
+        let breath = samples(OwnSound::Breath, "a-1").len();
+        assert_eq!(breath, (OwnSound::BREATH_MS * RATE / 1_000) as usize);
+    }
+
+    /// The same ask sounds the same if it is made again, and no other ask does.
+    #[test]
+    fn no_two_tellings_are_the_same() {
+        for sound in ALL {
+            assert_eq!(samples(sound, "a-1"), samples(sound, "a-1"));
+            assert_ne!(samples(sound, "a-1"), samples(sound, "a-2"));
+        }
     }
 
     /// Who waits for the end of the words counts on this.
