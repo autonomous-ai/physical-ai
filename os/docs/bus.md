@@ -151,7 +151,15 @@ with none, or a read that failed), says no `clock`. A build from before `clock` 
 does any field it does not know, and reads the rest as before; a header
 without it reads to a new build as one with no clock. Controls' state
 publisher says it whenever Controls' stamp clock is this boot's (queue
-#3997, C). The `kind` is one of two:
+#3997, C).
+
+**Which clock a recording has.** `at_unix_ms` and the journal's `__REALTIME_TIMESTAMP` are both the lamp's wall clock: the same
+`mind/decision` is 1 ms apart in them (118 of them, 27 Dec). The `at` of a list played from a Mac (`bus.jsonl`) is **that Mac's
+clock**. How far the lamp's is ahead stands in the list's `run.json` as `offset_ms`, another one for each list (391 to 497 ms that
+day): add it before you hold a list against the journal, or against a time inside a message. Otherwise words seem to have come
+half a second before the lamp took them up, in every line alike.
+
+The `kind` is one of two:
 
 - `latest`: a value that replaces the one before it (where the joints are).
   The publisher sends it, then puts the same bytes in `latest`, written
