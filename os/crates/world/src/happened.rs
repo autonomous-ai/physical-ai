@@ -21,6 +21,8 @@ struct Line {
     /// When it was over, once it was read.
     heard_us: Option<u64>,
     care: bool,
+    /// Whose voice it was, where the ears gave it a number.
+    voice: Option<u64>,
     /// `pai-call`'s settled word, and whether an entry has told it.
     called: Option<Called>,
     said_to: Option<pai_msgs::SaidTo>,
@@ -33,6 +35,7 @@ pub(crate) struct List {
     /// sound of it was never said.
     said_us: [u64; 2],
     pub(crate) task_faces: std::collections::BTreeMap<String, u64>,
+    pub(crate) task_voices: std::collections::BTreeMap<String, u64>,
     n: u64,
     entries: VecDeque<Happened>,
     /// Read since [`Self::told`], not numbered yet: the topics are read one after another, so what
@@ -167,6 +170,7 @@ impl List {
         at_us: u64,
     ) {
         let known = self.line(&line.line);
+        known.voice = known.voice.or(line.sound.and_then(|sound| sound.voice));
         if known.heard_us.is_some() {
             // Coming is a repeat of the first words and NotRead found no replacement.
             if matches!(line.again, Some(ReadAgain::Better | ReadAgain::None)) {
@@ -218,6 +222,11 @@ impl List {
                 Some(line.line.clone()),
             )
         });
+    }
+
+    /// The number of the voice that said `line`.
+    pub(crate) fn voice_of(&self, line: &str) -> Option<u64> {
+        self.lines.iter().find(|known| known.id == line)?.voice
     }
 
     /// Whether `line` was over before.
@@ -469,6 +478,7 @@ impl List {
     pub(crate) fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
         self.task_faces.clear();
+        self.task_voices.clear();
         for told in self.entries.iter_mut().chain(&mut self.new) {
             told.person = None;
         }
@@ -539,6 +549,7 @@ impl List {
         }
         WorldHappened {
             task_faces: self.task_faces.clone(),
+            task_voices: self.task_voices.clone(),
             picture: self.picture,
             n: self.n,
             entries: self.entries.iter().cloned().collect(),

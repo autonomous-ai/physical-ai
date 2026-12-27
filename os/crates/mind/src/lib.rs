@@ -1330,6 +1330,8 @@ pub struct Mind {
     pub waits_for: Arc<asked_first::Waits>,
     /// The reminder or timer that is due, and the ended work they weren't told of ([`owed`]).
     owed: std::sync::Mutex<Vec<owed::Owed>>,
+    /// Held while the model is asked whether they have had it ([`Mind::had_it`]).
+    having: tokio::sync::Mutex<()>,
     /// Which decisions and answers carried each open read-back. IDs only.
     readbacks: std::sync::Mutex<asked_first::Readbacks>,
     /// The work there is, as `tasks/progress` said it last ([`work`]).
@@ -1890,6 +1892,7 @@ impl Mind {
             asked_first: std::sync::Mutex::default(),
             waits_for: Arc::default(),
             owed: std::sync::Mutex::default(),
+            having: tokio::sync::Mutex::default(),
             readbacks: std::sync::Mutex::default(),
             works: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -2872,7 +2875,7 @@ impl Mind {
             if looks {
                 // So had it said what it does only now. What failed, or is to be asked first, it still tells.
                 looks = (calls.iter().zip(&results))
-                    .all(|(call, result)| undone::is_done(&call.name, result));
+                    .all(|(call, result)| undone::is_done(call, result));
                 looked = !looks;
                 if looked {
                     self.held.looked_back(&line.line);
@@ -3501,10 +3504,7 @@ impl Mind {
                 stop(self.actors.clone(), asked, answer.ask_id(at)).await
             }
         };
-        if calls
-            .iter()
-            .any(|call| !acts::is_harmless_twice(&call.name))
-        {
+        if calls.iter().any(|call| !acts::is_harmless_twice(call)) {
             self.wait_on_newer_lines(turn, line, answer).await;
         }
         let mut results = Vec::new();
@@ -3848,10 +3848,7 @@ impl Mind {
             .await;
             match done {
                 Ok((act, mut result)) => {
-                    if name == acts::TURN_SKILLS
-                        && calls[at].args["to"].is_null()
-                        && result["result"]["skills"].is_object()
-                    {
+                    if acts::only_asks(&calls[at]) && result["result"]["skills"].is_object() {
                         let (list, here) = self.skills_listed().await;
                         list.explain_switches(
                             &mut result["result"]["skills"],
@@ -3874,7 +3871,7 @@ impl Mind {
                     }
                     // An act its actor took ends with an outcome under the ask's id; one refused
                     // has none, and neither has a read (`list_reminders`): it is told at once.
-                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at].name) {
+                    if act.is_some() && result["ok"] == true && has_outcome(&calls[at]) {
                         // With nothing heard yet, the end of a motion, or of a skill whose note
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
@@ -5135,6 +5132,12 @@ impl Mind {
         Some(kept.by.clone())
     }
 
+    /// The number of the voice that said `line`, where no face was seen saying it. Blocking.
+    pub(crate) fn voice_said(&self, line: &str) -> Option<u64> {
+        let heard = self.senses.heard_line(line)?;
+        heard.sound.filter(|_| heard.face.is_none())?.voice
+    }
+
     /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
     async fn line_told(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let (senses, line) = (self.senses.clone(), line.to_owned());
@@ -5581,8 +5584,9 @@ struct Round {
 }
 
 /// Whether a function's act ends with a `act/progress`: one that only reads has none.
-fn has_outcome(name: &str) -> bool {
-    !pai_schedule::tools::is_tool(name) || pai_schedule::tools::changes(name)
+fn has_outcome(call: &Call) -> bool {
+    let schedule = pai_schedule::tools::is_tool(&call.name);
+    !acts::only_asks(call) && (!schedule || pai_schedule::tools::changes(&call.name))
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
