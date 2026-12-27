@@ -248,6 +248,17 @@ pub(crate) fn told(list: &WorldHappened, told: &Told<'_>) -> Vec<(u64, String)> 
         .flat_map(|stay| stay.who(told))
         .collect();
     all.sort_by_key(|(_, from_us, until)| began(*from_us, *until));
+    // Whether the eyes were shut in between, so that nobody can say who was there.
+    let shut = |from: u64, to: u64| {
+        (list.entries.iter())
+            .filter(|entry| {
+                matches!(
+                    entry.kind,
+                    WorldEventKind::SlideShut | WorldEventKind::Muted
+                )
+            })
+            .any(|entry| from <= entry.at_us && entry.at_us < to)
+    };
     let mut lines = Vec::new();
     // When the one speaking now was last seen before.
     let mut theirs: Option<Until> = None;
@@ -263,6 +274,7 @@ pub(crate) fn told(list: &WorldHappened, told: &Told<'_>) -> Vec<(u64, String)> 
                 if let Some(Until::Gone(gone)) = theirs
                     && gone < from
                     && !others(gone)
+                    && !shut(gone, from)
                 {
                     let span = span(Some(gone), Until::Gone(from), told.now_us);
                     lines.push((gone, format!("{span}, nobody was here that you saw")));
@@ -582,6 +594,26 @@ mod tests {
                 "from 24 to 8 min ago, Ben was here",
                 "since 9 min ago, the one speaking to you now is here again",
             ]
+        );
+    }
+
+    /// They go, and the slide is shut only then: that nobody came isn't known either.
+    #[test]
+    fn a_slide_shut_after_they_left_leaves_open_who_came() {
+        let in_view = |s: u64| match s {
+            5..300 | 900.. => vec![("f1", Some(ANA))],
+            _ => vec![],
+        };
+        let slide = |s: u64, lamp: &mut pai_world::World| {
+            let shut = (500..880).contains(&s);
+            let shut = json!({"open": !shut, "why": shut.then_some("slide")});
+            lamp.senses(&serde_json::from_value(shut).unwrap(), BEGUN + s * S);
+        };
+        let told = day(1_200, "f1", in_view, slide);
+        assert_eq!(told.len(), 2, "{told:?}");
+        assert!(
+            told.iter().all(|line| line.contains("the one speaking")),
+            "{told:?}"
         );
     }
 
