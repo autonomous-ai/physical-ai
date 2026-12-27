@@ -3410,6 +3410,57 @@ fn the_volume_and_pace_come_from_their_owners() {
     }
 }
 
+/// At ten in the evening somebody says "louder". It is as loud as the night lets it be, and it knows that and until when.
+#[test]
+fn a_volume_the_night_holds_down_says_so_and_until_when() {
+    use pai_msgs::{OutputCap, OutputCaps, SpeakerVolume};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let (volume, caps) = (SpeakerVolume::declaration(), OutputCaps::declaration());
+    let mut volume =
+        (bus.publisher_declared(SpeakerVolume::TOPIC, &volume, SpeakerVolume::SOURCE)).unwrap();
+    let mut held = (bus.publisher_declared(OutputCaps::TOPIC, &caps, OutputCaps::SOURCE)).unwrap();
+    let loudest = json!({"volume": 100, "muted": false});
+    (volume.publish_json(pai_bus::monotonic_us(), &loudest)).unwrap();
+    let plain = "Your speaking volume now: 100 of 100, as loud as it goes.";
+    let now_ms = clock::wall_ms().unwrap();
+    let cap = |skill: &str, for_ms: i64, light, volume| OutputCap {
+        source: format!("skill-{skill}"),
+        token: "window-1".into(),
+        issued_unix_ms: now_ms - 3_600_000,
+        valid_until_unix_ms: now_ms.checked_add_signed(for_ms).unwrap(),
+        light_channel_max: light,
+        volume_raw_max: volume,
+    };
+    let night = |for_ms| cap("bedtime-morning", for_ms, Some(24), Some(35));
+    let (zone, _) = time::zone_now().unwrap();
+    let until = time::local_of(&zone, now_ms + 3_600_000);
+    let told = format!(
+        "{plain} Your skill bedtime-morning holds it down until {}: 100 is quieter than without it, and no louder is \
+         possible while it holds.",
+        &until[11..]
+    );
+    for (entries, expected) in [
+        (vec![night(3_600_000)], told.as_str()),
+        // The tightest of them is the one that counts.
+        (
+            vec![cap("a-hush", 60_000, None, Some(60)), night(3_600_000)],
+            &told,
+        ),
+        // It is over, or it holds the light alone, or nothing holds.
+        (vec![night(-1)], plain),
+        (vec![cap("dim", 3_600_000, Some(24), None)], plain),
+        (vec![], plain),
+    ] {
+        let at_us = pai_bus::monotonic_us();
+        let state = json!({"stamp": {"clock_id": "b", "at_us": at_us, "sequence": 1},
+            "session_id": "0123456789abcdef", "revision": 1, "entries": entries});
+        held.publish_json(at_us, &state).unwrap();
+        assert_eq!(senses.speech_settings(), expected);
+    }
+}
+
 /// Each setting is told as its own program says it, and none that no program says.
 #[test]
 fn on_the_bus_the_mind_reads_which_settings_are_on() {

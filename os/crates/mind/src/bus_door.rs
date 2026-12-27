@@ -992,6 +992,26 @@ impl BusSenses {
         (!message.expired).then(|| message.parse().ok())?
     }
 
+    /// Which skill holds the volume down now, and until when (`output/caps`): its numbers are shares of what is allowed,
+    /// so 100 is then quieter than by day, and nothing else tells the talk why it gets no louder.
+    fn held_quiet(&self) -> Option<String> {
+        let caps: pai_msgs::OutputCaps = self.kept(pai_msgs::OutputCaps::TOPIC)?;
+        let now_ms = crate::clock::wall_ms()?;
+        let holds = caps.entries.iter().filter(|cap| cap.active_at(now_ms));
+        let tightest = holds
+            .filter(|cap| cap.volume_raw_max.is_some())
+            .min_by_key(|cap| cap.volume_raw_max)?;
+        let who = tightest.source.strip_prefix("skill-")?;
+        let until = crate::time::zone_now().map_or_else(String::new, |(zone, _)| {
+            let at = crate::time::local_of(&zone, tightest.valid_until_unix_ms);
+            format!(" until {}", &at[at.len() - 5..])
+        });
+        Some(format!(
+            " Your skill {who} holds it down{until}: 100 is quieter than without it, and no louder is possible while it \
+             holds."
+        ))
+    }
+
     fn consents(&self) -> Option<pai_msgs::ConsentState> {
         let held = self.consents.lock().ok()?;
         let (at, said) = held.as_ref()?;
@@ -1420,6 +1440,7 @@ impl Senses for BusSenses {
                 _ => "",
             };
             text = format!("Your speaking volume now: {volume} of 100{limit}.");
+            text.push_str(&self.held_quiet().unwrap_or_default());
         }
         if let Some(voice) = self.kept::<SetupVoice>(SetupVoice::TOPIC)
             && voice.check().is_ok()

@@ -98,6 +98,10 @@ later snapshots unavailable until reopen. Initialized time means 2020–2099;
 it is a sanity check, not proof of synchronization. Unknown time retains
 restored restrictions and refuses new caps; an explicit token removal works.
 
+The ceiling is put on the speaker's own control, so it holds for all that sounds, whoever says it. The volume is told as a share
+of what is allowed: 100 under the night's ceiling is quieter than 100 by day. So the talk is told beside its volume which skill
+holds it down and until when, from `output/caps`, and can say why it gets no louder.
+
 Startup restores and applies the volume restriction before readiness.
 Effective volume is the minimum of the product ceiling and active caps.
 Every setter obeys it. Entry never raises a quieter mixer or unmutes it;

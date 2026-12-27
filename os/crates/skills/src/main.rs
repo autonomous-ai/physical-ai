@@ -1447,6 +1447,8 @@ fn serve(
     } else {
         None
     };
+    // The skills with limits that somebody turned off, at the last look.
+    let mut limits_off = std::collections::BTreeSet::new();
     let (mut routines, rest_client) = {
         let (mut manager, client) = pai_skills::routine::Manager::new(
             bus.clone(),
@@ -1791,6 +1793,16 @@ fn serve(
             &mut out,
             &runner,
         );
+        // Turned off, a skill's limits go too; the worker has them within a second.
+        if let Some(limits) = &limits {
+            let now = limits_off_now(&engine, clock::now_us());
+            if now != limits_off {
+                if let Err(error) = limits.replace(engine.skills(), |name| now.contains(name)) {
+                    eprintln!("pai-skills: output limits: {error}");
+                }
+                limits_off = now;
+            }
+        }
         if looked.is_none_or(|at| clock::now().saturating_duration_since(at) >= RELOAD_EVERY) {
             looked = Some(clock::now());
             // The app's off and on (#2815), written by the manage helper.
@@ -1895,7 +1907,8 @@ fn serve(
                 // The earlier asset scan still revokes changed media;
                 // refusing this replacement cannot restore those grants.
                 if let Some(limits) = &limits
-                    && let Err(error) = limits.replace(&skills)
+                    && let Err(error) =
+                        limits.replace(&skills, |name| engine.stopped(name, clock::now_us()))
                 {
                     eprintln!("pai-skills: reload refused: {error}");
                     continue;
@@ -2902,6 +2915,18 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     };
     reply.check().map_err(|_| "bad_brief".to_owned())?;
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
+}
+
+/// The skills with limits that somebody turned off, for good or until tomorrow.
+fn limits_off_now(engine: &Engine, now_us: u64) -> std::collections::BTreeSet<String> {
+    let limiting = engine
+        .skills()
+        .iter()
+        .filter(|skill| skill.limits.is_some());
+    (limiting.map(|skill| &skill.name))
+        .filter(|name| engine.stopped(name, now_us))
+        .cloned()
+        .collect()
 }
 
 /// All `skills/brief` would answer now: each skill with its brief, and the stream's list.
@@ -9479,6 +9504,30 @@ mod tests {
                 list(&engine)["skills"][0]["schedule"].is_null(),
                 to == SkillTurn::Off
             );
+        }
+    }
+
+    /// "Then turn it off" in the evening: the shipped one can be named by the talk, and off for good or for the night it
+    /// limits nothing any more.
+    #[test]
+    fn the_nights_limits_are_off_with_their_skill() {
+        use pai_msgs::{SkillTurn, SkillsTurnRequest};
+        const NAME: &str = "bedtime-morning";
+        let shipped = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../skills");
+        let dir = tempfile::tempdir().unwrap();
+        let mut engine = Engine::new(vec![
+            pai_skills::load(&Path::new(shipped).join(NAME)).unwrap(),
+        ]);
+        engine.keep_off_in(dir.path()).unwrap();
+        assert!(listed(&engine)[0].turned.is_some());
+        for to in [SkillTurn::OffUntilTomorrow, SkillTurn::On, SkillTurn::Off] {
+            let ask = SkillsTurnRequest {
+                skills: vec![NAME.into()],
+                to: Some(to),
+            };
+            engine.turn(&ask, clock::now_us()).unwrap();
+            let off = limits_off_now(&engine, clock::now_us());
+            assert_eq!(off.contains(NAME), to != SkillTurn::On, "{to:?}");
         }
     }
 
