@@ -75,6 +75,8 @@ acts on those; only the comparison reads them.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
+   For each such request the journal says how long the sound was and what it took, part by part: `connected` (next to nothing on a
+   connection that was kept), `sent`, `answered`, `read`.
    If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
    `words_unknown` if there were none. The next line opens a new connection.
 
