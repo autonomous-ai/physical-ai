@@ -50,7 +50,7 @@ Open the new link, wear headphones, click for sound and allow microphone access 
 
 ## 3. On your own lamp (optional)
 
-Wait for the PM to [open the trial on #13006](https://github.com/autonomous-ai/physical-ai/issues/13006) and for `on-my-lamp.sh` to land in your checkout. First check the [trial prerequisites](https://github.com/autonomous-ai/physical-ai/blob/d32779e53665d4a680030cecc920d52ece3ea0e3/os/tools/brain-v3-arm/README.md). You need access to GitHub Actions and SSH by key as `orangepi` on your own lamp.
+Wait for the PM to [open the trial on #13006](https://github.com/autonomous-ai/physical-ai/issues/13006) and check the [trial prerequisites](../tools/brain-v3-arm/README.md). You need access to GitHub Actions and SSH by key as `orangepi` on your own lamp.
 
 Find your lamp in your router’s connected devices. Replace `lamp-XXXX` in all three commands with its **hostname** (for example `lamp-7071` or `lamp-7071.local`) or **IPv4 address**. Leave out any SDK nickname or port. Check the lamp and build before confirming. Press Enter to cancel.
 
@@ -60,7 +60,13 @@ os/tools/brain-v3-arm/on-my-lamp.sh check lamp-XXXX
 os/tools/brain-v3-arm/on-my-lamp.sh back lamp-XXXX
 ```
 
-`on` runs the tested branch temporarily. The first switch saves a private backup on the lamp and leaves mute in place. `check` tells you which build is running. `back` returns to the usual software, as does a restart. **The motor stays off even after `back` until the lamp restarts.** Both ways keep data changes. Older software may set newer files aside. Going back does not restore the backup.
+**The arm stays on and can move. Clear the space around it before you confirm.** The arm can fold and stand again during a switch. The trial uses the build’s motor program and acts together with your lamp’s own calibration. If the motor service is stopped or masked, `on` leaves it alone and stops the trial before switching.
+
+- `on` uses the tested build with all regular moves available. Only the six new dances are withheld. The first switch saves a private backup on the lamp. Mute stays as set.
+- `check` verifies the running motor and act programs without asking the arm to move.
+- `back` returns to the installed software with the arm on. If the motor service stopped during the trial, it stays down for inspection.
+
+Restarting also ends the trial. Both ways keep data changes. Older software may set newer files aside. Going back does not restore the backup.
 
 ## 4. Follow one question
 

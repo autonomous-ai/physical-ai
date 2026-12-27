@@ -11,12 +11,17 @@ os/tools/brain-v3-arm/on-my-lamp.sh back lamp-7071
 Use a checkout with `origin` pointing at autonomous-ai/physical-ai, Python 3.9 or newer, Git, tar
 and GitHub CLI signed in with access to Actions. Set up [SSH by key](../../docs/joining.md#setting-up-a-lamp)
 to `orangepi` first. The lamp needs passwordless sudo, Python 3 and free space for the build and backup.
-Use only your own lamp. Leave it still while it switches.
+Use only your own lamp. **The arm stays on and can move. Keep its space clear.** During a switch
+the arm can fold and stand again. The trial runs `pai-body` and `pai-act` from the same build
+with the lamp's own calibration. If the arm service is stopped, masked or failed, `on` stops
+before switching.
 
 - `on` shows the lamp and build and asks before connecting. Press Enter to cancel. It takes the exact
   `first/brain-v3-lamp` tip the team has tried on a lamp. If that build is unavailable it stops.
   Developers can use `on --newest lamp-7071` for the most recent successful ARM64 build in
   `first/brain-v3` history, including merged branches. Use a full history for that search.
+  Before contacting the lamp, both paths require the build and your checkout to carry the same
+  [list of withheld dances](../../acts/later.json). All regular moves remain available.
 - The computer checks the build's source tree, binary hashes and any missing models it downloads from
   the build's `models.json`. The first switch saves the lamp's settings and data on the lamp in
   `/var/backups/pai-brain-v3/before.tar`. This is private, may contain credentials and is never uploaded.
@@ -24,10 +29,11 @@ Use only your own lamp. Leave it still while it switches.
   It skips reinstallable runtimes and program trees. This is a live file copy. A database and its log
   may be from different moments. Before writing, the lamp budgets the backup, twice the transfer and
   2 GiB spare on each affected filesystem.
-- Let the lamp settle, then run `check` to see the branch, commit date, mute and running programs' status.
+- Let the lamp settle, then run `check` to see the branch, commit date, mute and arm service status.
   If a switch is interrupted, use `check` and then `back`. If the versions disagree about mute the
   switch stops. Check privacy on the lamp. The tool never writes either mute record.
-- `back` returns to the installed software. The motor stays off until restart. Restarting also ends the trial.
+- `back` returns to the installed software. The arm stays on. If the motor service stopped during the trial,
+  returning to the installed software leaves it down for inspection. Restarting also ends the trial.
   The trial pauses automatic updates, including the rollback timer. `back` removes only the updater
   masks the trial created and starts only what was running before. Once systemd takes the switch,
   a lost SSH connection does not interrupt it. Reconnect and run `check` to see the result.

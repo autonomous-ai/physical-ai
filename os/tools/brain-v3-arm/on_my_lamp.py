@@ -20,6 +20,7 @@ import arm
 REPO = "autonomous-ai/physical-ai"
 TESTED = "first/brain-v3-lamp"
 NEWEST = "first/brain-v3"
+ACTS_LATER = "os/acts/later.json"
 
 
 def git(*args):
@@ -120,9 +121,9 @@ def prepare(tmp, branch, sha, run, lamp):
                         arm.BRIEFS, "os/crates/tasks/script-helper", "sdk/python/src/pai", "skills"],
                        check=True, stdout=out)
     subprocess.run(["tar", "-xf", tmp / "source.tar", "-C", src], check=True)
-    script, binaries, required = arm.plan(art, src)
-    if "pai-body" in binaries:
-        raise arm.Refused("the home trial cannot include the motor program")
+    script, binaries, required = arm.plan(art, src, take=("pai-body",))
+    if not {"pai-body", "pai-act"}.issubset(binaries):
+        raise arm.Refused("the trial requires both pai-act and pai-body from this build")
     (art / "switch.sh").write_text(script)
     manifest = json.loads((src / arm.PRODUCT / "models.json").read_bytes())["models"]
     entries = {e["path"].removeprefix("/opt/pai/"): e for e in manifest}
@@ -164,13 +165,18 @@ def main(argv):
     if args.action == "on":
         branch = NEWEST if args.newest else TESTED
         sha, run = select(branch)
+        # The checked-out library and the selected build must agree, even for a green
+        # second parent. A missing file in both trees must never count as agreement.
+        policy = git("ls-tree", "HEAD", "--", ACTS_LATER)
+        if not policy or git("ls-tree", sha, "--", ACTS_LATER) != policy:
+            raise arm.Refused(f"Cannot verify the acts withheld in {sha[:10]}. "
+                              "Update your checkout and wait for a build with the same act list.")
         print(f"Try {branch} {sha[:10]} on {lamp} until you switch back or restart.")
         print("The lamp will keep one private backup of its data before the first switch.")
-        print("The arm stays off until restart. Your mute setting stays yours.")
     else:
         print(f"Return {lamp} to its installed software.")
         print("Keep what changed during the trial. The private backup stays on the lamp.")
-        print("The arm stays off until restart. Your mute setting stays yours.")
+    print("The arm stays on and can move. Keep its space clear. Mute stays as set.")
     if input("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
         print("No change.")
         return
