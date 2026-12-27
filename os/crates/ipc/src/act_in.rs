@@ -1,17 +1,18 @@
 //! Whether `pai-act` is there to choose what the lamp does (`act/now`,
 //! `pai_msgs::ActNow`, contract 0.119): said each second, and good for three
 //! ([`ActNow::LASTS`]). One gone stale, or never said, is a `pai-act` that is
-//! gone: a `stand` or a `fold` asked before that holds no longer, and the body
-//! goes by its own clocks. As it goes, what is under way ends ([`ActIn::left`]):
-//! nobody is left to end it. The voice reads it here too. What `act/now` says is
-//! not read.
+//! gone, for `pai-body` and `pai-speak`. For the body a `stand` or a `fold` asked
+//! before that holds no longer, and it goes by its own clocks. As it goes
+//! ([`ActIn::left`]) nobody is left to end what is under way, or to bring the rest
+//! of what the lamp is saying: a move ends, and a talk is over once what has come
+//! of it was said. What `act/now` says is not read.
 
 use pai_bus::{Bus, Message};
 use pai_msgs::ActNow;
 use std::io;
 use std::time::{Duration, Instant};
 
-/// One file read ten times a second at most, as `crate::presence_in`.
+/// One file read ten times a second at most.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 /// Whether `act/now`, as `read` gives it, is of a `pai-act` that runs; else why it isn't. The time is
@@ -51,7 +52,7 @@ fn fresh(message: &Message, now_us: u64) -> Result<(), String> {
     })
 }
 
-/// The body's end of `act/now`.
+/// The reader's end of `act/now`.
 pub struct ActIn {
     bus: Bus,
     /// On a virtual lamp's scene, the bus on its clock.
@@ -84,7 +85,7 @@ impl ActIn {
             self.looked = Some(now);
             let found = found(
                 || self.bus.latest(ActNow::TOPIC),
-                pai_ipc::monotonic_us,
+                crate::monotonic_us,
                 self.scene.as_ref(),
             );
             self.gone = found.is_err();
@@ -121,7 +122,7 @@ mod tests {
         let mut out = bus
             .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
             .unwrap();
-        let at = pai_ipc::monotonic_us();
+        let at = crate::monotonic_us();
         out.publish_json(at, &serde_json::json!({})).unwrap();
         assert!(!ActIn::on(bus.clone(), None).gone());
         let message = bus.latest(ActNow::TOPIC).unwrap().unwrap();
@@ -172,7 +173,7 @@ mod tests {
         let old = ActNow::LASTS.as_micros() as u64 + 1;
         for _ in 0..2 {
             for (at_us, left) in [(0, false), (old, true), (old, false)] {
-                let at = pai_ipc::monotonic_us() - at_us;
+                let at = crate::monotonic_us() - at_us;
                 out.publish_json(at, &serde_json::json!({})).unwrap();
                 std::thread::sleep(LOOK_EVERY);
                 assert_eq!(act.left(), left);

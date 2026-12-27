@@ -105,6 +105,9 @@ struct Saying {
     over_it: Vec<String>,
     /// Who ended it, once somebody has.
     ended_by: Option<(&'static str, Option<String>)>,
+    /// `pai-act` went before its last words had come: it is over once those that came were said. Whoever ends it
+    /// before that ended it.
+    act_gone: bool,
     /// A person told the lamp to stop since it was asked, or to wait: how its words end if its asker takes them back now.
     quieted: Option<&'static str>,
     /// Somebody said words while it stood still in the middle of its own.
@@ -172,6 +175,8 @@ pub fn of_a_talk(line: &SaidLine) -> bool {
 
 /// The gate as an outcome names it.
 const GATE: &str = "pai-gate";
+/// Why a talk is over whose rest nobody can bring ([`Desk::act_gone`]), as `pai-body` says it of a move.
+const ACT_GONE: &str = "act_gone";
 /// A person, as an outcome names them.
 const PERSON: &str = "person";
 /// Why a remark had no moment, as `pai-act` and the mind say it of one they kept back themselves.
@@ -269,6 +274,7 @@ impl Desk {
             begun: None,
             over_it: Vec::new(),
             ended_by: None,
+            act_gone: false,
             quieted: None,
             spoken_over: false,
         };
@@ -317,6 +323,13 @@ impl Desk {
             if saying.ask.asked_us <= stop.said() {
                 saying.end(why, Some(PERSON.to_owned()));
             }
+        }
+    }
+
+    /// `pai-act` is gone, and nobody else brings the rest of a talk.
+    pub fn act_gone(&mut self) {
+        for saying in &mut self.asks {
+            saying.act_gone |= saying.words.no_more();
         }
     }
 
@@ -909,9 +922,12 @@ impl Saying {
             line.text = self.words.words();
             line.cut = end.how != How::Whole;
         }
-        let (outcome, why, by) = match (end.how, self.ended_by.take()) {
+        let left = self.act_gone.then_some((ACT_GONE, None));
+        let (outcome, why, by) = match (end.how, self.ended_by.take().or(left)) {
             (How::Whole, _) => (Went::Did, None, None),
-            (How::Cut, Some((why, by))) if self.begun.is_some() => (Went::Cut, Some(why), by),
+            (How::Cut | How::Failed, Some((why, by))) if self.begun.is_some() => {
+                (Went::Cut, Some(why), by)
+            }
             (_, Some((why, by))) => (Went::Dropped, Some(why), by),
             _ => (Went::Failed, Some("unavailable"), None),
         };
