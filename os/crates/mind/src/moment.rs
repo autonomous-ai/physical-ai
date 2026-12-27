@@ -876,18 +876,18 @@ impl Mind {
             Some(_) => told.person.is_none(),
             None => told.today.is_none(),
         };
-        // Nothing says that it is gone.
-        if list_missing {
+        let all = told.takes_back(asked.person.as_deref());
+        let secret = match all.iter().find(|one| one.back == *asked) {
+            Some(wish) => wish.secret,
+            // Nothing says that it is gone, nor that others may hear it.
+            None if list_missing => asked.person.is_some(),
+            None => return false,
+        };
+        if !secret {
             return true;
         }
-        let all = told.takes_back(asked.person.as_deref());
-        let Some(wish) = all.iter().find(|one| one.back == *asked) else {
-            return false;
-        };
-        !wish.secret || {
-            let world = self.world().await.unwrap_or_default();
-            asked.person.is_some() && alone_in_view(Some(&world)) == asked.person
-        }
+        let there = alone_in_view(self.world().await.as_ref());
+        there.is_some() && there == asked.person
     }
 
     /// Has the model write, told what it would be told in its turn, what tells the look whose asks begin

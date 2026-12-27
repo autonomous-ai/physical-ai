@@ -4142,6 +4142,24 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     let heard = Some(TakeBack::of(Some("p-ana"), 7));
     assert_eq!(stream.heard_once(&back("f3")), heard);
     assert_eq!(stream.heard_once(&awake()), None, "it is off the list");
+    // One that memory won't give up holds up no other: each in its turn.
+    let both = || {
+        let mut view = back("f3");
+        let mut second = once("Since then you had not seen them for 42 min, and see them again.");
+        second.back = TakeBack::of(Some("p-ana"), 8);
+        view.once.push(second);
+        view
+    };
+    let second = said(&mut stream, 230_300_000, &both(), Vec::new()).await;
+    assert_eq!(second.len(), 1, "{second:?}");
+    let told = vec![(second[0].id.clone(), true)];
+    assert!(
+        said(&mut stream, 230_600_000, &both(), told)
+            .await
+            .is_empty()
+    );
+    let turns = [(); 3].map(|()| stream.heard_once(&both()).unwrap().id);
+    assert_eq!(turns, [7, 8, 7]);
     // Nobody heard a word of it: it is due still.
     let lost = said(&mut stream, 231_000_000, &back("f4"), ended(false)).await;
     assert_eq!(lost.len(), 1, "{lost:?}");
