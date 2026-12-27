@@ -5280,6 +5280,9 @@ skill's file. `classical`, `hiphop`, `rock`, `goodbye` and `playful` are kept ou
 names an app's own move may not take stay rc12's. The library's acts of the same names play files of their own, made by
 `crates/body/tools/as_drawn.py` from the designer's recordings frame by frame: at their size and pace, less only where a
 joint's reach, a motor's speed or the balance would not follow.
+`scanning` went through `crates/body/tools/lighter.py` too: it was drawn to 20 to 21 mm off the base's axis, and on a lamp
+that stands a little further back the tip rule cut it short at 22 (18 times in 20 minutes, 28 Dec). Its arm goes 79 % as
+far now, 17.3 mm at most. `no_recording_works_the_shoulder_past_its_rating` holds the library to the shoulder's 0.98 N m.
 
 `look_left`, `look_right` and `look_down` are looks at a thing on
 that side: the base turns up to 200 counts (about 18 degrees) or the head goes
