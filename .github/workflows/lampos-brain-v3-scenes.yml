@@ -14,7 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - {name: u7, run: 52033720431, ref: 9b14a9786c9db9a713b4a12c8682dca39ba18026}
+          - {name: before, run: 52033720431, ref: 8b43bfc5ba97b1a94f37bd4eb07ba3c7f8dfb2cc}
+          - {name: mended, run: 52033720431, ref: 16a33686a753d87165e8799d4e673d49e188cbb1}
         part: [1, 2, 3, 4]
     env:
       GH_TOKEN: ${{ github.token }}
@@ -38,16 +39,16 @@ jobs:
           sys.path.insert(0, sys.argv[2])
           import check
           rows = check.read(sys.argv[1]); rows = rows[0] if isinstance(rows, tuple) else rows
-          for name, words in check.ASKED_STOPS:
-              line = next((m for m in check.heard_lines(rows) if words in m.payload['text'].lower()), None)
-              if not line: print('LOOK', name, 'no line'); continue
-              for m in rows:
-                  d = m.at_us - line.at_us
-                  if not -1500000 <= d <= 7000000: continue
-                  p = m.payload; t = m.topic
-                  if t in ('hearing/line', 'call/verdict', 'mind/decision', 'act/request', 'act/turns', 'gate/hold', 'mind/turn', 'hearing/turn', 'talk/state', 'policy/decisions') or 'stop' in t:
-                      if t == 'act/request' and (p.get('from') == 'expression'): continue
-                      print('LOOK', name, d // 1000, t, json.dumps(p)[:420])
+          import glob, os
+          d = os.path.dirname(sys.argv[1])
+          for f in glob.glob(d + '/*asked*.jsonl'):
+              n = {}
+              for l in open(f):
+                  for name, words in check.ASKED_STOPS:
+                      q = json.loads(l); ms = q.get('messages') or (q.get('body') or {}).get('messages') or []
+                      last = str(ms[-1])[-400:].lower() if ms else ''
+                      if words in last: n.setdefault(name, []).append((q.get('scene_us'), q.get('turn')))
+              if n: print('LOOK asked', os.path.basename(f), json.dumps(n))
           P
           for k in 1 2 3; do
             python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-asked-stop --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
