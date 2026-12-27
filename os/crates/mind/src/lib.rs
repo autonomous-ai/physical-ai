@@ -5091,7 +5091,10 @@ impl Mind {
     /// `heard`: what they have heard with the call.
     async fn web_search(&self, line: &Line, call: &Call, heard: &str) -> Value {
         match search::query_of(&call.args) {
-            Some(query) => self.look_up(line, query, heard).await,
+            Some(query) => {
+                let once_more = search::once_more(&call.args);
+                self.look_up(line, query, once_more, heard).await
+            }
             None => serde_json::json!({"ok": false, "why": search::why::NO_QUERY}),
         }
     }

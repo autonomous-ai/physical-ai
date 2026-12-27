@@ -322,7 +322,14 @@ fn came(found: &Value) -> String {
 
 impl Mind {
     /// A `web_search` the model called at `line`: begun, and what the model is told of it.
-    pub(crate) async fn look_up(&self, line: &Line, query: search::Query, heard: &str) -> Value {
+    /// `once_more`: the open one it only asks for again, by the call itself.
+    pub(crate) async fn look_up(
+        &self,
+        line: &Line,
+        query: search::Query,
+        once_more: Option<&str>,
+        heard: &str,
+    ) -> Value {
         let world = self.world().await;
         let asked = AskedFor {
             line: line.line.clone(),
@@ -336,7 +343,7 @@ impl Mind {
             before: Vec::new(),
             written: Written::default(),
         };
-        if let Some(there) = self.looks_already(&asked, &query) {
+        if let Some(there) = self.looks_already(&asked, &query, once_more) {
             return json!({"ok": true, "state": "started", "told": goes_on(heard, there)});
         }
         match self.look(asked, query) {
@@ -349,19 +356,18 @@ impl Mind {
     /// hears nothing asks again: that is the same question, so it is looked up once and told once, and it
     /// is from now on what their newer line asked. Not one a person ended, nor one whose words they are
     /// hearing or have heard: who asks after those wants more than that turn.
-    fn looks_already(&self, asked: &AskedFor, query: &search::Query) -> Option<bool> {
+    fn looks_already(
+        &self,
+        asked: &AskedFor,
+        query: &search::Query,
+        once_more: Option<&str>,
+    ) -> Option<bool> {
         let mut looked = self.looked.lock().ok()?;
         let one = looked.iter_mut().find(|one| {
-            let end = (one.request.as_ref())
-                .and_then(|request| self.actors.outcome(&request.id, Instant::now()));
-            let told = match end {
-                Some(end) => is_over(&end),
-                None => !one.said.is_empty(),
-            };
-            (&one.words, one.here) == (&query.words, query.here)
-                && (&one.asked.person, one.asked.care) == (&asked.person, asked.care)
-                && !told
-                && !self.ended_by_them(&one.asked)
+            let same = (&one.words, one.here) == (&query.words, query.here);
+            (same || once_more == Some(one.words.as_str()))
+                && one.asked.care == asked.care
+                && self.is_open(one, asked.person.as_ref())
         })?;
         one.told_in = Some(asked.line.clone());
         one.asked = AskedFor {
@@ -372,6 +378,23 @@ impl Mind {
         let there = one.found.is_some();
         self.tell_looking(looked);
         Some(there)
+    }
+
+    /// Whether `one` was looked up for `person`, and is theirs to hear still.
+    fn is_open(&self, one: &Looked, person: Option<&String>) -> bool {
+        let end = (one.request.as_ref())
+            .and_then(|request| self.actors.outcome(&request.id, Instant::now()));
+        let told = end.map_or(!one.said.is_empty(), |end| is_over(&end));
+        one.asked.person.as_ref() == person && !told && !self.ended_by_them(&one.asked)
+    }
+
+    /// What is looked up for `person` now, as [`Self::looked_note`] names it. Nothing of a care turn's.
+    pub(crate) fn looks_open(&self, person: Option<&String>) -> Vec<String> {
+        let looked = self.looked.lock().ok();
+        let looked = looked.iter().flat_map(|looked| looked.iter());
+        let open =
+            |one: &&Looked| !one.words.is_empty() && !one.asked.care && self.is_open(one, person);
+        looked.filter(open).map(|one| one.words.clone()).collect()
     }
 
     /// Tells the world which lines something is still looked up for, and what, when that has changed
@@ -881,7 +904,8 @@ impl Mind {
                     }
                 };
                 let what = match theirs {
-                    true => json!(one.query).to_string(),
+                    // Not as it was searched: that may name the area, which only the turn that tells it is told.
+                    true => json!(one.words).to_string(),
                     false => "something somebody asked for".to_owned(),
                 };
                 let stands = match one.found {
@@ -1576,13 +1600,15 @@ mod tests {
     }
 
     /// Nothing came yet, and they ask once more: one search, and what comes is told once, behind the answer to the
-    /// newer line and as what that asked. Another's question, other words, one after a stop, and one after
-    /// it was told each are a search of their own.
+    /// newer line and as what that asked, also in other words when the call says which it is. Another's question, something
+    /// else, one after a stop, and one after it was told each are a search of their own.
     #[tokio::test]
     async fn asked_once_more_meanwhile_it_is_looked_up_once_and_told_once() {
         const BEN: &str = "p-fedcba9876543210";
-        for how in ["", "there", "unheard", "another", "words", "stopped", "cut"] {
-            let query = if how == "words" {
+        for how in [
+            "", "there", "unheard", "another", "words", "reworded", "stopped", "cut",
+        ] {
+            let query = if how.ends_with("words") || how == "reworded" {
                 "rain in Hue tonight"
             } else {
                 "rain in Hue"
@@ -1590,7 +1616,13 @@ mod tests {
             let begun = how == "unheard" || how == "cut";
             let mut turns = vec![looks(), Turn::says(&["Let me look."])];
             turns.extend(begun.then(|| Turn::says(&["Rain until six."])));
-            turns.push(Turn::says(&[]).calling(search::NAME, json!({"query": query})));
+            let mut call = json!({"query": query});
+            match how {
+                "words" => call["once_more"] = "no".into(),
+                "reworded" => call["once_more"] = "rain in Hue".into(),
+                _ => (),
+            }
+            turns.push(Turn::says(&[]).calling(search::NAME, call));
             turns.push(Turn::says(&["Still looking."]));
             turns.push(Turn::says(&["Rain until six."]));
             let (room, web, mind, model) = lamp(turns);
@@ -1620,7 +1652,7 @@ mod tests {
                 again.start_us = since + 1;
             }
             hear(&mind, again).await;
-            let joins = ["", "there", "unheard"].contains(&how);
+            let joins = ["", "there", "unheard", "reworded"].contains(&how);
             let told = model.asked()[if begun { 4 } else { 3 }].messages.clone();
             let told = json!(told).to_string();
             assert_eq!(
@@ -1693,6 +1725,33 @@ mod tests {
         *room.world.lock().unwrap() = hers;
         assert_eq!(kept(), [false], "they are back");
         turn_asked(&room, 1).await;
+    }
+
+    /// The function names what is open for whoever speaks, and is as it was while nothing is.
+    #[tokio::test]
+    async fn the_call_can_say_which_open_search_it_asks_for_once_more() {
+        let (room, web, mind, _) = lamp(vec![looks(), Turn::says(&["Let me look."])]);
+        let ana = Some(ANA.to_owned());
+        let open = |who: Option<&String>| mind.looks_open(who);
+        assert!(open(ana.as_ref()).is_empty());
+        asked(&mind).await;
+        assert_eq!(open(ana.as_ref()), ["rain in Hue"]);
+        assert!(open(None).is_empty(), "somebody else");
+        let bare = search::tool(false, true);
+        assert_eq!(search::with_open(bare.clone(), &[]), bare);
+        let tool = search::with_open(bare, &open(ana.as_ref()));
+        let parameters = &tool["function"]["parameters"];
+        assert_eq!(
+            parameters["properties"]["once_more"]["enum"],
+            json!(["rain in Hue", "no"])
+        );
+        assert_eq!(
+            parameters["required"],
+            json!(["query", "here", "say", "once_more"])
+        );
+        room.stopped_us.store(u64::MAX, Ordering::SeqCst);
+        assert!(open(ana.as_ref()).is_empty(), "a stop ends it");
+        let _ = web.send(Ok(rain()));
     }
 
     /// Two questions in one line are two looks (contract 0.417): the world is told what each is for, and the turn that

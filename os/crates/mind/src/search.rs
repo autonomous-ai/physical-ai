@@ -108,6 +108,36 @@ pub fn tool(placed: bool, says: bool) -> Value {
     }})
 }
 
+/// The field of a call that says which of the searches under way it only asks for once more ([`with_open`]).
+const ONCE_MORE: &str = "once_more";
+const SOMETHING_ELSE: &str = "no";
+
+/// `tool` while `open` is looked up for whoever speaks: the call says itself whether it is one of these. Asked again, the
+/// model moved a word of the query in 5 of 12, so the words alone don't show it; told by the answer to the call, it
+/// didn't call again for what was new, 6 of 7 (Qwen, 27 Dec, #13006).
+pub fn with_open(mut tool: Value, open: &[String]) -> Value {
+    if !open.is_empty() {
+        let parameters = &mut tool["function"]["parameters"];
+        let mut which = open.to_vec();
+        which.push(SOMETHING_ELSE.to_owned());
+        parameters["properties"][ONCE_MORE] = json!({"type": "string", "enum": which,
+            "description": "You are looking these up for them already, and tell them what comes. When they only ask for \
+                one of them once more, give it here, and it isn't looked up twice. \"no\" for anything else, also when it \
+                is much like one of them: that is looked up now."});
+        if let Some(required) = parameters["required"].as_array_mut() {
+            required.push(ONCE_MORE.into());
+        }
+    }
+    tool
+}
+
+/// Which open search a call only asks for once more, as [`with_open`] named it.
+pub fn once_more(args: &Value) -> Option<&str> {
+    args[ONCE_MORE]
+        .as_str()
+        .filter(|which| *which != SOMETHING_ELSE)
+}
+
 /// What a call asks to have looked up.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Query {

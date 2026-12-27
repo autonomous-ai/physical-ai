@@ -691,6 +691,7 @@ impl Mind {
         let (offered, catalog, running, (phrases, helps), (listed, pause_clock), search, places) =
             offered.0;
         let settings = rules::settings(&offered);
+        let open = self.looks_open(person.as_ref());
         let owner = remembered.person.as_ref().is_some_and(|who| who.owner);
         Read {
             speech: self.senses.speech_settings(),
@@ -711,7 +712,7 @@ impl Mind {
             turnable: listed.turnable,
             skill_states: listed.states,
             pause_clock,
-            search,
+            search: crate::search::with_open(search, &open),
             own: own.0,
             learned: learned.0,
             took,

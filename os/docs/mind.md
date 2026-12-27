@@ -702,8 +702,10 @@ the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a remi
 too, and so is why nothing came: it took too long, too many look-ups were under way, or the search failed.
 
 - **Asked for once more meanwhile**, by the same person and with the same query, it is one look: no second search, and
-  what comes is told once, as the answer to their newer line. Another person's question, another query, one after a stop,
-  and one asked while they hear the answer or after it are each a look of their own.
+  what comes is told once, as the answer to their newer line. In other words too: while something is
+  looked up for them, the function has `once_more`, and the call says which of these it only asks for again, or `no`. Another
+  person's question, something else, one after a stop, and one asked while they hear the answer or after it are each a
+  look of their own.
 - **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
   don't hold the answer, the model may look with other words, and the next turn is told every look before it
   and what came of each. Each page comes with its date, when it has one. The turn knows how long ago it was
