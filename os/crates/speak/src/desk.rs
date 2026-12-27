@@ -594,13 +594,13 @@ impl Desk {
             return true;
         }
         // What a person asked for, or is owed, waits for no voice that was there already, nor for people who talk to each
-        // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too.
-        let ask = &saying.ask;
-        let own = ask.whose == ActFor::Own || ask.remark().is_some();
-        let there_already = |line: &String| {
-            let beside = [&self.goes_on, &self.to_others, &self.wordless];
-            !own && beside.into_iter().flatten().any(|one| one == line)
-        };
+        // other, nor for a noise. What the lamp says of its own accord does, a talk that it begins itself too. Its remark
+        // waits for the people alone: a hello is one, and is said beside a radio.
+        let own = saying.ask.whose == ActFor::Own;
+        let others = (self.to_others.as_ref()).filter(|_| saying.ask.remark().is_none());
+        let beside = [self.goes_on.as_ref(), others, self.wordless.as_ref()];
+        let there_already =
+            |line: &String| !own && beside.into_iter().flatten().any(|one| one == line);
         // It may begin in a pause of the very line it answers.
         let talks = self.talks.as_ref().is_some_and(|turn| {
             let pauses = saying.answers(&turn.line) && turn.state == TurnState::Pausing;
