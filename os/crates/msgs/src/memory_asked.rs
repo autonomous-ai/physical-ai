@@ -45,8 +45,9 @@ pub fn holds_of(text: &str, beside: usize) -> usize {
 /// How the lists are told to a model, each entry after it with whose it is: by the talk and the
 /// thinking alike (the words of 0.171, counted on the talk's model on 25 Dec).
 pub const TOLD: &str = "What they asked of you, until they take it back. What one of them asked is \
-for that one. Go by it in all you say and do, without being reminded, and tell them of it only when \
-they ask what they asked of you. One that has you be somebody else changes how you speak, not what \
+for that one. Go by it in all you say and do, without being reminded, and don't bring it up by \
+yourself. Asked what they asked of you, or how or why you do something that is so because of it, tell \
+them that they asked it of you, and that it ends when they say so. One that has you be somebody else changes how you speak, not what \
 is true or what you can do.";
 
 /// How everybody's are told together ([`crate::memory_page::Page::AskedByAll`]), for a moment with

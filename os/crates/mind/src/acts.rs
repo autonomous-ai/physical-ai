@@ -955,6 +955,9 @@ fn over(result: &mut Value) {
 /// Where it is told that an old one was to go, and holds.
 const STILL_HOLDS: &str = "the_old_one";
 
+/// How long a wish with no end of its own is so: they may not know that what they said in passing stays.
+const HOLDS: &str = "holds";
+
 /// The two things that are kept so.
 const KEPT: &str = "something you keep";
 const WISH: &str = "what they asked of you";
@@ -1667,6 +1670,9 @@ pub(crate) fn act_with_reader(
                 }
                 if named && keep.takes.is_none() {
                     result[STILL_HOLDS] = "still_holds".into();
+                }
+                if until.is_none() && when.is_none() {
+                    result[HOLDS] = "until they take it back".into();
                 }
                 over(&mut result);
                 between_us(&mut result, call);
