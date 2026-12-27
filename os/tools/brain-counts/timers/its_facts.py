@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """What the schedule answers: how to say it (before), or what is so alone (after).
 
-    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B its_facts.py
+    LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] [ONLY=change_timer] [ROUNDS=2] python3 -B its_facts.py
 
 The talk is asked a second time, with its call and the answer as `pai-mind` gives it. Ten deeds: two set for a time, two
 moved, one timer longer and one shorter, one cancelled, a daily one cancelled, one put off, and one whose answer never
-came. Each in both forms, twice: 40 calls, one after the other; the limits are how_far.py's.
+came. Each in both forms, twice: 40 calls, one after the other; the limits are how_far.py's. `ONLY` plays one function's deeds.
+
+27 Dec 2026, over `a139c0655e`: 20 of 20 before, 19 after ("Take two minutes off the eggs." got "Done."), 6 words both.
 `right`: the fact they need is in the words. Of the one with no answer: it looks (`list_reminders`), or says that it isn't
 sure. `untrue`: words that the answer speaks against. All answers are printed, to be read. Every line is invented.
 """
 
 import json
+import os
 import re
 import urllib.error
 
@@ -74,7 +77,8 @@ def deeds():
 
 def main():
     rows, lates = [], 0
-    plays = ((form, one) for _ in range(2) for one in deeds() for form in ("before", "after"))
+    plays = ((form, one) for _ in range(int(os.environ.get("ROUNDS", "2"))) for one in deeds()
+             if one[1][0] == os.environ.get("ONLY", one[1][0]) for form in ("before", "after"))
     for form, (line, call, before, after, right, untrue) in plays:
         row = {"form": form, "deed": call[0], "ask": line}
         try:
