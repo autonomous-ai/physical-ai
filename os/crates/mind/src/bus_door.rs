@@ -1383,6 +1383,39 @@ impl Senses for BusSenses {
         (region, language)
     }
 
+    fn speech_settings(&self) -> String {
+        use pai_msgs::{SetupVoice, SpeakerVolume};
+        let mut text = String::new();
+        if let Some(level) = self.kept::<SpeakerVolume>(SpeakerVolume::TOPIC)
+            && level.check().is_ok()
+        {
+            let volume = level.volume;
+            let limit = match (volume, level.at_floor) {
+                (0, _) => ", muted",
+                (100, true) => ", at both step limits",
+                (100, false) => ", as loud as it goes",
+                (_, true) => ", as quiet as the 'quieter' step goes",
+                _ => "",
+            };
+            text = format!("Your speaking volume now: {volume} of 100{limit}.");
+        }
+        if let Some(voice) = self.kept::<SetupVoice>(SetupVoice::TOPIC)
+            && voice.check().is_ok()
+            && let Some(speed) = voice.speed
+        {
+            let limit = match speed.as_str() {
+                "slow" => ", as slow as it goes",
+                "fast" => ", as fast as it goes",
+                _ => "",
+            };
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&format!("Your speaking pace now: {speed}{limit}."));
+        }
+        text
+    }
+
     fn set_now(&self) -> Vec<(&'static str, bool)> {
         let looks =
             (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);

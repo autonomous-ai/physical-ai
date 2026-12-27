@@ -3196,6 +3196,13 @@ async fn a_persons_line_is_told_which_settings_are_on() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
+        fn speech_settings(&self) -> String {
+            if self.0.is_empty() {
+                String::new()
+            } else {
+                "Your speaking volume now: 60 of 100.".into()
+            }
+        }
         fn set_now(&self) -> Vec<(&'static str, bool)> {
             self.0.clone()
         }
@@ -3218,6 +3225,10 @@ async fn a_persons_line_is_told_which_settings_are_on() {
         hear(&mind, heard).await;
         let system = model.asked()[0].system.clone();
         assert_eq!(system.contains(told), there, "{system}");
+        assert_eq!(
+            system.contains("Your speaking volume now: 60 of 100."),
+            there
+        );
         assert_eq!(system.contains("Your settings now"), there, "{system}");
     }
 }
@@ -3250,6 +3261,60 @@ async fn a_person_who_asks_has_a_picture_while_it_does_not_watch() {
     let mind = Mind::new(model.clone(), senses.clone(), kept, Stage::none());
     hear(&mind, line("l-1", "is my mouse black or white?")).await;
     assert_eq!(*senses.0.lock().unwrap(), [true]);
+}
+
+#[test]
+fn the_volume_and_pace_come_from_their_owners() {
+    use pai_msgs::{SetupVoice, SpeakerVolume};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert!(senses.speech_settings().is_empty());
+    let mut volume = bus
+        .publisher_declared(
+            SpeakerVolume::TOPIC,
+            &SpeakerVolume::declaration(),
+            SpeakerVolume::SOURCE,
+        )
+        .unwrap();
+    let mut voice = bus
+        .publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")
+        .unwrap();
+    for (v, low, speed, expected) in [
+        (
+            20,
+            true,
+            "slow",
+            "Your speaking volume now: 20 of 100, as quiet as the 'quieter' step goes. Your speaking pace now: slow, as slow as it goes.",
+        ),
+        (
+            100,
+            false,
+            "fast",
+            "Your speaking volume now: 100 of 100, as loud as it goes. Your speaking pace now: fast, as fast as it goes.",
+        ),
+        (
+            0,
+            false,
+            "normal",
+            "Your speaking volume now: 0 of 100, muted. Your speaking pace now: normal.",
+        ),
+        (101, false, "unknown", ""),
+    ] {
+        volume
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &json!({"volume":v,"at_floor":low,"muted":v==0}),
+            )
+            .unwrap();
+        voice
+            .publish_json(
+                pai_bus::monotonic_us(),
+                &json!({"voice":"Brian","speed":speed}),
+            )
+            .unwrap();
+        assert_eq!(senses.speech_settings(), expected);
+    }
 }
 
 /// Each setting is told as its own program says it, and none that no program says.
@@ -12488,6 +12553,7 @@ fn what_is_set_up_is_read_from_the_bus() {
         )
         .unwrap();
     let set = SpeakerVolume {
+        at_floor: false,
         volume: 40,
         muted: false,
     };
@@ -12502,6 +12568,7 @@ fn what_is_set_up_is_read_from_the_bus() {
         .publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")
         .unwrap();
     let ngan = SetupVoice {
+        speed: None,
         voice: Some("Ngan".into()),
         own: None,
     };

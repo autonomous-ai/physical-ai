@@ -1237,7 +1237,7 @@ export type SetupLanguage = { language?: string | null };
 export type SetupMeeting = { began_ms?: number | null; ended_ms?: number | null; seen_ms?: number | null; face_ms?: number | null; petted_ms?: number | null; called_ms?: number | null; updating?: boolean };
 
 /** The voice the lamp speaks in. */
-export type SetupVoice = { voice?: string | null; own?: string | null };
+export type SetupVoice = { speed?: string | null; voice?: string | null; own?: string | null };
 
 /** The time zone a person gave the lamp. */
 export type SetupZone = { zone?: string | null };
@@ -1321,7 +1321,7 @@ export type SpeakerPlayed = { of?: string | null; from: number; to: number; star
 export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generation: number; volume_raw?: number | null; muted: boolean };
 
 /** The speaker's volume as the person and every caller see it (`speaker/volume`): `volume` is 0 to 100 of what the lamp allows (its ceiling), as the app's slider and pai-control's `volume` op set it,… */
-export type SpeakerVolume = { volume: number; muted: boolean };
+export type SpeakerVolume = { at_floor?: boolean; volume: number; muted: boolean };
 
 /** A face's mouth, judged from its landmarks over the last second or so. */
 export type Speaking = { state: SpeakingState; score: number; from?: SpeakingFrom | null; lips?: LipsRead | null };

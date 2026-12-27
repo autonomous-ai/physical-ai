@@ -70,7 +70,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SpeakerPlay>(&mut failed, "topics.md speaker/play", r#"{"of": "example", "from": 1, "before": "example", "last": true, "drop": true}"#);
     check::<pai_msgs::SpeakerPlayed>(&mut failed, "topics.md speaker/played", r#"{"of": "example", "from": 1, "to": 1, "start_us": 1, "end_us": 1, "level": 0.5, "coming": [0.5], "ended": "whole"}"#);
     check::<pai_msgs::SpeakerState>(&mut failed, "topics.md speaker/state", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "mute_generation": 1, "volume_raw": 1, "muted": true}"#);
-    check::<pai_msgs::SpeakerVolume>(&mut failed, "topics.md speaker/volume", r#"{"volume": 1, "muted": true}"#);
+    check::<pai_msgs::SpeakerVolume>(&mut failed, "topics.md speaker/volume", r#"{"at_floor": true, "volume": 10, "muted": false}"#);
     check::<pai_msgs::Audio>(&mut failed, "topics.md speaker1/play", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::PersonActivity>(&mut failed, "topics.md voice/activity", r#"{"stamp": {"clock_id": "example", "at_us": 1, "sequence": 1}, "session_id": "example", "turn": 1, "request": 1, "speaking": true}"#);
     check::<pai_msgs::CameraPermit>(&mut failed, "topics.md voice/camera_permit", r#"{"allowed": true}"#);
@@ -197,7 +197,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::ServicesReadRequest>(&mut failed, "topics.md services/read/request", r#"{"line": "example", "args": {}, "lamps_own": true}"#);
     check::<pai_msgs::SetupLanguage>(&mut failed, "topics.md setup/language", r#"{"language": "example"}"#);
     check::<pai_msgs::SetupMeeting>(&mut failed, "topics.md setup/meeting", r#"{"began_ms": 1, "ended_ms": 1, "seen_ms": 1, "face_ms": 1, "petted_ms": 1, "called_ms": 1, "updating": true}"#);
-    check::<pai_msgs::SetupVoice>(&mut failed, "topics.md setup/voice", r#"{"voice": "example", "own": "example"}"#);
+    check::<pai_msgs::SetupVoice>(&mut failed, "topics.md setup/voice", r#"{"speed": "slow", "voice": "Brian"}"#);
     check::<pai_msgs::SetupZone>(&mut failed, "topics.md setup/zone", r#"{"zone": "example"}"#);
     assert!(failed.is_empty(), "{}", failed.join("\n"));
 }
