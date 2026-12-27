@@ -1961,7 +1961,15 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     let speaking = PERSONA.strip_prefix(CHARACTER).unwrap();
     assert!(speaking.contains("You talk like a curious kid: short, warm, everyday words"));
     assert!(speaking.contains("How you sound, in a few moments:"));
-    assert!(speaking.contains("You: \"Is that coffee?\""));
+    // All its examples were questions, and 18 of 25 answers about what it saw ended with one (27 Dec): most tell now, and it
+    // asks where only they can know.
+    let moments = speaking
+        .split("How you sound, in a few moments:")
+        .nth(1)
+        .unwrap();
+    let ends = |mark: &str| moments.matches(mark).count();
+    assert!(moments.contains("You: \"How did it get in there?\"") && ends("?\"") < ends(".\""));
+    assert!(speaking.contains("What you need to know to do a thing right, you ask."));
     // Called and asked nothing, it says so little; 82 of 131 such answers told the hour or "you're
     // still up" (26 Dec).
     assert!(

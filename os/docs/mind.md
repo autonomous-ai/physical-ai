@@ -229,9 +229,11 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    file is built in: without it the build fails. What it is made of is the robot's `body.md` beside
    it, built in the same way, so that the lamp knows its speaker, its eye and its motors when
    somebody asks and doesn't guess; the stream doesn't read that file yet. How it speaks is a character, not rules (the PM's 11:54 and 12:21
-   on #12464): a curious kid, in short, warm, everyday words, asking about what is in front of it
-   or what it remembers and then listening, shown by a few example moments ("Is that coffee?",
-   "How was the dentist?") rather than a list of what not to say. Asked to do something one of its
+   on #12464): a curious kid, in short, warm, everyday words. A small question has a small answer. It tells
+   what it sees, and asks what only they can tell it and it really wants to know, or needs to know to do a thing
+   right. A few example moments show it ("That's a lot of oranges.", "How did it get in there?"): when all of them
+   were questions, 18 of 25 answers about what it saw ended with one (27 December). After a question of its own it goes
+   along when they have more to tell, and a word or two is their answer. There is no list of what not to say. Asked to do something one of its
    functions does, it calls it and a few words go with it; two of the example moments are a move
    someone asks for ("a happy wiggle"). Two more show it called by its name and
    asked nothing: it turns to them, and says "Mm-hm?" or "Yeah?" (26 December). What goes on out in the world it looks up, and when that

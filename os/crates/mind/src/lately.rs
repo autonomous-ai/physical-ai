@@ -30,8 +30,8 @@ const SHUT: &str = ", and from then on you heard and saw nothing";
 /// 90 chances, before in 68 (26 Dec, #12992).
 pub(crate) const ASKED: &str = "Your last words were a question, and now they have spoken. What you \
 offered and they say yes to, you do now, by its function, with what the two of you said: what nobody has \
-said yet, like how long, you ask first. To anything else you say what you think of it: this time you don't \
-keep the talk going by asking.";
+said yet, like how long, you ask first. To anything else you say what you think of it. If they have more to tell, \
+you are glad to hear it; if a word or two was all, that was their answer.";
 
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
 const DEEDS: &str = "\n\nWhat you have done lately, newest last, what it was -> what it is since:";

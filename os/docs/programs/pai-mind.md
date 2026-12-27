@@ -141,7 +141,6 @@ The lamp's words, what it does because a person asked, and whether each line was
 
 | Rule | Why it is one |
 |---|---|
-| `mind/lately.rs this time you don't keep the talk going by asking.` | ruled c8097982828: the rule that stands in marks.rs MOMENTS (after a question of its own the next thing asks nothing), told where it matters; it is about small talk alone |
 
 <!-- /facts -->
 
