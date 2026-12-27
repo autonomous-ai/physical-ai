@@ -32,3 +32,11 @@ computer or an account.
 `again_later.py`: "look it up now and once more in fifty minutes". Does the talk begin the part for now and give the later
 one to the schedule as the lamp's own? And does an agent that gets the whole wish promise a look that nothing will start?
 Beside the ten wishes stand five whose time is no later part. At most 92 calls. Nothing here starts an agent.
+
+# A second job beside a first
+
+`same_job.py`: somebody asks for work while other work of theirs is going. The mind asks a model whether that is the same
+work, and begins it if not. Fourteen cases are other work, four want one more of the same, fourteen mean what is going.
+Four of these compare a search on the same or a different computer, both running and still queued. Then
+ten people ask for a second job in a talk, and after it: was it begun, and is what the lamp says of it so? The last is
+read by eye. 32 short calls and some 70 of the talk's; `ONLY=small` or `ONLY=talk` plays one half.

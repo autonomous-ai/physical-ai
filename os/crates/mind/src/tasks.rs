@@ -30,12 +30,19 @@ pub const WORK_ASKED: &str = "Your agent has been asked, and hasn't said yet tha
 pub const UNCONFIRMED: &str = "start_unconfirmed";
 /// Why nothing was started: such work is going already. The model is given it.
 pub const UNDER_WAY: &str = "already_under_way";
-/// What the talk is told then. Whether they want it a second time, or mean other work, is the
-/// model's to say, and it says it by asking again ([`BESIDE`]).
-pub const WORK_UNDER_WAY: &str = "Nothing new was started. Here is the earlier request. If it is what they \
-                                  mean, tell them how it stands. If they want it once more, or this \
-                                  is other work, call again with `beside` true.";
-/// The argument by which work is started beside what is going.
+/// What the talk is told then.
+pub const WORK_UNDER_WAY: &str = "What they ask for is this, which your agent was asked for before, so it wasn't \
+                                  asked a second time. Tell them how it stands, as you read here.";
+/// Why nothing was started: nobody could say whether it is what is going already.
+pub const NOT_COMPARED: &str = "not_compared";
+/// What the talk is told then.
+pub const WORK_NOT_COMPARED: &str = "Nothing was started: you couldn't tell just now whether this is the work that \
+                                     is going already. Tell them that it hasn't begun, and ask them to say it once more.";
+/// Whether work somebody asks for is what is going already ([`crate::Mind::is_going`]). The talk was to say it by calling
+/// again with `beside`: its first call began nothing, and where the second never came, "already under way" read like a
+/// yes (the test lamp, 27 Dec: a table told twice as being made, that nobody had begun).
+pub(crate) const SAME_JOB: &str = include_str!("same_job.md");
+/// An argument that says nothing any more, there until the function's own text goes without it.
 pub const BESIDE: &str = "beside";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
@@ -671,6 +678,25 @@ pub fn schedule_skill(
         json!({"ok":true,"state":"scheduled","id":reply["id"],"local":reply["local"],
         "now":"Tell them when your agent will do it. It has not started yet."}),
     )
+}
+
+/// Only the work and its destination belong in the comparison, never the worker's reply.
+pub(crate) fn job(task: &str, on: Option<&str>) -> Value {
+    let mut job = json!({"task": task});
+    if let Some(on) = on {
+        job["on"] = Value::from(on);
+    }
+    job
+}
+
+/// The work that is going as more is asked for.
+pub(crate) struct Going {
+    /// What each of it is, in the words it was asked in. For the question whether it is the same, and not for the talk.
+    pub work: Vec<Value>,
+    /// How each stands, as the talk may say it.
+    pub told: Vec<String>,
+    /// Why nothing is started where it is the same.
+    pub why: &'static str,
 }
 
 /// One ask about work: its id, its cause (the line it answers, or the lamp's own act it goes
