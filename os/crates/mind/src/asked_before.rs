@@ -48,6 +48,8 @@ const CHANGED: &str = include_str!("has_changed.md");
 const TAKEN: &str = include_str!("taken_up.md");
 /// Is there a reason to say the very same words once more?
 const SAME_WORDS: &str = include_str!("same_words.md");
+/// Does it only tell them once more what they were answered?
+const TOLD_ALREADY: &str = include_str!("told_already.md");
 /// May somebody there be hurt?
 const HURT: &str = include_str!("may_be_hurt.md");
 
@@ -302,6 +304,14 @@ fn bare(words: &str) -> Vec<String> {
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect()
+}
+
+/// A line that was answered, and what a wish of the lamp's own says to it: a second answer, or a question that grew out of
+/// their word.
+pub(crate) struct Grown {
+    pub(crate) line: String,
+    theirs: String,
+    answer: String,
 }
 
 /// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
@@ -644,6 +654,53 @@ impl Mind {
             "pai-mind: it said just these words {when}: a reason to say them once more: {reason:?}, {are:?}"
         );
         are
+    }
+
+    /// The answer to `line`, once the voice is through with it: what a remark about that line may only say again. Else why
+    /// nothing may be said to it yet: it is still being answered, or nobody here can tell what they were answered.
+    pub(crate) async fn grows_from(&self, line: &str) -> Result<Grown, &'static str> {
+        use crate::moment::quiet;
+        let care = |line: &str| {
+            let kept = self.lines.lock();
+            kept.is_ok_and(|kept| kept.iter().any(|kept| kept.id == line && kept.care))
+        };
+        let theirs = self.line_words(line).filter(|_| !care(line));
+        let own = self.last_lines(&[]).await;
+        let its = |own: &&Own| !own.theirs && own.of.iter().any(|of| of == line);
+        if self.is_at(line) || own.iter().filter(its).any(|own| own.as_is) {
+            return Err(quiet::STILL_ANSWERING);
+        }
+        // What no record may have is nothing to hold a remark against.
+        let secret = own
+            .iter()
+            .filter(its)
+            .any(|own| self.untold(&own.of).is_some());
+        let words = own.iter().filter(its);
+        let words: Vec<String> = words
+            .map(|own| format!("{} {}", own.text, own.unheard).trim().to_owned())
+            .collect();
+        match theirs {
+            Some(theirs) if !secret && !words.is_empty() => Ok(Grown {
+                line: line.to_owned(),
+                theirs,
+                answer: words.join(" "),
+            }),
+            _ => Err(quiet::THE_TALKS),
+        }
+    }
+
+    /// Whether `words` say more to that line than it was answered with, known by `by`. Only a clear answer lets them out: a
+    /// second answer to everybody is worse than a question too few.
+    pub(crate) async fn says_more(&self, grown: &Grown, words: &str, by: Instant) -> bool {
+        let asked = format!(
+            "They said: {}\nThe lamp answered: {}\nIt is about to say: {}",
+            quoted(&grown.theirs),
+            quoted(&grown.answer),
+            quoted(words)
+        );
+        let only_again = self.small_word(TOLD_ALREADY, asked, by).await;
+        eprintln!("pai-mind: about a line that was answered: only that once more: {only_again:?}");
+        only_again.as_deref() == Some("no")
     }
 
     /// The model's one word to a small question, or none by `until`.
