@@ -48,6 +48,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `name/heard` | – | `pai-name` |
 | `reports/state` | – | `pai-cloud` |
 | `robot/online` | – | `pai-health` |
+| `schedule/due` | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
 | `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
@@ -62,7 +63,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 |---|---|---|
 | `act/holds/act` | – | `pai-act` |
 | `act/library` | – | `pai-control`, `pai-expression`, `pai-mind` |
-| `act/now` | – | `pai-act`, `pai-body`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
+| `act/now` | – | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-mind`, `pai-skills`, `pai-stop`, `pai-thought` |
 | `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `act/turns` | event | `pai-world` |
 | `body/request` | – | `pai-body` |

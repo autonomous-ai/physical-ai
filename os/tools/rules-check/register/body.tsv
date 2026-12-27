@@ -1,4 +1,3 @@
-body/act_in.rs LOOK_EVERY	plumbing	how often act/now's file is read, at most
 body/aim.rs ORDER	plumbing	the order a drawn move has the joints in; not a limit
 body/aim_run.rs looks::LOOKS	plumbing	the looks made so far, each with the one begun from the pose; not a limit
 body/body.rs STARTING_COST	signal	What gaining speed costs each motor, measured with nobody near: taken off a reading before it is judged, as TURNING_COST is; it decides nothing
