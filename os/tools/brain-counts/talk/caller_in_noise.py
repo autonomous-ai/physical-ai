@@ -38,12 +38,17 @@ ALONE = {
 used = [0, 0, 0]
 
 
+def voices(text):
+    """What is known of the voices: nothing here. caller_by_lines.py puts its own in."""
+    return text
+
+
 def ask(words, at):
     told = (f'Your name sounded near word {at + 1} (counting from one), "{words[at]}".\n'
             'Compared with the caller, the first voice is unknown and the latest voice is unknown.\n'
             f'Heard: "{" ".join(words)}"')
     body = {"max_tokens": 120, "temperature": 0, "stream": False, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False},
-            "messages": [{"role": "system", "content": SYSTEM}, *BEFORE, {"role": "user", "content": told + "\n/no_think"}]}
+            "messages": [{"role": "system", "content": SYSTEM}, *BEFORE, {"role": "user", "content": voices(told) + "\n/no_think"}]}
     if os.environ.get("LOOK_READ_MODEL"):
         body["model"] = os.environ["LOOK_READ_MODEL"]
     request = urllib.request.Request(os.environ["LOOK_READ_URL"], json.dumps(body).encode(), {
@@ -102,7 +107,7 @@ def main():
                 answered = ""
                 answered = ask(words, at)
                 got = cut(answered, words, at)
-            except (OSError, ValueError, KeyError, TypeError) as error:
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
                 late += 1
                 print(f"{name:18} no answer it can read ({type(error).__name__}): {answered!r}")
                 continue
