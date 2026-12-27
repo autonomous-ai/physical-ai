@@ -25097,7 +25097,7 @@ impl Senses for Remembers {
     fn find(
         &self,
         asked: &crate::remembered::Asked,
-        _: &dyn Fn(crate::remembered::Found),
+        _: &dyn Fn(crate::remembered::Found) -> bool,
     ) -> crate::remembered::Found {
         self.asked.lock().unwrap().push(asked.clone());
         crate::remembered::Found {
