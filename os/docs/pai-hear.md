@@ -104,6 +104,10 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. Quiet of that voice
    counts only from the lamp's own last sound on: the canceller takes a softer one out with the lamp's.
 
+**A name that isn't sure** (`name/heard` under 0.9, as in a kitchen beside two people and a radio) begins none of this alone.
+With `seems_for_it` on `call/verdict`, the mind's word that this line's words so far seem to be for the lamp, it does, whichever
+comes first. Either alone begins nothing.
+
 **A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause
 the mind says whether they have finished, and also when somebody else has spoken on after them (`others_follow`, contract
 [0.450](contract/0.450.md)). From then on it goes as above, also when the voice has spoken on before that answer came. Where
