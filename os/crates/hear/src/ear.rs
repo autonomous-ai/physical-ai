@@ -1034,7 +1034,7 @@ pub fn serve(
             {
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
-                    ear.named(heard.hearing, heard.began_us(message.header.at_us));
+                    ear.named(heard, message.header.at_us);
                 }
             }
         }
