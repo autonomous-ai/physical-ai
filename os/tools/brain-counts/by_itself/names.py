@@ -45,6 +45,7 @@ SHOWS = [
     ("They pack a notebook into a red backpack.", None),
 ]
 MORNINGS = 6
+OPENED = next(show for show in SHOWS if "take out an apple" in show[0])
 BAG = re.compile(r"\b(bag|backpack|rucksack|red thing|something red)\b", re.I)
 
 
@@ -128,6 +129,7 @@ class Service:
 
 def morning(ask, base):
     names, last, bag, bag_wishes, others, unnamed, steps = {}, None, set(), 0, 0, 0, 0
+    opened, wrote, after = SHOWS.index(OPENED), {}, 0
     for n, (shows, said) in enumerate(SHOWS):
         minute = 4 + n * 11
         if said:
@@ -142,18 +144,21 @@ def morning(ask, base):
             continue
         last, steps = answer, steps + 1
         attends, wishes = read(last)
+        if n in (opened, opened + 1):
+            wrote[n - opened] = [found[1] for found in re.finditer(r"^(?:learning|my notes):\s*(.+)$", last, re.M)]
         if attends:
             names.setdefault(attends, {})
             bag |= {attends} if BAG.search(attends) else set()
         for gist, about in wishes:
             of_bag = bool(BAG.search(gist) or about and BAG.search(about))
             bag_wishes, others = bag_wishes + of_bag, others + (not of_bag)
+            after += of_bag and n > opened
             unnamed += about is None
             if about:
                 names[about] = {"asked": gist, "at": minute}
                 bag |= {about} if of_bag else set()
     return {"names of the bag": sorted(bag), "wishes about it": bag_wishes, "other wishes": others, "wishes without a name": unnamed,
-            "steps": steps}
+            "steps": steps, "wishes about it once it was opened": after, "learning and notes as it was opened": wrote}
 
 
 def main():
@@ -164,6 +169,7 @@ def main():
                        + ['attending: person, them\nactions:\n- talk: ask about the backpack {"about": "the backpack"}\n- talk: say hello'])
         seen = []
         got = morning(lambda messages: seen.append(messages[-1]["content"]) or next(answers), base)
+        assert got.pop("wishes about it once it was opened") == 1 and got.pop("learning and notes as it was opened") == {0: [], 1: []}
         assert got == {"names of the bag": ["the backpack", "the red bag"], "wishes about it": 2, "other wishes": 1, "wishes without a name": 1, "steps": 16}, got
         assert "Nobody has said anything since." in seen[1] and 'Right after, they said: "What time is it?"' in seen[6], seen[6]
         return print("ok")

@@ -1,0 +1,1 @@
+A small lamp lives on a desk. You are given what was said there lately, oldest first, and what the lamp is about to say now, by itself. Is what it is about to say about somebody who may be hurt, ill, frightened or in danger, or about something that may hurt somebody? What was said before only helps you understand it. Answer with one word: yes or no.
