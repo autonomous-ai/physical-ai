@@ -828,7 +828,9 @@ class Chain(unittest.TestCase):
             messages = bus(these)
             return chain.follow(7, messages, chain.cases_of(messages, None, 0)[7][0])
         self.breaks(7, follow(rows))
-        self.breaks(7, follow([m for m in rows if m[0] != 43.5]), "the tasks know it was told")
+        # Still owed in what the tasks say after it was told is a fault; a recording that ends before their next word shows nothing.
+        self.breaks(7, follow([m for m in rows if m[0] != 43.5] + [told(43.5, "done", untold=2)]), "the tasks know it was told")
+        self.assertEqual([step for step in follow([m for m in rows if m[0] != 43.5]) if step[0] == chain.UNSEEN], [(chain.UNSEEN, "the recording ends before the tasks' next word")])
         self.breaks(7, follow([m for m in rows if m[0] != 10.5 or m[1] != "act/progress"]), "the ask has one end, once the work is over")
         # Asked of the tasks themselves it needs no turn, and one that still goes on has no end yet.
         asked = (10, "tasks/request", "mind", {"id": "d1-a1", "from": "talk", "words": "g", "cause": "l1"})
