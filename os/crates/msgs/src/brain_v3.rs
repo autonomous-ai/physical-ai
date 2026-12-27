@@ -1587,6 +1587,49 @@ impl StopSettled {
     }
 }
 
+/// That a line begun now is for the lamp without its name, as somebody has just touched it (`call/open`, contract
+/// 0.435). Only `pai-mind` knows: a tap that stopped the lamp's words opens nothing. The ring shows it, so that they see
+/// that it listens before they have said a word. A state, said again while it holds.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallOpen {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<EarOpen>,
+}
+
+/// Since when the ear is open to them, and until when a line may begin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EarOpen {
+    /// Why it needs no name: `touch` is the one told so far.
+    pub why: CalledWhy,
+    pub since_us: u64,
+    pub until_us: u64,
+}
+
+impl CallOpen {
+    pub const TYPE: &str = "pai_msgs/CallOpen";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "call/open";
+    /// Said again this often, and at once on a change.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    /// Good for three periods: with nobody saying it, nothing is known to be open.
+    pub const LASTS: Duration = Duration::from_secs(3);
+    /// Its one writer, as the kernel names it: it shows people that they are heard.
+    pub const WRITERS: &[pai_bus::Writer] = CallVerdict::WRITERS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.open.is_some_and(|open| open.until_us <= open.since_us) {
+            return invalid("an ear is open for some time".into());
+        }
+        Ok(())
+    }
+}
+
 /// Whether they had finished at a pause ([`CallPause`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2367,6 +2410,7 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (CallPause::TOPIC, CallPause::declaration()),
         (StopSettled::TOPIC, StopSettled::declaration()),
+        (CallOpen::TOPIC, CallOpen::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
         (
             crate::VoiceSentence::TOPIC,
