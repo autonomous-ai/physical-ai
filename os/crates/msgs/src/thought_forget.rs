@@ -3,6 +3,7 @@ use pai_bus::Writer;
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+/// The private service. Only its numeric receipt may be observed.
 pub const SERVICE: &str = "thought/forget";
 pub const TYPE: &str = "pai_msgs/ThoughtForget";
 pub const CALLERS: &[Writer] = &[Writer::new("pai-memory.service", "pai-memory")];
