@@ -988,14 +988,19 @@ impl Grown {
 
     /// The face with this passing id is plainly none of those who had the ids `others`, by the eyes' prints of both. Taken
     /// for one of them by its place or by the time alone, it is told as itself, since it came. What was only guessed
-    /// of another id says nothing here, and a name beats a print.
+    /// of another id says nothing here. A name beats a print where both have the same one. Alone it says whose this face
+    /// is, and never that the unnamed one before it was theirs (Rooms 16).
     pub(crate) fn somebody_else(&mut self, id: &str, others: &[String]) {
         let not = |kept: &&FaceKept| !kept.guessed && others.contains(&kept.id);
         let of_them: Vec<&FaceKept> = self.tracks.iter().filter(not).collect();
         let Some(now) = self.kept(id) else { return };
-        let mistaken = now.guessed
-            && now.person().is_none()
-            && of_them.iter().any(|other| other.track == now.track);
+        let named_alike =
+            |other: &FaceKept| now.person().is_some() && other.person() == now.person();
+        let of_them: Vec<&FaceKept> = of_them
+            .into_iter()
+            .filter(|other| !named_alike(other))
+            .collect();
+        let mistaken = now.guessed && of_them.iter().any(|other| other.track == now.track);
         let numbers: Vec<u64> = of_them.iter().map(|other| other.n).collect();
         let changed = now.unlike != numbers;
         if mistaken {

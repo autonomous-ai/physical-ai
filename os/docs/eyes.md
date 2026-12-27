@@ -2640,7 +2640,7 @@ two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
 `"again":{"f7":"f3"}` beside `faces`, from the next look on and while the new
 id is kept.
 
-**Somebody else, by all their prints** (#13006, contract [0.502](contract/0.502.md)).
+**Somebody else, by all their prints** (#13006, contract [0.504](contract/0.504.md)).
 One print often fails, and the eyes read a face again every few seconds. Each
 of those now goes into the one sum kept of that person, unless it is plainly
 another's (under `HOLD_LIKENESS`, 0.30: an id goes on by the place). So a later
