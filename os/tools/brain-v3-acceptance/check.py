@@ -714,7 +714,6 @@ SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "gate/mute
            "mind": "mind/state", "stop_heard": "stop/heard", "sudden": "ears/sudden", "faces": "humans/faces/tracked"}
 SAID_AT = ("stop_heard", "sudden", "faces")   # has no time of its own, so `pai-world` puts one beside it (`SaidAt`)
 CLOCK_JUMPS_US = 600_000_000   # no recording is silent for ten minutes, so there a scene let the hours pass (`pass`)
-SAID_AGAIN_US = 250_000   # one more of its kind this soon: the newer one stands for both
 
 
 def in_32_bits(value):
@@ -752,8 +751,10 @@ def clock_jumps(messages):
 
 def signals_as_said(messages, report, speed=1):
     """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count.
+    A state tells the newest: where `pai-world` came to look only after the next one was said too, that one stands for both. What the bus itself
+    could not give it is another matter (`nothing_dropped`).
     The times are the scene's, and the lamp works at its own pace: at 10 times speed it has 10 times as much of the scene's."""
-    within_us, again_us = HAPPENED_WITHIN_US * speed, SAID_AGAIN_US * speed
+    within_us = HAPPENED_WITHIN_US * speed
     views = [m for m in on(messages, "world/state") if m.payload.get("signals")]
     if not views:
         return
@@ -782,9 +783,8 @@ def signals_as_said(messages, report, speed=1):
                     break
             if told is not None:
                 took.append((told.at_us - m.at_us) / 1e3)
-            elif i + 1 < len(said) and (said[i + 1].at_us - m.at_us <= again_us or said[i + 1].at_us - m.at_us < within_us
-                                        and not any(m.at_us <= v.at_us < said[i + 1].at_us for v in views[k:])):
-                # A newer one came at once, or before the world said anything: on a machine that stood still it has only the newer one to tell.
+            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us < within_us and not any(m.at_us < v.at_us < said[i + 1].at_us for v in views[k:]):
+                # A newer one came before the world said anything. What it said in the very moment of the message it may have said before reading it.
                 soon += 1
             elif any(m.at_us <= at < m.at_us + within_us for at in jumps):
                 jumped += 1
@@ -797,6 +797,20 @@ def signals_as_said(messages, report, speed=1):
     if took:
         took.sort()
         report.say("INFO", "signals-took", f"half of them within {took[len(took) // 2]:.0f} ms, the slowest {took[-1]:.0f} ms")
+
+
+def nothing_dropped(path, report):
+    """What the bus could not give a reader, as its publishers count it (`pai-bus drops`, and their own lines of it in the lamp's log, which stay
+    when a publisher has ended): the one place that knows of a message that was lost on its way."""
+    lost = {}
+    with open(path) as rows:
+        for line in rows:
+            told = re.match(r"(?:pai-bus: drops topic=)?(\S+) (?:publisher=\S+ subscriber=)?(\S+) dropped=(\d+)(?: total=(\d+))?", line)
+            if told and int(told[3]):
+                topic, reader = told[1], told[2].split(".")[0]
+                lost[topic, reader] = max(lost.get((topic, reader), 0), int(told[4] or told[3]))
+    report.check(not lost, "nothing-dropped", "the bus gave every reader each message" if not lost
+                 else "; ".join(f"{many} of `{topic}` never reached {reader}" for (topic, reader), many in sorted(lost.items())))
 
 
 def talks_heard(messages, report):
@@ -7986,6 +8000,7 @@ def main(argv):
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
     parser.add_argument("--speed", type=float, default=1.0,
                         help="the speed the scene was played at (pai-sim scene --speed); default 1")
+    parser.add_argument("--drops", help="what the bus could not give its readers (run-scene.py's drops.txt)")
     parser.add_argument("--cases", help="a made scene's cases.json (made-scene.py): each is told as `CASE ok` or `CASE bad`")
     args = parser.parse_args(argv)
     if not args.speed > 0:
@@ -7995,6 +8010,8 @@ def main(argv):
     messages = read(args.recording)
     report = Report()
     common(messages, report, args.speed)
+    if args.drops:
+        nothing_dropped(args.drops, report)
     goes_fit_the_opening(messages, report)
     requests = asked(args.asked)
     globals()["scene_" + args.scene.replace("-", "_")](messages, report, args, requests and list(talk_requests(requests)))
