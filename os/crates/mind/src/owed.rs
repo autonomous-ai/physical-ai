@@ -405,7 +405,11 @@ pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
             kind: ActionKind::Talk,
             what: what.to_owned(),
             answers: None,
-            args: Default::default(),
+            args: [(
+                ActRequest::TELLS.to_owned(),
+                json!([begins.trim_end_matches('-')]),
+            )]
+            .into(),
         },
         when: None,
         withheld: None,
@@ -1732,6 +1736,15 @@ impl Mind {
         (!notes.is_empty()).then(|| notes.join("\n\n"))
     }
 
+    /// The names of what is due and stood in what the model was told for `line` ([`Self::owed_note`]).
+    pub(crate) fn told_in(&self, line: &str) -> Vec<String> {
+        let owed = self.owed.lock().ok();
+        let owed = owed.iter().flat_map(|owed| owed.iter());
+        owed.filter(|one| one.told_in.as_deref() == Some(line))
+            .map(|one| one.begins.trim_end_matches('-').to_owned())
+            .collect()
+    }
+
     /// The words the model was asked for in one of the talks `ids` are so far. Whether they still count: not after a
     /// forget, or once they were heard or asked for anew.
     pub(crate) fn owed_drafted(&self, ids: &[String], so_far: Drafted) -> bool {
@@ -2797,6 +2810,7 @@ mod tests {
             _: &str,
             _: &pai_msgs::TalkPiece,
             _: &str,
+            _: &[String],
         ) -> Result<(), String> {
             Ok(())
         }
