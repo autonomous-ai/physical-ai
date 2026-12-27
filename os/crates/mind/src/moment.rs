@@ -20,6 +20,7 @@
 //!   it). The choice runs the skill itself only on this answer, so the lamp never says one thing
 //!   twice. A person's line coming in the meantime stops the rest.
 use crate::acts::SaidFor;
+use crate::asked_before::Words;
 use crate::clauses::Clauses;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
@@ -748,6 +749,7 @@ impl Mind {
             quiet: quiet.map(str::to_owned),
             withheld: None,
             over: None,
+            about: None,
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -991,6 +993,7 @@ impl Mind {
             quiet: quiet.map(str::to_owned),
             withheld: secret.get().copied(),
             over: None,
+            about: None,
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -1450,8 +1453,12 @@ impl Mind {
             care,
         } = wording;
         let models = telling.by().clone();
+        // The earlier remark this one is about, once that is judged.
+        let about = Arc::new(std::sync::OnceLock::new());
+        let judged = about.clone();
         let decide = move |said: bool, quiet: Option<&str>| Decision {
             models: models.models(),
+            about: judged.get().cloned(),
             ..decide(said, quiet)
         };
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
@@ -1592,11 +1599,20 @@ impl Mind {
             match open.await {
                 // Give the check the whole ask, independent of the earlier wording cutoff.
                 // The voice still accepts nothing past the caller's deadline.
-                Ok(Some(open)) => match self.nothing_new(&open, &own_words, by).await {
-                    Some(true) => Some(quiet::ASKED_BEFORE),
-                    Some(false) => None,
-                    None => Some(quiet::MODEL),
-                },
+                Ok(Some(open)) => {
+                    let are = self.words_are(&open, &own_words, by).await;
+                    // Judged of the wish: words about something else aren't about that earlier one.
+                    if are != Words::Another
+                        && let Some(earlier) = open.about
+                    {
+                        let _ = about.set(earlier);
+                    }
+                    match are {
+                        Words::Again => Some(quiet::ASKED_BEFORE),
+                        Words::Unknown => Some(quiet::MODEL),
+                        Words::New | Words::Another => None,
+                    }
+                }
                 _ => None,
             }
         };

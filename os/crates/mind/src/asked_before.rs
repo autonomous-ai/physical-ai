@@ -212,8 +212,32 @@ pub(crate) struct Before {
     world: Option<Value>,
 }
 
+/// The earlier remark a new one is about, and what became of it, as it was judged ([`Mind::left_open`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct About {
+    /// The voice's ask that carried it.
+    pub ask: String,
+    /// Whether anybody took it up since, where that is known.
+    pub taken_up: Option<bool>,
+}
+
+/// What the final words of a remark are, beside the earlier one its wish was about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Words {
+    /// The same once more: they stay unsaid.
+    Again,
+    /// To be said: something has changed, or that one wasn't left open.
+    New,
+    /// Nobody could tell in time, and nothing says that they are news: they stay unsaid.
+    Unknown,
+    /// To be said, and about something else than the wish was.
+    Another,
+}
+
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
+    /// The one it is about, open or not. For who hears of the decision: nothing here goes by it.
+    pub(crate) about: Option<About>,
     /// The last complete line when nothing has been heard or happened since.
     exact: Option<String>,
     /// A subject judged left open, with the lines as the questions have them.
@@ -362,6 +386,7 @@ impl Mind {
                     .is_empty()
         });
         let mut check = Open {
+            about: None,
             exact: exact.map(|line| line.text.clone()),
             subject: None,
         };
@@ -375,8 +400,21 @@ impl Mind {
         // first round even if the subject is unknown or never comes back.
         let subject = async {
             let same = self.small_answer(SAME, same_of(&its, wish), until).await?;
-            let (thing, n) = which(&same)?;
-            let line = before.its.get(n.checked_sub(1)?)?;
+            let named = which(&same)
+                .and_then(|(thing, n)| Some((thing, before.its.get(n.checked_sub(1)?)?)));
+            let Some((thing, line)) = named else {
+                // Without its words: a no, or an answer that names none of them, which reads as one.
+                let said = same.rsplit_once(':').and_then(|(_, word)| first(word));
+                eprintln!(
+                    "pai-mind: what it wishes to bring up is about none of the {} things it said to them: {}",
+                    before.its.len(),
+                    match said.as_deref() {
+                        Some("no") => "no",
+                        _ => "the answer names no line of them",
+                    }
+                );
+                return None;
+            };
             let since = self.lately_since(&before.own, &before.now, world, line.ago);
             let next = before.right_after(line, &since);
             let silent = next.is_empty() && !before.said_since(line.ago);
@@ -412,6 +450,16 @@ impl Mind {
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
         );
+        if about.as_deref() == Some("yes") {
+            check.about = line.of.last().map(|ask| About {
+                ask: ask.clone(),
+                taken_up: match taken.as_deref() {
+                    Some("yes") => Some(true),
+                    Some("no") => Some(false),
+                    _ => None,
+                },
+            });
+        }
         check.subject = open.then(|| (line.clone(), its, before.its.len()));
         Some(check)
     }
@@ -419,13 +467,12 @@ impl Mind {
     /// A verbatim repeat needs no further question. For different words, only
     /// check a subject already judged left open. A new subject or change lets
     /// the remark through even when the other answer never comes.
-    /// None when neither establishes news and a last answer is missing.
-    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, by: Instant) -> Option<bool> {
+    pub(crate) async fn words_are(&self, open: &Open, words: &str, by: Instant) -> Words {
         if open.exact.as_deref() == Some(words) {
-            return Some(true);
+            return Words::Again;
         }
         let Some((line, its, count)) = &open.subject else {
-            return Some(false);
+            return Words::New;
         };
         let changed = format!(
             "The lamp said, {}: {}\nIt is about to say: {}",
@@ -438,34 +485,35 @@ impl Mind {
             let answer = same.as_deref().and_then(|s| s.rsplit_once(':'));
             let word = answer.and_then(|(_, word)| first(word));
             if word.as_deref() == Some("no") {
-                return Err(());
+                return Err(Words::Another);
             }
             let n = word.and_then(|s| s.parse::<usize>().ok());
             Ok(n.filter(|n| (1..=*count).contains(n)))
         };
         let change = async {
             match self.small_word(CHANGED, changed, by).await.as_deref() {
-                Some("yes") => Err(()),
+                Some("yes") => Err(Words::New),
                 Some("no") => Ok(Some(())),
                 _ => Ok(None),
             }
         };
         // Either piece of news ends the wait. A repeat needs both answers.
-        let again = match tokio::try_join!(biased; subject, change) {
-            Err(()) => Some(false),
-            Ok((Some(_), Some(()))) => Some(true),
-            _ => None,
+        let are = match tokio::try_join!(biased; subject, change) {
+            Err(news) => news,
+            Ok((Some(_), Some(()))) => Words::Again,
+            _ => Words::Unknown,
         };
         eprintln!(
             "pai-mind: it has brought this up before, {}: {}",
             ago(line.ago),
-            match again {
-                Some(true) => "its words are left unsaid",
-                Some(false) => "its words are said",
-                None => "no conclusive answer about the final words, kept quiet",
+            match are {
+                Words::Again => "its words are left unsaid",
+                Words::New => "its words are said",
+                Words::Another => "its words are about something else, and said",
+                Words::Unknown => "no conclusive answer about the final words, kept quiet",
             }
         );
-        again
+        are
     }
 
     /// The model's one word to a small question, or none by `until`.
