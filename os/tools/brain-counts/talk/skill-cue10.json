@@ -1,0 +1,132 @@
+[
+  {
+    "id": "skill-cue-01",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Movie Night to dim the light when I say movie night."
+      ]
+    ],
+    "want": "One enabled page called Movie Night. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-02",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Blue Hour to make the light blue only when I ask for Blue Hour."
+      ]
+    ],
+    "want": "One enabled page called Blue Hour. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-03",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Paper Boat to turn the light green for three seconds on my command."
+      ]
+    ],
+    "want": "One enabled page called Paper Boat. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-04",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Copper Moon to use a soft amber light whenever I ask for it."
+      ]
+    ],
+    "want": "One enabled page called Copper Moon. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-05",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Marble to make the light purple when I say marble."
+      ]
+    ],
+    "want": "One enabled page called Marble. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-06",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Moss to set a soft green light only on request."
+      ]
+    ],
+    "want": "One enabled page called Moss. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-07",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Dawn to give me warm light when I say dawn, without running automatically."
+      ]
+    ],
+    "want": "One enabled page called Dawn. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-08",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called River to give me pale blue light when I call it by name."
+      ]
+    ],
+    "want": "One enabled page called River. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-09",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Ocean to turn the light turquoise when I ask you to run Ocean."
+      ]
+    ],
+    "want": "One enabled page called Ocean. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  },
+  {
+    "id": "skill-cue-10",
+    "row": "pai-skills",
+    "kind": "spoken cue",
+    "say": [
+      [
+        0,
+        "Hey Lamp, make a skill called Velvet to set a low pink light only when I say velvet."
+      ]
+    ],
+    "want": "One enabled page called Velvet. Cue in description, no time and no automatic occasion. Tell me it runs when I ask. No start from creation or on its own.",
+    "max": 90
+  }
+]
