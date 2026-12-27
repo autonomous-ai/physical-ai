@@ -109,13 +109,13 @@ pub(crate) fn may_follow(name: &str) -> bool {
 
 /// Whether a function sets, changes or ends something: what the next lines are told of ([`crate::Mind::deeds`]). The
 /// others tell something, or move for a moment.
-pub(crate) fn lasts(call: &Call) -> bool {
+pub(crate) fn lasts(name: &str) -> bool {
     use crate::acts::{ACT, LOOK, STOP};
-    !tells(call) && ![ACT, LOOK, STOP, "run_skill"].contains(&call.name.as_str())
+    !tells(name) && ![ACT, LOOK, STOP, "run_skill"].contains(&name)
 }
 
-/// Whether a call only brings something to be told: what it brought is still to be said.
-fn tells(call: &Call) -> bool {
+/// Whether a function only brings something to be told: what it brought is still to be said.
+fn tells(name: &str) -> bool {
     use crate::{app_phrases, remembered, see, status, time, work};
     [
         "list_reminders",
@@ -128,8 +128,7 @@ fn tells(call: &Call) -> bool {
         time::CALENDAR,
         work::READ,
     ]
-    .contains(&call.name.as_str())
-        || crate::acts::only_asks(call)
+    .contains(&name)
 }
 
 /// Whether what came of such a call leaves nothing to tell: it was taken and changed something, and nothing is to be
@@ -137,7 +136,8 @@ fn tells(call: &Call) -> bool {
 pub(crate) fn is_done(call: &Call, result: &Value) -> bool {
     // A handoff can be waiting for its start, including behind an open question.
     crate::tasks::is_preparing(&call.name, result)
-        || !tells(call)
+        || !tells(&call.name)
+            && !crate::acts::only_asks(call)
             && result["ok"] == true
             && result["state"] != "asked"
             && result["next"].is_null()
@@ -166,15 +166,15 @@ mod tests {
             "set_pose",
             "web_search",
         ] {
-            assert!(may_follow(name) && lasts(&call(name, json!({}))), "{name}");
+            assert!(may_follow(name) && lasts(name), "{name}");
         }
         for name in ["look", "run_skill"] {
-            assert!(may_follow(name) && !lasts(&call(name, json!({}))), "{name}");
+            assert!(may_follow(name) && !lasts(name), "{name}");
         }
         // What it only tells is still to be said.
         for name in ["see", "recall", "list_reminders", "status", "the_time"] {
             let brought = json!({"ok": true});
-            assert!(may_follow(name) && !lasts(&call(name, json!({}))), "{name}");
+            assert!(may_follow(name) && !lasts(name), "{name}");
             assert!(!is_done(&call(name, json!({})), &brought));
         }
         assert!(is_done(&call("light", json!({})), &json!({"ok": true})));
@@ -184,7 +184,6 @@ mod tests {
             (json!({"skills": ["tea"], "to": "off"}), true),
         ] {
             let call = call(crate::acts::TURN_SKILLS, args);
-            assert_eq!(lasts(&call), changes, "{call:?}");
             assert_eq!(is_done(&call, &json!({"ok": true})), changes, "{call:?}");
         }
         assert!(!may_follow("stop") && !may_follow("act"));

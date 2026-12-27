@@ -224,7 +224,7 @@ impl Mind {
         let work = world.and_then(crate::work::of).unwrap_or_default();
         for deed in &mut kept {
             // Asked whether a skill is on: nothing was turned, and its end in the world's list says no more.
-            if deed.call.name == pai_msgs::TURN_SKILLS && deed.call.args["to"].is_null() {
+            if crate::acts::only_asks(&deed.call) {
                 continue;
             }
             let mut end = last_end(list.as_ref(), &deed.ask).cloned();
