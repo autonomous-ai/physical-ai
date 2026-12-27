@@ -130,7 +130,8 @@ pub fn voices(words: &str, marks: &[(Marked, usize)], goes_on: Option<&Marked>) 
         if told.last().is_some_and(|last| last.at as usize == at) {
             told.pop();
         }
-        let first = told.is_empty();
+        // A calm that ends what the words before were said with is heard, though this ask has told nothing yet.
+        let first = told.is_empty() && goes_on.and_then(Marked::felt).is_none();
         told.extend(mark.heard(told.len() + 1, u32::try_from(at).unwrap_or(u32::MAX), first));
     }
     told

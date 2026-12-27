@@ -8120,6 +8120,11 @@ FELT_WITHIN_US = 500_000       # a feeling is held this soon after its phrase be
 MARKED_WITHIN_US = 1_000_000   # a marked move ends no later than its own length and this after its phrase begins
 
 
+def sounds_us(phrase):
+    """When a phrase's sound begins, by receipt: the voice tells it up to 0.25 s before (`VoicePhrase::AHEAD_US`), on its own clock."""
+    return phrase.recv_us + int(phrase.payload["at_us"]) - phrase.at_us
+
+
 def scene_first_joke(messages, report, args, requests):
     """A laugh the talker marks in its words plays: its mark is asked of `pai-act` with the phrase it goes with, the voice
     tells the phrase as it begins (`voice/phrase`), the turn is given, and the body did it as the phrase began. The nod at
@@ -8156,7 +8161,7 @@ def scene_first_joke(messages, report, args, requests):
             continue
         # By receipt: the body's outcome and the voice's phrase may be on different clocks in a scene.
         starts = ends[0].recv_us - int(ends[0].payload.get("took_ms") or 0) * 1000
-        after = starts - (began[0].recv_us if when else ask.recv_us)
+        after = starts - (sounds_us(began[0]) if when else ask.recv_us)
         on_time = abs(after) <= MARKED_WITHIN_US * args.speed if when or word == "laugh" else True   # an unphrased nod follows the laugh
         report.check(ends[0].payload.get("outcome") == "did" and on_time, f"{word}-played",
                      f"the {word} {ends[0].payload.get('outcome')}, begun {after / 1000:.0f} ms after {'its phrase' if when else 'it was asked'}")
@@ -8172,7 +8177,7 @@ def scene_first_joke(messages, report, args, requests):
             continue
         held = [m for m in felt if m.payload["felt"] == name]
         if need(report, held, f"{name}-held", f"{name} in `expression/state`"):
-            after = held[0].recv_us - began[0].recv_us
+            after = held[0].recv_us - sounds_us(began[0])
             report.check(-ROUNDING_US <= after <= FELT_WITHIN_US * args.speed, f"{name}-with-its-words",
                          f"it is {name} {after / 1000:.0f} ms after those words begin")
     spoken = [m for m in on(messages, "voice/said") if m.at_us >= t0 and m.payload.get("text")]

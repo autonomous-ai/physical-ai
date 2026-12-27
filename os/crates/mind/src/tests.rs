@@ -22297,6 +22297,36 @@ async fn a_feeling_goes_on_into_the_rest_of_its_own_line() {
     assert_eq!(moves.collect::<Vec<_>>(), ["delight", "happy"]);
 }
 
+/// A calm that begins the second ask ends what the first was said with: it waits for its words too, or it would take the
+/// feeling off the ring while the first are still said (Arena, 28 Dec).
+#[tokio::test]
+async fn a_calm_in_the_rest_of_its_own_line_waits_for_its_words() {
+    let slow = Turn::says(&[
+        "[feel happy] Welcome back! ",
+        "[feel calm] It's been ",
+        "a while.",
+    ]);
+    let (mind, _, _, stage) = welcome_desk(
+        vec![slow.every(Duration::from_millis(300))],
+        Stage::default(),
+    );
+    own(&mind, "welcome-1", 2_000, |_| {}).await;
+    let told = stage.said_marks.lock().unwrap().clone();
+    assert_eq!(told.len(), 2, "{told:?}");
+    let calm: Vec<_> = (told[1].iter())
+        .filter(|mark| mark.holds)
+        .map(told_as)
+        .collect();
+    assert_eq!(calm, [feels("f1", 0, None)]);
+    let requests = stage.requests.lock().unwrap();
+    let asked = (requests.iter()).find(|asked| asked.action.what == "calm");
+    let when = asked.unwrap().when.as_ref().expect("its phrase");
+    assert_eq!(
+        Some(&when.mark),
+        told[1].iter().find(|mark| mark.holds).map(|mark| &mark.id)
+    );
+}
+
 /// Once an app has answered, even a written call gets another round for the answer alone.
 /// No function is offered again, and even a structured call in that round cannot reach the app.
 #[tokio::test]
@@ -23308,9 +23338,9 @@ async fn two_pieces_of_good_news_each_get_their_gesture_on_the_word() {
     for pair in requests.chunks_exact(2) {
         pair[0].check().unwrap();
         pair[1].check().unwrap();
-        assert_eq!(pair[1].action.kind, pai_msgs::ActionKind::Feel);
+        assert_eq!(pair[0].action.kind, pai_msgs::ActionKind::Feel);
         assert_eq!(
-            pair[1].action.strength().unwrap(),
+            pair[0].action.strength().unwrap(),
             pai_msgs::FeltStrength::Small
         );
     }

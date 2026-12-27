@@ -5284,9 +5284,9 @@ def last_line_test():
         expect(f"recording: {name}", (0 if read == whole else 1, "PASS" if read == whole else "FAIL"), 0, "PASS")
 
 
-def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False, kind="act", felt_s=(0.1, 0.1), named=True):
+def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False, kind="act", felt_s=(0.1, 0.1), named=True, ahead_s=0.0):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase and its feeling, held
-    `felt_s` after it."""
+    `felt_s` after it, and told `ahead_s` before it sounds."""
     r = Recording().world(4.0)
     r.add(22.0, "voice/heard", {"text": "Why don't scientists trust atoms? They make up everything.", "finished": True})
     r.add(23.0, "voice/said", {"text": said, "finished": True, "request": 2})
@@ -5303,7 +5303,7 @@ def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.
         if named:
             r.add(22.9, "act/request", {"id": ident_f, "cause": "l-2", "from": "talk", "action": {"kind": "feel", "what": felt},
                                         "when": {"of": "l-2", "mark": ident_f}})
-        r.add(at, "voice/phrase", {"of": "l-2", "mark": ident_f, "at_us": int(at * S)})
+        r.add(at - ahead_s, "voice/phrase", {"of": "l-2", "mark": ident_f, "at_us": int(at * S)})
         if felt_s[n] is not None:
             r.add(at + felt_s[n], "expression/state", {"mood": {"felt": {"kind": felt}}})
         if turn == "given":
@@ -5326,6 +5326,10 @@ def first_joke_test():
     expect("first-joke: each feeling with its words passes", run(first_joke_scene()), 0, "PASS curious-with-its-words")
     expect("first-joke: a feeling asked as the writing ends fails", run(first_joke_scene(felt_s=(0.85, 0.1))), 1, "FAIL amused-with-its-words")
     expect("first-joke: the second feeling before its words fails", run(first_joke_scene(felt_s=(0.1, -5.0))), 1, "FAIL curious-with-its-words")
+    expect("first-joke: told before it sounds, held just before that, fails", run(first_joke_scene(felt_s=(-0.1, 0.1), ahead_s=0.2)), 1,
+           "FAIL amused-with-its-words: it is amused -100 ms")
+    expect("first-joke: told before it sounds, held 0.4 s after that, passes", run(first_joke_scene(felt_s=(0.4, 0.1), ahead_s=0.2)), 0,
+           "PASS amused-with-its-words: it is amused 400 ms")
     expect("first-joke: a feeling never held fails", run(first_joke_scene(felt_s=(0.1, None))), 1, "FAIL curious-held")
     expect("first-joke: a feeling never asked for fails", run(first_joke_scene(named=False)), 1, "FAIL amused-asked")
     expect("first-joke: a mark read out fails", run(first_joke_scene(said="[laugh] Ha!")), 1, "FAIL no-mark-spoken")
