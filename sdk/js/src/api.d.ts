@@ -655,7 +655,7 @@ export type BodyMoveReply = { accepted: boolean; why?: string | null };
 export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null; from?: ActFrom | null };
 
 /** What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body` alone: on change, and once a second. */
-export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null };
+export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null; stand_motion?: StandMotion | null };
 
 /** Offsets in radians, not servo counts or absolute readback positions. */
 export type BodyOffsets = { base_yaw: number; shoulder: number; elbow: number; head_roll: number; head_pitch: number };
@@ -1342,6 +1342,9 @@ export type Stand = "folded" | "rising" | "standing" | "folding";
 
 /** The stand last asked for (`body/stand_asked`, #4135), by voice or an app: a share of the lamp's own factory stand in percent, 1 to 100 (the stand as made), as pai-body's `--stand-share`. */
 export type StandAsked = { share: number; person?: number | null };
+
+/** Direction of the body's stand controller, apart from any gesture laid over it. */
+export type StandMotion = "still" | "rising" | "folding";
 
 /** How a thing is: a number where it has one, or words. */
 export type State = "Number" | "Words";

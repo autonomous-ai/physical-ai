@@ -417,7 +417,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/BodyNow` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while the body looks to someone who called the lamp, or null; `other`, true while a move plays that came by the mood socket or `body/request`; `since_us`; and `sits_since_us` (0.148), since when it has sat at rest the way it sits, absent while it doesn't. At most one of the first three. A move's outcome is said before this leaves it. A small shift at rest isn't told
+What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while the body looks to someone who called the lamp, or null; `other`, true while a move plays that came by the mood socket or `body/request`; `since_us`; and `sits_since_us` (0.148), since when it has sat at rest the way it sits, absent while it doesn't. At most one of the first three. A move's outcome is said before this leaves it. A small shift at rest isn't told. The optional `stand_motion` reports the stand controller alone (`rising`, `folding` or `still`)
 
 Fields of `BodyNow` (`crates/msgs/src/brain_v3.rs`):
 
@@ -428,6 +428,7 @@ Fields of `BodyNow` (`crates/msgs/src/brain_v3.rs`):
 | `other` | boolean (may be absent) | — | A move plays that didn't come by `body/move`: the voice's nod, an app's or a computer's, by the mood socket or `body/request`. |
 | `since_us` | integer | µs | Since when, on the lamp's one clock. |
 | `sits_since_us` | integer (may be absent) | µs | Since when it has sat at rest the way it sits now (contract 0.148); absent while it is folded, on its way into another posture, or held by something. |
+| `stand_motion` | one of `still`, `rising`, `folding` (may be absent) | — | Absent from an older body or while the stand controller isn't running. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -437,7 +438,8 @@ Example values (made up from the type, not from a lamp):
   "reflex": "example",
   "other": true,
   "since_us": 1,
-  "sits_since_us": 1
+  "sits_since_us": 1,
+  "stand_motion": "still"
 }
 ```
 
