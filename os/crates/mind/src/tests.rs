@@ -1057,6 +1057,97 @@ async fn a_forget_is_told_what_is_still_kept_that_comes_closest() {
     }
 }
 
+/// The thinking model, of what still stands: "yes" to a thing with these words in it.
+struct SameThing(&'static str, Mutex<usize>);
+impl crate::model::Model for SameThing {
+    fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+        let of = ask.what == "whether what stands is about the same";
+        *self.1.lock().unwrap() += usize::from(of);
+        let asked = ask.messages[0]["content"].to_string();
+        let yes = of && !self.0.is_empty() && asked.contains(self.0);
+        Scripted::new(vec![Turn::says(&[if yes { "yes" } else { "no" }])]).ask(ask)
+    }
+}
+
+/// "Forget what I said about the interview", and its reminder rings all the same: the talk is told which of what stands
+/// for them is about that very thing, and of nothing else. Somebody else's isn't even asked about, nor any where nothing
+/// was forgotten.
+#[tokio::test]
+async fn a_forget_is_told_what_of_theirs_is_still_on() {
+    let item = |id: u64, text: &str, person: Option<&str>| {
+        let mut item = json!({"id": id, "kind": "reminder", "text": text, "set_unix_ms": 0,
+            "due_unix_ms": 1_800_000_000_000_u64, "due_local": "2027-01-15T09:00"});
+        if let Some(person) = person {
+            item["person"] = person.into();
+        }
+        item
+    };
+    let two = || json!([item(12, "The interview", None), item(13, "The bins", None)]);
+    let gone = || json!({"ok": true, "removed": 1});
+    for (items, answer, same, questions, on) in [
+        (two(), gone(), "The interview", 2, true),
+        (two(), gone(), "", 2, false),
+        (
+            json!([item(12, "The interview", Some(ANA))]),
+            gone(),
+            "The interview",
+            0,
+            false,
+        ),
+        (
+            two(),
+            json!({"ok": false, "error": "too_much"}),
+            "The interview",
+            0,
+            false,
+        ),
+        (json!([]), gone(), "The interview", 0, false),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling("forget", json!({"words": ["interview"]})),
+            Turn::says(&["It's forgotten."]),
+        ]);
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(answer)));
+        let mut world = standing();
+        world["self"]["timers"] = json!({"items": items, "more": 0});
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept, stage);
+        let thinks = Arc::new(SameThing(same, Mutex::default()));
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, line("l-9", "Forget the interview")).await;
+        assert_eq!(*thinks.1.lock().unwrap(), questions, "{items}");
+        // Nothing more to word, and the talk may not be asked again.
+        let told = match on {
+            true => told_of(&model)[0].clone(),
+            false => Value::Null,
+        };
+        let (still, next) = match on {
+            true => (
+                json!(["a reminder \"The interview\""]),
+                json!(acts::IF_IT_STAYS),
+            ),
+            false => (Value::Null, Value::Null),
+        };
+        assert_eq!(
+            (&told[acts::STAYS], &told["next"]),
+            (&still, &next),
+            "{told}"
+        );
+        let after = model.asked()[1..].iter().any(|asked| {
+            asked
+                .messages
+                .iter()
+                .any(|one| one.to_string().contains(acts::STAYS))
+        });
+        assert_eq!(after, on);
+    }
+}
+
 /// The day's record (contract 0.124): what the model was given and all it answered, each act's
 /// result under the act's own id and the words said, by the decision's id. Of a care turn, and of
 /// an answer told what was said in it, the ids and times alone.

@@ -140,6 +140,13 @@ pub const NOTHING_FOUND: &str = "nothing_found";
 /// meaning. Memory forgets by the words themselves, and "my nut allergy" may be kept as "allergic to
 /// nuts": the model alone can say whether that is what they meant.
 pub const CLOSEST: &str = "closest";
+/// Beside what a [`FORGET`] came to: what the same person asked for about the very thing, which a forget doesn't end
+/// ([`crate::still_on`]).
+pub const STAYS: &str = "still_on";
+/// What the talk does with [`STAYS`]. It asks for words and has none to repeat: "It is forgotten. What is still_on …" was
+/// said to them word for word in 6 of 10, and this one told in its own words 10 of 10 (27 Dec).
+pub const IF_IT_STAYS: &str =
+    "Say that you have forgotten it, and that this one is still on. Ask whether it should go too.";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most bytes of a setting the decision names.
