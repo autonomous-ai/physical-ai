@@ -3855,11 +3855,16 @@ impl Mind {
                             let words = acts::forget_words(&calls[at].args["words"]).join(" ");
                             let words = serde_json::json!({ "words": words });
                             let person = self.who_said(answer, &calls[at]).await;
+                            let stays = self.what_stays(person.as_deref()).await;
                             let mut left = self
                                 .think_back(line, person, &words, &mut answer.kept)
                                 .await;
                             if left["ok"] == true {
                                 result[acts::CLOSEST] = left["found"].take();
+                            }
+                            if !stays.is_empty() {
+                                result[acts::STAYS] = serde_json::json!(stays);
+                                result["next"] = acts::IF_IT_STAYS.into();
                             }
                         }
                     }
@@ -3992,6 +3997,20 @@ impl Mind {
             call.args[acts::SPEAKER] = serde_json::json!(by);
         }
         call
+    }
+
+    /// What `person` asked for that is still to come or under way, by its words ([`acts::STAYS`]).
+    async fn what_stays(&self, person: Option<&str>) -> Vec<String> {
+        let to = match self.senses.private_room() {
+            true => timers::To::Room,
+            false => timers::To::One(person),
+        };
+        let Some(world) = self.world().await else {
+            return Vec::new();
+        };
+        let ahead = timers::of(&world).map(|ahead| timers::by_words(&ahead, to));
+        let work = work::of(&world).map(|work| work::by_words(&work, to));
+        [ahead, work].into_iter().flatten().flatten().collect()
     }
 
     /// Who was found when `answer`'s line came, unless something was forgotten since.

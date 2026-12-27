@@ -1056,6 +1056,53 @@ async fn a_forget_is_told_what_is_still_kept_that_comes_closest() {
     }
 }
 
+/// "Forget what I said about the interview", and its reminder rings all the same: the talk is told what of theirs a forget
+/// doesn't end, found or not, and nothing of it where there is none or nobody knows whose it is.
+#[tokio::test]
+async fn a_forget_is_told_what_of_theirs_is_still_on() {
+    let item = |person: Value| {
+        let mut item = json!({"id": 12, "kind": "reminder", "text": "The interview", "set_unix_ms": 0,
+            "due_unix_ms": 1_800_000_000_000_u64, "due_local": "2027-01-15T09:00"});
+        if person.is_string() {
+            item["person"] = person;
+        }
+        json!([item])
+    };
+    for (items, answer, on) in [
+        (item(Value::Null), json!({"ok": true, "removed": 1}), true),
+        (item(Value::Null), json!({"ok": true, "removed": 0}), true),
+        (item(json!(ANA)), json!({"ok": true, "removed": 1}), false),
+        (json!([]), json!({"ok": true, "removed": 1}), false),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling("forget", json!({"words": ["interview"]})),
+            Turn::says(&["It's forgotten."]),
+        ]);
+        let stage = Arc::new(Stage::default().answering(acts::MEMORY_FORGET, Ok(answer)));
+        let mut world = standing();
+        world["self"]["timers"] = json!({"items": items, "more": 0});
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), Arc::new(senses), kept, stage);
+        hear(&mind, line("l-9", "Forget the interview")).await;
+        let told = told_of(&model)[0].clone();
+        let still = json!(["a reminder \"The interview\""]);
+        let (still, next) = match on {
+            true => (still, json!(acts::IF_IT_STAYS)),
+            false => (Value::Null, Value::Null),
+        };
+        assert_eq!(
+            (&told[acts::STAYS], &told["next"]),
+            (&still, &next),
+            "{told}"
+        );
+    }
+}
+
 /// The day's record (contract 0.124): what the model was given and all it answered, each act's
 /// result under the act's own id and the words said, by the decision's id. Of a care turn, and of
 /// an answer told what was said in it, the ids and times alone.
