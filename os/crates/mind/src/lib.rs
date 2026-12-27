@@ -2851,7 +2851,11 @@ impl Mind {
                 "content": (!said.is_empty()).then_some(said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
-                    "function": {"name": call.name, "arguments": call.args.to_string()},
+                    "function": {"name": call.name, "arguments": match call.args.is_null() {
+                        // As the wire takes it; its result says that it couldn't be read.
+                        true => "{}".to_owned(),
+                        false => call.args.to_string(),
+                    }},
                 })).collect::<Vec<_>>(),
             }));
             for (call, result) in calls.iter().zip(&results) {
@@ -3572,6 +3576,10 @@ impl Mind {
                 results.push(acts::not_taken(why));
                 continue;
             }
+            if call.args.is_null() {
+                results.push(acts::unreadable());
+                continue;
+            }
             if answer.whose_yes(call).is_none()
                 && let Err(which) = answer.several.asked(call)
             {
@@ -3953,6 +3961,9 @@ impl Mind {
     /// A call that keeps or forgets something, with who said it when the lamp knows and, for a
     /// correction, the numbers this answer was told: never the model's word for either.
     async fn kept_for(&self, call: Call, answer: &Answer) -> Call {
+        if call.args.is_null() {
+            return call;
+        }
         let corrects = call.name == remembered::CORRECT;
         let mut call = acts::as_a_wish(call);
         let forgets = call.name == acts::FORGET;

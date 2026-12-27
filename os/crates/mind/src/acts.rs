@@ -1238,6 +1238,14 @@ pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
 }
 
+/// What the model is told of a call whose arguments nobody can read. Taken as none, "ten minutes" was whatever the
+/// function does by itself.
+pub(crate) fn unreadable() -> Value {
+    let mut told = not_taken("arguments_unreadable");
+    told["next"] = "Nothing was done: what you wrote for it was cut off or no object. Call it once more, whole.".into();
+    told
+}
+
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
 /// told with others in the room too.
 fn between_us(result: &mut Value, call: &Call) {
