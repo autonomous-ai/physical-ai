@@ -9652,13 +9652,20 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
             rx
         }
     }
-    for (cancel, answered) in [
-        (false, 0),
-        (true, 0),
-        (false, 1),
-        (true, 1),
-        (false, 2),
-        (true, 2),
+    for (cancel, answered, next, who, calls_stop) in [
+        (
+            false,
+            0,
+            "Did you start it? I don't see anything.",
+            1,
+            false,
+        ),
+        (false, 1, "Wait, where's my cup?", 2, false),
+        (false, 2, "What's on tonight, not tomorrow?", 1, false),
+        (false, 1, "No, don't send it.", 2, true),
+        (true, 0, "No, don't send it.", 1, true),
+        (true, 1, "Cancel the mail.", 1, true),
+        (true, 2, "Cancel the mail.", 1, true),
     ] {
         let held = Arc::new(Handed {
             start: Start::Asked,
@@ -9669,8 +9676,14 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         let talk = Scripted::new(vec![
             Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
             Turn::says(&["I've queued it."]),
-            Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
-            Turn::says(&["I have no confirmation."]),
+            if calls_stop {
+                Turn::says(&[]).calling(STOP_TASK, json!({}))
+            } else if who == 1 {
+                Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"}))
+            } else {
+                Turn::says(&["It's on the table."])
+            },
+            Turn::says(&["Okay."]),
         ]);
         let mind = Mind::with_tasks(
             talk.clone(),
@@ -9698,28 +9711,49 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         }
         let stream = questions.recv().await.unwrap();
         assert!(held.asks().is_empty());
-        assert_eq!(mind.preparing().unwrap().words, "Send the mail");
-        let next = if cancel {
-            "No, cancel that."
-        } else {
-            "Did you start it?"
+        let queued = mind.preparing().unwrap();
+        assert_eq!(queued.words, "Send the mail");
+        let line = said_by("l-21", next, Some(who));
+        let try_stop = |args, number| {
+            let call = crate::model::Call {
+                id: "stop".into(),
+                name: STOP_TASK.into(),
+                args,
+            };
+            let ask = mind.task_ask("check".into(), &line, queued.person.clone());
+            mind.stop_preparing(&line, &ask, &call, number, held.as_ref())
         };
+        // A stale or contradictory ID never falls back to the only job.
+        assert_eq!(
+            try_stop(json!({"queued":"stale"}), None).unwrap()["why"],
+            "no_such_work"
+        );
+        assert_eq!(
+            try_stop(json!({"queued":queued.id}), Some(7)).unwrap()["why"],
+            "no_such_work"
+        );
+        assert!(try_stop(json!({}), Some(7)).is_none());
+        hear(&mind, line.clone()).await;
         if cancel {
-            // The next line cancels the reserved job without asking for another.
-            mind.supersede(crate::repair::takes_back(next));
-        } else {
-            hear(&mind, said_by("l-21", next, Some(1))).await;
-            let asked = talk.asked();
-            assert!(
-                asked[2].system.contains("hasn't said yet")
-                    || asked[2].system.contains("queued here"),
-                "missing request"
+            assert_eq!(
+                try_stop(json!({"queued":queued.id}), None).unwrap()["why"],
+                "no_such_work"
             );
+        }
+        let asked = talk.asked();
+        assert!(asked[2].system.contains("queued here"), "missing request");
+        let result = json!(asked.last().unwrap().messages).to_string();
+        if calls_stop {
             assert!(
-                json!(asked.last().unwrap().messages)
-                    .to_string()
-                    .contains("start_unconfirmed")
+                result.contains(if cancel {
+                    "not_started"
+                } else {
+                    "not_the_asker"
+                }),
+                "{result}"
             );
+        } else if who == 1 {
+            assert!(result.contains("start_unconfirmed"), "{result}");
         }
         if !cancel {
             // The answer to a status question does not finish preparing the job.
@@ -9748,7 +9782,9 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
         sent_after_selection(&mind).await;
         assert_eq!(held.asks().len(), usize::from(!cancel));
         assert!(questions.try_recv().is_err());
-        assert!(stream.is_closed());
+        tokio::time::timeout(Duration::from_secs(5), stream.closed())
+            .await
+            .unwrap();
         let _slot = mind.job_question.try_lock().expect("old question is gone");
         if !cancel {
             let asks = held.asks();
