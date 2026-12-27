@@ -63,6 +63,8 @@
 //! - `music UNTIL`: music plays in the room from now until then, as the ears say it (`ears/classes`).
 //! - `knock`: a short sound out of the room's quiet, as the ears say it (`ears/sudden`): a knock, a clap, something
 //!   dropped.
+//! - `air KEY=VALUE…`: what the air sensor reads from now on, said every 5 s as `pai-air` says it (`air/state`): `pm2_5`,
+//!   `co2_ppm` and the others, each one not named unknown.
 //! - `touch`: a hand laid on the lamp's head and, a look later, let go, as the controls say a tap (`controls/touch`, its
 //!   `touch` and then its `tap`). The hand held there (`controls/touch_state`) is not played.
 //! - `pat UNTIL`: a hand laid there strokes to and fro until then (`controls/pet`, with the pads' `controls/touch_state` all scene long).
@@ -120,12 +122,12 @@ use pai_eyes::known_now::{KnownNow, Of, Waiters};
 use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
-    ActAskReply, ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, DeskWork,
-    Doing, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest, HeadPet,
-    HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy, NameHeard,
-    OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking,
-    SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState,
-    UpdateRound, UpdateStatus, Voice, VoiceState,
+    ActAskReply, ActProgress, ActRequest, ActStatus, Activity, AirState, BodyLimits, CallKind,
+    DeskWork, Doing, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
+    HeadPet, HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy,
+    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
+    TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -136,6 +138,8 @@ use std::time::{Duration, Instant};
 
 /// How often the eyes look, as the stand-in in `people.rs` says it.
 pub const LOOK_EVERY: Duration = Duration::from_millis(200);
+/// `pai-air` reads its sensor so often.
+const AIR_EVERY: Duration = Duration::from_secs(5);
 /// How finely the scene's clock goes between two looks at real speed.
 const CLOCK_STEP: Duration = Duration::from_millis(20);
 /// The face's height as a share of the picture's, at the desk (`people.rs`'s
@@ -393,6 +397,8 @@ pub enum Act {
     Does(Seen),
     /// A short sudden sound in the room.
     Knock,
+    /// What the air sensor reads from now on, in the words of the scene ([`stimuli::air_of`]).
+    Air(String),
     /// A hand laid on the lamp's head for a moment.
     Touch,
     /// The camera's permission: open (true) or shut.
@@ -552,6 +558,10 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 _ => return Err(bad("sound takes the time the sound ends, after its own")),
             },
             ("knock", "") => Act::Knock,
+            ("air", reading) => match stimuli::air_of(reading) {
+                Some(_) => Act::Air(reading.to_owned()),
+                None => return Err(bad("air takes key=value words, as pm2_5=8 co2_ppm=700")),
+            },
             ("touch", "") => Act::Touch,
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
@@ -1006,6 +1016,8 @@ struct Out {
     stop: Option<Publisher>,
     /// `ears/sudden`, only for a scene with a `knock`.
     sudden: Option<Publisher>,
+    /// `air/state`, only for a scene with an `air`.
+    air: Option<Publisher>,
     /// `controls/touch`, only for a scene with a `touch`.
     touch: Option<Publisher>,
     /// `controls/pet`, only for a scene with a `pat`.
@@ -1133,6 +1145,7 @@ impl Out {
             ))?,
             stop: None,
             sudden: None,
+            air: None,
             touch: None,
             pet: None,
             pads: None,
@@ -1539,6 +1552,13 @@ fn play_paced(
             "ears",
         ))?);
     }
+    if (events.iter()).any(|event| matches!(event.act, Act::Air(_))) {
+        out.air = Some(stamped(bus.publisher_declared(
+            AirState::TOPIC,
+            &AirState::declaration(),
+            "air",
+        ))?);
+    }
     let pats = |event: &Event| matches!(event.act, Act::Pat(_));
     if events.iter().any(pats) {
         out.pet = Some(stamped(bus.publisher_declared(
@@ -1630,6 +1650,8 @@ fn play_paced(
     // The words of the line whose name was told while it was said.
     let mut named: Option<String> = None;
     let mut music_until_us = 0;
+    // What the air sensor reads, and when it is said next.
+    let mut air: Option<(AirState, u64)> = None;
     // When what they were seen doing was last told.
     let mut doing_said: Option<u64> = None;
     let mut elapsed = Duration::ZERO;
@@ -1786,6 +1808,9 @@ fn play_paced(
                         camera.set(*open);
                     }
                     clock.leave_slide(if *open { Slide::Open } else { Slide::Closed })?;
+                }
+                Act::Air(reading) => {
+                    air = stimuli::air_of(reading).map(|reading| (reading, now_us));
                 }
                 Act::Music(until) => music_until_us = start_us + until.as_micros() as u64,
                 // The controls tell a hand laid on first, and that it strokes after its third swap.
@@ -2045,6 +2070,12 @@ fn play_paced(
         out.faces.publish_json(now_us, &seen)?;
         person.faced.look(&seen.faces, now_us);
         played.looks += 1;
+        if let (Some((reading, next_us)), Some(sensor)) = (&mut air, &mut out.air)
+            && now_us >= *next_us
+        {
+            sensor.publish_json(now_us, reading)?;
+            *next_us = now_us + AIR_EVERY.as_micros() as u64;
+        }
         // While they talk, the ears hear speech in the window just ended; while
         // they laugh, laughter.
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
@@ -3258,6 +3289,37 @@ mod tests {
         })
         .unwrap();
         assert_eq!(heard, [(2, true)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The air is read every 5 s from its time on, and as it is from then.
+    #[test]
+    fn the_air_is_said_as_its_sensor_says_it() {
+        assert!(parse("0 air").is_err() && parse("0 air smoke").is_err());
+        let dir = folder("air");
+        let events =
+            parse("0 arrive\n0:01 air pm2_5=8 co2_ppm=700\n0:12 air pm2_5=300\n0:14 end\n")
+                .unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut air = bus
+            .subscribe_typed(AirState::TOPIC, "check", AirState::TYPE)
+            .unwrap();
+        let mut told = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            while let Ok(Some(message)) = air.recv(Duration::ZERO) {
+                let read = message.parse::<AirState>().unwrap();
+                read.check().unwrap();
+                told.push((at.as_secs(), read.pm2_5, read.co2_ppm));
+            }
+            true
+        })
+        .unwrap();
+        let clean = |at| (at, Some(8.0), Some(700));
+        assert_eq!(
+            told,
+            [clean(1), clean(6), clean(11), (12, Some(300.0), None)]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
