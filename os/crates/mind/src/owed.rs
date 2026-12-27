@@ -405,7 +405,11 @@ pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
             kind: ActionKind::Talk,
             what: what.to_owned(),
             answers: None,
-            args: Default::default(),
+            args: [(
+                ActRequest::TELLS.to_owned(),
+                json!([begins.trim_end_matches('-')]),
+            )]
+            .into(),
         },
         when: None,
         withheld: None,
@@ -1732,6 +1736,15 @@ impl Mind {
         (!notes.is_empty()).then(|| notes.join("\n\n"))
     }
 
+    /// The names of what is due and stood in what the model was told for `line` ([`Self::owed_note`]).
+    pub(crate) fn told_in(&self, line: &str) -> Vec<String> {
+        let owed = self.owed.lock().ok();
+        let owed = owed.iter().flat_map(|owed| owed.iter());
+        owed.filter(|one| one.told_in.as_deref() == Some(line))
+            .map(|one| one.begins.trim_end_matches('-').to_owned())
+            .collect()
+    }
+
     /// The words the model was asked for in one of the talks `ids` are so far. Whether they still count: not after a
     /// forget, or once they were heard or asked for anew.
     pub(crate) fn owed_drafted(&self, ids: &[String], so_far: Drafted) -> bool {
@@ -2387,7 +2400,13 @@ impl Mind {
             }
             if !waits && !beside && !writing && !self.answer_first(one.told_in.as_ref()) {
                 one.offered = true;
-                self.actors.request(&one.request);
+                let mut request = one.request.clone();
+                let visits = pai_msgs::WorldVisit::without_a_word(world);
+                if !visits.is_empty() {
+                    let may_tell = ActRequest::MAY_TELL.to_owned();
+                    request.action.args.insert(may_tell, json!(visits));
+                }
+                self.actors.request(&request);
             }
         } else {
             // Said when the lamp opens again, maybe hours later: worded then.
@@ -2797,6 +2816,7 @@ mod tests {
             _: &str,
             _: &pai_msgs::TalkPiece,
             _: &str,
+            _: &[String],
         ) -> Result<(), String> {
             Ok(())
         }
@@ -4125,6 +4145,23 @@ mod tests {
             as_is: false,
             of: Vec::new(),
             unheard: String::new(),
+        }
+    }
+
+    /// The ask names the visit its words may say hello in, until the lamp has said something in it.
+    #[tokio::test]
+    async fn what_is_owed_names_the_visit_it_may_greet_in() {
+        for spoken in [false, true] {
+            let (room, mind, _model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+            let visit = json!({"id": "visit-7-f1", "spoken": spoken});
+            *room.world.lock().unwrap() = json!({"here": {"someone": true},
+                "people":[{"person":ANA,"here_s":3,"away_s":7200,"visit":visit}]});
+            mind.due(&one(1));
+            let ask = room.asked.lock().unwrap().last().unwrap().clone();
+            ask.check().unwrap();
+            let named = ask.names(ActRequest::MAY_TELL);
+            assert_eq!(named, if spoken { vec![] } else { vec!["visit-7-f1"] });
+            assert_eq!(ask.names(ActRequest::TELLS).len(), 1);
         }
     }
 

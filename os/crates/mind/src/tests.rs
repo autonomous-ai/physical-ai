@@ -492,6 +492,7 @@ impl acts::Actors for Stage {
         cause: &str,
         piece: &pai_msgs::TalkPiece,
         answers: &str,
+        _tells: &[String],
     ) -> Result<(), String> {
         piece.check().unwrap();
         std::thread::sleep(self.voice_takes);
@@ -5928,8 +5929,8 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     assert_eq!(told_rounds(&[]), "");
     assert_eq!(
-        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(3), ms(1)]),
-        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, own lines 3 ms, learned 1 ms"
+        told_reads(&[ms(2), ms(0), ms(190), ms(4), ms(3), ms(1), ms(5)]),
+        "world 2 ms, time 0 ms, memory 190 ms, settings 4 ms, own lines 3 ms, learned 1 ms, names 5 ms"
     );
 }
 
@@ -7437,8 +7438,9 @@ async fn a_job_that_waits_to_be_told_holds_no_later_one_up() {
             cause: &str,
             piece: &pai_msgs::TalkPiece,
             answers: &str,
+            tells: &[String],
         ) -> Result<(), String> {
-            self.0.say_piece(id, cause, piece, answers)
+            self.0.say_piece(id, cause, piece, answers, tells)
         }
         fn outcome(&self, ask: &str, by: std::time::Instant) -> Option<RobotOutcome> {
             self.0.outcome(ask, by)
@@ -13112,7 +13114,7 @@ fn first_start_only_says_what_is_live() {
     }
     // "I'm still starting", said to them before it could hear: they wait to know that by now it does.
     let mut early = world.clone();
-    early["self"]["ready_since_us"] = json!(5);
+    early["self"]["ready_us"] = json!(5);
     for (at_us, waits) in [(3, true), (6, false)] {
         early["happened"] =
             json!({"n": 1, "entries": [{"at_us": at_us, "said": {"text": "I'm starting."}}]});
@@ -14000,7 +14002,7 @@ fn an_answers_pieces_are_asked_of_the_action_layer() {
     };
     let asking = std::thread::spawn(move || {
         let said = [(1, "Hello, "), (2, "it is ten."), (3, "Late.")].map(|(n, text)| {
-            actors.say_piece(&format!("d-1-s{n}"), "d-1", &piece(n, text), "h-1.2-3")
+            actors.say_piece(&format!("d-1-s{n}"), "d-1", &piece(n, text), "h-1.2-3", &[])
         });
         actors.take_back("d-1-s1");
         said
