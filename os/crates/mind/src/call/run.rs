@@ -678,8 +678,8 @@ impl Asking {
         let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
             return false;
         };
-        // With the room's earlier lines before it, `model` took whole questions for the middle of a sentence, and then went
-        // on saying so, up to 20 times in a row (the PM on #12992, 27 Dec).
+        // The talk's model first: with the room's earlier lines before it, `model` takes a whole question for the middle of
+        // a sentence more often (the PM on #12992, 27 Dec).
         let talks = self.talks.clone();
         let model = Arc::clone(&self.model);
         let told = questions.told.clone();
@@ -691,7 +691,7 @@ impl Asking {
             word: since(pause.since_us),
             sound: (until_us > pause.since_us).then_some(quiet),
         };
-        let waited = pause.waited.clone();
+        let first = pause.waited.is_empty();
         let task = self.runtime.spawn(async move {
             let began = Instant::now();
             let (to, of) = (told.clone(), line.clone());
@@ -699,9 +699,10 @@ impl Asking {
                 let line = of.clone();
                 let _ = to.send(Told::Taken { line, until_us });
             });
-            let ask = |model: Arc<dyn Model>, first| {
-                let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
-                async move { for_me::finished(&*model, first, heard, waited, silence, taken).await }
+            let ask = |model: Arc<dyn Model>, at_first| {
+                let (heard, taken) = (&heard, Arc::clone(&taken));
+                let at_first = first.then_some(at_first);
+                async move { for_me::finished(&*model, at_first, heard, silence, taken).await }
             };
             let said = match talks {
                 Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {

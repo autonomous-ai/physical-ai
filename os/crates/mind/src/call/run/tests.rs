@@ -1165,9 +1165,9 @@ struct AtAPause {
 
 impl Model for AtAPause {
     fn ask(&self, ask: crate::model::Ask) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
-        use crate::for_me::{AT_A_LONGER_PAUSE, AT_A_PAUSE, AT_A_PAUSE_YOURS};
+        use crate::for_me::{AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_SILENCE};
         let asks = |question: &str| ask.messages[0]["content"] == question.trim_end();
-        let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_LONGER_PAUSE]
+        let of_the_pause = [AT_A_PAUSE, AT_A_PAUSE_YOURS, AT_A_SILENCE]
             .into_iter()
             .any(asks);
         let model = if of_the_pause {
@@ -1597,7 +1597,7 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
             finished: script(finished),
         })
     };
-    let (streams, talks) = (asks(&[], &[]), asks(&["lamp"], &["middle", "wait", "done"]));
+    let (streams, talks) = (asks(&[], &[]), asks(&["lamp"], &["middle", "wait", "ask"]));
     let mut lamp = Lamp::looking_for_answers(
         "pause-talks",
         Some(streams.clone()),
@@ -1617,12 +1617,9 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
     assert_eq!(said, [Finished::No, Finished::No, Finished::Yes]);
     assert!(streams.finished.asked().is_empty());
     let asked = talks.finished.asked();
-    let (yours, longer) = (
-        crate::for_me::AT_A_PAUSE_YOURS,
-        crate::for_me::AT_A_LONGER_PAUSE,
-    );
+    let (words, silence) = (crate::for_me::AT_A_PAUSE_YOURS, crate::for_me::AT_A_SILENCE);
     let questions: Vec<&str> = asked.iter().map(|ask| ask.system.as_str()).collect();
-    assert_eq!(questions, [yours, longer, longer].map(str::trim_end));
+    assert_eq!(questions, [words, silence, silence].map(str::trim_end));
 }
 
 /// The radio has spoken on after them. The hearing is told so with the `no`, and has their words cut out.

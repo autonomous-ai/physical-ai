@@ -280,11 +280,11 @@ and whom did they say it to (`for_me.md`; not of a line its name or a hand has c
 answer goes to the voice on `call/pause`: the line ends there, or stays open. Until it is there, `call/pause` says
 `asked`, at once and each half second, and the line waits for it. Of words said to nobody here "no" isn't said: how it sounded decides. It says "another" where a radio, or
 somebody who talks to others, has spoken on after whoever called: the voice is told "no" with `others_follow`, and has the
-caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). After a "no" it is asked
-again while they stay quiet, and told how often it has waited and how long that has been. That is told of the words it was said of: read better meanwhile, with others for the same sound, they get the first question. A sound without a word is no
-answer to that: at the pause after it the silence still counts from their last word, and it is told how long ago the sound was. From then on it has a third
-answer beside "done" and "go on waiting" (`at_a_longer_pause.md`): it is time to say something. The question says what a good listener knows: words that mean something as they stand are whole,
-and whoever looks for a word mostly finds it when they are left alone. That ends the line as
+caller's words cut out ([pai-hear.md](pai-hear.md), contract 0.450). A "no" stands as long as the words
+do: whether they are whole doesn't change with silence. While they stay quiet it is asked another thing, of their words and
+the length of the silence alone (`at_a_silence.md`): go on waiting, or say something, since whoever looks for a word mostly finds it when they are left
+alone. Asked again whether the words are whole, beside the room's lines and its own first no, the model kept to that no. Read better meanwhile, the words
+get the first question. A sound without a word is no answer: at the pause after it the time still counts from their last word, and it is told that no word came, not that it was silent. That ends the line as
 "done" does, and the talk answers the words there are ("Who wrote what?"), so nobody who trails off, or whose last word
 speech to text lost, stands before a silent lamp. With `--judge talk` both questions go to the talk's model, the
 first in its own words (`at_a_pause_yours.md`): with the room's earlier lines before it the other one took whole questions for the
