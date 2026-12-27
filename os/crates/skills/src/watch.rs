@@ -2049,10 +2049,6 @@ mod tests {
         assert_eq!(answer["next"], guard_words().already_on);
     }
 
-    /// The repository's guard mode, as the program holds it: a reload
-    /// never turns a watch on; the same skill again leaves it as it was; a
-    /// changed `[watch]` or a removed skill turns it off and gives its mark
-    /// back; and its tool takes only on or off.
     #[test]
     fn disabling_a_skill_ends_its_watch_and_reenabling_does_not_restart_it() {
         let skill = crate::load(
@@ -2083,6 +2079,10 @@ mod tests {
         assert!(!watches.any_on());
     }
 
+    /// The repository's guard mode, as the program holds it: a reload
+    /// never turns a watch on; the same skill again leaves it as it was; a
+    /// changed `[watch]` or a removed skill turns it off and gives its mark
+    /// back; and its tool takes only on or off.
     #[test]
     fn a_reload_never_turns_a_watch_on_and_a_changed_or_removed_one_is_off() {
         let skill = crate::load(
