@@ -99,7 +99,7 @@ From the hardware: microphone 2.
 | `memory/rules` (the design's; not seen in the code) | – | no program |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name`, `pai-sound` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
-| `mic2/over_voice` | – | `pai-hear`, `pai-stop` |
+| `mic2/over_voice` | – | `pai-hear`, `pai-name`, `pai-stop` |
 | `room/state` | – | no program |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
