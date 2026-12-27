@@ -28,15 +28,17 @@ already. Nothing asks a model a new question.
 | It is | because | who says so |
 |---|---|---|
 | **new** | a step attends to a thing it has no curiosity about | the step itself |
-| **asked** | its words were heard, by these people | `mind/decision` and the voice's end, by the wish's id: they are there today |
+| **asked** | its words were heard, by these people, up to here | `mind/decision` and the voice's end, by the wish's id: they are there today. Cut before the question or not heard at all, it hasn't been asked |
 | **answered** | somebody took it up; with their line | `pai-mind`'s `taken_up`, told on `mind/decision` |
 | **let be** | they heard it and went on with something else | the same, no |
-| **found out** | a look-up came back, or a step saw it for itself | the step that names what it learned |
+| **found out** | a look-up came back, or it saw it for itself: an apple comes out of the bag | the step that attends to the thing and writes what it learned |
 | **new again** | the thing has changed, or somebody came who hasn't heard it and it doesn't know the answer yet | `has_changed`, `Company` |
 
 - **How a wish finds its curiosity:** by the thing its step attends to; else by the earlier remark `pai-mind` finds it to be about. No program compares two texts.
 - **New on `mind/decision`,** for a talk of the lamp's own: `about` (the id of the earlier decision it is about) and `taken_up` (yes, no; left out where
   nobody knows). Ids and one word, none of anybody's.
+- **What it looked like then** is kept with it, in the step's own words (`seeing`). "The same bag, still closed" needs them: a picture is gone after seconds.
+- **A question kept for later is for somebody.** `when they turn to me` is said today to whoever turns first; with the curiosity it has the person it was meant for.
 - **What it knows stays the lamp's, whom it asked stays theirs.** Ana said whose bag it is: Ben isn't asked. Ana let it be: Ben may be asked once.
 - **A forget** takes what was said and what came of it. **What was told in confidence** stays with whoever told it, as everywhere.
 - **It ends with the day.** What it found out goes on in memory, as today.
@@ -56,9 +58,15 @@ No clock, no "at most", no "don't ask again". What to do with it is the model's.
 
 - **More facts can make it worse.** Told that its question was *unanswered*, it wanted to ask again 6.3 times in ten minutes in place of 1.6; the sentence
   that let it go was "they left it open" (Bench M2, 27 Dec). So a curiosity is told as it stands, never as something still owed.
-- **It doesn't keep such a list by itself:** a line of its own for what it had made up its mind about it never wrote, 0 of 70. So the program keeps it, from
-  what the step wrote anyway.
+- **It doesn't keep such a list by itself:** a line of its own for what it had made up its mind about it never wrote, 0 of 70. So it is written by the thinking,
+  but not as a new line: the program keeps it from what each step writes anyway (`attending`, `seeing`, `learning`, its wish).
 - **Written in for it, such a line made it speak less about everything,** 17 of 50 in place of 32. That is what may break this design, so it is counted first.
+
+## What a whole hour adds
+
+[An hour at the desk](https://github.com/autonomous-ai/physical-ai/blob/first/talks-20/os/tools/brain-counts/talk/reads/hour-at-the-desk.md), read through the
+code by somebody else, comes to the same cause. It also shows what this design does **not** mend: a remark into an empty room, a person who works quietly and
+looks free, and each thought being asked at once what to do next. Those are about the moment, not about the thing.
 
 ## Counted before anything is built
 
