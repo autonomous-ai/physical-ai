@@ -1126,3 +1126,106 @@ fn palm_on_the_head(
     );
     (fate, report.retreats.len())
 }
+
+/// An arm held from both sides for a while as it folds: how far its goal got ahead of it meanwhile, how far it went in the
+/// half second after it was let go, at most, and how the run ended. `long`: how long it is held, ms.
+fn held_as_it_folds(arm: usize, long: u64) -> (f32, f32, Stop, f32) {
+    let ms = Duration::from_millis;
+    let (mut lamp, mut clock) = folded(Duration::from_secs(24));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let up = Standing::new(
+        [2_050, 2_047],
+        [1_900, 2_044, 2_015, 2_650, 2_600],
+        100,
+        4,
+        60,
+        [560; 2],
+    )
+    .unwrap();
+    let pose = f32::from(up.pose[3 + arm]);
+    let (folds, held) = (ms(11_500), ms(12_500));
+    // A little under where it stood: it is on its way as the hands close.
+    let at = pose - 60.0;
+    lamp.floor = Some((1 + arm, at, 600));
+    (lamp.floor_from, lamp.floor_until) = (held, Some(held + ms(long)));
+    lamp.over = Some((1 + arm, at + 8.0, 590, held, held + ms(long)));
+    let (time, now) = (clock.time.clone(), clock.time.clone());
+    let (mut ahead, mut ran, mut ends) = (0.0f32, 0.0f32, 0.0f32);
+    let mut let_go: Vec<f32> = Vec::new();
+    let report = run_arbitrated(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            give_way: Some(GiveWay::Return),
+            force: Some(600),
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(up),
+        None,
+        || Some((Mood::Listening, 0)),
+        move || {
+            let asked = Asked {
+                asleep: time.get() >= folds,
+                ..Asked::default()
+            };
+            (asked, Priority::Person)
+        },
+        |glimpse| {
+            let (goal, is) = (
+                f32::from(glimpse.arm_goals[arm]),
+                f32::from(glimpse.arm_positions[arm]),
+            );
+            let now = now.get();
+            if now >= held && now < held + ms(long) {
+                ahead = ahead.max((goal - is).abs());
+            }
+            if now >= held + ms(long) && now < ms(23_500) {
+                let_go.push(is);
+                let before = let_go[let_go.len().saturating_sub(25)];
+                ran = ran.max((before - is).abs());
+                ends = is - f32::from(up.folded[arm]);
+            }
+        },
+    );
+    (ahead, ran, report.stop, ends)
+}
+
+#[test]
+#[ignore = "says how each went"]
+fn how_an_arm_held_as_it_folds_went() {
+    for arm in 0..2 {
+        for long in [300, 1_000, 1_800, 3_000] {
+            println!("HELD {arm} {long} ms: {:?}", held_as_it_folds(arm, long));
+        }
+    }
+}
+
+/// Held from both sides on its way down, its goal waits for it as soon as the arm isn't where it should be. It ran up to 47
+/// degrees ahead, and let go, the arm jumped 35 of them in half a second (the laptop team's hand, #13006). It still has what it
+/// may be behind to make up, 14 degrees. One that is held for good ends the run, as before.
+#[test]
+fn an_arm_held_as_it_folds_is_not_left_behind_by_its_goal() {
+    for arm in 0..2 {
+        // Hardly held at all, it goes as fast as anywhere on its way.
+        let (_, own_pace, ..) = held_as_it_folds(arm, 40);
+        let behind = f32::from(Standing::TRACKING) + 6.0;
+        for long in [1_000, 1_800] {
+            let went = held_as_it_folds(arm, long);
+            let (ahead, ran, stop, ends) = &went;
+            assert!(*ahead <= behind, "{arm} {long}: {went:?}");
+            assert!(
+                *ran <= own_pace + behind,
+                "{own_pace}: {arm} {long}: {went:?}"
+            );
+            assert_eq!(
+                (stop, *ends),
+                (&Stop::Cancelled, 0.0),
+                "{arm} {long}: {went:?}"
+            );
+        }
+        let went = held_as_it_folds(arm, 3_000);
+        assert!(matches!(went.2, Stop::Tracking { .. }), "{arm}: {went:?}");
+    }
+}

@@ -9888,10 +9888,24 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 wanted = stand;
             }
+            // On its way down its goal goes no further ahead of the arm than one may be that is where it should be: held, the
+            // goal went on without it, and let go, the arm jumped after it, 35 degrees in half a second.
+            let fold_waits_for_arm = wanted < stand
+                && report.last.is_some_and(|last| {
+                    (0..2).any(|index| {
+                        let down = i32::from(up.folded[index]) - i32::from(up.pose[3 + index]);
+                        let is = i32::from(last[ARM[index].index()].position);
+                        let ahead = (i32::from(arm_written[index]) - is) * down.signum();
+                        ahead > i32::from(Standing::TRACKING)
+                    })
+                });
+            if fold_waits_for_arm {
+                stand_velocity = 0.0;
+            }
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
             going_to = smooth(wanted);
-            if !blind {
+            if !blind && !fold_waits_for_arm {
                 let rate = 1.0 / up.seconds;
                 let pull = FOLLOW * FOLLOW * (wanted - stand) - 2.0 * FOLLOW * stand_velocity;
                 stand_velocity = (stand_velocity + pull.clamp(-rate * 2.0, rate * 2.0) * step)

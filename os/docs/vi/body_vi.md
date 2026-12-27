@@ -32,6 +32,9 @@ Hai loại tải là của chính thân đèn, không bao giờ là tay người
   `body/hand` nói vậy, và đèn đứng yên hai giây rồi mới êm về chỗ. Gặp vật gì trên đường về, nó lại chờ; gặp lại
   đúng chỗ cũ mà không ai dịch nó đi thì đó là một đồ vật, không phải bàn tay, và đèn ngồi xuống, tránh xa nó. Tải của một bàn tay mất đi khi đèn thôi đẩy. Nếu sáu bước sau
   tải vẫn còn dù không đẩy vào gì, đó là trọng lượng của chính nó, và nó ngồi xuống như trước.
+- **Tay đèn bị giữ khi đang hạ xuống.** Dù gập vì lý do gì, đích của tay đèn chờ tay đèn khi đã đi trước quá `Standing::TRACKING`
+  (160 bước đếm, 14 độ). Trước đây đích cứ đi theo đồng hồ của nó, vượt tới 47 độ, và khi được thả tay đèn nhảy 35 độ trong nửa
+  giây. Phần còn chậm (nhiều nhất 14 độ) nó vẫn đi bù ngay. Nếu bị giữ mãi, lượt chạy kết thúc sau hai giây như trước.
 - **Tải do đế và trục nghiêng (roll) tự xoay, và do nâng đầu đèn.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà
   khớp thật sự xoay về phía đích được trừ 0,25 trước khi xét tải (`left_over`, `TURNING_COST`). Với trục gật (pitch) chỉ trừ khi
   đi lên, ngược với trọng lượng của đầu đèn. Tính theo tốc độ thật, không theo tốc độ
