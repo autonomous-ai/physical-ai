@@ -142,9 +142,9 @@ pub(crate) fn within(text: &str, heard_name: bool) -> Option<String> {
 /// nothing comes behind the call ("You can talk to me again, hey Lamp.").
 pub(crate) fn from_the_call<'a>(text: &'a str, call: &str) -> &'a str {
     let mut begins = std::iter::once(0).chain(text.match_indices(' ').map(|(at, _)| at + 1));
-    let from = begins.find_map(|at| {
-        let words = plain(&text[at..]);
-        (words.len() > 2 && words[..2].join(" ") == call).then_some(at)
+    let from = begins.find(|at| {
+        let words = plain(&text[*at..]);
+        words.len() > 2 && words[..2].join(" ") == call
     });
     from.map_or(text, |at| &text[at..])
 }
