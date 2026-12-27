@@ -7,7 +7,7 @@ For a team that builds on Brain v3. The foundation is set so that a team joins i
 - **The messages** are in [the contract](brain-v3-contract.md).
 - **Who owns which program** is [brain-v3-owners.md](brain-v3-owners.md).
 
-Read against `first/brain-v3` on 21 Dec 2026.
+Read against `first/brain-v3` on 21 Dec 2026; the way in, section 7, and the impulses in section 4 on 27 Dec. New here? Begin with [brain-v3-start.md](brain-v3-start.md).
 
 ## The shape of a program
 
@@ -29,7 +29,7 @@ A program that keeps to these can be added, replaced or removed without touching
 
 Nothing is built to a shape that isn't written down.
 
-- **A topic, a service or a field you need that the contract lacks:** ask on #11876 first. The PM changes [the contract](brain-v3-contract.md) in its own small commit with a version entry, then the code follows. No rule lives only in code.
+- **A topic, a service or a field you need that the contract lacks:** say so on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) and get a number from first-hey. Your pull request brings the page, `contract/0.NNN.md`, whose first line names who writes it and who reads it, together with the code of both ends. No rule lives only in code.
 - **Its type goes in `pai_msgs`.** It has its `TYPE`, its `TOPIC` or `SERVICE`, its declaration and a `check()`. The declaration says its kind, how often it is said and how long it lasts: kept (latest) or event. Your program checks what it reads and says against that type, and never keeps a copy of the shape.
 - **A topic that grows keeps its type's name and its kind.** The bus refuses a publisher that names another type or kind for a topic.
 - **Your program's row in [brain-v3.md](brain-v3.md)'s programs table** says what it reads and publishes. The design check ([`brain-v3-design`](../tools/brain-v3-design/README.md)) reads its links from that table and the contract. The live test compares those links with what the lamp did. A link the lamp doesn't make yet is marked "not yet" in the row.
@@ -42,7 +42,7 @@ Nothing is built to a shape that isn't written down.
   - **The server lists its callers,** each a unit and its user (`Writer::new("pai-mind.service", "pai")`). An actor knows its sender by its unit, never by what a message says about itself.
   - **Every actor takes `pai-mind.service` as a caller,** beside its own callers.
 - **A service is private** (`Server::bind_private`, `Client::new_private_from`) when either side carries a person's words, who they are, or what the lamp remembers. A private caller also names the server it takes answers from. Requests and answers then go only between the two; observers see a receipt with no content. See [bus.md](bus.md), "Private calls".
-- **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by `hearing/line`, which stays on the lamp, and by private calls: `mind/hear`, `voice/say`, `memory/recall`.
+- **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by `hearing/line`, which stays on the lamp, and by private calls: `mind/hear`, `memory/recall`, and an ask of `pai-act` to speak.
 - **`Writer::same_user()` is for a developer's stand-in only.** It is compiled off Linux, and no product service lists it.
 
 ## 3. No orphans, and the lanes
@@ -79,10 +79,10 @@ How the lamp acts is the same for every program, so that one act can be followed
   - Its `ask` is the ask's id, its `cause` the ask's cause, and `what` the act's name (`say`, `move.nod`, `set_reminder`).
   - Its `outcome` is `did`, `dropped`, `failed` or `cut`. `why` is a short code, and `by` names who cut or outranked it.
   - Not two outcomes, and not none. A higher claim ends the act it takes over as `cut`.
-- **The lamp starting something by itself is an impulse,** not an act on a timer.
-  - A skill raises it on `skills/impulses` (the lamp's own needs on `mood/impulses`), and `pai-choice` lets it through at an opening.
-  - An impulse carries no words: its skill keeps them, and the mind words them.
-  - Something owed is renewed until its outcome says it was said, so it is never lost and never said twice.
+- **What the lamp starts by itself is a wish of the thinking,** not an act on a timer.
+  - `pai-thought` asks for it on `act/request`, and `pai-act` gives it a turn when its part of the body is free ([act.md](act.md)). A skill says in one sentence when it is right, and the thinking picks it.
+  - A wish to speak carries no words for the person: `pai-mind` finds them.
+  - Something owed, a timer or a job's result, is offered again until it was heard, so it is never lost and never said twice.
 
 ## 5. The scene clock
 
@@ -112,11 +112,11 @@ The acceptance scenes ([brain-v3-acceptance.md](brain-v3-acceptance.md)) play on
 
 ## 7. Your draft
 
-- **A draft pull request into `first/brain-v3`**, one piece, small enough to read at once, with its tests and docs:
+- **A pull request into `first/brain-v3`**, one piece, small enough to read at once, with its tests and docs:
   - your program's page;
   - its row in [brain-v3.md](brain-v3.md);
   - a Vietnamese copy where that page has one.
-- **It merges itself once its own checks are green:**
+- **It is joined by first-hey once it is read and its own checks are green:**
   - formatting and clippy, every crate and target;
   - the ARM64 build and tests;
   - no orphans and the lanes;
@@ -124,7 +124,7 @@ The acceptance scenes ([brain-v3-acceptance.md](brain-v3-acceptance.md)) play on
   - the doc links.
 
   The review gate meant for `main` isn't one of them.
-- **One read at its head,** by someone who isn't its author: `READ-OK <full commit>` or `HOLD <full commit>`, saying what they ran. Post your READ ASK on #11876. A HOLD stops the merge until a new head answers it. Read one draft that isn't yours for each one you open.
+- **One read at its head,** by someone who isn't its author: `READ-OK <full commit>` or `HOLD <full commit>`, saying what they ran. Post your READ ASK on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). A HOLD stops the merge until a new head answers it. Read one draft that isn't yours for each one you open.
 - **A change to when the lamp answers, speaks or moves** is tried with real people before it ships. Unprompted behaviour must look like something alive, not a machine.
 
 ## What never to do
@@ -132,7 +132,7 @@ The acceptance scenes ([brain-v3-acceptance.md](brain-v3-acceptance.md)) play on
 - **No switches.** Never add a setting that turns behaviour on or off. Two builds are compared on one lamp instead (decision 5 in [brain-v3.md](brain-v3.md)). CI refuses a new on/off `PAI_` setting in product code ([switches.md](switches.md)). A behaviour goes in the program that owns it, in a skill, or is deleted.
 - **No monoliths.** One program does one job. Something new is a program of its own or a skill, never one more mode in a program that has another job.
 - **No private sockets.** A new exchange between programs goes on the bus, as a topic or a service, never through a socket of its own. Today's sockets only shrink: each caller moves to the bus, and the socket goes with its last caller ([bus.md](bus.md), "Moving from sockets"). Only secrets, locks, device access and read-only settings stay off the bus.
-- **Never write into another team's program.** Ask its team for what you need on #11876.
+- **Never write into another team's program.** Ask its team for what you need on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006).
 - **Never read another program's files, processes or kept state behind the bus.** What it means for others, it publishes.
 - **Never put a person's words on a topic.** Never send them where nobody named the reader.
 - **Never weigh a hold yourself, and never hold what a person asked or what is owed.**

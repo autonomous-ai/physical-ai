@@ -77,7 +77,7 @@ Brain v3 reaches no customer lamp. Nothing on this branch reaches `main` until t
 
 A program meets the others only through [the contract](brain-v3-contract.md). It reads topics, publishes its own, and asks another program only at that program's one entrance.
 
-When you need a rule the contract or [brain-v3.md](brain-v3.md) doesn't have, ask on #11876 first. The PM changes the contract in its own small commit, and then the code follows. No rule lives only in code. The product never takes a path that only a test made.
+When you need a rule the contract or [brain-v3.md](brain-v3.md) doesn't have, say so on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) first and get a number for its page from first-hey. The page comes in the same pull request as the code. No rule lives only in code. The product never takes a path that only a test made.
 
 A new message comes in the same draft as the program that sends it and the one that reads it. The no-orphans check refuses a topic with only one end.
 
@@ -97,9 +97,9 @@ A new message comes in the same draft as the program that sends it and the one t
 
 ### The merge bar
 
-Every Brain v3 piece is a **draft** pull request into `first/brain-v3`, never `main`, and small enough to read at once. It merges only when it is proven, not only read:
+Every Brain v3 piece is a pull request into `first/brain-v3`, never `main`, and small enough to read at once. It merges only when it is proven, not only read:
 
-- **One read at its head,** by someone who isn't its author. They post `READ-OK <full commit>` or `HOLD <full commit>` and say what they ran. Post your READ ASK on #11876. A HOLD stops the merge until it is answered at a new head.
+- **One read at its head,** by someone who isn't its author. They post `READ-OK <full commit>` or `HOLD <full commit>` and say what they ran. Post your READ ASK on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). A HOLD stops the merge until it is answered at a new head.
 - **Its own checks green:**
   - clippy: the whole workspace formatted (`cargo fmt --all --check`), then `cargo clippy --locked --workspace --all-targets -- -D warnings`;
   - the ARM64 build and tests, on GitHub's ARM64 machines. This is where a draft's tests run: the lamp's own architecture, where timing and clocks differ from a laptop's;
@@ -110,7 +110,7 @@ Every Brain v3 piece is a **draft** pull request into `first/brain-v3`, never `m
 - **Its docs in the same draft:** the page of the part it changes, and its row in [brain-v3.md](brain-v3.md)'s programs table.
 - **Stacked drafts:** a draft stacked on another open draft merges after the one under it.
 
-The PM merges.
+first-hey joins it, and it goes on a test lamp from there.
 
 A change to when the lamp answers, speaks or moves is also tried with real people before it ships. Unprompted behaviour has to read as a living thing, not a machine.
 
@@ -126,7 +126,7 @@ A change to when the lamp answers, speaks or moves is also tried with real peopl
 
 1. Read the contract and the owners page. Run the brain on the virtual lamp with the one command in [brain-v3-try.md](brain-v3-try.md).
 2. Find your program's row in [brain-v3.md](brain-v3.md)'s programs table. What it reads and publishes there is the design. Where a link says "not yet", it is still to be built.
-3. If a topic or a field you need isn't in the contract, ask on #11876 and wait for the contract line.
+3. If a topic or a field you need isn't in the contract, ask on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006) for a number and write its page.
 4. Branch from `first/brain-v3`. Put the logic in a library with no bus, and keep the program thin, as `pai-posture` does. Test the detector alone, on a recording, and as a program on a bus of its own.
 5. Add your lines to the four shared lists, and to the unit and the updater's lists if it runs on a lamp.
-6. Open a draft into `first/brain-v3`, wait for its checks, and post a READ ASK with the full commit on #11876. Read one draft that isn't yours for each one you open.
+6. Open a pull request into `first/brain-v3`, wait for its checks, and post a READ ASK with the full commit on [#13006](https://github.com/autonomous-ai/physical-ai/issues/13006). Read one draft that isn't yours for each one you open.
