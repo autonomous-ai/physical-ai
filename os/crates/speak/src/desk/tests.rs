@@ -415,7 +415,8 @@ fn where_nothing_may_be_said_nothing_begins_and_a_mute_ends_what_sounds() {
             ..ask("n")
         };
         room.desk.ask(after, line("t-n")).unwrap();
-        assert_eq!(room.steps(100)[3..], ["n: Dropped shut pai-gate 0"]);
+        let by = if muted { "person" } else { "pai-gate" };
+        assert_eq!(room.steps(100)[3..], [format!("n: Dropped shut {by} 0")]);
         room.desk.may_say(GateMaySay::of(MaySay::All));
         room.desk.ask(ask("c"), line("t-c")).unwrap();
         assert_eq!(room.steps(100)[4..], ["c: begun", "c: Did - - 8"]);
@@ -441,7 +442,7 @@ fn a_sleeping_lamp_says_only_what_was_set_to_sound() {
     };
     room.desk.ask(later("b", false), line("t-b")).unwrap();
     room.desk.may_say(asleep.clone());
-    assert_eq!(room.steps(20)[2..], ["b: Dropped shut pai-gate 0"]);
+    assert_eq!(room.steps(20)[2..], ["b: Dropped shut person 0"]);
     room.desk.ask(later("c", true), line("t-c")).unwrap();
     room.desk.may_say(asleep.clone());
     assert_eq!(room.steps(100)[3..], ["c: begun", "c: Did - - 8"]);
