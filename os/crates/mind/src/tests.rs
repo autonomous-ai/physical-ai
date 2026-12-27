@@ -23597,3 +23597,63 @@ async fn a_reply_over_a_question_is_judged_with_only_what_played() {
         "actions for other, last-word replies, whole questions"
     );
 }
+
+/// Compare a first visitor with the next one, alone or beside someone the
+/// lamp knows. Inspect the question sent to the model, before any reply.
+#[tokio::test]
+async fn meeting_the_next_person_in_the_room() {
+    use pai_msgs::CalledWhy::Name;
+    struct Capture(Mutex<Vec<Ask>>);
+    impl Model for Capture {
+        fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+            self.0.lock().unwrap().push(ask.clone());
+            Scripted::new(vec![Turn::says(&["Hello."])]).ask(ask)
+        }
+    }
+    let known = json!({"track":"f1","ids":["f1"],"known":true,
+        "face":{"n":1,"ids":["f1"]}});
+    let visitor = json!({"track":"f2","ids":["f2"],"known":false,
+        "face":{"n":2,"ids":["f2"]}});
+    for (case, face, people) in [
+        ("first", Some("f2"), json!([visitor])),
+        ("second", Some("f2"), json!([visitor])),
+        ("together", Some("f2"), json!([known, visitor])),
+        ("recognized", Some("f1"), json!([known, visitor])),
+        ("unseen", None, json!([known, visitor])),
+    ] {
+        for (n, words) in [
+            "Hey Lamp, nice to meet you.",
+            "Hi Lamp, I'm Jo.",
+            "How many minutes are there in two hours?",
+            "I'm Jo. Please don't remember my face.",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let mut world = standing();
+            if case == "first" {
+                world["self"]["meeting"] = json!({"began_ms":5,"seen_ms":1,"updating":false});
+            }
+            world["people"] = people.clone();
+            let model = Arc::new(Capture(Mutex::default()));
+            let mind = Mind::new(
+                model.clone(),
+                Arc::new(ToldOf(world, None)),
+                Arc::new(Kept::default()),
+                Arc::new(Stage {
+                    settings: acts::settings(),
+                    ..Stage::default()
+                }),
+            );
+            let mut said = line("l-1", words);
+            (said.who, said.face, said.why) =
+                (face.map(|_| 0), face.map(str::to_owned), Some(Name));
+            hear(&mind, said).await;
+            let ask = model.0.lock().unwrap().first().unwrap().clone();
+            println!(
+                "NEXT {}",
+                json!({"id":format!("{case}-{n}"), "messages":ask.messages, "tools":ask.tools})
+            );
+        }
+    }
+}
