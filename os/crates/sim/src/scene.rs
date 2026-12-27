@@ -68,6 +68,11 @@
 //! - `pat UNTIL`: a hand laid there strokes to and fro until then (`controls/pet`, with the pads' `controls/touch_state` all scene long).
 //! - `does drink`, `does eat`, `does yawn`, `does stretch`, `does celebrate`: the eyes see them do it at the desk, once
 //!   (`humans/doing`, `humans/doing_more`). Said again every 30 s while they sit, as `pai-seen` does.
+//! - `works reading`, `works writing`, `works computer`, `works phone`: the eyes see them at that work at the desk, now and
+//!   with each burst after it, once a minute as `pai-seen` looks (`humans/doing_more`). `works nothing`: they see no work
+//!   any more, and what they saw last grows older.
+//! - `dark`, `light`: it is dark, or light, before the eyes from now on (`eyes/light`). Before the first the eyes say
+//!   nothing of it. The lamp's own light changes nothing in it.
 //! - `camera open`, `camera shut`: the privacy slide opened or closed, which the gate goes by (`gate/senses`), and with it
 //!   the camera's newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the eyes' own code.
 //!   Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a permission's
@@ -121,11 +126,11 @@ use pai_ipc::speak;
 use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     ActAskReply, ActProgress, ActRequest, ActStatus, Activity, BodyLimits, CallKind, DeskWork,
-    Doing, DoingsSeen, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest, HeadPet,
-    HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy, NameHeard,
-    OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores, SoundWindow, Speaking,
-    SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound, TouchEvent, TouchState,
-    UpdateRound, UpdateStatus, Voice, VoiceState,
+    Doing, DoingsSeen, EyesLight, EyesNear, Face, Faces, FacesAged, GateMuteBy, GateMuteRequest,
+    HeadPet, HumanDoing, HumanDoingMore, JointLimits, JointState, LipsRead, MusicStyle, MutedBy,
+    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SoundClasses, SoundScores,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, SuddenSound,
+    TouchEvent, TouchState, UpdateRound, UpdateStatus, Voice, VoiceState,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -391,6 +396,10 @@ pub enum Act {
     Pat(Duration),
     /// The eyes see them do this at the desk, once.
     Does(Seen),
+    /// The eyes see them at this work at the desk from now on.
+    Works(DeskWork),
+    /// It is dark before the eyes from now on, or light.
+    Dark(bool),
     /// A short sudden sound in the room.
     Knock,
     /// A hand laid on the lamp's head for a moment.
@@ -572,6 +581,13 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("does", "yawn") => Act::Does(Seen::Yawn),
             ("does", "stretch") => Act::Does(Seen::Stretch),
             ("does", "celebrate") => Act::Does(Seen::Celebrate),
+            ("works", "reading") => Act::Works(DeskWork::Reading),
+            ("works", "writing") => Act::Works(DeskWork::Writing),
+            ("works", "computer") => Act::Works(DeskWork::Computer),
+            ("works", "phone") => Act::Works(DeskWork::Phone),
+            ("works", "nothing") => Act::Works(DeskWork::Nothing),
+            ("dark", "") => Act::Dark(true),
+            ("light", "") => Act::Dark(false),
             ("remind", rest) => {
                 let (due, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
                 match (time_of(due), text.trim()) {
@@ -634,7 +650,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, works reading, works writing, works computer, works phone, works nothing, dark, light, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -794,7 +810,14 @@ struct Done {
     yawned: (u64, u32),
     stretched: (u64, u32),
     celebrated: (u64, u32),
+    /// The work they are at now, if any.
+    works: Option<DeskWork>,
+    /// The work last seen, when, and for how long in all.
+    worked: Option<(DeskWork, u64, u64)>,
 }
+
+/// How often `pai-seen` looks what somebody does.
+const BURST_US: u64 = 60_000_000;
 
 impl Done {
     fn does(&mut self, what: Seen, now_us: u64) {
@@ -806,6 +829,24 @@ impl Done {
             Seen::Celebrate => &mut self.celebrated,
         };
         *one = (now_us, one.1 + 1);
+    }
+
+    /// They are at `work` from now on, and seen at it at once.
+    fn works(&mut self, work: DeskWork, now_us: u64) {
+        self.works = (work != DeskWork::Nothing).then_some(work);
+        if let Some(work) = self.works {
+            let for_us = self.worked.map_or(0, |(_, _, for_us)| for_us);
+            self.worked = Some((work, now_us, for_us));
+        }
+    }
+
+    /// The bursts that came since the last look: each sees them at their work, and the time between two counts.
+    fn bursts(&mut self, now_us: u64) {
+        if let (Some(work), Some((_, last_us, for_us))) = (self.works, self.worked)
+            && now_us.saturating_sub(last_us) >= BURST_US
+        {
+            self.worked = Some((work, now_us, for_us + BURST_US));
+        }
     }
 
     /// The two messages of it, `now_us`, for somebody who sat down at `sat_us`.
@@ -840,9 +881,9 @@ impl Done {
             tired_seen: self.yawned.1 + self.stretched.1,
             drank_seen: self.drank.1,
             ate_seen: self.ate.1,
-            desk_work_s_ago: ago(sat_us),
-            desk_work: DeskWork::Nothing,
-            desk_s: 0,
+            desk_work_s_ago: ago(self.worked.map_or(sat_us, |(_, last_us, _)| last_us)),
+            desk_work: (self.worked).map_or(DeskWork::Nothing, |(work, ..)| work),
+            desk_s: (self.worked).map_or(0, |(.., for_us)| (for_us / 1_000_000) as u32),
             celebrate_seen: self.celebrated.1,
             yawn_seen: self.yawned.1,
             yawn_s_ago: since(self.yawned),
@@ -1012,6 +1053,8 @@ struct Out {
     pads: Option<Publisher>,
     /// `humans/doing` and `humans/doing_more`, only for a scene with a `does`.
     doing: Option<(Publisher, Publisher)>,
+    /// `eyes/light`, for a scene that says how light it is.
+    light: Option<Publisher>,
     /// The camera, only for a scene with a `camera` word.
     camera: Option<Camera>,
     /// Who asks the gate for a mute, made at the first `mute` or `unmute`.
@@ -1135,6 +1178,7 @@ impl Out {
             pet: None,
             pads: None,
             doing: None,
+            light: None,
             camera: None,
             name: stamped(bus.publisher_declared(
                 NameHeard::TOPIC,
@@ -1550,7 +1594,14 @@ fn play_paced(
             "controls",
         ))?);
     }
-    if (events.iter()).any(|event| matches!(event.act, Act::Does(_))) {
+    if (events.iter()).any(|event| matches!(event.act, Act::Dark(_))) {
+        out.light = Some(stamped(bus.publisher_declared(
+            EyesLight::TOPIC,
+            &EyesLight::declaration(),
+            "eyes",
+        ))?);
+    }
+    if (events.iter()).any(|event| matches!(event.act, Act::Does(_) | Act::Works(_))) {
         out.doing = Some((
             stamped(bus.publisher_declared(HumanDoing::TOPIC, &HumanDoing::declaration(), "seen"))?,
             stamped(bus.publisher_declared(
@@ -1630,6 +1681,8 @@ fn play_paced(
     let mut music_until_us = 0;
     // When what they were seen doing was last told.
     let mut doing_said: Option<u64> = None;
+    let mut dark: Option<bool> = None;
+    let mut light_said: Option<u64> = None;
     let mut elapsed = Duration::ZERO;
     let mut passes_until: Option<Duration> = None;
     let began = Instant::now();
@@ -1795,6 +1848,14 @@ fn play_paced(
                 Act::Does(what) => {
                     person.done.does(*what, now_us);
                     doing_said = None;
+                }
+                Act::Works(work) => {
+                    person.done.works(*work, now_us);
+                    doing_said = None;
+                }
+                Act::Dark(is) => {
+                    dark = Some(*is);
+                    light_said = None;
                 }
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
@@ -2093,10 +2154,21 @@ fn play_paced(
             && doing_said
                 .is_none_or(|at| now_us.saturating_sub(at) >= HumanDoing::EVERY.as_micros() as u64)
         {
+            person.done.bursts(now_us);
             let (its, others) = person.done.told(sat_us, now_us);
             doing.publish_json(now_us, &its)?;
             more.publish_json(now_us, &others)?;
             doing_said = Some(now_us);
+        }
+        if let (Some(dark), Some(light)) = (dark, &mut out.light)
+            && light_said.is_none_or(|at| now_us.saturating_sub(at) >= 1_000_000)
+        {
+            let said = EyesLight {
+                luma: if dark { 12.0 } else { 120.0 },
+                dark: Some(dark),
+            };
+            light.publish_json(now_us, &said)?;
+            light_said = Some(now_us);
         }
         if let Some(camera) = &mut out.camera {
             camera.look();
@@ -2595,6 +2667,56 @@ mod tests {
         let after = recorder.read().unwrap();
         assert_eq!(after.monotonic_us - start.monotonic_us, 10_000_000);
         assert_eq!(after.wall_ms - start.wall_ms, 10_000);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// It grows dark on somebody who reads, and then they put the page away: the eyes say both, the work with each burst
+    /// and the light each second.
+    #[test]
+    fn it_grows_dark_on_somebody_who_reads() {
+        let dir = folder("dusk");
+        let events = parse(
+            "0 arrive\n0:02 sit\n0:03 light\n0:05 works reading\n1:20 dark\n2:30 works computer\n2:40 works nothing\n4:00 end\n",
+        )
+        .unwrap();
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut light = bus
+            .subscribe_typed(EyesLight::TOPIC, "scene_test", EyesLight::TYPE)
+            .unwrap();
+        let mut more = bus
+            .subscribe_typed(HumanDoingMore::TOPIC, "scene_test", HumanDoingMore::TYPE)
+            .unwrap();
+        let (mut lights, mut works) = (Vec::new(), Vec::new());
+        play_with(&events, &clock, &bus, &Options::default(), |_| {
+            while let Some(said) = light.recv(Duration::ZERO).unwrap() {
+                let at_s = (said.header.at_us - 1_000_000) / 1_000_000;
+                lights.push((at_s, said.parse::<EyesLight>().unwrap().dark.unwrap()));
+            }
+            while let Some(said) = more.recv(Duration::ZERO).unwrap() {
+                let seen = said.parse::<HumanDoingMore>().unwrap();
+                works.push((seen.desk_work, seen.desk_s));
+            }
+            true
+        })
+        .unwrap();
+        assert!(
+            lights.iter().all(|(at_s, dark)| *dark == (*at_s >= 80)),
+            "{lights:?}"
+        );
+        // Each second, from the word on to the end.
+        assert!((230..=240).contains(&lights.len()), "{}", lights.len());
+        works.dedup();
+        assert_eq!(
+            works,
+            [
+                (DeskWork::Nothing, 0),
+                (DeskWork::Reading, 0),
+                (DeskWork::Reading, 60),
+                (DeskWork::Reading, 120),
+                (DeskWork::Computer, 120),
+            ]
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
