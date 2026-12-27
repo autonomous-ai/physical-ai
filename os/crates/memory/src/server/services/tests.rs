@@ -1866,7 +1866,7 @@ fn together(client: &mut Client, key: &str, body: &Value) -> Value {
 #[test]
 fn a_forget_checks_what_else_is_on_the_line_before_anything_goes() {
     let _turn = one_store_at_a_time();
-    let root = PathBuf::from(format!("/tmp/lmw{}", std::process::id()));
+    let root = PathBuf::from(format!("/tmp/lmix{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let scratch = Scratch(root);
     let path = scratch.0.join("m");
