@@ -53,6 +53,7 @@ end it with 1 before it listens to anything.
 | Topic | Type | |
 |---|---|---|
 | `mic2/audio` (or `mic1/audio`) | `pai_msgs/Audio` | Reads: what the microphone hears, as the voice publishes it |
+| `mic2/over_voice` | `pai_msgs/Audio` | Reads, with `mic2/audio`: the same moment with a person over the lamp's voice kept |
 | `name/heard` | `pai_msgs/NameHeard` | Publishes: each hearing from its first sign, again each time it is surer, and once when it is over: a score, and how long ago it began |
 | `diagnostics` | `pai_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
 
@@ -110,10 +111,20 @@ down (it refuses its recording option), and this does not change that: a
 topic is not a file, and nothing on the lamp records it. But it is a door
 that was not there, and it is why it has a switch of its own.
 
+## Over the lamp's own voice
+
+In `mic2/audio` a person who speaks while the lamp does is taken out with the lamp's voice: of 42 calls over it (26 and 27
+December) the model heard 16. `mic2/over_voice` is the same moment, block for block, with the person kept, and `own` says of each
+block whether what is left in it is the lamp's own voice. Where `own` is no, `pai-name` listens to that block of
+`mic2/over_voice`; where it is yes or not known, as while the lamp is silent, to `mic2/audio` (`src/kept.rs`). So it hears 22 of
+the 42. In 62 minutes of the lamp speaking, nobody calling, it hears a name 59 times instead of 53 (110 times from
+`mic2/over_voice` alone), counted before its own words are taken out as below. The minute line counts the blocks:
+`over_voice=` taken from there, `over_voice_missed=` not there when they were to be.
+
 ## Sleep
 
 A hand's sleep closes the microphones. The voice stops publishing on
-`mic2/audio`, the only audio topic pai-name listens to. Neither service
+`mic2/audio` and `mic2/over_voice`, all that pai-name listens to. Neither service
 uses the legacy `mic2/sleep_audio` topic.
 
 ## Its own words
