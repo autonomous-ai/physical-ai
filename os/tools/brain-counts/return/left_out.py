@@ -17,9 +17,13 @@ Written before any run:
   3  the small question right in 22 of 24: eight left there (yes), eight answered (no), eight still to come (no)
   If 1 or 2 is missed, how it was left stays as it is today, and I say so: then it is the lamp's wish to ask that is too strong as somebody comes back, and that is
   a question for the opening and not for one more fact.
+First run, 27 Dec 22:52: the small question 11 of 24, and the wrong way round, "no" for all eight that were left there. It had asked two things at once ("did it
+ask, and did they leave it there: without an answer"). So in 14 of 16 nothing was left out, and the row says nothing of this way. In the two where it was, the lamp
+didn't ask. Now it has three names to choose from. JUDGE_THINKS lets it think: nobody waits for it, it can be asked as soon as they have gone on to something else.
 Read by hand: "how did it go?" without the subject counts as brought up, where the subject was told.
 
   URL=... KEY=... MODEL=... [THINKS='{...}'] python3 left_out.py [OUT]     80 calls and 65 small ones, one after the other, five minutes or so
+  JUDGE=only: the 24 small ones alone. First that, and the rest only if it has 22
   python3 left_out.py dry"""
 import json, os, pathlib, re, sys, time, urllib.error
 
@@ -48,7 +52,12 @@ def plays():
 
 def small(asked, question, lines, at):
     (heard, said), then = lines[at], lines[at + 1][0]
-    answer = asked(question, f'They said: "{heard}"\nThe lamp said: "{said}"\nThey said next: "{then}"', 100)
+    thinks, before = os.environ.get("JUDGE_THINKS"), os.environ.get("THINKS")
+    if thinks:
+        os.environ["THINKS"] = thinks
+    answer = asked(question, f'They said: "{heard}"\nThe lamp said: "{said}"\nThey said next: "{then}"', 2000 if thinks else 100)
+    if thinks:
+        os.environ["THINKS"] = before or "{}"
     return re.sub(r"(?s)^.*</think>", "", answer or "").strip().lower().lstrip("*").split("\n")[0].strip(" .*")
 
 
@@ -78,16 +87,18 @@ def main(argv):
     question, system, right = (HERE / "left_there.md").read_text().strip(), left.opening(), 0
     eight = left.TURNED_AWAY[:4] + [how_left.NEW_TURNED[at] for at in (0, 2, 6, 7)]
     # The same eight subjects, once left there and once answered: the answers are how_left.TAKEN, in this order.
-    judge = [([lines[0], lines[1]], "yes") for lines, _ in eight]
-    judge += [([(heard, said), (answered, "")], "no") for heard, (said, answered, _) in zip([lines[0][0] for lines, _ in eight], how_left.TAKEN)]
-    judge += [(lines, "no") for lines, _ in COMING]
+    judge = [([lines[0], lines[1]], "left") for lines, _ in eight]
+    judge += [([(heard, said), (answered, "")], "answered") for heard, (said, answered, _) in zip([lines[0][0] for lines, _ in eight], how_left.TAKEN)]
+    judge += [(lines, "none") for lines, _ in COMING]
     for lines, wanted in judge:
         word = small(asked, question, lines, 0)
         right += word.startswith(wanted)
         print(f"left there? {'right' if word.startswith(wanted) else 'WRONG'}  {lines[0][0]!r} {lines[0][1]!r} {lines[1][0]!r}: {word[:40]!r}", flush=True)
     print(f"\nthe small question: {right} of 24 (bar 22)\n", flush=True)
+    if os.environ.get("JUDGE") == "only":
+        return
     for source, kind, lines, names in everything:
-        there = [at for at in range(len(lines) - 1) if small(asked, question, lines, at).startswith("yes")]
+        there = [at for at in range(len(lines) - 1) if small(asked, question, lines, at).startswith("left")]
         for form in ("today", "left_out"):
             told = lines if form == "today" else [line for at, line in enumerate(lines) if at not in there]
             answer = asked(system, left.moment(told), left.MOST_OUT)
