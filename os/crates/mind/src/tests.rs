@@ -7606,6 +7606,65 @@ async fn skip_reminder_reaches_schedule_once_without_a_cancel_or_a_new_set() {
     assert_eq!(decision.acts[0].actor, "schedule");
 }
 
+/// "Two minutes" came back into its ear as a line of its own, over the answer that had set the reminder, and it was set
+/// again. The same deed, asked over the answer it cut, is told as the first line's still, so the schedule knows it. Another
+/// one, and one asked after an answer they let it finish, are their own line's.
+#[tokio::test]
+async fn a_deed_asked_again_over_its_own_answer_is_the_first_lines() {
+    let call = |text: &str| json!({"text": text, "seconds": 120});
+    for (cut, again, of) in [
+        (true, "Call their mother", "l-1"),
+        (true, "call their mother.", "l-1"),
+        (true, "Turn the bread", "l-2"),
+        (false, "Call their mother", "l-2"),
+    ] {
+        let set = |text: &str| Turn::says(&[]).calling("set_timer", call(text));
+        let (mind, _, _, stage) = acting(
+            vec![
+                set("Call their mother"),
+                Turn::says(&["Two minutes, then I'll tell you."]),
+                set(again),
+                Turn::says(&["Okay."]),
+                set(again),
+                Turn::says(&["Okay."]),
+            ],
+            Stage {
+                settings: acts::settings(),
+                ..Stage::default()
+            }
+            .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 1}}))),
+        );
+        hear(
+            &mind,
+            line("l-1", "remind me in two minutes to call my mother"),
+        )
+        .await;
+        let over = |of: &str| {
+            cut.then(|| CutHeard {
+                line: of.into(),
+                heard: 3,
+                unheard: false,
+            })
+        };
+        for (id, before) in [("l-2", "l-1"), ("l-3", "l-2")] {
+            let next = Line {
+                cut: over(before),
+                ..line(id, "2")
+            };
+            hear(&mind, next).await;
+        }
+        let asked = stage.asked();
+        let whose: Vec<_> = asked.iter().map(|asked| &asked.2["asked_by"]).collect();
+        let third = if cut { of } else { "l-3" };
+        assert_eq!(whose, ["l-1", of, third], "{cut} {again}");
+        assert!(
+            asked
+                .iter()
+                .all(|asked| asked.2["cause"] == asked.2["asked_by"])
+        );
+    }
+}
+
 /// Timers and reminders go to Schedule: the model is given `set_timer` and `set_reminder` from its catalog, and
 /// a "remind me in one minute" never goes to `skills/run` (the main test lamp's A/B, 20 Dec:
 /// `skill:remind ... not_runnable`).
@@ -21522,6 +21581,47 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
             .collect();
         assert_eq!(told[1..], [3, if fails { 2 } else { 3 }]);
     }
+}
+
+/// "2", its own "two minutes" heard as a line, got the reminder's sentence again and no call. The look back at it asked for
+/// the reminder that the answer "2" cut had set: it asks as the first line does, and there it is known.
+#[tokio::test]
+async fn a_look_back_that_asks_for_what_the_answer_it_cut_had_done_asks_as_that() {
+    let args = || json!({"text": "Call their mother", "seconds": 120});
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("set_timer", args()),
+            Turn::says(&["Two minutes, then I'll tell you."]),
+            Turn::says(&["Two minutes, then I'll tell you."]),
+            Turn::says(&["nothing"])
+                .calling("set_timer", args())
+                .undone(),
+            Turn::says(&["nothing"]).undone(),
+        ],
+        Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 1}}))),
+    );
+    hear(
+        &mind,
+        line("l-1", "remind me in two minutes to call my mother"),
+    )
+    .await;
+    let over = Line {
+        cut: Some(CutHeard {
+            line: "l-1".into(),
+            heard: 3,
+            unheard: false,
+        }),
+        ..line("l-2", "2")
+    };
+    hear(&mind, over).await;
+    let whose: Vec<_> = (stage.asked().iter())
+        .map(|asked| asked.2["asked_by"].clone())
+        .collect();
+    assert_eq!(whose, ["l-1", "l-1"]);
 }
 
 /// "Remember where the key hangs, and turn your voice down": it kept the one with its words and not the other. What was

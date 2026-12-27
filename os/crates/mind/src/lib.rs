@@ -3792,9 +3792,10 @@ impl Mind {
                 continue;
             }
             let actors = self.actors.clone();
+            let cut = line.cut.as_ref().map(|cut| cut.line.as_str());
             let (ask, cause, settings, call) = (
                 answer.ask_id(at),
-                cause.to_owned(),
+                self.held.first_asked_in(cause, &call.id, cut),
                 settings.to_vec(),
                 yours::without(call.clone()),
             );
