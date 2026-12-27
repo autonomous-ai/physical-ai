@@ -840,6 +840,17 @@ fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
             .is_err()
         );
     }
+    // Over, and somebody else's: the answer under way stays (contract 0.506).
+    for (leaves, finished, right) in [
+        ("l-3", "not_known", true),
+        ("l-7", "not_known", false),
+        ("l-3", "no", false),
+        ("", "not_known", false),
+    ] {
+        let said = json!({"line": "l-7", "until_us": 9, "finished": finished, "leaves": leaves, "at_us": 12});
+        let said: CallPause = serde_json::from_value(said).unwrap();
+        assert_eq!(said.check().is_ok(), right, "{leaves:?} {finished}");
+    }
     // Others spoke on after whoever called: the line isn't over there (contract 0.450).
     let mut follow =
         json!({"line": "l-7", "until_us": 9, "finished": "no", "others_follow": true, "at_us": 12});

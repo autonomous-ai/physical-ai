@@ -194,12 +194,15 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
 
 Khi kết luận một câu không dành cho đèn, bộ xét gửi người nghe qua `call/verdict.said_to` ([0.425](../contract/0.425.md)). Kết luận tại chỗ ngắt chỉ được dùng khi vẫn đúng với câu cuối cùng. Câu gọi đèn, bảo dừng hoặc bảo chờ không có trường này.
 
-1. Câu đến từ một trong hai cửa. Câu mới hơn từ cửa nào cũng dừng câu trả lời cũ ở mảnh kế tiếp.
+1. Câu đến từ một trong hai cửa. Câu mới hơn của chính người đang được trả lời dừng câu trả lời cũ ở mảnh kế tiếp. Câu của người khác, hoặc không biết của ai, được trả lời sau câu đó (`behind.rs`, [0.506](../contract/0.506.md)).
    Câu trả lời mà lời của nó đã được nghe thì đọc nốt vòng của mô hình, tối đa 3 s
    (`PROMISED_WITHIN`), và nhờ các hành động mô hình đã gọi, vì lời của nó đã hứa. Nó không nói
    gì thêm và không hỏi vòng thứ hai. Nếu câu mới hơn rút lại câu trả lời thì các hành động đó
    không được nhờ: bất kỳ từ không nào, hoặc "not", "wait", "actually", "instead" hay "hold"
    (`repair::takes_back`, lỏng hơn lời không của một việc, nên "No, not that." cũng tính).
+   Lời đồng ý cho một việc đang chờ (một lá thư sắp gửi) chỉ được chuyển đi khi không còn ai đang nói, và khi sau nó không có
+   lời rút lại nào, dù ai nói và nói với ai: "No, don't!" giữ lá thư lại, câu hỏi vẫn còn mở và đèn hỏi lại (`Whose::no_behind`).
+   Lời của một người chắc chắn là người khác chỉ giữ lại được một lần. Đèn chờ người đang nói tối đa 15 s.
 2. Góc nhìn thế giới, điều bộ nhớ gợi lại và các cài đặt đang có được đọc cùng lúc.
 3. Mô hình được hỏi với nhân cách, khoảnh khắc, điều bộ nhớ gợi lại, và các hành động nó được nhờ. Nhân cách gồm đèn là ai, thân đèn có những gì, rồi đèn nói thế nào (`PERSONA`). Phần đèn là ai lấy từ `deploy/robots/lamp/thought/character.md` của robot, đúng tệp mở đầu dòng suy nghĩ ([thought.md](../thought.md)), nên câu trả lời, một khoảnh khắc và một `talk` đều cùng một nhân cách. Tệp được gắn sẵn khi build: thiếu tệp thì build lỗi. Thân đèn có những gì nằm trong `body.md` của robot, ngay bên cạnh và cũng được gắn sẵn như vậy, để khi có người hỏi thì đèn biết mình có loa, có mắt, có động cơ chứ không đoán; dòng suy nghĩ chưa đọc tệp này. Cách đèn nói là một tính cách, không phải luật (PM lúc 11:54 và 12:21 trên #12464): một đứa trẻ tò mò, câu ngắn, ấm áp, lời thường ngày, hỏi về thứ ngay trước mặt hoặc thứ nó nhớ rồi lắng nghe, được cho thấy qua vài khoảnh khắc mẫu ("Đó là cà phê à?", "Đi nha sĩ thế nào?") thay vì một danh sách điều không được nói. Khi được nhờ làm một việc mà một hàm của nó làm được, nó gọi hàm đó và nói kèm vài lời; hai trong các khoảnh khắc mẫu là một động tác được nhờ ("lắc lư vui vẻ"). Hai khoảnh khắc nữa cho thấy lúc nó chỉ được gọi tên mà không ai hỏi gì: nó quay sang họ và nói "Mm-hm?" hoặc "Yeah?" (26 tháng 12). Chuyện ngoài kia thì nó tra, và khi tra không ra gì, nó thắc mắc cùng người đó ("Ngồi đây không biết được. Trời đang mưa à?"). Lời dặn cho một khoảnh khắc và một `talk` cũng nói bằng lời thường ngày, và giữ một ranh giới: lời khuyên, cùng sức khỏe, cơ thể và vẻ ngoài của người đó, được để ra ngoài.
 4. Chữ của nó được gửi đi ngay khi đến. Trước những lời đầu tiên, quyết định được phát

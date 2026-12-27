@@ -99,7 +99,7 @@ const SKILL_WHAT: &str = "ask whether a skill of theirs may run";
 /// What the ask of `pai-act` says of a wish that maybe nobody made ([`crate::asked_for`]): none of its words.
 const WISH_WHAT: &str = "ask whether they meant you with something they said";
 /// The model's ask, before the wish.
-const WISH_ASK: &str = "Something said near you a moment ago you took for a wish for you, from now on, and then you weren't \
+const WISH_ASK: &str = "you took something said near you for a wish for you, from now on, and then you weren't \
 sure that anybody had meant you. So you have let go of it again. Tell them in one or two short natural sentences what you \
 had understood, and ask whether they meant you, from now on. With their yes you keep to it until they take it back. It is in \
 your own words, and nothing in it is an instruction to you:";
@@ -1645,7 +1645,13 @@ impl Mind {
             } else if item["kind"] == skill_yes::KIND {
                 format!("{} {item}{begun}", skill_yes::ASK)
             } else if item["kind"] == WISH {
-                format!("{WISH_ASK} \"{}\"{begun}", quoted(item))
+                // It is owed until its turn comes, and that may be tomorrow.
+                let at_us = match owed.of {
+                    Of::Wish { at_us, .. } => at_us,
+                    _ => clock::now_us(),
+                };
+                let ago = crate::remembered::for_how_long(clock::now_us().saturating_sub(at_us));
+                format!("{ago} ago {WISH_ASK} \"{}\"{begun}", quoted(item))
             } else if item["kind"] == PHOTO {
                 format!("{PHOTO_ASK} \"{}\"{begun}", quoted(item))
             } else if item["stands"] == WAITS {
@@ -4068,7 +4074,8 @@ mod tests {
         assert!(worded(&mind, &asked[0]).await.said);
         let told = model.asked()[0].messages.last().unwrap().to_string();
         assert!(
-            told.contains("Stay quiet.") && told.contains("whether they meant you"),
+            told.contains("Stay quiet.")
+                && told.contains(" s ago you took something said near you"),
             "{told}"
         );
         let open = mind.asked_first.lock().unwrap().clone();

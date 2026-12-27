@@ -787,6 +787,25 @@ fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause,
     let _ = pauses.publish_json(now_us, said);
 }
 
+/// Tells the voice whose answer `line`, which is over, leaves alone, if one is under way ([`crate::behind`]).
+fn tell_what_it_leaves(
+    pauses: &mut Publisher,
+    answering: Option<&Answering>,
+    line: &HearingLine,
+    now_us: u64,
+) {
+    let Some((mind, _)) = answering else { return };
+    let Some(leaves) = aloud::leaves(mind, line.clone()) else {
+        return;
+    };
+    let nobody = Err(NoAnswer("not asked".into()));
+    let said = CallPause {
+        leaves: Some(leaves),
+        ..whose(line.line.clone(), line.start_us.max(1), nobody, now_us)
+    };
+    let _ = pauses.publish_json(now_us, &said);
+}
+
 /// What the voice is told of a line with others in it.
 fn whose(
     line: String,
@@ -805,6 +824,7 @@ fn whose(
         theirs: said.unwrap_or_default(),
         to_others: None,
         others_follow: false,
+        leaves: None,
         at_us: now_us,
     }
 }
@@ -1444,9 +1464,13 @@ pub fn serve(
                 mind.begin(talk, &asking.runtime);
             }
         }
-        over.clear();
+        // Before anybody has judged whom it was for: an answer owed to somebody else waits for that no longer.
+        for line in over.iter().filter(|line| line.r#final) {
+            tell_what_it_leaves(&mut pauses, answering, line, now_us);
+        }
         settled.coming.retain(|(line, _)| call.knows(&line.line));
         settled.writers_gone(bus, answering);
+        over.clear();
         for had in settled.had.drain(..) {
             let _ = out.publish_json(now_us, &had);
         }
@@ -1503,6 +1527,14 @@ pub fn serve(
                     .any(|line| line.id == verdict.line && line.answer == Some(Answer::ByName))
             {
                 mind.called_by_name(&verdict.line);
+            }
+            // Once more, as another answer may be under way by now: read before the verdict, which would end that one.
+            if verdict.settled
+                && verdict.called.open
+                && let Some((mind, _)) = answering
+                && let Some(line) = mind.line_heard(&verdict.line)
+            {
+                tell_what_it_leaves(&mut pauses, answering, &line, now_us);
             }
             let _ = out.publish_json(now_us, &verdict);
         }
