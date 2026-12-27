@@ -1564,7 +1564,8 @@ async fn at_a_pause_the_voice_is_told_that_the_words_are_for_others() {
 /// there and the talk answers the words there are.
 #[tokio::test]
 async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
-    let finished = ["middle", "wait", "ask"].map(|word| Turn::says(&[word]));
+    // The second time, the words by themselves are asked about too.
+    let finished = ["middle", "wait", "middle", "ask"].map(|word| Turn::says(&[word]));
     let finished = Scripted::new(finished.to_vec());
     let model = Arc::new(AtAPause {
         to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),
@@ -1583,7 +1584,7 @@ async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
     assert!(said.iter().all(|said| said.until_us == until_us));
     let said: Vec<Finished> = said.iter().map(|said| said.finished).collect();
     assert_eq!(said, [Finished::No, Finished::No, Finished::Yes]);
-    assert_eq!(finished.asked().len(), 3);
+    assert_eq!(finished.asked().len(), 4);
 }
 
 /// With `--judge talk` the talk's model is asked whether they have finished, in its own words for it, and how long to wait.
@@ -1597,7 +1598,10 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
             finished: script(finished),
         })
     };
-    let (streams, talks) = (asks(&[], &[]), asks(&["lamp"], &["middle", "wait", "done"]));
+    let (streams, talks) = (
+        asks(&[], &[]),
+        asks(&["lamp"], &["middle", "wait", "middle", "done"]),
+    );
     let mut lamp = Lamp::looking_for_answers(
         "pause-talks",
         Some(streams.clone()),
@@ -1622,7 +1626,7 @@ async fn at_a_pause_the_talks_model_says_whether_they_have_finished() {
         crate::for_me::AT_A_LONGER_PAUSE,
     );
     let questions: Vec<&str> = asked.iter().map(|ask| ask.system.as_str()).collect();
-    assert_eq!(questions, [yours, longer, longer].map(str::trim_end));
+    assert_eq!(questions, [yours, longer, yours, longer].map(str::trim_end));
 }
 
 /// The radio has spoken on after them. The hearing is told so with the `no`, and has their words cut out.
