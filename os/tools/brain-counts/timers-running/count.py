@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import urllib.request
@@ -109,8 +110,13 @@ def reference(binary, setup, plan):
         return snapshot(call)
 
 
+def deadline_reached(signum, frame):
+    raise TimeoutError("model call exceeded 20 seconds")
+
+
 def ask(messages, tools, usage):
-    request = dict(model=MODEL, messages=messages, tools=tools, temperature=0.3, reasoning_effort="none")
+    request = dict(model=MODEL, messages=messages, tools=tools, temperature=0.3,
+                   reasoning_effort="none", max_tokens=512)
     body = json.dumps(request).encode()
     if len(body) > 29_000:
         raise ValueError("question too long")
@@ -118,10 +124,23 @@ def ask(messages, tools, usage):
         "Content-Type": "application/json",
         "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]})
     usage.append(None)
-    with urllib.request.urlopen(req, timeout=120) as response:
-        answer = json.load(response)
+    # urlopen limits each socket operation. Bound the whole call too.
+    previous = signal.signal(signal.SIGALRM, deadline_reached)
+    signal.alarm(20)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            answer = json.load(response)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
     usage[-1] = answer.get("usage")
-    return answer["choices"][0]["message"]
+    choice = answer["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise RuntimeError("model reply cut short")
+    message = choice["message"]
+    if not message.get("tool_calls") and not (message.get("content") or "").strip():
+        raise ValueError("empty model reply")
+    return message
 
 
 def play(binary, n, case, live, usage):
@@ -197,6 +216,8 @@ if __name__ == "__main__":
         for n, case in enumerate(CASES, 1):
             row = play(opts.binary, n, case, opts.run, usage)
             print(json.dumps(row), flush=True)
+            if row["error"]:
+                sys.exit(f"Stopped at request {n} ({row['error']}).")
             passed += row["pass_before_spoken_check"]
     finally:
         print(json.dumps(totals(usage)), file=sys.stderr)
