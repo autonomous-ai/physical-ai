@@ -38,7 +38,7 @@
 //!   kept. Heard to there and no further, they aren't begun again: the model's words tell the rest, when the
 //!   internet is back, knowing what they heard.
 use crate::acts::{Actors, SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
-use crate::held::{SaidTo, split};
+use crate::held::{SaidTo, goes_on_from, split};
 use crate::model::{A_WORD, Ask};
 use crate::skill_yes;
 use crate::timers::To;
@@ -137,6 +137,8 @@ pub(crate) struct Owed {
     check_result: bool,
     /// How often it was begun and cut.
     cut: u32,
+    /// Where a result that is read out goes on, in bytes of its words: with the phrase it was cut in.
+    reads_from: usize,
     /// The words given to the voice last are the plain ones.
     sent_plain: bool,
     /// How the plain ones begin was heard, and the voice couldn't make the rest: they aren't begun again, and the
@@ -405,6 +407,16 @@ pub(crate) fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
     }
 }
 
+/// How work stands, in plain words and with none of its own.
+fn stands(item: &Value) -> String {
+    let subject = if item["origin"].is_string() {
+        "The skill"
+    } else {
+        "What you asked for"
+    };
+    format!("{subject} {}.", item["stands"].as_str().unwrap_or_default())
+}
+
 /// `item` in plain words, for a lamp whose model has none.
 fn plain(item: &Value) -> String {
     let text = item["text"].as_str().unwrap_or_default().trim();
@@ -421,7 +433,6 @@ fn plain(item: &Value) -> String {
         );
     }
     if item["kind"] == WORK {
-        let stands = item["stands"].as_str().unwrap_or_default();
         let missing = if item[GOES_ON] == true {
             " I don't have the end of the answer."
         } else {
@@ -430,12 +441,7 @@ fn plain(item: &Value) -> String {
         if item["delivery"].is_string() {
             return text.to_owned();
         }
-        let subject = if item["origin"].is_string() {
-            "The skill"
-        } else {
-            "What you asked for"
-        };
-        return format!("{subject} {stands}.{missing} {text}")
+        return format!("{}{missing} {text}", stands(item))
             .trim_end()
             .to_owned();
     }
@@ -824,6 +830,7 @@ impl Owed {
             also_at: None,
             plain: false,
             cut: 0,
+            reads_from: 0,
             sent_plain: false,
             check_result: false,
             plain_begun: false,
@@ -915,6 +922,16 @@ impl Owed {
         let cut = end.outcome == Went::Cut && !unheard || halfway || half;
         if cut {
             self.cut += 1;
+            // Only while they were its own words: a model asked for a reading may have said it otherwise.
+            let bare = |words: &str| words.replace(char::is_whitespace, "");
+            let left = self.to_read();
+            let left = left.filter(|left| bare(left).starts_with(&bare(&self.sent)));
+            if let Some(from) = left
+                .zip(end.heard)
+                .and_then(|(left, heard)| goes_on_from(left, heard))
+            {
+                self.reads_from += from;
+            }
         }
         let heard = match end.outcome {
             Went::Did if !silent => Some(self.sent.as_str()),
@@ -942,6 +959,17 @@ impl Owed {
         if !self.said {
             self.anew();
         }
+    }
+
+    /// What is still to be read out of a result they asked for word for word. None of any other.
+    fn to_read(&self) -> Option<&str> {
+        self.item["delivery"].as_str()?;
+        let text = match &self.whole {
+            Some(whole) if whole.cut => return None,
+            Some(whole) => whole.note.as_deref()?,
+            None => self.item["text"].as_str()?,
+        };
+        text.get(self.reads_from..)
     }
 
     /// Asked under a new id from now on.
@@ -1038,6 +1066,7 @@ impl Owed {
         self.draft.take_if(|draft| draft.began_us <= forgot_us);
         if self.sent_us <= forgot_us {
             self.sent.clear();
+            self.reads_from = 0;
         }
     }
 }
@@ -1354,9 +1383,21 @@ impl Mind {
             // A failed hearing check never turns a requested summary into a reading.
             // A reading still goes through the plain path, without another paraphrase. So does whatever
             // the model had no words for.
-            owed.sent_plain = owed.plain || owed.check_result && owed.item["summary"] != true;
+            // Read out as far as they heard it, a result goes on there: asked for the reading again, the model began anew.
+            let rest = (owed.reads_from > 0).then(|| owed.to_read().map(str::to_owned));
+            let rest = rest.flatten();
+            owed.sent_plain =
+                owed.plain || rest.is_some() || owed.check_result && owed.item["summary"] != true;
             if owed.sent_plain {
-                return Some(Wording::Again(plain(&owed.uncut())));
+                // The short of a long one is the model's to find. Without it they hear that it is there, and not all of it.
+                let in_short = owed.whole.is_some() && owed.item["summary"] == true;
+                return Some(Wording::Again(match rest {
+                    Some(rest) => rest,
+                    None if in_short => {
+                        format!("{} I can read you the answer.", stands(&owed.item))
+                    }
+                    None => plain(&owed.uncut()),
+                }));
             }
             owed.draft = Some(draft);
             let (item, begun) = (&owed.item, owed.begun_note());
@@ -5679,6 +5720,138 @@ mod tests {
         let said = room.said.lock().unwrap().last().unwrap().clone();
         assert!(said.contains("The night train is the cheapest."), "{said}");
         assert_eq!(model.asked().len(), 1);
+    }
+
+    /// They asked for the short of it, and the model has no words for it: they hear that it is done and that they can have all
+    /// of it, never the whole report. What is short itself they hear, and a reading they asked for whole.
+    #[tokio::test]
+    async fn who_asked_for_the_short_of_it_never_gets_the_whole_report() {
+        use pai_msgs::TaskAnswer::{Summary, Verbatim};
+        let all = format!("{}And the last: bus 86.", "A train. ".repeat(60));
+        let short = "The night train is the cheapest.";
+        for (then, note, is_long) in [
+            (Summary, all.as_str(), true),
+            (Summary, short, false),
+            (Verbatim, all.as_str(), true),
+        ] {
+            // It fails, or writes nothing that sounds.
+            for (turn, end) in [
+                (Turn::says(&[]).ending(End::Failed), (Went::Dropped, None)),
+                (Turn::says(&["…"]), (Went::Did, Some(0))),
+            ] {
+                let (room, mind, _) = lamp(vec![turn]);
+                ana_there(&room);
+                let mut now = works(Some(3));
+                now.tasks[0].then = Some(then);
+                now.tasks[0].note = Some(if is_long {
+                    note.chars().take(299).chain(['…']).collect()
+                } else {
+                    note.to_owned()
+                });
+                now.check().unwrap();
+                *room.whole.lock().unwrap() =
+                    is_long.then(|| json!({"id": 12, "goal": "trains to Hanoi", "note": note}));
+                mind.work(&now);
+                let first = room.asked.lock().unwrap()[0].clone();
+                let said = worded(&mind, &first).await;
+                *room.heard.lock().unwrap() = end.1;
+                let why = said.quiet.as_deref().map(|_| crate::moment::quiet::MODEL);
+                *room.end.lock().unwrap() = Some((end.0, why));
+                mind.work(&now);
+                let next = room.asked.lock().unwrap().last().unwrap().clone();
+                assert_ne!(next.id, first.id);
+                assert!(worded(&mind, &next).await.said);
+                let words = room.said.lock().unwrap().last().unwrap().clone();
+                match (then, is_long) {
+                    (Verbatim, _) => assert_eq!(words, note),
+                    (_, false) => assert_eq!(words, format!("What you asked for is done. {short}")),
+                    (_, true) => {
+                        assert!(words.starts_with("What you asked for is done."), "{words}");
+                        assert!(
+                            !words.contains("train") && words.contains("read you"),
+                            "{words}"
+                        );
+                    }
+                }
+                // So much they have heard, and nothing more is owed.
+                *room.heard.lock().unwrap() = None;
+                *room.end.lock().unwrap() = Some((Went::Did, None));
+                mind.work(&now);
+                assert_eq!(room.told.lock().unwrap().len(), 1, "{words}");
+            }
+        }
+    }
+
+    /// A result they asked for word for word is cut in the middle: it goes on with the phrase it was cut in, twice if need be,
+    /// and isn't begun anew. Whoever memory forgot meanwhile gets it from the start.
+    #[tokio::test]
+    async fn a_reading_that_was_cut_goes_on_where_it_was() {
+        let note = "It opens at nine. The desk is on the left, past the stairs. Ask for Mia. Bring the red folder.";
+        for forgets in [false, true] {
+            // Whether they have had it is asked of what was heard. After a forget nothing is known of that.
+            let next = if forgets { note } else { "no" };
+            let (room, mind, _) = lamp(vec![
+                Turn::says(&[note]),
+                Turn::says(&[next]),
+                Turn::says(&["no"]),
+            ]);
+            ana_there(&room);
+            let mut now = works(Some(3));
+            now.tasks[0].then = Some(pai_msgs::TaskAnswer::Verbatim);
+            now.tasks[0].note = Some(note.into());
+            // Up to "The desk is on", then up to "past the stairs. Ask".
+            let mut heard = Vec::new();
+            for (n, characters) in [(0, Some(25)), (1, Some(36)), (2, None)] {
+                mind.work(&now);
+                *room.end.lock().unwrap() = None;
+                let ask = room.asked.lock().unwrap().last().unwrap().clone();
+                assert!(worded(&mind, &ask).await.said, "{n}");
+                heard.push(room.said.lock().unwrap().last().unwrap().clone());
+                if forgets && n == 1 {
+                    break;
+                }
+                *room.heard.lock().unwrap() = characters;
+                *room.end.lock().unwrap() = Some(match characters {
+                    Some(_) => (Went::Cut, Some("user_interrupted")),
+                    None => (Went::Did, None),
+                });
+                if forgets {
+                    mind.work(&now);
+                    room.forgot_us.store(clock::now_us(), Ordering::SeqCst);
+                }
+            }
+            if forgets {
+                assert_eq!(heard, [note, note]);
+                continue;
+            }
+            let from = |words: &str| &note[note.find(words).unwrap()..];
+            assert_eq!(heard, [note, from("The desk"), from("Ask for")]);
+            mind.work(&now);
+            assert_eq!(room.told.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// The voice took the first of a long result and refused what followed, and the mind counts all of it as given. Its end
+    /// says how much was heard, and only that counts: the question is asked of those words alone.
+    #[tokio::test]
+    async fn words_the_voice_never_took_are_not_among_those_they_heard() {
+        let words = "The night train leaves at nine. The day train at six, from the other station.";
+        let (room, mind, model) = lamp(vec![Turn::says(&[words]), Turn::says(&["yes"])]);
+        ana_there(&room);
+        let now = works(Some(3));
+        mind.work(&now);
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        // "The night train leaves at nine.", spaces left out.
+        *room.heard.lock().unwrap() = Some(26);
+        *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty());
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        worded(&mind, &next).await;
+        let asked = model.asked()[1].messages.last().unwrap().to_string();
+        assert!(asked.contains("leaves at nine."), "{asked}");
+        assert!(!asked.contains("other station"), "{asked}");
     }
 
     /// The voice comes to the end of "…" with nothing heard. That told nobody anything: it stays owed, and the plain words

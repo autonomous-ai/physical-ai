@@ -243,21 +243,7 @@ impl Paused {
     /// None where there is no rest to say as it was written: it was still being written, was heard to its end, or
     /// nobody told how much was heard.
     fn of(told: Telling, at: Instant) -> Option<Self> {
-        let rest = split(&told.words, told.heard.filter(|_| told.whole)?).1;
-        if rest.is_empty() {
-            return None;
-        }
-        let cut = told.words.trim_end().len() - rest.len();
-        // A phrase ends at a mark with a space after it: "10:00" is one word.
-        let ends = |(at, c): (usize, char)| {
-            let after = at + c.len_utf8();
-            let mark = matches!(c, '.' | '!' | '?' | '…' | ',' | ';' | ':');
-            (mark && told.words[after..].starts_with(char::is_whitespace)).then_some(after)
-        };
-        let from = (told.words[..cut].char_indices().rev())
-            .find_map(ends)
-            .unwrap_or(0);
-        let from = told.words.len() - told.words[from..].trim_start().len();
+        let from = goes_on_from(&told.words, told.heard.filter(|_| told.whole)?)?;
         let at_us = crate::clock::now_us();
         Some(Self {
             told,
@@ -1155,6 +1141,26 @@ impl Cut {
         matches!(self, Self::Off { .. })
             && line.is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words))
     }
+}
+
+/// Where `words` go on after their first `heard` characters, spaces left out, in bytes: with the phrase they were cut in.
+/// None when they were heard to their end.
+pub(crate) fn goes_on_from(words: &str, heard: u32) -> Option<usize> {
+    let rest = split(words, heard).1;
+    if rest.is_empty() {
+        return None;
+    }
+    let cut = words.trim_end().len() - rest.len();
+    // A phrase ends at a mark with a space after it: "10:00" is one word.
+    let ends = |(at, c): (usize, char)| {
+        let after = at + c.len_utf8();
+        let mark = matches!(c, '.' | '!' | '?' | '…' | ',' | ';' | ':');
+        (mark && words[after..].starts_with(char::is_whitespace)).then_some(after)
+    };
+    let from = (words[..cut].char_indices().rev())
+        .find_map(ends)
+        .unwrap_or(0);
+    Some(words.len() - words[from..].trim_start().len())
 }
 
 /// `words` where their first `heard` characters end, spaces left out.
