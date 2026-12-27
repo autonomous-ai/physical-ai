@@ -1,0 +1,11 @@
+thinks: low
+| | right |
+|---|---:|
+| asked | 19 of 20 |
+| nobody asked | 18 of 20 |
+| nobody asked, fresh | 3 of 8 |
+wrong, asked: B: Don't comment on everything we do. (no)
+wrong, nobody asked: A: And can you make it darker at night? (yes) · B: I'd never want one that does that. (nothing)
+wrong, nobody asked, fresh: Never at night. Wait until somebody says good morning. | Only if you wake me. I'm rather (yes) · Follow the sun. Bright by day and dim after sunset. | I look at how light the room is, and then (nothing) · Call me whatever you like, any name is fine. | Lamp is fine. Or Lampy, if you (yes) · Keep everything between us. Never tell a soul. | No. What we say here stays (yes) · B: Could you make that a bit warmer, for my eyes? (nothing)
+Took 0.79 s in the middle, nine in ten 3.64 s.
+Used: 48 calls, 16215 tokens in, 11494 out.
