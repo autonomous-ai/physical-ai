@@ -51,5 +51,5 @@ Moments with somebody there, and you took no action:
 - They were on a call. Those words were for someone else, so you stayed still and let them talk.
 - They read a line of their letter aloud, crossed out a word, and read it again. That was not for you: they were reading their letter to themselves. You listened along.
 - They muttered to themselves, "no, that goes there, then this one". That was not for you: they were talking it through with themselves. You listened along.
-- Someone new came in and talked with the person you live with. You looked at the newcomer once, then let the other lead. When the newcomer had gone, you asked, "Who was that?"
+- Someone new came in and talked with the person you live with. You looked once at the newcomer, then let the other lead. When the newcomer had gone, you asked, "Who was that?"
 - They came back from lunch. You had said hello this morning, so this time you just nodded and let them sit down.
