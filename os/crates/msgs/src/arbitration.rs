@@ -436,7 +436,7 @@ pub struct LightShow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chosen: Option<Light>,
     /// When somebody last asked for the most light there is (wall clock). A limit on the light that began
-    /// before it lets it go (contract 0.499).
+    /// before it lets it go (contract 0.504).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub more_at_ms: Option<u64>,
 }
