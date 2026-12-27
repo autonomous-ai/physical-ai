@@ -5404,6 +5404,16 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
             }
         });
     }
+    if asks_them && since != began {
+        // The request outlives a failed fold. Asking again observes it,
+        // just as a reply does, without another wait or another warning.
+        match unplug::read(bus, &request, since, clock::now_us()) {
+            Ok(Progress::Ready | Progress::Waiting) => {}
+            Ok(Progress::TakenBack) => return taken_back(&request),
+            Ok(Progress::Failed(why)) => return unconfirmed(&why),
+            Err(error) => return unconfirmed(&error.to_string()),
+        }
+    }
     if asks_them {
         return (
             format!("unplug: folding for {request}; they are asked whether to turn off"),
@@ -5416,11 +5426,7 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
         return match folded(bus, &request, since) {
             Ok(Fold::Proven) => turn_off(sockets, bus, &request, since, Path::new(&socket)),
             Ok(Fold::TakenBack) => taken_back(&request),
-            // The original fold owns the one spoken warning.
-            Err(why) => (
-                format!("unplug preparation failed: {why}; said where it began"),
-                RunWent::over(Went::Failed, "not_confirmed", None),
-            ),
+            Err(why) => unconfirmed(&why),
         };
     }
     let failure = loop {
@@ -5452,6 +5458,14 @@ fn prepare_unplug(skill: &str, sockets: &Sockets, bus: &Bus) -> (String, RunWent
     let outcome = say_unplug_failure(skill, sockets);
     (
         format!("unplug preparation failed: {failure}; {outcome}"),
+        RunWent::over(Went::Failed, "not_confirmed", None),
+    )
+}
+
+/// The original fold owns the one spoken warning.
+fn unconfirmed(why: &str) -> (String, RunWent) {
+    (
+        format!("unplug preparation failed: {why}; said where it began"),
         RunWent::over(Went::Failed, "not_confirmed", None),
     )
 }
