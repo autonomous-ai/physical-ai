@@ -9,7 +9,8 @@
 //! lamp asks for itself below `safety` (the PM, 12:04 23 Dec on #12464).
 //!
 //! An asker gives its light back by asking again with a time already
-//! passed, or by not asking again before its time. A claim holds only on
+//! passed (with the same id or none), or by not renewing it. An expired
+//! request for another id cannot give this one back. A claim holds only on
 //! the ring's own clock, and never for more than 30 s from now
 //! ([`pai_msgs::Claim::holds_at`]), so a skill renews what it keeps.
 //!
@@ -202,7 +203,9 @@ impl Requests {
     /// gives the light back. A request held may still be given way. One
     /// with an `id` that is not held ends there ([`Requests::ends`]).
     pub fn take(&mut self, request: LightRequest, now_us: u64, before_person: bool) -> bool {
-        if !self.knows(&request) {
+        let holds = request.claim.holds_at(&self.clock_id, now_us);
+        let expired = request.claim.until_us <= now_us;
+        if !self.knows(&request) || (!holds && !expired) {
             // A bad renewal leaves the ask it renews as it was.
             if !self
                 .held
@@ -213,26 +216,28 @@ impl Requests {
             }
             return false;
         }
-        let holds = request.claim.holds_at(&self.clock_id, now_us);
         let at = self
             .held
             .iter()
             .position(|held| held.request.claim.source == request.claim.source);
+        if expired {
+            // A release names the current ask or the source alone. A late
+            // request for another id ends only that request.
+            if let Some(at) =
+                at.filter(|&at| request.id.is_none() || self.held[at].request.id == request.id)
+            {
+                let mut held = self.held.swap_remove(at);
+                self.over(&mut held);
+            } else {
+                self.refuse(&request, "expired", now_us);
+            }
+            return false;
+        }
         let before = at.map(|at| self.held.swap_remove(at));
         let (same_ask, before) = match before {
-            // Another id is another ask. A light given back without one ends
-            // the ask it gives back.
             Some(mut held) if held.request.id != request.id => {
-                if holds || request.id.is_some() {
-                    self.replaced(&mut held, now_us);
-                } else {
-                    self.over(&mut held);
-                }
+                self.replaced(&mut held, now_us);
                 (None, None)
-            }
-            Some(mut held) if !holds => {
-                self.over(&mut held);
-                return false;
             }
             Some(held) => {
                 let clock_id = &self.clock_id;
@@ -247,15 +252,6 @@ impl Requests {
             }
             None => (None, None),
         };
-        if !holds {
-            let why = if request.claim.until_us <= now_us {
-                "expired"
-            } else {
-                "refused"
-            };
-            self.refuse(&request, why, now_us);
-            return false;
-        }
         let clock_id = &self.clock_id;
         let holding = self
             .held
@@ -1293,6 +1289,51 @@ mod tests {
             }]
         );
         assert_eq!(look(&mut requests, 16 * S), [], "once");
+    }
+
+    #[test]
+    fn a_late_ask_cannot_give_back_a_different_light_from_the_same_source() {
+        for reached in [false, true] {
+            let mut requests = Requests::new(BOOT);
+            let green = ask("skill:a", "current", 10 * S, "green");
+            assert!(requests.take(green.clone(), S, false));
+            if reached {
+                drew(&mut requests, "skill:a", "green");
+            }
+            for (id, until, why) in [("old", 2 * S, "expired"), ("far", 60 * S, "refused")] {
+                let late = ask("skill:a", id, until, "red");
+                assert!(!requests.take(late.clone(), 2 * S, false));
+                assert_eq!(requests.shown(2 * S), Some(&green));
+                assert_eq!(requests.goes_on("current"), Some(reached));
+                assert_eq!(
+                    look(&mut requests, 2 * S),
+                    told(id, Went::Dropped, Some(why), None)
+                );
+                assert!(!requests.take(late, 3 * S, false));
+                assert!(look(&mut requests, 3 * S).is_empty());
+            }
+            drew(&mut requests, "skill:a", "green");
+            assert_eq!(
+                look(&mut requests, 10 * S),
+                told("current", Went::Did, None, None)
+            );
+        }
+    }
+
+    #[test]
+    fn a_bad_renewal_keeps_the_light_and_an_unnamed_release_ends_it() {
+        let mut requests = Requests::new(BOOT);
+        assert!(requests.take(ask("skill:a", "current", 10 * S, "green"), S, false));
+        drew(&mut requests, "skill:a", "green");
+        assert!(!requests.take(ask("skill:a", "current", 60 * S, "blue"), 2 * S, false));
+        assert!(look(&mut requests, 2 * S).is_empty());
+        assert_eq!(colour(&requests, 2 * S), Some("green"));
+        assert!(!requests.take(request("skill:a", Priority::Skill, 0, "blue"), 3 * S, false));
+        assert_eq!(
+            look(&mut requests, 3 * S),
+            told("current", Went::Did, None, None)
+        );
+        assert_eq!(colour(&requests, 3 * S), None);
     }
 
     /// A light given back early was done too. Without an `id` nothing is
