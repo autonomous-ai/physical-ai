@@ -1080,12 +1080,10 @@ appear in `told`, oldest first, with the same details and their acknowledgement 
 ([0.430](contract/0.430.md)). These fields stay out of skills and SDK clients. The private store
 remains authoritative for all deliveries. The talk reads its own pending jobs in `yours`.
 
-The thinking sees the pending label as an announcement already queued for the
-voice. Its age runs from `due_unix_ms` on the same wall clock as the countdown.
-When the deadline is missing or ahead of that clock, the age is omitted.
-The label describes what the voice has to announce. The voice chooses its
-spoken wording when it gets a turn. Only acknowledgement moves the item to
-the list of past announcements, where its age runs from `said_unix_ms`.
+The voice owns a delivery from its deadline until it is acknowledged. The
+thinking still receives `signals.due` for turn-taking. Its model sees upcoming
+countdowns and acknowledged announcements. The age of an announcement runs
+from `said_unix_ms`. A pending item appears in neither list.
 
 The consumer must validate the message shape, current host boot, shared
 monotonic age, bus publisher identity, and ordering. A restarted publisher's

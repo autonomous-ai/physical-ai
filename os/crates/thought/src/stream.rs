@@ -345,24 +345,14 @@ pub fn timers_told_since(
     now_us: u64,
     forgot_us: u64,
 ) -> String {
-    use pai_mind::timers::{To, announced, due, of, voices};
+    use pai_mind::timers::{To, announced, of, voices};
     let to = match private {
         true => To::Room,
         false => To::One(None),
     };
     let mut told = of(world).map_or_else(String::new, |ahead| voices(&ahead, to, wall_ms));
-    if let Some(what) = due(world, to) {
-        // The scheduled delivery already belongs to the voice. Its deadline
-        // is known before the voice has a turn or any sound has played.
-        let age = world["signals"]["due"]["due_unix_ms"]
-            .as_u64()
-            .and_then(|due| wall_ms.checked_sub(due))
-            .map(|ms| format!(" (due {})", pai_mind::ago(Duration::from_millis(ms))))
-            .unwrap_or_default();
-        told.push_str(&format!(
-            "Your voice has an announcement queued for {what}{age}. If they are back, it says hello with it.\n"
-        ));
-    }
+    // A pending delivery is the voice's work. The stream still has
+    // signals.due for turn-taking. Acknowledgement makes it a deed.
     let deeds = announced(world, to, wall_ms, now_us, forgot_us);
     if !deeds.is_empty() {
         told.push_str("What you have done lately, newest last:\n");
