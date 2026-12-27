@@ -89,6 +89,35 @@ fn speed(clip: &pai_body::clips::Clip) -> f32 {
     gone * 1_000.0 / (count * f32::from(clip.step_ms))
 }
 
+/// Of each joint of `clip`: how far apart the two ends of its travel are, in counts, and the most it
+/// goes in one step, in counts a second.
+fn reach(clip: &pai_body::clips::Clip) -> [(f32, f32); 5] {
+    std::array::from_fn(|joint| {
+        let at = || clip.frames.iter().map(move |frame| f32::from(frame[joint]));
+        let low = at().fold(f32::INFINITY, f32::min);
+        let high = at().fold(f32::NEG_INFINITY, f32::max);
+        let steps = at().zip(at().skip(1)).map(|(from, to)| (to - from).abs());
+        let most = steps.fold(0.0, f32::max);
+        (
+            (high - low).max(0.0),
+            most * 1_000.0 / f32::from(clip.step_ms),
+        )
+    })
+}
+
+/// Whether `one` goes no farther and no faster than `other`, joint by joint. False where a move has
+/// no clip here to tell by.
+pub(crate) fn no_bigger(one: &str, other: &str) -> bool {
+    let clip = |name| {
+        pai_body::v1_moves::played(name, None).or_else(|| pai_body::felt_moves::played(name))
+    };
+    let both = clip(one).zip(clip(other));
+    both.is_some_and(|(one, other)| {
+        (reach(one).iter().zip(reach(other)))
+            .all(|(one, other)| one.0 <= other.0 && one.1 <= other.1)
+    })
+}
+
 /// The gestures and where each sits, the slowest first. A gesture's energy is its place in that order.
 fn all() -> &'static [(&'static str, Dials)] {
     static ALL: OnceLock<Vec<(&str, Dials)>> = OnceLock::new();
@@ -152,13 +181,6 @@ fn by_nearness(
     let mut near: Vec<_> = moves.into_iter().collect();
     near.sort_by(|one, other| apart(&felt, &one.1).total_cmp(&apart(&felt, &other.1)));
     near.into_iter().map(|(name, _)| name).collect()
-}
-
-/// Every move a feeling can make, by name.
-#[cfg(test)]
-pub(crate) fn names() -> impl Iterator<Item = &'static str> {
-    let ours = OURS.iter().chain(&OF_THE_HEAD).map(|(name, _)| *name);
-    DRAWN.iter().map(|drawn| drawn.0).chain(ours)
 }
 
 #[cfg(test)]

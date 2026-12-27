@@ -16,7 +16,7 @@
 //! every look is, of the body. At the lowest rank there is: whatever a person, the
 //! talker or the stream asks of the body goes before it. Once for each feeling, as the head first
 //! may show it. One that had begun before this program did has had its move.
-use pai_msgs::{ActFrom, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
+use pai_msgs::{ActFrom, ActLibrary, ActRequest, ActionKind, Felt, FeltStrength, StepAction};
 
 #[derive(Clone, Debug, Default)]
 pub struct Moves {
@@ -24,6 +24,8 @@ pub struct Moves {
     from_us: Option<u64>,
     since_us: Option<u64>,
     played: Option<&'static str>,
+    /// The acts `pai-act` has a file for, as it last said them. Nothing is left out before it has.
+    pub library: Option<ActLibrary>,
 }
 
 /// How lively the body plays a move of a feeling with that energy: all of the one scale on all of
@@ -33,6 +35,25 @@ fn liveliness(energy: f32) -> u8 {
 }
 
 impl Moves {
+    /// `chosen` if the lamp has it: a look is the body's own, anything else is a file of the
+    /// library. For an act that waits, the next nearest the lamp has, and only if no joint of it goes
+    /// farther or faster: nothing bigger comes by itself than what was left out. Else none: the light
+    /// says it alone.
+    fn stand_in(&self, chosen: &'static str, near: &[&'static str]) -> Option<&'static str> {
+        let has = |name: &str| {
+            pai_body::clips::look(name, None).is_some()
+                || (self.library.as_ref())
+                    .is_none_or(|library| library.acts.iter().any(|act| act.name == name))
+        };
+        if has(chosen) {
+            return Some(chosen);
+        }
+        let at = near.iter().position(|name| *name == chosen)?;
+        let after = near.iter().cycle().skip(at + 1).take(near.len() - 1);
+        let next = after.copied().find(|name| has(name))?;
+        crate::gesture::no_bigger(next, chosen).then_some(next)
+    }
+
     /// The move to ask at `now_us`, if one is due. `may`: the head may begin to show the
     /// feeling (`glow::May::begin`).
     pub fn step(&mut self, now_us: u64, felt: Option<&Felt>, may: bool) -> Option<ActRequest> {
@@ -51,7 +72,9 @@ impl Moves {
         self.since_us = Some(since_us);
         let other = near.iter().find(|gesture| Some(**gesture) != self.played);
         let gesture = *other.or(near.first())?;
+        // The turn is taken as it would be, though another move, or none, stands in.
         self.played = Some(gesture);
+        let gesture = self.stand_in(gesture, &near)?;
         // Only these have more than one size: a look has its own, and a gesture plays as recorded.
         let args = pai_body::curious::NAMES
             .contains(&gesture)
@@ -147,15 +170,54 @@ mod tests {
         }
     }
 
-    /// `pai-act` refuses an act it has no file for, and the feeling would then show no move.
+    /// `pai-act` refuses an act it has no file for, and the feeling would then show no move. So of
+    /// what a feeling can make, only looks and the library's acts are asked, and for an act that
+    /// waits nothing bigger than it.
     #[test]
-    fn each_move_a_feeling_can_make_has_its_file_or_is_a_look() {
-        let acts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
-        for name in crate::gesture::names() {
-            let file = std::fs::read_to_string(acts.join(format!("{name}.py")));
-            let look = pai_body::clips::look(name, None).is_some();
-            assert_ne!(look, file.is_ok(), "{name}");
-            assert!(look || file.unwrap().contains(&format!("async def {name}(")));
+    fn a_feeling_asks_only_for_what_the_library_has_and_nothing_bigger_in_its_place() {
+        let files = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+        let acts: Vec<pai_msgs::NamedAct> = std::fs::read_dir(files)
+            .unwrap()
+            .filter_map(|file| {
+                let name = file.unwrap().file_name().into_string().unwrap();
+                Some(pai_msgs::NamedAct {
+                    name: name.strip_suffix(".py")?.to_owned(),
+                    line: "What it shows.".into(),
+                    digest: "0".repeat(64),
+                    open: false,
+                })
+            })
+            .collect();
+        let has = |name: &str| acts.iter().any(|act| act.name == name);
+        let library = pai_msgs::ActLibrary { acts: acts.clone() };
+        for (kind, own) in FeltKind::NAMED {
+            for strength in [FeltStrength::Medium, FeltStrength::Big] {
+                let mut moves = Moves {
+                    library: Some(library.clone()),
+                    ..Moves::default()
+                };
+                moves.step(S, None, true);
+                let asked: Vec<Option<String>> = (1..5)
+                    .map(|time| {
+                        let since = time * 100 * S;
+                        let asks = run(
+                            &mut moves,
+                            since,
+                            since + S,
+                            &felt(kind, strength, since),
+                            true,
+                        );
+                        asks.first().map(|(_, ask)| ask.action.what.clone())
+                    })
+                    .collect();
+                eprintln!("{own} {strength:?}: {asked:?}");
+                for name in asked.iter().flatten() {
+                    assert!(
+                        has(name) || pai_body::clips::look(name, None).is_some(),
+                        "{own}: {name}"
+                    );
+                }
+            }
         }
     }
 

@@ -167,16 +167,30 @@ mod tests {
     }
 
     /// Each of the 28 is a file that holds, frame by frame, what the lamp plays by its name, and there
-    /// is no other. Each has an act that plays it and says in one line of its own what it shows.
+    /// is no other. Each has an act that plays it and says in one line of its own what it shows, but
+    /// those of `WAITING`, which have none: their acts stay off the lamps until the body holds its own
+    /// bound on every side.
     #[test]
     fn each_recording_is_a_file_of_what_the_lamp_plays_by_its_name() {
+        const WAITING: [&str; 5] = [
+            "excited",
+            "greeting",
+            "music_groove",
+            "music_hiphop",
+            "scanning",
+        ];
         let mut lines = std::collections::BTreeSet::new();
         for (name, _) in NAMES {
             let file = recording(name).unwrap_or_else(|| panic!("{name}: no file"));
             let clip = played(name, None).unwrap();
             assert_eq!((file.name.as_str(), file.step_ms), (name, clip.step_ms));
             assert_eq!(file.frames, clip.frames, "{name}");
-            let act = std::fs::read_to_string(recordings().join(format!("../acts/{name}.py")))
+            let path = recordings().join(format!("../acts/{name}.py"));
+            if WAITING.contains(&name) {
+                assert!(!path.exists(), "{name}: its act waits");
+                continue;
+            }
+            let act = std::fs::read_to_string(path)
                 .unwrap_or_else(|error| panic!("{name}: no act: {error}"));
             assert!(
                 act.starts_with(&format!("async def {name}(robot")),

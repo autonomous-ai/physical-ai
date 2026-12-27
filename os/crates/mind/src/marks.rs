@@ -584,7 +584,7 @@ mod tests {
     }
 
     /// Every act the talker is taught by example is a file of the lamp's library, but the look left
-    /// of a story, which is told only once there is one.
+    /// of a story and `excited`, each told only once there is one.
     #[test]
     fn the_acts_it_is_taught_by_are_files() {
         let files = concat!(env!("CARGO_MANIFEST_DIR"), "/../../acts/acts");
@@ -594,7 +594,9 @@ mod tests {
             .filter(|name| !LIGHTS.contains(&name.as_str()))
             .filter(|name| !std::path::Path::new(&format!("{files}/{name}.py")).exists())
             .collect();
-        assert_eq!(missing, ["look_left"]);
+        // `excited` waits until the body holds its own bound on every side: its example is told
+        // only to a lamp that has it (`note`).
+        assert_eq!(missing, ["look_left", "excited"]);
     }
 
     /// Every mark the talker is taught by example is one that does something.

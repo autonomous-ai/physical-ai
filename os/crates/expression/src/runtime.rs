@@ -2,8 +2,8 @@
 use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    ClockStamp, Diagnostic, ExpressionBody, ExpressionState, HearingTurn, JointState, Level,
-    VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState, WorldView,
+    ActLibrary, ClockStamp, Diagnostic, ExpressionBody, ExpressionState, HearingTurn, JointState,
+    Level, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState, WorldView,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -458,6 +458,8 @@ pub struct Service {
     /// The feeling in the ring, beside the head's (`glow.rs`), and the move a
     /// medium or a big one makes (`moves.rs`), asked as one asker.
     feeling: Option<(Publisher, crate::glow::Glow, crate::moves::Moves)>,
+    /// The acts `pai-act` has, for those moves.
+    library: Option<Subscriber>,
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
@@ -542,6 +544,7 @@ impl Service {
             rest: None,
             rest_refusal_said: None,
             feeling: None,
+            library: None,
             notice: crate::notice::Notice::default(),
             body_on_host: None,
             minute: None,
@@ -594,6 +597,10 @@ impl Service {
                 // On a scene its stamps are the scene clock's, and `pai-act` judges them by it.
                 asks.stamp_monotonic_clock();
                 self.feeling = Some((asks, Default::default(), Default::default()));
+                self.library = bus
+                    .subscribe_typed(ActLibrary::TOPIC, "expression", ActLibrary::TYPE)
+                    .inspect_err(|error| eprintln!("pai-expression: no list of acts: {error}"))
+                    .ok();
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
         }
@@ -919,6 +926,13 @@ impl Service {
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
         if let Some((asks, glow, moves)) = &mut self.feeling {
+            while let Some(said) = &mut self.library
+                && let Ok(Some(message)) = said.recv(Duration::ZERO)
+            {
+                if let Ok(library) = serde_json::from_slice::<ActLibrary>(&message.payload) {
+                    moves.library = Some(library);
+                }
+            }
             let moving = output.body.is_some() && !paused && self.engine.may_glow().begin;
             if let Some(ask) = moves.step(at_us, felt.as_ref(), moving) {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
