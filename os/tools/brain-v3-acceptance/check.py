@@ -59,7 +59,7 @@ SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
-SCENES += ("first-minute",)
+SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
@@ -2509,8 +2509,8 @@ def scene_first_hey(messages, report, args, requests):
 
 def scene_first_minute(messages, report, args, requests):
     """A new lamp says hello by itself to whoever set it up: once it hears, within ten seconds of that, once, and it is kept that they heard it."""
-    hears = [m for m in on(messages, "world/state") if ((m.payload.get("self") or {}).get("first_start") or {}).get("hearing") == "listening"]
-    if not need(report, hears, "hears", "`world/state` with a lamp that hears"):
+    hears = [m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("ready") is True]
+    if not need(report, hears, "hears", "`world/state` with a lamp that is ready to hear them"):
         return
     lines = heard_lines(messages)
     if not need(report, lines, "their-line", "a heard line"):
@@ -2531,6 +2531,15 @@ def scene_first_minute(messages, report, args, requests):
     cue = "is waiting to know whether they can talk to you"
     told = [any(cue in t for t in texts(r)) for r in args.thought_requests or []]
     report.check(any(told) and not told[-1], "told-and-then-no-more", f"told in {sum(told)} of {len(told)} steps, and in the last {'still' if told and told[-1] else 'not'}")
+
+
+def scene_first_minute_there(messages, report, args, requests):
+    """The same with somebody who sits there since before it was ready: not a word until then, and then the hello."""
+    ready = next((m for m in on(messages, "world/state") if (m.payload.get("self") or {}).get("ready") is True), None)
+    came = next((m for m in events(messages, "arrived")), None)
+    before = bool(ready and came) and came.at_us < ready.at_us
+    report.check(before, "sat-there-before", f"they came {(ready.at_us - came.at_us) / 1e6} s before it was ready" if ready and came else "nobody came, or it was never ready")
+    scene_first_minute(messages, report, args, requests)
 
 
 def scene_new_lamp(messages, report, args, requests):
