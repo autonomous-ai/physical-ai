@@ -1623,9 +1623,8 @@ pub struct Stream {
     waiting: Option<OnceAsking>,
     /// The facts it was last asked that with, and how many times it was asked.
     waited: (String, u64),
-    /// What its voice was asked to say of it, by its ask, and whether that is still so: no more once it ended and
-    /// nobody heard it.
-    once_said: Vec<(pai_msgs::memory_asked::TakeBack, String, bool)>,
+    /// What its voice was asked to say of it, by its ask, and once that ended, whether somebody heard it.
+    once_said: Vec<(pai_msgs::memory_asked::TakeBack, String, Option<bool>)>,
     /// The skills it picked and did, and what they did then.
     taken: crate::taken::Taken,
     /// When words were last heard in the room or said by the lamp, or the stream began: a long
@@ -3068,7 +3067,8 @@ impl Stream {
             return;
         }
         let said = |one: &&crate::once::Once| {
-            (self.once_said.iter()).any(|(back, _, stands)| *back == one.back && *stands)
+            (self.once_said.iter())
+                .any(|(back, _, heard)| *back == one.back && *heard != Some(false))
         };
         let of: Vec<_> = (view.once.iter())
             .filter(|one| !said(one))
@@ -3114,6 +3114,16 @@ impl Stream {
         });
     }
 
+    /// What was asked for once and somebody has heard, while it is on the list still: it is to be taken back.
+    pub fn heard_once(&self, view: &View) -> Option<pai_msgs::memory_asked::TakeBack> {
+        let heard = self
+            .once_said
+            .iter()
+            .filter(|(_, _, heard)| *heard == Some(true));
+        let mut listed = heard.filter(|(back, _, _)| view.once.iter().any(|one| one.back == *back));
+        listed.next().map(|(back, _, _)| back.clone())
+    }
+
     fn once_id(&self, n: u64) -> String {
         format!("{}-once", step_id(&self.run, n))
     }
@@ -3152,7 +3162,7 @@ impl Stream {
             self.asked
                 .push_back((id.clone(), format!("talk {}", one.what)));
             (self.once_said).retain(|(back, _, _)| *back != one.back);
-            (self.once_said).push((one.back.clone(), id.clone(), true));
+            (self.once_said).push((one.back.clone(), id.clone(), None));
             out.push(Out::Once(Box::new(pai_msgs::ActRequest {
                 id,
                 at_us: waiting.asked_us,
@@ -3162,13 +3172,10 @@ impl Stream {
                     kind: ActionKind::Talk,
                     what: one.what.clone(),
                     answers: None,
-                    args: [
-                        (pai_msgs::MindTalk::ASKED.to_owned(), json!(one.back)),
-                        (
-                            pai_msgs::MindTalk::CHOSEN_US.to_owned(),
-                            json!(waiting.asked_us),
-                        ),
-                    ]
+                    args: [(
+                        pai_msgs::MindTalk::CHOSEN_US.to_owned(),
+                        json!(waiting.asked_us),
+                    )]
                     .into(),
                 },
                 when: None,
@@ -3536,9 +3543,9 @@ impl Stream {
     pub fn poll(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {
         self.polled_us = now_us;
         self.found();
-        for (_, ask, stands) in &mut self.once_said {
+        for (_, ask, end) in &mut self.once_said {
             if let Some((_, heard)) = fresh.ended.iter().rfind(|(ended, _)| ended == ask) {
-                *stands = *heard;
+                *end = Some(*heard);
             }
         }
         let mut out = self.step(now_us, view, fresh);

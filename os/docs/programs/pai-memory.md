@@ -42,7 +42,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 | It answers | Asked by |
 |---|---|
-| `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind` |
+| `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-thought` |
 | `memory/night` | `pai-learn` |
 | `memory/note` | `pai-act` |
 | `memory/page` | `pai-thought` |

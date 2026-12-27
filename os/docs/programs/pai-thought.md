@@ -65,6 +65,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 |---|---|
 | `camera/glimpse` | `pai-eyes` |
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-eyes` |
+| `memory/forget` | `pai-memory` |
 | `memory/page` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `search/ask` | `pai-search` |

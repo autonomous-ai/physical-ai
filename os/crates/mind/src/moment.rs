@@ -203,8 +203,6 @@ pub struct Talk {
     pub heard: Option<String>,
     /// The look-up of the thinking's own that it tells of ([`pai_msgs::MindTalk::LOOKED_UP`]).
     pub looked_up: Option<String>,
-    /// What was asked of the lamp to be done once, as this does it ([`pai_msgs::MindTalk::ASKED`]).
-    pub asked: Option<pai_msgs::memory_asked::TakeBack>,
 }
 
 impl Talk {
@@ -255,10 +253,6 @@ none.",
     }
     text
 }
-
-/// How long the end of a talk that does something once is waited for. It waits its turn behind others first, and with no
-/// end known by then it stays asked for.
-const ITS_END_WITHIN: Duration = Duration::from_secs(120);
 
 /// Did what the lamp has said already do what its stream chose? A question of its own, as
 /// [`crate::owed`] asks one. Asked in one with the wording, whether it was the same "or better left
@@ -459,9 +453,6 @@ impl Mind {
             looked_up: (talk.args.get(pai_msgs::MindTalk::LOOKED_UP))
                 .and_then(Value::as_str)
                 .map(str::to_owned),
-            asked: (talk.args.get(pai_msgs::MindTalk::ASKED))
-                .and_then(|back| serde_json::from_value(back.clone()).ok())
-                .filter(|back: &pai_msgs::memory_asked::TakeBack| back.check().is_ok()),
             answers: talk.answers.as_ref().map(|line| Answers {
                 words: self.line_words(line).unwrap_or_default(),
                 line: line.clone(),
@@ -853,34 +844,7 @@ impl Mind {
         by: Instant,
         answer: impl FnOnce(Taken) + Send,
     ) -> Decision {
-        let once = talk.asked.clone().map(|asked| (asked, talk.id.clone()));
-        let decision = self.talk_or_write(talk, by, false, answer).await;
-        if let Some((asked, id)) = once {
-            let said = decision.quiet.as_deref() == Some(quiet::ALREADY_SAID);
-            self.was_done_once(asked, id, said);
-        }
-        decision
-    }
-
-    /// Takes back what somebody asked the lamp to do once, when the talk `id` has done it: once somebody heard it, or
-    /// at once where the lamp has said it already (`said`). If nobody heard it, it goes on waiting, and the thinking,
-    /// which is told so too, has it said again.
-    fn was_done_once(&self, asked: pai_msgs::memory_asked::TakeBack, id: String, said: bool) {
-        let actors = std::sync::Arc::clone(&self.actors);
-        tokio::task::spawn_blocking(move || {
-            let end = || actors.outcome(&id, Instant::now() + ITS_END_WITHIN);
-            if !said && !end().is_some_and(|end| crate::looked::is_over(&end)) {
-                return;
-            }
-            let took = actors.ask(
-                crate::acts::MEMORY_FORGET,
-                &format!("{id}-done"),
-                &json!(asked),
-            );
-            if let Err(why) = took {
-                eprintln!("pai-mind: {id}: what was asked for once isn't taken back: {why}");
-            }
-        });
+        self.talk_or_write(talk, by, false, answer).await
     }
 
     /// Has the model write, told what it would be told in its turn, what tells the look whose asks begin
@@ -889,7 +853,6 @@ impl Mind {
     pub(crate) async fn word_ahead(&self, begins: &str) -> bool {
         let talk = Talk {
             looked_up: None,
-            asked: None,
             id: format!("{begins}ahead"),
             what: crate::looked::WHAT.to_owned(),
             answers: None,
