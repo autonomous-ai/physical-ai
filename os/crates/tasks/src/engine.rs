@@ -3148,8 +3148,35 @@ impl<P: Persistence> Engine<P> {
 
     /// The stop picker uses tasks_now and then get_task. Include the
     /// writer there, without asking the computer tracker to poll a page.
+    /// Work whose hand-over is under way, or may have reached its agent, is there too: it is told on
+    /// `tasks/progress`, and [`Self::stop_without_change`] knows what a stop of it comes to. Whether one
+    /// began that nobody looks for any more is told to whoever asked, once: from then on it stands in the
+    /// way of no other's stop.
     pub(crate) fn for_stop(&self, now: &Clock) -> Vec<Recent> {
         let mut recent = self.recent(now);
+        let handed = |task: &&Task| {
+            use DispatchState::{Attempting, Pending, Uncertain};
+            let here =
+                (task.dispatch.confirmed.as_ref()).is_some_and(|at| at.boot_id == now.boot_id);
+            let open = match task.dispatch.state {
+                Attempting | Pending => true,
+                Uncertain => checking(task) || task.dispatch.told.is_none(),
+                _ => false,
+            };
+            here && open && !over(task)
+        };
+        recent.extend(self.state.tasks.iter().filter(handed).map(|task| Recent {
+            task_id: task.id,
+            engine: engine_of(task).bus_name(),
+            target: alias_of(task).to_owned(),
+            watched: false,
+            settled: None,
+            settled_ago_ms: None,
+            told: false,
+            told_ago_ms: None,
+            reason: None,
+            queued: false,
+        }));
         recent.extend(
             self.state
                 .pages
@@ -6940,6 +6967,53 @@ mod tests {
         let finished = engine.progress(&clock(13), &stopped, None);
         assert_eq!(finished.tasks[0].status, WorkStatus::Done);
         assert!(!finished.tasks[0].stop_requested);
+    }
+
+    /// What somebody is told is going, or may be, can be stopped: `pai-act` lets a stop through to no work
+    /// that `tasks_now` doesn't list.
+    #[test]
+    fn work_whose_handover_is_under_way_or_unsure_can_be_stopped() {
+        use WorkStatus::{Failed, Started, Unsure};
+        for (outcome, status, listed, said) in [
+            (None, Started, true, Some("stopping")),
+            (Some(("timeout", true)), Started, true, Some("stopping")),
+            (Some(("lost", true)), Unsure, true, Some("unresolved")),
+            (Some(("busy", false)), Failed, false, Some("not_running")),
+        ] {
+            let mut engine = opened().0;
+            let ask = start(&engine, "a-1", "send the mail", Some("computer 1"));
+            engine.handle(&ask, &clock(1_000), true).unwrap();
+            let id = engine.begin_launch(&clock(1_000)).unwrap().unwrap().task_id;
+            if let Some((code, unsure)) = outcome {
+                let code = code.to_owned();
+                let outcome = match unsure {
+                    true => LaunchOutcome::Uncertain { code },
+                    false => LaunchOutcome::NotSent { code },
+                };
+                engine.finish_launch(id, outcome, &clock(1_100)).unwrap();
+            }
+            let told = engine.progress(&clock(1_200), &BTreeSet::new(), None).tasks;
+            assert_eq!(told[0].status, status);
+            let now = engine.for_stop(&clock(1_200));
+            assert_eq!(
+                now.iter().any(|one| one.task_id == id),
+                listed,
+                "{status:?}"
+            );
+            let answer = engine.stop_without_change(id).unwrap().unwrap();
+            assert_eq!(answer["stop"].as_str(), said, "{status:?}");
+            let later = Clock {
+                boot_id: "another-boot".into(),
+                ..clock(5)
+            };
+            assert!(engine.for_stop(&later).is_empty());
+            // Told that nobody knows whether it began, they have heard all there is.
+            let index = find(&engine.state, id).unwrap();
+            let dispatch = &mut engine.state.tasks[index].dispatch;
+            dispatch.told = dispatch.finished.clone();
+            let still = !engine.for_stop(&clock(1_300)).is_empty();
+            assert_eq!(still, status == Started, "{status:?}");
+        }
     }
 
     /// With no line named, the start itself is when it was asked for.
