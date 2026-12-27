@@ -8815,10 +8815,11 @@ async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
 async fn the_lessons_in_requests() {
     use crate::stream::{Said, TURNED_TO_YOU};
     let out = std::env::var("LESSONS_OUT").expect("LESSONS_OUT: where to");
-    let cases: Vec<serde_json::Value> = serde_json::from_str(include_str!(
-        "../../../tools/brain-counts/hour/lessons.json"
-    ))
-    .unwrap();
+    // Another count's moments may be given in their place.
+    let given = std::env::var("LESSONS_IN").map(|file| std::fs::read_to_string(file).unwrap());
+    let given = given
+        .unwrap_or_else(|_| include_str!("../../../tools/brain-counts/hour/lessons.json").into());
+    let cases: Vec<serde_json::Value> = serde_json::from_str(&given).unwrap();
     let began = 100_000_000_000u64;
     let mut all = Vec::new();
     for case in &cases {
