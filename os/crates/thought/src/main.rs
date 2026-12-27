@@ -447,6 +447,9 @@ fn why_not_said(code: &str) -> Option<&'static str> {
 fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fresh) {
     let told = pai_mind::looked::was_told(outcome);
     fresh.ended.push((outcome.ask.clone(), told));
+    if outcome.outcome == Went::Dropped {
+        fresh.not_started.push(outcome.ask.clone());
+    }
     // What was said is told by its words (`voice/line`), cut short or not.
     if outcome.who == Actor::Voice && matches!(outcome.outcome, Went::Did | Went::Cut) {
         return;
@@ -984,6 +987,8 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgotOne::TOPIC))?;
     // The newest forget it has let go for, for the day's record: it holds nothing from before now.
     let mut knows_us = pai_mind::clock::now_us();
+    // Starting the process is not a forget of the schedule's recent deeds.
+    let mut memory_forgot_us = 0;
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -1214,6 +1219,7 @@ fn run(args: Args) -> Result<(), String> {
             }
             let never_sent = not_sent.iter().map(|did| (did.ask.clone(), false));
             fresh.ended.extend(never_sent);
+            fresh.not_started.extend(not_sent.iter().map(|did| did.ask.clone()));
             fresh.did.append(&mut not_sent);
             if let Some(Out::Cut(id)) =
                 pai_thought::stops::take(&mut stops, &mut stream, &mut fresh)
@@ -1271,6 +1277,7 @@ fn run(args: Args) -> Result<(), String> {
             let (one_forgotten, all_forgotten) = (!one.is_empty(), !all.is_empty());
             if let Some(told_us) = one.iter().chain(&all).map(|told| told.header.at_us).max() {
                 knows_us = knows_us.max(told_us);
+                memory_forgot_us = memory_forgot_us.max(told_us);
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -1529,7 +1536,7 @@ fn run(args: Args) -> Result<(), String> {
             if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
                 view.scheduled_call(zone);
-                view.timers = pai_thought::stream::timers_told(&view.world, private_room(), wall);
+                view.timers = pai_thought::stream::timers_told_since(&view.world, private_room(), wall, now, memory_forgot_us);
                 clock = Some((wall, zone));
                 if let Some((minute, weekday, day)) = pai_thought::stream::clock(wall, zone) {
                     today = Some(day);

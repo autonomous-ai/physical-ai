@@ -467,6 +467,9 @@ struct Stop {
 /// Who asked for a task and when ([`TasksProgress`]), kept from its start.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Asked {
+    /// One counterpart per start. Another wish by that same mind is new work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    counterpart: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     occasion: Option<Box<crate::handover::Occasion>>,
     line_us: u64,
@@ -487,6 +490,27 @@ struct Asked {
     /// They asked to be told as it ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     tell: bool,
+}
+
+impl Asked {
+    fn counterpart_of(&self, task: &Task) -> bool {
+        use pai_msgs::ActFrom::{Talk, Thought};
+        let Some(other) = task.asked.as_ref() else {
+            return false;
+        };
+        let speaker = |a: &Self| a.occasion.as_ref()?.speaker();
+        self.cause.is_some()
+            && self.cause == other.cause
+            && matches!(
+                (speaker(self), speaker(other)),
+                (Some(Talk), Some(Thought)) | (Some(Thought), Some(Talk))
+            )
+            && self
+                .person
+                .as_ref()
+                .zip(other.person.as_ref())
+                .is_none_or(|(a, b)| a == b)
+    }
 }
 
 /// An ask whose work was begun before this start and has no end yet ([`Engine::asks_open`]).
@@ -523,6 +547,7 @@ fn asked_by(
         ));
     }
     Ok(Asked {
+        counterpart: None,
         occasion: None,
         line_us: line_us.unwrap_or(now_us),
         owed: true,
@@ -2939,6 +2964,44 @@ impl<P: Persistence> Engine<P> {
                     .is_some_and(|skill| !pai_msgs::is_id(skill))
                 {
                     return Err(err("bad_skill", "A skill is named by its name."));
+                }
+                // A mind can ask for two letters in a single line. Only the
+                // other mind can describe this same start under another id.
+                if skill.is_some() && asked.occasion.as_ref().and_then(|o| o.speaker()).is_some() {
+                    let pairs = |t: &&Task| {
+                        t.created.boot_id == now.boot_id
+                            && t.skill == *skill
+                            && asked.counterpart_of(t)
+                    };
+                    let mut same = self.state.tasks.iter().filter(pairs);
+                    if let Some(task) = same.clone().find(|t| {
+                        t.asked.as_ref().and_then(|a| a.counterpart.as_ref())
+                            == Some(&guard.request_id)
+                    }) {
+                        return self.reply(json!({"id":task.id,"already_started":true}));
+                    }
+                    if let Some(task) = same.find(|t| {
+                        t.asked.as_ref().is_some_and(|a| a.counterpart.is_none())
+                            && !matches!(
+                                t.dispatch.state,
+                                DispatchState::NotSent | DispatchState::Invalidated
+                            )
+                            && !t
+                                .observations
+                                .last()
+                                .is_some_and(|o| never_began_kept(&o.data))
+                    }) {
+                        let id = task.id;
+                        let original = next
+                            .tasks
+                            .iter_mut()
+                            .find(|t| t.id == id)
+                            .and_then(|t| t.asked.as_mut())
+                            .ok_or_else(storage)?;
+                        original.counterpart = Some(guard.request_id.clone());
+                        self.save(next)?;
+                        return self.reply(json!({"id":id,"already_started":true}));
+                    }
                 }
                 let (target, engine) = match skill {
                     Some(_) => (crate::runtime::PAI_TARGET.to_owned(), None),
@@ -6592,6 +6655,91 @@ mod tests {
         };
         engine.handle(&stop, &clock(3), true).unwrap();
         ask(&mut engine, "a-4", "be a cat", None).unwrap();
+    }
+
+    #[test]
+    fn one_skill_on_one_spoken_line_has_one_task_across_both_minds() {
+        use pai_msgs::{ActFrom, TasksRequest};
+        let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+        let mut ask =
+            |id: &str, from: ActFrom, line: &str, name: &str, words: &str, scheduled: bool| {
+                let who = (from == ActFrom::Talk).then(|| "p-0123456789abcdef".to_owned());
+                let start = TasksRequest {
+                    handover: Default::default(),
+                    id: id.into(),
+                    at_us: 8,
+                    from,
+                    skill: Some(name.into()),
+                    on: None,
+                    words: words.into(),
+                    cause: Some(line.into()),
+                    line_us: Some(7),
+                    person: who,
+                    tell: false,
+                };
+                start.check().unwrap();
+                let request = Request::Start {
+                    occasion: Some(Box::new(crate::handover::Occasion::new(&start, scheduled))),
+                    guard: Guard {
+                        request_id: id.to_owned(),
+                        ..guard(&engine, id)
+                    },
+                    skill: start.skill,
+                    on: None,
+                    words: start.words,
+                    cause: start.cause,
+                    line_us: start.line_us,
+                    person: start.person,
+                    tell: false,
+                };
+                let result = if scheduled {
+                    engine.scheduled(&request, &clock(3), None)
+                } else {
+                    engine.handle(&request, &clock(3), true)
+                };
+                result.unwrap()["id"].as_u64().unwrap()
+            };
+        use ActFrom::{Talk, Thought};
+        let (name, words, other) = ("act-it-out", "be a storm", "play a thunderstorm");
+        let first = ask("a", Talk, "l-1", name, words, false);
+        assert_eq!(first, ask("b", Thought, "l-1", name, other, false));
+        let next = ask("c", Thought, "l-2", name, other, false);
+        assert_ne!(first, next);
+        assert_eq!(next, ask("d", Talk, "l-2", name, words, false));
+        assert_ne!(
+            first,
+            ask("e", Talk, "l-1", "read-a-poem", "about rain", false)
+        );
+        let later = ask("f", Talk, "l-1", name, words, true);
+        assert_ne!(first, later);
+        assert_eq!(later, ask("f", Talk, "l-1", name, words, true));
+        assert_ne!(later, ask("g", Talk, "l-1", name, words, true));
+        // "Mail Ana that I'm late, and mail Ben that he can start."
+        let ana = ask("h", Talk, "l-3", "mail", "Tell Ana I'm late", false);
+        let ben = ask("i", Talk, "l-3", "mail", "Tell Ben he can start", false);
+        assert_ne!(ana, ben);
+        assert_eq!(ana, ask("j", Thought, "l-3", "mail", "Let Ana know", false));
+        assert_eq!(
+            ben,
+            ask("i", Talk, "l-3", "mail", "Tell Ben he can start", false)
+        );
+        let rain = ask("k", Thought, "l-4", "poem", "About rain", false);
+        let sea = ask("m", Thought, "l-4", "poem", "About the sea", false);
+        assert_ne!(rain, sea);
+        // The first ask from the other mind must not swallow two more
+        // wishes from the talk, and replaying either id starts nothing.
+        assert_eq!(rain, ask("n", Talk, "l-4", "poem", "A rainy poem", false));
+        assert_eq!(
+            sea,
+            ask("o", Talk, "l-4", "poem", "A poem of the sea", false)
+        );
+        assert_eq!(
+            sea,
+            ask("o", Talk, "l-4", "poem", "A poem of the sea", false)
+        );
+        assert_eq!(engine.state.tasks.len(), 9);
+        assert_eq!(engine.state.tasks[0].prepare_request_id, "a");
+        assert_eq!(engine.state.tasks[1].prepare_request_id, "c");
     }
 
     fn start(engine: &Engine<Memory>, id: &str, words: &str, on: Option<&str>) -> Request {

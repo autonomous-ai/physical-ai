@@ -1,6 +1,6 @@
 //! The occasion of a task is private to the handover (contract 0.424).
 use pai_local_time::LocalTime;
-use pai_msgs::{TaskAnswer, TaskHandover, TasksRequest};
+use pai_msgs::{ActFrom, TaskAnswer, TaskHandover, TasksRequest};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
@@ -14,6 +14,9 @@ enum Origin {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Occasion {
     origin: Origin,
+    // Older entries identify a person, but not which mind spoke for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    from: Option<ActFrom>,
     pub(crate) context: TaskHandover,
 }
 
@@ -30,8 +33,14 @@ impl Occasion {
         };
         Self {
             origin,
+            from: (origin == Origin::Person).then_some(request.from),
             context: request.handover.clone(),
         }
+    }
+
+    /// A scheduled delivery can carry the very same line as a start now.
+    pub(crate) fn speaker(&self) -> Option<ActFrom> {
+        self.from.filter(|_| self.origin == Origin::Person)
     }
 
     pub(crate) fn prompt(&self, words: &str, related: &[String]) -> String {
