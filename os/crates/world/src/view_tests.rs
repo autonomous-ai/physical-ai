@@ -1446,6 +1446,39 @@ fn a_face_that_comes_turns_and_moves_back_is_told_once_each_and_a_flicker_never(
     assert_eq!(seen(&mut run, T0 + 14 * S, &[]), []);
 }
 
+/// In the dark, or with their head half out of the picture, the eyes can't tell where somebody looks. That is no turn away: what
+/// was told of them stays, and a new face isn't told as turned to anything.
+#[test]
+fn a_face_nobody_can_tell_the_turn_of_is_not_turned_away() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let looks = |facing: Value| {
+        let mut face = face_json("f1", 0.3, true, None);
+        face["facing"] = facing;
+        [face]
+    };
+    let mut told = Vec::new();
+    for (at, facing) in [
+        (0, Value::Null),
+        (1, Value::Null),
+        (2, json!(true)),
+        (3, json!(true)),
+        (4, Value::Null),
+        (6, Value::Null),
+        (7, json!(false)),
+        (8, json!(false)),
+    ] {
+        for (kind, _) in seen(&mut run, T0 + at * S, &looks(facing.clone())) {
+            told.push((at, kind));
+        }
+        let person = &run.world.view(T0 + at * S, false).people[0];
+        let is = (person.facing, person.facing_unknown);
+        assert_eq!(is, (facing == json!(true), facing.is_null()), "at {at} s");
+    }
+    told.retain(|(_, kind)| matches!(kind, Kind::Facing | Kind::FacingAway));
+    assert_eq!(told, [(3, Kind::Facing), (8, Kind::FacingAway)]);
+}
+
 #[test]
 fn eyes_that_turn_to_the_lamp_are_told_and_not_a_head_that_stays() {
     use WorldEventKind as Kind;

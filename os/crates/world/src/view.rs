@@ -99,7 +99,8 @@ struct FaceSeen {
     id: String,
     track: String,
     height: f32,
-    facing: bool,
+    /// None: the eyes can't tell.
+    facing: Option<bool>,
     speaking: Option<SpeakingState>,
     lips: Option<LipsRead>,
 }
@@ -714,7 +715,7 @@ impl Grown {
                 id,
                 track: kept.track.clone(),
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
-                facing: face.turned_to_lamp() == Some(true),
+                facing: face.turned_to_lamp(),
                 speaking: face.speaking.map(|speaking| speaking.state),
                 lips: face.speaking.and_then(|speaking| speaking.lips),
             });
@@ -2287,7 +2288,8 @@ impl World {
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,
-                    facing: face.facing,
+                    facing: face.facing == Some(true),
+                    facing_unknown: face.facing.is_none(),
                     speaking: match face.speaking {
                         Some(SpeakingState::Yes) => true,
                         Some(SpeakingState::No) => false,

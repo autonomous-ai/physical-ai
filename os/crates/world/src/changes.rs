@@ -183,7 +183,10 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
         // Each of them, not the nearest alone: by the face the eyes matched.
         let known = person.known || person.person.is_some();
         facts.insert((Fact::Known, track.clone()), Value::Is(known));
-        facts.insert((Fact::Facing, track.clone()), Value::Is(person.facing));
+        // Not known isn't turned away: what was told of them before stays.
+        if !person.facing_unknown {
+            facts.insert((Fact::Facing, track.clone()), Value::Is(person.facing));
+        }
         facts.insert((Fact::Near, track), Value::Is(person.near));
     }
     if state.room != Room::Unknown {

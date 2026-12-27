@@ -292,6 +292,11 @@ impl Heard {
                 ) && entry.r#ref.as_ref() == Some(track)
             });
             let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
+            let them = world.people.iter().find(|person| person.track == *track);
+            // What was told of them earlier isn't how they stand now, where the eyes can't tell any more.
+            let last = last.filter(|entry| {
+                entry.since_us >= began_us || them.is_none_or(|person| !person.facing_unknown)
+            });
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
                 Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
                 Some((WorldEventKind::Facing, false)) => Some(Turned::Already),
@@ -300,14 +305,11 @@ impl Heard {
                 Some((_, false)) => Some(Turned::Away),
                 // No turn is told any more: as they stand now is how they stood.
                 None => {
-                    let them = world.people.iter().find(|person| person.track == *track);
-                    them.map(|person| {
-                        if person.facing {
-                            Turned::Already
-                        } else {
-                            Turned::Away
-                        }
-                    })
+                    them.filter(|person| !person.facing_unknown)
+                        .map(|person| match person.facing {
+                            true => Turned::Already,
+                            false => Turned::Away,
+                        })
                 }
             }
         };
@@ -1230,6 +1232,21 @@ mod tests {
                 (of(Some("f7")).turned, of(Some("f7")).who),
                 (None, voice("f7"))
             );
+        }
+        // The eyes can't tell: nothing is said of it, and least of all that they are turned away. Only a turn they saw as
+        // the line began still counts.
+        for (entries, turned) in [
+            (vec![], None),
+            (vec![turn("facing", 50)], None),
+            (vec![turn("facing_away", 50)], None),
+            (vec![turn("facing", 100)], Some(Turned::AsTheyBegan)),
+        ] {
+            let mut world = world(look(1), entries.into());
+            world.people[0].facing = false;
+            world.people[0].facing_unknown = true;
+            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+            assert_eq!(heard.turned, turned);
+            assert!(!told(&heard).contains("turned away"));
         }
         // Known by the voice alone, it may be another's, much alike: nothing is told of how that
         // face stood.
