@@ -1,0 +1,74 @@
+//! Something new of the lamp's own while it waits for somebody's answer ([`crate::asked_first::Waits`]): "Piano or
+//! guitar?", and eight seconds later what is in the blue box. The wording, told that it waits, never kept one back (0 of
+//! 12), and one question for all of it kept back the hint for the riddle too (core-loop-m2's counts on #13006, 27 Dec).
+//! So three small ones of the thinking's wish, beside its wording and beside whether somebody may be hurt
+//! ([`crate::asked_before`]):
+//!
+//! - Does it belong to what is open: a hint, the question once more, whether they still want to?
+//! - Must it be said now?
+//! - Do they still mean to answer? What it waits for ends with an answer alone, and who shrugs a riddle off would have a
+//!   lamp that says nothing of its own any more.
+//!
+//! Any of them that lets it out does so, and a danger waits for none of them. With one unanswered and no other that lets it
+//! out it waits, as beside others' talk ([`crate::guest`]).
+use crate::Mind;
+use crate::clock;
+use crate::guest::Answer;
+use crate::moment::quiet;
+use std::time::Instant;
+
+/// Is it about the matter that is open?
+const BELONGS: &str = include_str!("turn-belongs.md");
+/// Would it be too late in a minute?
+const NOW: &str = include_str!("turn-now.md");
+/// Do they still mean to answer?
+const STILL: &str = include_str!("turn-still.md");
+
+/// The three, asked while the lamp finds its words.
+pub(crate) struct Asked {
+    belongs: Answer,
+    now: Answer,
+    still: Answer,
+}
+
+impl Mind {
+    /// Asks them of `wish`. None when it waits for nobody's answer, or for that of somebody who isn't here.
+    pub(crate) fn check_their_turn(&self, wish: Option<&str>) -> Option<Asked> {
+        let wish = wish?;
+        let open = self.waits_for.open_since(clock::now_us())?;
+        let wish = wish.split_whitespace().collect::<Vec<_>>().join(" ");
+        let means = format!("{open}\nIt means to say: {wish}");
+        Some(Asked {
+            belongs: self.guest_ask(BELONGS, means.clone()),
+            now: self.guest_ask(NOW, means),
+            still: self.guest_ask(STILL, open),
+        })
+    }
+
+    /// Why it is kept back, by `until`; none where it may be said.
+    pub(crate) async fn is_their_turn(
+        asked: Option<Asked>,
+        until: Instant,
+    ) -> Option<&'static str> {
+        let asked = asked?;
+        let (belongs, now, still) = tokio::join!(
+            Self::guest_word(asked.belongs, until),
+            Self::guest_word(asked.now, until),
+            Self::guest_word(asked.still, until)
+        );
+        let why = match (belongs.as_deref(), now.as_deref(), still.as_deref()) {
+            (Some("yes"), ..) | (_, Some("yes"), _) | (.., Some("no")) => None,
+            (Some("no"), Some("no"), Some("yes")) => Some(quiet::THEIR_TURN),
+            _ => Some(quiet::MODEL),
+        };
+        let told = |word: Option<String>| word.unwrap_or_else(|| "not known".into());
+        eprintln!(
+            "pai-mind: it waits for their answer: its own words belong to it: {}, can't wait: {}, they still mean to answer: {}: {}",
+            told(belongs),
+            told(now),
+            told(still),
+            why.unwrap_or("allowed")
+        );
+        why
+    }
+}
