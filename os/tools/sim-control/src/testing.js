@@ -120,6 +120,8 @@ export const LIMITS = Object.freeze({
     rate_hz: 24_000,
     clip_max_ms: 30_000,
     clip_max_bytes: 1_444_140,
+    loudest_dbfs: -20,
+    peak_dbfs: -12,
     part_max_chars: 49_152,
     parts_max: 64,
     clips_max: 64,

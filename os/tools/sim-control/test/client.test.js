@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Keyring, Lamp, LampError, NotPaired, WrongLamp, byCode, fromReply, schema } from '../src/index.js';
-import { AIR, DEVICE, FakeLamp, HAND_PATHS, handEvents, handTrack } from '../src/testing.js';
+import { AIR, CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS, DEVICE, FakeLamp, HAND_PATHS, handEvents, handTrack } from '../src/testing.js';
 
 // A move the body plays (and pai-control takes): 4 frames of 500 ms, 1.5 s in
 // all, from rest and back, well inside each joint's reach and speed.
@@ -1534,6 +1534,8 @@ test('a clip is uploaded in parts, played, listed and removed', async () => {
     assert.deepEqual(parts.map((p) => p.part), [0, 1, 2]);
     assert.ok(parts.every((p) => p.parts === 3 && p.data.length <= 49_152));
     assert.deepEqual(await lamp.sounds(), [kept]);
+    // The lamp says how loud a clip may be, and holds it to that.
+    assert.deepEqual([lamp.limits.sounds.loudest_dbfs, lamp.limits.sounds.peak_dbfs], [CLIP_LOUDEST_DBFS, CLIP_PEAK_DBFS]);
     await lamp.sound('chime');
     await lamp.sound('hum');
     assert.deepEqual(fake.asked('sound'), [{ name: 'chime' }, { name: 'hum' }]);
@@ -1543,7 +1545,7 @@ test('a clip is uploaded in parts, played, listed and removed', async () => {
     await assert.rejects(lamp.uploadSound('bad', Buffer.from('not a wav')), /not a WAV/);
     // The lamp's loudness cap, in its words (sounds.rs `check_clip`; lamp-75c9
     // refused a louder clip so, 9 Nov).
-    await assert.rejects(lamp.uploadSound('loud', wav(0.5, 3_400)), (error) => error.why === 'clip: louder than -20 dBFS RMS over 10 ms');
+    await assert.rejects(lamp.uploadSound('loud', wav(0.5, 3_500)), (error) => error.why === 'clip: louder than -20 dBFS RMS over 10 ms');
     const click = wav(0.5, 0);
     click.writeInt16LE(9_000, 44);
     await assert.rejects(lamp.uploadSound('click', click), (error) => error.why === 'clip: a peak past -12 dBFS');
