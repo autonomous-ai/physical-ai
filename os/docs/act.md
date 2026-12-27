@@ -354,7 +354,8 @@ before that.
     no `asked_by`. A nod on the body can still give way to the look.
     Only the newest look waits. A stop or wait still ends the act itself and clears a pending
     look, so the end of the act names the interruption that actually stopped it.
-  - Through the turn, a move of the thinking's waits, and any other own idea is
+  - Through the turn, a move of the thinking's waits, a skill's gesture follows it (`follows`: its run
+    answers what was just said, and its words begin within that look), and any other own idea is
     `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
