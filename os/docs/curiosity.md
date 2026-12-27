@@ -70,6 +70,24 @@ Open is only *what it wanted to know* ("what is in the box"), in the words of it
 
 No clock, no "at most", no "don't ask again". What to do with it is the model's.
 
+## Two notes, not one
+
+Today one line, `my notes`, holds what it wonders *and* what it wants to say to somebody. Each step reads the last one's and writes it anew
+(`stream.rs`, `ask` and `keep`), so a wish is renewed by having been read, not by anything that happened. An unanswered question about a bag becomes one more occasion
+to speak to a person.
+
+| | what it wonders | what it has asked |
+|---|---|---|
+| **is** | "the red bag: what is in it" | "at 12:20, whose it is; Ana heard it; nobody has said anything since" |
+| **written by** | the step, once, as something catches it; again only as it has found something out | the program, from what the voice really said and what was heard after it. **The step can't write it, nor renew it** |
+| **ends** | as it found out (said, or seen) | never: it happened. It is told as long as somebody is there who heard it |
+| **asks for** | looking, thinking, looking it up. All day if it likes | nothing |
+| **told** | with the thing, in the list | behind it, in the same line |
+
+- **`my notes` stays, for the next moment alone:** what it is in the middle of. "What you still want to know" and "want to bring up" go out of its text in `record.md`, as the list has
+  them. *That line alone was counted with others on 27 December and the lamp did less (Quiet 2), so it goes in only beside the list, and is counted with it.*
+- **Wondering is free, asking is an act.** To want to know isn't yet a reason to speak: that needs a person, and their moment.
+
 **What gets simpler:** the judge in `pai-mind` stays, as the last look, and should seldom find anything. `my notes` go back to being notes.
 
 ## What is known already, and shapes this
