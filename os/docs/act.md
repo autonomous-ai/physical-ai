@@ -582,7 +582,7 @@ never one for a heard line.
 
 ## `act/turns`
 
-`{id, cause, from, kind, turn, why, at_us}`, one per request: `given`,
+`{id, cause, asked_by, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
@@ -592,7 +592,8 @@ it goes no further: `before_ended` when the move before it ended `cut`,
 own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live
-watch read it, and `pai-world`, to tell an act and not its pieces.
+watch read it, and `pai-world`, to tell an act and not its pieces, and who asked for it
+(`asked_by`, contract 0.429).
 
 ## With no mind
 

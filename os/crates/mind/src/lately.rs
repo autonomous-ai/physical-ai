@@ -133,10 +133,10 @@ impl Mind {
         let mut all: Vec<(u64, String)> = Vec::new();
         for entry in list.iter().flat_map(|list| &list.entries) {
             let known = |deed: &Deed| entry.r#ref.as_ref() == Some(&deed.ask);
-            if let (Some(act), Some(list)) = (&entry.went, &list)
+            if let Some(act) = &entry.went
                 && entry.at_us > told.forgot_us
                 && !kept.iter().any(known)
-                && let Some(words) = act_in_words(act, list)
+                && let Some(words) = act_in_words(act)
             {
                 all.push((entry.at_us, words));
             }
@@ -594,7 +594,7 @@ fn in_words(
             .then(|| format!("{you} said{it}: \"{}\"{cut}", quoted(&said.text)));
     }
     if let Some(act) = &entry.went {
-        return act_in_words(act, list).filter(|_| !told.deeds_apart);
+        return act_in_words(act).filter(|_| !told.deeds_apart);
     }
     use WorldEventKind::{Facing, FacingAway, MovedBack, Near};
     // How those in view stand and look now is said by `people`.
@@ -666,9 +666,9 @@ fn of_entry(entry: &Happened, id: Option<&str>, world: Option<&Value>) -> Sayer 
     }
 }
 
-/// How an act of the lamp's went, and whether a person had asked for it by a line in the list.
+/// How an act of the lamp's went, and whether a person had asked for it.
 /// Nothing for its words, which are told as said.
-fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
+fn act_in_words(act: &HappenedAct) -> Option<String> {
     if act.who == Actor::Voice {
         return None;
     }
@@ -687,10 +687,7 @@ fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
         Some(changes) => format!("{went} ({changes})"),
         None => went,
     };
-    let asked = act.cause.as_ref().is_some_and(|cause| {
-        (list.entries.iter()).any(|one| one.heard.is_some() && one.r#ref.as_ref() == Some(cause))
-    });
-    Some(if asked {
+    Some(if act.asked_by.is_some() {
         format!("{went}, which a person had asked for")
     } else {
         went
@@ -984,8 +981,10 @@ mod tests {
                 "body",
                 "act.dance",
                 "cut",
-                json!({"cause": "l-1", "why": "user_interrupted"}),
+                json!({"cause": "l-1", "asked_by": "l-1", "why": "user_interrupted"}),
             ),
+            // A nod in the answer to that line: its own.
+            went(750, "body", "act.nod", "did", json!({"cause": "l-1"})),
             went(820, "body", "act.stretch", "did", json!({})),
             went(830, "voice", "say", "did", json!({})),
             heard(
@@ -1004,6 +1003,7 @@ mod tests {
                 "- 15 min ago, someone arrived; a face came into view: not the one speaking to you now",
                 "- 10 min ago, there was a sudden sound",
                 "- 5 min ago, they said: \"Dance for me\"",
+                "- 4 min ago, you did nod",
                 "- 4 min ago, your dance was cut short (user_interrupted), which a person had asked for",
                 "- 3 min ago, you did stretch",
                 "- 1 min ago, another person, not the one speaking to you now, said, not to you: \
