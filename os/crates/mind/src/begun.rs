@@ -859,15 +859,8 @@ impl Mind {
 
     /// The same, only looked at, as it would be with the answer before cut where it `stands`.
     fn look_at_left(&self, line: &Line, world: Option<&Value>, stands: Option<&Stands>) -> Left {
-<<<<<<< HEAD
-        self.never_begun();
-        let cut = self.cut_by_now(stands);
-=======
         self.as_known_now();
-        let recent = self.spoken.recent();
-        let here = stands.and_then(|stands| stands.decision.clone());
-        let cut = (self.actors.cut(&recent)).or(here.filter(|here| recent.contains(here)));
->>>>>>> e12c6101cb (mind: what nobody answered for is known by its end, also after the answer is over)
+        let cut = self.cut_by_now(stands);
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world, self.senses.private_room());
         let open = (line.cut.as_ref())
