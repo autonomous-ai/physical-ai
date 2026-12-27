@@ -7669,6 +7669,12 @@ Example values (made up from the type, not from a lamp):
     "early": true,
     "voice": 1
   },
+  "voices": [
+    {
+      "of": "example",
+      "voice": 1
+    }
+  ],
   "person_sure": 1,
   "opened": "person",
   "care": true,
@@ -10118,7 +10124,7 @@ Whose voice something heard before is, as it is known now (contract 0.512).
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `of` | string | — | A line's id. |
-| `voice` | integer (may be absent) | µs | As `HeardSound::voice`. |
+| `voice` | integer (may be absent) | — | As `HeardSound::voice`. |
 
 <a id="type-voiceplayout"></a>
 

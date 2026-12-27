@@ -642,6 +642,13 @@ is the mind's (`--key-file`). `pai-mind` runs as `pai`, so an owner's `/etc/pai/
 with one that only root can read there is nobody to ask, and `pai-mind` says so in its journal as it starts. With either missing the question has no answer, and only the name and a tap call the lamp.
 A line of self-harm is asked about like any other: the stream hears it from the same model already, and nothing of it is kept.
 
+**A line is settled by its first whole words, and its better reading, which comes after them, has no say in that.** That was asked on
+28 December, after "Hey Lamp" became "Hey, Elaine" in the better words and the lamp answered. Counted over 3,446 played calls to the
+lamp and 51 to somebody else, 830 of them with better words: the lamp's name was in the first words and not in the better ones in 61
+calls that were rightly taken ("Hey, ma'am. What day is it?") and in one that was not. And of 141 calls that were lost, 132 had been
+read by the better reader from the start. The better reader is better at the sentence, and worse at the lamp's own name
+(`os/tools/brain-counts/hear/weigh.py` on `hear-m2/counts-42-calls`).
+
 ### The talk begins beside it
 
 While the model is asked, the talker's first ask of its own model goes out too (`mind/src/begun.rs`), so a yes costs
