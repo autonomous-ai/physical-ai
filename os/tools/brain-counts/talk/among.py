@@ -1,11 +1,15 @@
 """Offline by default. Compare only the first addressee question on fixed invented histories.
 
 python3 -B among.py --show 23
+python3 -B among.py --repeat --show 61
+--repeat compares base and earlier judgments only, plus the three lamp cases.
+--extra runs just those three (same numbers 61-63). Use one or the other.
 python3 -B among.py --url .../chat/completions --key-file FILE --model NAME --minutes MINUTES
 Use the approved small-question slot only. No recordings or answers go to disk.
 The 40 scripted lines come from first/talks-20 others-forty.json. Speaker
-assignments come from the script. Ages, earlier judgments, gaze and lamp
-replies are synthetic, never the words or observations from a real run.
+assignments come from the script. Cases 61-63 use the PM's transcriptions
+of scripted tests. Ages, earlier judgments, gaze and lamp replies are
+synthetic. This tests address only, not the action after it.
 """
 
 import argparse
@@ -18,6 +22,7 @@ import time
 import urllib.request
 from collections import Counter
 from pathlib import Path
+from urllib.error import URLError
 
 HERE = Path(__file__).resolve().parent
 MIND = HERE.parents[2] / "crates/mind/src"
@@ -113,7 +118,7 @@ def cases():
         )
 
 
-def render(case, notes, turn):
+def render(case, notes, turn, *, view="two people", saying=None):
     _, _, prior, voice, words, turned = case
     voices = {}
 
@@ -122,7 +127,7 @@ def render(case, notes, turn):
             return "you"
         return voices.setdefault(s, "voice " + chr(65 + len(voices)))
 
-    out = ["In view: two people."]
+    out = [f"In view: {view}."]
     if turned is True:
         out.append("The one who spoke turned to you as they began.")
     out.append("Said before, oldest first:")
@@ -135,7 +140,8 @@ def render(case, notes, turn):
         )
     if turn and turned is not None and any(s == "you" for s, _, _ in prior):
         out.append(TURNS[turned])
-    out.append(f'Just now, {who(voice)} said: "{words}"')
+    over = f'while you yourself were saying "{saying}", ' if saying else ""
+    out.append(f'Just now, {over}{who(voice)} said: "{words}"')
     return "\n".join(out)
 
 
@@ -145,6 +151,60 @@ def forms(case):
         render(case, True, False),
         render(case, True, True),
     ]
+
+
+# The PM's scripted lines as transcribed, including "bite" and "ma'am".
+# Prior calls, visible faces, voice links, ages and the lamp's words are
+# controlled examples. Neither light request gets a current detector hit.
+EXTRA = [
+    (
+        "oname-02",
+        "Hey Lamp, how long does a bee live?",
+        "A worker bee can live for several weeks in summer.",
+        "Yeah. Make your bite a little brighter.",
+        True,
+    ),
+    (
+        "oname-05",
+        "Hey Lamp, and how is white chocolate made?",
+        "White chocolate is made from cocoa butter, milk and sugar.",
+        "Hey, ma'am. Make your light a little softer.",
+        True,
+    ),
+    (
+        "tea-refusal",
+        "Hey Lamp, my tea needs five minutes.",
+        "I've set a five minute timer for your tea.",
+        "No thanks, I'll watch it myself.",
+        False,
+    ),
+]
+
+
+def prompts(mode):
+    if mode != "extra":
+        for case in cases():
+            yield case[0], case[1], forms(case)[: 3 if mode == "original" else 2]
+    if mode != "original":
+        for i, (label, first, reply, words, during) in enumerate(EXTRA, 61):
+            prior = [("A", first, "name")]
+            if not during:
+                prior.append(("you", reply, None))
+            row = (i, label, prior, "A", words, None)
+            yield (
+                i,
+                label,
+                [
+                    render(
+                        row,
+                        notes,
+                        False,
+                        view="nobody",
+                        saying=reply if during else None,
+                    )
+                    for notes in (False, True)
+                ],
+            )
 
 
 def payload(model, system, prompt):
@@ -206,8 +266,69 @@ def ask(opener, url, key, data, seconds, usage):
         signal.setitimer(signal.ITIMER_REAL, 0)
 
 
+def count(data, opener, args, key, system, stop, usage):
+    totals = Counter()
+    complete = Counter()
+
+    def send(context, prompt):
+        left = stop - time.monotonic()
+        if left <= 0 or usage["calls"] >= 150:
+            raise SystemExit("STOP at end of slot or call budget")
+        try:
+            return ask(
+                opener,
+                args.url,
+                key,
+                payload(args.model, context, prompt),
+                min(left, 20 if usage["calls"] else 60),
+                usage,
+            )
+        except (TimeoutError, URLError) as error:
+            if isinstance(error, URLError) and not isinstance(
+                error.reason, TimeoutError
+            ):
+                raise
+            usage["timeouts"] += 1
+            raise TimeoutError from error
+
+    for i, group, variants in data:
+        results = {}
+        for text in dict.fromkeys(variants):
+            try:
+                results[text] = send(system, text)
+            except TimeoutError:
+                results[text] = "timeout"
+                print(i, group, "timeout", flush=True)
+                if stop - time.monotonic() <= 60 or usage["calls"] >= 150:
+                    raise
+                time.sleep(60)
+                usage["probes"] += 1
+                # A timed out probe is a second consecutive timeout. Never
+                # score the probe or ask the missing question again.
+                send("Reply with the single word lamp.", "Ready?")
+        answers = [results[text] for text in variants]
+        print(i, group, *answers, flush=True)
+        if "timeout" not in answers:
+            complete[group] += 1
+            for k, word in enumerate(answers):
+                totals[group, k] += int(word == "lamp")
+    for group in dict.fromkeys(row[1] for row in data):
+        width = len(data[0][2])
+        print(
+            group,
+            "taken",
+            *[totals[group, k] for k in range(width)],
+            "of",
+            complete[group],
+        )
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.set_defaults(mode="original")
+    options = p.add_mutually_exclusive_group()
+    options.add_argument("--repeat", action="store_const", dest="mode", const="repeat")
+    options.add_argument("--extra", action="store_const", dest="mode", const="extra")
     p.add_argument("--show", type=int)
     p.add_argument("--url")
     p.add_argument("--key-file", type=Path)
@@ -215,13 +336,16 @@ def main():
     p.add_argument("--minutes", type=float)
     args = p.parse_args()
     system = (MIND / "for_me.md").read_text().rstrip()
-    data = list(cases())
-    size = sum(len(set(forms(case))) for case in data)
+    data = list(prompts(args.mode))
+    size = sum(len(set(variants)) for _, _, variants in data)
     if size > 150:
         p.error("exceeds 150 calls")
     print("planned calls", size)
-    if args.show:
-        print(system, *forms(data[args.show - 1]), sep="\n\n")
+    if args.show is not None:
+        row = next((variants for i, _, variants in data if i == args.show), None)
+        if not row:
+            p.error("case absent from this mode")
+        print(system, *row, sep="\n\n")
         return
     if not args.url:
         return
@@ -233,30 +357,10 @@ def main():
     signal.signal(signal.SIGALRM, timeout)
     stop = time.monotonic() + args.minutes * 60
     usage = Counter()
-    totals = Counter()
     opener = urllib.request.build_opener(NoRedirect)
-    print("case group base earlier both")
+    print("case group base earlier" + (" both" if args.mode == "original" else ""))
     try:
-        for case in data:
-            i, group = case[:2]
-            variants = forms(case)
-            results = {}
-            for text in dict.fromkeys(variants):
-                left = stop - time.monotonic()
-                if left <= 0:
-                    raise TimeoutError
-                results[text] = ask(
-                    opener,
-                    args.url,
-                    key,
-                    payload(args.model, system, text),
-                    min(left, 20),
-                    usage,
-                )
-            answers = [results[text] for text in variants]
-            print(i, group, *answers, flush=True)
-            for k, word in enumerate(answers):
-                totals[group, k] += int(word == "lamp")
+        count(data, opener, args, key, system, stop, usage)
     except (
         OSError,
         TypeError,
@@ -265,11 +369,9 @@ def main():
         ValueError,
         http.client.HTTPException,
     ) as e:
-        sys.exit(f"STOP at case {i}, {type(e).__name__}. No retry.")
+        sys.exit(f"STOP after {usage['calls']} calls, {type(e).__name__}. No retry.")
     finally:
         print("usage", dict(usage), flush=True)
-    for group in ("others", "direct", "follow"):
-        print(group, "taken", *[totals[group, k] for k in range(3)])
 
 
 if __name__ == "__main__":

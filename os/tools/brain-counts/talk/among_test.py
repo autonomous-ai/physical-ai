@@ -4,6 +4,8 @@ import io
 import json
 import re
 from collections import Counter
+from contextlib import redirect_stdout
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import among
@@ -83,6 +85,85 @@ def test_runner():
         assert stub.calls == 1
 
 
+def test_extension():
+    original = list(among.prompts("original"))
+    repeat = list(among.prompts("repeat"))
+    extra = list(among.prompts("extra"))
+    assert repeat[:60] == [(i, group, variants[:2]) for i, group, variants in original]
+    assert repeat[60:] == extra
+    assert [
+        sum(len(set(row[2])) for row in group) for group in (original, repeat, extra)
+    ] == [144, 122, 6]
+    for i, _, (base, marked) in extra:
+        assert base.startswith("In view: nobody.")
+        assert marked.replace(" (You heard your name.)", "") == base
+        assert "You heard your name." in marked
+        assert ("while you yourself were saying" in base) == (i != 63)
+        assert "Since your last reply" not in marked
+    assert "your bite a little brighter" in extra[0][2][0]
+    assert "Hey, ma'am." in extra[1][2][0]
+    timer = extra[2][2][0]
+    assert timer.index("you said:") < timer.index("No thanks, I'll watch it myself.")
+
+
+def test_slot():
+    args = SimpleNamespace(url="https://example.invalid", model="unused")
+    data = [(1, "same", ["a", "a"]), (2, "two", ["b", "c"])]
+    for failures in (
+        [],
+        [TimeoutError],
+        [TimeoutError, TimeoutError],
+        [ConnectionRefusedError],
+    ):
+        check_slot(args, data, failures)
+
+
+def check_slot(args, data, failures):
+    usage = Counter()
+    output = io.StringIO()
+    seconds = []
+
+    def send(*params):
+        seconds.append(params[-2])
+        usage["calls"] += 1
+        if len(seconds) <= len(failures):
+            raise failures[len(seconds) - 1]
+        return "lamp"
+
+    with (
+        patch("among.ask", side_effect=send),
+        patch("among.time.sleep") as wait,
+        redirect_stdout(output),
+    ):
+        try:
+            among.count(
+                data,
+                None,
+                args,
+                "unused",
+                "question",
+                among.time.monotonic() + 200,
+                usage,
+            )
+            assert len(failures) <= 1 and ConnectionRefusedError not in failures
+            assert "two taken 1 1 of 1" in output.getvalue()
+            if failures:
+                assert "same taken 0 0 of 0" in output.getvalue()
+            else:
+                assert "same taken 1 1 of 1" in output.getvalue()
+        except (TimeoutError, ConnectionRefusedError) as exc:
+            assert type(exc) == failures[-1] and len(seconds) == len(failures)
+        assert seconds == [60] + [20] * (len(seconds) - 1)
+        assert usage["timeouts"] == failures.count(TimeoutError)
+        if TimeoutError in failures:
+            wait.assert_called_once_with(60)
+            assert usage["probes"] == 1
+        else:
+            wait.assert_not_called()
+
+
 if __name__ == "__main__":
     check()
     test_runner()
+    test_extension()
+    test_slot()
