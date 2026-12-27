@@ -1989,6 +1989,7 @@ impl Engine {
                 && mode == Voice::Resting
                 && !behaviour
                 && (!joints_fresh || self.feeling.shows(now_us)),
+            with_an_act: mode == Voice::Speaking,
             go_on,
         };
         if let Some(felt) = felt {

@@ -938,11 +938,15 @@ impl Face {
         };
         self.warmth += (felt.map_or(0.0, |felt| felt.warmth) - self.warmth) * step;
         let shape = felt.map_or(Shape::BREATH, Shape::of);
-        let beats = self.pattern.and_then(|(pattern, _)| {
+        // The act the head makes meanwhile: how often it beats in a breath, and how many breaths since it began.
+        let act = self.pattern.and_then(|(pattern, since)| {
             let every_ms = pattern.beat_ms?;
-            Some(shape.with_an_act(pattern.period_ms as f32 / every_ms as f32))
+            let period_us = f64::from(pattern.period_ms.max(1)) * 1_000.0;
+            let cycles = (now_us.saturating_sub(since) as f64 / period_us) as f32;
+            Some((pattern.period_ms as f32 / every_ms as f32, cycles))
         });
-        self.shape.toward(beats.unwrap_or(shape), step);
+        let with_the_act = |shape: Shape| act.map_or(shape, |(many, _)| shape.with_an_act(many));
+        self.shape.toward(with_the_act(shape), step);
         let shape = self.shape;
         let lit = self.lit.felt(self.warmth);
         let (tint, least) = speaking(self.felt);
@@ -955,7 +959,8 @@ impl Face {
         self.dimmed += (share - self.dimmed) * comes;
 
         // Speech owns its light. A held feeling brings its motion even when the light
-        // underneath belongs to a call. Use the lamp's breath, not the age of that request.
+        // underneath belongs to a call. Use the lamp's breath, not the age of that request: but the time of the act the head
+        // makes, where there is one. Most acts go with words.
         let voiced = self.felt.filter(|_| mood == Mood::Speaking);
         let opening = voiced.map(|felt| {
             let began = *self.opening_us.get_or_insert(now_us);
@@ -969,11 +974,12 @@ impl Face {
             )
         });
         let voice_shape = voiced.map(|felt| {
-            let cycles = self.breath.map_or_else(
+            let breath = self.breath.map_or_else(
                 || (now_us % pai_msgs::MOOD_BREATH_US) as f32 / pai_msgs::MOOD_BREATH_US as f32,
                 |(phase, _)| phase as f32,
             );
-            (Shape::of(felt), cycles)
+            let cycles = act.map_or(breath, |(_, cycles)| cycles);
+            (with_the_act(Shape::of(felt)), cycles)
         });
         let spoken = Spoken {
             tint: self.speaking.0.map(|c| c * self.dimmed),
@@ -2027,6 +2033,56 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Under its words too, where most acts are made: once the opening's gesture is over, the light's beats are the head's.
+    /// A sad one with the same act looks as without.
+    #[test]
+    fn a_feelings_light_beats_with_the_act_while_it_speaks() {
+        let film = |kind: FeltKind, every_ms: Option<u32>| {
+            let mut face = Face::new();
+            face.light(Lit::of(true, "warm", 3).unwrap());
+            face.feels(Some(kind.dials()));
+            face.feeling(true);
+            let pattern = LightPattern {
+                kind: PatternKind::Breathe,
+                period_ms: 5_200,
+                low: 1,
+                beat_ms: every_ms,
+            };
+            face.pattern(Some((pattern, 0)));
+            play(&mut face, Mood::Speaking, 128, 0, 700).split_off(200)
+        };
+        for kind in [FeltKind::Happy, FeltKind::Amused, FeltKind::Excited] {
+            for every_ms in [1_300, 800] {
+                let light: Vec<u32> = film(kind, Some(every_ms)).iter().map(brightness).collect();
+                let (low, high) = (*light.iter().min().unwrap(), *light.iter().max().unwrap());
+                let middle = u32::midpoint(low, high);
+                let ups: Vec<usize> = (1..light.len())
+                    .filter(|n| light[n - 1] < middle && light[*n] >= middle)
+                    .collect();
+                let wanted = 10_000 / every_ms as usize;
+                assert!(
+                    ups.len().abs_diff(wanted) <= 1,
+                    "{kind:?} {every_ms}: {ups:?}"
+                );
+                for two in ups.windows(2) {
+                    let apart_ms = (two[1] - two[0]) as u32 * 20;
+                    assert!(
+                        apart_ms.abs_diff(every_ms) <= 60,
+                        "{kind:?}: {apart_ms} for {every_ms}"
+                    );
+                }
+            }
+        }
+        let turns = |film: &[[Rgb; PIXEL_COUNT]]| {
+            let light: Vec<u32> = film.iter().map(brightness).collect();
+            let middle = u32::midpoint(*light.iter().min().unwrap(), *light.iter().max().unwrap());
+            (1..light.len())
+                .filter(|n| light[n - 1] < middle && light[*n] >= middle)
+                .count()
+        };
+        assert!(turns(&film(FeltKind::Sad, Some(800))) <= turns(&film(FeltKind::Sad, None)) + 1);
     }
 
     /// A feeling that only breathes does so with a head that goes to and fro as well: a sad light with "no", shaken, is no joy.
