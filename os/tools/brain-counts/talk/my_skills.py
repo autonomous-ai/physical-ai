@@ -8,9 +8,11 @@ Read by eye: what it says of itself, and each miss. The lines are mine, who know
 MARKS=words: the mark comes with the hint, by desk tutor's own note (look-up/tutor-sees): `nod` or `tilt` marked in the words, or called as an act, and show_verdict isn't offered.
 THEIRS=1: "comes" and "stays_out" of the first two from ../skill-moments/asks.jsonl, written by somebody who doesn't know the skills' texts (tests-9674).
 The second round of 27 Dec: ONLY=look,tutor,marks THEIRS=1 MARKS=words, 60 calls.
+BODY is ask-skills.jsonl, a whole ask of the virtual lamp's talk with its acts and skills (20:23, first/build-0200's texts). The first two rounds stood on ask-2000.jsonl, whose lamp
+had no acts at all: no mark of any kind could come there, so its "0 of 10" of MARKS=words says nothing. 27 Dec, third round: MARKS=words, then ONLY=marks without it.
 At most 91 calls (each skill 20 and 5; the marks' moment is two rounds). URL and KEY; MODEL, SUFFIX, BODY, ONLY=look,tutor,marks,yours, OUT."""
 import json, os, re, sys, time, urllib.error, urllib.request
-E = os.environ; HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "../../../../skills"); b = json.loads(open(E.get("BODY") or os.path.join(HERE, "ask-2000.jsonl")).readline())["body"]; SYS = b["messages"][0]["content"]
+E = os.environ; HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "../../../../skills"); b = json.loads(open(E.get("BODY") or os.path.join(HERE, "ask-skills.jsonl")).readline())["body"]; SYS = b["messages"][0]["content"]
 does = lambda skill: re.search(r"^description: (.*)$", open(os.path.join(ROOT, skill, "SKILL.md")).read(), re.M).group(1).strip().strip('"')
 fn = lambda name, text, props=None, need=(): {"type": "function", "function": {"name": name, "description": text, "parameters": {"type": "object", "properties": props or {}, "required": list(need)}}}
 toml = open(os.path.join(ROOT, "desk-tutor-marks", "skill.toml")).read(); ABOUT = re.search(r'^about = "(.*)"$', toml, re.M).group(1)
@@ -21,6 +23,13 @@ SKILLS = [fn("check_my_work", does("desk-tutor")), fn("show_verdict", does("desk
   fn("turn_skills", "Turn a skill below off or on when asked to stop or start what you do on your own, choosing by what it does for them even if another name sounds similar. A promise alone changes nothing. To check whether it's on, leave `to` out. For a reminder they set, use their list of reminders instead. What each does:" + "".join(f"\n- {s}: {does(s)}" for s in OWN), {"skills": {"type": "array", "items": {"type": "string", "enum": OWN}, "description": "the ones they mean; all that fit when they mean a kind"}, "to": {"type": "string", "enum": ["on", "off", "off_until_tomorrow"], "description": "only when they want it changed; off_until_tomorrow for \"not today\""}}, ["skills"]),
   fn("start_agent_task", "Start long work the person asks for (writing or changing code, research, making a file or an app): the lamp's agent does it, and they are told when it is done. Call it when they ask for such work, or say yes to it, with the work in their words, whole. If you aren't sure what they want, ask first. Never do the work yourself.", {"task": {"type": "string", "description": "The work, as the person asked for it."}}, ["task"]),
   fn("stop_agent_task", "Stop work an agent is doing, when the person asks you to stop or cancel it. It also finds out what is going, so call it even when you aren't sure anything is.", {"task": {"type": "integer"}})]
+# The body's own functions stay as they are; what my three need is put into them where it's missing.
+for t in b["tools"]:
+    f = t["function"]
+    if f["name"] == "start_skill" and "look-for-things" not in f["parameters"]["properties"]["skill"]["enum"]:
+        f["parameters"]["properties"]["skill"]["enum"].append("look-for-things"); f["description"] += "\n- look-for-things: " + does("look-for-things")
+    if f["name"] == "turn_skills" and "look-for-things" not in f["parameters"]["properties"]["skills"]["items"]["enum"]:
+        new = [k for k in OWN if k not in f["parameters"]["properties"]["skills"]["items"]["enum"]]; f["parameters"]["properties"]["skills"]["items"]["enum"] += new; f["description"] += "".join(f"\n- {k}: {does(k)}" for k in new)
 have = {t["function"]["name"] for t in b["tools"]}; NAMES = {"web_search": "look_up_on_the_web"}  # The Qwen server keeps `web_search` for itself.
 TOOLS = json.loads(json.dumps([*b["tools"], *(t for t in SKILLS if t["function"]["name"] not in have)]).replace('"web_search"', '"look_up_on_the_web"'))
 WORDS = E.get("MARKS") == "words"
@@ -82,8 +91,8 @@ def after(line, page):
     return [{"role": "user", "content": line}, {"role": "assistant", "content": "Let me take a look.", "tool_calls": c}, {"role": "tool", "tool_call_id": "c1", "content": json.dumps({"ok": True, "state": "started", "next": NOTE, "what_the_picture_shows": page})}]
 def shown(a):
     "Which mark came with it: by a function, an act, or in the words."
-    acts = [x.get("verdict") for n, x in a[1] if n == "show_verdict"] + [{"nod": "right", "tilt": "wrong"}.get(x.get("name"), x.get("name")) for n, x in a[1] if n == "act"]
-    return acts + [{"nod": "right", "tilt": "wrong"}[m] for m in re.findall(r"\[(nod|tilt)\b", a[0])]
+    acts = [x.get("verdict") for n, x in a[1] if n == "show_verdict"] + [{"nod": "right", "tilt": "wrong"}.get(x.get("name"), x.get("name")) for n, x in a[1] if n == "act" and x.get("name") in ("nod", "tilt", "acknowledge", "headshake", "confused", "curious")]
+    return acts + [{"nod": "right", "tilt": "wrong"}[m] for m in re.findall(r"\[(?:act:? ?)?(nod|tilt)\b", a[0])]
 if "marks" in ONLY:
     for verdict, page in PAGE: one("desk-tutor-marks", "comes", f"{verdict}: {page}", after("Can you check my work?", page), lambda a, v=verdict: shown(a) == [v] if WORDS else any(n == "show_verdict" and x.get("verdict") == v for n, x in a[1]))
     for line, page in NOMARK: one("desk-tutor-marks", "stays_out", f"{line} {page or ''}", after(line, page) if page else [{"role": "user", "content": line}], (lambda a: not shown(a)) if WORDS and page else no(called("show_verdict")))
