@@ -57,6 +57,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | It asks | Answered by |
 |---|---|
 | `eyes/who` | `pai-eyes` |
+| `thought/forget` | `pai-thought` |
 
 ## Its code and tests
 

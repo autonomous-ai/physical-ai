@@ -573,8 +573,9 @@ pub fn yes_refuses(
     name: &str,
     sha256: &str,
     grants: &[String],
+    within: std::time::Duration,
 ) -> Option<&'static str> {
-    match crate::grants::agreed_by(control, name, sha256, grants) {
+    match crate::grants::agreed_by(control, name, sha256, grants, within) {
         Ok(Agreement::Agreed) => None,
         Ok(Agreement::Waiting) => Some(WAITING),
         Ok(Agreement::Changed) => Some(CHANGED),
@@ -805,6 +806,8 @@ impl HandOver<'_> {
 pub struct Place<'a> {
     pub state: Option<&'a Path>,
     pub control: &'a Path,
+    /// How long its answer is waited for: no longer than whoever asked waits.
+    pub yes_within: std::time::Duration,
     pub socket: Option<&'a Path>,
     /// The run was started for the voice's named call (#8475,
     /// [`take_named_ask`]): its hand-over line says so
@@ -888,6 +891,33 @@ pub fn lamp_has_skill_named(root: &Path, name: impl AsRef<Path>) -> bool {
     std::fs::symlink_metadata(root.join(name)).is_ok()
 }
 
+/// Where the work of the skill `skill` in `folder`, declaring `grants`, is handed over, and that
+/// folder's sha256; or why it isn't, whoever asks: its folder can't be read, its owner's yes is
+/// missing, or nobody here takes work. Whoever tells a person that work has started asks this first.
+pub fn handed_where<'a>(
+    skill: &str,
+    folder: &Path,
+    grants: &[String],
+    place: Place<'a>,
+) -> Result<(&'a Path, String), String> {
+    let sha256 = folder_sha256(folder)
+        .map_err(|why| format!("{NOT_HANDED}its folder can't be read: {why}"))?;
+    // A core variant's task is pre-approved (`crate::core_agent::pre_approved`,
+    // the first builder's 08:57): no yes is asked, aloud or of pai-control.
+    let pre_approved = grants.is_empty() && crate::core_agent::pre_approved(folder);
+    if !pre_approved
+        && let Some(why) = yes_refuses(place.control, skill, &sha256, grants, place.yes_within)
+    {
+        return Err(why.into());
+    }
+    match place.socket {
+        Some(socket) => Ok((socket, sha256)),
+        None => Err(format!(
+            "{NOT_HANDED}no pai-tasks hand-over on this lamp yet (--tasks-socket, #6306)"
+        )),
+    }
+}
+
 /// The `do.task` `step` of the skill `skill` in `folder`, declaring
 /// `grants`, handed over at `now_ms` through `send` (the socket and the
 /// line; pai-tasks' answer), or why not: the journal's words. With no yes for the folder as it is now
@@ -911,21 +941,9 @@ pub fn hand(
     let Some(state) = place.state else {
         return NO_STATE.into();
     };
-    let sha256 = match folder_sha256(folder) {
-        Ok(sha256) => sha256,
-        Err(why) => return format!("do.task: not handed over: its folder can't be read: {why}"),
-    };
-    // A core variant's task is pre-approved (`crate::core_agent::pre_approved`,
-    // the first builder's 08:57): no yes is asked, aloud or of pai-control.
-    let pre_approved = grants.is_empty() && crate::core_agent::pre_approved(folder);
-    if let Some(why) = (!pre_approved)
-        .then(|| yes_refuses(place.control, skill, &sha256, grants))
-        .flatten()
-    {
-        return why.into();
-    }
-    let Some(socket) = place.socket else {
-        return "do.task: not handed over: no pai-tasks hand-over on this lamp yet (--tasks-socket, #6306)".into();
+    let (socket, sha256) = match handed_where(skill, folder, grants, place) {
+        Ok(found) => found,
+        Err(why) => return why,
     };
     let _runs = match begin(skill, Some(state), now_ms) {
         Ok(runs) => runs,
@@ -2510,6 +2528,7 @@ mod tests {
         let place = Place {
             state: Some(&state),
             control: &control_socket,
+            yes_within: crate::grants::HELPER_WAIT,
             socket: Some(&socket),
             asked_aloud: false,
         };
@@ -2887,6 +2906,7 @@ mod tests {
         let place = Place {
             state: Some(&state),
             control: &no_control,
+            yes_within: crate::grants::HELPER_WAIT,
             socket: Some(&socket),
             asked_aloud: false,
         };
@@ -3024,6 +3044,7 @@ mod tests {
         let place = Place {
             state: Some(&state),
             control: &control_socket,
+            yes_within: crate::grants::HELPER_WAIT,
             socket: Some(&socket),
             asked_aloud: false,
         };
@@ -3288,6 +3309,7 @@ mod tests {
         let place = Place {
             state: Some(&state),
             control: &control_socket,
+            yes_within: crate::grants::HELPER_WAIT,
             socket: Some(&socket),
             asked_aloud: false,
         };
@@ -3702,7 +3724,15 @@ task={{task="{words}",run="scripts/agent.py"}}
                 serde_json::json!({"error": "a skill's tasks are off on this lamp"}),
             ],
         );
-        let refuses = || yes_refuses(&socket, "photo-booth", &sha256, &grants);
+        let refuses = || {
+            yes_refuses(
+                &socket,
+                "photo-booth",
+                &sha256,
+                &grants,
+                crate::grants::HELPER_WAIT,
+            )
+        };
         assert_eq!(refuses(), None);
         assert_eq!(refuses(), Some(WAITING));
         assert_eq!(refuses(), Some(CHANGED));
@@ -3881,6 +3911,7 @@ task={{task="{words}",run="scripts/agent.py"}}
         let place = Place {
             state: Some(&state),
             control: &control_socket,
+            yes_within: crate::grants::HELPER_WAIT,
             socket: Some(&socket),
             asked_aloud: false,
         };
@@ -3945,6 +3976,7 @@ task={{task="{words}",run="scripts/agent.py"}}
         let none = Place {
             state: Some(&state),
             control: &control_socket,
+            yes_within: crate::grants::HELPER_WAIT,
             socket: None,
             asked_aloud: false,
         };
@@ -3988,6 +4020,7 @@ task={{task="{words}",run="scripts/agent.py"}}
         let place = Place {
             state: Some(&state),
             control: &control_socket,
+            yes_within: crate::grants::HELPER_WAIT,
             socket: Some(&socket),
             asked_aloud: false,
         };
@@ -4040,6 +4073,7 @@ task={{task="{words}",run="scripts/agent.py"}}
         let place = Place {
             state: Some(&state),
             control: &no_control,
+            yes_within: crate::grants::HELPER_WAIT,
             socket: Some(&socket),
             asked_aloud: false,
         };

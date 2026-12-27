@@ -110,6 +110,9 @@ pub struct ScheduleTold {
     pub delivery: u64,
     pub words: ScheduleWords,
     pub said_unix_ms: i64,
+    /// The sound alone finished the timer. No words were spoken.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ring_only: bool,
 }
 
 impl ScheduleTold {
@@ -119,7 +122,8 @@ impl ScheduleTold {
         }
         for (i, one) in list.iter().enumerate() {
             one.words.check()?;
-            if one.id == 0
+            if (one.ring_only && one.words.kind != ScheduledKind::Timer)
+                || one.id == 0
                 || one.delivery == 0
                 || !(0..=SCHEDULE_MAX_UNIX_MS).contains(&one.said_unix_ms)
                 || list[..i]

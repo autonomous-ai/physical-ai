@@ -1001,7 +1001,7 @@ fn disabled_wrapper_keeps_original_mixer_counts_and_creates_no_speaker_topic() {
 }
 
 #[test]
-fn a_kept_limit_stands_from_the_start_and_its_release_leaves_the_persons_newer_volume() {
+fn a_kept_limit_stands_from_the_start_and_its_release_gives_back_the_day() {
     let (running, _) = Running::outputs(false, true, true, 80, false);
     until("the kept limit", || running.ready());
     assert_eq!(running.control.level.load(Ordering::Acquire), 40);
@@ -1012,13 +1012,13 @@ fn a_kept_limit_stands_from_the_start_and_its_release_leaves_the_persons_newer_v
     let writes = running.control.writes.load(Ordering::Acquire);
     let release = running.private(json!({"op":"caps_remove","source":"night","token":"one"}));
     assert_eq!(release["accepted"], true);
-    assert_eq!(running.control.level.load(Ordering::Acquire), 10);
-    assert_eq!(running.control.writes.load(Ordering::Acquire), writes);
+    assert_eq!(running.control.level.load(Ordering::Acquire), 80);
+    assert_eq!(running.control.writes.load(Ordering::Acquire), writes + 1);
     let again = restriction("one", WALL, Some(40), None);
     let again = running.private(json!({"op":"caps_put","cap":again}));
     assert_eq!(again["active"], false);
     assert_eq!(running.ask("volume_up", json!({}))["ok"], true);
-    assert_eq!(running.control.level.load(Ordering::Acquire), 30);
+    assert_eq!(running.control.level.load(Ordering::Acquire), 100);
 }
 
 #[test]

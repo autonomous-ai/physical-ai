@@ -62,6 +62,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `light/outranked` | – | `pai-skills` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `light/show` | kept | `pai-act`, `pai-light`, `pai-world` |
+| `light/sign` | – | `pai-world` |
 | `light/state` | – | `lamp-update`, `pai-act`, `pai-bridge`, `pai-cloud`, `pai-light`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `ring/unplug_state` | – | `pai-skills` |
 

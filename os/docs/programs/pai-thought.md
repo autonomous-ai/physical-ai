@@ -61,6 +61,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 | It answers | Asked by |
 |---|---|
+| `thought/forget` | `pai-memory` |
 | `thought/found` | `pai-mind` |
 
 | It asks | Answered by |

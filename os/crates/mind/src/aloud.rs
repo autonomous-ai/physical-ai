@@ -1041,6 +1041,7 @@ impl Mind {
         let said_us = line.said_us();
         let called = line.why != Some(CalledWhy::ForMe);
         let care = line.care && !line.is_note();
+        let spoken = !line.is_note() && !self.at_its_time(&answers);
         let start_us = line.start_us;
         let (out, words) = mpsc::channel(16);
         let (over_tx, over) = oneshot::channel();
@@ -1057,7 +1058,7 @@ impl Mind {
             answers: &answers,
             called,
             // A scheduled job runs as a line too, but nobody just asked it.
-            asked: called && !line.is_note() && !self.at_its_time(&answers),
+            asked: called && spoken,
             care: line.care,
             to_them: care,
             lines,
@@ -1082,7 +1083,7 @@ impl Mind {
                 } else if newest() {
                     self.answered(talk.lines);
                 }
-                self.owed_answered(&answers, self.heard_of(&answers, said));
+                self.owed_answered(&answers, spoken, self.heard_of(&answers, said));
                 self.looked_answered(&answers);
                 // What it was waiting for is over: not only at the next look for it.
                 self.find_soon();

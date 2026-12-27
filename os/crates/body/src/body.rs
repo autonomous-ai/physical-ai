@@ -10201,7 +10201,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 stand <= 0.0 && stand_velocity == 0.0
             }
         });
-        if there.is_some() {
+        if let Some((clip, _)) = there {
+            if std::ptr::eq(clip, &clips::STAND) {
+                rest.stood_as_asked();
+            }
             turning = None;
         }
         // A gesture may begin.

@@ -486,10 +486,10 @@ fn every_skill_folder_says_its_kind_and_version() {
     for skill in &skills {
         let version = match skill.name.as_str() {
             "meal-check" => "1.3.0",
-            "quiet-focus" | "dusty-air" => "1.2.0",
+            "quiet-focus" | "dusty-air" | "smoky-air" => "1.2.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
-            "comfort-break" | "smoky-air" | "light-out" | "morning-agenda" | "morning-mail"
+            "comfort-break" | "light-out" | "morning-agenda" | "morning-mail"
             | "not-feeling-well" | "posture" | "rest-your-eyes" | "room-humidity"
             | "room-temperature" | "sip-of-water" | "sit-back" | "stand-up" | "stretch-break"
             | "stuffy-air" | "tomorrows-plan" | "wind-down" => "1.1.0",
@@ -8835,6 +8835,7 @@ fn air_runs(skill: &Path, readings: &[(u64, &'static str, String)]) -> Vec<u64> 
         .collect();
     runs_at(skill, &messages)
         .into_iter()
+        .filter(|(_, calls)| *calls != [Call::Ends])
         .map(|(at, _)| at)
         .collect()
 }
