@@ -451,15 +451,12 @@ pub fn told(
 /// What was known at the time and how the same ask ended. Leave replies
 /// already settled alone except for their public measurements.
 pub(crate) fn since(mut reply: Value, end: &pai_msgs::HappenedAct) -> Value {
-    if !matches!(reply["state"].as_str(), Some("started" | NOT_BEGUN)) && reply["ok"] != "maybe" {
+    if !matches!(reply["state"].as_str(), Some("started" | NOT_BEGUN)) && !is_open(&reply) {
         measurements(&mut reply, &end.changes);
         return reply;
     }
     reply["earlier_state"] = reply["state"].as_str().unwrap_or("unknown").into();
-    reply["ok"] = true.into();
-    if let Some(fields) = reply.as_object_mut() {
-        fields.remove("why");
-    }
+    settles(&mut reply);
     tell(reply, Some(end), true, None)
 }
 
@@ -470,6 +467,19 @@ fn tell(
     begun: bool,
     ahead: Option<String>,
 ) -> Value {
+    if let Some(end) = outcome
+        && RobotOutcome::is_not_known(end.outcome, end.why.as_deref())
+    {
+        measurements(&mut taken, &end.changes);
+        return not_known(taken);
+    }
+    // Nobody knew whether it was taken: only its end tells.
+    if is_open(&taken) {
+        if outcome.is_none() {
+            return taken;
+        }
+        settles(&mut taken);
+    }
     if taken["state"] == NOT_BEGUN {
         let waits = outcome.is_none() && !begun;
         if let Some(fields) = taken.as_object_mut() {
@@ -552,6 +562,23 @@ pub(crate) fn measurements(taken: &mut Value, changes: &[Change]) {
     }
 }
 
+/// Whether what was told of an ask is no answer to it: nobody knew then, and its end still settles it. `no_answer` is told as
+/// not done, as the talk said "done" more often to anything else (contract 0.226), and yet its part may have it.
+pub(crate) fn is_open(told: &Value) -> bool {
+    told["ok"] == "maybe" || told["ok"] == false && told["why"] == "no_answer"
+}
+
+/// `told` of an ask nobody had answered for, now that its end is here.
+pub(crate) fn settles(told: &mut Value) {
+    told["ok"] = true.into();
+    if let Some(fields) = told.as_object_mut() {
+        fields.remove("why");
+        if fields.get("state").is_some_and(|state| state == "not_done") {
+            fields.remove("state");
+        }
+    }
+}
+
 /// What the model is told of an act that is done as it is taken, a setting or a timer, when neither its beginning nor
 /// its end came in [`OUTCOME_WAIT`]. As `started` it was told as done, 12 times of 12 ("There, a bit warmer."); so, "I
 /// asked for warmer, but I can't tell if it took" (27 Dec, #12992).
@@ -569,6 +596,46 @@ pub fn not_known(mut taken: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An act nobody answered for may be done. Its end settles it, whenever that comes, and until then it stands as
+    /// not answered. An end whose part can't tell leaves it open. One that failed, or was let go of, did.
+    #[test]
+    fn what_nobody_knows_is_no_not_done_and_its_end_settles_it() {
+        let act = |went, why: Option<&str>| {
+            pai_msgs::HappenedAct::from(&RobotOutcome {
+                why: why.map(str::to_owned),
+                ..outcome("a-1", went, None)
+            })
+        };
+        let open = crate::acts::not_taken("no_answer");
+        assert!(is_open(&open) && is_open(&not_known(serde_json::json!({}))));
+        assert!(!is_open(&crate::acts::not_taken("held")));
+        assert_eq!(tell(open.clone(), None, false, None), open, "nothing came");
+        let done = since(open.clone(), &act(Went::Did, None));
+        assert_eq!(
+            (&done["ok"], &done["state"]),
+            (&true.into(), &"done".into())
+        );
+        assert!(done["why"].is_null(), "{done}");
+        let taken = serde_json::json!({"ok": true});
+        for (went, why, told) in [
+            (Went::Failed, RobotOutcome::NOT_KNOWN, "maybe"),
+            (Went::Failed, RobotOutcome::UNCERTAIN, "maybe"),
+            (Went::Failed, "servo", "failed"),
+            // Its part had it on no list once its time was over: nobody has it.
+            (Went::Dropped, "no_answer", "dropped"),
+            (Went::Dropped, RobotOutcome::NOT_KNOWN, "dropped"),
+        ] {
+            for before in [&taken, &open] {
+                let result = tell(before.clone(), Some(&act(went, Some(why))), true, None);
+                let is = match result["ok"] == "maybe" {
+                    true => &result["ok"],
+                    false => &result["state"],
+                };
+                assert_eq!(is, told, "{went:?} {why}: {result}");
+            }
+        }
+    }
 
     /// Work that waited for its turn and then failed isn't told as begun, whichever comes first, its end or
     /// the list that says so.

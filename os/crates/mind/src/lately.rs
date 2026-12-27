@@ -7,7 +7,8 @@ use crate::held::Deed;
 use crate::now::for_how_long;
 use crate::{Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago, person_with};
 use pai_msgs::{
-    Change, Effect, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened,
+    Change, Effect, Happened, HappenedAct, HappenedLine, RobotOutcome, Went, WorldEventKind,
+    WorldHappened,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -830,6 +831,9 @@ fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
     let why = (act.why.as_deref()).map_or_else(String::new, |why| format!(" ({why})"));
     let went = match act.outcome {
+        _ if RobotOutcome::is_not_known(act.outcome, act.why.as_deref()) => {
+            format!("nobody can tell whether your {name} was done")
+        }
         Went::Did => match act.effect.and_then(pai_msgs::Effect::in_words) {
             Some(effect) => format!("you did {name}, {effect}"),
             None => format!("you did {name}"),
@@ -896,8 +900,11 @@ fn deed_in_words(
     };
     // With its end told, nobody has to guess any more ([`crate::outcomes::not_known`]).
     let mut result = deed.result.clone();
-    if result["ok"] == "maybe" && end.is_some() {
-        result["ok"] = true.into();
+    let lost = end.is_some_and(|end| RobotOutcome::is_not_known(end.outcome, end.why.as_deref()));
+    if lost {
+        result["ok"] = "maybe".into();
+    } else if end.is_some() && crate::outcomes::is_open(&result) {
+        crate::outcomes::settles(&mut result);
     }
     let result = &result;
     let field = |name: &str| {
@@ -970,6 +977,7 @@ fn deed_in_words(
         }
     };
     let ended = match result["ok"] == "maybe" {
+        true if lost => "and nobody can tell whether it was done",
         true => "and nobody can tell yet whether it was done",
         false => &ended,
     };
@@ -1165,6 +1173,33 @@ mod tests {
                 deed_in_words(&red(result), false, None, None),
                 format!("as somebody asked: light {{\"to\":\"red\"}}, {told}")
             );
+        }
+        // Nobody answered: its end settles it, and where the end can't tell either it stays open.
+        let ended = |outcome: &str, why: Option<&str>| -> HappenedAct {
+            serde_json::from_value(
+                json!({"who": "light", "what": "light.red", "outcome": outcome, "why": why}),
+            )
+            .unwrap()
+        };
+        let open = crate::acts::not_taken("no_answer");
+        for (end, told) in [
+            (None, "not done (no_answer)"),
+            (Some(ended("did", None)), "done"),
+            (
+                Some(ended("failed", Some("not_known"))),
+                "and nobody can tell whether it was done",
+            ),
+            (
+                Some(ended("failed", Some("servo"))),
+                "it didn't work (servo)",
+            ),
+            (
+                Some(ended("dropped", Some("no_answer"))),
+                "it didn't start (no_answer)",
+            ),
+        ] {
+            let words = deed_in_words(&red(open.clone()), false, end.as_ref(), None);
+            assert!(words.ends_with(&format!(", {told}")), "{words}");
         }
         let begun = json!({"ok": true, "state": "started"});
         let work = deed_in_words(&red(begun), false, None, Some("failed"));
