@@ -42,6 +42,8 @@ pub mod why {
     pub const LATE: &str = "late";
     /// `pai-search` said it couldn't, or its answer couldn't be read.
     pub const FAILED: &str = "failed";
+    /// Another look for the same person isn't told yet, and whether this asks for something else is the model's to say.
+    pub const ONE_IS_OUT: &str = "one_is_out";
     /// As many are looked up already as `pai-cloud` allows, so it wasn't.
     pub const BUSY: &str = "busy";
     /// It was about here, and no area is set, or not any more.

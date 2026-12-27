@@ -121,6 +121,8 @@ pub(crate) struct Looked {
     knew: Vec<String>,
     /// Who was in view then ([`in_view`]).
     before_whom: Vec<String>,
+    /// The last line whose call was told that this is out ([`Mind::one_is_out`]).
+    named_to: Option<String>,
 }
 
 /// What the next turn that tells it does.
@@ -337,6 +339,9 @@ impl Mind {
         if let Some(there) = self.looks_already(&asked, &query) {
             return json!({"ok": true, "state": "started", "told": goes_on(heard, there)});
         }
+        if let Some(told) = self.one_is_out(&asked) {
+            return json!({"ok": false, "why": search::why::ONE_IS_OUT, "told": told});
+        }
         match self.look(asked, query) {
             true => json!({"ok": true, "state": "started", "told": begun(heard)}),
             false => json!({"ok": false, "why": search::why::FAILED}),
@@ -350,15 +355,9 @@ impl Mind {
     fn looks_already(&self, asked: &AskedFor, query: &search::Query) -> Option<bool> {
         let mut looked = self.looked.lock().ok()?;
         let one = looked.iter_mut().find(|one| {
-            let end = (one.request.as_ref())
-                .and_then(|request| self.actors.outcome(&request.id, Instant::now()));
-            let told = match end {
-                Some(end) => is_over(&end),
-                None => !one.said.is_empty(),
-            };
             (&one.words, one.here) == (&query.words, query.here)
                 && (&one.asked.person, one.asked.care) == (&asked.person, asked.care)
-                && !told
+                && !self.is_told(one)
                 && !self.ended_by_them(&one.asked)
         })?;
         one.told_in = Some(asked.line.clone());
@@ -370,6 +369,49 @@ impl Mind {
         let there = one.found.is_some();
         self.tell_looking(looked);
         Some(there)
+    }
+
+    /// What a call is told, once for its line, while something else is looked up for whoever `asked` since an earlier
+    /// line: what, and since when. Asked again, the model has a word in another place, or a year more, in each query,
+    /// so that they are the same can't be seen by the words: told only before it called, it searched again in 5 and 6 of
+    /// 12 (27 Dec). Called once more in that answer, it is something else, and is looked up.
+    fn one_is_out(&self, asked: &AskedFor) -> Option<String> {
+        let mut looked = self.looked.lock().ok()?;
+        let open = |one: &Looked| {
+            one.asked.line != asked.line
+                && !one.words.is_empty()
+                && (&one.asked.person, one.asked.care) == (&asked.person, asked.care)
+                && !self.is_told(one)
+                && !self.ended_by_them(&one.asked)
+        };
+        let mut out = Vec::new();
+        for one in looked.iter_mut() {
+            if open(one) && one.named_to.as_ref() != Some(&asked.line) {
+                one.named_to = Some(asked.line.clone());
+                let since = clock::now_us().saturating_sub(one.asked.looks_us);
+                let stands = match one.found {
+                    None => "nothing has come back yet",
+                    Some(_) => "the answer is there",
+                };
+                let since = crate::timers::length(since / 1_000_000);
+                out.push(format!("{}, for {since}: {stands}", json!(one.words)));
+            }
+        }
+        (!out.is_empty()).then(|| {
+            format!(
+                "This call looked nothing up. You are looking up for them already: {}. What comes you tell them \
+                 yourself, in a line of its own. If they only ask for that once more, tell them in a few words that you \
+                 are still at it. If this is something else, call it again now, and it is looked up.",
+                out.join("; ")
+            )
+        })
+    }
+
+    /// Whether they are hearing what came of `one`, or have.
+    fn is_told(&self, one: &Looked) -> bool {
+        let end = (one.request.as_ref())
+            .and_then(|request| self.actors.outcome(&request.id, Instant::now()));
+        end.map_or(!one.said.is_empty(), |end| is_over(&end))
     }
 
     /// Tells the world which lines something is still looked up for, and what, when that has changed
@@ -468,6 +510,7 @@ impl Mind {
                 said: String::new(),
                 knew: Vec::new(),
                 before_whom: Vec::new(),
+                named_to: None,
             });
         }
         self.tell_looking(looked);
@@ -494,6 +537,7 @@ impl Mind {
             said: String::new(),
             knew: Vec::new(),
             before_whom: Vec::new(),
+            named_to: None,
         };
         let Ok(mut looked) = self.looked.lock() else {
             return false;
@@ -1543,13 +1587,15 @@ mod tests {
     }
 
     /// Nothing came yet, and they ask once more: one search, and what comes is told once, behind the answer to the
-    /// newer line and as what that asked. Another's question, other words, one after a stop, and one after
-    /// it was told each are a search of their own.
+    /// newer line and as what that asked. With other words the model is told what is out, and says whether it is
+    /// something else. Another's question, one after a stop, and one after it was told each are a search of their own.
     #[tokio::test]
     async fn asked_once_more_meanwhile_it_is_looked_up_once_and_told_once() {
         const BEN: &str = "p-fedcba9876543210";
-        for how in ["", "there", "unheard", "another", "words", "stopped", "cut"] {
-            let query = if how == "words" {
+        for how in [
+            "", "there", "unheard", "another", "words", "reworded", "stopped", "cut",
+        ] {
+            let query = if how.ends_with("words") || how == "reworded" {
                 "rain in Hue tonight"
             } else {
                 "rain in Hue"
@@ -1558,6 +1604,10 @@ mod tests {
             let mut turns = vec![looks(), Turn::says(&["Let me look."])];
             turns.extend(begun.then(|| Turn::says(&["Rain until six."])));
             turns.push(Turn::says(&[]).calling(search::NAME, json!({"query": query})));
+            // Told that the first is out, it says that this is something else by calling again.
+            if how == "words" {
+                turns.push(Turn::says(&[]).calling(search::NAME, json!({"query": query})));
+            }
             turns.push(Turn::says(&["Still looking."]));
             turns.push(Turn::says(&["Rain until six."]));
             let (room, web, mind, model) = lamp(turns);
@@ -1595,15 +1645,19 @@ mod tests {
                 joins,
                 "{how}: {told}"
             );
+            let named = "This call looked nothing up. You are looking up for them already: ";
+            let other = how == "words" || how == "reworded";
+            assert_eq!(told.contains(named), other, "{how}: {told}");
+            let once = joins || how == "reworded";
             for _ in 0..200 {
-                if joins || room.queries.lock().unwrap().len() == 2 {
+                if once || room.queries.lock().unwrap().len() == 2 {
                     break;
                 }
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             assert_eq!(
                 room.queries.lock().unwrap().len(),
-                if joins { 1 } else { 2 },
+                if once { 1 } else { 2 },
                 "{how}"
             );
             if joins {
