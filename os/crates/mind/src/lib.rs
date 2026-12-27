@@ -817,6 +817,10 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
     }
     let whose = match (light.whose, &light.skill) {
         (LightOwner::Person, _) => "the person's own light".to_owned(),
+        // Told as its own, the thinking takes it back at the next "sorry" in the room.
+        (LightOwner::Lamp, _) if light.asked_by.is_some() => {
+            "the light a person asked you for".to_owned()
+        }
         (LightOwner::Lamp, _) => "the light you asked for".to_owned(),
         (LightOwner::Mood, _) => "your mood's glow".to_owned(),
         (LightOwner::Skill, Some(skill)) => format!("the light of the skill {skill}"),

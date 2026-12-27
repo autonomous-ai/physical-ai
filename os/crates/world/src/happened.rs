@@ -40,6 +40,8 @@ pub(crate) struct List {
     withheld: VecDeque<(String, Withheld)>,
     /// The cut ends of the lamp's words, told before those words: the voice says the end at once.
     ends: VecDeque<(String, u64, HappenedCut)>,
+    /// Who asked for an act, by its id, as `act/turns` said it.
+    asked: VecDeque<(String, String)>,
     /// The asks whose cut end is told with their words.
     cut: VecDeque<String>,
     /// What was said by then goes: when the last forget was read here.
@@ -374,10 +376,44 @@ impl List {
         self.ends.push_back(end);
     }
 
+    /// The act `id` was asked for in `by`. Told on another topic than its end, so either may be read first.
+    pub(crate) fn asked(&mut self, id: &str, by: &str) {
+        let mut told = self.entries.iter_mut().chain(&mut self.new);
+        if let Some(went) = told
+            .find(|told| told.went.is_some() && told.r#ref.as_deref() == Some(id))
+            .and_then(|told| told.went.as_mut())
+        {
+            went.asked_by = Some(by.to_owned());
+            return;
+        }
+        if self.asked.iter().any(|(ask, _)| ask == id) {
+            return;
+        }
+        if self.asked.len() == LINES_KEPT {
+            self.asked.pop_front();
+        }
+        self.asked.push_back((id.to_owned(), by.to_owned()));
+    }
+
+    /// In what a person asked for the act `id`, if anybody has said so.
+    pub(crate) fn asked_by(&self, id: &str) -> Option<String> {
+        let waits = self.asked.iter().find(|(ask, _)| ask == id);
+        waits.map(|(_, by)| by.clone()).or_else(|| {
+            let mut told = self.entries.iter().chain(&self.new);
+            let told =
+                told.find(|told| told.went.is_some() && told.r#ref.as_deref() == Some(id))?;
+            told.went.as_ref()?.asked_by.clone()
+        })
+    }
+
     /// What an act came to.
     pub(crate) fn outcome(&mut self, outcome: &RobotOutcome) {
+        let mut went = HappenedAct::from(outcome);
+        if let Some(at) = self.asked.iter().position(|(id, _)| *id == outcome.ask) {
+            went.asked_by = self.asked.remove(at).map(|(_, by)| by);
+        }
         self.new.push(Happened {
-            went: Some(HappenedAct::from(outcome)),
+            went: Some(went),
             ..entry(
                 WorldEventKind::Outcome,
                 outcome.at_us,

@@ -793,6 +793,40 @@ fn a_parts_end_is_taken_and_words_where_a_code_goes_are_not() {
     assert_eq!(view.lamp.clone().unwrap().last[0].act, "sip_of_water");
 }
 
+/// Every nod in an answer was told as one a person had asked for, for both have the line as their cause (Mirror replay
+/// on #12992, 27 Dec 2026). `pai-act` says which is asked, on a topic of its own: before the act's end or behind it.
+#[test]
+fn an_act_is_kept_with_the_line_that_asked_for_it() {
+    let mut run = Replay::new();
+    let turn = |id: &str, asked_by: Option<&str>| json!({"id": id, "cause": "l-1", "asked_by": asked_by, "from": "talk", "kind": "body", "turn": "given", "at_us": T0});
+    let ends = |run: &mut Replay, id: &str, who: &str| {
+        run.ended(
+            who,
+            T0 + S,
+            told(who, id, Some("l-1"), "move.nod", "did", T0 + S),
+        );
+    };
+    run.feed(Input::Turns, "act", T0, turn("d-1-0", Some("l-1")));
+    ends(&mut run, "d-1-0", "body");
+    ends(&mut run, "d-1-1", "body");
+    // The nod marked in the answer.
+    run.feed(Input::Turns, "act", T0, turn("d-1-2", None));
+    ends(&mut run, "d-1-2", "body");
+    // Work's own request says it.
+    ends(&mut run, "d-1-3", "tasks");
+    let asked = |run: &mut Replay| -> Vec<Option<String>> {
+        let list = run.world.view(T0 + S, false).happened.unwrap().entries;
+        let went = list.into_iter().filter_map(|one| one.went);
+        went.map(|went| went.asked_by).collect()
+    };
+    let line = Some("l-1".to_owned());
+    assert_eq!(asked(&mut run), [line.clone(), None, None, line.clone()]);
+    // Told already, and `pai-act`'s word of it read only now.
+    run.feed(Input::Turns, "act", T0, turn("d-1-1", Some("l-1")));
+    assert_eq!(asked(&mut run), [line.clone(), line.clone(), None, line]);
+    assert_eq!(run.counts.unreadable, 0);
+}
+
 /// An act of the library's is one thing the lamp did: `tada`, a rise, a light and two sweeps, was
 /// told as four (contract 0.197). An ask that some other thing caused is told as before.
 #[test]
@@ -3404,6 +3438,51 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     run.feed(Input::LightShow, "light", begun + 5 * S, person.clone());
     let back = light(&mut run, begun + 5 * S).unwrap();
     assert_eq!((back.whose, back.since_us), (own.whose, own.since_us));
+    // A light the lamp carries out for a person keeps in which line they asked, whichever is told first; its own idea
+    // names none.
+    let turn = |id: &str, by: Option<&str>| {
+        json!({"id": id, "cause": "l-1", "asked_by": by, "from": "talk", "kind": "light",
+            "turn": "given", "at_us": T0})
+    };
+    let at = begun + 5 * S;
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-1-0"), at),
+    );
+    assert_eq!(light(&mut run, at).unwrap().asked_by, None);
+    run.feed(Input::Turns, "act", at, turn("d-1-0", Some("l-1")));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-1-0"), at),
+    );
+    let asked = light(&mut run, at).unwrap();
+    assert_eq!(
+        (asked.whose, asked.asked_by.as_deref()),
+        (LightOwner::Lamp, Some("l-1"))
+    );
+    run.feed(Input::Turns, "act", at, turn("d-2-0", Some("l-2")));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("d-2-0"), at),
+    );
+    assert_eq!(
+        light(&mut run, at).unwrap().asked_by.as_deref(),
+        Some("l-2")
+    );
+    run.feed(Input::Turns, "act", at, turn("s-3-0", None));
+    run.feed(
+        Input::LightShow,
+        "light",
+        at,
+        over("pai-act", Some("s-3-0"), at),
+    );
+    assert_eq!(light(&mut run, at).unwrap().asked_by, None);
     // Each asker by its name, in this one place.
     for (source, whose) in [
         ("pai-act", LightOwner::Lamp),

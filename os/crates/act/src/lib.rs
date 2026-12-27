@@ -1610,6 +1610,8 @@ impl Act {
         let told = ActTurn {
             id: request.id.clone(),
             cause: request.cause.clone(),
+            asked_by: request.asked_by.clone(),
+            of: turns::line_of(request).map(str::to_owned),
             from: request.from,
             kind: request.action.kind,
             turn: turn.into(),
@@ -5995,6 +5997,59 @@ mod tests {
                 ("9-6", "talk", "held"),
             ]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Contract 0.443: an act's turn says what it belongs to, an answer's too and a nod's in it, of which nobody is said
+    /// to have asked; the lamp's own idea names nothing.
+    #[test]
+    fn a_turn_says_what_its_act_belongs_to() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-al-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (pai_msgs::ActTurn::TOPIC, pai_msgs::ActTurn::TYPE);
+        let mut turns = bus.subscribe_typed(topic, "test", kind).unwrap();
+        for (id, more, asked_by, of) in [
+            (
+                "d-1-s1",
+                json!({"action": {"kind": "talk", "what": "Yes.", "answers": "l-1"}}),
+                None,
+                Some("l-1"),
+            ),
+            (
+                "d-1-a1",
+                json!({"asked_by": "l-1"}),
+                Some("l-1"),
+                Some("l-1"),
+            ),
+            (
+                "d-1-m1",
+                json!({"when": {"of": "l-1", "mark": "m1"}}),
+                None,
+                Some("l-1"),
+            ),
+            ("s-1-0", json!({}), None, None),
+        ] {
+            let mut asked = json!({"id": id, "at_us": 5, "cause": "d-1", "from": "talk",
+                "action": {"kind": "body", "what": "nod"}});
+            for (field, value) in more.as_object().unwrap() {
+                asked[field] = value.clone();
+            }
+            let asked = serde_json::from_value(asked).unwrap();
+            act.taken(&asked, turns::Taken::Passed("busy"), 7);
+            let turn = turns.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let turn: pai_msgs::ActTurn = turn.parse().unwrap();
+            assert_eq!(
+                (
+                    turn.id.as_str(),
+                    turn.asked_by.as_deref(),
+                    turn.of.as_deref()
+                ),
+                (id, asked_by, of)
+            );
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 
