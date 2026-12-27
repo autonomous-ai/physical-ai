@@ -9636,22 +9636,84 @@ async fn handover_late_refusal_reaches_the_same_reader_only_once() {
     assert!(mind.early_refusals(0).is_empty());
 }
 
+struct PausedJob(mpsc::UnboundedSender<mpsc::Sender<crate::model::Piece>>);
+impl crate::model::Model for PausedJob {
+    fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+        let (tx, rx) = mpsc::channel(4);
+        if ask.messages[0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("A lamp that talks with people at home hands")
+        {
+            self.0.send(tx).unwrap();
+        }
+        rx
+    }
+}
+
+#[tokio::test]
+async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
+    for (next, beside, repeats) in [
+        ("Send the mail", false, true),
+        ("Send the mail", true, true),
+        ("Find the books", true, false),
+    ] {
+        let held = Handed::answering(Ok(()));
+        let talk = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
+            Turn::says(&[]).calling(START_TASK, json!({"task":next, "beside":beside})),
+            Turn::says(&["Queued."]),
+        ]);
+        let mind = Mind::with_tasks(
+            talk.clone(),
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            held.clone(),
+        );
+        let (sent, mut questions) = mpsc::unbounded_channel();
+        mind.thinks_first_with(Arc::new(PausedJob(sent)));
+        hear(
+            &mind,
+            said_by("l-20", "Send the mail and find the books.", Some(1)),
+        )
+        .await;
+        let first = mind.preparing().expect("still choosing");
+        let early = held.asks();
+        assert_eq!(
+            early.len(),
+            usize::from(!repeats),
+            "{next}, beside {beside}"
+        );
+        if repeats {
+            let result = json!(talk.asked().last().unwrap().messages).to_string();
+            assert!(result.contains("already_queued"), "{result}");
+        } else {
+            assert_eq!(early[0].2, next);
+        }
+        for _ in 0..3 {
+            let stream = tokio::time::timeout(Duration::from_secs(5), questions.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            stream
+                .send(crate::model::Piece::Text("yes".into()))
+                .await
+                .unwrap();
+            stream.send(crate::model::Piece::Done).await.unwrap();
+        }
+        sent_after_selection(&mind).await;
+        let sent = held.asks();
+        assert_eq!(sent.len(), early.len() + 1);
+        let (_, ask, job) = sent.last().unwrap();
+        assert_eq!(job, "Send the mail");
+        assert_eq!(ask.id, first.id);
+        assert!(ask.handover.before.is_some());
+    }
+}
+
 #[tokio::test]
 async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
-    struct Paused(mpsc::UnboundedSender<mpsc::Sender<crate::model::Piece>>);
-    impl crate::model::Model for Paused {
-        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
-            let (tx, rx) = mpsc::channel(4);
-            if ask.messages[0]["content"]
-                .as_str()
-                .unwrap()
-                .starts_with("A lamp that talks with people at home hands")
-            {
-                self.0.send(tx).unwrap();
-            }
-            rx
-        }
-    }
     for (cancel, answered, next, who, calls_stop) in [
         (
             false,
@@ -9693,7 +9755,7 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
             held.clone(),
         );
         let (sent, mut questions) = mpsc::unbounded_channel();
-        mind.thinks_first_with(Arc::new(Paused(sent)));
+        mind.thinks_first_with(Arc::new(PausedJob(sent)));
         let (_, words) = tokio::time::timeout(
             Duration::from_secs(5),
             hear(&mind, said_by("l-20", "Send the mail.", Some(1))),

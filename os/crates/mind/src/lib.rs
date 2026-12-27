@@ -4417,15 +4417,22 @@ impl Mind {
             return (Some(Act::new("tasks", "run", not)), told);
         }
         ask.tell = !is_skill && call.args["tell"] == true;
-        if self
-            .reserve_job(line, answer, &ask, skill.as_deref(), &task)
-            .is_some()
-        {
-            let mut told = serde_json::json!({"state":"preparing","begun":false,"now":"The request is queued here. It has not been sent to the worker yet."});
-            if !is_skill {
-                work::job_reply(&mut told, &call.args);
+        use tasks::Reservation;
+        let reservation = self.reserve_job(line, answer, &ask, skill.as_deref(), &task);
+        match &reservation {
+            Reservation::Queued(id) | Reservation::Existing(id) => {
+                let mut told = serde_json::json!({"state":"preparing","begun":false,"queued":id,
+                    "already_queued":matches!(reservation, Reservation::Existing(_)),
+                    "now":"The request is queued here. It has not been sent to the worker yet."});
+                if !is_skill {
+                    work::job_reply(&mut told, &call.args);
+                }
+                return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
             }
-            return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
+            Reservation::Busy => return (None, serde_json::json!({"ok":false,"why":"busy"})),
+            // Independent work can still go alongside without borrowing
+            // the first job's questions or the answers to them.
+            Reservation::OtherJob | Reservation::Direct => {}
         }
         // A forget before selection must not fall through to a bare request.
         let senses = self.senses.clone();

@@ -728,6 +728,14 @@ pub(super) struct Reservations {
     refused: Vec<(TasksRequest, String)>,
 }
 
+pub(super) enum Reservation {
+    Queued(String),
+    Existing(String),
+    OtherJob,
+    Direct,
+    Busy,
+}
+
 struct Preparing {
     request: TasksRequest,
     face: Option<String>,
@@ -977,24 +985,43 @@ impl crate::Mind {
         ask: &TaskAsk,
         skill: Option<&str>,
         task: &str,
-    ) -> Option<()> {
-        let context = self.context(line, answer)?;
-        let mind = self.me.upgrade()?;
-        let tasks = self.tasks.clone()?;
+    ) -> Reservation {
+        let context = self.context(line, answer);
         let request = ask.request(skill, task);
         let (cancel, withdrawn) = tokio::sync::oneshot::channel();
-        {
-            let mut jobs = self.jobs.lock().ok()?;
-            if jobs.preparing.is_some() {
-                return None;
+        let (mind, tasks, context) = {
+            let Ok(mut jobs) = self.jobs.lock() else {
+                return Reservation::Busy;
+            };
+            // A look back can repeat the call with a new action number.
+            // Check even a bare call and one marked as alongside other work.
+            if let Some(job) = &jobs.preparing {
+                let p = &job.request;
+                let same_action = p.cause.is_some()
+                    && p.cause == request.cause
+                    && p.person == request.person
+                    && p.skill == request.skill
+                    && p.on == request.on
+                    && p.words == request.words;
+                return if p.id == request.id || same_action {
+                    Reservation::Existing(p.id.clone())
+                } else {
+                    Reservation::OtherJob
+                };
             }
+            let (Some(mind), Some(tasks), Some(context)) =
+                (self.me.upgrade(), self.tasks.clone(), context)
+            else {
+                return Reservation::Direct;
+            };
             jobs.preparing = Some(Preparing {
                 request: request.clone(),
                 face: line.face.clone(),
                 voice: line.voice,
                 cancel: Some(cancel),
             });
-        }
+            (mind, tasks, context)
+        };
         let mut launch = ask.clone();
         tokio::spawn(async move {
             // A follow-up can ask about this job while it is still choosing.
@@ -1067,7 +1094,7 @@ impl crate::Mind {
                 }
             }
         });
-        Some(())
+        Reservation::Queued(ask.id.clone())
     }
 }
 
