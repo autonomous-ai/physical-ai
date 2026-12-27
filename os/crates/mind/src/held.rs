@@ -237,6 +237,10 @@ pub struct Telling {
     heard: Option<u32>,
     /// It is written to its end.
     whole: bool,
+    /// The voice has said it to its end.
+    said: bool,
+    /// The ask that told them what their agent brought, where it is the rest of that ([`Held::keep`]).
+    job: Option<String>,
     /// Its marks, each with how many of its characters come before it.
     marks: Vec<(usize, Marked)>,
 }
@@ -461,6 +465,8 @@ pub struct Held {
     telling: Mutex<Option<Telling>>,
     /// What was cut before the last answer, or cut of that one, once a line came after it. The oldest first.
     paused: Mutex<Vec<Paused>>,
+    /// The jobs whose rest was let go of after [`KEPT_FOR`], until each is owed again ([`Held::rest_is`]).
+    unwanted: Mutex<Vec<String>>,
     /// The act the last "wait" ended.
     ended: Mutex<Option<Ended>>,
     asked: Mutex<VecDeque<Asked>>,
@@ -840,6 +846,8 @@ impl Held {
                     cut: false,
                     heard: None,
                     whole: false,
+                    said: false,
+                    job: None,
                     marks: Vec::new(),
                 });
             }
@@ -895,6 +903,8 @@ impl Held {
             cut: true,
             heard: Some(heard),
             whole: true,
+            said: false,
+            job: Some(ask.to_owned()),
             marks: Vec::new(),
         };
         let rest = Paused::of(told, now, false);
@@ -905,14 +915,21 @@ impl Held {
         kept
     }
 
-    /// How the rest of `decision`'s words stands.
-    pub(crate) fn rest_is(&self, decision: &str, last: Option<&Judged>, stopped_us: u64) -> RestIs {
+    /// How the rest of what the ask `job` told stands. It counts as heard once the voice has said it, not when it is
+    /// written.
+    pub(crate) fn rest_is(&self, job: &str, last: Option<&Judged>, stopped_us: u64) -> RestIs {
         let telling = self.telling.lock().ok().and_then(|told| told.clone());
+        let telling = telling.filter(|told| told.said);
         let Ok(mut paused) = self.paused.lock() else {
-            return RestIs::Over;
+            return RestIs::Kept;
         };
-        let Some(at) = (paused.iter()).position(|one| one.told.decision == decision) else {
-            return RestIs::Over;
+        let of = |one: &Paused| one.told.job.as_deref() == Some(job);
+        let Some(at) = paused.iter().position(of) else {
+            let unwanted = self.unwanted.lock().ok().and_then(|mut unwanted| {
+                let at = unwanted.iter().position(|one| one == job)?;
+                Some(unwanted.remove(at))
+            });
+            return unwanted.map_or(RestIs::Over, |_| RestIs::Unwanted);
         };
         let cut = telling.as_ref().is_some_and(|told| told.cut);
         if self.was_heard(&paused[at], telling.as_ref(), cut) {
@@ -944,6 +961,15 @@ impl Held {
         };
         let (by, ago) = (kept.or_else(asked)).unwrap_or_else(|| (Sayer::default(), ago));
         crate::rest::somebody_came(&by, ago, world)
+    }
+
+    /// The voice has said all of the answer to `line`.
+    pub(crate) fn said(&self, line: &str) {
+        if let Ok(mut telling) = self.telling.lock()
+            && let Some(told) = telling.as_mut().filter(|told| told.line == line)
+        {
+            told.said = true;
+        }
     }
 
     /// All `decision` says is written.
@@ -1098,7 +1124,17 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         let telling = self.telling.lock().ok()?.take();
         let kept = self.kept_after(telling.as_ref(), last, stopped_us, speaks);
         if let (Some(kept), Ok(mut paused)) = (kept, self.paused.lock()) {
-            *paused = kept;
+            let before = std::mem::replace(&mut *paused, kept);
+            let cut = telling.as_ref().is_some_and(|told| told.cut);
+            let aged = before.into_iter().filter(|one| {
+                one.at.elapsed() > KEPT_FOR && !self.was_heard(one, telling.as_ref(), cut)
+            });
+            let gone = aged.filter_map(|one| one.told.job);
+            let gone =
+                gone.filter(|job| !paused.iter().any(|one| one.told.job.as_ref() == Some(job)));
+            if let Ok(mut unwanted) = self.unwanted.lock() {
+                unwanted.extend(gone);
+            }
         }
         told
     }
@@ -1128,6 +1164,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
+                newer.told.job.clone_from(&paused.told.job);
                 return false;
             }
             stays(paused, last, stopped_us) && !self.was_heard(paused, last_one, cut.is_some())

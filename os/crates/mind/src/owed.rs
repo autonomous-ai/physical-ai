@@ -3742,8 +3742,25 @@ mod tests {
         }
         assert_eq!(room.asked.lock().unwrap().len(), 1);
         assert!(room.told.lock().unwrap().is_empty(), "its end is to come");
-        mind.held.telling("l-2", "d-2", "Louder. A fox ran home.");
-        mind.held.whole("d-2");
+        // Cut once more, its rest is still the job's.
+        let go_on = |line: &str, decision: &str| {
+            mind.held.telling(line, decision, "Louder. A fox ran home.");
+            mind.held.whole(decision);
+        };
+        go_on("l-2", "d-2");
+        let cut = crate::CutHeard {
+            line: "l-2".into(),
+            heard: 8,
+            unheard: false,
+        };
+        mind.held.cut(Some("d-2"), Some(&cut));
+        mind.held.for_the_next(None, 0, &speaks);
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty(), "cut again");
+        go_on("l-3", "d-3");
+        mind.work(&now);
+        assert!(room.told.lock().unwrap().is_empty(), "written, not said");
+        mind.held.said("l-3");
         mind.work(&now);
         assert_eq!(room.asked.lock().unwrap().len(), 1);
         assert_eq!(room.told.lock().unwrap().len(), 1, "heard to its end");
