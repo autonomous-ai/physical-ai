@@ -1229,7 +1229,7 @@ impl Act {
         let shows_us = pai_ipc::monotonic_us();
         let over = over.into_iter().filter(|kept| kept.until_us > shows_us);
         let over = over.collect();
-        self.give_back(&request.id, over);
+        self.give_back(&request.id, over, None);
         self.turns.work_over(task);
         // Its act too, which may have let the head go.
         if let Some(playing) = (self.playing).take_if(|playing| playing.request.task == Some(task))
@@ -1309,7 +1309,7 @@ impl Act {
         };
         if let Some(at) = self.lit.iter().position(its) {
             let light = self.lit.remove(at);
-            self.give_back(&request.id, vec![light]);
+            self.give_back(&request.id, vec![light], None);
             return Ok(false);
         }
         let marked = self.phrases.withdraw(id, request.from);
@@ -2046,7 +2046,12 @@ impl Act {
         for light in over.iter().filter(|_| !waits) {
             self.turns.stop_work_of(&light.ask);
         }
-        self.give_back(&stop.id, over);
+        let gone = pai_msgs::LightGone {
+            why: "stopped".to_owned(),
+            by: Some("person".to_owned()),
+            by_ask: Some(stop.id.clone()),
+        };
+        self.give_back(&stop.id, over, Some(&gone));
         if let Some(playing) = self.playing.take() {
             if self.turns.has_head(&playing.request.id) {
                 self.playing = Some(playing);
@@ -2078,8 +2083,9 @@ impl Act {
         }
     }
 
-    /// `lights` are given back for the ask `id`, each at its claim.
-    fn give_back(&mut self, id: &str, lights: Vec<Lit>) {
+    /// `lights` are given back for the ask `id`, each at its claim. `gone`: what took them away before their time; none, and
+    /// their asker had enough of them.
+    fn give_back(&mut self, id: &str, lights: Vec<Lit>, gone: Option<&pai_msgs::LightGone>) {
         for Lit {
             source,
             priority,
@@ -2097,7 +2103,15 @@ impl Act {
                 back: true,
             };
             if let Err(error) = light_request(id, None, source.as_deref(), shown, priority)
-                .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
+                .and_then(|request| {
+                    let request = pai_msgs::LightRequest {
+                        gone: gone.cloned(),
+                        ..request
+                    };
+                    (request.check())
+                        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.0))?;
+                    self.lights.publish_json(pai_ipc::monotonic_us(), &request)
+                })
             {
                 (self.note)(format!("{id}: light not given back: {error}"));
             }
@@ -6822,13 +6836,39 @@ mod tests {
                 named(ActRequest::APP, false, Some("a4")),
             ]
         );
-        let now = pai_ipc::monotonic_us();
-        let over = still_lit(&mut act.lit, now, now);
-        act.give_back("stop-1", over);
+        let (now, stop) = (pai_ipc::monotonic_us(), |at_us: u64| {
+            serde_json::from_value::<pai_msgs::GateStop>(
+                json!({"id": "stop-1", "at_us": at_us, "by": "said"}),
+            )
+            .unwrap()
+        });
+        act.stop(&stop(now), now);
+        // Each says that a person's stop took it away: with nothing said of that, the ring ends it as done.
+        let mut backs = Vec::new();
+        while let Some(message) = ring.recv(Duration::ZERO).unwrap() {
+            let light: pai_msgs::LightRequest = message.parse().unwrap();
+            let gone = light.gone.map(|gone| (gone.why, gone.by, gone.by_ask));
+            backs.push((light.claim.source, light.id, gone));
+        }
+        let by_the_stop = || {
+            Some((
+                "stopped".to_owned(),
+                Some("person".to_owned()),
+                Some("stop-1".to_owned()),
+            ))
+        };
         assert_eq!(
-            heard(),
-            [named(SOURCE, false, None), named("skill:tea", false, None)]
+            backs,
+            [
+                (SOURCE.to_owned(), None, by_the_stop()),
+                ("skill:tea".to_owned(), None, by_the_stop())
+            ]
         );
+        let mut heard = || {
+            let message = ring.recv(Duration::ZERO).unwrap()?;
+            let light: pai_msgs::LightRequest = message.parse().unwrap();
+            Some((light.claim.source, light.id, light.gone))
+        };
         // The computer takes its own back; the app's isn't its to take.
         for (of, gone) in [("a4", false), ("a3", true)] {
             let back: ActRequest = serde_json::from_value(json!({"id": "w", "at_us": 2,
@@ -6838,7 +6878,9 @@ mod tests {
             back.check().unwrap();
             assert_eq!(act.withdraw(&back, 2).is_ok(), gone);
         }
-        assert_eq!(heard(), [named("control:c_1", false, None)]);
+        // It had enough of its own light: that is done, and nothing took it away.
+        assert_eq!(heard(), Some(("control:c_1".to_owned(), None, None)));
+        assert_eq!(heard(), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

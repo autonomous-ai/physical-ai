@@ -551,7 +551,13 @@ impl Act {
         self.lit = stay;
         let over = over.into_iter().filter(|kept| kept.until_us > shows_us);
         let over = over.collect();
-        self.give_back(&id, over);
+        // An act that came to its end has had its light for as long as it wanted it.
+        let gone = (went != Went::Did).then(|| pai_msgs::LightGone {
+            why: why.to_owned(),
+            by: by.as_ref().map(|(by, _)| by.clone()),
+            by_ask: by.as_ref().and_then(|(_, ask)| ask.clone()),
+        });
+        self.give_back(&id, over, gone.as_ref());
         (self.note)(format!("act {id}: over ({went:?} {why})"));
         if let Some(mut ended) = Ended::of(&playing.request) {
             // One that asked for no move and lit the ring was the light's: nobody saw the lamp move. One
