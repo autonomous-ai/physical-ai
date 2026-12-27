@@ -865,6 +865,7 @@ mod tests {
             said_us: S,
             at_us: S,
             ask: "d-1-a1".into(),
+            correction: None,
             by: Sayer::default(),
             words: "Go \"red\"".into(),
             call: crate::model::Call {
