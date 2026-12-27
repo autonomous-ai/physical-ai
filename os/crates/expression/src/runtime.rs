@@ -1622,9 +1622,9 @@ mod unplug_tests {
 
     #[test]
     fn it_starts_at_a_sound_until_a_person_turns_that_off() {
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new(dir.path()).unwrap();
-        assert!(!startle_off(&bus), "nobody said so");
+        let fixture = Fixture::new(true, false);
+        let bus = &fixture.bus;
+        assert!(!startle_off(bus), "nobody said so");
         let skills = |startle_off| pai_msgs::SkillsChanged {
             run: "18b".into(),
             n: 1,
@@ -1641,7 +1641,7 @@ mod unplug_tests {
         for off in [false, true, false] {
             said.publish_json(pai_ipc::monotonic_us(), &skills(off))
                 .unwrap();
-            assert_eq!(startle_off(&bus), off);
+            assert_eq!(startle_off(bus), off);
         }
     }
 

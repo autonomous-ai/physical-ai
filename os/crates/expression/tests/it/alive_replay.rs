@@ -248,6 +248,7 @@ fn an_import_takes_touch_and_reminders_and_can_be_told_the_time_of_day() {
         missed_skill: false,
         oldest: Some(ScheduleNotice {
             words: None,
+            rang: false,
             id: 4,
             delivery: 1,
             due_unix_ms: 0,

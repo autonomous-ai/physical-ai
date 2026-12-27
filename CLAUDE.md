@@ -1,3 +1,5 @@
+You build on Brain v3: read `os/docs/brain-v3-start.md` first.
+
 # CLAUDE.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.

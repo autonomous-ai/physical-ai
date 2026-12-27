@@ -1,7 +1,7 @@
 //! A number for each voice heard lately (`hearing/line`'s `sound.voice`), so that who said a line can be told apart with
 //! no face seen saying it. The prints stay here, in memory only.
 use crate::cosine;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Two prints with a cosine under this are two voices' (`docs/same-voice.md`, on lamp-4ace's recordings).
 pub const DIFFERENT_BELOW: f32 = 0.30;
@@ -20,6 +20,8 @@ pub struct Lately {
     /// The number the newest voice got. None is used twice, also not by the next run of this program, for `world/state`
     /// keeps its lines past a restart: a number is when its voice was first heard, on the host's clock.
     newest: u64,
+    /// How like the last print was to the voice it was likest to: that is what its number, or none, came from.
+    likest: Option<f32>,
 }
 
 impl Lately {
@@ -38,6 +40,7 @@ impl Lately {
         let likest = (voices.into_iter())
             .map(|(voice, (sum, lines))| (voice, sum / lines))
             .max_by(|(_, a), (_, b)| a.total_cmp(b));
+        self.likest = likest.map(|(_, like)| like);
         let voice = match likest {
             Some((voice, like)) if like >= SAME_FROM => voice,
             Some((_, like)) if like >= DIFFERENT_BELOW => return None,
@@ -54,9 +57,21 @@ impl Lately {
         Some(voice)
     }
 
+    /// How many voices are held.
+    pub fn voices(&self) -> usize {
+        let voices: BTreeSet<u64> = self.prints.iter().map(|(voice, _)| *voice).collect();
+        voices.len()
+    }
+
+    /// How like the last print was to the likest voice held then, in hundredths; none when there was none to hold it against.
+    pub fn likest(&self) -> Option<i32> {
+        self.likest.map(|like| (like * 100.0).round() as i32)
+    }
+
     /// Every voice heard so far is let go: nobody heard after it is told to be one heard before.
     pub fn forget(&mut self) {
         self.prints.clear();
+        self.likest = None;
     }
 }
 
@@ -84,9 +99,18 @@ mod tests {
     fn a_print_neither_plainly_the_voice_nor_plainly_another_has_no_number() {
         let mut lately = Lately::default();
         assert_eq!(lately.number(at(0.0), 100), Some(100));
+        assert_eq!(
+            (lately.voices(), lately.likest()),
+            (1, None),
+            "nobody to hold it against"
+        );
         assert_eq!(lately.number(at(68.0), 200), None);
+        assert_eq!((lately.voices(), lately.likest()), (1, Some(37)));
         assert_eq!(lately.number(at(62.0), 300), Some(100));
         assert_eq!(lately.number(at(-75.0), 400), Some(400));
+        assert_eq!(lately.voices(), 2);
+        lately.forget();
+        assert_eq!((lately.voices(), lately.likest()), (0, None));
     }
 
     #[test]
