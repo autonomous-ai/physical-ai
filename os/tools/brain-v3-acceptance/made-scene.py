@@ -725,8 +725,6 @@ def stops(draw):
     return events, turns, cases
 
 
-# How fast a question is said.
-WORDS_A_SECOND = 2.5
 QUESTIONS = (("how tall is the Eiffel Tower", "Three hundred and thirty meters."), ("what is the capital of Peru", "Lima."),
              ("how many legs has a spider", "Eight."), ("who painted the Mona Lisa", "Leonardo da Vinci."),
              ("what is seven times eight", "Fifty six."), ("which planet is the biggest", "Jupiter."),
@@ -740,12 +738,8 @@ def beside(draw):
     draw.shuffle(lasts)
     events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 13.0
     for (question, answer), long in zip(asks, lasts):
-        # A question takes its time, as on a lamp: its name is heard while it is still being said.
-        line, after = f"Hey Lamp, {question}?", draw.choice((0.1, 0.3, 0.5))
-        over = round(now + len(line.split()) / WORDS_A_SECOND, 1)
-        events.append((now, f"speak {at(over)} {line}"))
-        now = over
-        events.append((now + after, f"sound {at(now + after + long)}"))
+        after = draw.choice((0.1, 0.3, 0.5))
+        events += [(now, f"say Hey Lamp, {question}?"), (now + after, f"sound {at(now + after + long)}")]
         turns.append({"when": question, "first_ms": 700, "say": answer})
         cases.append({"question": question, "answer": answer, "sound_s": long, "after_s": after})
         now += after + long + 14
@@ -959,12 +953,11 @@ def unnamed(draw):
         if how in ("goes on", "to another, in its window"):   # a talk is open: it has just answered
             question, first = next(asks)
             events.append((now, f"say Hey Lamp, {question}?"))
-            turns.append({"when": question, "again": True, "first_ms": 400, "say": first})
+            turns.append({"when": question, "first_ms": 400, "say": first})
             now += draw.choice((6, 7))
         events.append((now, f"say {words}  # {'for the lamp' if answer else 'not for the lamp'}"))
         if answer:
-            # The talk may ask twice for one line, where what it knew has changed before the verdict: the same answer then.
-            turns.append({"when": words, "again": True, "first_ms": 400, "say": answer})
+            turns.append({"when": words, "first_ms": 400, "say": answer})
         asked.append({"ends": f'said: "{words}"', "again": True, "first_ms": draw.choice((200, 700, 1400)), "every_ms": 10, "say": said_to})
         cases.append({"how": how, "words": words, "answer": answer})
         now += draw.choice((17, 19))
@@ -1058,10 +1051,6 @@ def note_of(skill):
     return (say if isinstance(say, str) else say["note"])[:60], step.get("on")
 
 
-# How `pai-thought` tells a line that was for another person (`Stream::addressed_to`); `run-scene-test.py` reads it there.
-TO_SOMEBODY_ELSE = "said to somebody else"
-
-
 def skills(draw):
     """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve skills, so three numbers
     play each at least once. Somebody else comes in for one of them, and he is up from his chair for another."""
@@ -1079,8 +1068,8 @@ def skills(draw):
         events += [(now, f"talk {at(now + 2.5)}"), (now + 2, f"say {FITS[skill]}")]
         # The first hearing is still unaddressed. When the call verdict arrives the
         # stream can drop that question and ask again. Save the one pick for the
-        # words as told once it is known whom they were for, even if the earlier question was cancelled.
-        heard = f'{TO_SOMEBODY_ELSE}: "{FITS[skill]}"'
+        # words as heard in the room, even if the earlier question was cancelled.
+        heard = f'heard in the room: "{FITS[skill]}"'
         thoughts.append({"first": "these are your skills, each with what it is for", "when": heard, "whole": True,
                          "first_ms": 400, "say": f"{skill}: they said that {FITS[skill]}"})
         if kind:

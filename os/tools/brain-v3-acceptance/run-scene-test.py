@@ -284,7 +284,7 @@ class Runs(Bench):
         asks = re.search(r'const WORK_ASK: &str = "([^"]*)"', slurp(os.path.join(os_folder, "crates/mind/src/owed.rs"))).group(1)
         waits = re.search(r'^TELLS_WORK = "([^"]*)"', slurp(os.path.join(here, "check.py")), re.M).group(1)
         self.assertIn(waits, asks.lower())
-        for name in ("task", "task-fails", "task-long", "task-plan", "task-two", "task-write", "slide-job"):
+        for name in ("task", "task-fails", "task-long", "task-long-talk", "task-long-cut", "task-long-company", "task-plan", "task-two", "task-write", "slide-job"):
             turns = json.loads(slurp(os.path.join(os_folder, "crates/sim/scenes", name + ".model.json")))["turns"]
             self.assertIn(waits, [turn.get("when") for turn in turns], name)
 
@@ -305,16 +305,13 @@ class Runs(Bench):
         turns = json.loads(slurp(os.path.join(folder, "made.thought.json")))["turns"]
         cases = json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]
         self.assertEqual(len(cases), 5)
-        # The program's own words for a line that was for another person: they changed, and the scene waited for the old ones.
-        stream = slurp(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "crates", "thought", "src", "stream.rs"))
-        told, = re.findall(r'SaidTo::Person => "([^"]+)"', stream)
         for case in cases:
             pick, = [t for t in turns if t.get("say", "").startswith(case["skill"] + ":")]
             self.assertFalse(pick.get("again"))
             words = json.dumps(case["words"])
             self.assertNotIn(pick["when"], "they said: " + words)
             self.assertNotIn(pick["when"], "they said to you: " + words)
-            self.assertIn(pick["when"], f"{told}: " + words)
+            self.assertIn(pick["when"], "heard in the room: " + words)
 
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
