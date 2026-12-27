@@ -38,6 +38,8 @@ struct Went {
     fate: Option<&'static str>,
     /// How often the joint was given way after the first time.
     again: u16,
+    /// How often the head and base were let go for a hand that stayed (`limp`).
+    let_go: u16,
     stop: String,
     peak: u16,
     /// The most an arm goal was sent back, or changed its speed, in one step of 20 ms once the move had begun.
@@ -62,6 +64,7 @@ fn play_with(case: &Case, below: Option<f32>, limp: bool) -> Went {
     let (mut lamp, mut clock) = folded(Duration::from_secs(24));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
+    lamp.may_take_hold = limp;
     lamp.costs = Some((case.joint, case.costs.0, case.costs.1));
     (lamp.starting, lamp.load_cap, lamp.uneven) = (case.costs.2, Some(case.cap), case.uneven);
     if case.slow > 0 {
@@ -186,6 +189,7 @@ fn play_with(case: &Case, below: Option<f32>, limp: bool) -> Went {
     }
     went.off = after.get() - before.get();
     went.again = report.eased.iter().sum::<u16>().saturating_sub(1);
+    went.let_go = report.released_by_hand.iter().sum();
     went.stop = format!("{:?}", report.stop);
     went.peak = report.peak_load.iter().copied().max().unwrap_or(0);
     went
@@ -516,6 +520,18 @@ fn a_hand_ends_the_move_on_a_lamp_that_goes_limp_too() {
         );
         assert!(went.felt.is_some_and(|ms| ms <= 300), "{name}: {went:?}");
     }
+    // The joint is pinned on the very step that ends the move, and given way once: a step later, a hand that stays just
+    // over a second wasn't let go for (dev.sh's grips).
+    let mut base = (all.iter())
+        .find(|case| case.name == "a hand on the turning base")
+        .unwrap()
+        .clone();
+    let stays = [1_040, 1_060, 1_080].map(|long| {
+        base.hand = Some((600, long, 300.0, 0.0));
+        let went = play_with(&base, Some(300.0), true);
+        (went.let_go, went.again)
+    });
+    assert_eq!(stays, [(0, 0), (1, 0), (1, 0)]);
     for case in all.iter().filter(|case| case.name.starts_with("nobody")) {
         let went = play_with(case, None, true);
         assert!(went.felt.is_none(), "{}: {went:?}", case.name);
@@ -807,7 +823,7 @@ fn how_random_hands_went() {
         let (clip, j) = (moves[pick(10) as usize], pick(3) as usize);
         let (joint, name, least) = joints[j];
         let (at, long, more) = (pick(2_500), 300 + pick(3_000), least + pick(250));
-        let went = play(
+        let went = play_with(
             &Case {
                 clip,
                 hand: Some((at, long, more as f32, 0.0)),
@@ -815,6 +831,7 @@ fn how_random_hands_went() {
                 ..find(name)
             },
             Some(300.0),
+            std::env::var("PAI_LIMP").is_ok(),
         );
         n[j] += 1;
         let what = format!("{joint} {} at {at} for {long} +{more}", clip.name);

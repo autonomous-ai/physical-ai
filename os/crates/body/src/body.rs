@@ -13922,7 +13922,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 resumed = None;
                 yielding = true;
                 stalled_hand[index] = STALL_HAND_STEPS;
-                report.eased[index] = report.eased[index].saturating_add(1);
                 report.gestures_dropped += 1;
                 if from_outside(clip) {
                     gesture_fates.push_told(
@@ -13956,9 +13955,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     gesture_changed[slot].max(first[slot])
                 }));
                 easing_out = Some((0, gesture_now, speed, GESTURE_STEP, EASE_OUT));
-                over_load[index] = 0;
-                off_track[index] = 0;
-                continue;
+                // Felt by the contact floor, it is pinned on this very step, below, and counted there: a step later, a
+                // hand that stays just over a second wasn't let go for.
+                if !touched {
+                    report.eased[index] = report.eased[index].saturating_add(1);
+                    over_load[index] = 0;
+                    off_track[index] = 0;
+                    continue;
+                }
             }
             if gesture_cooling > 0
                 && !touched
