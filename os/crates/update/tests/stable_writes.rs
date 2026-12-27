@@ -516,7 +516,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #11854: keep_connected(app=True) reconnects an installed app through pai-control's restart.
         "sdk-python/lampos/client.py" => Some((
             "f446ebd9ad0dbe0bf970d17ee3c677d444e576eddf3ce378bc8ea9c515e447f7",
-            "8f15b2d0597abdd5e80b259ce5aa9ed5b5daf4597934a6451a6d442a892c7692",
+            "13f5ee5f882359b3fd9f5ae22d1356fbd13debc4ff7f637fec8df89287fafa42",
         )),
         // Prefer PAI_LOG.
         "sdk-python/lampos/debug.py" => Some((
