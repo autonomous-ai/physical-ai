@@ -29298,7 +29298,7 @@ async fn what_the_lamp_keeps_on_every_question() {
             assert_eq!(system.contains("No current readings"), mode == "stale");
             assert!(system.contains("online services process voice requests"));
             assert!(system.contains("No audio stored on the lamp"));
-            assert_eq!(system.contains("conversations as text"), mode != "stale");
+            assert_eq!(system.contains("Recordings here:"), mode != "stale");
             assert_eq!(system.contains("occasional still photos"), mode != "stale");
             println!(
                 "KEEPS {}",

@@ -52,11 +52,16 @@ pub(super) fn note(f: SenseFacts) -> String {
         )
     };
     let kept = f.keeps.map(|v| stored(v.value)).unwrap_or_else(|| {
-        format!("Whether you record words or pictures and for how long is {UNKNOWN}.")
+        format!("Whether you save conversations as text, take photos or keep images and for how long is {UNKNOWN}.")
     });
+    let missing = if f == SenseFacts::default() {
+        " All device and recording readings are stale or missing. Lead with what you don't know about your own settings."
+    } else {
+        ""
+    };
     format!(
         "\n\nPrivacy status (already read): {devices} {kept} No audio stored on the lamp. Recognized people can ask for deletion and confirm.\n\
-        Who hears: online services process voice requests as audio for transcription, words for answers and a photo for a requested look. Human listeners unknown. Answer only the privacy point asked, in ONE short sentence. For missing facts say you don't know, without guessing or calling status again."
+        Who hears: online services process voice requests as audio for transcription, words for answers and a photo for a requested look. You cannot know whether anyone else is listening, here in the room or online. Answer only the privacy point asked, in ONE short sentence. For missing facts say you don't know, without guessing or calling status again.{missing}"
     )
 }
 
@@ -78,7 +83,7 @@ mod tests {
         assert!(!old.contains("private text log off"));
         assert!(!old.contains("8 days"));
         assert!(old.contains("how long is not known right now"));
-        assert!(!old.contains("conversations as text"));
+        assert!(!old.contains("Recordings here:"));
         assert!(!old.contains("occasional still photos"));
         let before = note(now(Some(&world), 2));
         assert!(before.contains("guests 8 days"));
