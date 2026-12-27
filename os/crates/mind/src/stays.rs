@@ -189,7 +189,10 @@ impl Stay {
             .collect();
         let beside = |one: &Seen| known.iter().flatten().any(|other| together(one, other));
         let none_of_them = |one: &Seen| {
-            let isnt = |them: &Vec<&Seen>| them.iter().any(|other| one.unlike.contains(&other.n));
+            // The eyes compare a face with those before it, so of two the later one says it.
+            let apart =
+                |other: &&Seen| one.unlike.contains(&other.n) || other.unlike.contains(&one.n);
+            let isnt = |them: &Vec<&Seen>| them.iter().any(apart);
             known.iter().all(isnt)
         };
         for (whose, faces) in &mut all {
@@ -754,6 +757,25 @@ mod tests {
             day_with("f5", 45),
             ["since 9 min ago, the one speaking to you now is here"]
         );
+        // Somebody known who came only later: the visitor's face was read before theirs, so it is theirs that says so
+        // (Reviewer 5).
+        let ben_later = day(
+            600,
+            "f9",
+            |s| match s {
+                5..100 => vec![("f1", Some(ANA))],
+                130..190 => vec![("x5", None)],
+                220..300 => vec![("f7", Some(ANA))],
+                310..400 => vec![("x8", Some(BEN))],
+                410.. => vec![("f9", Some(ANA))],
+                _ => vec![],
+            },
+            nothing,
+        );
+        let visits = ben_later
+            .iter()
+            .filter(|one| one.contains("you didn't recognise"));
+        assert_eq!(visits.count(), 1, "{ben_later:?}");
     }
 
     /// What was there before a forget is told no more, and the world holds nobody's id for it either.

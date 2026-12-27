@@ -35,7 +35,10 @@ enum Fact {
     Talking,
     Conversation,
     Room,
+    /// As it was read, not known too: what `world/events` tells.
     Air,
+    /// As it is known to feel: what the lamp itself goes by.
+    AirKnown,
     Tasks,
     Muted,
     Slide,
@@ -43,8 +46,9 @@ enum Fact {
     Health,
 }
 
-/// Who is told of a change. A turn alone has two answers: by `facing`, eyes that can't tell are "not to the lamp",
-/// and the programs that read `world/events` go by that; the lamp itself goes by what was seen.
+/// Who is told of a change. A turn and the air have two answers. The programs that read `world/events` have always been
+/// told "can't tell" as a change: of a turn as "away", of the air as a value of its own. The lamp itself goes by what
+/// was seen and what is known.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Told {
     Everywhere,
@@ -146,8 +150,8 @@ impl Changes {
             self.waiting.remove(&key);
             if let Some(kind) = kind(key.0, &was, &value) {
                 let told = match key.0 {
-                    Fact::Facing => Told::EventsAlone,
-                    Fact::Turned => Told::LampAlone,
+                    Fact::Facing | Fact::Air => Told::EventsAlone,
+                    Fact::Turned | Fact::AirKnown => Told::LampAlone,
                     _ => Told::Everywhere,
                 };
                 events.push((kind, key.1.clone(), since, told));
@@ -213,9 +217,12 @@ fn facts(view: &WorldView) -> BTreeMap<Key, Value> {
         let shut = state.privacy == SlideState::Closed;
         facts.insert((Fact::Slide, None), Value::Is(shut));
     }
-    // Not knowing is no way the air feels: nothing turns to it, nor from it.
-    if let Some(air) = (view.air.as_ref()).filter(|air| air.feel != pai_msgs::AirFeel::Unknown) {
+    if let Some(air) = &view.air {
         facts.insert((Fact::Air, None), Value::Air(air.feel));
+        // Not knowing is no way the air feels: nothing turns to it, nor from it.
+        if air.feel != pai_msgs::AirFeel::Unknown {
+            facts.insert((Fact::AirKnown, None), Value::Air(air.feel));
+        }
     }
     if let Some(health) = view.lamp.as_ref().and_then(|lamp| lamp.health.clone()) {
         facts.insert((Fact::Health, None), Value::Code(health));
@@ -228,7 +235,7 @@ fn holds(fact: Fact, value: &Value) -> u64 {
     match fact {
         Fact::Face if *value == Value::Is(false) => GONE_US,
         Fact::Face | Fact::Known | Fact::Facing | Fact::Turned | Fact::Near => HELD_US,
-        Fact::Air | Fact::Health => SLOW_US,
+        Fact::Air | Fact::AirKnown | Fact::Health => SLOW_US,
         _ => 0,
     }
 }
@@ -257,7 +264,7 @@ fn kind(fact: Fact, was: &Value, now: &Value) -> Option<WorldEventKind> {
             (Value::Many(was), Value::Many(now)) if now > was => Some(Kind::TaskBegan),
             _ => Some(Kind::TaskEnded),
         },
-        Fact::Air => Some(Kind::Air),
+        Fact::Air | Fact::AirKnown => Some(Kind::Air),
         Fact::Health => Some(Kind::Health),
     }
 }

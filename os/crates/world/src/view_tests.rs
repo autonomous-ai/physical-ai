@@ -8343,8 +8343,9 @@ fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
     assert_eq!(pai_msgs::WorldVisit::without_a_word(&world), open);
 }
 
-/// Not knowing how the air feels is no change of it: at a start in stuffy air nobody saw it turn, nor in the half minute in which
-/// the sensor has no reading (Quiet 2).
+/// Not knowing how the air feels is no change of it to the lamp: at a start in stuffy air nobody saw it turn, nor in the half
+/// minute in which the sensor has no reading (Quiet 2). The programs that read `world/events` are told each reading, that there
+/// is none too, as they always were (the laptop team).
 #[test]
 fn air_nobody_knew_of_has_not_changed() {
     let mut run = Replay::new();
@@ -8352,8 +8353,8 @@ fn air_nobody_knew_of_has_not_changed() {
     for n in 0..120u64 {
         let at = T0 + n * 5 * S;
         let feel = match n {
-            0..3 | 40..46 => "unknown",
-            90.. => "fresh",
+            0..3 | 40..46 | 100..106 => "unknown",
+            90..100 => "fresh",
             _ => "stuffy",
         };
         let air = json!({ "pm1_0": null, "pm2_5": null, "pm4_0": null, "pm10": null, "humidity": 40.0, "temperature": 24.0,
@@ -8367,8 +8368,13 @@ fn air_nobody_knew_of_has_not_changed() {
                 .map(|_| n),
         );
     }
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0] >= 90, "{told:?}");
+    // Each is told once it has held for 5 s: known, not known, known, fresh, not known, stuffy.
+    assert_eq!(told, [4, 41, 47, 91, 101, 107]);
+    let kept = run.world.happened().entries;
+    let kept: Vec<u64> = (kept.iter().filter(|one| one.kind == WorldEventKind::Air))
+        .map(|one| (one.since_us - T0) / (5 * S))
+        .collect();
+    assert_eq!(kept, [90, 106], "fresh, and stuffy after it");
 }
 
 /// A sign of the ring's (contract 0.487): told while it shows, beside the light under it, and once it is over with from when to
