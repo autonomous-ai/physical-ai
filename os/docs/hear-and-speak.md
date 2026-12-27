@@ -32,7 +32,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `gate/may_say` | What it may say (0.367). `nothing`: a mute or a closed slide. `set`: put to sleep, only what a person set to sound at its time, an alarm, a timer, a reminder, and a warning. What was asked before `ends_before_us` ends (`shut`), whoever's words they are. For as long as it stands, all that is kept silent is so by `person`; without it, in a fault, by `pai-gate`; words the mind takes back for a "stop" or a "wait" are that person's too, when that is here before the gate's stop; in a fault there is none, and what sounds goes to its end. It stands until the gate says otherwise, also for what is asked after it: a recording or a sound of its own never begins either |
 | `act/request`, a stop, from `pai-gate` | Somebody said or pressed stop, or laid a hand on its head while it speaks: it ends its words |
 | `hearing/turn` | Somebody begins a line: the connection to its voice is opened, and from then on it is silent, until it is known what the line was. A line without words was nothing, and it goes on |
-| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on where it stopped |
+| `call/verdict` | Whom that line was for. For the lamp: its words are over, and the mind answers; until that is heard it thinks. For somebody else: it goes on, and begins the sentence that was broken off once more ([0.475](contract/0.475.md)) |
 | `mind/decision` | A line that gets no words: it thinks no longer |
 | `speaker/played` | How much was really heard, and when, and how loud the next moments are (0.291) |
 | `relay/near`, from `pai-cloud` alone | Where the relay has a nearer server for the voice (contract 0.309, below) |
@@ -53,7 +53,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 then continues the answer. Each ask reports its own words and ends once.
 
 **What ends its words:** a withdrawal by `pai-act`, the gate, or somebody who says something to the lamp over them, a "wait" too. Each
-end names which. **What only silences them:** a noise, or a word to somebody else. It goes on from the sample where it stopped. After a noise it does so at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
+end names which. **What only silences them:** a noise, or a word to somebody else. After a noise it goes on from the sample where it stopped. After somebody's words (`hearing/turn`'s `words: true`) it begins the sentence that was broken off once more, as nobody has its first half in their ear any more ([0.475](contract/0.475.md)); between two sentences nothing is said twice. It knows a noise at the first pause up to which no word was read (`hearing/turn`'s `words: false`), and stays with it while the noise goes on, until it has a word. **A sound
 that may be a stop does neither** (`gate/hold`, `maybe_stop`; [0.403](contract/0.403.md)): most are its own words, and it goes on until the gate says that it was one. An answer that hadn't begun waits in the same
 way, so nobody who only paused is talked over. With no hearing or no mind there to say what a line was, it goes on.
 **What never does:** the line they answer. Words belong to their ask, not to a turn, so nothing around a line can hold

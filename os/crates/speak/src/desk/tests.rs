@@ -592,11 +592,120 @@ fn whoever_talks_over_it_is_let_talk_and_only_the_lamps_line_ends_it() {
         if for_it {
             assert_eq!(told, ["a: begun", "a: Cut user_interrupted person 2"]);
         } else {
-            // Every sample of it was heard, each once.
             assert_eq!(told, ["a: begun", "a: Did - - 8"]);
-            assert_eq!(room.heard(), 9 * 1_600);
+            // After a noise it goes on where it stopped. After somebody's words it begins its sentence once more.
+            let again = if words { heard } else { 0 };
+            assert_eq!(room.heard(), 9 * 1_600 + again);
         }
     }
+}
+
+/// Three sentences through the real speaker, and somebody speaks for a while from `at` on, where so many samples have been
+/// heard. Gives what was heard, where the words were told to lie, and how many characters were heard as they paused, as the
+/// sentence had begun again, and in the end.
+fn spoken_over(at: &[usize], words: bool) -> (Vec<i16>, Vec<VoiceSaying>, Vec<u32>) {
+    use pai_msgs::SpeakerPlay;
+    use pai_sound::player::Player;
+    let (mut desk, mut player) = (Desk::default(), Player::default());
+    let text = "The owl woke up late. It snowed all night. The end.";
+    let told = piece("t-a", 1, text, Some(AnswerEnd::Whole));
+    desk.ask(answer("a"), told).unwrap();
+    let talk = desk.words("a").unwrap();
+    while let Some((n, _)) = talk.to_ask() {
+        talk.sound(n, &vec![n as i16 + 1; 20_000]);
+        talk.sounded(n);
+    }
+    let (mut heard, mut lies, mut characters) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut breaks, mut until) = (at.iter().peekable(), None);
+    for tick in 0..3_000 {
+        let now = S + tick * 10_000;
+        if breaks.next_if(|at| heard.len() >= **at).is_some() {
+            let line = format!("l-{}", tick + 2);
+            desk.talks(of_line(&line, TurnState::Speaking, None));
+            until = Some((tick + 100, line));
+        }
+        if let Some((_, line)) = until.take_if(|(until, _)| *until == tick) {
+            characters.push(desk.words("a").unwrap().characters_heard());
+            desk.talks(of_line(&line, TurnState::Ended, Some(words)));
+            desk.judged(&verdict(&line, false));
+        }
+        if let Some(talk) = desk.sounding() {
+            while let Some(block) = talk.way.due() {
+                let payload = block.header.block(&block.samples).unwrap();
+                let (play, samples) = SpeakerPlay::split(&payload).unwrap();
+                let samples = samples.chunks_exact(2);
+                let samples = samples.map(|s| i16::from_le_bytes([s[0], s[1]]));
+                player.take(play, samples.collect());
+                talk.way.taken(block);
+            }
+        }
+        let mut block = [0; 240];
+        player.fill(&mut block);
+        player.given(block.len(), now);
+        heard.extend(block.into_iter().filter(|v| *v != 0));
+        for played in player.sounded(0, now + 10_000) {
+            desk.played(&played);
+        }
+        for event in desk.tell(now) {
+            match event {
+                Tell::Saying(one) => lies.push(one),
+                Tell::Over(end) => {
+                    assert_eq!(end.outcome, Went::Did, "{end:?}");
+                    characters.push(end.heard);
+                    return (heard, lies, characters);
+                }
+                _ => {}
+            }
+        }
+    }
+    panic!("it never ended");
+}
+
+/// The place in the words of the part that was first told to begin at sample `from`.
+fn at_of(lies: &[VoiceSaying], from: usize) -> u32 {
+    lies.iter().find(|one| one.from == from as u64).unwrap().at
+}
+
+/// Somebody says something to somebody else over the lamp's words: it stops, and begins the broken sentence once more, not the
+/// ones before. A cough, or a break between two sentences, has nothing said twice.
+#[test]
+fn a_sentence_broken_by_words_is_begun_once_more() {
+    // "The owl woke up" and "late." are one sentence in two parts.
+    let whole: Vec<i16> = (1..=4).flat_map(|n| [n; 20_000]).collect();
+    let letters = 41;
+    let (cough, _, _) = spoken_over(&[50_000], false);
+    assert!(cough == whole, "after a cough nothing is lost or repeated");
+    for (at, begins) in [(10_000, 0), (30_000, 0), (50_000, 40_000), (70_000, 60_000)] {
+        let (heard, lies, characters) = spoken_over(&[at], true);
+        let again = heard.len() - whole.len();
+        let stopped = begins + again;
+        // What was in the speaker's hand still sounded.
+        assert!((at..at + 5_000).contains(&stopped), "{at}: {stopped}");
+        let expected = [&whole[..stopped], &whole[begins..]].concat();
+        assert!(heard == expected, "{at}: a sample was lost or repeated");
+        assert_eq!(characters[1], letters);
+        // Whoever knows its words by their place finds each where it sounds now.
+        for part in (0..4).map(|part| part * 20_000) {
+            let of_it =
+                |lies: &VoiceSaying, from| lies.from == from && lies.to == Some(from + 20_000);
+            let now = part + if part >= begins { again } else { 0 };
+            assert!(lies.iter().any(|one| of_it(one, part as u64)));
+            let newest = lies
+                .iter()
+                .rfind(|one| one.to.is_some() && one.at == at_of(&lies, part));
+            assert!(
+                newest.is_some_and(|one| of_it(one, now as u64)),
+                "{at}: {lies:?}"
+            );
+        }
+    }
+    // Twice in the same sentence, the second time while it is said again.
+    let (heard, _, characters) = spoken_over(&[55_000, 65_000], true);
+    let second: usize = heard.iter().filter(|v| **v == 3).count();
+    assert!(heard.starts_with(&whole[..55_000]) && heard.ends_with(&whole[40_000..]));
+    assert!((38_000..60_000).contains(&second), "{second}");
+    assert!(characters.is_sorted(), "{characters:?}");
+    assert_eq!(characters.last(), Some(&letters));
 }
 
 /// An answer to the first half of what somebody says doesn't begin while they say the second, nor

@@ -91,6 +91,8 @@ struct Saying {
     ended_by: Option<(&'static str, Option<String>)>,
     /// A person told the lamp to stop since it was asked, or to wait: how its words end if its asker takes them back now.
     quieted: Option<&'static str>,
+    /// Somebody said words while it stood still in the middle of its own.
+    spoken_over: bool,
 }
 
 /// A line said to the lamp whose answer nobody has heard yet.
@@ -219,6 +221,7 @@ impl Desk {
             begun: None,
             ended_by: None,
             quieted: None,
+            spoken_over: false,
         };
         // Its sound may be there at once: what may not be said is over before anything looks for sound.
         if let Some(may) = &self.may_say {
@@ -327,6 +330,23 @@ impl Desk {
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
+        let words = turn.as_ref().is_some_and(|turn| turn.words == Some(true));
+        let stood = self.stands_still();
+        self.turns(turn);
+        if words
+            && (stood || self.stands_still())
+            && let Some(first) = self.asks.first_mut()
+        {
+            first.spoken_over = true;
+        }
+    }
+
+    /// Whether what it has begun to say waits for somebody who speaks.
+    fn stands_still(&self) -> bool {
+        (self.asks.first()).is_some_and(|saying| saying.begun.is_some() && self.quiet(saying))
+    }
+
+    fn turns(&mut self, turn: Option<HearingTurn>) {
         let Some(turn) = turn else {
             (self.talks, self.newest, self.goes_on) = (None, None, None);
             (self.to_others, self.wordless) = (None, None);
@@ -557,6 +577,10 @@ impl Desk {
         self.between_sentences();
         let quiet = self.quiet(self.asks.first()?);
         let first = self.asks.first_mut()?;
+        // After words of somebody else nobody has the half sentence in their ear any more. After a noise they have.
+        if !quiet && std::mem::take(&mut first.spoken_over) {
+            first.words.once_more();
+        }
         (!quiet).then_some(&mut first.words)
     }
 
