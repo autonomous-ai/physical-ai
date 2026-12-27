@@ -444,8 +444,8 @@ pub struct ChatModel {
     out: Arc<Out>,
     /// What is different with it ([`Self::in_the_manner`]).
     manner: Arc<Manner>,
-    /// [`Self::telling_the_most`]. Not a person's own: services differ in the field's name, and some refuse the other's.
-    told_the_most: bool,
+    /// [`Self::the_lamps_own`]. Not a person's own: services differ in the fields' names, and some refuse the other's.
+    lamps_own: bool,
 }
 
 fn tls() -> io::Result<rustls::ClientConfig> {
@@ -495,7 +495,7 @@ impl ChatModel {
     pub fn from_config_keyed(path: &Path, key_file: Option<&Path>) -> io::Result<Self> {
         let mut settings = Settings::read(path)?;
         let key = settings.key_in(key_file)?;
-        Ok(Self::new(settings.route()?, &key)?.telling_the_most())
+        Ok(Self::new(settings.route()?, &key)?.the_lamps_own())
     }
 
     pub fn new(route: Route, key: &str) -> io::Result<Self> {
@@ -523,13 +523,14 @@ impl ChatModel {
             not_the_last: false,
             out: Arc::default(),
             manner: Arc::default(),
-            told_the_most: false,
+            lamps_own: false,
         })
     }
 
-    /// The lamp's own service: it is told how long an answer can be (`max_tokens`), as well as held to it.
-    pub(crate) fn telling_the_most(mut self) -> Self {
-        self.told_the_most = true;
+    /// The lamp's own service: it is told how long an answer can be (`max_tokens`), as well as held to it, and is asked
+    /// how many tokens it took (`stream_options`), which some tell only then.
+    pub(crate) fn the_lamps_own(mut self) -> Self {
+        self.lamps_own = true;
         self
     }
 
@@ -929,7 +930,11 @@ impl ChatModel {
         body.insert("stream".into(), json!(true));
         // A length past what a service takes at all is refused, with the question: such an answer is held to it here alone.
         let most = ask.most.filter(|most| *most <= MOST_TAKEN);
-        if let (true, Some(most)) = (self.told_the_most, most) {
+        if self.lamps_own {
+            body.entry("stream_options")
+                .or_insert(json!({"include_usage": true}));
+        }
+        if let (true, Some(most)) = (self.lamps_own, most) {
             body.entry("max_tokens").or_insert(json!(most));
         }
         let (messages, tools) = self.in_its_names(ask);
@@ -1080,8 +1085,8 @@ fn sized(ask: &Ask) -> String {
     )
 }
 
-/// How long an ask was by the service's own count (`usage`, in its last chunk), and how much of it it
-/// still had from one before: that part is read sooner.
+/// How long an ask was by the service's own count (`usage`, in its last chunk), how much of it it
+/// still had from one before (that part is read sooner), and how long its answer.
 fn counted(data: &str) -> Option<String> {
     let chunk: Value = serde_json::from_str(data).ok()?;
     let usage = &chunk["usage"];
@@ -1089,10 +1094,14 @@ fn counted(data: &str) -> Option<String> {
     let known = usage["prompt_cache_hit_tokens"]
         .as_u64()
         .or_else(|| usage["prompt_tokens_details"]["cached_tokens"].as_u64());
-    Some(match known {
-        Some(known) => format!("{tokens} tokens, {known} known from before"),
-        None => format!("{tokens} tokens"),
-    })
+    let mut told = format!("{tokens} tokens");
+    if let Some(known) = known {
+        told += &format!(", {known} known from before");
+    }
+    if let Some(answer) = usage["completion_tokens"].as_u64() {
+        told += &format!(", {answer} in the answer");
+    }
+    Some(told)
 }
 
 /// Whether a chunk says why the answer stopped (`finish_reason`).
@@ -1684,6 +1693,10 @@ mod limit {
         ] {
             assert_eq!(counted(&last(usage)).as_deref(), Some(known));
         }
+        let both = counted(&last(
+            json!({"prompt_tokens": 9036, "completion_tokens": 7}),
+        ));
+        assert_eq!(both.as_deref(), Some("9036 tokens, 7 in the answer"));
         let plain = counted(&last(json!({"prompt_tokens": 12})));
         assert_eq!(plain.as_deref(), Some("12 tokens"));
         assert_eq!(counted(&last(Value::Null)), None);
