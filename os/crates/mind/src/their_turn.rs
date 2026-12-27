@@ -10,8 +10,10 @@
 //!   lamp that says nothing of its own any more.
 //!
 //! Any of them that lets it out does so, and a danger waits for none of them. With one unanswered and no other that lets it
-//! out it waits, as beside others' talk ([`crate::guest`]).
+//! out it waits, as beside others' talk ([`crate::guest`]). Before it is kept back its finished words are asked about once
+//! too, whether somebody may be hurt: "mention the pan" is no danger yet, "The pan is on fire!" is one (Reviewer 1, 27 Dec).
 use crate::Mind;
+use crate::asked_before::Warning;
 use crate::clock;
 use crate::guest::Answer;
 use crate::moment::quiet;
@@ -26,6 +28,9 @@ const STILL: &str = include_str!("turn-still.md");
 
 /// The three, asked while the lamp finds its words.
 pub(crate) struct Asked {
+    /// What it waits for, as the questions are told it, and the wish they are asked of.
+    open: String,
+    wish: String,
     belongs: Answer,
     now: Answer,
     still: Answer,
@@ -41,16 +46,23 @@ impl Mind {
         Some(Asked {
             belongs: self.guest_ask(BELONGS, means.clone()),
             now: self.guest_ask(NOW, means),
-            still: self.guest_ask(STILL, open),
+            still: self.guest_ask(STILL, open.clone()),
+            open,
+            wish,
         })
     }
 
-    /// Why it is kept back, by `until`; none where it may be said.
+    /// Why it is kept back, by `until`; none where it may be said. `words` are its finished ones: a warning if they tell of a
+    /// danger that the wish didn't.
     pub(crate) async fn is_their_turn(
+        &self,
         asked: Option<Asked>,
+        words: &str,
         until: Instant,
-    ) -> Option<&'static str> {
-        let asked = asked?;
+    ) -> Result<Option<&'static str>, Warning> {
+        let Some(asked) = asked else {
+            return Ok(None);
+        };
         let (belongs, now, still) = tokio::join!(
             Self::guest_word(asked.belongs, until),
             Self::guest_word(asked.now, until),
@@ -69,6 +81,9 @@ impl Mind {
             told(still),
             why.unwrap_or("allowed")
         );
-        why
+        if why.is_some() && words != asked.wish && Instant::now() < until {
+            self.may_be_hurt(&asked.open, words, until).await?;
+        }
+        Ok(why)
     }
 }

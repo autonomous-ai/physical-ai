@@ -1724,14 +1724,14 @@ impl Mind {
             // A known warning goes out even if the question about the room
             // is still unanswered. A missing answer is never a warning.
             let guest = self.guest(&own_words, deadline, checking);
-            let turn = Self::is_their_turn(their_turn, deadline);
-            match tokio::try_join!(left_open, async { Ok(tokio::join!(guest, turn)) }) {
+            let turn = self.is_their_turn(their_turn, &own_words, deadline);
+            match tokio::try_join!(left_open, async { Ok(guest.await) }, turn) {
                 Err(Warning) => {
                     danger = true;
                     None
                 }
                 // Let into their talk because it can't wait, it is a warning to the voice too.
-                Ok((repeat, (guest, turn))) => {
+                Ok((repeat, guest, turn)) => {
                     let guest = if repeat.is_none() && wish != Some(own_words.as_str()) {
                         self.check_draft(guest, &own_words, deadline).await
                     } else {

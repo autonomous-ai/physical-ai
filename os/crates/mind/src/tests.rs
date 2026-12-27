@@ -24115,8 +24115,15 @@ async fn something_new_waits_while_it_is_their_turn() {
     let word = |word: &str| Turn::says(&[word]);
     let hangs = || word("").ending(crate::model::End::Hang);
     let (theirs, unknown) = (Some(moment::quiet::THEIR_TURN), Some(moment::quiet::MODEL));
+    // `hurt`: whether somebody may be hurt, asked of the wish, and of the finished words where they are about to be kept.
     for (what, asked, hurt, quiet) in [
-        ("something new", Some(["no", "no", "yes"]), "no", theirs),
+        ("something new", Some(["no", "no", "yes"]), "no no", theirs),
+        (
+            "a danger in its words alone",
+            Some(["no", "no", "yes"]),
+            "no yes",
+            None,
+        ),
         ("a hint", Some(["yes", "no", "yes"]), "no", None),
         ("somebody comes in", Some(["no", "yes", "yes"]), "no", None),
         ("they let it be", Some(["no", "no", "no"]), "no", None),
@@ -24131,7 +24138,7 @@ async fn something_new_waits_while_it_is_their_turn() {
                 answer => word(answer),
             });
         }
-        turns.push(word(hurt));
+        turns.extend(hurt.split(' ').map(word));
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         if asked.is_some() {
             let waits = Scripted::new(vec![word("their answer to the riddle")]);
@@ -24147,7 +24154,7 @@ async fn something_new_waits_while_it_is_their_turn() {
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(decision.said, quiet.is_none(), "{what}");
         let warns = stage.said_warns.lock().unwrap().clone();
-        assert_eq!(warns.contains(&true), hurt == "yes", "{what}");
+        assert_eq!(warns.contains(&true), hurt.ends_with("yes"), "{what}");
         let asks = model.asked();
         if asked.is_none() {
             assert_eq!(asks.len(), 2, "{what}");
