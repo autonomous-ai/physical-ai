@@ -22636,13 +22636,14 @@ async fn what_a_line_lets_the_lamp_off_goes_by_the_list_it_was_told() {
 async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
     use pai_msgs::memory_asked::TakeBack;
     let first = "You can talk to me again.";
-    for (face, more, now, back) in [
-        ("7", "No, wait, not yet.", "1 stands", 0),
-        ("7", "When Ben's gone.", "1 stands", 0),
-        ("7", "And turn the light down.", "1 over", 1),
-        // Somebody else's line is asked by itself, and the first one's answer counts.
-        ("8", "Turn the light down.", "1 stands", 1),
-        ("8", "No, wait, not yet.", "1 stands", 0),
+    for (face, more, now, does, back) in [
+        ("7", "No, wait, not yet.", "1 stands", "changes", 0),
+        ("7", "When Ben's gone.", "1 stands", "changes", 0),
+        ("7", "And turn the light down.", "1 over", "more", 1),
+        // Somebody else's line is asked by itself, and the first one's answer counts unless it takes that one back.
+        ("8", "Turn the light down.", "1 stands", "more", 1),
+        ("8", "I can't hear you.", "1 stands", "nothing", 1),
+        ("8", "Leave them be.", "1 stands", "changes", 0),
     ] {
         let (mind, _, _, stage) = remembering(
             vec![Turn::says(&["Sure!"]), Turn::says(&["Okay."])],
@@ -22653,6 +22654,7 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
             Turn::says(&[now]),
         ]);
         mind.thinks_first_with(thinks.clone());
+        mind.asks_what_more_does(Scripted::new(vec![Turn::says(&[does])]));
         hear(&mind, from("7", first)).await;
         let second = Line {
             line: "l-2".into(),

@@ -169,11 +169,14 @@ impl Mind {
         }))
     }
 
-    /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
-    /// or forgotten meanwhile.
-    fn let_off_counts(&self, turn: u64) -> bool {
-        let open = self.let_off_open.lock();
-        open.is_ok_and(|open| open.iter().any(|one| one.turn == turn)) && !self.taken_back(turn)
+    /// Whether the answer to `turn`'s question, of the line `asked`, counts: not once a newer one has its words, nor when
+    /// they were forgotten meanwhile or a line since took them back.
+    async fn let_off_counts(&self, turn: u64, asked: &(String, u64)) -> bool {
+        let open = |mind: &Self| {
+            let open = mind.let_off_open.lock();
+            open.is_ok_and(|open| open.iter().any(|one| one.turn == turn))
+        };
+        open(self) && self.is_taken_back(turn, asked, None).await != Some(true) && open(self)
     }
 
     /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known.
@@ -190,9 +193,10 @@ impl Mind {
         let (line, said_us) = (line.line.clone(), line.said_us());
         tokio::spawn(async move {
             let over = asking.await.unwrap_or_default();
+            let asked = (line.clone(), said_us);
             for at in over {
                 // Looked at before each: "No, wait, leave the other one" may come while the first is taken back.
-                if !mind.let_off_counts(turn) {
+                if !mind.let_off_counts(turn, &asked).await {
                     break;
                 }
                 let Some(wish) = wishes.get(at) else {
