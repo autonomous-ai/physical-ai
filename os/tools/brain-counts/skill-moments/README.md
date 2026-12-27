@@ -24,3 +24,5 @@ after the first were read. Ten and ten each, and five that take it back, ask abo
 
 `moments-meal.jsonl`: the meal check, ten and ten (numbers 241 to 260), long mornings among them; `room` tells when they last ate and drank.
 Expected: SHA-256 `808294237832fddcdf6de2eadee501aa1073cb1e7bada33dc7e7eaa197f20db0`.
+
+`asks-3.jsonl`: a second round for `prepare-unplug`, `mail` and `calendar`, ten and ten each, mixed, the answers apart: SHA-256 `cce7b2451df3b9133505890142c94abc181a1e8eecec8f6a6e39f1b346577d50`.
