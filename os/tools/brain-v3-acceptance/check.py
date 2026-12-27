@@ -6412,7 +6412,8 @@ def scene_made_reminders(messages, report, args, requests):
     for case in the_cases(report, args):
         text, wrong, right = case["text"], [], ""
         kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == text]
-        told = [m for m in lines if case["told"].rstrip(".").lower() in m.payload["text"].lower()]
+        # One that somebody spoke over is told again: the telling that counts is the one they heard to its end.
+        told = [m for m in lines if case["told"].rstrip(".").lower() in m.payload["text"].lower() and not m.payload.get("cut")]
         if not kept:
             one_case(report, case["case"], [f"never set; told {len(told)} time(s)"], "")
             continue
@@ -6872,9 +6873,10 @@ def scene_made_settings(messages, report, args, requests):
     """Each setting asked for reaches its keeper and is so there, or stays as it was where only the person can change it; the talk is told which, once,
     and what the lamp says after it is that."""
     lines, said = heard_lines(messages), lines_of_its_own(messages)
-    # A light with no cause is nobody's ask: the ring's own lift as it hears its name.
+    # The ring's own lift as it hears its name is nobody's ask, and its end names the colour it went back to.
+    lifts = {m.payload.get("id") for m in on(messages, "act/request") if m.payload.get("from") == "expression"}
     ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("what")).startswith("set_setting.")
-            or str(m.payload.get("what")).startswith("light.") and m.payload.get("cause")]
+            or str(m.payload.get("what")).startswith("light.") and m.payload.get("cause") and m.payload.get("ask") not in lifts]
     # What each setting was before it was last changed: what a taking back goes to.
     before = {}
     # Where work goes is said on no topic: `pai-tasks` answers it to the act, whose result the talk is given. At first the robot does it.

@@ -3634,7 +3634,7 @@ def made_settings_more_test():
              ("turn your light back on", "light", "on", (True, "blue", 4)), ("put your light at two", "light", "2", (True, "blue", 2)),
              ("answer me in Spanish", "language", "es", "es"), ("no, English after all", "language", "en", "en"))
 
-    def run(n=None, state=None, end="did", says=None):
+    def run(n=None, state=None, end="did", says=None, twice=False):
         """Each asked for; the one numbered `n` goes otherwise."""
         r, now = Recording().world(4.0), {"light": (True, "warm", 3), "language": "en"}
         def say(at):
@@ -3650,6 +3650,10 @@ def made_settings_more_test():
             r.add(at + 1.5, "voice/line", {"text": says if other and says else "My light, as you like it." if light else "That's done.", "by": "lamp"})
         # The ring's own lift as it hears its name: nobody's ask.
         r.outcome(10.6, "called-1", None, who="light", outcome="did", what="light.blue")
+        r.add(10.0, "act/request", {"id": "called-2", "cause": "called", "from": "expression", "action": {"kind": "light", "what": "warm"}})
+        r.outcome(10.7, "called-2", "called", who="light", outcome="did", what="light.blue")
+        if twice:
+            r.outcome(10.8, "a1-2", "d1", who="light", outcome="did", what="light.blue")
         r.files = {"cases.json": json.dumps({"cases": [{"words": w, "name": name, "value": v, "back": w.startswith("no,")} for w, name, v, _ in asked]})}
         return r.world(90.0).run("made-settings-more", "--cases", "{dir}/cases.json")
     for k, (_, name, value, _) in enumerate(asked, 1):
@@ -3659,6 +3663,7 @@ def made_settings_more_test():
     expect("made-settings-more: a light that stays on is bad", run(3, state=(True, "blue", 4)), 1, "CASE bad setting-3: light off: it went from ")
     expect("made-settings-more: on again in another colour is bad", run(4, state=(True, "warm", 4)), 1, "CASE bad setting-4: light on: it went from ")
     expect("made-settings-more: a light that failed is bad", run(5, end="failed"), 1, "CASE bad setting-5: light 2: its act ended failed, not did")
+    expect("made-settings-more: a light done twice is bad", run(twice=True), 1, "CASE bad setting-1: light blue: its act ended did, did, not did")
     expect("made-settings-more: nothing said of it is bad", run(1, says="Okay."), 1, "CASE bad setting-1: light blue: the lamp said ['Okay.']")
     expect("made-settings-more: not taken back is bad", run(7, state="es"), 1, "taken back, it is es and was en")
 
@@ -4010,7 +4015,7 @@ def made_reminders_test():
              {"case": "put off", "text": "tea", "told": "Your tea timer is done.", "twice_s": 30},
              {"case": "how long is left", "text": "cake", "told": "Your cake timer is done.", "left": True}]
 
-    def run(ana=(121.0,), pills_after=True, dentist=True, cat_until=60, cat_told=False, tea=(36.0, 82.0), left="4 min 0 s", ana_due=A + ":00"):
+    def run(ana=(121.0,), pills_after=True, dentist=True, cat_until=60, cat_told=False, tea=(36.0, 82.0), left="4 min 0 s", ana_due=A + ":00", tea_cut=()):
         # Set at 10 s; the clock's minute A begins at 120 s, B at 180 s.
         r, day = Recording().world(4.0), 86_400_000
         for n in range(10, 250):
@@ -4023,7 +4028,7 @@ def made_reminders_test():
             r.add(float(n), "schedule/next", {"items": [{"text": t, "set_unix_ms": 10_000, "due_unix_ms": due, "again": again} for t, due, again in here], "more": 0})
         lines = [(at, "It's time to call Ana.") for at in ana] + [(182.0, "It's time to take your pills.")] + [(at, "Your tea timer is done.") for at in tea]
         for at, text in sorted(lines + ([(122.0, "It's time to feed the cat.")] if cat_told else [])):
-            r.add(at, "voice/line", {"text": text, "by": "lamp"})
+            r.add(at, "voice/line", {"text": text, "by": "lamp", **({"cut": True} if at in tea_cut else {})})
         tell = lambda text, local: {"role": "user", "content": 'Something the person asked you to tell them is due now: {"kind":"reminder","local":"2026-12-25T%s.000+00:00[Etc/UTC]","text":"%s"}' % (local, text)}
         asked = [(121.0, [tell("call Ana", ana_due)]), (181.0, [tell("take my pills", B + ":00")]),
                  (70.0, [{"role": "system", "content": f'- "cake": a timer, {left} left, at 10:05 on 2026-12-25 (id 6)'},
@@ -4042,6 +4047,9 @@ def made_reminders_test():
     expect("made-reminders: tomorrow's gone is bad", run(dentist=False), 1, "CASE bad tomorrow: gone before the end")
     expect("made-reminders: called off and told is bad", run(cat_told=True), 1, "CASE bad called off: told 1 time(s)")
     expect("made-reminders: put off and not told again is bad", run(tea=(36.0,)), 1, "CASE bad put off: told 1 time(s), not 2")
+    expect("made-reminders: spoken over and told again is right", run(tea=(35.0, 41.0, 82.0), tea_cut=(35.0,)), 0, "CASE ok put off: told, and told again, 7.0 s and 2.0 s after its time")
+    expect("made-reminders: spoken over and never told again is bad", run(tea=(36.0, 82.0), tea_cut=(82.0,)), 1, "CASE bad put off: told 1 time(s), not 2")
+    expect("made-reminders: told a time too often is bad", run(tea=(35.0, 41.0, 82.0)), 1, "CASE bad put off: told 3 time(s), not 2")
     expect("made-reminders: a wrong time left is bad", run(left="5 min 0 s"), 1, "CASE bad how long is left: told 300 s left of 240")
 
 

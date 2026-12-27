@@ -449,14 +449,14 @@ fn no_skill_fits(mut script: pai_model_standin::Script) -> pai_model_standin::Sc
 /// "Okay". And "person", what the model asked whom a line was said to says to everything else, is no answer to them, so the
 /// mind asked the talk's model as well. What a scene answers itself, by the question's own words, goes first.
 fn small_questions(mut script: pai_model_standin::Script) -> pai_model_standin::Script {
-    let known = |asked: &str, turn: &pai_model_standin::Turn| {
+    let known = |whole: &str, turn: &pai_model_standin::Turn| {
         (turn.first.as_ref())
-            .is_some_and(|first| asked.to_lowercase().contains(&first.to_lowercase()))
+            .is_some_and(|first| whole.to_lowercase().contains(&first.to_lowercase()))
     };
     let (own, talk): (Vec<_>, Vec<_>) = (script.turns.into_iter())
-        .partition(|turn| SMALL_QUESTIONS.iter().any(|(asked, _)| known(asked, turn)));
+        .partition(|turn| SMALL_QUESTIONS.iter().any(|(whole, ..)| known(whole, turn)));
     script.turns = own;
-    (script.turns).extend((SMALL_QUESTIONS.iter()).map(|(asked, plain)| always(asked, plain)));
+    (script.turns).extend((SMALL_QUESTIONS.iter()).map(|(_, asked, plain)| always(asked, plain)));
     script.turns.extend(talk);
     script
 }
@@ -473,35 +473,50 @@ fn always(first: &str, say: &str) -> pai_model_standin::Turn {
     }
 }
 
-/// The small questions of the mind: words that only that one says, in its first message, and its plain answer.
-const SMALL_QUESTIONS: [(&str, &str); 9] = [
-    // `mind/waits_new.md`
+/// The small questions of the mind: each whole, the words that only it says, and its plain answer.
+const SMALL_QUESTIONS: [(&str, &str, &str); 9] = [
     (
+        include_str!("../../mind/src/waits_new.md"),
         "Is something open between you now that can't go on until they do their part",
         "nothing",
     ),
-    // `mind/may_be_hurt.md`
     (
+        include_str!("../../mind/src/may_be_hurt.md"),
         "May somebody there be hurt, ill, frightened or in danger",
         "no",
     ),
-    // `mind/same_again.md`
-    ("Write what that is about, in one or two words", "this: no"),
-    // `mind/guest.md`
-    ("You are given what was said last in a room", "no"),
-    // `mind/guest-wait.md`
-    ("because in a minute it would be too late", "no"),
-    // `mind/counts_on.md`
     (
+        include_str!("../../mind/src/same_again.md"),
+        "Write what that is about, in one or two words",
+        "this: no",
+    ),
+    (
+        include_str!("../../mind/src/guest.md"),
+        "You are given what was said last in a room",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/guest-wait.md"),
+        "because in a minute it would be too late",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/counts_on.md"),
         "Do they now count on it that the lamp has done something for them",
         "no",
     ),
-    // `mind/rest.md`
-    ("should it go on with what they haven't heard yet", "no"),
-    // `mind/rest_first.md`
-    ("What do they want of it before it goes on", "nothing"),
-    // `mind/rest_later.md`
     (
+        include_str!("../../mind/src/rest.md"),
+        "should it go on with what they haven't heard yet",
+        "no",
+    ),
+    (
+        include_str!("../../mind/src/rest_first.md"),
+        "What do they want of it before it goes on",
+        "nothing",
+    ),
+    (
+        include_str!("../../mind/src/rest_later.md"),
         "Do they also want to hear how one of those answers went on",
         "none",
     ),
@@ -1745,21 +1760,9 @@ mod tests {
     /// Nor is a talk's turn on a small question of the mind's; a scene's own answer to one comes first.
     #[test]
     fn a_small_question_never_spends_a_scenes_turn() {
-        let files = [
-            include_str!("../../mind/src/waits_new.md"),
-            include_str!("../../mind/src/may_be_hurt.md"),
-            include_str!("../../mind/src/same_again.md"),
-            include_str!("../../mind/src/guest.md"),
-            include_str!("../../mind/src/guest-wait.md"),
-            include_str!("../../mind/src/counts_on.md"),
-            include_str!("../../mind/src/rest.md"),
-            include_str!("../../mind/src/rest_first.md"),
-            include_str!("../../mind/src/rest_later.md"),
-        ];
-        assert_eq!(files.len(), SMALL_QUESTIONS.len());
-        for (at, (asked, _)) in SMALL_QUESTIONS.iter().enumerate() {
-            let says: Vec<usize> = (files.iter().enumerate())
-                .filter(|(_, file)| file.contains(asked))
+        for (at, (_, asked, _)) in SMALL_QUESTIONS.iter().enumerate() {
+            let says: Vec<usize> = (SMALL_QUESTIONS.iter().enumerate())
+                .filter(|(_, (whole, ..))| whole.contains(asked))
                 .map(|(file, _)| file)
                 .collect();
             assert_eq!(says, [at], "{asked}");
@@ -1768,7 +1771,7 @@ mod tests {
             let script = small_questions(pai_model_standin::Script::parse(script).unwrap());
             script.turns.into_iter().map(|turn| turn.say).collect()
         };
-        let plain: Vec<&str> = SMALL_QUESTIONS.iter().map(|(_, plain)| *plain).collect();
+        let plain: Vec<&str> = SMALL_QUESTIONS.iter().map(|(.., plain)| *plain).collect();
         assert_eq!(
             said(r#"{"turns": [{"when": "hey", "say": "Hi."}]}"#),
             [plain.clone(), vec!["Hi."]].concat()
@@ -1776,8 +1779,11 @@ mod tests {
         let game = r#"{"turns": [{"when": "hey", "say": "Hi."}, {"first": "is something open", "say": "their guess"}]}"#;
         assert_eq!(
             said(game),
-            [vec!["their guess"], plain, vec!["Hi."]].concat()
+            [vec!["their guess"], plain.clone(), vec!["Hi."]].concat()
         );
+        // By any words of the question, not only by those the table knows it by.
+        let busy = r#"{"turns": [{"when": "hey", "say": "Hi."}, {"first": "Is that talk still going on?", "say": "yes"}]}"#;
+        assert_eq!(said(busy), [vec!["yes"], plain, vec!["Hi."]].concat());
     }
 
     #[test]
