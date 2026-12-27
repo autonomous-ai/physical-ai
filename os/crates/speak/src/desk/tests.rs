@@ -1795,3 +1795,23 @@ fn a_remark_never_begins_into_a_talk_between_others() {
         assert_eq!(told[0], first, "{own} {warns} {rings}");
     }
 }
+
+/// A remark that has begun goes on beside a noise, however long that lasts.
+#[test]
+fn a_remark_that_has_begun_goes_on_beside_a_noise() {
+    let mut room = Room::new();
+    let ask = Ask {
+        own: true,
+        whose: ActFor::Owed,
+        ..waits("r")
+    };
+    room.desk.ask(ask, line("t-r")).unwrap();
+    while room.told.is_empty() {
+        room.step();
+    }
+    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+    room.steps(2);
+    let noise = of_line("l-1", TurnState::Speaking, Some(false));
+    room.desk.talks(noise);
+    assert_eq!(room.steps(400), ["r: begun", "r: Did - - 8"]);
+}
