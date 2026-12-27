@@ -479,7 +479,8 @@ impl Voices {
 }
 
 impl Heard {
-    /// Its words, with the sound that was like the name told at the very word it was written as. In a sentence of its own the
+    /// Its words, with the sound that was like the name told at the very word it was written as, and no doubt cast on the word:
+    /// with "the reader's word" there, "Well, I think we're late." was the lamp's more often. In a sentence of its own the
     /// word as written won: "Hey, Lynn" was somebody else's. 12 of 24 such calls were taken for the lamp's, and 22 with it at the
     /// word (Bench M2 on #13006, 27 Dec). None where that word is the name, or nobody knows which it was.
     fn at_its_word(&self) -> Option<String> {
@@ -488,13 +489,14 @@ impl Heard {
         let word = (self.words.split_whitespace()).nth(usize::from(self.name_at?))?;
         let bare = word.trim_end_matches(|c: char| !c.is_alphanumeric());
         let plain = bare.trim_start_matches(|c: char| !c.is_alphanumeric());
-        if plain.is_empty() || plain.eq_ignore_ascii_case("lamp") {
+        let greets = pai_msgs::address::GREETINGS.contains(&plain.to_lowercase().as_str());
+        if plain.is_empty() || greets || plain.eq_ignore_ascii_case("lamp") {
             return None;
         }
         let end = word.as_ptr() as usize - self.words.as_ptr() as usize + bare.len();
         let (before, after) = self.words.split_at(end);
         Some(format!(
-            "{before} [the reader's word; the sound here was like your name, {score} of 100]{after}"
+            "{before} [the sound here was like your name, {score} of 100]{after}"
         ))
     }
 }
@@ -1397,7 +1399,7 @@ mod tests {
             },
             ..logo()
         };
-        let here = " [the reader's word; the sound here was like your name, 87 of 100]";
+        let here = " [the sound here was like your name, 87 of 100]";
         for (words, at, marked) in [
             (
                 "Hey, Lynn. What's new?",
@@ -1419,7 +1421,8 @@ mod tests {
                 Some(3),
                 Some("Make your light brighter#"),
             ),
-            // Its name is written there, or nobody can say which word it was.
+            // A greeting is no name; its name is written there; or nobody can say which word it was.
+            ("Hey.", Some(0), None),
             ("Hey, Lamp. What's new?", Some(1), None),
             ("Hey, Lynn. What's new?", None, None),
             ("Hey, Lynn.", Some(7), None),

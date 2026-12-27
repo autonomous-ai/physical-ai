@@ -70,8 +70,8 @@ The voice hands them to `pai-mind` with the line ([mind.md](mind.md)). The journ
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
-A sound like the name that wasn't sure is told to the judge at the word it was written as: "Hey, Lynn [the reader's word; the
-sound here was like your name, 87 of 100]. …". Which word that was the ears say (`name_in_line` on `hearing/line`). Where they
+A sound like the name that wasn't sure is told to the judge at the word it was written as: "Hey, Lynn [the sound here was
+like your name, 87 of 100]. …". Which word that was the ears say (`name_in_line` on `hearing/line`, [contract 0.502](contract/0.502.md)). Where they
 can't, it stands in a sentence above the line.
 
 **If `pai-mind` stops,** nobody judges: the voice asks for no answer until it is back; the button still

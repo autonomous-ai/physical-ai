@@ -1249,7 +1249,7 @@ pub struct HearingLine {
     /// words they were.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_before_name: bool,
-    /// Which of `words` the name's sound began in, by a reading that has the time of each word: on any line, also of a sound that
+    /// Which of `words` the name's sound began in, by a reading that has the time of each word: on any line (0.502), also of a sound that
     /// was only like the name (`name/heard` says how much). With `since_name`, of the reading from the beginning of speech (0.412).
     /// Older senders gave only the words from the name on, without this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]

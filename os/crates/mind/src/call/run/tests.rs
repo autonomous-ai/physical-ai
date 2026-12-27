@@ -2228,9 +2228,8 @@ async fn the_word_a_sound_was_at_is_asked_about_though_the_words_are_the_same() 
         let called = lamp.settled("l-1").await.called.open;
         let marked: Vec<bool> = (to_whom.asked().iter())
             .map(|ask| {
-                ask.words.contains(
-                    "Lynn [the reader's word; the sound here was like your name, 87 of 100]",
-                )
+                ask.words
+                    .contains("Lynn [the sound here was like your name, 87 of 100]")
             })
             .collect();
         assert_eq!(marked.len(), asked, "{name}: {marked:?}");

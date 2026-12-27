@@ -64,8 +64,11 @@ impl Address {
         let word = |read: &Mutex<Timed>| {
             let read = read.lock().unwrap_or_else(PoisonError::into_inner);
             let (_, each) = read.as_ref().filter(|(written, _)| written == words)?;
-            // Between two words it is the beginning of the next.
-            each.iter().position(|word| word.to > at)
+            // The first sign comes a moment after its word began, never before: "Hey, ma'am." is over by then for a reader
+            // that is asked right behind it (5 of 44 calls in a talk; hear-m2 on #13006, 27 Dec).
+            let said_before = pai_msgs::NameHeard::SAID_BEFORE_US as f64 / 1_000_000.0;
+            (each.iter().rposition(|word| word.from <= at))
+                .filter(|&n| at <= each[n].to + said_before)
         };
         u16::try_from(word(&self.0.live).or_else(|| word(&self.0.whole))?).ok()
     }
@@ -363,7 +366,7 @@ mod tests {
     fn a_sound_like_the_name_has_its_word_where_the_reader_has_times() {
         let words = "Yes. Hey, Lance. What time is it?";
         let each = timed(words);
-        for (at_us, word) in [(100_000, 0), (900_000, 2), (800_000, 2), (2_700_000, 6)] {
+        for (at_us, word) in [(100_000, 0), (900_000, 2), (810_000, 2), (3_000_000, 6)] {
             let address = Address::default();
             address.sounded(0.7, at_us);
             address.write(words, &each);
