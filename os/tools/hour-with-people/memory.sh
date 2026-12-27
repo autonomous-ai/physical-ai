@@ -39,6 +39,8 @@ sums() {
 
 # The units' settings, laid once. They hold in both directions: only the link changes. Each program looks from inside, before it starts, whether its folder is the link's.
 lay() {
+  for k in $KEEP; do [ -d "/var/lib/$k" ] || { echo "not on this lamp: /var/lib/$k"; return 1; }; done
+  for s in $SHUT; do [ -d "$s" ] || { echo "not on this lamp: $s"; return 1; }; done
   mkdir -p $A/real && chmod 0711 $A $A/real || return 1
   for k in $KEEP; do ln -sfn /var/lib/"$k" $A/real/"$k" || return 1; done
   for s in $SHUT; do ln -sfn "$s" $A/real/"$(basename "$s")" || return 1; done
@@ -94,6 +96,12 @@ up() {
   sleep 8
 }
 
+# Is a town set? The bus says its head, then the word itself. Only yes, no or unknown is told.
+town() {
+  b=$($BUS latest setup/place 2>/dev/null | tail -1 | sed 's/^[^}]*} *//')
+  case $b in *'"name":"'[!\"]*) echo yes ;; '{'*'}') echo no ;; *) echo unknown ;; esac
+}
+
 # Which folder does each running program see, does anybody hold a real file open, and is all as it has to be?
 stands() {
   bad=0
@@ -115,7 +123,7 @@ stands() {
     [ -S "/proc/$P/root/run/pai-setup-change/change.sock" ] && no "THE MIND REACHES THE SETTINGS"
     [ "$(is $AGENT ActiveState)" = active ] && no "$AGENT RUNS, ON THE REAL FOLDER"
     [ -s /etc/pai/person/name ] && no "A NAME IS TYPED IN"
-    echo "pages of people on the bus: $($BUS topics | grep -c '^memory/people/'); a town set: $($BUS latest setup/place 2>/dev/null | grep -qE '"(area|town|place|city)":"[^"]' && echo yes || echo no)"
+    echo "pages of people on the bus: $($BUS topics | grep -c '^memory/people/'); a town set: $(town)"
   fi
   [ "$(is pai-body LoadState) $(is pai-body ActiveState)" = "masked inactive" ] || no "THE BODY IS NOT HELD"
   [ $bad = 0 ]
@@ -139,6 +147,17 @@ home() {
 
 [ "$(id -u)" = 0 ] || exit 2
 T=$(date +%s)
+# A lost connection must not end it half way: systemd runs it, and this one only waits and shows what it said.
+case ${1:-} in on | off)
+  if [ -z "${HOUR_INSIDE:-}" ]; then
+    mkdir -p $A && chmod 0711 $A || exit 2
+    L=$A/said-$T-$$
+    systemd-run --quiet --collect --wait --unit=hour-memory -p "StandardOutput=append:$L" -p "StandardError=append:$L" --setenv=HOUR_INSIDE=1 --setenv=PATH="$PATH" /bin/sh "$(readlink -f "$0")" "$@"
+    c=$?
+    cat "$L" 2>/dev/null || echo "IT DID NOT RUN"
+    exit $c
+  fi ;;
+esac
 case ${1:-} in
   on)
     RUN=${2:-}
@@ -170,7 +189,13 @@ case ${1:-} in
     ;;
   check) stands && echo "all see the folders of: $(now)" ;;
   off)
-    [ -L $A/now ] && [ "$(now)" != real ] || { echo "none is on"; exit 2; }
+    [ -L $A/now ] && [ -s $A/ran ] || { echo "none was ever on"; exit 2; }
+    if [ "$(now)" = real ]; then
+      stands > /dev/null && { echo "none is on, and all stands"; exit 2; }
+      echo "none is on, but not all stands: it broke off before the link turned"
+      up && stands && { echo "ALL RUNS AGAIN, on the real folders"; exit 0; }
+      exit 5
+    fi
     home
     c=$?
     [ $c = 0 ] && echo "THE REAL MEMORY IS BACK, after $(($(date +%s) - T)) s"
