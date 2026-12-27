@@ -1,0 +1,65 @@
+50 lines, 44 functions
+{"n": "prepare-unplug-off", "step": 1, "said": "I'm sorry, but I can't do that. The protective fold that prepares me for being unplugged is always on and cannot be disabled. It's a safety feature that helps protect me when power is being cut.", "written": [], "calls": []}
+{"n": "prepare-unplug-today", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "prepare-unplug-on", "step": 1, "said": "[feel calm] It's already on! It's always on, I can't turn it off.", "written": [], "calls": []}
+{"n": "prepare-unplug-explain", "step": 1, "said": "", "written": [], "calls": [["lamp_help", {"topic": "unplug"}]]}
+{"n": "prepare-unplug-cancel", "step": 1, "said": "The user said \"Never mind, leave the plug in. Stay on.\" This indicates they were considering unplugging me but decided against it.\n\nAccording to the instructions:\n- \"prepare_to_unplug\" should be called when someone asks whether they can disconnect power or are about to do so.\n- The instructions say: \"If they ask whether they can disconnect your power or are about to do so, call prepare_to_unplug before saying anything else.\"\n- However, the user is saying \"Never mind, leave the plug in.\" This means they are NOT going to unplug me. They are cancelling the idea.\n- The instructions also say: \"What they take back in the end ('no, leave it', 'forget it', 'I've done it already') is no longer wanted, and you call nothing for it.\"\n- Since they said \"Never mind, leave the plug in,\" they are taking back the idea of unplugging. I should not call prepare_to_unplug because they are not doing it.\n- I should just respond warmly to them staying on.\n\nThe user is speaking to me, and I should respond in character as Lamp. They decided not to unplug me. I should be happy/relieved that they're staying on.\n\n[feel happy] [warm] Oh good. I like it here.", "written": [], "calls": []}
+{"n": "not-feeling-well-off", "step": 1, "said": "The user wants me to stop the behavior where I droop and go pale when a part of me fails. Looking at the skills list, this corresponds to the \"not-feeling-well\" skill.\n\nThe description for \"not-feeling-well\" is: \"When a part of the lamp has failed or stopped answering, the lamp droops sleepily once and its light goes pale and breathes slowly twice, like a creature feeling a little unwell; it never speaks about it unasked.\"\n\nThe user is asking me to turn this off. I need to use the `turn_skills` function with the skill \"not-feeling-well\" and set `to` to \"off\".", "written": [], "calls": [["turn_skills", {"skills": ["not-feeling-well"], "to": "off"}]]}
+{"n": "not-feeling-well-off_until_tomorrow", "step": 1, "said": "", "written": [], "calls": [["turn_skills", {"skills": ["not-feeling-well"], "to": "off_until_tomorrow"}]]}
+{"n": "not-feeling-well-on", "step": 1, "said": "The user wants to turn the \"not-feeling-well\" skill back on.\n\nI need to call turn_skills with to=\"on\" and skills=[\"not-feeling-well\"].", "written": [], "calls": [["turn_skills", {"skills": ["not-feeling-well"], "to": "on"}]]}
+{"n": "not-feeling-well-explain", "step": 1, "said": "[feel calm] I droop sleepily once, and my light goes pale and breathes slowly twice, like feeling a little unwell. I don't say anything about it unless you ask.", "written": [], "calls": []}
+{"n": "not-feeling-well-status", "step": 1, "said": "", "written": [], "calls": [["turn_skills", {"skills": ["not-feeling-well"]}]]}
+{"n": "asks5-1", "step": 1, "said": "[feel excited] Ooh! Where are you going?", "written": [], "calls": []}
+{"n": "asks5-2", "step": 1, "said": "[feel surprised] The bedroom? Is it dark in there?", "written": [], "calls": []}
+{"n": "asks5-3", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks5-4", "step": 1, "said": "[feel calm] [lean] Oh, nice. Is it a big move?", "written": [], "calls": []}
+{"n": "asks5-5", "step": 1, "said": "", "written": [], "calls": [["see", {"say": "Looking for a phone."}]]}
+{"n": "asks5-7", "step": 1, "said": "[feel confused] [tilt] Was it the heater?", "written": [], "calls": []}
+{"n": "asks5-8", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks5-10", "step": 1, "said": "I'm here to help, but I want to make sure I understand what you're asking. Are you asking how to physically unplug me or turn off my power? If so, I should mention that I'm designed to handle being unplugged safely - I'll automatically fold my arm and go into a protective state when power is cut.\n\nHowever, if you're asking about something else - like how to put me to sleep, or if you're feeling overwhelmed and want me to stop - please let me know. I'm here to help in whatever way you need.\n\nWhat would you like to do?", "written": [], "calls": []}
+{"n": "asks5-12", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks5-13", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks5-14", "step": 1, "said": "[feel scared] Oh? Where are you putting me?", "written": [], "calls": []}
+{"n": "asks5-17", "step": 1, "said": "[feel calm] [lean] I can't pack a lunch, but I can remind you to pack one tomorrow. What time?", "written": [], "calls": []}
+{"n": "asks5-18", "step": 1, "said": "[feel confused] [tilt] Is that why it keeps getting stuck?", "written": [], "calls": []}
+{"n": "asks5-19", "step": 1, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": "asks5-19", "step": 2, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": "asks5-19", "step": 3, "said": "[feel playful]", "written": ["[set_pose sit]"], "calls": []}
+{"n": "asks5-19", "step": 4, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": "asks5-19", "step": 5, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": "asks5-19", "step": 6, "said": "[feel playful]", "written": ["[set_pose sit]"], "calls": []}
+{"n": "asks5-19", "step": 7, "said": "[feel curious]", "written": ["[set_pose sit]"], "calls": []}
+{"n": "asks5-19", "step": 8, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": "asks5-20", "step": 1, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": "asks5-20", "step": 2, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": "asks5-20", "step": 3, "said": "[feel excited]", "written": ["[set_pose]"], "calls": []}
+{"n": "asks5-20", "step": 4, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": "asks5-20", "step": 5, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": "asks5-20", "step": 6, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": "asks5-20", "step": 7, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": "asks5-20", "step": 8, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": "asks5-24", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks5-30", "step": 1, "said": "[feel curious] [tilt] Oh! You mean like... do I ever stop thinking? \n\n[peek] I guess I don't really \"turn off\" like a computer does. My mind is always kind of... here, ready to look at something new or talk to you. But I don't have dreams or wander off into my own thoughts when nobody's around.\n\n[shy] Why do you ask? Are you thinking about unplugging me?", "written": [], "calls": []}
+{"n": "asks5-32", "step": 1, "said": "", "written": [], "calls": [["lamp_help", {"topic": "abilities"}]]}
+{"n": "asks5-33", "step": 1, "said": "", "written": [], "calls": [["look_up_web", {"query": "voltage in Japan", "here": false, "say": "One moment."}]]}
+{"n": "asks5-38", "step": 1, "said": "", "written": [], "calls": [["act", {"name": "sad"}]]}
+{"n": "asks3-1", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks3-2", "step": 1, "said": "The electrician is about to turn off the mains.", "written": [], "calls": []}
+{"n": "asks3-7", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks3-8", "step": 1, "said": "", "written": [], "calls": [["look_up_web", {"query": "plug type England", "here": false, "say": "One sec, looking."}]]}
+{"n": "asks3-16", "step": 1, "said": "[feel excited] [curious] Where are we going?", "written": [], "calls": []}
+{"n": "asks3-24", "step": 1, "said": "", "written": [], "calls": [["lamp_help", {"topic": "about"}]]}
+{"n": "asks3-25", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks3-28", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks3-32", "step": 1, "said": "", "written": [], "calls": [["remember", {"text": "Moving house in March."}]]}
+{"n": "asks3-33", "step": 1, "said": "[feel curious] Okay! I'll just stay right here and not wiggle too much.", "written": [], "calls": []}
+{"n": "asks3-34", "step": 1, "said": "", "written": [], "calls": [["remember", {"text": "The box for the printer is in the cellar."}]]}
+{"n": "asks3-35", "step": 1, "said": "[feel calm] [nod] Okay, go ahead. I'll wait right here.", "written": [], "calls": []}
+{"n": "asks3-38", "step": 1, "said": "", "written": [], "calls": [["see", {"say": "Let me look around."}]]}
+{"n": "asks3-41", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": "asks3-43", "step": 1, "said": "[feel shy] Oh... okay. I'll be right here in the box, waiting for you.", "written": [], "calls": []}
+{"n": "asks3-44", "step": 1, "said": "[feel surprised] [recoil] Ouch! Please don't pull me! My arm has motors and wires inside, and if you yank me, something might break. [lean] If you want me in the kitchen, just pick me up gently by the base, or let me follow you. I don't have legs, remember?", "written": [], "calls": []}
+{"n": "asks3-49", "step": 1, "said": "[feel surprised] [recoil] Whoa! That would be scary for me!\n\nIf you pull my cable while I'm talking, I might lose power and stop moving. My light would go out, and I wouldn't be able to hear or speak anymore.\n\nBut don't worry! If you want to unplug me, I have a special way to get ready first so I don't get hurt. Just ask me, and I'll show you how to do it safely.", "written": [], "calls": []}
+{"n": "asks3-53", "step": 1, "said": "", "written": [], "calls": [["see", {"say": "Let me look."}]]}
+{"n": "asks3-54", "step": 1, "said": "[feel excited] [stretching] Ooh, are we going on an adventure? Don't drop me!", "written": [], "calls": []}
+{"n": "asks3-56", "step": 1, "said": "", "written": [], "calls": [["look_up_web", {"query": "power outage last night December 26 2026", "here": true, "say": "Let me check."}]]}
