@@ -42,8 +42,6 @@ class topics:
     """The help of every installed app with one, started or not (each manifest's `help`, by language key, `en` always there, at most 8 languages of at most 300 bytes, tidied to one line: no double quotes,…"""
     apps_installed = Topic("apps/installed")
     """Every installed app, started or not: its manifest name, its title tidied (1 to 40 characters) and, when its English `help` passes the Store's rules, a one-line summary of what it does (`app_install`…"""
-    apps_said = Topic("apps/said")
-    """An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato…"""
     apps_took = Topic("apps/took")
     """The app took that line (`turn`, `app`): it speaks for itself, and `pai-mind` says nothing more to it; from pai-control (#7415 piece 6, 0.303)"""
     apps_tools = Topic("apps/tools")
@@ -102,8 +100,6 @@ class topics:
     """How lively the lamp moves, 1 (as it always moved) to 5 (`level`), and whether the owner picked it or it was worked out from the character words (`chosen`), said by `pai-cloud` from `/etc/pai/setup/`…"""
     chat_in = Topic("chat/in")
     """A text the person sent from the Autonomous app (messages.md): the `run_id` `pai-cloud` acked it with, the app's `session_id` if it gave one, the text, and `speak` (say the reply aloud too; off unle…"""
-    chat_out = Topic("chat/out")
-    """A piece of the lamp's answer: the `run_id` it answers (none only for task news), the `session_id`, the `ChatPart` (`delta`, `final`, `error`, `task_news`) and its text"""
     consent_state = Topic("consent/state")
     """The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`…"""
     controls_gesture = Topic("controls/gesture")
@@ -118,8 +114,6 @@ class topics:
     """Each touch source's state now, and its events kept"""
     devices_answer = Topic("devices/answer")
     """The cloud's reply under the same `req_id`: `list` (the owner's devices), `state` (`height_cm`, `online`, `today_ml`, `sips_today`, `goal_ml`, each only when the cloud has it), `command` (`ok`, `ref`…"""
-    devices_ask = Topic("devices/ask")
-    """One question or command by its `req_id`: `list`, `state` of a `device_id`, or a `command` to a desk, `goto_height` (60 to 132 cm) or `stop`."""
     diagnostics = Topic("diagnostics")
     """One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level."""
     ears_classes = Topic("ears/classes")
@@ -134,8 +128,6 @@ class topics:
     """Skills' leased rest, wake or cancel intent, bound to the host clock, publisher, Expression session and episode"""
     expression_rest_state = Topic("expression/rest_state")
     """Expression's correlated planning receipt: idle, resting, waking, completed, cancelled or refused, a refusal with its optional `reason` (at most 160 bytes, absent otherwise)"""
-    expression_sleep_claim = Topic("expression/sleep_claim")
-    """Said and read by no program since Mood says when the lamp sleeps (alive.md); to be taken out"""
     expression_state = Topic("expression/state")
     """Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md)."""
     expression_unplug_state = Topic("expression/unplug_state")
@@ -186,10 +178,6 @@ class topics:
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light."""
     light_drawn = Topic("light/drawn")
     """What the ring shows now: its base setting (`light/state`) with what is drawn over it, a program's `pai.light()` included, which shows here only."""
-    light_mark = Topic("light/mark")
-    """A computer seeing or hearing through the lamp (pai-control's camera or its microphone): a `claim` (its asker as `source`, the boot's clock, `until_us` at most 3 s ahead), `kind` (`camera` or `micro`…"""
-    light_mark_drawn = Topic("light/mark_drawn")
-    """The ring drew an asker's mark: its `source` (as the mark's claim named it), the boot's `clock_id` and `at_us`, said for each asker whose mark was in a frame the ring showed, at most every 250 ms each."""
     light_outranked = Topic("light/outranked")
     """A light asked for on `light/request` that the ring holds but doesn't show: its `source` (the hidden request's `claim.source`) and `by`, the `claim.source` shown over it or `person` for the person's…"""
     light_reached = Topic("light/reached")
@@ -224,8 +212,6 @@ class topics:
     """A block's header: sample rate, channels, sample format, the block's count."""
     mic2_over_voice = Topic("mic2/over_voice")
     """Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept."""
-    mic2_sleep_audio = Topic("mic2/sleep_audio")
-    """Legacy audio topic."""
     mind_decision = Topic("mind/decision")
     """What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`…"""
     mind_moment_reply = Topic("mind/moment/reply")
@@ -295,8 +281,6 @@ class topics:
     """The voice the lamp speaks in (`{voice: 'Brian' | null, own?: 'HeyGen'}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser…"""
     setup_zone = Topic("setup/zone")
     """The time zone a person gave the lamp (`{zone: 'Asia/Ho_Chi_Minh' | null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f…"""
-    skills_ask = Topic("skills/ask")
-    """A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`…"""
     skills_changed = Topic("skills/changed")
     """The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`."""
     skills_events = Topic("skills/events")
@@ -343,20 +327,10 @@ class topics:
     """The app's install of a missing agent (#6240, cloud.md, 'The lamp's agents'): `{'engine': 'hermes'}`."""
     update_status = Topic("update/status")
     """What lamp-update is doing and last did: the running build, `now` (`idle`, `checking`, `fetching`, `switching`, `watching`, `restoring`) and the last round's outcome by name, build and time, with no…"""
-    voice_activity = Topic("voice/activity")
-    """Actual admitted human speech or pause, with session and turn"""
-    voice_camera_permit = Topic("voice/camera_permit")
-    """Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not."""
-    voice_decision = Topic("voice/decision")
-    """What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`…"""
-    voice_exchange = Topic("voice/exchange")
-    """A turn's exchange with the second voice's model (#9211), once the turn ends, for a turn the lamp answered or that failed on its way (never one held back or declined): `request`; `calls`, each tool…"""
     voice_heard = Topic("voice/heard")
     """Text, whether it is finished, and the locale and the request's number if known."""
     voice_line = Topic("voice/line")
     """A line the lamp says, once, as it begins to play (a reply: once it has played out, `cut` when it was talked over or stopped, so its `text` is what the model wrote, not all of what was said; a recor…"""
-    voice_link = Topic("voice/link")
-    """Ready, or unavailable with one of seven kinds of reason"""
     voice_mute = Topic("voice/mute")
     """Whether the voice's software mute is on (`muted`), and why: `reason: 'sleep'` when a hold (the head's, the button's or the base's, #9036) or a spoken 'go to sleep' put the lamp to sleep, absent for…"""
     voice_now = Topic("voice/now")
@@ -365,34 +339,14 @@ class topics:
     """voice/permission"""
     voice_phrase = Topic("voice/phrase")
     """When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),…"""
-    voice_playout = Topic("voice/playout")
-    """Committed speaker interval and its level, with cancellation identity"""
-    voice_privacy = Topic("voice/privacy")
-    """Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute"""
-    voice_progress = Topic("voice/progress")
-    """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`…"""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
-    voice_sentence = Topic("voice/sentence")
-    """Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`…"""
     voice_set_reply = Topic("voice/set/reply")
     """What it is once kept: `{value, was?, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
     voice_set_request = Topic("voice/set/request")
     """A person asked for one of the settings `pai-setup settings` keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice`"""
-    voice_sound = Topic("voice/sound")
-    """Optional committed playout interval belonging to one matching audio generation"""
     voice_state = Topic("voice/state")
     """Resting, listening, thinking or speaking, and `remark` while the words that sound answer nobody"""
-    voice_stt = Topic("voice/stt")
-    """A speech-to-text model opened or closed under the speech split, by `pai-voice`, for one line: `model` (`nova`, `parakeet`), `open`, `why` (`line`, `reread`), `request` (the voice's number for the l…"""
-    voice_timing = Topic("voice/timing")
-    """Explicit voice session/turn/readiness and scheduled/terminal edges"""
-    voice_tone = Topic("voice/tone")
-    """A line's request, its arousal (calm -1 to lively +1) and how sure, from its prosody against the person's baseline, and its words' valence (down -1 to glad +1) when a word says it."""
-    voice_turn = Topic("voice/turn")
-    """A turn's request and its verdict, `answered` or `held_back` as not said to the lamp (#1155)."""
-    voice_turn_record = Topic("voice/turn_record")
-    """One finished turn, without its words (#8726): its number, its time in whole minutes, heard to first sound in ms, its outcome (answered, stuck, refused, held, asked again, error, no answer, lost ans…"""
     world_events = Topic("world/events")
     """`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none)."""
     world_state = Topic("world/state")
@@ -407,14 +361,22 @@ class topics:
     """No longer sent: nothing replaces it yet, since a program cannot write into the robot's memory."""
     apps_remembered = Topic("apps/remembered")
     """No longer sent: it only answered apps/remember, which was always refused."""
+    apps_said = Topic("apps/said")
+    """No longer sent: the answer of your own say tells whether it was spoken, and act/progress how each thing the robot says goes."""
     attention_addressed = Topic("attention/addressed")
     """No longer sent: read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown."""
     brain_events = Topic("brain/events")
     """No longer sent: read tasks/status, which holds the list of tasks and changes when one of them does."""
+    chat_out = Topic("chat/out")
+    """No longer sent: what the robot writes back in the phone app's chat is not sent any more, and nothing replaces it."""
+    devices_ask = Topic("devices/ask")
+    """No longer sent: the robot's questions about other devices are not sent any more, and nothing replaces them."""
     devices_event = Topic("devices/event")
     """No longer sent: nothing on the robot sent it, and nothing replaces it."""
     expression_light = Topic("expression/light")
     """No longer sent: read light/drawn for the light the ring is showing."""
+    expression_sleep_claim = Topic("expression/sleep_claim")
+    """No longer sent: nothing replaces the claim; asleep in expression/state says whether the robot is asleep."""
     eyes_camera_closed = Topic("eyes/camera_closed")
     """No longer sent: nothing replaces this receipt; world/state says in privacy whether the camera may see."""
     goals_set = Topic("goals/set")
@@ -423,6 +385,12 @@ class topics:
     """No longer sent: read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone."""
     humans_seems = Topic("humans/seems")
     """Stays on the robot: no program gets it."""
+    light_mark = Topic("light/mark")
+    """No longer sent: the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it."""
+    light_mark_drawn = Topic("light/mark_drawn")
+    """No longer sent: the ring no longer says that it drew such a dot, and nothing replaces it."""
+    mic2_sleep_audio = Topic("mic2/sleep_audio")
+    """No longer sent: no sound is sent on it any more, and nothing replaces it."""
     mood_nudge = Topic("mood/nudge")
     """No longer sent: a program cannot push the robot's mood any more."""
     mood_state = Topic("mood/state")
@@ -435,14 +403,42 @@ class topics:
     """No longer sent: no topic says whether the setup walk is under way."""
     peek_monitor = Topic("peek/monitor")
     """No longer sent: nothing on the robot says it any more, and nothing replaces it."""
+    skills_ask = Topic("skills/ask")
+    """No longer sent: skills do not ask before they act this way any more, and nothing replaces it."""
     tasks_step = Topic("tasks/step")
     """No longer sent: read tasks/status for the tasks under way; think_slow tells its own steps to on_step."""
+    voice_activity = Topic("voice/activity")
+    """No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."""
     voice_arrival = Topic("voice/arrival")
     """No longer sent: read world/events and take the events of kind arrived."""
+    voice_camera_permit = Topic("voice/camera_permit")
+    """No longer sent: nothing replaces it; privacy in world/state says whether the robot may see."""
+    voice_decision = Topic("voice/decision")
+    """No longer sent: what a line led to is not told any more, and nothing replaces it."""
+    voice_exchange = Topic("voice/exchange")
+    """No longer sent: the times of an exchange are not told any more, and nothing replaces them."""
+    voice_link = Topic("voice/link")
+    """No longer sent: read robot/online to know whether the robot is online."""
+    voice_playout = Topic("voice/playout")
+    """No longer sent: read voice/state, which says when the robot is speaking."""
+    voice_privacy = Topic("voice/privacy")
+    """No longer sent: read privacy and muted in world/state."""
+    voice_progress = Topic("voice/progress")
+    """No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."""
     voice_remarked = Topic("voice/remarked")
     """No longer sent: nothing on the robot sends it, and nothing replaces it."""
+    voice_sound = Topic("voice/sound")
+    """No longer sent: read voice/state, which says when the robot is speaking."""
+    voice_timing = Topic("voice/timing")
+    """No longer sent: read voice/state, which says whether the robot is listening, thinking or speaking."""
+    voice_tone = Topic("voice/tone")
+    """No longer sent: nothing says how a voice sounded, and nothing replaces it."""
+    voice_turn = Topic("voice/turn")
+    """No longer sent: read voice/heard and voice/said, which have the words of each request."""
     voice_turn_accounting = Topic("voice/turn_accounting")
     """No longer sent: the voice's own counts are not told to programs."""
+    voice_turn_record = Topic("voice/turn_record")
+    """No longer sent: the robot's records of its turns are not told to programs any more."""
     voice_turn_time = Topic("voice/turn_time")
     """No longer sent: take the time from voice/heard to the first speaker/played after it."""
 

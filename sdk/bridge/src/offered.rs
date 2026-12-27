@@ -5,7 +5,7 @@
 use crate::channels::{CLIENT_TYPE, UNDECLARED, never_offered};
 
 /// The lamp's topics that programs are offered, in order.
-pub const OFFERED: [&str; 169] = [
+pub const OFFERED: [&str; 146] = [
     "account/state",
     "act/now",
     "act/progress",
@@ -18,7 +18,6 @@ pub const OFFERED: [&str; 169] = [
     "apps/context",
     "apps/help",
     "apps/installed",
-    "apps/said",
     "apps/took",
     "apps/tools",
     "apps/trigger",
@@ -47,7 +46,6 @@ pub const OFFERED: [&str; 169] = [
     "camera/jpeg",
     "character/energy",
     "chat/in",
-    "chat/out",
     "clock/local",
     "consent/state",
     "controls/gesture",
@@ -56,7 +54,6 @@ pub const OFFERED: [&str; 169] = [
     "controls/touch",
     "controls/touch_state",
     "devices/answer",
-    "devices/ask",
     "diagnostics",
     "ears/classes",
     "ears/level",
@@ -64,7 +61,6 @@ pub const OFFERED: [&str; 169] = [
     "expression/body",
     "expression/rest_request",
     "expression/rest_state",
-    "expression/sleep_claim",
     "expression/state",
     "expression/unplug_state",
     "eyes/light",
@@ -86,8 +82,6 @@ pub const OFFERED: [&str; 169] = [
     "humans/posture",
     "light/command",
     "light/drawn",
-    "light/mark",
-    "light/mark_drawn",
     "light/outranked",
     "light/reached",
     "light/request",
@@ -105,7 +99,6 @@ pub const OFFERED: [&str; 169] = [
     "mic1/audio",
     "mic2/audio",
     "mic2/over_voice",
-    "mic2/sleep_audio",
     "mind/decision",
     "name/heard",
     "output/caps",
@@ -130,7 +123,6 @@ pub const OFFERED: [&str; 169] = [
     "setup/meeting",
     "setup/voice",
     "setup/zone",
-    "skills/ask",
     "skills/changed",
     "skills/events",
     "skills/folder",
@@ -151,35 +143,20 @@ pub const OFFERED: [&str; 169] = [
     "update/check",
     "update/engine_install",
     "update/status",
-    "voice/activity",
-    "voice/camera_permit",
-    "voice/decision",
-    "voice/exchange",
     "voice/heard",
     "voice/line",
-    "voice/link",
     "voice/mute",
     "voice/now",
     "voice/phrase",
-    "voice/playout",
-    "voice/privacy",
-    "voice/progress",
     "voice/said",
-    "voice/sentence",
-    "voice/sound",
     "voice/state",
-    "voice/stt",
-    "voice/timing",
-    "voice/tone",
-    "voice/turn",
-    "voice/turn_record",
     "world/events",
     "world/state",
 ];
 
 /// The lamp's services, by name: a program is offered what the bus tells of each, its `/request`,
 /// `/reply` and `/done`. Of a private one that is a receipt alone, with no words and no ids.
-pub const SERVICES: [&str; 72] = [
+pub const SERVICES: [&str; 71] = [
     "act/ask",
     "actions/call",
     "body/move",
@@ -250,7 +227,6 @@ pub const SERVICES: [&str; 72] = [
     "tasks/work_told",
     "thought/found",
     "voice/set",
-    "voice/talk",
     "volume/call",
 ];
 
@@ -288,7 +264,7 @@ pub const NOT_OFFERED: [&str; 15] = [
 /// what to read instead. While the bus has none, the bridge lists it still, so that a program that
 /// asks for it goes on without it and is told in one sentence. sdk/reference/gen.py reads this list
 /// to keep the names in the libraries.
-pub const GONE: [(&str, &str, &str); 26] = [
+pub const GONE: [(&str, &str, &str); 49] = [
     (
         "addon/ask",
         "pai_msgs/AddonAsk",
@@ -315,6 +291,11 @@ pub const GONE: [(&str, &str, &str); 26] = [
         "it only answered apps/remember, which was always refused",
     ),
     (
+        "apps/said",
+        "pai_msgs/AppSaid",
+        "the answer of your own say tells whether it was spoken, and act/progress how each thing the robot says goes",
+    ),
+    (
         "attention/addressed",
         "pai_msgs/Addressed",
         "read talking_to in world/state: lamp when the last words were for the robot, each_other when they weren't and two or more people are in view, else unknown",
@@ -325,6 +306,16 @@ pub const GONE: [(&str, &str, &str); 26] = [
         "read tasks/status, which holds the list of tasks and changes when one of them does",
     ),
     (
+        "chat/out",
+        "pai_msgs/ChatOut",
+        "what the robot writes back in the phone app's chat is not sent any more, and nothing replaces it",
+    ),
+    (
+        "devices/ask",
+        "pai_msgs/DevicesAsk",
+        "the robot's questions about other devices are not sent any more, and nothing replaces them",
+    ),
+    (
         "devices/event",
         "pai_msgs/DevicesEvent",
         "nothing on the robot sent it, and nothing replaces it",
@@ -333,6 +324,11 @@ pub const GONE: [(&str, &str, &str); 26] = [
         "expression/light",
         "pai_msgs/ExpressionLight",
         "read light/drawn for the light the ring is showing",
+    ),
+    (
+        "expression/sleep_claim",
+        "pai_msgs/ExpressionSleepClaim",
+        "nothing replaces the claim; asleep in expression/state says whether the robot is asleep",
     ),
     (
         "eyes/camera_closed",
@@ -348,6 +344,21 @@ pub const GONE: [(&str, &str, &str); 26] = [
         "goals/state",
         "pai_msgs/Goals",
         "read quiet_hours (true or false) in world/state; focus windows and the nudge limit are gone",
+    ),
+    (
+        "light/mark",
+        "pai_msgs/RingMark",
+        "the ring's dot for a computer's camera or microphone is not asked for over this any more, and nothing replaces it",
+    ),
+    (
+        "light/mark_drawn",
+        "pai_msgs/RingMarkDrawn",
+        "the ring no longer says that it drew such a dot, and nothing replaces it",
+    ),
+    (
+        "mic2/sleep_audio",
+        "pai_msgs/Audio",
+        "no sound is sent on it any more, and nothing replaces it",
     ),
     (
         "mood/nudge",
@@ -382,9 +393,19 @@ pub const GONE: [(&str, &str, &str); 26] = [
     ("privacy/state", "json", "read privacy in world/state"),
     ("privacy/switch", "json", "read privacy in world/state"),
     (
+        "skills/ask",
+        "pai_msgs/SkillAsk",
+        "skills do not ask before they act this way any more, and nothing replaces it",
+    ),
+    (
         "tasks/step",
         "json",
         "read tasks/status for the tasks under way; think_slow tells its own steps to on_step",
+    ),
+    (
+        "voice/activity",
+        "pai_msgs/PersonActivity",
+        "read voice/state, which says whether the robot is listening, thinking or speaking",
     ),
     (
         "voice/arrival",
@@ -392,9 +413,44 @@ pub const GONE: [(&str, &str, &str); 26] = [
         "read world/events and take the events of kind arrived",
     ),
     (
+        "voice/camera_permit",
+        "pai_msgs/CameraPermit",
+        "nothing replaces it; privacy in world/state says whether the robot may see",
+    ),
+    (
+        "voice/decision",
+        "pai_msgs/VoiceDecision",
+        "what a line led to is not told any more, and nothing replaces it",
+    ),
+    (
+        "voice/exchange",
+        "pai_msgs/VoiceExchange",
+        "the times of an exchange are not told any more, and nothing replaces them",
+    ),
+    (
+        "voice/link",
+        "pai_msgs/VoiceLink",
+        "read robot/online to know whether the robot is online",
+    ),
+    (
         "voice/permission",
         "json",
         "nothing on the robot says it, and nothing replaces it",
+    ),
+    (
+        "voice/playout",
+        "pai_msgs/VoicePlayout",
+        "read voice/state, which says when the robot is speaking",
+    ),
+    (
+        "voice/privacy",
+        "pai_msgs/MicrophonePrivacy",
+        "read privacy and muted in world/state",
+    ),
+    (
+        "voice/progress",
+        "pai_msgs/VoiceProgress",
+        "read voice/state, which says whether the robot is listening, thinking or speaking",
     ),
     (
         "voice/remarked",
@@ -402,9 +458,44 @@ pub const GONE: [(&str, &str, &str); 26] = [
         "nothing on the robot sends it, and nothing replaces it",
     ),
     (
+        "voice/sentence",
+        "pai_msgs/VoiceSentence",
+        "read voice/line, which has the words the robot says",
+    ),
+    (
+        "voice/sound",
+        "pai_msgs/VoiceSound",
+        "read voice/state, which says when the robot is speaking",
+    ),
+    (
+        "voice/stt",
+        "pai_msgs/SttUse",
+        "which speech model heard a line is not told any more, and nothing replaces it",
+    ),
+    (
+        "voice/timing",
+        "pai_msgs/VoiceTiming",
+        "read voice/state, which says whether the robot is listening, thinking or speaking",
+    ),
+    (
+        "voice/tone",
+        "pai_msgs/VoiceTone",
+        "nothing says how a voice sounded, and nothing replaces it",
+    ),
+    (
+        "voice/turn",
+        "pai_msgs/VoiceTurn",
+        "read voice/heard and voice/said, which have the words of each request",
+    ),
+    (
         "voice/turn_accounting",
         "pai_msgs/TurnAccounting",
         "the voice's own counts are not told to programs",
+    ),
+    (
+        "voice/turn_record",
+        "pai_msgs/TurnRecord",
+        "the robot's records of its turns are not told to programs any more",
     ),
     (
         "voice/turn_time",
