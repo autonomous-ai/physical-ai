@@ -920,6 +920,12 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
             print(line)
     passed, failed, warned = count(report)
     say(f"{scene}: {passed} PASS, {failed} FAIL, {warned} WARN")
+    if failed:
+        # What the body wouldn't play, in its own words, and where it stood: `act/progress` has only a short reason.
+        lines = [line for line in read(folder, "sim.log").splitlines() if line.startswith("pai-body: step")]
+        for index in [index for index, line in enumerate(lines) if "dropped" in line]:
+            for line in lines[max(0, index - 6):index + 1]:
+                say(line)
     say(f"recording: {recording}")
     say(f"checks: {os.path.join(folder, 'check.log')}")
     if loaded and failed:
