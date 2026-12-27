@@ -20,6 +20,7 @@
 //!   it). The choice runs the skill itself only on this answer, so the lamp never says one thing
 //!   twice. A person's line coming in the meantime stops the rest.
 use crate::acts::SaidFor;
+use crate::asked_before::{Open, Warning};
 use crate::clauses::Clauses;
 use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
@@ -658,7 +659,7 @@ struct Wording<'a> {
     to: SaidFor<'a>,
     /// What they have left open and it wishes to bring up once more, judged while this is worded
     /// ([`crate::asked_before`]).
-    left_open: Option<oneshot::Receiver<Option<crate::asked_before::Open>>>,
+    left_open: Option<oneshot::Receiver<Result<Option<Open>, Warning>>>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -1139,16 +1140,24 @@ impl Mind {
             } else {
                 None
             };
-            let Some(before) = before else {
+            if before.is_none() && (!known || !self.others_talked(world.as_ref())) {
                 let did = known && self.did_it(&talk, since.as_ref(), until).await;
                 return (own, since, lately, did, None);
-            };
+            }
             // The wish and its history are already known. Start checking them beside
             // "did it?", then carry the very same check on beside the wording.
             let wish = talk.what.clone();
+            let first = before.is_none().then(|| lately.clone());
             let mut judged = Box::pin(async move {
                 let until = by.checked_sub(MARGIN).unwrap_or(by);
-                let _ = tell.send(self.left_open(before, &wish, until).await);
+                let verdict = match before {
+                    Some(before) => self.left_open(before, &wish, until).await.map(Some),
+                    None => self
+                        .may_be_hurt(first.as_deref().unwrap_or_default(), &wish, until)
+                        .await
+                        .map(|_| None),
+                };
+                let _ = tell.send(verdict);
             });
             let (did, pending) = {
                 let did = self.did_it(&talk, since.as_ref(), until);
@@ -1597,12 +1606,18 @@ impl Mind {
         let own_words = marks::split(&first, &library).0;
         // Its own words bring up nothing twice that somebody left open ([`crate::asked_before`]).
         let left_open = async {
-            let open = left_open?.await.ok().flatten()?;
+            let Some(check) = left_open else {
+                return Ok(None);
+            };
+            let Some(open) = check.await.unwrap_or(Ok(None))? else {
+                return Ok(None);
+            };
             // The last check may use all the wording time, but leave the
             // voice its margin even when no answer comes.
-            self.nothing_new(&open, &own_words, deadline)
+            Ok(self
+                .nothing_new(&open, &own_words, deadline)
                 .await
-                .then_some(quiet::ASKED_BEFORE)
+                .then_some(quiet::ASKED_BEFORE))
         };
         let unfit = if to != SaidFor::Own {
             None
@@ -1615,9 +1630,13 @@ impl Mind {
         } else if own_words.is_empty() {
             None
         } else {
-            let (guest, repeat) =
-                tokio::join!(self.guest_quiet(&own_words, deadline, checking), left_open);
-            guest.or(repeat)
+            // A known warning goes out even if the question about the room
+            // is still unanswered. A missing answer is never a warning.
+            let guest = self.guest_quiet(&own_words, deadline, checking);
+            match tokio::try_join!(left_open, async { Ok(guest.await) }) {
+                Err(Warning) => None,
+                Ok((repeat, guest)) => guest.or(repeat),
+            }
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         let seat_over = if let [ask] = ids.as_slice()

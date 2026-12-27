@@ -22242,7 +22242,8 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
                 "ref": line, "heard": heard})
         };
         let mut turns = vec![Turn::says(&["[nod] What kind of soup is it?"])];
-        turns.extend(asked);
+        let [conversation, urgency] = asked;
+        turns.extend([conversation, word("no"), urgency]);
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 100, "entries": [
             heard(6, "h-1.2-3", "What shall we eat tonight?", open),
@@ -22275,8 +22276,9 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         let asks = model.asked();
         if what.starts_with("a talk") {
-            assert_eq!(asks.len(), 3, "{what}");
-            for told in [&asks[1].words, &asks[2].words] {
+            assert_eq!(asks.len(), 4, "{what}");
+            assert_eq!(asks[2].system, include_str!("may_be_hurt.md").trim_end());
+            for told in [&asks[1].words, &asks[3].words] {
                 // Of the first one nobody said yet whom it was to, where it isn't settled.
                 let first = told.contains("nobody knows to whom: \"What shall we eat tonight?\"");
                 assert_eq!(first, open.is_some(), "{told}");
@@ -22288,10 +22290,56 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             // Whether their talk goes on is asked of what they said alone.
             let means = format!("The lamp means to say: \"{remark}\"");
             assert!(!asks[1].words.contains(remark), "{what}");
-            assert!(asks[2].words.ends_with(&means), "{what}");
+            assert!(asks[3].words.ends_with(&means), "{what}");
         } else {
             assert_eq!(asks.len(), 1, "{what}");
         }
+    }
+}
+
+/// The warning belongs to the wish. It clears both a possible repeat
+/// and a conversation, even if neither question ever comes back.
+#[tokio::test]
+async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    for past in [false, true] {
+        let mut turns = vec![Turn::says(&["The pan is burning!"]), hangs()];
+        if past {
+            turns.push(hangs()); // What it brought up before.
+        }
+        turns.extend([Turn::says(&["yes"]), hangs()]);
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        if past {
+            room.told.lock().unwrap().push(Own {
+                ago: Duration::from_secs(15),
+                theirs: false,
+                by: Sayer::default(),
+                text: "The pan is burning!".into(),
+                cut: false,
+                as_is: false,
+                of: vec!["t-1".into()],
+                unheard: String::new(),
+            });
+        }
+        let at = crate::clock::now_us();
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+            "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
+            "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+        }]}}));
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id":"s-7-1", "what":"warn them about the pan"}))
+                .unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        let asks = model.asked();
+        let warnings: Vec<_> = asks
+            .iter()
+            .filter(|a| a.system == include_str!("may_be_hurt.md").trim_end())
+            .collect();
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].words.contains("warn them about the pan"));
+        assert!(decision.said, "past {past}: {:?}", decision.quiet);
+        assert_eq!(stage.said.lock().unwrap().len(), 1);
     }
 }
 

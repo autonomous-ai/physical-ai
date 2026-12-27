@@ -131,6 +131,11 @@ impl Mind {
         told(world, to, self.senses.forgot_us())
     }
 
+    /// Even a first remark can break into a conversation.
+    pub(crate) fn others_talked(&self, world: Option<&Value>) -> bool {
+        world.is_some_and(|world| self.their_talk(world).is_some())
+    }
+
     /// This question needs only their lines. Start it alongside the wording.
     pub(crate) fn check_talk(&self, world: Option<&Value>) -> Option<Checking> {
         let talk = self.their_talk(world?)?;

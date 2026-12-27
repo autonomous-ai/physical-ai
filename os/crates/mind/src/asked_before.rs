@@ -212,6 +212,10 @@ pub(crate) struct Before {
     world: Option<Value>,
 }
 
+/// A positive answer about danger clears both the repeat and conversation checks.
+#[derive(Debug)]
+pub(crate) struct Warning;
+
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
     /// The last complete line when nothing has been heard or happened since.
@@ -344,6 +348,27 @@ impl Mind {
         (remarks, together)
     }
 
+    /// The wish is known before the words are. Only a clear yes makes it a
+    /// warning, including when this is the lamp's first remark in the room.
+    pub(crate) async fn may_be_hurt(
+        &self,
+        lately: &str,
+        wish: &str,
+        until: Instant,
+    ) -> Result<Option<String>, Warning> {
+        let hurt = format!(
+            "Said:\n{}\nThe lamp is about to say: {}",
+            lately.trim(),
+            quoted(wish)
+        );
+        let answer = self.small_word(HURT, hurt, until).await;
+        if answer.as_deref() == Some("yes") {
+            eprintln!("pai-mind: somebody may be hurt, so the warning need not wait");
+            return Err(Warning);
+        }
+        Ok(answer)
+    }
+
     /// Keep the last uninterrupted line even if no question about the wish is
     /// answered. A clear indication that somebody may be hurt overrides both checks.
     pub(crate) async fn left_open(
@@ -351,7 +376,7 @@ impl Mind {
         before: Before,
         wish: &str,
         until: Instant,
-    ) -> Option<Open> {
+    ) -> Result<Open, Warning> {
         let world = before.world.as_ref();
         let exact = before.its.last().filter(|line| {
             !line.cut
@@ -366,11 +391,6 @@ impl Mind {
             subject: None,
         };
         let its = numbered(&before.its);
-        let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {}",
-            before.lately,
-            quoted(wish)
-        );
         // Danger depends only on the wish and the room. Give it the whole
         // first round even if the subject is unknown or never comes back.
         let subject = async {
@@ -394,17 +414,10 @@ impl Mind {
             Some((line, taken, about))
         };
         // On a clear yes, let the words through without waiting for the subject.
-        let danger = async {
-            let answer = self.small_word(HURT, hurt, until).await;
-            if answer.as_deref() == Some("yes") {
-                eprintln!("pai-mind: somebody may be hurt, so the remark can be said again");
-                return Err(());
-            }
-            Ok(answer)
-        };
-        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger).ok()?;
+        let danger = self.may_be_hurt(&before.lately, wish, until);
+        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger)?;
         let Some((line, taken, about)) = matched else {
-            return Some(check);
+            return Ok(check);
         };
         let no = |word: &Option<String>| word.as_deref() == Some("no");
         let open = about.as_deref() == Some("yes") && no(&taken) && no(&hurt);
@@ -413,7 +426,7 @@ impl Mind {
             ago(line.ago),
         );
         check.subject = open.then(|| (line.clone(), its, before.its.len()));
-        Some(check)
+        Ok(check)
     }
 
     /// An uninterrupted exact repeat needs no further question. Otherwise
