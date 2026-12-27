@@ -885,15 +885,21 @@ impl Owed {
         let complete = end.outcome == Went::Did && !half && !silent;
         // A completed correction settles the result, even when it had to be
         // summarised. Another failed check must not keep the same job talking.
-        self.check_result = complete
-            && !self.check_result
-            && matches!(self.of, Of::Work { .. })
-            && !self.asks
-            && !self.sent_plain
-            && !self.sent.is_empty()
-            && self.uncut()["text"]
-                .as_str()
-                .is_some_and(|text| !text.is_empty() && text.trim() != self.sent.trim());
+        // One that never sounded is still to come.
+        let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
+        self.check_result = if unheard {
+            self.check_result
+        } else {
+            complete
+                && !self.check_result
+                && matches!(self.of, Of::Work { .. })
+                && !self.asks
+                && !self.sent_plain
+                && !self.sent.is_empty()
+                && self.uncut()["text"]
+                    .as_str()
+                    .is_some_and(|text| !text.is_empty() && text.trim() != self.sent.trim())
+        };
         self.said = (complete && !self.check_result)
             || end.stopped_by_a_person()
             || self.had
@@ -902,7 +908,6 @@ impl Owed {
                 && (silent || [ALREADY_SAID, UNSAID].contains(&why)))
             // A result that is itself no more than that has nothing to be heard.
             || (silent && self.plain && self.uncut()["delivery"].is_string());
-        let unheard = end.outcome == Went::Dropped || end.heard == Some(0);
         let halfway = end.outcome == Went::Failed && end.heard.is_some_and(|heard| heard > 0);
         // A model that answered with nothing to say was reached: the plain ones can be said whole again.
         let reached = silent || [UNSAID, NO_WORDS].contains(&why);
@@ -4218,6 +4223,46 @@ mod tests {
             assert_eq!(room.said.lock().unwrap().len(), 2);
             assert_eq!(model.asked().iter().filter(|a| a.system == HAD).count(), 1);
             assert_eq!(room.told.lock().unwrap().len(), 1);
+        }
+    }
+
+    /// The correction never sounds, as somebody spoke just then: said the next time, it is still the correction.
+    #[tokio::test]
+    async fn a_correction_that_never_sounded_is_still_the_correction() {
+        use pai_msgs::TaskAnswer::{Summary, Verbatim};
+        let report = "The night train is cheapest. It leaves at ten. It arrives at six. There is a cafe. Take a jacket.";
+        for mode in [Summary, Verbatim] {
+            let mut turns = vec![Turn::says(&["Okay."])];
+            for _ in 0..12 {
+                turns.extend([Turn::says(&["no"]), Turn::says(&["It leaves at ten."])]);
+            }
+            let (room, mind, _) = lamp(turns);
+            ana_there(&room);
+            let mut now = works(Some(3));
+            now.tasks[0].note = Some(report.into());
+            now.tasks[0].then = Some(mode);
+            mind.work(&now);
+            let (mut heard, mut said) = (0, Vec::new());
+            for round in 0..6 {
+                if !room.told.lock().unwrap().is_empty() {
+                    break;
+                }
+                let ask = room.asked.lock().unwrap().last().unwrap().clone();
+                if worded(&mind, &ask).await.said {
+                    said.push(room.said.lock().unwrap().last().unwrap().clone());
+                }
+                let end = if round == 1 {
+                    (Went::Dropped, Some("expired"))
+                } else {
+                    heard += 1;
+                    (Went::Did, None)
+                };
+                *room.end.lock().unwrap() = Some(end);
+                mind.work(&now);
+            }
+            assert_eq!(heard, 2, "{mode:?}: {said:?}");
+            let whole = said[1..].iter().all(|words| words == report);
+            assert_eq!(whole, mode == Verbatim, "{said:?}");
         }
     }
 
