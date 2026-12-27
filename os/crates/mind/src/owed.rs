@@ -155,7 +155,7 @@ pub(crate) struct Owed {
     plain_begun: bool,
     /// What was heard of it each time, where the voice told.
     heard: Vec<HeardOf>,
-    /// How many of those the model has judged not to have told it.
+    /// How many of those the model has judged, by a clear yes or no.
     judged: usize,
     /// The model judged that they have had it.
     had: bool,
@@ -1549,13 +1549,15 @@ impl Mind {
             return false;
         };
         let ask = Ask::line(system, &asked, Vec::new()).of("whether they have had it", A_WORD);
-        let had = match crate::for_me::one_word(&*self.model, ask).await {
-            Ok(word) => word.eq_ignore_ascii_case("yes"),
-            Err(why) => {
-                eprintln!(
-                    "pai-mind: {id}: whether they have had it isn't known: {}",
-                    why.0
-                );
+        let said = crate::for_me::one_word(&*self.model, ask).await;
+        let had = match said.as_deref().map(str::to_ascii_lowercase).as_deref() {
+            Ok("yes") => true,
+            Ok("no") => false,
+            // Not known: it is told, and the question stays open, for the case that this telling finds no moment.
+            // What the model wrote may be of their words, so the journal has only that it was neither.
+            other => {
+                let why = other.map_or_else(|why| why.0.as_str(), |_| "neither yes nor no");
+                eprintln!("pai-mind: {id}: whether they have had it isn't known: {why}");
                 return false;
             }
         };
@@ -3822,6 +3824,40 @@ mod tests {
                 let ask = asked[2].messages.last().unwrap().to_string();
                 assert!(!ask.contains("cut short"), "{ask}");
             }
+        }
+    }
+
+    /// A word that is neither yes nor no says nothing of what they heard: it is told, and where that finds no moment the
+    /// same words are asked about once more. A clear no is asked once.
+    #[tokio::test]
+    async fn only_a_clear_word_settles_what_they_heard() {
+        for (first_word, asked_anew) in [("Perhaps", true), ("They", true), ("no", false)] {
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&["Your call to Ana is due, it's five o'clock."]),
+                Turn::says(&[first_word]),
+                Turn::says(&["Time to call Ana."]),
+                Turn::says(&["yes"]),
+            ]);
+            mind.due(&one(1));
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            *room.heard.lock().unwrap() = Some(13);
+            *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
+            mind.due(&one(1));
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(worded(&mind, &next).await.said, "{first_word}");
+            // Somebody spoke: not a sound of it.
+            *room.heard.lock().unwrap() = Some(0);
+            *room.end.lock().unwrap() = Some((Went::Dropped, Some("held")));
+            mind.due(&one(1));
+            let again = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_eq!(
+                worded(&mind, &again).await.said,
+                !asked_anew,
+                "{first_word}"
+            );
+            let questions = model.asked().iter().filter(|ask| ask.system == HAD).count();
+            assert_eq!(questions, 1 + usize::from(asked_anew), "{first_word}");
         }
     }
 
