@@ -357,7 +357,7 @@ def task_long_scene(knows=True, reads=True, cut=True):
     return r
 
 
-def task_long_talk_scene(asked=1, cut=False, twice=False, early=False):
+def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, heard=0):
     """The job ends at 20 s, a voice goes on till 100 s, and the lamp tells the trains then, in two pieces."""
     r = Recording().world(0.5)
     r.add(20.0, "robot/outcome", {"ask": "run-1", "who": "tasks", "what": "run.agent", "outcome": "did"})
@@ -367,6 +367,9 @@ def task_long_talk_scene(asked=1, cut=False, twice=False, early=False):
     pieces = ["Here are the trains to Hue tomorrow. " + " ".join(trains[:12]), " ".join(trains[12:]) + " That was the last of the trains."]
     for n, text in enumerate(pieces[:1] if cut else pieces * 2 if twice else pieces):
         r.add((40.0 if early else 103.0) + 30 * n, "voice/line", {"by": "lamp", "text": text})
+    for n in range(tries):
+        r.add(27.7 + 6 * n, "voice/line", {"by": "lamp", "text": " ".join(pieces), "cut": True, "ask": f"try-{n}"})
+        r.add(28.0 + 6 * n, "act/progress", {"id": f"try-{n}", "status": "stopped", "kind": "speech", "what": "say", "heard": heard})
     telling = [{"role": "user", "content": 'There is news of a job. {"text":"the trains"}'}]
     r.files = {"asked.jsonl": "\n".join(json.dumps({"scene_us": 23 * S, "body": {"messages": telling}}) for _ in range(asked))}
     return r
@@ -5486,12 +5489,15 @@ def main():
         expect(f"task-long: {why}", task_long_scene(**given).run("task-long", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
     for why, given, says in (
             ("told once, after them, in the words asked for once, passes", {}, "PASS told-to-its-end"),
+            ("begun again in a breath and heard in part fails", {"tries": 3, "heard": 40}, "FAIL every-part-once"),
             ("its words asked for at each breath fails", {"asked": 9}, "FAIL asked-once"),
             ("never asked for fails", {"asked": 0}, "FAIL asked-once"),
             ("half of it told fails", {"cut": True}, "FAIL told-to-its-end"),
             ("told twice fails", {"twice": True}, "FAIL every-part-once"),
             ("told over them fails", {"early": True}, "FAIL after-them")):
         expect(f"task-long-talk: {why}", task_long_talk_scene(**given).run("task-long-talk", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
+    expect("task-long-talk: tries cut before a word was heard told nothing, passes",
+           task_long_talk_scene(tries=5).run("task-long-talk", "--asked", "{dir}/asked.jsonl"), 0, "PASS every-part-once")
     expect("task: no outcome from the tasks fails", task_scene(ended=None).run("task"), 1, "FAIL task-did")
     expect("task: a result nobody owes them fails", task_scene(work_told=None).run("task"), 1, "FAIL work-owed")
     expect("task: a result nobody told fails", task_scene(work_told=0).run("task"), 1, "FAIL work-told-once")

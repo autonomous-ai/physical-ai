@@ -1659,10 +1659,13 @@ def scene_task_long_talk(messages, report, args, requests):
         return
     asked = [r for r in requests or [] if any("there is news of a job" in t for t in texts(r, newest=True))]
     report.check(len(asked) == 1, "asked-once", f"the model was asked {len(asked)} time(s) for its words")
-    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.at_us > ends[0][2].at_us]
+    # A try in one of their breaths that they cut before a word of it came out told nothing.
+    unheard = {m.payload.get("id") for m in on(messages, "act/progress") if m.payload.get("status") == "stopped" and m.payload.get("heard") == 0}
+    lines = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.at_us > ends[0][2].at_us]
+    said = [m for m in lines if not (m.payload.get("cut") and m.payload.get("ask") in unheard)]
     words = " ".join(m.payload.get("text") or "" for m in said)
     first, last = words.count("Here are the trains"), words.count("That was the last of the trains")
-    report.check(first == 1 and last == 1, "told-to-its-end", f"its beginning was said {first} time(s), its end {last}, in {len(said)} line(s)")
+    report.check(first == 1 and last == 1, "told-to-its-end", f"its beginning was said {first} time(s), its end {last}, in {len(said)} line(s); {len(lines) - len(said)} more were cut before a word was heard")
     missing = [n for n in range(1, 25) if words.count(f"Train {n} leaves") != 1]
     report.check(not missing, "every-part-once", "each of the 24 trains was told once" if not missing else f"not told once: {missing}")
     report.check(bool(said) and said[0].at_us > sounds[-1].at_us - 10_000_000, "after-them",
