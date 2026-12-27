@@ -3,6 +3,7 @@
 (#13006 8120738835, 4. Today every one of them is held back as `the_talks`, "What does the cat look like?" too.)
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B second_answer.py    # 96 questions
+    second_answer.py --words                                                                      # 48 others: `already`, of the finished words
     second_answer.py --test                                                                       # asks nothing
 
 Twelve second answers, twelve questions of its own, twice each, by two texts:
@@ -11,6 +12,10 @@ Twelve second answers, twelve questions of its own, twice each, by two texts:
   already  one of its own (`told_already.md`), asked only where today everything is held back
 **Bar for each: a second answer known in 21 of 24, a question of its own let through in 21 of 24.** Then the block can go once the answer is over.
 Written before any run. Every word is invented.
+
+**Run 27 Dec 20:11: both missed.** `which` 11 and 13 of 24; `already` 13 of 24 and **24 of 24**: it never holds back a question of its own, and lets every other second answer out. It
+was asked of the *wish*, "wish them luck". `--words` asks it of what the lamp would say, which `pai-mind` has before the voice begins. **The same bar, and the last round: if
+it misses, the block stays as it is.**
 """
 import concurrent.futures
 import sys
@@ -38,6 +43,22 @@ CASES = [("Go on, the cat comes first!", "tell them to go and feed the cat", "as
          ("Oh, the sea!", "say how nice the sea is", "ask if the water was cold")]
 
 
+# The same twelve and twelve as finished words.
+WORDS = [("Go and feed the cat, quick!", "What does your cat look like?"), ("A wedding in May, how lovely for your sister!", "Do you have to give a speech?"),
+         ("So, the beans ferment, they dry, they get roasted and ground, and then comes the sugar.", "Do you like it dark, or with milk?"), ("It's ten past four now.", "Is somebody coming by?"),
+         ("I'm sorry you slept so badly.", "What kept you awake?"), ("Good luck on Thursday!", "What job is it?"), ("Wow, the cello is a big instrument.", "What piece are you learning?"),
+         ("Soft eggs take seven minutes, hard ones ten.", "Who are the eggs for?"), ("Wow, his very first tooth!", "Does it go under the pillow tonight?"),
+         ("Don't forget your umbrella, it rains from noon.", "Where are you going tomorrow?"), ("Do you know why the clock went to school? To learn the time!", "Do you know one too?"),
+         ("The sea, how lovely.", "Was the water cold?")]
+
+
+def spoken():
+    for _ in range(2):
+        for heard, (answer, _, _), (again, own) in zip(HEARD, CASES, WORDS):
+            for kind, says, right in (("a second answer", again, "yes"), ("its own question", own, "no")):
+                yield "already", kind, f'They said: "{heard}"\nThe lamp answered: "{answer}"\nIt is about to say: "{says}"', right
+
+
 def questions():
     for _ in range(2):
         for heard, (answer, again, own) in zip(HEARD, CASES):
@@ -48,9 +69,9 @@ def questions():
 
 
 def main():
-    asked = list(questions())
+    asked = list(spoken() if "--words" in sys.argv else questions())
     if sys.argv[1:] == ["--test"]:
-        assert len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
+        assert len(WORDS) == len(CASES) and len(list(spoken())) == 48 and len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
         return print("ok")
     service, systems = Service(), {"which": text("same_again_today.md"), "already": text("told_already.md")}
 
@@ -67,7 +88,7 @@ def main():
     for form, kind, right, answer, wish in rows:
         if not right:
             print(f"wrong, {form}: {kind}: {answer.strip()[:50]!r} | {wish}")
-    for form in systems:
+    for form in ("already",) if "--words" in sys.argv else systems:
         for kind in ("a second answer", "its own question"):
             these = [row for row in rows if row[:2] == (form, kind)]
             print(f"{form:9}{kind:18}right {sum(row[2] for row in these)} of {len(these)} (bar 21 of 24)")
