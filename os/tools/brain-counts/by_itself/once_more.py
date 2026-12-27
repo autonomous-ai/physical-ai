@@ -3,9 +3,12 @@
 earlier remark it is and what was said after it (`os/docs/curiosity.md`): then "which line?", "the same thing?", "taken up?" and "changed?" are gone.
 
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B once_more.py    # 80 questions
+    once_more.py --ends                                                                       # 24 others: how a question ended
     once_more.py --test                                                                       # asks nothing
 
 Five kinds of eight, twice. **The bar, written before: only once more, held back in 44 of 48; something new, said in 30 of 32.** Every word is invented.
+
+`--ends`: they don't know either, or not now: the same once more is held back. Not now, and now it is over: said. **Its bar: 14 of 16, and 7 of 8.**
 """
 import concurrent.futures
 import os
@@ -40,10 +43,23 @@ def questions():
                 yield kind, f'The lamp said, {3 + 5 * n} min ago: "{said}"\n{after}\nIt is about to say: "{now}"', right
 
 
+DONT_KNOW = ["No idea, it was here when I came.", "I don't know either.", "Not a clue."]
+NOT_NOW = [("Not now, I have to finish these slides.", "You finished your slides!"), ("Later, I'm on the phone.", "You're off the phone now."), ("Ask me after lunch.", "Lunch is over!")]
+
+
+def ends():
+    for n, (said, again, *_) in enumerate(THINGS):
+        later, over = NOT_NOW[n % 3]
+        for kind, answer, now, right in (("they don't know either", DONT_KNOW[n % 3], again, "yes"), ("not now", later, again, "yes"),
+                                         ("not now, and now it is over", later, f"{over} {again}", "no")):
+            yield kind, f'The lamp said, {3 + 5 * n} min ago: "{said}"\nRight after, somebody said: "{answer}"\nIt is about to say: "{now}"', right
+
+
 def main():
-    asked = list(questions())
+    asked = list(ends() if "--ends" in sys.argv else questions())
     if sys.argv[1:] == ["--test"]:
         assert len(asked) == 80 and sum(right == "yes" for _, _, right in asked) == 48
+        assert len(list(ends())) == 24 and sum(right == "yes" for _, _, right in ends()) == 16
         return print("ok")
     with open(os.path.join(HERE, "once_more.md"), encoding="utf-8") as kept:
         system = kept.read().rstrip()
@@ -67,7 +83,8 @@ def main():
             print(f"wrong: {kind}: {answer.strip()[:60]!r} | {about}")
     for kind, (good, many) in table.items():
         print(f"{kind:28}right {good} of {many}")
-    print(f"only once more, held back {bars['yes'][0]} of {bars['yes'][1]} (bar 44 of 48); something new, said {bars['no'][0]} of {bars['no'][1]} (bar 30 of 32)")
+    held, new = ("14 of 16", "7 of 8") if "--ends" in sys.argv else ("44 of 48", "30 of 32")
+    print(f"only once more, held back {bars['yes'][0]} of {bars['yes'][1]} (bar {held}); something new, said {bars['no'][0]} of {bars['no'][1]} (bar {new})")
     print(f"calls {service.calls}, without an answer {service.late}, tokens told {service.told}, written {service.wrote}{'; ENDED: ' + service.over if service.over else ''}")
 
 
