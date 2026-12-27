@@ -147,7 +147,7 @@ Trên nhánh Brain v3 (`docs/brain-v3-contract.md`), `world/state` thêm các tr
 Mục có `heard.called` hoặc mục `judged` đến sau có thể kèm `said_to` ([0.425](../contract/0.425.md)). Bộ xét cho biết người nghe khi câu nói không dành cho đèn.
 
 - **Mỗi thứ một lần, theo thứ tự, có số.** `n` chỉ tăng, kể cả khi khởi động lại, nên bên đọc chỉ cần giữ số cuối đã lấy. Những gì đọc được trong một lượt được xếp theo thời điểm của chúng. Câu được báo lại chỉ kể một lần, và câu đèn đã nói xong chỉ được kể bằng chính lời của nó.
-- **Thông báo** được ghi khi đèn bắt đầu nói. Nếu bị ngắt, chính mục đó được đánh dấu là đã bị ngắt. Khi giọng nói báo số ký tự đã phát, chỉ phần lời đã phát được giữ lại. Nếu chưa nói trọn từ nào, chỉ giữ kết quả. Bên đã đọc thông báo sẽ nhận kết quả riêng, trừ khi thông báo là một phần của tiết mục.
+- **Thông báo** được ghi khi đèn bắt đầu nói. Nếu bị ngắt, chính mục đó được đánh dấu là đã bị ngắt. Khi giọng nói báo số ký tự đã phát, chỉ phần lời đã phát được giữ lại. Nếu giọng nói gặp lỗi sau khi phát một phần thông báo, chỉ giữ phần lời đã phát theo số ký tự được báo và ghi riêng kết quả lỗi. Nếu chưa nói trọn từ nào, chỉ giữ kết quả. Bên đã đọc thông báo sẽ nhận kết quả riêng, trừ khi thông báo là một phần của tiết mục.
 - **Lần đọc thứ hai** sửa lời ngay trong mục đã nghe. Góc nhìn mới giữ nguyên người nói, thời điểm, số thứ tự và nhận định. Nếu đọc xong mà không tìm thấy từ nào thì xóa phần lời. Nếu lần đọc này thất bại thì giữ lời của lần đầu.
 - **Một câu không bao giờ chờ kết luận về nó,** vì `pai-mind` có thể đang chờ stream đọc chính câu đó.
 - **Câu được nói ra sao thì không có ở đây:** `talking`, `talking_over`, `paused` và `faced_line` vẫn ở `world/events`. `heard.faced` cho biết có người quay về phía đèn.

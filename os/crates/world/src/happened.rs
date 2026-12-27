@@ -346,7 +346,12 @@ impl List {
     /// number too, for readers already past the announcement (contract 0.234).
     pub(crate) fn finish_say(&mut self, outcome: &RobotOutcome) {
         // A cut is measured on a single line. The enclosing talk has its own ask.
-        if outcome.verb() != RobotOutcome::SAY || outcome.outcome != Went::Cut {
+        // The voice can play a kept phrase and fail to make the rest. Its count
+        // still tells us what was heard. The failure stays a separate outcome.
+        let measured_failure = outcome.outcome == Went::Failed && outcome.heard.is_some();
+        if outcome.verb() != RobotOutcome::SAY
+            || !(outcome.outcome == Went::Cut || measured_failure)
+        {
             return;
         }
         let ended = HappenedCut::from(outcome);
