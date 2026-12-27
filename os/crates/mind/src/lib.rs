@@ -5229,7 +5229,7 @@ impl Mind {
             return reply;
         }
         let Some(of) = (status::OF.into_iter())
-            .chain([status::YOURSELF])
+            .chain([status::YOURSELF, status::SOUNDS])
             .find(|of| call.args["of"].as_str() == Some(of))
         else {
             return status::none(status::why::UNKNOWN);
@@ -5244,6 +5244,7 @@ impl Mind {
             status::YOURSELF => {
                 status::runs_on(&model.name(), model.by_their_key(), senses.agent())
             }
+            status::SOUNDS => status::sounds(senses.world().as_ref(), clock::now_us()),
             status::COMPUTER => status::with_agent(senses.status(of), senses.agent()),
             _ => senses.status(of),
         });

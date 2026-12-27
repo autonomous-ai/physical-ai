@@ -14,11 +14,12 @@ use pai_ears::{
     classes::{Classified, Model},
     own_sound::OwnSound,
     privacy::{Capture, CaptureOwner, Emission, PublicationGate, SensesGate},
+    room_input::RoomInput,
     somebody,
 };
 use pai_msgs::{
-    Audio, Diagnostic, GateSenses, Level, RoomSound, Somebody, SoundClasses, SpeakerPlayed,
-    SuddenSound, Voice, VoiceState,
+    Audio, Diagnostic, GateSenses, Level, OwnVoiceEvidence, RoomSound, Somebody, SoundClasses,
+    SpeakerPlayed, SuddenSound, Voice, VoiceState,
 };
 use std::{
     io,
@@ -144,6 +145,9 @@ enum Output {
         observed_us: u64,
     },
 }
+
+/// The topic a microphone's scores go out on, and where they come from.
+type Said = (&'static str, Receiver<Classified>);
 
 struct Shared {
     export: bool,
@@ -278,7 +282,7 @@ fn connected(
     gate: &mut SensesGate,
     sender: &SyncSender<Input>,
     output: &Receiver<Output>,
-    classes: Option<&Receiver<Classified>>,
+    classes: &[Said],
     shared: &Shared,
 ) -> io::Result<()> {
     let mut privacy = subscribe_senses(bus)?;
@@ -288,13 +292,18 @@ fn connected(
     let mut sudden =
         bus.publisher_declared(SuddenSound::TOPIC, &SuddenSound::declaration(), NAME)?;
     let mut health = bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
-    let mut classes = match classes {
-        Some(receiver) => Some((
-            receiver,
-            bus.publisher_declared(SoundClasses::TOPIC, &SoundClasses::declaration(), NAME)?,
-        )),
-        None => None,
-    };
+    let mut classes = (classes.iter())
+        .map(|(topic, receiver)| {
+            let every = SoundClasses::declaration();
+            let says = match *topic {
+                SoundClasses::HEAD_TOPIC => {
+                    bus.publisher_declared(SoundClasses::HEAD_TOPIC, &every, NAME)?
+                }
+                _ => bus.publisher_declared(SoundClasses::TOPIC, &every, NAME)?,
+            };
+            Ok((receiver, says))
+        })
+        .collect::<io::Result<Vec<_>>>()?;
     let mut audio = None;
     let mut audio_retry = pai_ears::pcm::ExportRetry::default();
     let mut looked = 0;
@@ -438,7 +447,7 @@ fn connected(
         }
         // Scores leave only while their capture era still holds authority
         // now; the header keeps the audio's end, never the publish time.
-        if let Some((receiver, publisher)) = classes.as_mut() {
+        for (receiver, publisher) in &mut classes {
             for _ in 0..BATCH {
                 let Ok(classified) = receiver.try_recv() else {
                     break;
@@ -490,7 +499,7 @@ fn pump(
     clock_id: String,
     sender: SyncSender<Input>,
     output: Receiver<Output>,
-    classes: Option<Receiver<Classified>>,
+    classes: Vec<Said>,
     shared: Arc<Shared>,
 ) {
     let mut gate = SensesGate::new(clock_id.clone());
@@ -498,13 +507,7 @@ fn pump(
         gate.close();
         shared.revoke();
         let _ = connected(
-            &bus,
-            &clock_id,
-            &mut gate,
-            &sender,
-            &output,
-            classes.as_ref(),
-            &shared,
+            &bus, &clock_id, &mut gate, &sender, &output, &classes, &shared,
         );
         shared.revoke();
         shared.speaking.store(false, Ordering::Release);
@@ -559,7 +562,10 @@ impl RoomSoundsYes {
 /// window, says `privacy` and waits for the next, all with no restart. On no route but
 /// `on` and `no-slide`: no thread, no model, no handoff for capture and no
 /// publisher for the pump.
+///
+/// Once for each microphone (`of`): the topic says which.
 fn start_classes(
+    of: &'static str,
     route: Option<&str>,
     yes: impl FnOnce() -> RoomSoundsYes,
     model: Arc<OneModel>,
@@ -632,9 +638,9 @@ fn start_classes(
                 }
             }
         })?;
-    log(
-        "ears/classes scores mic1 locally; at most one patch of one capture era (under 2 s) is held in memory, none written",
-    );
+    log(&format!(
+        "{of} scores its microphone locally; at most one patch of one capture era (under 2 s) is held in memory, none written"
+    ));
     Ok((Some(handoff), Some(receive_classes)))
 }
 
@@ -736,19 +742,18 @@ impl Unpermitted {
 /// `bus`, except on a developer's computer (`--device bus:mic1`, in no product
 /// unit), where `PAI_EARS_ROOM_SOUNDS_FILE` names an absolute path of the developer's own (the simulator keeps it
 /// in its own folder, never under `/var/lib`). On a lamp's microphone the variable is not read.
-fn room_sounds_yes(device: &str, bus: &Bus) -> RoomSoundsYes {
+fn room_sounds_yes(device: &str, bus: &Bus, name: &str) -> RoomSoundsYes {
     match room_sounds_file_given(device, pai_env::var_os("PAI_EARS_ROOM_SOUNDS_FILE")) {
         Some(path) => RoomSoundsYes::Developer(path),
-        None => RoomSoundsYes::Topic(
-            pai_msgs::ConsentFollow::start(bus, pai_ears::classes::CONSENT_SUBSCRIBER)
-                .unwrap_or_else(|error| {
-                    log(&format!(
-                        "{} can't be heard ({error}): no yes to room sounds, so no classifier runs",
-                        pai_msgs::ConsentState::TOPIC
-                    ));
-                    pai_msgs::ConsentFollow::default()
-                }),
-        ),
+        None => RoomSoundsYes::Topic(pai_msgs::ConsentFollow::start(bus, name).unwrap_or_else(
+            |error| {
+                log(&format!(
+                    "{} can't be heard ({error}): no yes to room sounds, so no classifier runs",
+                    pai_msgs::ConsentState::TOPIC
+                ));
+                pai_msgs::ConsentFollow::default()
+            },
+        )),
     }
 }
 
@@ -794,12 +799,37 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let (send_input, input) = mpsc::sync_channel(CAPACITY);
     let (output, receive_output) = mpsc::sync_channel(CAPACITY);
     let model = OneModel::new(pai_env::var("PAI_EARS_CLASSES_MODEL").ok());
+    let route = pai_env::var("PAI_PRIVACY_CONTROLS").ok();
     let (classes, receive_classes) = start_classes(
-        pai_env::var("PAI_PRIVACY_CONTROLS").ok().as_deref(),
-        || room_sounds_yes(&arguments.device, &bus),
+        SoundClasses::TOPIC,
+        route.as_deref(),
+        || {
+            room_sounds_yes(
+                &arguments.device,
+                &bus,
+                pai_ears::classes::CONSENT_SUBSCRIBER,
+            )
+        },
         model.clone(),
         &shared,
     )?;
+    let mut said: Vec<Said> = Vec::new();
+    said.extend(receive_classes.map(|receiver| (SoundClasses::TOPIC, receiver)));
+    // The microphone in the head, beside the one in the base.
+    let mut head = None;
+    if arguments.room {
+        let (offers, receiver) = start_classes(
+            SoundClasses::HEAD_TOPIC,
+            route.as_deref(),
+            || room_sounds_yes(&arguments.device, &bus, "ears_head_consent"),
+            model.clone(),
+            &shared,
+        )?;
+        said.extend(receiver.map(|receiver| (SoundClasses::HEAD_TOPIC, receiver)));
+        head = offers
+            .map(|offers| Ok::<_, io::Error>((RoomInput::on(&bus)?, offers)))
+            .transpose()?;
+    }
     if classes.is_some()
         && let Err(error) = start_somebody(&bus, model, shared.clone())
     {
@@ -808,16 +838,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
     let pump_shared = shared.clone();
     let worker = thread::Builder::new()
         .name("ears-privacy-bus".into())
-        .spawn(move || {
-            pump(
-                bus,
-                clock_id,
-                send_input,
-                receive_output,
-                receive_classes,
-                pump_shared,
-            )
-        })?;
+        .spawn(move || pump(bus, clock_id, send_input, receive_output, said, pump_shared))?;
     log("privacy controls on; microphone waits for the gate's word that the senses are open");
     if export {
         log(
@@ -899,11 +920,16 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                             pai_ipc::monotonic_us(),
                         );
                         if let Some(classes) = &classes {
+                            // That its own sound isn't known to be in it is no word that it isn't.
+                            let own = match shared.own(pai_ipc::monotonic_us()) {
+                                true => OwnVoiceEvidence::Present,
+                                false => OwnVoiceEvidence::Unknown,
+                            };
                             classes.offer(
                                 samples,
                                 &shared.publication,
                                 stamp,
-                                shared.own(pai_ipc::monotonic_us()),
+                                own,
                                 pai_ipc::monotonic_us(),
                             );
                         }
@@ -932,6 +958,29 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                         owner.invalidate()?;
                         shared.pcm.invalidate();
                     }
+                }
+            }
+            if let Some((room, offers)) = &mut head {
+                let permit = owner.maintain(pai_ipc::monotonic_us())?;
+                match permit.filter(|_| seen_fence == shared.publication.generation()) {
+                    Some(permit) => room.blocks(pai_ipc::monotonic_us(), |block| {
+                        // Where `pai-sound` can't say whose it is: by what leaves for the loudspeaker.
+                        let own = match block.own {
+                            OwnVoiceEvidence::Unknown if shared.own(block.at_us) => {
+                                OwnVoiceEvidence::Present
+                            }
+                            own => own,
+                        };
+                        let stamp = pai_ears::pcm::CaptureStamp {
+                            permit,
+                            fence: seen_fence,
+                            sequence: block.sequence,
+                            captured_at_us: block.at_us,
+                        };
+                        let now_us = pai_ipc::monotonic_us();
+                        offers.offer(&block.samples, &shared.publication, stamp, own, now_us);
+                    })?,
+                    None => room.shut()?,
                 }
             }
             if pai_ipc::monotonic_us().saturating_sub(reported) >= 950_000 {
@@ -968,6 +1017,7 @@ mod tests {
         let shared = Arc::new(Shared::new(false));
         for route in [None, Some("off"), Some("ON")] {
             let (handoff, receiver) = start_classes(
+                SoundClasses::TOPIC,
                 route,
                 || panic!("asked for a yes"),
                 OneModel::new(None),
@@ -1006,6 +1056,7 @@ mod tests {
         .unwrap();
         let shared = Arc::new(Shared::new(false));
         let (handoff, receiver) = start_classes(
+            SoundClasses::TOPIC,
             Some("no-slide"),
             || RoomSoundsYes::Topic(follow),
             OneModel::new(None),

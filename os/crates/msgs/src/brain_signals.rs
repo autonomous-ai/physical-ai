@@ -73,12 +73,52 @@ impl CannotListen {
     }
 }
 
+/// What a sound was like, by the sound model's own name for it ("Dog", "Alarm clock"). A guess, and told with how sure.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoundGuess {
+    pub name: String,
+    pub sure_percent: u8,
+}
+
+impl SoundGuess {
+    /// The most told of one sound: the right name is often the second or third.
+    pub const MOST: usize = 3;
+}
+
+/// A sound in the room that had a name (contract 0.494).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoundHeard {
+    pub since_us: u64,
+    /// When it was heard last.
+    pub until_us: u64,
+    /// Surest first.
+    pub sounded_like: Vec<SoundGuess>,
+}
+
+/// The last sounds that had a name, by the microphone in the head, and whether it can make out any now (contract 0.494). For
+/// whoever asks what a sound was, and told to nobody else.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SoundsHeard {
+    pub listening: Listening,
+    /// Oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub heard: Vec<SoundHeard>,
+}
+
+impl SoundsHeard {
+    /// The most kept: a bound on the message's size.
+    pub const MOST: usize = 8;
+}
+
 /// Each is absent until it was said, and once it no longer holds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldSignals {
     /// Whether it can make out sounds in the room now. Absent while nobody says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listening: Option<Listening>,
+    /// The last sounds in the room, by name. Absent while nobody says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sounds: Option<SoundsHeard>,
     /// The eyes' newest look, one with nobody in it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faces: Option<SaidAt<FacesAged>>,

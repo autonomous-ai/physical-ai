@@ -45,6 +45,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `controls/touch` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
+| `ears/head_classes` | – | `pai-ears` |
 | `ears/sudden` | – | `pai-ears` |
 | `expression/state` | kept | `pai-expression` |
 | `eyes/light` | – | `pai-eyes` |

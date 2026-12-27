@@ -8404,3 +8404,127 @@ fn whether_it_could_make_out_sounds_is_told_and_since_when() {
         "the ears are gone: nobody knows"
     );
 }
+
+/// Whoever asks "what was that?" (contract 0.494): the microphone in the head names it, once however long it lasts, and
+/// neither the picture nor what happened says a word of it.
+#[test]
+fn what_the_head_heard_by_name_is_kept_for_whoever_asks() {
+    let mut run = Replay::new();
+    let window = |at: u64, own: &str, speech: f32, kinds: Value| {
+        json!({"status": "scored", "model_id": "yamnet",
+            "window": {"start_us": at - 1_055_000, "end_us": at - 80_000, "completed_us": at, "capture_epoch": 1},
+            "scores": {"speech": speech, "music": 0.0, "laughter": 0.0}, "own_voice": own, "kinds": kinds})
+    };
+    let one = |name: &str, score: f32| json!([{"name": name, "score": score}]);
+    let before = run.world.view(T0, false);
+    assert!(before.signals.unwrap().sounds.is_none(), "nobody says");
+    let says = |run: &mut Replay, at: u64, own: &str, speech: f32, kinds: Value| {
+        run.feed(
+            Input::SoundAtHead,
+            "ears",
+            at,
+            window(at, own, speech, kinds),
+        );
+        run.world.view(at, false)
+    };
+    let heard = |view: &WorldView| view.signals.clone().unwrap().sounds.unwrap();
+    // Nothing yet, and it listens.
+    let view = says(&mut run, T0 + S, "clear", 0.0, one("Mechanisms", 0.2));
+    assert_eq!(
+        (heard(&view).heard.len(), heard(&view).listening.cannot),
+        (0, None)
+    );
+    // It rings, and rings on after a breath; its second name comes with it.
+    let phone = json!([{"name": "Telephone", "score": 0.94}, {"name": "Alarm", "score": 0.6}]);
+    says(&mut run, T0 + 2 * S, "clear", 0.0, phone);
+    let rings = says(&mut run, T0 + 5 * S, "clear", 0.0, one("Telephone", 0.7));
+    let told = heard(&rings).heard;
+    assert_eq!(told.len(), 1, "{told:?}");
+    let names: Vec<(&str, u8)> = (told[0].sounded_like.iter())
+        .map(|one| (one.name.as_str(), one.sure_percent))
+        .collect();
+    assert_eq!(names, [("Telephone", 94), ("Alarm", 60)]);
+    assert_eq!(
+        (told[0].since_us, told[0].until_us),
+        (T0 + 2 * S - 1_055_000, T0 + 5 * S - 80_000)
+    );
+    // The lamp's own, one of which nobody knows whose it is, talk, and one it isn't sure of.
+    for (n, (own, speech, score)) in [
+        ("present", 0.0, 0.9),
+        ("unknown", 0.0, 0.9),
+        ("clear", 0.95, 0.9),
+        ("clear", 0.0, 0.5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let view = says(
+            &mut run,
+            T0 + (6 + n as u64) * S,
+            own,
+            speech,
+            one("Dog", score),
+        );
+        assert_eq!(heard(&view).heard.len(), 1, "{own} {speech} {score}");
+    }
+    // The base's names are nobody's, and no model is told of any by itself.
+    let mut base = window(T0 + 10 * S, "clear", 0.0, one("Frog", 0.9));
+    base["own_voice"] = json!("unknown");
+    run.feed(Input::Sound, "ears", T0 + 10 * S, base);
+    let view = says(&mut run, T0 + 11 * S, "clear", 0.0, one("Dog", 0.8));
+    assert_eq!(heard(&view).heard.len(), 2);
+    let mut rest = serde_json::to_value(&view).unwrap();
+    rest.as_object_mut().unwrap().remove("signals");
+    for name in ["Dog", "Telephone", "Frog"] {
+        assert!(!rest.to_string().contains(name), "{rest}");
+    }
+    // The senses are shut: what it heard before stays, and that it can't hear now is said.
+    run.feed(
+        Input::SoundAtHead,
+        "ears",
+        T0 + 12 * S,
+        json!({"status": "unavailable", "reason": "privacy"}),
+    );
+    let shut = heard(&run.world.view(T0 + 12 * S, false));
+    assert_eq!(
+        (shut.heard.len(), shut.listening.cannot),
+        (2, Some(pai_msgs::CannotListen::Shut))
+    );
+    // A forget takes both.
+    run.world.forget(T0 + 12 * S, T0 + 12 * S);
+    assert_eq!(heard(&run.world.view(T0 + 12 * S, false)).heard.len(), 0);
+    // And with the ears gone nobody says.
+    assert!(
+        run.world
+            .view(T0 + 20 * S, false)
+            .signals
+            .unwrap()
+            .sounds
+            .is_none()
+    );
+}
+
+/// A room full of sounds keeps the newest.
+#[test]
+fn the_sounds_kept_have_an_end() {
+    let mut run = Replay::new();
+    for n in 0..12u64 {
+        let at = T0 + (n + 1) * 10 * S;
+        run.feed(Input::SoundAtHead, "ears", at, json!({"status": "scored", "model_id": "yamnet",
+            "window": {"start_us": at - S, "end_us": at, "completed_us": at, "capture_epoch": 1},
+            "scores": {"speech": 0.0, "music": 0.0, "laughter": 0.0}, "own_voice": "clear", "kinds": [{"name": format!("s{n}"), "score": 0.9}]}));
+    }
+    let heard = run
+        .world
+        .view(T0 + 121 * S, false)
+        .signals
+        .unwrap()
+        .sounds
+        .unwrap()
+        .heard;
+    let names: Vec<&str> = heard
+        .iter()
+        .map(|sound| sound.sounded_like[0].name.as_str())
+        .collect();
+    assert_eq!(names, ["s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11"]);
+}

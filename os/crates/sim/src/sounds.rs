@@ -70,6 +70,8 @@ pub fn ears(bin: &Path, bus_root: &Path, folder: &Path, yes: &Path) -> Launch {
         args: vec![
             "--device".into(),
             lamp_ears_device().into(),
+            "--room".into(),
+            "bus:mic2".into(),
             "--bus-root".into(),
             bus_root.display().to_string(),
         ],

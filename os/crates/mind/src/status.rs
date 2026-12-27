@@ -11,12 +11,15 @@
 //! - `yourself` ([`runs_on`]): the model that answers this talk, which the mind knows itself, and the
 //!   agent its longer work goes to on the robot (`tasks/engines`, `pai-tasks`). Who asks what it is
 //!   doesn't ask for a setting: named among them, it looked for 11 of 22 (26 Dec).
+//! - `sounds` ([`sounds`]): what the last sounds in the room were like, by `world/state`. A name is a guess that a model takes
+//!   for a fact (23 of 24, 26 Dec), so nobody is told one who didn't ask.
 //! - `accounts`: asked of `pai-services` (`services/linked`), which keeps the links and says no when
 //!   nobody can tell that it is their owner who asks. For a person's line alone.
 //! - `computer`: asked of `pai-tasks` ([`COMPUTERS`]), which knows the sign-in and each computer.
 //!
 //! The facts alone go to the model, and it words them.
 pub use pai_msgs::status::*;
+use pai_msgs::{SoundHeard, SoundsHeard};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -24,6 +27,8 @@ use std::time::Duration;
 pub const NAME: &str = "status";
 /// What it runs on itself, which the mind alone can tell: beside [`OF`].
 pub const YOURSELF: &str = "yourself";
+/// What the last sounds in the room were, which the world tells to nobody else: beside [`OF`].
+pub const SOUNDS: &str = "sounds";
 /// Read by the talk alone on a speaker's own line.
 pub const VISITS: &str = "visit_sharing";
 pub const PRIVATE: &str = "Only the person asking can hear their own permission, when you know who is speaking and they are alone.";
@@ -34,7 +39,7 @@ pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": "Read what is set up, and what you run on yourself, when someone asks about it. \"accounts\": which of their \
+        "description": "Read what is set up, what you run on yourself, and what a sound was, when someone asks about it. \"accounts\": which of their \
             accounts are linked to you, as mail, calendar or notes; they link one in the app. \"computer\": whether \
             Harness is signed in, the computers and agents work can go to, which are on, and where \
             new work goes now. \
@@ -42,9 +47,10 @@ pub fn tool() -> Value {
             \"settings\": your volume, your language, speaking pace, which voice you speak in, whether your camera is open, and whether \
             you may notice what people do and read their faces. \
             \"visit_sharing\": whether the person asking lets you tell others they came by. Their own permission, read in private. \
-            \"yourself\": which language model you think with, and which agent (Hermes, OpenClaw) does your longer jobs.",
+            \"yourself\": which language model you think with, and which agent (Hermes, OpenClaw) does your longer jobs. \
+            \"sounds\": what the last noises in the room sounded like to you, as when they ask what that was.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string",
-                "enum": ([&OF[..], &[YOURSELF, VISITS]].concat())}},
+                "enum": ([&OF[..], &[YOURSELF, SOUNDS, VISITS]].concat())}},
             "required": ["of"]},
     }})
 }
@@ -81,6 +87,31 @@ pub fn runs_on(model: &str, by_their_key: bool, agent: Option<String>) -> Value 
     }
     if !away.is_empty() {
         told["not_known_just_now"] = json!(away);
+    }
+    told
+}
+
+/// `sounds`, of `world/state` at `now_us`: each with how sure its names are and when it was heard. That it could make out none and
+/// that none had a name are two answers.
+pub fn sounds(world: Option<&Value>, now_us: u64) -> Value {
+    let signals = world.map(|world| world["signals"]["sounds"].clone());
+    let Some(sounds) = signals.and_then(|it| serde_json::from_value::<SoundsHeard>(it).ok()) else {
+        return none(why::AWAY);
+    };
+    let ago = |at_us: u64| crate::now::for_how_long(now_us.saturating_sub(at_us));
+    let one = |sound: &SoundHeard| {
+        let names = sound.sounded_like.iter();
+        let names: Vec<String> = names
+            .map(|guess| format!("{} ({}% sure)", guess.name, guess.sure_percent))
+            .collect();
+        json!({"sounded_like": names.join(" or "), "began": format!("{} ago", ago(sound.since_us)),
+            "heard_last": format!("{} ago", ago(sound.until_us))})
+    };
+    let mut told = json!({"ok": true, "newest_first": sounds.heard.iter().rev().map(one).collect::<Vec<_>>(),
+        "these_are": "guesses by the sound alone, and often wrong; a sound with no name isn't among them"});
+    match crate::now::no_ear_for_sounds(&sounds.listening, now_us) {
+        Some(why) => told["but"] = json!(why.trim_end()),
+        None => told["listening_for"] = json!(ago(sounds.listening.since_us)),
     }
     told
 }
@@ -127,6 +158,46 @@ mod tests {
             with_agent(none(why::AWAY), Some("hermes".into())),
             none(why::AWAY)
         );
+    }
+
+    /// A name, none, no ear for one, and nobody who says: four answers.
+    #[test]
+    fn a_sound_is_told_as_a_guess_and_no_ear_for_one_is_no_silence() {
+        const S: u64 = 1_000_000;
+        let of = |sounds: Value| sounds_of(&json!({"signals": {"sounds": sounds}}));
+        fn sounds_of(world: &Value) -> Value {
+            sounds(Some(world), 1_000 * S)
+        }
+        let rang = json!([{"since_us": 700 * S, "until_us": 701 * S, "sounded_like": [{"name": "Dog", "sure_percent": 91}]},
+            {"since_us": 980 * S, "until_us": 996 * S, "sounded_like": [
+                {"name": "Telephone bell ringing", "sure_percent": 94}, {"name": "Alarm", "sure_percent": 61}]}]);
+        let told = of(json!({"listening": {"since_us": 400 * S}, "heard": rang}));
+        assert_eq!(
+            told["newest_first"][0]["sounded_like"],
+            "Telephone bell ringing (94% sure) or Alarm (61% sure)"
+        );
+        assert_eq!(told["newest_first"][0]["began"], "20 s ago");
+        assert_eq!(told["newest_first"][0]["heard_last"], "4 s ago");
+        assert_eq!(told["newest_first"][1]["sounded_like"], "Dog (91% sure)");
+        assert_eq!(told["listening_for"], "10 min");
+        let none_heard = of(json!({"listening": {"since_us": 400 * S}}));
+        assert_eq!(
+            (&none_heard["newest_first"], &none_heard["ok"]),
+            (&json!([]), &json!(true))
+        );
+        let shut = of(json!({"listening": {"since_us": 820 * S, "cannot": "shut"}}));
+        assert!(
+            shut["but"]
+                .as_str()
+                .unwrap()
+                .contains("as your ears are shut"),
+            "{shut}"
+        );
+        assert!(shut.get("listening_for").is_none());
+        assert_eq!(told_away(), json!({"ok": false, "why": NOT_KNOWN}));
+        fn told_away() -> Value {
+            super::told(sounds(Some(&json!({"signals": {}})), 0))
+        }
     }
     /// The journal's codes never reach the model: it took `away` for itself.
     #[test]

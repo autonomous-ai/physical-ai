@@ -211,6 +211,7 @@ impl MusicSeen {
 pub(crate) struct Grown {
     /// Whether it can make out sounds in the room.
     pub(crate) ears: crate::listening::Ears,
+    sounds: crate::sounds::Sounds,
     pub(crate) under_way: UnderWay,
     last: VecDeque<LastAct>,
     /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
@@ -1733,6 +1734,7 @@ impl World {
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
         signals.listening = self.grown.ears.at(now_us);
+        signals.sounds = self.grown.sounds.at(now_us);
         signals.stirred_us = self.grown.seen_to_stir;
         let last = self.grown.stirred_at.max(self.grown.spoke_at);
         signals.rang = signals
@@ -1825,10 +1827,18 @@ impl World {
         self.signals.verdict(verdict);
     }
 
+    /// What the microphone in the head heard, by name (`ears/head_classes`).
+    pub fn sound_at_head(&mut self, sound: &pai_msgs::SoundClasses, at_us: u64) {
+        if sound.check().is_ok() {
+            self.grown.sounds.hear(sound, at_us);
+        }
+    }
+
     /// Memory forgot, as read at `at_us`: what was said before it goes. `told_us` is when memory
     /// told it, by which the view says which forget it knows of ([`WorldHappened::forgot_us`]).
     pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.grown.happened.forget(at_us);
+        self.grown.sounds.forget(at_us);
         self.signals.lines_over(at_us);
         self.signals.doing_gone();
         // Never later than what was let go of.

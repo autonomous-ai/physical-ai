@@ -5,7 +5,10 @@
 //!     EARS_BUS_IN=/Volumes/MEMORY_DISK cargo test -p pai-ears --test its_own_sounds -- --ignored
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{Audio, GateSenses, RoomSound, SpeakerPlayed, SuddenSound, Voice, VoiceState};
+use pai_msgs::{
+    Audio, GateSenses, MicrophoneSound, OwnVoiceEvidence, RoomSound, SoundClasses, SpeakerPlayed,
+    SuddenSound, Voice, VoiceState,
+};
 use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -116,4 +119,106 @@ fn a_sound_of_its_own_that_is_no_speech_is_not_the_rooms() {
         own.iter().all(|at| (248..295).contains(at)) && own.len() >= 4,
         "{own:?}"
     );
+}
+
+/// The microphone in the head is heard beside the one in the base (`--room bus:mic2`), on a topic of its own: whose sound it is
+/// by what `pai-sound` says of it, and nothing while the senses are shut or that microphone is gone. What the one in the base
+/// says stays as it was: the level, and its own classes, also once the other is gone.
+#[test]
+#[ignore = "needs a bus in memory, the model and --release: EARS_BUS_IN=DIR PAI_EARS_CLASSES_TEST_MODEL=/abs/yamnet.onnx"]
+fn the_head_is_heard_beside_the_base_and_takes_nothing_from_it() {
+    let memory = std::env::var("EARS_BUS_IN").expect("EARS_BUS_IN");
+    let model = std::env::var("PAI_EARS_CLASSES_TEST_MODEL").expect("PAI_EARS_CLASSES_TEST_MODEL");
+    let root = std::path::Path::new(&memory).join(format!("ears-room-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let says = |topic, declared: &pai_bus::Declaration, by| -> Publisher {
+        bus.publisher_declared(topic, declared, by).unwrap()
+    };
+    let mut gate = says(GateSenses::TOPIC, &GateSenses::declaration(), "gate");
+    let mut base = says("mic1/audio", &Audio::declaration(), "sound");
+    let mut head = says("mic2/audio", &Audio::declaration(), "sound");
+    let mut classes = bus.subscribe(SoundClasses::HEAD_TOPIC, "test").unwrap();
+    let mut by_the_base = bus.subscribe(SoundClasses::TOPIC, "test_base").unwrap();
+    let mut levels = bus.subscribe(RoomSound::TOPIC, "test").unwrap();
+    let program = Command::new(env!("CARGO_BIN_EXE_pai-ears"))
+        .args(["--device", "bus:mic1", "--room", "bus:mic2", "--bus-root"])
+        .arg(&root)
+        .env("PAI_PRIVACY_CONTROLS", "on")
+        .env("PAI_EARS_CLASSES_MODEL", model)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let _running = Running(program, root);
+    let mut seed = 7;
+    let began = Instant::now();
+    let (mut told, mut quiet, mut base_told) = (Vec::new(), Vec::new(), Vec::new());
+    // Of the lamp's own from 5 to 6 s. The senses are shut from 8 to 9.6 s. From 14 s on the head's microphone is gone.
+    let (own, shut, gone) = (250..300, 400..480, 700);
+    for n in 0..850u64 {
+        while began.elapsed() < Duration::from_micros(n * BLOCK_US) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let now = pai_bus::monotonic_us();
+        if n % 25 == 0 {
+            let why = shut.contains(&n).then(|| "muted".to_owned());
+            let open = why.is_none();
+            gate.publish_json(now, &GateSenses { open, why }).unwrap();
+        }
+        let audio = Audio {
+            sample_rate: 16_000,
+            channels: 1,
+            sample_format: Audio::S16LE.into(),
+            sequence: n,
+        };
+        let block = audio.block(&noise(-53.0, &mut seed)).unwrap();
+        base.publish_bytes(now, Audio::ENCODING, &block).unwrap();
+        if n < gone {
+            let sound = MicrophoneSound {
+                audio,
+                own: Some(own.contains(&n)),
+            };
+            let block = sound.block(&noise(-30.0, &mut seed)).unwrap();
+            head.publish_bytes(now, Audio::ENCODING, &block).unwrap();
+        }
+        while let Some(message) = classes.recv(Duration::ZERO).unwrap() {
+            if let SoundClasses::Scored { own_voice, .. } = message.parse().unwrap() {
+                told.push((n, own_voice));
+            }
+        }
+        while let Some(message) = by_the_base.recv(Duration::ZERO).unwrap() {
+            if let SoundClasses::Scored { own_voice, .. } = message.parse().unwrap() {
+                assert_eq!(
+                    own_voice,
+                    OwnVoiceEvidence::Unknown,
+                    "nobody says it of the base"
+                );
+                base_told.push(n);
+            }
+        }
+        while let Some(message) = levels.recv(Duration::ZERO).unwrap() {
+            quiet.push(message.parse::<RoomSound>().unwrap().level_db);
+        }
+    }
+    let of = |from: u64, to: u64| -> Vec<OwnVoiceEvidence> {
+        let there = told.iter().filter(|(n, _)| (from..to).contains(n));
+        there.map(|(_, own)| *own).collect()
+    };
+    let all = |told: Vec<OwnVoiceEvidence>, one| !told.is_empty() && told.iter().all(|x| *x == one);
+    assert!(all(of(100, 250), OwnVoiceEvidence::Clear), "{told:?}");
+    assert!(
+        of(250, 330).contains(&OwnVoiceEvidence::Present),
+        "{told:?}"
+    );
+    assert!(all(of(375, 400), OwnVoiceEvidence::Clear), "{told:?}");
+    assert_eq!(of(430, 480), [], "heard with the senses shut");
+    assert!(all(of(560, 700), OwnVoiceEvidence::Clear), "{told:?}");
+    assert_eq!(of(740, 850), [], "the base's is not taken for it");
+    let base = |from: u64, to: u64| base_told.iter().filter(|n| (from..to).contains(n)).count();
+    assert!(base(100, 400) > 8 && base(740, 850) > 2, "{base_told:?}");
+    assert_eq!(base(430, 480), 0, "heard with the senses shut");
+    quiet.sort_by(f32::total_cmp);
+    let middle = quiet[quiet.len() / 2];
+    assert!((-56.0..-50.0).contains(&middle), "not the base's: {middle}");
 }

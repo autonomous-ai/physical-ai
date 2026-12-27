@@ -66,6 +66,8 @@ pub enum Input {
     Tasks,
     Due,
     Sound,
+    /// What a sound is, by the microphone in the head.
+    SoundAtHead,
     /// Brain v3: the body's gestures.
     Gesture,
     /// Brain v3: `body/posture`.
@@ -157,7 +159,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 66] = [
+    pub const ALL: [Input; 67] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -182,6 +184,7 @@ impl Input {
         Input::Tasks,
         Input::Due,
         Input::Sound,
+        Input::SoundAtHead,
         Input::Gesture,
         Input::Posture,
         Input::Touch,
@@ -325,6 +328,7 @@ impl Input {
             Input::Tasks => (TaskStatus::TOPIC, TaskStatus::TYPE),
             Input::Due => (ScheduleDue::TOPIC, ScheduleDue::TYPE),
             Input::Sound => (SoundClasses::TOPIC, SoundClasses::TYPE),
+            Input::SoundAtHead => (SoundClasses::HEAD_TOPIC, SoundClasses::TYPE),
         };
         (topic, Some(type_name))
     }
@@ -450,6 +454,9 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             .parse::<ScheduleDue>()
             .map(|v| world.signals.due(&v, at)),
         Input::Sound => message.parse::<SoundClasses>().map(|v| world.sound(&v, at)),
+        Input::SoundAtHead => message
+            .parse::<SoundClasses>()
+            .map(|v| world.sound_at_head(&v, at)),
         Input::Gesture => message
             .parse::<BodyGesture>()
             .map(|v| world.gesture(&v, at)),

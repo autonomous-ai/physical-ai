@@ -594,7 +594,7 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
 /// That it can't make out sounds in the room, in words (contract 0.486): asked "what was that?", that it couldn't tell is
 /// another answer than that there was nothing. That it does listen isn't told: which sounds it heard nobody tells it, and
 /// "I heard nothing" would be made of it.
-fn no_ear_for_sounds(listening: &pai_msgs::Listening, now_us: u64) -> Option<String> {
+pub(crate) fn no_ear_for_sounds(listening: &pai_msgs::Listening, now_us: u64) -> Option<String> {
     use pai_msgs::CannotListen as Why;
     let why = match listening.cannot? {
         Why::Shut => "your ears are shut",

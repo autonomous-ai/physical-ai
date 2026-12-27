@@ -38,6 +38,7 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 |---|---|---|
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `mic1/audio` | – | `pai-voice` |
+| `mic2/audio` | – | `pai-sound`, `pai-voice` |
 | `speaker/played` | – | `pai-hear`, `pai-sound` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 
@@ -48,6 +49,7 @@ From the hardware: microphone 1.
 | Topic | Kind | Read by |
 |---|---|---|
 | `ears/classes` | – | `pai-world` |
+| `ears/head_classes` | – | `pai-world` |
 | `ears/level` | – | `pai-hear`, `pai-voice` |
 | `ears/sudden` | – | `pai-world` |
 | `mic1/audio` | – | `pai-control`, `pai-name`, `pai-sound`, `pai-voice` |

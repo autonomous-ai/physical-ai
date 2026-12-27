@@ -436,6 +436,7 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
         | Input::Pat
         | Input::Senses
         | Input::Sound
+        | Input::SoundAtHead
         | Input::Gesture
         | Input::Posture
         | Input::Touch
@@ -775,6 +776,13 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
                 scores: SoundScores { speech: 0.0, music: 0.95, laughter: 0.95, door: 0.0, footsteps: 0.0 },
                 own_voice: OwnVoiceEvidence::Clear, styles: vec![MusicStyle::Jazz], kinds: vec![] },
         ], checked!(SoundClasses)).together(&["status", "reason", "model_id", "window", "scores", "own_voice", "styles", "kinds"]),
+        sense(Input::SoundAtHead, [
+            SoundClasses::Scored { model_id: "m1".into(),
+                window: SoundWindow { start_us: ago(1_000), end_us: ago(40), completed_us: ago(10), capture_epoch: 1 },
+                scores: SoundScores { speech: 0.0, music: 0.0, laughter: 0.0, door: 0.0, footsteps: 0.0 },
+                own_voice: OwnVoiceEvidence::Clear, styles: vec![], kinds: vec![SoundKind { name: "Telephone".into(), score: 0.9 }] },
+            SoundClasses::Unavailable { reason: SoundUnavailable::Privacy },
+        ], checked!(SoundClasses)).together(&["status", "reason", "model_id", "window", "scores", "own_voice", "styles", "kinds"]),
         sense(Input::Gesture, [
             BodyGesture { name: "nod".into(), state: GestureState::Began, source: Some("a1".into()), why: None, by: None, mark: Some("m1".into()) },
             BodyGesture { name: "shake".into(), state: GestureState::Dropped, source: Some("a2".into()), why: Some("cut".into()), by: Some("a3".into()), mark: None },
@@ -879,6 +887,12 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
 /// What no model is told, and need not be, each with why.
 #[rustfmt::skip]
 const UNTOLD: &[(&str, &[&str])] = &[
+    ("contract 0.494: a name is a guess and was taken for a fact, so it is told to whoever asks, by the talk's status, and to nobody else", &[
+        "ears/head_classes status+reason+model_id+window+scores+own_voice+styles+kinds",
+    ]),
+    ("contract 0.494: the names are heard by the microphone in the head, as the one in the base named none of sixteen right", &[
+        "ears/classes kinds[].name", "ears/classes kinds[].score",
+    ]),
     ("contract 0.390: for whoever waits until somebody has gone, a light, and for no model", &["room/presence seen_empty"]),
     ("contract 0.265: the thinking reads the better words from hearing/line itself, beside this view", &["hearing/line again"]),
     ("whose message it is and when it was made: its readers match and order by it", &[
@@ -996,9 +1010,8 @@ const THE_THINKING_ALONE: &[(&str, &[&str])] = &[
 /// What a model should be told and isn't yet, with who tells it and in which contract.
 #[rustfmt::skip]
 const NOT_YET: &[(&str, &[&str])] = &[
-    ("Sounds, 0.370: what was heard, by name", &[
-        "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
-        "ears/classes scores.footsteps",
+    ("Touch, 0.370: that a sound was heard at all", &[
+        "ears/classes scores.door", "ears/classes scores.footsteps",
     ]),
     ("Builder 3, 0.379: a head down on the desk", &["room/activity for_s", "room/activity state"]),
 ];

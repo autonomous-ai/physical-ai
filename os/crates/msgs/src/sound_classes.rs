@@ -107,7 +107,11 @@ pub enum SoundClasses {
 impl SoundClasses {
     pub const TYPE: &str = "pai_msgs/SoundClasses";
     pub const VERSION: u32 = 1;
+    /// By the microphone in the base.
     pub const TOPIC: &str = "ears/classes";
+    /// The same by the microphone in the head (contract 0.494), where the lamp's own voice is taken out. Read for what a sound is,
+    /// and for nothing else: that board evens loudness out and makes speech of a laugh.
+    pub const HEAD_TOPIC: &str = "ears/head_classes";
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)

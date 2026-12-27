@@ -14,6 +14,7 @@ mod open_line;
 pub mod read;
 pub mod replay;
 mod signals;
+mod sounds;
 mod speaker;
 mod talk;
 pub mod under_way;
