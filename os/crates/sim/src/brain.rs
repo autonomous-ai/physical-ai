@@ -648,6 +648,12 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
             }
         }
+        // As `pai-hear`: the slide closed on a line ends it there, with none of its words, and the rest of it is nobody's.
+        if shut && let Some(turn) = begun.take() {
+            let (sound, ended) = over_without_words(turn, now_us, &faced);
+            hearing.publish_json(now_us, &sound)?;
+            turns.publish_json(now_us, &ended)?;
+        }
         // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
         let open = open_turn.as_ref().map(|(turn, _)| turn);
         let decided = HearingHeard {
@@ -688,7 +694,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             continue;
         };
         if shut {
-            begun = None;
             continue;
         }
         if !line.finished && begun.is_none() {
@@ -727,22 +732,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             && line.text.trim().is_empty()
             && let Some(turn) = begun.take()
         {
-            let seen = faced.during(turn.since_us, now_us);
-            let nobody = Called {
-                open: false,
-                why: None,
-            };
-            let sound = HearingLine {
-                words: None,
-                sound: Some(sounded(turn.since_us, now_us)),
-                ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
-            };
-            let ended = HearingTurn {
-                state: TurnState::Ended,
-                since_us: now_us.max(1),
-                words: Some(false),
-                ..turn
-            };
+            let (sound, ended) = over_without_words(turn, now_us, &faced);
             hearing.publish_json(now_us, &sound)?;
             turns.publish_json(now_us, &ended)?;
             continue;
@@ -791,6 +781,31 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         open_turn = Some((turn, Instant::now()));
         hearing.publish_json(now_us, &line)?;
     }
+}
+
+/// A line that is over with no word told of it, and its turn's end.
+fn over_without_words(
+    turn: HearingTurn,
+    now_us: u64,
+    faced: &FacedLooks,
+) -> (HearingLine, HearingTurn) {
+    let seen = faced.during(turn.since_us, now_us);
+    let nobody = Called {
+        open: false,
+        why: None,
+    };
+    let sound = HearingLine {
+        words: None,
+        sound: Some(sounded(turn.since_us, now_us)),
+        ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
+    };
+    let ended = HearingTurn {
+        state: TurnState::Ended,
+        since_us: now_us.max(1),
+        words: Some(false),
+        ..turn
+    };
+    (sound, ended)
 }
 
 /// The sound of a line begun at `start_us` and over at `end_us`: how long it was, which is all of it a scene has.
@@ -1913,9 +1928,24 @@ mod tests {
             physical_muted: Some(true),
             no_slide: false,
         };
-        privacy.publish_json(scene_us, &lease).unwrap();
+        // It closes in the middle of a line: that line is over there, with none of its words.
+        heard.publish_json(bus.now().monotonic_us, &begins).unwrap();
         std::thread::sleep(Duration::from_millis(400));
         while hearing.recv(Duration::ZERO).unwrap().is_some() {}
+        privacy.publish_json(scene_us, &lease).unwrap();
+        let cut = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let cut: HearingLine = cut.parse().unwrap();
+        assert!(cut.r#final && cut.words.is_none() && cut.line != open.line);
+        let turn = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut turn = turn.parse::<HearingTurn>().unwrap();
+        while turn.state != TurnState::Ended {
+            assert!(Instant::now() < until, "left open: {turn:?}");
+            std::thread::sleep(Duration::from_millis(5));
+            let latest = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+            turn = latest.parse().unwrap();
+        }
+        assert_eq!(turn.line, cut.line);
         heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
         assert!(
             hearing.recv(Duration::from_millis(600)).unwrap().is_none(),

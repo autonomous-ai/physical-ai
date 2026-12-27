@@ -1706,6 +1706,8 @@ fn play_paced(
                         stop.publish_json(now_us, &heard)?;
                     }
                 }
+                // With the slide closed no sound reaches the name's model.
+                Act::Name(_) if clock.slide() == Slide::Closed => {}
                 Act::Name(text) => {
                     out.name.publish_json(now_us, &name_heard())?;
                     played.names += 1;
@@ -1713,7 +1715,8 @@ fn play_paced(
                 }
                 Act::Say(text) => {
                     // Of a line with a length the name was heard while it was said.
-                    if calls_the_lamp(text) && named.take().as_ref() != Some(text) {
+                    let told = named.take().as_ref() == Some(text);
+                    if calls_the_lamp(text) && !told && clock.slide() != Slide::Closed {
                         out.name.publish_json(now_us, &name_heard())?;
                         played.names += 1;
                     }
