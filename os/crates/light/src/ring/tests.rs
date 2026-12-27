@@ -146,6 +146,48 @@ fn declared(topic: &str) -> pai_bus::Declaration {
     }
 }
 
+/// Somebody talks over an answer: `voice/state` still says that it speaks, but nothing of it sounds, and the ring shows
+/// no speaking face until it goes on.
+#[test]
+fn an_answer_that_stands_still_has_no_speaking_face() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    let mut voice = bus
+        .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "test")
+        .unwrap();
+    let mut answers = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "test")
+        .unwrap();
+    for (silent, shows) in [
+        (false, Some(RingPhase::Speaking)),
+        (true, None),
+        (false, Some(RingPhase::Speaking)),
+    ] {
+        let now = VoiceNow {
+            answers: Some("l-1".into()),
+            at_us: 1,
+            owed: false,
+            silent,
+            heard: None,
+        };
+        let begun = Instant::now();
+        loop {
+            let at = monotonic_us();
+            voice
+                .publish_json(at, &VoiceState::of(Voice::Speaking))
+                .unwrap();
+            answers.publish_json(at, &now).unwrap();
+            told.look();
+            if told.face(monotonic_us()) == shows {
+                break;
+            }
+            assert!(begun.elapsed().as_secs() < 5, "silent: {silent}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}
+
 /// At rest it shows its light; while it speaks, the speaking face, which follows how loud its voice is; then its light
 /// again. All in one run of the loop.
 #[test]

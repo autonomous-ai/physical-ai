@@ -5,7 +5,8 @@ use pai_expression::{
     new_voice::{NewVoice, SPEAKS},
 };
 use pai_msgs::{
-    ClockStamp, JointState, Light, PlayedEnd, Room, RoomState, SpeakerPlayed, Voice, VoiceState,
+    ClockStamp, JointState, Light, PlayedEnd, Room, RoomState, SpeakerPlayed, Voice, VoiceEvent,
+    VoiceNow, VoiceState,
 };
 
 const CLOCK: &str = "new-voice-test";
@@ -220,8 +221,10 @@ fn each_line_is_a_turn_and_talking_over_it_ends_the_last() {
     dropped.ended = Some(PlayedEnd::Dropped);
     let gone = lamp.voice.played(320_000, &dropped);
     lamp.give(320_000, gone);
+    lamp.voice.answers(340_000, &now(true));
     let over = lamp.says(340_000, listens);
     assert_eq!(over, [of(2)(listens), of(3)(listens)]);
+    lamp.voice.answers(350_000, &now(false));
     // Something it says by itself, after it had rested, is a turn of its own.
     for (at, state, turn) in [
         (400_000, thinks, 3),
@@ -230,6 +233,62 @@ fn each_line_is_a_turn_and_talking_over_it_ends_the_last() {
     ] {
         assert_eq!(lamp.says(at, state), [(turn, state)]);
     }
+}
+
+fn now(silent: bool) -> VoiceNow {
+    VoiceNow {
+        answers: Some("l-1".into()),
+        at_us: 1,
+        owed: false,
+        silent,
+        heard: None,
+    }
+}
+
+/// Somebody talks over an answer, and `pai-speak` lets them: its state is still that it speaks. The lamp listens
+/// meanwhile, and goes on in the same turn when the line wasn't for it.
+#[test]
+fn an_answer_that_stands_still_shows_a_lamp_that_listens() {
+    let mut lamp = Lamp::new(true);
+    let (listens, speaks) = (Voice::Listening, Voice::Speaking);
+    lamp.says(0, Voice::Resting);
+    assert_eq!(lamp.says(100_000, listens), [(2, listens)]);
+    assert_eq!(lamp.says(200_000, speaks), [(2, speaks)]);
+    lamp.voice.answers(300_000, &now(true));
+    let turns = lamp.voice.turns(300_000);
+    let cut = turns.iter().filter(|input| {
+        matches!(input, Input::Progress(said) if said.timing.event == VoiceEvent::Interrupted)
+    });
+    assert_eq!(cut.count(), 1);
+    assert_eq!(
+        states(&lamp.give(300_000, turns)),
+        [(2, listens), (3, listens)]
+    );
+    // What is still in the speaker sounds to its end.
+    let tail = lamp
+        .voice
+        .played(320_000, &heard(300_000, 320_000, 0.5, vec![0.5]));
+    assert_eq!(states(&tail), [(3, speaks)]);
+    lamp.give(320_000, tail);
+    let after = lamp.voice.turns(360_000);
+    assert_eq!(states(&after).last(), Some(&(4, listens)));
+    lamp.give(360_000, after);
+    lamp.voice.answers(500_000, &now(false));
+    assert_eq!(lamp.says(500_000, speaks), [(4, speaks)]);
+    // Nobody said for as long as that holds that it still stands still.
+    lamp.voice.answers(600_000, &now(true));
+    let lasts = VoiceNow::GOOD_FOR.as_micros() as u64;
+    let gone = lamp.says(600_000 + lasts, speaks);
+    assert_eq!(gone.last().map(|(_, state)| *state), Some(speaks));
+}
+
+/// An answer said to its end, and somebody speaks right after it: nobody interrupted the lamp.
+#[test]
+fn a_line_right_after_the_answer_interrupts_nothing() {
+    let mut lamp = Lamp::new(true);
+    lamp.says(0, Voice::Speaking);
+    let listens = Voice::Listening;
+    assert_eq!(lamp.says(100_000, listens), [(2, listens)]);
 }
 
 #[test]
