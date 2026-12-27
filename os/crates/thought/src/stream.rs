@@ -1586,7 +1586,7 @@ pub struct Stream {
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (String, u64),
     /// Whether something has happened that it waits for, being asked ([`Self::once`]).
-    waiting: Option<Waiting>,
+    waiting: Option<OnceAsking>,
     /// The facts it was last asked that with, and how many times it was asked.
     waited: (String, u64),
     /// What its voice was asked to say of it, by its ask, and how that went once it is over.
@@ -1666,7 +1666,7 @@ struct Asking {
 }
 
 /// A question whether something has happened that it waits for, under way.
-struct Waiting {
+struct OnceAsking {
     call: Call,
     n: u64,
     began: Instant,
@@ -2913,7 +2913,7 @@ impl Stream {
     }
 
     /// What has happened to the lamp since the page of the day, as one that changes with each of them.
-    fn news(&self) -> String {
+    fn each_news(&self) -> String {
         // An act is the lamp's own, whichever part asked for it: a skill's light, a glow while it is spoken to.
         let news = |past: &&Happening| past.is_news() && !matches!(past.what, What::Act(_));
         let each = self.past.iter().filter(news).map(|past| {
@@ -3000,7 +3000,7 @@ impl Stream {
         let facts = format!(
             "{}{}{ids:?}{doing:?}",
             self.changed(view, now_us),
-            self.news()
+            self.each_news()
         );
         if facts == self.waited.0 {
             return;
@@ -3017,7 +3017,7 @@ impl Stream {
         moment.push_str(&self.facts(view, now_us, &[]));
         moment.push_str(&self.just_now(now_us));
         let ask = crate::once::ask(&of, moment.trim_end());
-        self.waiting = Some(Waiting {
+        self.waiting = Some(OnceAsking {
             about: self.given(&self.once_id(n), "once", view, now_us, &ask),
             call: Call::start(&self.model, ask, STEP_WITHIN),
             n,
@@ -3103,7 +3103,7 @@ impl Stream {
             return;
         }
         let moment = self.changed(view, now_us);
-        let fits = moment.clone() + &self.news();
+        let fits = moment.clone() + &self.each_news();
         if fits == self.fitted.0 {
             return;
         }
