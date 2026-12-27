@@ -866,7 +866,7 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("runtime: {error}"))?;
     let mut chat: Option<ChatModel> = None;
     let mut asked_model = String::new();
-    // The one asked whether a skill fits the moment: it thinks first, as nobody waits for it.
+    // The one asked which kind of a picked skill and what job: it thinks first, as nobody waits for it.
     let mut picks: Option<Arc<dyn Model>> = None;
     let model: Arc<dyn Model> = match &args.second_config {
         Some(path) => {

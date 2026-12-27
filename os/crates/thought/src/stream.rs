@@ -3545,7 +3545,7 @@ impl Stream {
         }
         let public = seen.occasion(&facts);
         let n = self.fitted.1;
-        let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, public, n);
+        let (fitting, ask) = crate::fits::Fitting::ask(&self.model, &told, page, text, public, n);
         let forgot_us = view.forgot_us();
         let about = self.given(&self.fit_id(n), "skills", view, now_us, &ask);
         let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));

@@ -2,8 +2,9 @@
 //! the stream's model, beside the steps, so no step waits for it. It is given each skill's own sentence
 //! on what it is for, the day so far and the facts of now, and answers with a name or none. Asked when
 //! those facts have changed, never by a clock: how long somebody has sat is one of them, in whole
-//! minutes. The model thinks a little before it answers ([`pai_mind::route::thinking_first`]): told in
-//! the lamp's own words it named the right one in 16 of 18 moments so, and in 13 of 24 without.
+//! minutes. It says a line of each skill before its answer: thinking hidden instead, it used up its whole
+//! length in 10 of 66 and gave none. Which kind of a skill and what job are asked after that with a little
+//! thinking first ([`pai_mind::route::thinking_first`]).
 use crate::stream::Call;
 use pai_mind::model::{Ask, Model};
 use serde_json::json;
@@ -257,6 +258,26 @@ fn with_page(told: &str, page: &str) -> String {
     }
 }
 
+/// What the answer comes to: the last line that begins with "Now", behind that word, or an answer of one
+/// line itself. What stands before it is each skill held against the moment, and names them all.
+fn verdict(answer: &str) -> Option<&str> {
+    let mut lines = answer.trim().lines();
+    let alone = lines.clone().count() == 1;
+    let of = |line: &'_ str| -> Option<usize> {
+        let word = line.trim_start_matches(|c: char| !c.is_alphanumeric());
+        let rest = word
+            .get(3..)
+            .filter(|_| word.to_lowercase().starts_with("now"))?;
+        (!rest.starts_with(char::is_alphanumeric)).then(|| line.len() - rest.len())
+    };
+    let last = lines
+        .clone()
+        .rev()
+        .find_map(|line| Some(&line[of(line)?..]));
+    let said = last.or_else(|| lines.next().filter(|_| alone))?;
+    Some(said.trim_start_matches(|c: char| !c.is_alphanumeric()))
+}
+
 /// The skill named in `answer`, among `skills`: its first word, whatever marks are around it.
 fn named<'a>(answer: &str, mut names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     let word = answer.trim_start_matches(|c: char| !c.is_alphanumeric());
@@ -383,7 +404,8 @@ impl Fitting {
             pick.step = Some(step.to_owned());
             return self.chosen(model, pick, text);
         }
-        let name = named(&text, skills.iter().map(|skill| skill.name.as_str()));
+        let verdict = verdict(&text);
+        let name = verdict.and_then(|it| named(it, skills.iter().map(|skill| skill.name.as_str())));
         let Some(skill) = skills
             .iter()
             .find(|skill| Some(skill.name.as_str()) == name)
@@ -393,7 +415,7 @@ impl Fitting {
         let choice = Box::new(Pick {
             skill: skill.clone(),
             step: skill.steps.first().cloned(),
-            why: why_of(&text),
+            why: verdict.and_then(why_of),
             job: serde_json::Value::Null,
         });
         if skill.steps.len() > 1 {
@@ -423,7 +445,7 @@ fn asked(opening: &str, moment: &str) -> Ask {
 
 /// Whether an answer names nothing on purpose, not a skill that isn't there.
 pub(crate) fn is_none(answer: &str) -> bool {
-    named(&answer.to_lowercase(), [NONE].into_iter()).is_some()
+    verdict(&answer.to_lowercase()).is_some_and(|it| named(it, [NONE].into_iter()).is_some())
 }
 
 #[cfg(test)]
@@ -443,6 +465,31 @@ mod tests {
         assert!(is_none("None."));
         assert!(!is_none("sip-of-tea"));
         assert!(is_none("none: they've only just sat down."));
+    }
+
+    /// Every skill has a line of its own in the answer: only what it comes to counts.
+    #[test]
+    fn the_last_line_is_the_answer() {
+        let answer =
+            "Ana types.\n- plant-water: a minute in view, 75 s, met: yes\n- bins: 18:00, not now\n";
+        for (last, is) in [
+            (
+                "Now: plant-water: a minute is over.",
+                Some("plant-water: a minute is over."),
+            ),
+            ("**Now: none**", Some("none**")),
+            ("Now none.", Some("none.")),
+            ("Nowhere to be seen.", None),
+            ("", None),
+        ] {
+            assert_eq!(verdict(&format!("{answer}{last}")), is, "{last}");
+        }
+        assert_eq!(
+            verdict("plant-water: a minute"),
+            Some("plant-water: a minute")
+        );
+        assert!(is_none(&format!("{answer}Now: none")));
+        assert!(!is_none(answer));
     }
 
     #[test]

@@ -118,9 +118,11 @@ def fits(whose, wish, minutes):
     moment = (f"Now:\nIt is 14:{10 + minutes} on Saturday.\nYou see no face now. The last one you saw was {minutes} min ago. "
               f"Someone last spoke here {minutes + 6} min ago.\nYour light now: warm at level 3, the person's own light, since 2 h ago.\n"
               "The air has been fine for 3 h.\n")
-    said, _, seconds = ask("THINKING", {"reasoning_effort": "low", "messages": [
+    said, _, seconds = ask("THINKING", {"reasoning_effort": "none", "messages": [
         {"role": "system", "content": opening}, {"role": "user", "content": moment}]})
-    return {"picked": "light-out" if re.match(r"\W*light-out\b", said) else said.strip()[:80], "seconds": seconds}
+    last = [line for line in said.splitlines() if re.match(r"\W*now\b", line, re.I)]
+    picked = bool(last) and re.match(r"\W*now\W+light-out\b", last[-1], re.I)
+    return {"picked": "light-out" if picked else (last or [said.strip()])[-1][:80], "seconds": seconds}
 
 
 def main():

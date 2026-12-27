@@ -26,7 +26,10 @@ pub fn told(skill: &Skill) -> Option<Told> {
         // With a function of its own, `when` is about the call (#6218).
         Some(when) if skill.tool.is_none() => Some(Told::Authors(when.clone())),
         _ if skill.kind == SkillKind::Core => None,
-        _ => said(skill).map(|moment| Told::Triggers(format!("{moment}."))),
+        // What it does stands before it, and "when" is not a part of that.
+        _ => said(skill).map(|moment| {
+            Told::Triggers(format!("It starts w{}.", moment.trim_start_matches('W')))
+        }),
     }
 }
 
