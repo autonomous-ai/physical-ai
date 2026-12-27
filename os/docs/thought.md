@@ -802,6 +802,10 @@ one due later than in an hour has its clock time too: beside "It is 7:29", "at 7
 reminder as soon as it guessed that the time was over. From the moment one is due until it was heard (`signals.due`) it is told:
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
 
+**A timer somebody asks for is the talk's to set** (`answered`, `its_own`), as work is: a step's `timer` beside a line said to the lamp is left out, marked
+"(asked)" or not, and so is one in a step that says `for me` with no new line, as their words are of before. One of its own idea is set. A minute after "remind me in one
+minute to stretch" the step wrote the words down again and set it once more, and it rang twice (27 December).
+
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,
 `user_interrupted`), `not said: they are on the phone`. That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of

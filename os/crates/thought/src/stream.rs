@@ -4720,7 +4720,8 @@ fn answered(
     let started_by_a_line =
         about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
-        if action.kind == record::Kind::Task {
+        // A timer beside a line is that line's as much as work is, whether or not it says so.
+        if matches!(action.kind, record::Kind::Task | record::Kind::Timer) {
             action.answers = started_by_a_line.clone();
             continue;
         }
@@ -4782,7 +4783,11 @@ fn its_own(
     record.actions.retain_mut(|action| {
         let written = lines.next();
         let Some(line) = action.answers.take() else {
-            return true;
+            // Said to the lamp, and in no line this step was told: it is one of before, and the talk has done that.
+            // A minute after "remind me in one minute to stretch" it was set once more (27 Dec, #13006).
+            let set_before = for_me && action.kind == record::Kind::Timer;
+            theirs.extend(written.filter(|_| set_before));
+            return !set_before;
         };
         if !for_me && !called(&line) {
             // It may yet be judged the lamp's: whoever says this will know.

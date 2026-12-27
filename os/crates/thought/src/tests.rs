@@ -6784,6 +6784,37 @@ fn a_skill_started_as_work_is_an_act_of_its_own() {
     assert_eq!(packed.actions[0].kind, Kind::Task);
 }
 
+/// A timer somebody asks for is the talk's to set, whether the step marks it "(asked)" or not, and also in a later step that
+/// still has their words in mind: set again there, it rang a minute after the first. One of its own idea is set.
+#[tokio::test]
+async fn a_timer_somebody_asked_for_is_the_talks_also_a_step_later() {
+    let step = |listening: &str, mark: &str| {
+        let text = format!(
+            "listening: {listening}\nactions:\n- timer: stretch {{\"seconds\": 60}}{mark}\n- note: today: they stretch\n"
+        );
+        vec![Turn::says(&[text.leak()])]
+    };
+    let theirs = "for me: remind me in one minute to stretch";
+    for (what, turn, new_line, left) in [
+        ("marked", step(theirs, " (asked)"), true, 1),
+        ("not marked", step(theirs, ""), true, 1),
+        ("a step later", step(theirs, ""), false, 1),
+        ("its own idea", step("nothing", ""), false, 0),
+    ] {
+        let mut stream = Stream::new(Scripted::new(turn), "opening".into());
+        let line = match new_line {
+            true => called("remind me in one minute to stretch"),
+            false => Fresh::default(),
+        };
+        stream.poll(1_000_000, &awake(), line);
+        let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+        let (step, left_out) = step_of(&outs);
+        assert_eq!(left_out, left, "{what}");
+        let timers = step.actions.iter().filter(|one| one.kind == Kind::Timer);
+        assert_eq!(timers.count(), 1 - left, "{what}");
+    }
+}
+
 /// Work beside a line said to the lamp is the talker's, which hears the same line, whether it names a
 /// skill or not: started here too, a person who asked had it twice (core-loop-m2, #12831
 /// c8064839297).
