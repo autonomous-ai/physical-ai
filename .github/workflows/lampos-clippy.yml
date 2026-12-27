@@ -104,7 +104,7 @@ jobs:
   clippy:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.base_ref == 'first/brain-v3'
     name: lampOS — clippy, every crate and target (x86 Linux)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-22.04-arm
     # Brain v3 changes about 30 crates against main, and their x86 tests alone pass 45 minutes: more on
     # its branch, and on its pull request into main.
     timeout-minutes: ${{ (github.ref == 'refs/heads/first/brain-v3' || github.head_ref == 'first/brain-v3') && 90 || 45 }}
@@ -151,25 +151,12 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.96.0 -c clippy -c rustfmt
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - name: restore the cache
-        id: cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            os/target
-          key: lampos-clippy-u2204-${{ hashFiles('os/Cargo.lock') }}
-          restore-keys: |
-            lampos-clippy-u2204-
-      - name: unchanged source files get the cached build's times back
-        run: python3 -I .github/scripts/lampos-source-times.py
       - name: one test, many times, beside busy cores
         working-directory: os
         run: |
-          cargo test --locked -p pai-act --lib --no-run
-          it=$(ls -t target/debug/deps/pai_act-* | grep -v '\.d$' | head -1)
-          for n in $(seq $((4 * $(nproc)))); do (while :; do :; done) & done
+          cargo test --release --locked -p pai-act --lib --no-run
+          it=$(ls -t target/release/deps/pai_act-* | grep -v '\.d$' | head -1)
+          for n in $(seq $((2 * $(nproc)))); do (while :; do :; done) & done
           one() {
             if "$1" what_is_marked_in_the_words_goes_as_the_voice_says_them --nocapture > "run-$2.txt" 2>&1; then
               echo "$2 green: $(grep -c 'TRY' "run-$2.txt") lines, again $(grep -c 'TRY again' "run-$2.txt")"
@@ -179,7 +166,7 @@ jobs:
             fi
           }
           export -f one
-          seq 160 | xargs -P 16 -I{} bash -c "one $it {}"
+          seq 240 | xargs -P 12 -I{} bash -c "one $it {}"
           cat red-*.txt || true
-          echo "RED $(ls red-*.txt 2>/dev/null | wc -l) of 160"
+          echo "RED $(ls red-*.txt 2>/dev/null | wc -l) of 240"
           kill $(jobs -p)
