@@ -3247,6 +3247,7 @@ impl<P: Persistence> Engine<P> {
                     status: WorkStatus::Started,
                     waits_for: None,
                     blocked_by: None,
+                    out_of_reach: false,
                     ask: None,
                     line_us,
                     cause: Some(cause),
@@ -4632,6 +4633,7 @@ impl<P: Persistence> Engine<P> {
             stop_requested,
             waits_for,
             blocked_by: None,
+            out_of_reach: false,
             ask: asked.ask.clone(),
             line_us: if before {
                 TaskWork::BEFORE_THIS_START
@@ -5832,6 +5834,7 @@ mod tests {
             status: WorkStatus::Started,
             waits_for: Some(WaitsFor::Turn),
             blocked_by: None,
+            out_of_reach: false,
             ask: Some("ask-1".into()),
             line_us: 7,
             cause: Some("line-1".into()),

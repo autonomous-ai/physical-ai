@@ -353,6 +353,11 @@ pub struct TaskWork {
     /// question occupies its place at the agent. No question text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocked_by: Option<u64>,
+    /// The newest try to see how its agent stands there got no answer, or was told that the computer
+    /// is offline: how it stands now nobody knows (0.473). Only of work that is started, and only for
+    /// as long as it is so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub out_of_reach: bool,
     /// The ask that started it, by which its asker knows that it began and
     /// what became of it: `tasks/request`'s id, else the `tasks/run` goal's.
     /// None for work from a program that names none.
@@ -539,7 +544,7 @@ impl TasksProgress {
                 .any(|work| work.ask.as_deref().is_some_and(|id| !crate::is_id(id)))
             || (self.tasks.iter()).any(|work| {
                 let started = work.status == WorkStatus::Started;
-                (work.stop_requested && !started)
+                ((work.stop_requested || work.out_of_reach) && !started)
                     || match work.why.as_deref() {
                         Some(TaskWork::NOT_STOPPED) => !started,
                         Some(why) => work.status != WorkStatus::Failed || !crate::is_code(why),
