@@ -103,7 +103,15 @@ def main():
         return
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
     model, base = os.environ.get("MODEL", model), os.environ.get("URL", base)
-    secret, failed = os.environ.get("KEY") or os.environ["LAMP_SENSOR_RELAY_KEY"], []
+    secret, failed = os.environ.get("KEY") or os.environ.get("LAMP_SENSOR_RELAY_KEY"), []
+
+    def end(why):
+        """Where whoever keeps the print sees it."""
+        print(why, flush=True)
+        sys.exit(1)
+
+    if not secret:
+        end("ended before the first call: neither KEY nor LAMP_SENSOR_RELAY_KEY is set")
 
     def ask(messages, tools=(), effort="none"):
         """What it said and the functions it called; None where nothing came."""
@@ -120,9 +128,11 @@ def main():
             with urllib.request.urlopen(request, timeout=60) as response:
                 said = json.load(response)["choices"][0]["message"]
         except (urllib.error.URLError, TimeoutError) as why:
-            failed.append(str(why))
+            more = why.read(300).decode(errors="replace") if isinstance(why, urllib.error.HTTPError) else ""
+            failed.append(f"{why} {more}".strip())
+            print(f"call failed: {failed[-1]}", flush=True)
             if len(failed) > 1:
-                sys.exit(f"ended: two calls failed, the last with {why}")
+                end("ended: two calls failed")
             return None
         calls = [(c["function"]["name"], json.loads(c["function"]["arguments"] or "{}")) for c in said.get("tool_calls") or []]
         return (said.get("content") or "").strip(), calls
