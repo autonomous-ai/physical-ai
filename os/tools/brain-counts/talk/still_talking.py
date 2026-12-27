@@ -16,14 +16,15 @@ import sys
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TODAY = open(os.path.join(HERE, "..", "..", "..", "crates", "mind", "src", "guest.md")).read().rstrip()
 OVER = "After a goodbye, or minutes ago: no, it is over."
 LISTENS = ("Somebody on the phone may only listen for minutes, and two people may look at something together without a word: as long as "
-           "they are still there and nobody has said goodbye, yes. After a goodbye, or once one of the two has left: no, it is over.")
+           "they are still there and nobody has said goodbye, yes. After a goodbye, or once one of the two has gone: no, it is over.")
+# The mind's own text has the new sentence on the branch that builds it.
+TODAY = open(os.path.join(HERE, "..", "..", "..", "crates", "mind", "src", "guest.md")).read().rstrip().replace(LISTENS, OVER)
 BEFORE = [{"role": "user", "content": "What day is it today?"},
           {"role": "assistant", "content": "It's Sunday, the twenty-seventh of December."}]
-ONE, TWO, LEFT, NOBODY = ("the one who spoke is still there", "the two who spoke are both still there",
-                          "one of the two who spoke has left since", "nobody is there any more")
+ONE, TWO, LEFT, NOBODY = ("one person is in view, and nobody has gone since", "2 people are in view, and nobody has gone since",
+                          "one person is in view, and somebody has gone since", "nobody is there any more")
 P, O = "on the phone", "to another person"
 # What was said (seconds before the last of it, to whom, words), who is there, whether it goes on.
 CALLS = [
@@ -57,7 +58,7 @@ def ask(way, said, there, silent):
     lines = [f'- {ago(silent + before)}, {to}: "{words}"' for before, to, words in said]
     told = "Said:\n" + "\n".join(lines)
     if way != "today":
-        told += f"\nNow: {there}."
+        told += f"\nNow {there}."
     body = {"max_tokens": 8, "temperature": 0, "stream": False,
             "messages": [{"role": "system", "content": system}, *BEFORE, {"role": "user", "content": told + "\n/no_think"}]}
     if os.environ.get("LOOK_READ_MODEL"):
