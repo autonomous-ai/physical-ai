@@ -76,8 +76,9 @@ pub struct Line {
     pub theirs: bool,
     /// As the list tells it: whose words, and the words.
     pub told: String,
-    /// The words alone, whole: whether a thing was said already may lie in the last of them.
-    pub words: String,
+    /// The same for a model that isn't the lamp: the lamp's by name, with all its words, as whether a thing was said
+    /// already may lie in the last of them, and with what of them wasn't heard.
+    pub told_of: String,
 }
 
 impl Mind {
@@ -313,11 +314,20 @@ impl Mind {
                 let in_need = self.said_in_need(&line.of);
                 in_need.is_none_or(|by| is_now(&by, &told) == Some(true))
             })
-            .map(|line| Line {
-                ago: line.ago,
-                theirs: line.theirs,
-                told: own_line(line, &told, Some(self)),
-                words: in_a_row(&line.text),
+            .map(|line| {
+                let told = own_line(line, &told, Some(self));
+                let told_of = if line.theirs {
+                    told.clone()
+                } else {
+                    let (heard, unheard) = (in_a_row(&line.text), in_a_row(&line.unheard));
+                    crate::held::said_by("the lamp", "", &heard, &unheard, line.cut)
+                };
+                Line {
+                    ago: line.ago,
+                    theirs: line.theirs,
+                    told,
+                    told_of,
+                }
             })
             .collect();
         lines.sort_by_key(|line| std::cmp::Reverse(line.ago));

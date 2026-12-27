@@ -4372,6 +4372,50 @@ impl Senses for SaidEnough {
     }
 }
 
+/// Cut short, the words they didn't hear did nothing yet: the question says which those were.
+#[tokio::test]
+async fn whether_it_was_said_already_is_asked_with_what_was_not_heard_of_it() {
+    struct CutShort;
+    impl Senses for CutShort {
+        fn world(&self) -> Option<Value> {
+            None
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            vec![Own {
+                ago: Duration::from_secs(5),
+                theirs: false,
+                by: Sayer::default(),
+                text: "By the way,".to_owned(),
+                cut: true,
+                as_is: false,
+                of: Vec::new(),
+                unheard: "the bins go out tonight.".to_owned(),
+            }]
+        }
+    }
+    let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["[quiet]"])]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(CutShort),
+        Arc::new(Kept::default()),
+        Arc::new(Stage::default()),
+    );
+    let chosen_us = clock::now_us() - 8_000_000;
+    let talk = json!({"id": "s-2-1", "what": "tell them the bins go out tonight",
+        "args": {(pai_msgs::MindTalk::CHOSEN_US): chosen_us}});
+    let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+    let by = std::time::Instant::now() + Duration::from_secs(3);
+    mind.talk_by(talk, by, |_| {}).await;
+    assert_eq!(
+        model.asked()[0].words,
+        "5 s ago, the lamp said: \"By the way,\" (cut short, and they did not hear: \"the bins go out tonight.\")\n\
+         The thought, 8 s ago: \"tell them the bins go out tonight\""
+    );
+}
+
 /// What they said counts as much as what the lamp did: a story chosen before "that's enough for now" is worded knowing
 /// it, and a thought that comes behind an answer is held against that answer, beside what it answered.
 #[tokio::test]

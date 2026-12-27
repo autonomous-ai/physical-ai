@@ -404,13 +404,8 @@ impl Mind {
         let Some(since) = since.filter(|since| since.said.iter().any(|line| !line.theirs)) else {
             return false;
         };
-        let said = since.said.iter().map(|line| {
-            let what = match line.theirs {
-                true => line.told.clone(),
-                false => format!("the lamp said: \"{}\"", line.words),
-            };
-            format!("{}, {what}\n", crate::ago(line.ago))
-        });
+        let said =
+            (since.said.iter()).map(|line| format!("{}, {}\n", crate::ago(line.ago), line.told_of));
         let can = self.tasks.is_some();
         let thought = format!("{}{}", what_to_say(talk, can), its_work(talk, can));
         let asked = format!(

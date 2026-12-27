@@ -1113,14 +1113,19 @@ pub fn you_said(heard: &str, unheard: &str, cut: bool) -> String {
 /// The same of an answer that took a picture first, where `pictured`.
 pub fn you_said_from(pictured: bool, heard: &str, unheard: &str, cut: bool) -> String {
     let (you, it) = you(pictured);
+    said_by(you, it, heard, unheard, cut)
+}
+
+/// The same of the lamp as `who`, with `it` behind "said": one telling of what of its words was heard, for every model.
+pub(crate) fn said_by(who: &str, it: &str, heard: &str, unheard: &str, cut: bool) -> String {
     match (heard, unheard) {
-        _ if !cut => format!("{you} said{it}: \"{heard}\""),
-        (_, "") => format!("{you} said{it}: \"{heard}\" (cut short)"),
+        _ if !cut => format!("{who} said{it}: \"{heard}\""),
+        (_, "") => format!("{who} said{it}: \"{heard}\" (cut short)"),
         ("", _) => format!(
-            "{you} had just begun to say{it}: \"{unheard}\" (cut short, and they heard almost none of it)"
+            "{who} had just begun to say{it}: \"{unheard}\" (cut short, and they heard almost none of it)"
         ),
         _ => {
-            format!("{you} said{it}: \"{heard}\" (cut short, and they did not hear: \"{unheard}\")")
+            format!("{who} said{it}: \"{heard}\" (cut short, and they did not hear: \"{unheard}\")")
         }
     }
 }
