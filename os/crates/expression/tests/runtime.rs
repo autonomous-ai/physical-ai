@@ -608,20 +608,25 @@ mod sleep_name {
         const STEP_US: u64 = 50_000;
         let mut lamp = SleepingService::new();
         let mut breathes = |feels: Option<&str>| {
-            if let Some(kind) = feels {
-                let bus = lamp.bus.clone();
-                let answer = asked_to_feel(&bus, json!({"kind": kind}), || {
-                    lamp.step_by(STEP_US);
-                });
-                assert_eq!(answer["ok"], true, "{answer}");
-            }
+            // Named again as its breath is over.
+            let again = |lamp: &mut SleepingService, step: u32| {
+                if let Some(kind) = feels.filter(|_| step.is_multiple_of(104)) {
+                    let bus = lamp.bus.clone();
+                    let answer = asked_to_feel(&bus, json!({"kind": kind}), || {
+                        lamp.step_by(STEP_US);
+                    });
+                    assert_eq!(answer["ok"], true, "{answer}");
+                }
+            };
             // In, past the layer's blend and the breath's catch-up, and the feeling's own move.
-            for _ in 0..600 {
+            for step in 0..600 {
+                again(&mut lamp, step);
                 lamp.step_by(STEP_US);
             }
             let (mut in_full, mut out_full) = ((0.0, 0), (0.0, 0));
             let mut pace = 0.0;
-            for _ in 0..600 {
+            for step in 0..600 {
+                again(&mut lamp, 600 + step);
                 let output = lamp.step_by(STEP_US);
                 let breath = output.state.mood.unwrap().breath;
                 pace = breath.pace;
@@ -1272,7 +1277,7 @@ mod feeling_light {
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
     use pai_msgs::ActLibrary;
-    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, WorldState};
+    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, VoiceState, WorldState};
     use serde_json::{Value, json};
     use std::time::Duration;
 
@@ -1306,6 +1311,8 @@ mod feeling_light {
         world_says: bool,
         /// Whether the voice still says where it is.
         voice_says: bool,
+        /// Its `voice/state`, which goes with its timing.
+        voice_state: Publisher,
         /// What `pai-act` says has the head; none, and it says nothing.
         turns: Option<ActNow>,
         library: Publisher,
@@ -1367,6 +1374,7 @@ mod feeling_light {
                 library: publisher(ActLibrary::TOPIC, ActLibrary::declaration(), "act"),
                 there: Some(own_library()),
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
+                voice_state: publisher(VoiceState::TOPIC, VoiceState::declaration(), "voice"),
                 joints_say: true,
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),
@@ -1419,6 +1427,8 @@ mod feeling_light {
             timing.accepting_input = self.line_since.is_some();
             if self.voice_says {
                 self.voice.publish_json(self.now_us, &timing).unwrap();
+                let state = json!({"state": self.state});
+                self.voice_state.publish_json(self.now_us, &state).unwrap();
             }
             let joints = JointState {
                 name: ["base_yaw", "shoulder", "elbow", "head_roll", "head_pitch"]
@@ -1510,7 +1520,7 @@ mod feeling_light {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
             let mut steps = lamp.feel(json!({"kind": kind}));
-            steps.extend(lamp.run(20));
+            steps.extend(lamp.run(3));
             let ring = steps.iter().position(|step| !step.asks.is_empty());
             assert!(ring.is_some(), "{kind:?}");
             assert_eq!(
@@ -1565,7 +1575,7 @@ mod feeling_light {
         assert!(acts(&mut lamp).is_empty(), "under its own words");
         lamp.state = Voice::Resting;
         lamp.holds = vec!["move"];
-        lamp.run(5);
+        lamp.run(2);
         assert!(acts(&mut lamp).is_empty(), "held");
         lamp.holds.clear();
         lamp.run(20);
@@ -1616,7 +1626,7 @@ mod feeling_light {
             let mut lamp = Lamp::new(NOON);
             lamp.turns = kept.clone();
             lamp.feel(json!({"id": "t-1", "kind": "happy", "strength": "big"}));
-            lamp.run(20);
+            lamp.run(3);
             assert!(lamp.acts.is_empty(), "{kept:?}: {:?}", lamp.acts);
             lamp.turns = Some(ActNow::default());
             lamp.run(20);
@@ -1680,6 +1690,8 @@ mod feeling_light {
         assert!(!again.is_empty());
         assert!(again.iter().all(|ask| ask.id == first.id));
 
+        lamp.feels("calm");
+        lamp.feels("happy");
         lamp.joints_say = false;
         lamp.run(1);
         let stale = lamp.run(2);
@@ -1781,7 +1793,7 @@ mod feeling_light {
     #[test]
     fn a_hold_in_the_middle_ends_the_ring_with_the_head() {
         let mut lamp = Lamp::new(NOON);
-        lamp.feels("happy");
+        lamp.feels("sad");
         let steps = lamp.run(3);
         let glow = asked(&steps);
         let last = glow.last().expect("a glow");
@@ -1804,14 +1816,14 @@ mod feeling_light {
     #[test]
     fn a_feeling_goes_on_when_the_world_goes_quiet_and_ends_by_its_own_time() {
         let mut lamp = Lamp::new(NOON);
-        lamp.feels("happy");
-        assert!(!asked(&lamp.run(10)).is_empty(), "it is felt");
+        lamp.feels("sad");
+        assert!(!asked(&lamp.run(2)).is_empty(), "it is felt");
         lamp.world_says = false;
-        lamp.run(5);
-        let steps = lamp.run(5);
+        lamp.run(4);
+        let steps = lamp.run(2);
         assert!(!asked(&steps).is_empty() && steps.iter().all(|step| step.head.is_some()));
-        lamp.run(75);
-        assert!(asked(&lamp.run(3)).is_empty(), "nobody named it again");
+        lamp.run(4);
+        assert!(asked(&lamp.run(3)).is_empty(), "its breath is over");
     }
 
     /// The world says its picture at a change and else once a second, and a
