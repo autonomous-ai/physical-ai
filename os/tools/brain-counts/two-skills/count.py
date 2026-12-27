@@ -24,6 +24,13 @@ WANTS = {"not_today": "off_until_tomorrow", "stop": "off", "on_again": "on"}
 WHOSE = re.compile(r"\n\nWhat you said [^\n]* was one of your skills, by itself: [\w-]+\.")
 MIND = HERE.parents[2] / "crates/mind/src"
 # The program's own look back at an answer that called nothing (`undone.rs`).
+# Behind a question of its own the page has what a yes is, and then this. For a line that a skill had it say, a no is something to do as well.
+ELSE = " To anything else you say what you think of it:"
+NO = " That one came from a skill, and if they don't want it, today or ever, you turn that skill off now, by its function."
+# What is no "no" to the skill, put in the place of "I just had some".
+KEEPS = ("Good idea, thanks.", "Later, I'm in the middle of something.", "Hm? What did you say?")
+WHEN = {"sip-of-water": "Suggests a sip of water in one short, friendly line: their throat is dry, or they were too busy to drink and nobody has seen them do it for a long while.",
+        "meal-check": "Asks warmly whether they've eaten: lunchtime or dinnertime is going by, they are still here, and nobody has seen them eat."}
 NEED = " When more than one would be right, what they need comes before a kind word."
 LOOK = [re.sub(r"\\\n\s*", "", re.search(rf'const {name}: &str =\s*"((?:[^"\\]|\\.)*)"', (MIND / "undone.rs").read_text(encoding="utf-8"), re.S)[1])
         for name in ("NOTHING", "STILL", "LOOK")]
@@ -52,8 +59,11 @@ def main():
     p.add_argument("--from-log", type=pathlib.Path)
     p.add_argument("--check", action="store_true")
     p.add_argument("--only", choices=("comes", "yours", "words"))
-    p.add_argument("--told", choices=("now", "today"), default="now", help="today: without the sentence whose line it was")
+    p.add_argument("--told", choices=("now", "today", "line"), default="now",
+                   help="whose line it was: in a sentence, not at all, or at the line with what a no to it is")
     p.add_argument("--words", choices=("lamp", "plain"), default="lamp", help="the moments as the real stream tells them, or in plain words")
+    p.add_argument("--when", choices=("today", "new"), default="today", help="the two skills' own sentences on when they are for")
+    p.add_argument("--without", default="", help="a skill that isn't there to pick")
     p.add_argument("--fits", choices=("today", "need"), default="today", help="need: with the sentence that a need goes before a kind word")
     args = p.parse_args()
     if args.from_log:
@@ -74,10 +84,23 @@ def main():
         ask["tools"] = kept["once"][ask["tools"]]
     for ask in kept["asks"]:
         assert (ask["ask"] == "yours") == bool(WHOSE.search(ask["messages"][0]["content"]))
-        if args.told == "today":
-            ask["messages"][0]["content"] = WHOSE.sub("", ask["messages"][0]["content"])
+        told_whose, page = args.told == "now", ask["messages"][0]["content"]
+        page = page if told_whose else WHOSE.sub("", page)
+        if ask["ask"] == "yours" and args.told == "line":
+            line = ask["messages"][1]["content"]
+            assert page.count(f'you asked: "{line}"\n') == page.count(ELSE) == 1
+            page = page.replace(f'you asked: "{line}"\n', f'you asked: "{line}" (by yourself, one of your skills: {ask["skill"]})\n')
+            page = page.replace(ELSE, NO + ELSE)
+        ask["messages"][0]["content"] = page
     kinds = collections.Counter(ask["ask"] for ask in kept["asks"])
+    for ask in [ask for ask in kept["asks"] if ask.get("wants") == "nothing"]:
+        for words in KEEPS:
+            assert json.dumps(ask["messages"]).count(ask["words"]) == 1
+            kept["asks"].append({**ask, "words": words, "messages": [*ask["messages"][:-1], {**ask["messages"][-1], "content": words}]})
     moments, key, skills = rows("moments.jsonl"), {row["n"]: row for row in rows("key.jsonl")}, whens()
+    if args.when == "new":
+        skills |= WHEN
+    assert not args.without or skills.pop(args.without)
     assert kinds == {"yours": 20, "words": 20} and len(moments) == len(key) == 40 and set(OF.values()) <= set(skills)
     text = lambda name: (LAMP / "thought" / name).read_text(encoding="utf-8").strip()
     opening = text("fits.md").replace("SKILLS", "\n".join(f"- {name}: {when}" for name, when in skills.items()))
@@ -99,6 +122,8 @@ def main():
         return own, lamp[m["n"]]["told"]
 
     if args.check or args.from_log:
+        if args.told != "now":
+            print(next(ask for ask in kept["asks"] if ask["ask"] == "yours")["messages"][0]["content"].split("What was said and what happened lately", 1)[1][:800])
         print(f"{len(skills)} skills to pick from: {', '.join(skills)}\n\n{moment(moments[27])[0][-1700:]}\n\n{moment(moments[27])[1]}\n{kinds}")
         return
     _, model, base = next(line.split()[:3] for line in (LAMP / "models").read_text().splitlines() if line.startswith("pai-thought "))
