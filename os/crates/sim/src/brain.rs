@@ -621,9 +621,11 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         if let Some((turn, _)) =
             open_turn.take_if(|(_, since)| message.is_some() || since.elapsed() >= TURN_OPEN)
         {
+            // Only a line with words is kept open here, and the real hearing says so once it is read.
             let ended = HearingTurn {
                 state: TurnState::Ended,
                 since_us: now_us.max(1),
+                words: Some(true),
                 ..turn
             };
             turns.publish_json(now_us, &ended)?;
