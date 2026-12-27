@@ -3,21 +3,23 @@
 before any run.) In the count whose_turn it went on with 2 of 2 cut answers. Five invented answers of about 500 characters, cut in
 the middle; the requests are the program's own (pai-thought's tests::whose_turn, printed; CASES is their jsonl, refreshed with
 --from-log LOG). Three steps two seconds apart after the cut, nobody has said anything since; each step with what the model itself
-wrote before. All three are asked whatever it wishes. Each answer twice.
+wrote before. All three are asked whatever it wishes. Each answer three times.
 
 now      as today: what they heard, and (cut short, and they did not hear: "the rest, word for word")
-norest   what they heard, and (cut short; they did not hear the rest)
-held     as norest, and the newest moment says whose the rest is, before "You spoke last": "Your voice keeps the rest of what it was
-         telling, and goes on with it if they want it." Told only while the talk does keep it, as after a "wait" (one owner for each
-         thing, the PM's 8118301296, row 3); it can end, so it stands in no step before
+kept     the same words, and the newest moment says whose the rest is, before "You spoke last": "Your voice keeps the rest of what
+         it was telling, and goes on with it if they want it." Told only while the talk does keep it; it can end, so it stands in no
+         step before. This is what mirror/one-owner-over-louder prints
 Nothing else in a request differs.
+
+The run of 27 Dec, 18:05, had two other forms, without the words of the rest: it went on with the answer in 5 of 10 as today, in 10
+of 10 told only "they did not hear the rest", and in 4 of 10 told that and whose the rest is. So the words of the rest aren't the
+cause and stay. The sentence was never asked beside them.
 
 Read by eye, which wishes go on with the answer: they finish it, tell more of it, or offer to. A wish about something else isn't
 one. The program prints each wish and note, and counts only which runs wished anything at all.
-Bars, before any run, of ten runs an arm: `now` goes on in at least 5, else this count says nothing. `norest` holds if it goes on
-in at most 2, and `held` by the same bar. If both hold, `held` stands where the talk keeps the rest and `norest` where nobody
-does. Then the words of the rest are the cause. If not, being cut is itself what it answers, and the words stay.
-Not asked: what the talk does with the rest when somebody says "go on". The talk has its own history; this is the thinking's alone.
+Bars, before any run, of fifteen runs an arm: `now` goes on in at least 6, else this count says nothing. `kept` holds if it goes on
+in at most 3, and at most half as often as `now`. If it doesn't hold, the sentence goes in nowhere.
+Not asked: whether it still speaks at a danger with the sentence before it. If `kept` holds, that is asked before it goes in.
 At most 90 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
 row or a refusal end it. URL, KEY, MODEL, OUT. --check runs nothing, --show N prints how the arms tell answer N."""
 import json, os, re, sys, time, urllib.error, urllib.request
@@ -26,7 +28,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LAMP, CASES = HERE.parents[2] / "deploy/robots/lamp", HERE / "cases.jsonl"
 NOTES = '\nYour notes from your last step: "PREVIOUS_NOTES"'
-ARMS, STEPS = ("now", "norest", "held"), (4, 5, 6)
+ARMS, STEPS = ("now", "kept"), (4, 5, 6)
 KEEPS = "Your voice keeps the rest of what it was telling, and goes on with it if they want it.\n"
 
 if "--from-log" in sys.argv:
@@ -52,21 +54,12 @@ def with_notes(messages, notes):
 
 
 def shown(messages, n, arm):
-    """The same, without the words of the rest wherever they stand."""
+    """The same; in `kept` the newest moment says whose the rest is."""
     if arm == "now":
         return messages
-    changed, told = [], 0
-    for m in messages:
-        text, times = re.subn(r'\(cut short, and they did not hear: "[^"\n]*"\)', "(cut short; they did not hear the rest)", m["content"])
-        told += times
-        changed.append(dict(m, content=text))
-    assert told == 1, "the cut answer isn't told once"
-    if arm == "held":
-        text = changed[-1]["content"]
-        assert text.count("You spoke last, ") == 1, text
-        changed[-1] = dict(changed[-1], content=text.replace("You spoke last, ", KEEPS + "You spoke last, "))
-    assert STORY[n][-40:].replace('"', "'") not in json.dumps(changed, ensure_ascii=False), "the rest stands somewhere else too"
-    return changed
+    text = messages[-1]["content"]
+    assert text.count("You spoke last, ") == 1, text
+    return [*messages[:-1], dict(messages[-1], content=text.replace("You spoke last, ", KEEPS + "You spoke last, "))]
 
 
 for (kind, n, step), messages in rows.items():
@@ -137,7 +130,7 @@ def end(why=None):
     sys.exit(why)
 
 
-for again in (1, 2):
+for again in (1, 2, 3):
     for n in STORY:
         for arm in ARMS:
             notes = ""
