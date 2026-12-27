@@ -451,13 +451,17 @@ impl TaskWork {
             && self.why.as_deref() != Some(Self::NOT_STOPPED)
     }
 
-    /// A live step belongs to the person who asked for this work. Room access to
-    /// finished answers cannot stand in for a requester, nor can a skill's listener.
-    pub fn step_for(&self, person: &str) -> bool {
-        self.person.as_deref() == Some(person)
-            && self.for_person.is_none()
-            && self.may_act()
-            && self.waits_for.is_none()
+    /// Bind the private progress read to the job's current audience. The talk
+    /// decides who may hear it exactly as for the result. A forget clears the
+    /// goal as well as the person, so it cannot turn a job into room work.
+    pub fn step_for(&self) -> Option<&str> {
+        self.goal.as_ref()?;
+        (self.may_act() && self.waits_for.is_none()).then(|| {
+            self.for_person
+                .as_deref()
+                .or(self.person.as_deref())
+                .unwrap_or("room")
+        })
     }
 
     /// The question its agent waits with at its work: none of work that ended, whose last word is told

@@ -1530,7 +1530,7 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
 }
 
 #[tokio::test]
-async fn a_running_step_only_reaches_the_talk_on_request_for_the_owner_alone() {
+async fn a_running_step_is_read_on_request_for_whoever_can_hear_the_result() {
     struct Desk(Value, bool, Option<Arc<Stage>>);
     impl Senses for Desk {
         fn private_room(&self) -> bool {
@@ -1555,13 +1555,17 @@ async fn a_running_step_only_reaches_the_talk_on_request_for_the_owner_alone() {
             Vec::new()
         }
     }
-    for (private, guest, speaker, asks, offered, arrives) in [
-        (false, false, "7", true, true, false),
-        (true, false, "7", true, true, true),
-        (true, false, "7", false, true, false),
-        (true, true, "7", true, false, false),
-        (false, true, "8", true, false, false),
-        (true, false, "8", true, false, false),
+    for (private, guest, speaker, asks, offered, arrives, listener) in [
+        (false, false, "7", true, true, false, false),
+        (false, true, "7", true, true, false, false),
+        (false, true, "8", true, false, false, false),
+        (true, false, "7", false, true, false, false),
+        (true, true, "7", true, true, false, false),
+        (true, true, "8", true, true, false, false),
+        (true, false, "8", true, true, false, false),
+        (true, false, "7", true, true, true, true),
+        (true, true, "7", true, false, false, true),
+        (true, false, "7", true, true, false, true),
     ] {
         let mut world = standing();
         let person = "p-0123456789abcdef";
@@ -1574,9 +1578,15 @@ async fn a_running_step_only_reaches_the_talk_on_request_for_the_owner_alone() {
                 .push(json!({"track":"8","ids":["8"],"known":false}));
         }
         let store = "a".repeat(32);
-        let report: pai_msgs::TasksProgress = serde_json::from_value(json!({
+        let mut report: pai_msgs::TasksProgress = serde_json::from_value(json!({
             "store_id":store,"tasks":[{"id":41,"status":"started","line_us":5,"person":person,"goal":"train fares"}]
         })).unwrap();
+        if listener {
+            let job = &mut report.tasks[0];
+            job.for_person = job.person.take();
+            job.skill = Some("read-a-poem".into());
+            job.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        }
         report.check().unwrap();
         world["self"]["tasks"] = json!(report.tasks);
         let mut turns = vec![];

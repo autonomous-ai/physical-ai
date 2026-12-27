@@ -264,7 +264,7 @@ pub enum Request {
     Read {
         store_id: String,
         id: u64,
-        /// Only for the requester's explicit progress question. Replies with
+        /// The job's audience on an explicit progress question. Replies with
         /// `TaskStep` instead of `TaskWords`, never both.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         step_for: Option<String>,

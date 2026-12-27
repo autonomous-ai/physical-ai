@@ -11,7 +11,7 @@
 //! changed and how much, and cheap signs read from it without any model.
 //! The line itself stays here, in memory, and is handed over on the
 //! request socket (`get_progress`) and on the talk's private `tasks/read`
-//! for the person who asked for the work. It never goes on shared topics.
+//! for whoever may hear the result. It never goes on shared topics.
 use crate::{
     engine::{Settled, WATCH_EARLY_FOR_MS, WATCH_EARLY_MS, WATCH_LATER_MS, Watched},
     harness::Listed,
@@ -669,7 +669,7 @@ impl Tracker {
             || !now
                 .tasks
                 .iter()
-                .any(|job| job.id == id && job.step_for(person))
+                .any(|job| job.id == id && job.step_for() == Some(person))
         {
             return None;
         }
@@ -787,7 +787,7 @@ mod tests {
         tracker.watching(&watch);
         let owner = "p-0123456789abcdef";
         let mut now: pai_msgs::TasksProgress = serde_json::from_value(json!({
-            "store_id":OFFICE, "tasks":[{"id":4,"line_us":1,"status":"started","person":owner}]
+            "store_id":OFFICE, "tasks":[{"id":4,"line_us":1,"status":"started","person":owner,"goal":"train fares"}]
         }))
         .unwrap();
         now.check().unwrap();
@@ -834,6 +834,10 @@ mod tests {
             |now: &pai_msgs::TasksProgress| assert!(tracker.step(now, OFFICE, 4, owner).is_none());
         now.tasks[0].person = None;
         private(&now);
+        assert!(tracker.step(&now, OFFICE, 4, "room").is_some());
+        now.tasks[0].goal = None;
+        assert!(tracker.step(&now, OFFICE, 4, "room").is_none());
+        now.tasks[0].goal = Some("train fares".into());
         now.tasks[0].person = Some(owner.into());
         now.tasks[0].stop_requested = true;
         private(&now);

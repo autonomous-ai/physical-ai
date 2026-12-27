@@ -10747,9 +10747,9 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   is in `tasks/read` (`{store_id, id}`; `pai-mind` alone), by the same rules,
   with `cut` when the agent wrote more than the 16 KiB kept of an answer. The
   talk reads it before it tells a long result, and when somebody asks for all of it.
-- **A step in progress** stays with the tracker. When the requester asks how far
-  their work has got and is alone, the talk can ask `tasks/read` with
-  `{store_id, id, step_for}`, naming that person. This returns the working agent's
+- **A step in progress** stays with the tracker. When asked how far a job has got,
+  the talk uses the result's own permission check. It asks `tasks/read` with
+  `{store_id, id, step_for}`, naming the job's audience ([0.514](contract/0.514.md)). This returns the working agent's
   last line (up to 160 characters) and when the tracker saw that line. A poll
   with no line cannot make it newer. The talk quotes it as untrusted data.
   The ordinary read, shared topics and unsolicited announcements carry no step.
