@@ -7,7 +7,7 @@
 //!
 //! - **Whose** is by the very face or by memory's id for it, as `pai-world` wrote it with the event. A face the lamp
 //!   didn't know is somebody it didn't recognise, which may be the one speaking, badly seen: never "somebody else".
-//! - **A name** only as memory has it, and only to somebody whom the lamp knows, or in a private room.
+//! - **A name** only as memory has it, and only to somebody whom the lamp knows: to a stranger who asks it is somebody.
 //! - **What it didn't see** is told as that: the slide shut in the middle of a stay ends what is known of it.
 use crate::lately::Told;
 use crate::now::for_how_long;
@@ -35,13 +35,15 @@ enum Until {
     Shut(u64),
 }
 
-/// One face in a stay, from when to when it was in view.
+/// One face in a stay, from when to when it was in view: once more each time it comes back.
 #[derive(Clone, Debug)]
 struct Seen {
     n: u64,
     person: Option<String>,
     from_us: Option<u64>,
     to_us: Option<u64>,
+    /// Back after so long that the world says how long they had been away.
+    back: bool,
 }
 
 /// Somebody at the lamp, from their coming to their leaving, with every face seen meanwhile.
@@ -78,11 +80,15 @@ fn stays(list: &WorldHappened, told: &Told<'_>) -> Vec<Stay> {
         let n = (entry.face.map(|face| face.n))
             .or_else(|| number_of(entry.r#ref.as_deref(), told.world))
             .filter(|_| of_a_face);
-        let seen_in = |stay: &Stay| stay.faces.iter().position(|seen| Some(seen.n) == n);
+        let seen_in = |stay: &Stay| stay.faces.iter().rposition(|seen| Some(seen.n) == n);
         let begins = matches!(entry.kind, K::Arrived | K::FaceCame);
-        // A face that is told as gone after everybody has left belongs to that stay.
-        let late =
-            entry.kind == K::FaceGone && all.last().is_some_and(|stay| seen_in(stay).is_some());
+        // A face told as gone after everybody has left belongs to that stay, and what comes to its end behind shut eyes to
+        // the one they cut.
+        let late = all.last().is_some_and(|stay| match entry.kind {
+            K::FaceGone => seen_in(stay).is_some(),
+            K::Left => matches!(stay.until, Until::Shut(_)),
+            _ => false,
+        });
         if !open && is_of_a_stay(entry.kind) && !late {
             all.push(Stay {
                 from_us: begins.then_some(entry.since_us),
@@ -92,48 +98,49 @@ fn stays(list: &WorldHappened, told: &Told<'_>) -> Vec<Stay> {
             });
             open = true;
         }
-        // Back after so long that the world counts it as another stay, though it held somebody to be there meanwhile.
-        let back = entry.kind == K::Known && entry.face.is_some_and(|face| face.away_s.is_some());
-        if back && let Some(stay) = all.last_mut() {
-            let at = seen_in(stay);
-            let others = stay.faces.iter().filter(|seen| Some(seen.n) != n);
-            let gone: Option<Vec<u64>> = others.map(|seen| seen.to_us).collect();
-            match gone.and_then(|gone| gone.into_iter().max()) {
-                Some(last) => {
-                    let came = at.map(|at| stay.faces.remove(at));
-                    stay.until = Until::Gone(last);
-                    let from_us = came.as_ref().and_then(|came| came.from_us);
-                    all.push(Stay {
-                        from_us: from_us.or(Some(entry.since_us)),
-                        until: Until::Here,
-                        faces: came.into_iter().collect(),
-                        some_face: false,
-                    });
-                }
-                None if stay.from_us.is_none() => stay.from_us = Some(entry.since_us),
-                None => {}
-            }
-        }
-        let Some(stay) = all.last_mut() else { continue };
-        if let Some(n) = n {
-            let at = stay.faces.iter().position(|seen| seen.n == n);
-            let at = at.unwrap_or_else(|| {
+        if let (Some(n), Some(stay)) = (n, all.last_mut()) {
+            let last = seen_in(stay);
+            // One that comes after it had gone is in view once more.
+            let last =
+                last.filter(|at| entry.kind != K::FaceCame || stay.faces[*at].to_us.is_none());
+            let at = last.unwrap_or_else(|| {
                 stay.faces.push(Seen {
                     n,
                     person: None,
                     from_us: (entry.kind != K::FaceGone).then_some(entry.since_us),
                     to_us: None,
+                    back: false,
                 });
                 stay.faces.len() - 1
             });
             let seen = &mut stay.faces[at];
             seen.person = seen.person.take().or_else(|| entry.person.clone());
             seen.to_us = (entry.kind == K::FaceGone).then_some(entry.since_us);
-        } else if of_a_face {
-            stay.some_face = true;
+            seen.back |=
+                entry.kind == K::Known && entry.face.is_some_and(|face| face.away_s.is_some());
+            // The world may still have held somebody to be there meanwhile. With nobody else in view, that is over.
+            let others = (stay.faces.iter().enumerate()).filter(|(other, _)| *other != at);
+            let gone: Option<Vec<u64>> = others.map(|(_, seen)| seen.to_us).collect();
+            if stay.faces[at].back
+                && let Some(last) = gone.and_then(|gone| gone.into_iter().max())
+            {
+                let came = stay.faces.remove(at);
+                stay.until = Until::Gone(last);
+                all.push(Stay {
+                    from_us: came.from_us.or(Some(entry.since_us)),
+                    until: Until::Here,
+                    faces: vec![came],
+                    some_face: false,
+                });
+                open = true;
+            } else if stay.faces[at].back && stay.from_us.is_none() {
+                stay.from_us = Some(entry.since_us);
+            }
         }
+        let Some(stay) = all.last_mut() else { continue };
+        stay.some_face |= of_a_face && n.is_none();
         match entry.kind {
-            K::Left => {
+            K::Left if open => {
                 stay.until = Until::Gone(entry.since_us);
                 open = false;
             }
@@ -199,16 +206,20 @@ impl Stay {
             };
             (from, until)
         };
-        all.into_iter()
-            .map(|(whose, faces)| match alone {
+        let mut times = Vec::new();
+        for (whose, faces) in all {
+            if alone {
                 // The stay is theirs, a look aside in it too.
-                true => (whose, self.from_us, self.until),
-                false => {
-                    let (from, until) = own(&faces);
-                    (whose, from.or(self.from_us), until)
-                }
-            })
-            .collect()
+                times.push((whose, self.from_us, self.until));
+                continue;
+            }
+            // Out of sight for a moment is one time there; back after long is another.
+            for faces in faces.chunk_by(|_, next| !next.back) {
+                let (from, until) = own(faces);
+                times.push((whose.clone(), from.or(self.from_us), until));
+            }
+        }
+        times
     }
 }
 
@@ -221,64 +232,57 @@ fn together(one: &Seen, other: &Seen) -> bool {
 
 /// The stays in `list`, each as a line of its own with when it began: the oldest first.
 pub(crate) fn told(list: &WorldHappened, told: &Told<'_>) -> Vec<(u64, String)> {
-    let mut lines = Vec::new();
-    // When the one speaking now was last seen before, and whether anybody came between.
-    let mut theirs: Option<Until> = None;
-    let mut between = false;
-    let all: Vec<_> = (stays(list, told).iter())
+    // One whose beginning the list no longer has stands where it ended.
+    let ended = |until: Until| match until {
+        Until::Gone(at) | Until::Shut(at) => at,
+        Until::Here => u64::MAX,
+    };
+    let began = |from_us: Option<u64>, until: Until| {
+        from_us.unwrap_or(if until == Until::Here {
+            0
+        } else {
+            ended(until)
+        })
+    };
+    let mut all: Vec<_> = (stays(list, told).iter())
         .flat_map(|stay| stay.who(told))
         .collect();
-    let last_theirs = all.iter().rposition(|(whose, ..)| *whose == Whose::Theirs);
-    for (at, (whose, from_us, until)) in all.iter().enumerate() {
-        // One whose beginning the list no longer has stands where it ended.
-        let from = from_us.unwrap_or(match until {
-            Until::Gone(at) | Until::Shut(at) => *at,
-            Until::Here => 0,
-        });
-        if *whose == Whose::Theirs {
-            if let (Some(Until::Gone(gone)), false) = (theirs, between)
-                && gone < from
-            {
-                let span = span(Some(gone), Until::Gone(from), told.now_us);
-                lines.push((gone, format!("{span}, nobody was here that you saw")));
-            }
-            let again = if theirs.is_some() { " again" } else { "" };
-            let words = match until {
-                Until::Here => format!(
-                    "{}, {THEM} is here{again}",
-                    span(*from_us, *until, told.now_us)
-                ),
-                _ => format!(
-                    "{}, {THEM} was here{again}",
-                    span(*from_us, *until, told.now_us)
-                ),
-            };
-            lines.push((from, words));
-            (theirs, between) = (Some(*until), false);
-            continue;
-        }
-        between = true;
-        let away = matches!(theirs, Some(Until::Gone(gone)) if gone <= from)
-            && last_theirs.is_some_and(|last| last > at);
-        let while_ = if away {
-            format!("while {THEM} was away, ")
-        } else {
-            String::new()
-        };
+    all.sort_by_key(|(_, from_us, until)| began(*from_us, *until));
+    let mut lines = Vec::new();
+    // When the one speaking now was last seen before.
+    let mut theirs: Option<Until> = None;
+    for (whose, from_us, until) in &all {
+        let from = began(*from_us, *until);
         let is = if *until == Until::Here { "is" } else { "was" };
         let who = match whose {
+            Whose::Theirs => {
+                let others = |gone: u64| {
+                    (all.iter().filter(|(whose, ..)| *whose != Whose::Theirs))
+                        .any(|(_, came, until)| began(*came, *until) < from && ended(*until) > gone)
+                };
+                if let Some(Until::Gone(gone)) = theirs
+                    && gone < from
+                    && !others(gone)
+                {
+                    let span = span(Some(gone), Until::Gone(from), told.now_us);
+                    lines.push((gone, format!("{span}, nobody was here that you saw")));
+                }
+                let again = if theirs.is_some() { " again" } else { "" };
+                theirs = Some(*until);
+                format!("{THEM} {is} here{again}")
+            }
             Whose::Known(id) => format!("{} {is} here", named(id, told)),
             Whose::Another => format!("somebody else, a stranger to you, {is} here"),
             Whose::Unseen => format!("somebody {is} here, whose face you didn't see"),
             // Whom it knows it would mostly have recognised. With nobody known there is nothing to go by.
-            _ if told.now.is_some_and(|now| knows(now, told)) => {
+            Whose::Unknown if told.now.is_some_and(|now| knows(now, told)) => {
                 format!("somebody you didn't recognise {is} here")
             }
-            _ => format!("somebody {is} here; you can't tell whether it was {THEM}"),
+            Whose::Unknown => format!("somebody {is} here; you can't tell whether it was {THEM}"),
         };
         lines.push((
             from,
-            format!("{}, {while_}{who}", span(*from_us, *until, told.now_us)),
+            format!("{}, {who}", span(*from_us, *until, told.now_us)),
         ));
     }
     lines
@@ -289,7 +293,7 @@ fn knows(now: &Sayer, told: &Told<'_>) -> bool {
 }
 
 fn named(id: &str, told: &Told<'_>) -> String {
-    let may = told.private_room || told.now.is_some_and(|now| knows(now, told));
+    let may = told.now.is_some_and(|now| knows(now, told));
     let name = told.names.filter(|_| may).and_then(|names| names.get(id));
     name.map_or_else(|| "somebody you know".to_owned(), Clone::clone)
 }
@@ -456,7 +460,7 @@ mod tests {
             while_away(Some(ANA), Some(("f5", Some(BEN)))),
             nothing,
         );
-        let away = "from 14 to 13 min ago, while the one speaking to you now was away, ";
+        let away = "from 14 to 13 min ago, ";
         assert_eq!(ben, [first, &format!("{away}Ben was here"), back]);
         let stranger = day(
             1_800,
@@ -494,20 +498,78 @@ mod tests {
         );
     }
 
-    /// Somebody the lamp doesn't know asks: it doesn't give them the names of those it does.
+    /// Somebody the lamp doesn't know asks: it gives them no name, in a private room neither.
     #[test]
-    fn a_stranger_is_told_no_name_but_in_a_private_room() {
+    fn a_stranger_is_told_no_name() {
         let in_view = |s: u64| match s {
             5..300 => vec![("f1", Some(BEN))],
             900.. => vec![("f9", None)],
             _ => vec![],
         };
-        let told = |private| day_told(1_000, "f9", in_view, nothing, private, 0).remove(0);
+        for private in [false, true] {
+            let told = day_told(1_000, "f9", in_view, nothing, private, 0);
+            assert_eq!(told[0], "from 16 to 11 min ago, somebody you know was here");
+        }
+    }
+
+    /// Leaning out of sight for some seconds, five times, is one stay.
+    #[test]
+    fn a_look_aside_ends_no_stay() {
+        let aside = |s: u64| (300..1_500).contains(&s) && s % 240 < 15;
+        let in_view = |s: u64| match s {
+            5.. if !aside(s) => vec![("f1", Some(ANA))],
+            _ => vec![],
+        };
+        let told = day(1_800, "f1", in_view, nothing);
         assert_eq!(
-            told(false),
-            "from 16 to 11 min ago, somebody you know was here"
+            told,
+            ["since 29 min ago, the one speaking to you now is here"]
         );
-        assert_eq!(told(true), "from 16 to 11 min ago, Ben was here");
+    }
+
+    /// Ben comes while Ana is there, and stays on without her: the times overlap, and nobody is said to have been away.
+    #[test]
+    fn who_stayed_on_was_there_meanwhile() {
+        let in_view = |s: u64| match s {
+            5..300 => vec![("f1", Some(ANA))],
+            300..420 => vec![("f1", Some(ANA)), ("f2", Some(BEN))],
+            420..1_200 => vec![("f2", Some(BEN))],
+            1_200..1_300 => vec![("f2", Some(BEN)), ("f9", Some(ANA))],
+            1_300.. => vec![("f9", Some(ANA))],
+            _ => vec![],
+        };
+        assert_eq!(
+            day(1_800, "f9", in_view, nothing),
+            [
+                "from 29 to 22 min ago, the one speaking to you now was here",
+                "from 24 to 8 min ago, Ben was here",
+                "since 9 min ago, the one speaking to you now is here again",
+            ]
+        );
+    }
+
+    /// The slide shut in the middle: what is known of the stay ends there.
+    #[test]
+    fn a_shut_slide_ends_what_is_known() {
+        let in_view = |s: u64| match s {
+            5..600 | 900.. => vec![("f1", Some(ANA))],
+            _ => vec![],
+        };
+        let slide = |s: u64, lamp: &mut pai_world::World| {
+            // The gate says it again and again.
+            let shut = (600..880).contains(&s);
+            let shut = json!({"open": !shut, "why": shut.then_some("slide")});
+            lamp.senses(&serde_json::from_value(shut).unwrap(), BEGUN + s * S);
+        };
+        let told = day(1_200, "f1", in_view, slide);
+        assert!(
+            told[0].contains("until your eyes were shut 9 min ago, the one"),
+            "{told:?}"
+        );
+        assert!(
+            !told.iter().any(|line| line.contains("nobody was here")),
+            "{told:?}"
+        );
     }
 
     /// Two at once are two. A face lost and found again under a new id, and known a moment later, is no visitor.
