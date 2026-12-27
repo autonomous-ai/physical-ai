@@ -9682,7 +9682,7 @@ A look on the web that the talk owes somebody the end of.
 | `line` | string | — | — |
 | `since_us` | integer | µs | Since when, on the host's monotonic clock. |
 | `what` | list of string (may be absent) | — | What it looks up for that line, each look's words as the model asked for them (contract 0.417): two questions in one line are two looks. |
-| `kept` | boolean (may be absent) | — | What came is there, and is kept for whoever asked: they are out of view, and somebody else is there who isn't to hear it (contract 0.475). |
+| `kept` | boolean (may be absent) | — | What came is there, and is kept for whoever asked: they have gone, and nobody is there, or somebody else who isn't to hear it (contract 0.475). |
 | `ask` | string (may be absent) | — | The ask of `pai-act` to tell what came, once there is one: by it a mind that starts again finds whether they have heard it. |
 
 <a id="type-talkpiece"></a>
