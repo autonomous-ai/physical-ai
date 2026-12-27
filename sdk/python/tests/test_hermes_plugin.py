@@ -31,7 +31,10 @@ def door(task, name, args):
         answered.set()
     if name == "move":
         import os
-        os._exit(1)
+        if not args["moves"]:
+            os._exit(1)
+        os.write(1, b"no answer at all\\n")
+        threading.Event().wait(20)
     return {"ok": True, "result": {"task": task, "args": args}}
 
 reading, writing = sys.stdin.buffer, sys.stdout.buffer
@@ -119,7 +122,8 @@ def test_an_agent_that_is_stopped_waits_no_longer(monkeypatch, tmp_path):
 
 def test_tools_that_ended_leave_nobody_waiting_and_are_begun_again(monkeypatch, tmp_path):
     with plugin(monkeypatch, tmp_path) as (tools, begun, _):
-        with pytest.raises(ConnectionError):
-            tools["mcp__robot__move"]({"moves": []}, session_id="work-3-1")
-        assert heard(tools["mcp__robot__light"]({}, session_id="work-3-1"))["task"] == 3
-        assert len(begun) == 2
+        for times, moves in enumerate(([], ["nod"]), 2):
+            with pytest.raises(ConnectionError):
+                tools["mcp__robot__move"]({"moves": moves}, session_id="work-3-1")
+            assert heard(tools["mcp__robot__light"]({}, session_id="work-3-1"))["task"] == 3
+            assert len(begun) == times

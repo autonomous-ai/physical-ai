@@ -61,19 +61,23 @@ class Robot:
         threading.Thread(target=self._read, args=(self._process, self._waiting), daemon=True).start()
 
     def _read(self, process, waiting):
-        for line in process.stdout:
-            said = json.loads(line)
+        try:
+            for line in process.stdout:
+                said = json.loads(line)
+                with self._lock:
+                    answer = waiting.pop(said.get("id"), None)
+                if answer is not None:
+                    answer.set_result(said)
+        finally:
+            # Its end, or a line that is no answer: nobody is left waiting for one that can't come, and the next
+            # call starts it again.
+            process.kill()
+            process.wait()
             with self._lock:
-                answer = waiting.pop(said.get("id"), None)
-            if answer is not None:
-                answer.set_result(said)
-        process.wait()
-        # Nobody is left waiting for an answer that can't come. The next call starts it again.
-        with self._lock:
-            left = list(waiting.values())
-            waiting.clear()
-        for answer in left:
-            answer.set_exception(ConnectionError("the robot's tools ended"))
+                left = list(waiting.values())
+                waiting.clear()
+            for answer in left:
+                answer.set_exception(ConnectionError("the robot's tools ended"))
 
 
 def _tool(robot, name):
