@@ -655,7 +655,7 @@ line), `answered` (the line had its answer already), `no_words` (its second read
 and then the person went on: a new one is begun with all their words, and the journal says how many ms the old one was ahead), `a_forget`,
 `who_said_it` (the eyes know by now who it is), `something_said` (the lamp or
 a person said more meanwhile; the oldest of the last lines falling out, by number or by age, is no news) or `the_care_line` (who
-says the line with a place to turn has changed), what the model was told of the room and is no longer so (`the_light`,
+says the line with a place to turn has changed; that words in need will owe it is told to the begun talk already), what the model was told of the room and is no longer so (`the_light`,
 `a_timer`, `the_work`, `a_sign_in`, `a_setting`, `who_is_in_view`, `how_it_stands` (up or folded),
 `what_was_asked_of_it` (a dance a person asked for ended), `a_hand`, `its_privacy`, `a_job` (one handed over that the room doesn't show yet), `a_skill` (off or paused): held against as the world keeps it,
 so time alone changes nothing, nor the lamp's own small moves or where they look), or what of the line itself the model would be told otherwise:
