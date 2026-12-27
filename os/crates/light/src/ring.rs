@@ -20,7 +20,7 @@ use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
 use pai_msgs::{
     GateSenses, HearingTurn, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout, VoiceState,
-    WorldState,
+    WorldState, WorldView,
 };
 use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
@@ -183,9 +183,11 @@ impl Told {
                     .map(|senses| (senses, lasts(GateSenses::LASTS)));
             }
             WorldState::TOPIC if message.header.source == WorldState::SOURCE => {
-                let world = message.parse::<serde_json::Value>().ok();
-                let ready = world.and_then(|world| world.pointer("/self/ready")?.as_bool());
-                self.ready = !message.expired && ready == Some(true);
+                let lamp = message
+                    .parse::<WorldView>()
+                    .ok()
+                    .and_then(|world| world.lamp);
+                self.ready = !message.expired && lamp.and_then(|lamp| lamp.ready) == Some(true);
             }
             _ => {}
         }

@@ -421,13 +421,16 @@ fn its_light_waits_for_a_lamp_that_is_ready() {
             why: why.map(str::to_owned),
         };
         gate.publish_json(monotonic_us(), &senses).unwrap();
-        let lamp = ready.map_or(
-            serde_json::json!({}),
-            |ready| serde_json::json!({ "ready": ready }),
-        );
-        world
-            .publish_json(monotonic_us(), &serde_json::json!({ "self": lamp }))
-            .unwrap();
+        // As `pai-world` says it.
+        let said = serde_json::json!({
+            "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0, "someone_talking": false,
+            "talking_to": "unknown", "voices_recent": 0, "conversation_open": false,
+            "window_left_ms": 0, "tasks_running": 0, "privacy": "open", "muted": false,
+            "quiet_hours": false, "room": "quiet", "at_ms": 1, "seq": 1,
+            "self": ready.map_or(serde_json::json!({}), |ready| serde_json::json!({ "ready": ready })),
+        });
+        let said: WorldView = serde_json::from_value(said).unwrap();
+        world.publish_json(monotonic_us(), &said).unwrap();
         // Both are taken before it is asked: the last word of each is there to read.
         told.look();
         assert_eq!(
