@@ -5284,7 +5284,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SkillsBriefReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own). For `all`, each listed page can include its `schedule` while on
+`brief`: the skill's own line on how its impulses are worded, from its manifest, 1 to 300 bytes, one line, or null for none (the mind then words it with one plain line of its own). For `all`, each listed page can include its `schedule` while on. A paused skill includes `rest` with its `reason` and the monotonic deadline `until_us` for suggesting again
 
 Fields of `SkillsBriefReply` (`crates/msgs/src/brain_asks.rs`):
 
@@ -5318,6 +5318,10 @@ Example values (made up from the type, not from a lamp):
       },
       "camera_waits": true,
       "turned": "on",
+      "rest": {
+        "until_us": 1,
+        "reason": "snoozed"
+      },
       "on": [
         "example"
       ],
@@ -9526,6 +9530,7 @@ One skill in the stream's list: its name, what it does, the steps a `skills/run`
 | `schedule` | object, see [`SkillTime`](#type-skilltime) (may be absent) | — | Its own time, while it is on. |
 | `camera_waits` | boolean (may be absent) | — | It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is refused with `camera_not_allowed`. |
 | `turned` | one of `on`, `off`, `off_until_tomorrow` (may be absent) | — | How it stands (contract 0.296). |
+| `rest` | object, see [`SkillRest`](#type-skillrest) (may be absent) | — | Current pause, more precise than the switch alone. |
 | `on` | list of string (may be absent) | — | — |
 | `takes` | list of object, see [`SkillTakes`](#type-skilltakes) (may be absent) | — | What `skills/run` takes in `args` for it, checked there as listed here; none for a skill that takes nothing. |
 
@@ -10235,6 +10240,17 @@ Who a voice line is, for whose reminders it hears and may change (Reviewer-three
 |---|---|---|---|
 | `person` | string (may be absent) | — | The line's memory person id (`p-` and 16 hex digits), when its reads are a person's: `None` is the room's. |
 | `owner` | boolean (may be absent) | — | The line is the owner's own. |
+
+<a id="type-skillrest"></a>
+
+### `SkillRest`
+
+A temporary pause of a skill's own initiative.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `until_us` | integer | µs | End on the lamp's monotonic clock, in microseconds. |
+| `reason` | one of `snoozed`, `done`, `unnoticed` | — | — |
 
 <a id="type-skilltakes"></a>
 
