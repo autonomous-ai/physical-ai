@@ -395,6 +395,7 @@ fn by(skill: bool) -> &'static str {
 fn work_item(work: &TaskWork, theirs: bool) -> Value {
     let stands = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => crate::work::NOT_STOPPED,
+        _ if work.stop_requested => crate::work::STOP_REQUESTED,
         (_, Some(WaitsFor::Person)) => WAITS,
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => crate::work::UNSURE,

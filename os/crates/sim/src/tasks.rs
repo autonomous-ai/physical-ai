@@ -226,6 +226,7 @@ impl Work {
             asks: None,
             tell: self.tell,
             then: self.then,
+            stop_requested: false,
         }
     }
 

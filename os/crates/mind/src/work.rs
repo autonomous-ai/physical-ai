@@ -20,6 +20,8 @@ use std::time::Duration;
 
 /// How work stands that ended as somebody stopped it.
 pub(crate) const STOPPED: &str = "stopped, as somebody asked";
+/// A request alone says nothing about when the worker will end.
+pub(crate) const STOP_REQUESTED: &str = "a stop was requested and has not been confirmed";
 /// How work stands that goes on though its stop was asked for.
 pub(crate) const NOT_STOPPED: &str = "is still under way: its stop was asked for and didn't work";
 
@@ -104,6 +106,9 @@ pub(crate) fn job_change(
             .is_ok_and(|state| state != WorkStatus::Started);
         if !ended || job.status != WorkStatus::Started {
             now = json!({"task":job.id,"state":job.status,"tell":job.tell});
+            if job.stop_requested {
+                now["stop_requested"] = true.into();
+            }
             if let Some(wait) = job.waits_for {
                 now["waits_for"] = json!(wait);
                 if wait == WaitsFor::Turn {
@@ -295,6 +300,7 @@ pub fn under_way<'a>(
 pub fn stands(work: &TaskWork, answered: Option<&Answered>) -> Cow<'static, str> {
     let known = match (work.status, work.waits_for) {
         _ if work.why.as_deref() == Some(TaskWork::NOT_STOPPED) => NOT_STOPPED,
+        _ if work.stop_requested => STOP_REQUESTED,
         (WorkStatus::Started, Some(WaitsFor::Person)) => {
             "waits for an answer, which it hasn't got yet"
         }
@@ -490,9 +496,13 @@ mod tests {
     fn work_that_could_not_be_stopped_goes_on() {
         let mut work = work().remove(1);
         work.note = None;
-        work.why = Some(TaskWork::NOT_STOPPED.to_owned());
+        work.stop_requested = true;
         for waits_for in [None, Some(WaitsFor::Person), Some(WaitsFor::Turn)] {
             (work.status, work.waits_for) = (WorkStatus::Started, waits_for);
+            work.why = None;
+            let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
+            assert!(said.ends_with(STOP_REQUESTED), "{said}");
+            work.why = Some(TaskWork::NOT_STOPPED.to_owned());
             let said = told(&[work.clone()], To::Room, 12 * MIN_US, None);
             assert!(said.ends_with(NOT_STOPPED), "{said}");
         }
