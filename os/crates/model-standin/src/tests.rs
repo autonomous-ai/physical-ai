@@ -657,8 +657,13 @@ fn the_desk_script_sets_a_timer_the_schedule_takes_and_tells_how_it_went() {
         "I couldn't set it."
     );
     assert_eq!(said(&tool(r#"{"ok":true,"state":"done"}"#)), "It's set.");
-    let due = r#"Something the person asked you to tell them is due now. {"kind":"timer","text":"timer"}"#;
+    let due = |kind: &str, text: &str| {
+        let told = "Something the person asked you to tell them is due now.";
+        let item = format!(r#"{{"kind":"{kind}","text":"{text}"}}"#);
+        said(&user(&format!("{told} {item}"), false))
+    };
     for _ in 0..2 {
-        assert_eq!(said(&user(due, false)), "Your timer is up.");
+        assert_eq!(due("timer", "timer"), "Your timer is up.");
+        assert_eq!(due("reminder", "call Ana"), "You asked me to remind you.");
     }
 }
