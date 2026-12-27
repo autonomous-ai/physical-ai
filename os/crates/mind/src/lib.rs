@@ -2242,10 +2242,12 @@ impl Mind {
             && answer.asks_first.is_none()
             && answer.which.is_none()
             && !answer.forgot
-            && !self.go_on(turn, asking, &mut answer).await
+            && let Err(code) = self.go_on(turn, asking, &mut answer).await
         {
-            ended = quiet::CUT;
+            ended = code;
         }
+        // A sign-in's code went on with this line, or not at all: after it only its own tool gives it again.
+        (self.held).no_more_of(|decision| self.untold([decision]).is_some());
         // Marked after its last word, or with no words at all. A cut answer's go with its words.
         if ended == ended::WHOLE && answer.stopped.is_none() {
             self.held.whole(&answer.id);
@@ -2472,9 +2474,9 @@ impl Mind {
         // With the list it is asked of: the answer may be told a newer one, whose numbers are others.
         answer.let_off = (self.ask_let_off(turn, line, &answer.wishes))
             .map(|asking| (asking, answer.wishes.clone()));
-        answer.rest = self.ask_rest(line);
         answer.work_read = first.work_read;
         let mut ask = first.ask;
+        answer.rest = (self.ask_rest(line)).map(|asking| (asking, ask.clone()));
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
         let mut correction_of = None;
@@ -4758,8 +4760,8 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
-    /// Whether what was cut goes on behind it, asked beside it ([`rest`]).
-    rest: Option<rest::Asking>,
+    /// Whether what was cut goes on behind it, asked beside it ([`rest`]), and what the talk was asked.
+    rest: Option<(rest::Asking, Ask)>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.

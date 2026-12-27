@@ -459,14 +459,14 @@ impl Held {
     /// Whether `line` is known to be somebody else's than who is in need.
     pub fn is_anothers(&self, line: &str, world: Option<&Value>) -> bool {
         let need = self.in_need();
-        need.is_some_and(|need| need.by.is(&self.whose(line).by, world) == Some(false))
+        need.is_some_and(|need| need.by.is(&self.whose(line).0.by, world) == Some(false))
     }
 
     /// Whether every line answered since `line` is known to be somebody else's than who is in need, or with nobody
     /// known to be, than who said that one.
     pub fn only_others_since(&self, line: &str, world: Option<&Value>) -> bool {
         let need = self.in_need().map(|need| need.by);
-        let by = need.unwrap_or_else(|| self.whose(line).by);
+        let by = need.unwrap_or_else(|| self.whose(line).0.by);
         self.asked.lock().is_ok_and(|asked| {
             let mut since = asked.iter().rev().take_while(|one| one.line != line);
             since.all(|one| by.is(&one.whose.by, world) == Some(false))
@@ -856,9 +856,18 @@ impl Held {
                 about: paused.told.about.clone(),
                 heard: heard.to_owned(),
                 unheard: unheard.to_owned(),
+                by: paused.told.whose.by.clone(),
+                began: paused.told.began,
             })
         };
         offered.filter_map(of).collect()
+    }
+
+    /// The rests whose decision is `one` of those are let go.
+    pub fn no_more_of(&self, one: impl Fn(&String) -> bool) {
+        if let Ok(mut paused) = self.paused.lock() {
+            paused.retain(|paused| !one(&paused.told.decision));
+        }
     }
 
     /// The rest of `decision`'s words, to say now. It stays until it was heard: refused, or gone before a word of it,
