@@ -1707,6 +1707,9 @@ pub struct Stream {
     said_to_through: Option<u64>,
     /// The person's own light as it last showed: the lamp's glow may lie over it now.
     persons_light: Option<pai_msgs::WorldLight>,
+    /// The last time somebody looked up: since when their head had been down, and for how many whole
+    /// minutes (in microseconds). Kept through a glance down again, so many glances are at most one change a minute.
+    looked_up: Option<(u64, u64)>,
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
     /// its words: told in the next moment.
     again: Vec<(u64, String, Option<String>)>,
@@ -1895,6 +1898,7 @@ impl Stream {
             said_to: Vec::new(),
             said_to_through: None,
             persons_light: None,
+            looked_up: None,
             named: Vec::new(),
             answered: Vec::new(),
             again: Vec::new(),
@@ -3070,7 +3074,8 @@ impl Stream {
 
     /// What of [`Self::facts`] is a change for a skill: who is there, how long somebody has sat, the
     /// air, a routine due, work they asked for. Their head down and music are told, but are no change: with
-    /// somebody there it is asked each minute they sit. The lamp's own doing is told, but is no change: its body's
+    /// somebody there it is asked each minute they sit. That they look up is one ([`Self::looked_up`]): a
+    /// word for then came up to a minute late. The lamp's own doing is told, but is no change: its body's
     /// share alone moved in nearly every step, and each asked again (#12964 c8085397522). So is how they
     /// sit and for how long they were seen at work, measured anew with each look: which work it is
     /// counts. That somebody is speaking or has paused is none: the line is, once it is whole. Told as one, it was
@@ -3125,7 +3130,8 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            self.looked_up,
             nobody.then_some(now_us),
             view.due,
             view.asked,
@@ -3753,6 +3759,10 @@ impl Stream {
             && light.whose == pai_msgs::LightOwner::Person
         {
             self.persons_light = Some(light.clone());
+        }
+        let down = view.now.desk.and_then(|desk| desk.head_down);
+        if let Some((since, until)) = down.and_then(|down| Some((down.since_us, down.until_us?))) {
+            self.looked_up = Some((since, whole_minute(until.saturating_sub(since))));
         }
         let mut out = self.step(now_us, view, fresh);
         if view.awake {
