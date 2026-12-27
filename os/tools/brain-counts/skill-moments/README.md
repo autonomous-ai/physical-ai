@@ -36,3 +36,8 @@ alone, by somebody who hasn't read the skills' texts, nor `moments-meal.jsonl`.
   room temperature: the one it has is inside its warm base. That a calendar is linked it learns only by asking.
 - **What is expected** was opened after Builder 3's count (`skill-picks`, 27 Dec, 21:00): `key-seven.jsonl` (number, skill, whether it is right, which others are right too, and why in
   a few words) has the SHA-256 `b61e25bee0a02e97f624c05e2979a8c7cdf8ae97d0af922172369f45b7b2d880`.
+
+`moments-quiet-focus.jsonl`: quiet focus once more, ten and ten (numbers 441 to 460). The ten right ones above had the head still down, where
+the lamp rightly says nothing (8122674276): they are the look-alikes here, word for word, under new numbers. In the ten new ones somebody has
+just looked up from a long stretch. For these the writer had read the skill's sentence, in both wordings of 27 December, and three lines of its
+page beside it. Expected, with whether they also say or show that they are finished: SHA-256 `10f14d16e5db39c0fcd006dbe362d76ea869e2f0ad99f5849884806b6f701084`.
