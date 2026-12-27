@@ -12056,17 +12056,16 @@ impl Engine {
             .iter()
             .find(|skill| skill.tool.as_deref() == Some(name))
             .ok_or("No skill of mine does that just now.")?;
-        // An installable skill (made, added from a file, from the Store)
-        // turned off by a person, by voice or in the app (#7562's row on
-        // lamp-9adf, 18 Nov: btc price, turned off by voice, ran its task
-        // when the model called its function): its function runs nothing
-        // until it is turned back on, as the running program has the `off`
-        // file (read again within 2 s). A skill the lamp ships keeps its
-        // function, as before; a `[stop]` function, above, still turns one
-        // back on.
-        // The same switch answers "not today" and "off". A stale function
-        // can still be present in the talk after either change.
-        if skill.kind == SkillKind::Installable && self.stopped(&skill.name, now_us) {
+        // A function may still be in the talk after its switch changes.
+        // On a built-in skill with no automatic start the function is
+        // the only thing the switch can stop. Protected operations have
+        // no switch. A separate [stop] function was handled above.
+        let asked_only = skill.triggers.is_empty() && skill.schedule.is_none();
+        if self.stopped(&skill.name, now_us)
+            && (skill.kind == SkillKind::Installable
+                || (asked_only
+                    && package::cannot_turn_off(&skill.name, &skill.permissions).is_none()))
+        {
             return Err(TOOL_TURNED_OFF.into());
         }
         // A tool's run is not the nudge an unsaid say gives back (#5207).

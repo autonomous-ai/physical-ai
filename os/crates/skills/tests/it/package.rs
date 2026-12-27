@@ -1457,7 +1457,7 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
 /// model called its function and its task ran, and the lamp said it was
 /// back on. An installable skill turned off runs nothing through its
 /// function until it is turned back on, and the model is told it is off;
-/// a skill the lamp ships keeps its function, as before.
+/// the same goes for a built-in skill that starts only on request.
 #[test]
 fn a_skill_turned_off_runs_nothing_through_its_function() {
     let dir = tempfile::tempdir().unwrap();
@@ -1486,9 +1486,9 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
     running.keep_off_in(&state).unwrap();
     let on = running.tool("check_my_work", &serde_json::json!({}), 0);
     assert_ne!(on.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
-    // The lamp's own Dance, in `off`, still dances when asked.
+    // The built-in curtsy only runs when asked. Its switch covers the function.
     let core = running.tool("curtsy", &serde_json::json!({}), 0);
-    assert_ne!(core.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
+    assert_eq!(core.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
 
     assert!(ask("{\"off\": \"desk-tutor\"}\n"));
     // The running program's read of the `off` file, within 2 s.
