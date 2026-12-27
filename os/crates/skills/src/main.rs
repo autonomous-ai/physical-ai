@@ -6550,7 +6550,7 @@ fn perform(
             let mut heeded = None;
             if let Some((again, over)) = again.zip(over) {
                 let first_went = undone.clone();
-                let mut said_later = false;
+                let mut said_later = None;
                 let moves: Vec<Call> = (first.iter())
                     .filter(|call| matches!(call, Call::Move(_)))
                     .cloned()
@@ -6584,7 +6584,9 @@ fn perform(
                         // Nobody waits to take this one's place.
                         None,
                     );
-                    said_later |= step.undone.is_none();
+                    if step.undone.is_none() {
+                        said_later = Some(step.words.clone());
+                    }
                     step
                 };
                 let breath = calls.iter().find_map(|call| match call {
@@ -6603,7 +6605,8 @@ fn perform(
                     first_went,
                     call,
                 ));
-                if said_later {
+                if let Some(words) = said_later {
+                    outcome = words;
                     undone = None;
                 }
             }
@@ -12480,6 +12483,96 @@ mod tests {
         assert_eq!(undone, ["act.nod", "light"]);
         // The line was said: the run as a whole did what it came for.
         assert_eq!(ran.went.ended().0, Went::Did);
+    }
+
+    /// A warning's first call never began, and its second was heard: what goes with the line was made then, and the
+    /// run tells it so, the line, the move and the light (Reviewer 1, 27 Dec). One called in vain made none of it.
+    #[test]
+    fn a_warning_first_heard_at_its_second_call_made_what_goes_with_it() {
+        for heard in [true, false] {
+            let dir = tempfile::Builder::new()
+                .prefix("sr")
+                .tempdir_in("/tmp")
+                .unwrap();
+            let bus = Bus::new(dir.path().join("bus")).unwrap();
+            let mut sockets = nowhere(
+                dir.path(),
+                Permissions {
+                    body: true,
+                    light: true,
+                    speak: true,
+                    ..Permissions::default()
+                },
+            );
+            let voice = UnixListener::bind(&sockets.say).unwrap();
+            let (clear, over) = mpsc::channel();
+            std::thread::spawn(move || {
+                for call in 0..2 {
+                    let (mut stream, _) = voice.accept().unwrap();
+                    let mut ask = String::new();
+                    BufReader::new(stream.try_clone().unwrap())
+                        .read_line(&mut ask)
+                        .unwrap();
+                    // The air clears as the second ends: nobody calls a third time.
+                    if call == 1 {
+                        clear.send(()).unwrap();
+                    }
+                    if call == 1 && heard {
+                        writeln!(stream, "{}", json!({"event": "begun"})).unwrap();
+                        writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
+                    } else {
+                        writeln!(stream, "{}", json!({"outcome": "expired"})).unwrap();
+                    }
+                }
+            });
+            let _act = ActStandIn::on(&bus).speaks_at(&sockets.say);
+            sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+            let calls = [
+                Call::Say("The air reads like smoke.".into()),
+                Call::Gesture("nod".into()),
+                Call::Light {
+                    colour: "warm".into(),
+                    level: Some(2),
+                    lasting: None,
+                    keep: false,
+                    until_ends: false,
+                    no_brighter: false,
+                    pattern: Some(pai_msgs::LightPattern {
+                        kind: pai_msgs::PatternKind::Breathe,
+                        period_ms: 1_000,
+                        low: 40,
+                    }),
+                },
+            ];
+            let (made, told) = mpsc::channel();
+            let ran = perform(
+                "smoky-air",
+                (&calls, &[], &[]),
+                &sockets,
+                &bus,
+                None,
+                (&Glows::on(&bus), false, None),
+                (made, Some(over)),
+            );
+            let joined = ran.joined();
+            let mut teller = pai_skills::did::Teller::default();
+            teller.begin("smoky-air", false, &calls, None);
+            let dids = teller.ended("smoky-air", &joined, 1);
+            let parts = pai_skills::did::parts(&dids, &ran.went);
+            let went = if heard { Went::Did } else { Went::Dropped };
+            for what in [pai_msgs::DidWhat::Moved, pai_msgs::DidWhat::Lit] {
+                assert!(
+                    parts.contains(&(what, went)),
+                    "{heard}: {parts:?}: {joined}"
+                );
+            }
+            assert_eq!(
+                parts.contains(&(pai_msgs::DidWhat::Spoke, Went::Did)),
+                heard
+            );
+            assert_eq!(ran.went.begun, heard, "{joined}");
+            assert_eq!(told.try_recv().is_ok(), heard, "made is told once it is");
+        }
     }
 
     /// A move `pai-act` was never asked for (it is gone) isn't one that played: a run of it alone is
