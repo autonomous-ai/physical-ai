@@ -1028,7 +1028,8 @@ async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
     assert_eq!(
         kinds,
         [
-            "facts", "asked", "answered", "result", "asked", "answered", "ended"
+            "facts", "asked", "answered", "result", "asked", "answered", "asked", "answered",
+            "ended"
         ]
     );
     for row in &told {
@@ -1051,7 +1052,7 @@ async fn an_answer_is_in_the_days_record_from_the_ask_to_the_words() {
     assert_eq!(told[4].words["messages"].as_array().unwrap().len(), 2);
     assert_eq!(told[5].words["text"], "Nothing found.");
     assert_eq!(told[5].facts["ended"], "whole");
-    assert_eq!(told[6].words["sent"], "Nothing found.");
+    assert_eq!(told[8].words["sent"], "Nothing found. ");
 
     let care = Line {
         care: true,
@@ -2842,7 +2843,7 @@ async fn a_setting_is_changed_by_its_owner_and_its_outcome_worded() {
         stage,
     );
     let (decision, out) = hear(&mind, line("l-20", "a bit quieter")).await;
-    assert_eq!(out, ["It is quieter now."]);
+    assert_eq!(out, ["It is quieter now.", " "]);
     assert_eq!(
         stage.asked(),
         [(
@@ -2988,7 +2989,7 @@ async fn a_refused_setting_is_told_as_not_done_with_what_it_still_is() {
         told_of(&model)[0],
         json!({"ok": false, "state": "not_done", "why": "not_kept", "result": still})
     );
-    assert_eq!(out, ["That didn't work."]);
+    assert_eq!(out, ["That didn't work.", " "]);
     let unsure = json!({"ok": false, "why": "not_confirmed"});
     for reply in [Ok(unsure), Err("no_answer".to_owned())] {
         let (mind, model, _, _) = acting(turns(), lamp(reply));
@@ -3237,7 +3238,7 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
         );
         let (_, out) = hear(&mind, line("l-25", "a bit quieter")).await;
         // The words after the acts are spaced from those before them.
-        assert_eq!(out, ["Sure.", " ", "Hm."], "{name}");
+        assert_eq!(out, ["Sure.", " ", "Hm.", " "], "{name}");
         assert_eq!(model.asked().len(), 2, "{name}: worded in a second call");
         // With no end nobody knows whether it was done, and it is told so.
         let maybe = told_of_acts(&model)[0]["ok"] == "maybe";
@@ -3580,7 +3581,7 @@ fn the_installed_skills_are_read_from_their_own_folder_alone() {
 async fn words_before_a_motion_under_way_are_not_said_again() {
     for (went, heard, calls) in [
         (None, vec!["Like this!", " "], 1),
-        (Some(Went::Failed), vec!["Like this!", " ", "Hm."], 2),
+        (Some(Went::Failed), vec!["Like this!", " ", "Hm.", " "], 2),
     ] {
         let mut stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
         if let Some(went) = went {
@@ -4587,7 +4588,7 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
         stage,
     );
     let (decision, out) = hear(&mind, line("l-50", "look at me")).await;
-    assert_eq!(out, ["Here I am."]);
+    assert_eq!(out, ["Here I am.", " "]);
     let a1 = format!("{}-a1", decision.id);
     let asked = stage.asked();
     assert_eq!(asked.len(), 1);
@@ -4630,7 +4631,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
         stage,
     );
     let (decision, out) = hear(&mind, line("l-21", "nod and dance")).await;
-    assert_eq!(out, ["Here is a calm dance."]);
+    assert_eq!(out, ["Here is a calm dance.", " "]);
     let (a1, a2) = (format!("{}-a1", decision.id), format!("{}-a2", decision.id));
     assert_eq!(
         stage.asked(),
@@ -4783,7 +4784,7 @@ async fn each_round_may_call_until_one_calls_nothing() {
         Turn::says(&["All done."]),
     ]);
     let (decision, out) = hear(&mind, line("l-26", "quieter, then louder")).await;
-    assert_eq!(out, ["Let me see.", " ", "All done."]);
+    assert_eq!(out, ["Let me see.", " ", "All done.", " "]);
     let ids: Vec<String> = stage.asked().into_iter().map(|asked| asked.1).collect();
     let id = |n: usize| format!("{}-a{n}", decision.id);
     assert_eq!(ids, [id(2), id(3)]);
@@ -4808,7 +4809,7 @@ async fn two_calls_in_a_later_round_are_both_asked() {
         Turn::says(&["Both are done."]),
     ]);
     let (decision, out) = hear(&mind, line("l-27", "both of them")).await;
-    assert_eq!(out.concat(), "Both are done.");
+    assert_eq!(out.concat(), "Both are done. ");
     assert_eq!((stage.asked().len(), model.asked().len()), (2, 3));
     assert_eq!(decision.acts.len(), 2);
 }
@@ -4839,7 +4840,7 @@ async fn what_a_later_round_did_is_told_though_words_went_before() {
         Turn::says(&["Quieter now."]),
     ]);
     let (_, out) = hear(&mind, line("l-29", "quieter if it is late")).await;
-    assert_eq!(out, ["Let me see.", " ", "Quieter now."]);
+    assert_eq!(out, ["Let me see.", " ", "Quieter now.", " "]);
     assert_eq!(model.asked().len(), 3);
 }
 
@@ -6108,7 +6109,7 @@ async fn parts_of_words_stay_whole_and_only_the_words_after_acts_get_a_space() {
         stage,
     );
     let (_, out) = hear(&mind, line("l-50", "dance")).await;
-    assert_eq!(out.concat(), "standing, and on. Done.");
+    assert_eq!(out.concat(), "standing, and on. Done. ");
     let (mind, _, _) = lamp(vec![Turn::says(&["Hello", ",", " it", "'s", " me."])]);
     let (_, out) = hear(&mind, line("l-51", "hi")).await;
     assert_eq!(out.concat(), "Hello, it's me. ");
@@ -6760,7 +6761,8 @@ async fn a_missed_job_gets_the_same_look_behind_its_words() {
             ..Stage::default()
         }
         .answering(acts::SCHEDULE_CALL, Ok(job))
-        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"ok": true}})));
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"ok": true}})))
+        .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
         let stage = Arc::new(stage);
         let mind = Mind::new(
             model.clone(),
@@ -7121,7 +7123,7 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
         stage,
     );
     let (decision, out) = hear(&mind, line("l-70", "remind me in one minute to stretch")).await;
-    assert_eq!(out.concat(), "I'll remind you in a minute.");
+    assert_eq!(out.concat(), "I'll remind you in a minute. ");
     let asked = stage.asked();
     assert_eq!(asked.len(), 1);
     assert_eq!(asked[0].0, "act/call");
@@ -11752,7 +11754,7 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     let (decision, out) = hear(&mind, asks).await;
     // None from before the end of their question is taken.
     assert_eq!(senses.2.load(Ordering::SeqCst), 77);
-    assert_eq!(out.concat(), "Let me see. Quince jam.");
+    assert_eq!(out.concat(), "Let me see. Quince jam. ");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
     let asked = model.asked();
     assert!(asked[0].tools.iter().any(|tool| tool == see::NAME));
@@ -11803,10 +11805,10 @@ async fn the_talk_says_that_it_looks() {
         let (_, out) = hear(&mind, line("l-small", "where's my phone?")).await;
         let said = out.concat();
         assert!(said.starts_with(heard), "{said}");
-        assert!(said.ends_with("It's by the plant."), "{said}");
+        assert!(said.ends_with("It's by the plant. "), "{said}");
         assert_eq!(said.contains("Let me look."), written.is_empty(), "{said}");
         // Whole for the voice before the picture is taken: it begins a sentence at the space after it.
-        let before = out.len() - 1;
+        let before = out.len() - 2;
         assert!(out[..before].concat().ends_with(". "), "{out:?}");
         assert_eq!(model.asked()[1].messages[2]["content"], heard);
     }
@@ -12041,7 +12043,7 @@ async fn a_picture_asked_with_a_turn_is_taken_once_the_head_is_there() {
         let mind = Mind::new(model.clone(), senses.clone(), kept, Arc::new(stage));
         let began_us = pai_bus::monotonic_us();
         let (_, out) = hear(&mind, line("l-left", "what's on your left?")).await;
-        assert_eq!(out.concat(), "A plant.");
+        assert_eq!(out.concat(), "A plant. ");
         let since_us = senses.2.load(Ordering::SeqCst);
         assert!(since_us >= began_us + TURN.as_micros() as u64, "{went:?}");
         let asked = model.asked();
@@ -12085,7 +12087,7 @@ async fn a_picture_asked_with_the_light_is_taken_once_that_shines() {
         let mind = Mind::new(model.clone(), senses.clone(), kept, Arc::new(stage));
         let began_us = pai_bus::monotonic_us();
         let (_, out) = hear(&mind, line("l-lit", "light it up and read it to me")).await;
-        assert_eq!(out.concat(), "Quince jam.", "{at_once}");
+        assert_eq!(out.concat(), "Quince jam. ", "{at_once}");
         let since_us = senses.2.load(Ordering::SeqCst);
         assert!(since_us >= began_us + LIT.as_micros() as u64, "{at_once}");
         let asked = model.asked();
@@ -12154,7 +12156,7 @@ async fn the_time_in_another_place_is_asked_and_worded_in_the_same_answer() {
     // A computer whose clock isn't set says so; any other gives Tokyo's time.
     let ok = told[0]["ok"] == true && told[0]["place"] == "Asia/Tokyo";
     assert!(ok || told[0]["why"] == "clock_not_set", "{told:?}");
-    assert_eq!(out.concat(), "It's nine thirty in Tokyo.");
+    assert_eq!(out.concat(), "It's nine thirty in Tokyo. ");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 
@@ -12181,7 +12183,7 @@ async fn a_day_is_asked_of_the_calendar_and_worded_in_the_same_answer() {
     // A computer whose clock isn't set says so.
     let ok = told[0]["ok"] == true && told[0]["date"] == "Sunday 28 March 2027";
     assert!(ok || told[0]["why"] == "clock_not_set", "{told:?}");
-    assert_eq!(out.concat(), "Thirteen weeks from now.");
+    assert_eq!(out.concat(), "Thirteen weeks from now. ");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 
@@ -12244,7 +12246,7 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
     );
-    assert_eq!(out.concat(), "I'm at forty.");
+    assert_eq!(out.concat(), "I'm at forty. ");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 
@@ -14829,7 +14831,7 @@ async fn a_good_night_that_made_room_is_said_to_its_end_before_it_sleeps() {
     tokio::join!(good_night, tea);
     let said = stage.said.lock().unwrap().clone();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].1, format!("{first}{rest}"));
+    assert_eq!(said[0].1, format!("{first}{rest} "));
     assert!(stage.unsaid.lock().unwrap().is_empty());
     assert!(muted());
 }
@@ -17225,7 +17227,7 @@ async fn a_call_the_talk_writes_as_words_is_told_back_to_it() {
 }
 
 /// "Okay, I'll keep that", and nothing was kept (#12992): an answer that called nothing is shown that nothing is done,
-/// and what it calls then is done, with no further word. A look comes too late there. What failed it tells.
+/// and what it calls then is done, with no further word. A stop comes too late there. What failed it tells.
 #[tokio::test]
 async fn what_its_words_left_undone_is_done_behind_them() {
     let keep = |turn: Turn| turn.calling("remember", json!({"text": "no nuts"}));
@@ -17246,7 +17248,7 @@ async fn what_its_words_left_undone_is_done_behind_them() {
             0,
         ),
         (
-            late().calling("look", json!({"at": "desk"})),
+            late().calling(acts::STOP, json!({})),
             Ok(json!({"ok": true, "id": 3})),
             None,
             "Okay, no nuts.",
@@ -17470,7 +17472,7 @@ async fn the_decision_says_which_acts_a_look_back_asked_for() {
     let told: Vec<_> = (decision.acts.iter())
         .map(|act| (act.actor.as_str(), act.looked_back))
         .collect();
-    assert_eq!(told, [("actions", false), ("body", true)]);
+    assert_eq!(told, [("voice", false), ("body", true)]);
     let first = json!(decision.acts[0]);
     assert!(first.get("looked_back").is_none(), "{first}");
 }
@@ -20494,7 +20496,7 @@ async fn it_thinks_back_and_answers_from_what_came() {
         Stage::default(),
     );
     let (decision, out) = hear(&mind, from("7", "who did I talk about?")).await;
-    assert_eq!(out.concat(), "Eva.");
+    assert_eq!(out.concat(), "Eva. ");
     assert!(decision.acts.is_empty(), "a read is no act");
     let asked = senses.asked.lock().unwrap()[1].clone();
     assert_eq!(

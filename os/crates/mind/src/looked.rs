@@ -1112,7 +1112,7 @@ mod tests {
             Turn::says(&["It rains until six."]),
         ]);
         let (decision, said) = asked(&mind).await;
-        assert_eq!(said, "Let me look.");
+        assert_eq!(said, "Let me look. ");
         assert!(decision.said && decision.acts.is_empty());
         let told = model.asked()[1].messages.last().unwrap().to_string();
         assert!(told.contains("have nothing yet"), "{told}");
