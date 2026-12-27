@@ -86,7 +86,7 @@ Read in `first/build-8b` `3bc8dffcd6`.
 | a job's result or question | in the id: `work-<store>-<number>-<word>-` | the same. A job refused before it began has its request's id (`not-<id>-`) |
 | what it looked up | in the id: `found-<start>-<n>-` | the same, and it is gone with a restart |
 | a remark | `about` and `taken_up` on `mind/decision` (0.456): which *earlier remark* it goes back to | says what it repeats, not what it is about. The curiosity has no name on the bus yet |
-| a hello | `people[].visit.id` on `world/state` (0.480), in `may_tell` of an answer, of what is owed and of the thinking's wish | whether the words were a hello, only they say. A skill's own line names none |
+| a hello | `people[].visit.id` on `world/state` (0.481), in `may_tell` of an answer, of what is owed and of the thinking's wish | whether the words were a hello, only they say. A skill's own line names none |
 | a skill's own line | its run (`cause`) | a job's late answer names no run (found with 0.394) |
 
 ## In which order, each with its own number

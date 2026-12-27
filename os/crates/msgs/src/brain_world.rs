@@ -74,7 +74,7 @@ pub struct WorldPerson {
     /// no skill is given it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<PhotoAsk>,
-    /// This stay of theirs, by a name of its own (contract 0.480). It stays on the lamp, and no skill or model is given
+    /// This stay of theirs, by a name of its own (contract 0.481). It stays on the lamp, and no skill or model is given
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visit: Option<WorldVisit>,
@@ -788,7 +788,7 @@ impl WorldView {
     /// Whose face somebody added from a photo, and hasn't said whether it may be kept
     /// ([`WorldPerson::photo`]).
     pub const PHOTO: &str = "people.photo";
-    /// This stay of theirs, by its name (contract 0.480), as [`Self::PHOTO`] stays on the lamp.
+    /// This stay of theirs, by its name (contract 0.481), as [`Self::PHOTO`] stays on the lamp.
     pub const VISIT: &str = "people.visit";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
