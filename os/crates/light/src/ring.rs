@@ -9,21 +9,26 @@
 //! | how loud, as it sounds | `speaker/played` |
 //! | whether it may hear, and why not | `gate/senses`, from the gate alone |
 //! | that somebody speaks and it can't reach the internet | `hearing/turn`, `robot/online` |
+//! | the person's light, for a lamp asleep | `light/state`, by the ring's own word |
 //!
 //! The rest (the lights asked for, the feelings, the night, the caps, a hand on the head) the loop reads itself.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_ipc::monotonic_us;
 use pai_msgs::{
-    GateSenses, HearingTurn, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout, VoiceState,
+    GateSenses, HearingTurn, Light, Online, SpeakerPlayed, Voice, VoiceNow, VoicePlayout,
+    VoiceState,
 };
 use pai_ring::{FrameSink, GuardedRing, PrivacyLook, PrivacyObservation};
+use pai_ring_loop::ring_face::Lit;
 use pai_ring_loop::ring_wire::{RingControl, RingEvent, RingFrame, RingPhase};
 use pai_ring_loop::ring_worker::RingLink;
+use pai_ring_loop::{ring_asleep, ring_light};
 use pai_turn_owner::{
     AdmissionState, AdmittedInput, BootId, CaptureState, Controller, MAX_INPUT_LEASE_US,
     MAX_OUTPUT_LEASE_US, MonoTime, OutputKind, Permission, Snapshot, TurnOwner,
 };
 use std::io;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -34,6 +39,10 @@ const NAME: &str = "light_ring";
 /// The ring's authority is renewed, and a face asked for, this often: a frame of the ring.
 const FRAME_US: u64 = 20_000;
 
+/// Between two looks while the lamp may not hear.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const LOOK: Duration = Duration::from_millis(10);
+
 /// What the ring is told of the lamp.
 pub struct Told {
     voice: Subscriber,
@@ -42,6 +51,7 @@ pub struct Told {
     senses: Subscriber,
     line: Subscriber,
     online: Subscriber,
+    light: Subscriber,
     speaks_until_us: u64,
     /// Until when it holds that its answer stands still, as somebody speaks; 0 while it sounds.
     silent_until_us: u64,
@@ -52,6 +62,8 @@ pub struct Told {
     /// The newest stretch of its voice: how loud, and until when that is how loud it is.
     loud: (f32, u64),
     may_hear: Option<(GateSenses, u64)>,
+    /// The person's light, as the ring last said it.
+    theirs: Option<Theirs>,
 }
 
 /// Whether the lamp may hear, as the ring shows it.
@@ -85,12 +97,14 @@ impl Told {
             )?,
             line: bus.subscribe_typed(HearingTurn::TOPIC, NAME, HearingTurn::TYPE)?,
             online: bus.subscribe_typed(Online::TOPIC, NAME, Online::TYPE)?,
+            light: bus.subscribe_typed(Light::TOPICS[1], NAME, Light::TYPE)?,
             speaks_until_us: 0,
             silent_until_us: 0,
             open: None,
             offline_until_us: 0,
             loud: (0.0, 0),
             may_hear: None,
+            theirs: None,
         };
         // Said before it began. The gate says its own again each second.
         if let Some(message) = told.voice.latest()?.filter(|message| !message.expired) {
@@ -115,6 +129,7 @@ impl Told {
             &mut self.senses,
             &mut self.line,
             &mut self.online,
+            &mut self.light,
         ];
         all.into_iter()
             .find_map(|from| from.recv(Duration::ZERO).ok().flatten())
@@ -170,8 +185,26 @@ impl Told {
                     .filter(|senses| senses.check().is_ok())
                     .map(|senses| (senses, lasts(GateSenses::LASTS)));
             }
+            // Said each second, and at once when it changes: from the app, or by a computer.
+            topic if topic == Light::TOPICS[1] => {
+                if message.header.source == ring_light::SOURCE
+                    && let Ok(light) = message.parse::<Light>()
+                {
+                    let lit = Lit::of(true, &light.colour, light.level).filter(|_| light.on);
+                    self.theirs = Some((!light.on, lit));
+                }
+            }
             _ => {}
         }
+    }
+
+    /// The person's light now. Before the ring has said it, what they last asked for, or had when the lamp was last on.
+    fn theirs(&self, bus: &Bus) -> Theirs {
+        self.theirs.unwrap_or_else(|| {
+            let kept = Path::new(ring_light::KEEP_PATH);
+            let off = ring_asleep::persons_light_off(Some(bus), kept);
+            (off, ring_asleep::persons_light(bus))
+        })
     }
 
     /// What face it shows over its own light, if any.
@@ -427,17 +460,47 @@ impl Shut {
     }
 }
 
+/// The person's light as they set it: whether it is off, and else the one that is on, if they ever set any.
+type Theirs = (bool, Option<Lit>);
+
+/// The ring as `face` has it for the person's light, for as long as the lamp `hears` no more than now and their light is
+/// the same. `light` goes on taking and saying theirs meanwhile.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn dim(
+    bus: &Bus,
+    told: &mut Told,
+    hears: Hears,
+    stop: &AtomicBool,
+    mut light: Option<ring_light::RingLight>,
+    face: impl FnOnce(Theirs) -> Option<ring_asleep::Asleep>,
+) {
+    told.look();
+    let was = told.theirs(bus);
+    let face = face(was);
+    while !stop.load(Ordering::Relaxed)
+        && told.hears(monotonic_us()) == hears
+        && told.theirs(bus) == was
+    {
+        if let Some(light) = &mut light {
+            light.tick(monotonic_us());
+        }
+        std::thread::sleep(LOOK);
+        told.look();
+    }
+    // Black, and the ring let go, before another face takes it.
+    if let Some(face) = face {
+        face.stop();
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod on_the_lamp {
     use super::*;
-    use pai_ring_loop::{ring_asleep, ring_caps, ring_light, ring_sight, ring_worker};
-    use std::path::Path;
+    use pai_ring_loop::{ring_caps, ring_sight, ring_worker};
     use std::thread::sleep;
 
     /// How soon it asks for the ring again, while another writer has it or a write failed.
     const AGAIN: Duration = Duration::from_secs(1);
-    /// Between two looks while the lamp may not hear.
-    const LOOK: Duration = Duration::from_millis(10);
 
     /// Draws the ring from a thread of its own until `stop`: a write to the ring can wait on the kernel, and what is
     /// asked of the light must not.
@@ -550,15 +613,6 @@ mod on_the_lamp {
         ring.shutdown().map_err(io::Error::other).map(|_| ())
     }
 
-    /// The person's light as they set it: off, or the one that is on, if they ever set any.
-    fn persons(bus: &Bus) -> (bool, Option<pai_ring_loop::ring_face::Lit>) {
-        let kept = Path::new(ring_light::KEEP_PATH);
-        (
-            ring_asleep::persons_light_off(Some(bus), kept),
-            ring_asleep::persons_light(bus),
-        )
-    }
-
     /// The limits on the light, as the awake ring takes them.
     fn limit(bus: &Bus) -> ring_asleep::Limit {
         if ring_caps::arguments_from_environment().is_empty() {
@@ -571,35 +625,21 @@ mod on_the_lamp {
     /// Asleep: the person's light if one is on, else the asleep face. Muted another way: dark on a lamp with a slide,
     /// the asleep face on one without. It ends once that changes, or their light does.
     fn muted(bus: &Bus, told: &mut Told, hears: Hears, ceiling: u16, stop: &AtomicBool) {
-        // Their light says itself each second, and at once when it changes: from the app, or by a computer.
-        let said = bus.subscribe_typed(pai_msgs::Light::TOPICS[1], NAME, pai_msgs::Light::TYPE);
-        let mut said = said.ok();
-        let theirs = persons(bus);
-        let (off, lit) = theirs;
         let slide = pai_env::var("PAI_PRIVACY_CONTROLS").is_ok_and(|route| route == "on");
-        let face = match hears {
-            _ if off => None,
-            Hears::Asleep => ring_asleep::Asleep::sleeping_within(ceiling, limit(bus), lit),
-            _ if !slide && ring_asleep::enabled_from_environment() => {
-                ring_asleep::Asleep::start(ceiling)
-            }
-            _ => None,
-        };
-        let mut light = taken(bus);
-        while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == hears {
-            if let Some(light) = &mut light {
-                light.tick(monotonic_us());
-            }
-            let news = said.as_mut().map(|said| said.recv(Duration::ZERO));
-            if matches!(news, Some(Ok(Some(_)))) && persons(bus) != theirs {
-                break;
-            }
-            sleep(LOOK);
-            told.look();
-        }
-        // Black, and the ring let go, before another face takes it.
-        if let Some(face) = face {
-            face.stop();
-        }
+        dim(
+            bus,
+            told,
+            hears,
+            stop,
+            taken(bus),
+            |(off, lit)| match hears {
+                _ if off => None,
+                Hears::Asleep => ring_asleep::Asleep::sleeping_within(ceiling, limit(bus), lit),
+                _ if !slide && ring_asleep::enabled_from_environment() => {
+                    ring_asleep::Asleep::start(ceiling)
+                }
+                _ => None,
+            },
+        );
     }
 }
