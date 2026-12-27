@@ -240,6 +240,10 @@ pub(crate) enum Words {
     Another,
 }
 
+/// A positive answer about danger clears both the repeat and conversation checks.
+#[derive(Debug)]
+pub(crate) struct Warning;
+
 /// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
     /// The one it is about, open or not. For who hears of the decision: nothing here goes by it.
@@ -251,17 +255,20 @@ pub(crate) struct Open {
     /// A subject judged left open, with the lines as the questions have them.
     subject: Option<(Own, String, usize)>,
     /// Somebody may be hurt: it is said, unless it said just that already.
-    danger: bool,
+    pub(crate) danger: bool,
     /// What it is held against.
     before: Before,
 }
 
 impl Open {
-    /// The last time it said just these words, to their end.
+    /// The last time it said just these words. Somebody may have talked into them: it has brought that up all the same.
     fn said_before(&self, words: &str) -> Option<&Own> {
         let bare = bare(words);
         let mut its = self.before.its.iter().rev();
-        its.find(|line| !line.cut && !bare.is_empty() && self::bare(&line.text) == bare)
+        its.find(|line| {
+            let whole = format!("{} {}", line.text, line.unheard);
+            !bare.is_empty() && self::bare(&whole) == bare
+        })
     }
 
     /// The earlier remark that one of these words is about.
@@ -421,30 +428,46 @@ impl Mind {
         (remarks, together)
     }
 
-    /// Keep the last uninterrupted line even if no question about the wish is
-    /// answered. A clear indication that somebody may be hurt overrides both checks.
-    pub(crate) async fn left_open(
+    /// The wish is known before the words are. Only a clear yes makes it a
+    /// warning, including when this is the lamp's first remark in the room.
+    pub(crate) async fn may_be_hurt(
         &self,
-        before: Before,
+        lately: &str,
         wish: &str,
         until: Instant,
-    ) -> Option<Open> {
+    ) -> Result<Option<String>, Warning> {
+        let hurt = format!(
+            "Said:\n{}\nThe lamp is about to say: {}",
+            lately.trim(),
+            quoted(wish)
+        );
+        let answer = self.small_word(HURT, hurt, until).await;
+        if answer.as_deref() == Some("yes") {
+            eprintln!("pai-mind: somebody may be hurt, so the warning need not wait");
+            return Err(Warning);
+        }
+        Ok(answer)
+    }
+
+    /// Keep the last uninterrupted line even if no question about the wish is
+    /// answered. A clear indication that somebody may be hurt overrides both checks.
+    pub(crate) async fn left_open(&self, before: Before, wish: &str, until: Instant) -> Open {
         let (judged, danger) = match self.judged(&before, wish, until).await {
-            Some(judged) => (judged, false),
-            None => (Judged::default(), true),
+            Ok(judged) => (judged, false),
+            Err(Warning) => (Judged::default(), true),
         };
-        Some(Open {
+        Open {
             about: judged.about,
             exact: judged.exact,
             unknown: judged.unknown,
             subject: judged.subject,
             danger,
             before,
-        })
+        }
     }
 
-    /// What the wish alone tells. None where somebody may be hurt.
-    async fn judged(&self, before: &Before, wish: &str, until: Instant) -> Option<Judged> {
+    /// What the wish alone tells, where nobody may be hurt.
+    async fn judged(&self, before: &Before, wish: &str, until: Instant) -> Result<Judged, Warning> {
         let world = before.world.as_ref();
         let exact = before.its.last().filter(|line| {
             !line.cut
@@ -459,11 +482,6 @@ impl Mind {
             ..Judged::default()
         };
         let its = numbered(&before.its);
-        let hurt = format!(
-            "Said:\n{}\nThe lamp is about to say: {}",
-            before.lately,
-            quoted(wish)
-        );
         // Danger depends only on the wish and the room. Give it the whole
         // first round even if the subject is unknown or never comes back.
         let subject = async {
@@ -502,26 +520,17 @@ impl Mind {
             Ok(Some((line, taken, about)))
         };
         // On a clear yes, let the words through without waiting for the subject.
-        let danger = async {
-            let answer = self.small_word(HURT, hurt, until).await;
-            if answer.as_deref() == Some("yes") {
-                eprintln!(
-                    "pai-mind: somebody may be hurt, so the remark can be said, unless it is word for word the same"
-                );
-                return Err(());
-            }
-            Ok(answer)
-        };
-        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger).ok()?;
+        let danger = self.may_be_hurt(&before.lately, wish, until);
+        let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger)?;
         // A remark waits where nobody could tell, and a warning goes out. Without a word on "hurt?" it may be one, unless it
         // is known to be said already and left open: the first warning of a thing always goes.
         let waits = hurt.as_deref() == Some("no");
         let (line, taken, about) = match matched {
             Ok(Some(matched)) => matched,
-            Ok(None) => return Some(check),
+            Ok(None) => return Ok(check),
             Err(()) => {
                 check.unknown = waits;
-                return Some(check);
+                return Ok(check);
             }
         };
         let is = |word: &Option<String>, what: &str| word.as_deref() == Some(what);
@@ -543,7 +552,7 @@ impl Mind {
             });
         }
         check.subject = open.then(|| (line.clone(), its, before.its.len()));
-        Some(check)
+        Ok(check)
     }
 
     /// A verbatim repeat needs no further question. For different words, only
@@ -554,7 +563,7 @@ impl Mind {
             return Words::Again;
         }
         if let Some(line) = open.said_before(words) {
-            return self.once_more(open, line, by).await;
+            return self.once_more(open, line, words, by).await;
         }
         if open.danger {
             return Words::New;
@@ -608,7 +617,7 @@ impl Mind {
     }
 
     /// The very same words as `line`: said only for a reason since. Without an answer they wait, and a warning goes out.
-    async fn once_more(&self, open: &Open, line: &Own, by: Instant) -> Words {
+    async fn once_more(&self, open: &Open, line: &Own, words: &str, by: Instant) -> Words {
         let before = &open.before;
         let since = self.lately_since(&before.own, &before.now, before.world.as_ref(), line.ago);
         let next = before.right_after(line, &since);
@@ -616,9 +625,13 @@ impl Mind {
             none if none.is_empty() => "- nothing".to_owned(),
             since => since,
         };
-        let (when, words) = (ago(line.ago), quoted(&line.text));
+        let (when, words) = (ago(line.ago), quoted(words));
+        let cut = match line.cut {
+            true => format!(" They heard only {} of it.", quoted(&line.text)),
+            false => String::new(),
+        };
         let asked = format!(
-            "The lamp said, {when}: {words}\nSince then:\n{since}\nIt is about to say again: {words}"
+            "The lamp said, {when}: {words}{cut}\nSince then:\n{since}\nIt is about to say again: {words}"
         );
         let reason = self.small_word(SAME_WORDS, asked, by).await;
         let are = match reason.as_deref() {
