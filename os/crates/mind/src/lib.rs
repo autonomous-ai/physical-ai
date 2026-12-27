@@ -51,6 +51,7 @@ pub mod repair;
 pub mod route;
 pub mod rules;
 mod said;
+pub(crate) mod say_again;
 pub mod search;
 pub mod see;
 pub mod set_up;
@@ -2705,6 +2706,25 @@ impl Mind {
                 answer.after_acts = true;
                 continue;
             }
+            // Its last words, said here as they were: an answer, after which nothing is left to say but what else was asked.
+            let (again, calls): (Vec<Call>, Vec<Call>) = calls
+                .into_iter()
+                .partition(|call| call.name == say_again::NAME);
+            let words =
+                (again.first()).and_then(|_| self.held.once_more(&line.line, line.said_us()));
+            let calls = match words {
+                Some(words) => {
+                    self.whole_so_far(answer, told).await;
+                    if !self.send_bits(answer, vec![marks::Bit::Text(words)]).await {
+                        return quiet::CUT;
+                    }
+                    if calls.is_empty() {
+                        return ended::WHOLE;
+                    }
+                    calls
+                }
+                None => again.into_iter().chain(calls).collect(),
+            };
             // As the model asked them, which it is told them back as, and as the acts they are.
             // All of them: with only four taken, "cancel all of them" left the fifth timer running, and
             // the words before the calls had said they were gone.
@@ -3134,13 +3154,6 @@ impl Mind {
                         }
                         Some(held::GoOn::Act(act)) => answer.waiting.push(act),
                         None => {}
-                    }
-                }
-                marks::Bit::Mark(marks::Marked::Again) => {
-                    if let Some(words) = self.held.once_more(&answer.cause_id) {
-                        answer.goes_on = true;
-                        answer.after_acts |= answer.said;
-                        bits = [marks::Bit::Text(words)].into();
                     }
                 }
                 marks::Bit::Text(text) => {
@@ -3617,6 +3630,10 @@ impl Mind {
                 results.push(
                     read.unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
                 );
+                continue;
+            }
+            if call.name == say_again::NAME {
+                results.push(say_again::nothing());
                 continue;
             }
             if call.name == status::NAME {

@@ -332,6 +332,15 @@ struct Ended {
     again: bool,
 }
 
+/// The lamp's last words before `line`, which its answer may say as they were.
+struct OnceMore {
+    line: String,
+    words: String,
+    /// They came from a picture.
+    pictured: bool,
+    told_us: u64,
+}
+
 /// What `[go_on]` stands for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum GoOn {
@@ -465,9 +474,9 @@ pub struct Held {
     ended: Mutex<Option<Ended>>,
     asked: Mutex<VecDeque<Asked>>,
     need: Mutex<Option<Need>>,
-    /// The lines told that the lamp's last words can be said once more: each with those words, and when it was told.
-    /// Bound to the line, as an answer begun for a newer one has other last words.
-    again: Mutex<VecDeque<(String, String, u64)>>,
+    /// The last words of the lamp's for each line answered lately. Bound to the line, as an answer begun for a newer one
+    /// has others.
+    again: Mutex<VecDeque<OnceMore>>,
 }
 
 impl Held {
@@ -951,22 +960,35 @@ impl Held {
         }
     }
 
-    /// The answer to `line` may say `words` once more, by the mark ([`crate::marks::AGAIN`]).
-    pub fn may_say_again(&self, line: &str, words: &str, now_us: u64) {
+    /// The answer to `line` may say `words` once more ([`crate::say_again`]), which came from a picture or not; none if
+    /// there are none.
+    pub fn may_say_again(&self, line: &str, words: Option<(&str, bool)>, now_us: u64) {
         if let Ok(mut again) = self.again.lock() {
-            again.retain(|(of, ..)| of != line);
+            again.retain(|one| one.line != line);
             if again.len() >= crate::OWN_MOST {
                 again.pop_front();
             }
-            again.push_back((line.to_owned(), words.to_owned(), now_us));
+            again.extend(words.map(|(words, pictured)| OnceMore {
+                line: line.to_owned(),
+                words: words.to_owned(),
+                pictured,
+                told_us: now_us,
+            }));
         }
     }
 
-    /// The words the answer to `line` says once more, if it was told of them.
-    pub fn once_more(&self, line: &str) -> Option<String> {
-        let again = self.again.lock().ok()?;
-        let told = again.iter().find(|(of, ..)| of == line);
-        told.map(|(_, words, _)| words.clone())
+    /// The words the answer to `line`, said at `said_us`, says once more, if there are any. What came from a picture is
+    /// from one still: as plain words the next answer copied it for what is in view then (Reviewer 4 on #13006).
+    pub fn once_more(&self, line: &str, said_us: u64) -> Option<String> {
+        let (words, pictured) = {
+            let again = self.again.lock().ok()?;
+            let one = again.iter().find(|one| one.line == line)?;
+            (one.words.clone(), one.pictured)
+        };
+        if pictured {
+            self.took_a_picture(line, said_us);
+        }
+        Some(words)
     }
 
     /// The act the "wait" `last` ended, until it was gone on with; `act`, as [`act_ended`] finds it now.
@@ -1032,7 +1054,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             paused.take_if(|paused| paused.told.began_us <= forgot_us);
         }
         if let Ok(mut again) = self.again.lock() {
-            again.retain(|(.., told_us)| *told_us > forgot_us);
+            again.retain(|one| one.told_us > forgot_us);
         }
     }
 

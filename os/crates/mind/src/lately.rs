@@ -33,13 +33,6 @@ offered and they say yes to, you do now, by its function, with what the two of y
 said yet, like how long, you ask first. To anything else you say what you think of it: this time you don't \
 keep the talk going by asking.";
 
-/// Told with the lamp's last words, where the one who heard them has just spoken. Asked to say them again, it could only
-/// write them anew, and told a story with another ending each time (Mirror PM, 27 Dec): the words are here, and the mark
-/// says those.
-pub(crate) const AGAIN: &str = "\n\nYou still have your last words, just as you said them. When they want to hear those \
-once more, write [again] and nothing else: it says them for you, all of them as they were. One word of them that they \
-didn't catch, or a shorter, simpler or other telling, is yours to say, without the mark.";
-
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
 const DEEDS: &str = "\n\nWhat you have done lately, newest last, what it was -> what it is since:";
 
@@ -261,15 +254,15 @@ impl Mind {
         note_with(own, &told, Some(self))
     }
 
-    /// The lamp's last words, for the one who heard them to hear once more ([`AGAIN`]): said to their end, and none that
-    /// are told to nobody again ([`Mind::untold`]). Those that came from a picture too: they are said as what was said
-    /// then, and there is nothing here to copy for what is in view now.
+    /// The lamp's last words, for the one who heard them to hear once more ([`crate::say_again`]): said to their end, and none that
+    /// are told to nobody again ([`Mind::untold`]). Those that came from a picture too, as what was said then: with whether
+    /// they did.
     pub(crate) fn last_words<'a>(
         &self,
         own: &'a [Own],
         now: &Sayer,
         world: Option<&Value>,
-    ) -> Option<&'a str> {
+    ) -> Option<(&'a str, bool)> {
         let told = Told {
             now: Some(now),
             world,
@@ -277,7 +270,8 @@ impl Mind {
             ..Told::default()
         };
         let (_, said) = just_said(own, &told, Some(self))?;
-        self.untold(&said.of).is_none().then_some(said.text.trim())
+        let words = (said.text.trim(), self.held.from_a_picture(&said.of));
+        self.untold(&said.of).is_none().then_some(words)
     }
 
     /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a

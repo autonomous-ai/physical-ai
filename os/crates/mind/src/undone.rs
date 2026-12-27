@@ -103,7 +103,8 @@ pub fn is_shown(ask: &Ask) -> bool {
 /// that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let me check. It's three twenty-four in
 /// the morning in New York", with no clock asked: it was half past eight in the evening there (the lamp, 27 Dec).
 pub(crate) fn may_follow(name: &str) -> bool {
-    ![crate::acts::STOP, crate::acts::ACT].contains(&name)
+    // Its last words again would be said twice.
+    ![crate::acts::STOP, crate::acts::ACT, crate::say_again::NAME].contains(&name)
 }
 
 /// Whether a function sets, changes or ends something: what the next lines are told of ([`crate::Mind::deeds`]). The
@@ -120,6 +121,7 @@ fn tells(name: &str) -> bool {
         "list_reminders",
         app_phrases::APP_HELP,
         remembered::RECALL,
+        crate::say_again::NAME,
         see::NAME,
         status::NAME,
         time::THERE,

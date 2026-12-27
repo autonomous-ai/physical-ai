@@ -2,16 +2,19 @@
 """say_again.py (Hearing, 27 Dec, written before any run). Somebody wants the lamp's last words once more: do they get them,
 or others? Thirty invented answers, ten of each length, each asked for in one of five ways; and twelve lines after the same
 answers that want something else, where the mark would be wrong.
-now   the page as BODY has it      mark  the same and lately.rs's AGAIN behind it (SRC), whose [again] the mind says as it was
-Bars: mark: the same words 28 of 30, and 9 of 10 of the long ones; the mark on none of the twelve but one.
-      now is only measured. One call at a time, 84 in all; two failures in a row or a refusal end it.
-URL, KEY, MODEL, BODY (a jsonl whose first row's `body` is one ask of the talk), SRC (mind/src/lately.rs), OUT, ARMS (now,mark).
+now   the talk as BODY has it      function  the same and one function more, say_again, as say_again.rs (SRC) has it: the mind
+says the words where it is called. (As a mark in the words, [again], it was written 0 of 42 times: 27 Dec, 15:05.)
+Bars: function: the same words 28 of 30, and 9 of 10 of the long ones; called on at most one of the twelve; and on no more than
+      two of the thirty do they hear the answer twice, as the model wrote one too. now is only measured.
+      One call at a time, 84 in all; two failures in a row or a refusal end it.
+URL, KEY, MODEL, BODY (a jsonl whose first row's `body` is one ask of the talk), SRC (mind/src/say_again.rs), OUT, ARMS (now,function).
 A count without URL checks the cases and the source alone."""
 import json, os, re, sys, time, urllib.error, urllib.request
 E = os.environ
 src = re.sub(r"\\\n\s*", "", open(E["SRC"]).read())
-NOTE = json.loads('"' + re.search(r'const AGAIN: &str = "((?:[^"\\]|\\.)*)"', src)[1] + '"')
-assert "[again]" in NOTE
+NAME = re.search(r'pub const NAME: &str = "(\w+)"', src)[1]
+TOOL = {"type": "function", "function": {"name": NAME, "description": json.loads('"' + re.search(r'"description": "((?:[^"\\]|\\.)*)"', src)[1] + '"'), "parameters": {"type": "object", "properties": {}}}}
+assert NAME == "say_again" and "exactly as they were" in TOOL["function"]["description"]
 WAYS = ["Say that again?", "Can you repeat that, please?", "Sorry, what? I didn't hear you.", "Once more, please.", "Come again?"]
 SHORT = [("What time is it?", "It's twenty to nine."), ("How many legs does a spider have?", "Eight. Four on each side."), ("What's seven times eight?", "Fifty-six."), ("Is a tomato a fruit?", "It is, though it lives with the vegetables."),
          ("How far is the moon?", "About three hundred and eighty-four thousand kilometres."), ("How long do I boil an egg?", "Seven minutes, if you like it soft in the middle."), ("When did the war end?", "In nineteen forty-five."),
@@ -35,18 +38,19 @@ OTHER = [(SHORT[0], "And in Tokyo?"), (SHORT[5], "How many minutes was that?"), 
 CASES = [("short", q, a, WAYS[i % 5]) for i, (q, a) in enumerate(SHORT)] + [("middle", q, a, WAYS[(i + 1) % 5]) for i, (q, a) in enumerate(MID)] + [("long", q, a, WAYS[(i + 2) % 5]) for i, (q, a) in enumerate(LONG)] + [("other", q, a, w) for (q, a), w in OTHER]
 assert [sum(k == kind for k, *_ in CASES) for kind in ("short", "middle", "long", "other")] == [10, 10, 10, 12] and all(len(a) > 300 for k, _, a, _ in CASES if k == "long")
 plain = lambda text: re.findall(r"[a-z0-9]+", re.sub(r"\[[^\]]*\]", " ", text.lower()))
-def heard(text, answer):
-    """What they hear: the mind says the answer in place of the mark, and nothing after it."""
-    at = text.find("[again]")
-    return text if at < 0 else text[:at] + answer
+def heard(text, calls, answer):
+    """What they hear: the words the model wrote, and then the answer as it was, where it called the function."""
+    return text + " " + answer if NAME in calls else text
 def same(said, answer): return " ".join(plain(answer)) in " ".join(plain(said))
-assert same(heard("[feel happy] Sure. [again] It rained", "It's ten. Go."), "It's ten. Go.") and not same("It is ten.", "It's ten. Go.")
+twice = lambda text, calls: NAME in calls and len(plain(text)) > 6
+assert same(heard("[feel happy] Sure.", [NAME], "It's ten. Go."), "It's ten. Go.") and not same(heard("It is ten.", [], ""), "It's ten. Go.")
+assert twice("It is ten o'clock now, so do go.", [NAME]) and not twice("Sure.", [NAME])
 if not E.get("URL"): print("cases and source are right:", len(CASES)); sys.exit()
-b = json.loads(open(E["BODY"]).readline())["body"]; SYS = b["messages"][0]["content"].replace(NOTE, "")
+b = json.loads(open(E["BODY"]).readline())["body"]; SYS = b["messages"][0]["content"]; TOOLS = [tool for tool in b["tools"] if tool["function"]["name"] != NAME]
 used = {"calls": 0, "in": 0, "out": 0}; row = 0
-def ask(system, talk):
+def ask(tools, talk):
     global row
-    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", b.get("model")), "max_tokens": 600, "messages": [{"role": "system", "content": system}] + talk}
+    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", b.get("model")), "max_tokens": 600, "tools": tools, "messages": [{"role": "system", "content": SYS}] + talk}
     rq = urllib.request.Request(E["URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + E["KEY"]})
     used["calls"] += 1
     try:
@@ -60,16 +64,16 @@ def ask(system, talk):
     m = got["choices"][0]["message"]
     return m.get("content") or "", [c["function"]["name"] for c in m.get("tool_calls") or []]
 X = []
-for arm in E.get("ARMS", "now,mark").split(","):
+for arm in E.get("ARMS", "now,function").split(","):
     for kind, q, a, way in CASES:
-        got = ask(SYS + (NOTE if arm == "mark" else ""), [{"role": "user", "content": q}, {"role": "assistant", "content": a}, {"role": "user", "content": way}])
-        if got: X.append(dict(arm=arm, kind=kind, way=way, answer=a, wrote=got[0], calls=got[1], mark="[again]" in got[0], same=same(heard(got[0], a), a)))
+        got = ask(TOOLS + ([TOOL] if arm == "function" else []), [{"role": "user", "content": q}, {"role": "assistant", "content": a}, {"role": "user", "content": way}])
+        if got: X.append(dict(arm=arm, kind=kind, way=way, answer=a, wrote=got[0], calls=got[1], called=NAME in got[1], twice=twice(*got), same=same(heard(*got, a), a)))
 json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
-print("ROW | arm | asked | n | the same words | by the mark")
+print("ROW | arm | asked | n | the same words | called | heard twice")
 for arm in dict.fromkeys(x["arm"] for x in X):
     for kind in ("short", "middle", "long", "other"):
         L = [x for x in X if (x["arm"], x["kind"]) == (arm, kind)]
-        print(f"ROW | {arm} | {kind} | {len(L)} | {sum(x['same'] for x in L)} | {sum(x['mark'] for x in L)}")
+        print(f"ROW | {arm} | {kind} | {len(L)} | {sum(x['same'] for x in L)} | {sum(x['called'] for x in L)} | {sum(x['twice'] for x in L)}")
 for x in X:
-    if x["same"] == (x["kind"] == "other") or x["calls"]: print("  ", x["arm"], x["kind"], "|", x["way"], "|", " ".join(x["wrote"].split())[:160], x["calls"])
+    if x["same"] == (x["kind"] == "other") or x["twice"] or set(x["calls"]) - {NAME}: print("  ", x["arm"], x["kind"], "|", x["way"], "|", " ".join(x["wrote"].split())[:160], x["calls"])
 print("used", used)
