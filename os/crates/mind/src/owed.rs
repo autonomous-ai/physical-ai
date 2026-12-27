@@ -1,5 +1,5 @@
-//! A reminder or timer that is due, said by the talker. `schedule/due` says one is, without the
-//! person's words; the mind reads those from `pai-schedule` and asks `pai-act` for a turn to talk,
+//! A reminder or timer that is due, said by the talker. The mind checks the delivery
+//! in `schedule/due` with `pai-schedule` and asks `pai-act` for a turn to talk,
 //! as for any remark. `pai-act` then has the mind word it (`mind/moment`), knowing the room.
 //!
 //! - It is what a person asked for, so its ask says so (`asked_by`), and no hold of the lamp's own
@@ -368,7 +368,10 @@ fn plain(item: &Value) -> String {
             .trim_end()
             .to_owned();
     }
-    format!("{begins} {text}").trim_end().to_owned()
+    match pai_msgs::ring_label(item["kind"].as_str().unwrap_or_default(), text) {
+        Some(label) => format!("{begins} {label}"),
+        None => begins.to_owned(),
+    }
 }
 
 /// The `kind` of an [`Owed::item`] that is ended work.
@@ -2424,6 +2427,18 @@ mod tests {
         item["you_do_it"] = json!(false);
         assert!(told_of(&item).get("stands").is_none());
         assert_eq!(plain(&item), "You have a reminder. check the train");
+    }
+
+    #[test]
+    fn a_timer_with_only_its_kind_as_a_label_says_it_once() {
+        for text in ["timer", " Timer ", ""] {
+            let words = plain(&json!({"kind":"timer","text":text}));
+            assert_eq!(words, "Your timer is done.");
+        }
+        let named = plain(&json!({"kind":"timer","text":"egg timer"}));
+        assert_eq!(named, "Your timer is done. egg timer");
+        let different = plain(&json!({"kind":"reminder","text":"timer"}));
+        assert_eq!(different, "You have a reminder. timer");
     }
 
     fn one(delivery: u64) -> ScheduleDue {

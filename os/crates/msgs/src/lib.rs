@@ -207,6 +207,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "skill.words"),
+    (ScheduleDue::TOPIC, "yours.words"),
+    (ScheduleDue::TOPIC, "told"),
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
@@ -4098,6 +4102,10 @@ mod tests {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
+                ("schedule/due", "oldest.words"),
+                ("schedule/due", "skill.words"),
+                ("schedule/due", "yours.words"),
+                ("schedule/due", "told"),
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),

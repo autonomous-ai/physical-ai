@@ -4,9 +4,10 @@
 //! - In a private room every line is told the words of each, as it hears and changes each
 //!   (`PAI_PRIVATE_ROOM`). Else the words of one are told to whoever set it, and of one nobody knows
 //!   the setter of to all; of somebody else's only that there is one.
-use pai_msgs::{ScheduleNext, ScheduledItem, ScheduledKind};
+use pai_msgs::{ScheduleNext, ScheduleTold, ScheduleWords, ScheduledItem, ScheduledKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::time::Duration;
 
 /// The timers and reminders as `world` has them; none while nobody knows.
 pub fn of(world: &Value) -> Option<ScheduleNext> {
@@ -23,12 +24,73 @@ pub enum To<'a> {
 }
 
 impl To<'_> {
-    fn hears(self, item: &ScheduledItem) -> bool {
+    fn hears(self, setter: Option<&str>) -> bool {
         match self {
             To::Room => true,
-            To::One(person) => item.person.is_none() || item.person.as_deref() == person,
+            To::One(person) => setter.is_none() || setter == person,
         }
     }
+}
+
+/// Only the owner of the words, or the room where everybody hears them, gets the label.
+fn named(words: &ScheduleWords, to: To<'_>) -> String {
+    if !to.hears(words.person.as_deref()) {
+        return "timer or reminder for somebody else".into();
+    }
+    let kind = match words.kind {
+        ScheduledKind::Timer => "timer",
+        ScheduledKind::Reminder => "reminder",
+        ScheduledKind::Skill => unreachable!("validated speech"),
+    };
+    match pai_msgs::ring_label(kind, &words.text) {
+        Some(label) => format!("{kind} {}", json!(label)),
+        None if words.kind == ScheduledKind::Timer => "timer without a name".into(),
+        None => kind.to_owned(),
+    }
+}
+
+/// The occurrence that left the upcoming list. Older publishers give only its identity.
+pub fn due(world: &Value, to: To<'_>) -> Option<String> {
+    let due = world["signals"]["due"].as_object()?;
+    let Some(words) = due
+        .get("words")
+        .and_then(|v| ScheduleWords::deserialize(v).ok())
+        .filter(|v| v.check().is_ok())
+    else {
+        return Some("A timer or a reminder".into());
+    };
+    Some(format!("The {}", named(&words, to)))
+}
+
+/// The same deeds in both minds, with the age of the acknowledgement rather
+/// than the age of the deadline. The talk merges them with its other deeds.
+pub fn announced(
+    world: &Value,
+    to: To<'_>,
+    wall_ms: u64,
+    now_us: u64,
+    forgot_us: u64,
+) -> Vec<(Duration, String)> {
+    // World and the listener can hear about the same forget in either order.
+    let forgot_us = forgot_us.max(world["happened"]["forgot_us"].as_u64().unwrap_or_default());
+    let since_forget = Duration::from_micros(now_us.saturating_sub(forgot_us));
+    let Ok(list) = Vec::<ScheduleTold>::deserialize(&world["signals"]["told"]) else {
+        return Vec::new();
+    };
+    if ScheduleTold::check_list(&list).is_err() {
+        return Vec::new();
+    }
+    list.iter()
+        .filter_map(|one| {
+            let since = Duration::from_millis(wall_ms.checked_sub(one.said_unix_ms as u64)?);
+            (since < crate::OWN_KEEPS && (forgot_us == 0 || since < since_forget)).then(|| {
+                (
+                    since,
+                    format!("you already announced the {}", named(&one.words, to)),
+                )
+            })
+        })
+        .collect()
 }
 
 /// The same for the thinking, which hears people ask for them: that its voice keeps each and says it by
@@ -40,7 +102,7 @@ pub fn voices(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     let mut told = String::new();
     for item in &ahead.items {
         let (day, time) = item.due_local.split_once('T').unwrap_or_default();
-        let what = match to.hears(item) {
+        let what = match to.hears(item.person.as_deref()) {
             true if !item.text.trim().is_empty() => json!(item.text).to_string(),
             true => match item.kind {
                 ScheduledKind::Timer => "a timer".to_owned(),
@@ -122,13 +184,21 @@ pub(crate) fn told_here(
         return "No timers, reminders or scheduled skills are coming up.".to_owned();
     }
     let mut told = String::from("Upcoming timers, reminders and scheduled skills, soonest first:");
-    for item in ahead.items.iter().filter(|item| to.hears(item)) {
+    for item in ahead
+        .items
+        .iter()
+        .filter(|item| to.hears(item.person.as_deref()))
+    {
         told.push_str(&one(item, now_ms));
         if let Some((person, desk)) = item.person.as_deref().zip(world) {
             told.push_str(&format!(" ({})", setter(person, desk)));
         }
     }
-    let others = ahead.items.iter().filter(|item| !to.hears(item)).count();
+    let others = ahead
+        .items
+        .iter()
+        .filter(|item| !to.hears(item.person.as_deref()))
+        .count();
     if others > 0 {
         told.push_str(&format!("\n- {others} that somebody else set"));
     }
@@ -217,6 +287,46 @@ mod tests {
             {"id": 13, "kind": "reminder", "text": "say \"done\"", "set_unix_ms": 0,
              "due_unix_ms": 18_000_000, "due_local": "2026-12-25T15:00", "again": true},
         ], "more": 0}}})
+    }
+
+    #[test]
+    fn the_timer_without_a_name_is_due_and_announced_while_bread_still_has_time() {
+        let words = json!({"kind":"timer","text":"Timer"});
+        let w = json!({"signals":{"due":{"words":words},
+            "told":[{"id":1,"delivery":1,"said_unix_ms":1000,"words":words}]},
+            "self":{"timers":{"items":[{"id":2,"kind":"timer","text":"bread",
+                "set_unix_ms":0,"due_unix_ms":36000,"due_local":"2026-12-25T10:00"}],"more":0}}});
+        assert_eq!(due(&w, To::Room).unwrap(), "The timer without a name");
+        assert!(voices(&of(&w).unwrap(), To::Room, 1000).contains("\"bread\""));
+        let deeds = announced(&w, To::Room, 5000, 9_000_000, 0);
+        assert_eq!(deeds[0].1, "you already announced the timer without a name");
+    }
+
+    #[test]
+    fn the_timer_keeps_its_audience_through_the_due_notice_and_the_deed() {
+        let words = json!({"kind":"timer","text":"eggs","person":ANA});
+        let w = json!({"signals":{"due":{"words":words},
+            "told":[{"id":1,"delivery":1,"said_unix_ms":1000,"words":words}]}});
+        for to in [
+            To::Room,
+            To::One(Some(ANA)),
+            To::One(None),
+            To::One(Some("p-ffffffffffffffff")),
+        ] {
+            let allowed = matches!(to, To::Room | To::One(Some(ANA)));
+            assert_eq!(due(&w, to).unwrap().contains("eggs"), allowed);
+            let deeds = announced(&w, to, 5_000, 9_000_000, 0);
+            assert_eq!(deeds[0].0, Duration::from_secs(4));
+            assert_eq!(deeds[0].1.contains("eggs"), allowed);
+            assert!(!deeds[0].1.contains(ANA));
+            assert!(announced(&w, to, 999, 9_000_000, 0).is_empty());
+            assert!(announced(&w, to, 5_000, 9_000_000, 5_000_000).is_empty());
+            assert_eq!(announced(&w, to, 5_000, 9_000_000, 4_999_999), deeds);
+            assert!(
+                announced(&w, to, 1_000 + crate::OWN_KEEPS.as_millis() as u64, 0, 0).is_empty()
+            );
+            assert!(announced(&w, to, 1_000 + 8 * 3_600_000, 0, 0).is_empty());
+        }
     }
 
     #[test]

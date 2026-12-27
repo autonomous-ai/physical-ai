@@ -177,8 +177,11 @@ fn every_items_words(
         .filter(|page| page["ok"] == true)?;
         for item in page["items"].as_array()? {
             let ring = ring_words(cache.owners(), item["kind"] == "timer");
-            let text = item["text"].as_str()?.trim();
-            words.push(format!("{ring} {text}").trim_end().to_owned());
+            let kind = item["kind"].as_str().unwrap_or_default();
+            words.push(match pai_msgs::ring_label(kind, item["text"].as_str()?) {
+                Some(label) => format!("{ring} {label}"),
+                None => ring.to_owned(),
+            });
         }
         match page["next_after_id"].as_u64() {
             Some(next) if next > after_id => after_id = next,
@@ -361,6 +364,10 @@ mod tests {
                 _ => json!({"ok": true, "items": [{"id": 4, "kind": "timer", "text": "tea"}]}),
             })
         };
+        let unnamed = every_items_words(&one.cache, |_| {
+            Some(json!({"ok": true, "items": [{"id":5, "kind":"timer","text":"Timer"}]}))
+        });
+        assert_eq!(unnamed.unwrap(), ["Your timer is done."]);
         let words = every_items_words(&one.cache, list).unwrap();
         assert_eq!(
             words,
