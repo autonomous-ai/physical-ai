@@ -9823,11 +9823,10 @@ async fn the_handoff_says_what_the_first_report_already_knows() {
 struct JobChoices(Arc<Scripted>);
 impl crate::model::Model for JobChoices {
     fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
-        if ask.messages[0]["content"]
-            .as_str()
-            .is_some_and(|text| text.starts_with("A lamp that talks with people at home hands"))
-        {
+        if ask.what == "whether a fact goes with a job" {
             self.0.ask(ask)
+        } else if crate::undone::is_counts_on(&ask) {
+            Scripted::new(vec![Turn::says(&["no"])]).ask(ask)
         } else {
             Scripted::new(vec![Turn::says(&["1 stands\n2 stands\n3 stands"])]).ask(ask)
         }
@@ -9963,12 +9962,10 @@ struct PausedJob(mpsc::UnboundedSender<mpsc::Sender<crate::model::Piece>>);
 impl crate::model::Model for PausedJob {
     fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
         let (tx, rx) = mpsc::channel(4);
-        if ask.messages[0]["content"]
-            .as_str()
-            .unwrap()
-            .starts_with("A lamp that talks with people at home hands")
-        {
+        if ask.what == "whether a fact goes with a job" {
             self.0.send(tx).unwrap();
+        } else if crate::undone::is_counts_on(&ask) {
+            return Scripted::new(vec![Turn::says(&["no"])]).ask(ask);
         } else {
             return Scripted::new(vec![Turn::says(&["1 stands\n2 stands\n3 stands"])]).ask(ask);
         }
@@ -10238,11 +10235,7 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
     struct Both(mpsc::UnboundedSender<mpsc::Sender<Piece>>, Arc<Scripted>);
     impl crate::model::Model for Both {
         fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
-            if ask.messages[0]["content"]
-                .as_str()
-                .unwrap()
-                .starts_with("A small robot, a desk lamp")
-            {
+            if ask.what == "which let-offs stand" {
                 let (tx, rx) = mpsc::channel(2);
                 self.0.send(tx).unwrap();
                 rx
