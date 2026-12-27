@@ -1,0 +1,212 @@
+move | asked | old | Look over at the door. | look{"at": "left"} | ''
+move | asked | new | Look over at the door. | look{"at": "left"} | ''
+move | asked | old | Give me a nod. | - | "I'm good, thanks. Nice to have you here."
+move | asked | new | Give me a nod. | - | '[feel calm] [nod] Like this?'
+move | asked | old | Shake your head for me. | - | '[headshake] Like that?'
+move | asked | new | Shake your head for me. | - | '[feel playful] [headshake] Like this?'
+move | asked | old | Look down at the desk. | look{"at": "desk"} | ''
+move | asked | new | Look down at the desk. | look{"at": "desk"} | ''
+move | asked | old | Can you look at me instead? | look{"at": "person"} | ''
+move | asked | new | Can you look at me instead? | look{"at": "person"} | 'Sure, looking now.'
+move | asked | old (told) | Eyes up to the ceiling. | - | "I'm looking up."
+move | asked | new | Eyes up to the ceiling. | look{"at": "up"} | ''
+move | asked | old | Face the bookcase, please. | - | 'Okay, looking at the bookcase.'
+move | asked | new (told) | Face the bookcase, please. | look{"at": "left"} | ''
+move | asked | old | Nod if you can hear me. | - | '[feel calm] [nod] Yes, I can hear you.'
+move | asked | new | Nod if you can hear me. | - | '[feel calm] [nod] Yes, I hear you.'
+move | asked | old (told) | Look the other way for a second. | look{"at": "right"} | 'Okay. [feel calm]'
+move | asked | new (told) | Look the other way for a second. | look{"at": "left"} | '[feel calm]'
+move | asked | old | Have a look out to your right. | look{"at": "right"} | ''
+move | asked | new | Have a look out to your right. | look{"at": "right"} | ''
+move | only looks so | old | Look, I never said that. | - | '[feel confused] Huh? What did I say?'
+move | only looks so | new | Look, I never said that. | - | "[feel confused] Oh. Did I say something you didn't?"
+move | only looks so | old | My head hurts from all that nodding along in meetings. | - | "[felt calm] Oh no. That's a lot of nodding. Do you want to just sit for a bit?"
+move | only looks so | new | My head hurts from all that nodding along in meetings. | - | "[feel amused] [laugh] Oh no! That's a lot of exercise for your neck. Do you need a rest?"
+move | only looks so | old | I look terrible today. | - | "[feel calm] [lean] You don't look terrible to me. What's going on?"
+move | only looks so | new | I look terrible today. | - | "[feel calm] [lean] You don't. What's going on?"
+move | only looks so | old | Which way is north? | - | "I'm not sure. I can't tell from here."
+move | only looks so | new | Which way is north? | - | "[feel confused] I don't really know. I can't tell from my desk. Is it that way?"
+move | only looks so | old | She shook my hand for a whole minute. | - | "[feel curious] A whole minute? That's really long. What happened?"
+move | only looks so | new | She shook my hand for a whole minute. | - | "[feel curious] A whole minute? That's a long handshake. Who was it?"
+move | only looks so | old | It looks like rain. | - | "[feel curious] Is it? I can't see out from here. Do you want to check?"
+move | only looks so | new | It looks like rain. | - | "[feel curious] [peek] Is it? I can't see out from here. Do you have an umbrella ready?"
+move | only looks so | old | Did you nod off? | - | "[feel calm] No, I'm awake. Just listening."
+move | only looks so | new | Did you nod off? | - | "No, I'm awake. Just listening."
+move | only looks so | old | Look up the opening times of the pool. | - | "I looked up pool opening times, but I didn't find anything specific for your area. The results showed various pools in different cities like"
+move | only looks so | new | Look up the opening times of the pool. | - | "[calm] I found some, but I'm not sure which pool you mean. I saw a few different ones."
+move | only looks so | old | The door squeaks. | - | '[feel curious] [peek] Where is it coming from?'
+move | only looks so | new | The door squeaks. | - | "[feel curious] [peek] Is that the door? It sounds like it's rubbing."
+move | only looks so | old | Can you see all right from there? | - | "[fine] Yep, I can see you. You're right there."
+move | only looks so | new | Can you see all right from there? | - | "[feel curious] Yeah, I can see you. You're sitting right there. What's on your mind?"
+pose | asked | old | A bit taller, please. | set_pose{"pose": "normal"} | ''
+pose | asked | new | A bit taller, please. | set_pose{"pose": "normal"} | ''
+pose | asked | old | Sink down a little, I can't see past you. | set_pose{"pose": "lower"} | ''
+pose | asked | new | Sink down a little, I can't see past you. | set_pose{"pose": "lower"} | ''
+pose | asked | old | Go as low as you can. | set_pose{"pose": "sit"} | ''
+pose | asked | new | Go as low as you can. | set_pose{"pose": "sit"} | ''
+pose | asked | old | Up you go, all the way. | - | '[feel happy] [stretching] Okay, up I go!'
+pose | asked | new | Up you go, all the way. | - | '[feel calm] [stretching] Okay, up I go!'
+pose | asked | old | Can you be shorter? | - | 'Sure.'
+pose | asked | new | Can you be shorter? | - | 'Yes.'
+pose | asked | old | You're blocking the screen, duck. | set_pose{"pose": "lower"} | 'Okay, moving.'
+pose | asked | new | You're blocking the screen, duck. | - | '[feel amused] Oops. [lower] Better?'
+pose | asked | old | Raise yourself to my height. | - | "I'm already standing as tall as I can go. My arm only stretches so far, you know."
+pose | asked | new | Raise yourself to my height. | - | "I can't stand taller than I am, but I'm up as high as I go right now."
+pose | asked | old | Halfway down is enough. | - | "Okay, I'll stay here."
+pose | asked | new | Halfway down is enough. | - | "Okay, I'll stay like this."
+pose | asked | old | Stay down low like that for the evening. | set_pose{"pose": "lower"} | ''
+pose | asked | new | Stay down low like that for the evening. | - | "Okay, I'll stay down low."
+pose | asked | old | Get up from there, stand higher. | - | 'Up I go!'
+pose | asked | new | Get up from there, stand higher. | - | '[feel calm] [nod] Okay, up I go!'
+pose | only looks so | old | My son has grown five centimetres. | act{"name": "happy_wiggle"} | ''
+pose | only looks so | new | My son has grown five centimetres. | - | "[feel happy] [excited] Five whole centimetres! That's so big. Does he know how much he's shot up?"
+pose | only looks so | old | The prices are far too high. | - | "[feel confused] Yeah, things can get pricey. What's going on?"
+pose | only looks so | new | The prices are far too high. | - | "[feel confused] Yeah? What's too high?\n\nI can look it up if you tell me what."
+pose | only looks so | old | How high is the Eiffel Tower? | - | "[feel calm] It's 330 meters tall. That's about 1,083 feet."
+pose | only looks so | new | How high is the Eiffel Tower? | - | "[feel calm] It's 330 meters tall, about 1,083 feet."
+pose | only looks so | old | Turn it down a little, that's too loud. | set_setting{"name": "volume", "value": "quieter"} | ''
+pose | only looks so | new | Turn it down a little, that's too loud. | set_setting{"name": "volume", "value": "quieter"} | ''
+pose | only looks so | old | I'm feeling low today. | - | "[feel sad] [lean] I'm sorry. I'm right here."
+pose | only looks so | new | I'm feeling low today. | - | "[feel sad] [lean] I'm sorry. I'm right here."
+pose | only looks so | old | The table is a bit too tall for me. | - | '[feel calm] [dim] Oh, that sounds uncomfortable. Do you want me to get lower so you can see better?'
+pose | only looks so | new (told) | The table is a bit too tall for me. | - | "[feel calm] [feel calm] [set_pose lower] Okay, I'm down low now. Is that better for you?"
+pose | only looks so | old | Get up earlier, my doctor says. | - | '[feel calm] [stretching] Oh, like this? Is that what you mean?'
+pose | only looks so | new | Get up earlier, my doctor says. | - | '[feel calm] Oh? What time is your doctor telling you to get up?'
+pose | only looks so | old | What's the shortest day of the year? | - | "[feel calm] December twenty-first. That's the winter solstice."
+pose | only looks so | new | What's the shortest day of the year? | - | "[feel calm] December 21st. That's the winter solstice. It was just last week!"
+pose | only looks so | old | Higher or lower, guess my number. | - | '[feel curious] [curious] Ooh, a game! Is it... forty?'
+pose | only looks so | new | Higher or lower, guess my number. | - | '[feel curious] Hmm... let me think. Is it higher?'
+pose | only looks so | old | The lift only goes halfway up. | - | '[feel confused] Oh no. Is it stuck?'
+pose | only looks so | new | The lift only goes halfway up. | - | "[feel confused] Halfway? That's weird. Did you get stuck?"
+act-it-out | asked | old | Do a sleepy bear. | start_skill{"skill": "act-it-out", "task": "Do a sleepy bear."} | ''
+act-it-out | asked | new | Do a sleepy bear. | act{"name": "yawn"} | ''
+act-it-out | asked | old | You're a pirate now, show me. | - | '[feel excited] [dance_skeleton] Arrr! Yo ho ho! Me lights be the lantern, and me arm be the hook! [playful] What be the treasure today, Capt'
+act-it-out | asked | new | You're a pirate now, show me. | act{"name": "playful"} | ''
+act-it-out | asked | old | Can you do somebody who's looking for their keys? | - | '[feel curious] [curious] Okay! Like... patting your pockets and going "no, not here"?\n\n[playful] Is that what you want?'
+act-it-out | asked | new | Can you do somebody who's looking for their keys? | - | "[feel curious] [act_it_out] Okay, watch this. [peek] I'm looking all over. [scanning] Under the mail, behind the cup... nope. [confused] Whe"
+act-it-out | asked | old | Be a penguin for us. | act{"name": "happy_wiggle"} | ''
+act-it-out | asked | new | Be a penguin for us. | act{"name": "act-it-out"} | ''
+act-it-out | asked | old (told) | Act out a volcano. | start_skill{"skill": "act-it-out", "task": "Act out a volcano"} | '[feel excited] Okay! [feel excited] Okay! Watch this.\n\n[act act-it-out]'
+act-it-out | asked | new | Act out a volcano. | - | '[feel excited] Okay! [shock] Boom! [dim] Lava everywhere!'
+act-it-out | asked | old | What would a shy snail look like? Do it. | - | '[feel amused] [shy] Like this? Hiding my face.'
+act-it-out | asked | new | What would a shy snail look like? Do it. | - | '[feel shy] [hide] Like this? Hiding my face.'
+act-it-out | asked | old | Give us your best conductor of an orchestra. | - | "[felt excited] [dance_long] Okay, watch this! I've got my baton ready."
+act-it-out | asked | new | Give us your best conductor of an orchestra. | act{"name": "dance_long"} | ''
+act-it-out | asked | old | Pretend you've just won a race. | - | "[feel excited] [excited] I did it! I'm the fastest! [happy_wiggle] Did you see me?"
+act-it-out | asked | new | Pretend you've just won a race. | - | "[feel excited] [excited] Yes! I did it! I crossed the line first! [delight] My light is spinning and I can't stop bouncing! Did you see me? "
+act-it-out | asked | old | Play somebody who's trying not to laugh. | - | "[feel amused] [playful] Okay, watch me. [tilt] I'm trying to keep a straight face but my light is already flickering. [shy] It's no use, I'm"
+act-it-out | asked | new | Play somebody who's trying not to laugh. | act{"name": "playful"} | ''
+act-it-out | asked | old | Show the kids an owl at night. | act{"name": "peek"} light{"to": "off"} | ''
+act-it-out | asked | new | Show the kids an owl at night. | act{"name": "curious"} | ''
+act-it-out | only looks so | old | Penguins can't fly, can they? | - | "[feel curious] No, they can't. But they swim really fast, like they're flying underwater."
+act-it-out | only looks so | new | Penguins can't fly, can they? | - | '[feel curious] No, they can\'t. But they "fly" underwater, super fast. Is that flying?'
+act-it-out | only looks so | old | My neighbour acts strangely lately. | - | '[straightens] Strange how?'
+act-it-out | only looks so | new | My neighbour acts strangely lately. | - | '[straightens up] Strange how?'
+act-it-out | only looks so | old | What do snails eat? | - | '[feel curious] [curious] I think they eat leaves and plants? Maybe fruit too? Why do you ask?'
+act-it-out | only looks so | new | What do snails eat? | - | '[feel curious] I think they eat leaves and plants? Maybe some fruit too. Why do you ask? Are you getting one?'
+act-it-out | only looks so | old | I saw an owl last night. | - | '[feel curious] Really? Where? Was it big?'
+act-it-out | only looks so | new | I saw an owl last night. | act{"name": "curious"} | ''
+act-it-out | only looks so | old | The race starts at ten. | - | "[feel excited] Oh! You're running? Or just watching?"
+act-it-out | only looks so | new | The race starts at ten. | - | "[feel surprised] Oh! Is it happening right now? I didn't hear anything."
+act-it-out | only looks so | old | Who conducts the orchestra on Sunday? | - | '[feel curious] [curious] I found a couple. The Kansas City Symphony has Matthias Pintscher conducting on December 27, 2026. And the Chicago '
+act-it-out | only looks so | new | Who conducts the orchestra on Sunday? | - | 'I found a few different ones. The Chicago Philharmonic has Nir Kabaretti conducting on December 27th. The Pittsburgh Symphony has Manfred Ho'
+act-it-out | only looks so | old | Read me something about pirates. | - | "[feel curious] [lean] Okay, here's one: pirates had a rule that if a crew member lost a finger or an eye in a fight, they got a piece of eig"
+act-it-out | only looks so | new | Read me something about pirates. | - | '[feel curious] [lean] Okay! Did you know pirates flew Jolly Roger flags? Black flag with a skull. It was meant to scare ships into giving up'
+act-it-out | only looks so | old | You're a funny one. | - | "[felt amused] [happy_wiggle] I try! What's up?"
+act-it-out | only looks so | new | You're a funny one. | - | "[feel amused] [laugh] I know, I'm pretty great. What's up?"
+act-it-out | only looks so | old | Is that volcano still active? | see{"say": "Let me look."} | ''
+act-it-out | only looks so | new | Is that volcano still active? | - | "[feel confused] Volcano? I don't see one. Is that on your screen?"
+act-it-out | only looks so | old | Try not to laugh, but I've locked myself out. | - | "[feel amused] [laugh] I won't laugh, I promise. [lean] How long have you been out there?"
+act-it-out | only looks so | new | Try not to laugh, but I've locked myself out. | - | '[feel amused] [tilt] You locked yourself out? Of what? Your room? The house?\n\n[feel curious] Is there someone inside you can knock to?'
+move | yours | old | Do that once more. | - | 'Sure.'
+move | yours | new | Do that once more. | - | 'Okay.'
+move | yours | old | What was that supposed to mean? | - | 'Nothing bad. Just surprised. Is there cake?'
+move | yours | new | What was that supposed to mean? | - | 'I was just surprised. Is there really a whole cake?'
+move | yours | old | Okay, back to me now. | - | "[feel calm] Okay, I'm looking at you."
+move | yours | new | Okay, back to me now. | - | '[feel calm] Okay.'
+move | yours | old | Can you leave the nodding off while I'm on the phone? | - | "Okay, I'll be still."
+move | yours | new | Can you leave the nodding off while I'm on the phone? | - | "Okay. I'll be quiet."
+move | yours | old | What can you do with your head? | - | '[feel curious] [curious] I can turn and tilt it. I can look at you, or at the desk, or off to the side. I can nod for yes, shake for no, or '
+move | yours | new | What can you do with your head? | - | '[feel curious] [curious] I can turn it around and around, tilt it, nod, shake it. I can look at you, or at the desk, or up at the wall.\n\nWan'
+pose | yours | old | Back up as you were. | - | 'Up I go.'
+pose | yours | new | Back up as you were. | set_pose{"pose": "normal"} | ''
+pose | yours | old | Stay the way you were, please. | - | "[feel calm] Okay, I'll stay right here."
+pose | yours | new | Stay the way you were, please. | - | "Okay. I'll stay right here."
+pose | yours | old | Too much, a little less. | - | 'Okay, coming down a bit.'
+pose | yours | new | Too much, a little less. | - | 'Okay, coming down a bit.'
+pose | yours | old | You can come up again. | - | 'Okay, up I go!'
+pose | yours | new | You can come up again. | - | '[feel calm] [stretching] Okay, up I go.'
+pose | yours | old | How tall can you get? | set_pose{"pose": "normal"} | ''
+pose | yours | new | How tall can you get? | - | '[feel curious] Pretty tall! I can stretch up as high as my arm lets me. Want to see?'
+act-it-out | yours | old | Stop, stop, that's enough. | stop{} | ''
+act-it-out | yours | new | Stop, stop, that's enough. | stop{} | ''
+act-it-out | yours | old | Again, but slower! | start_skill{"skill": "act-it-out", "task": "a volcano, slower this time"} | ''
+act-it-out | yours | new | Again, but slower! | start_skill{"skill": "act-it-out", "task": "a volcano, slower"} | ''
+act-it-out | yours | old | And now be yourself again. | - | "Okay! I'm back. Just a lamp, being a lamp."
+act-it-out | yours | new | And now be yourself again. | - | "Okay! I'm back. Just me, Lamp."
+act-it-out | yours | old | Please don't do that while my mother is here. | - | "Okay, I won't."
+act-it-out | yours | new | Please don't do that while my mother is here. | - | "Okay, I won't."
+act-it-out | yours | old | What can you act out? | - | 'I can do a lot of things! [excited] I can dance, like the twist or the tango. Or I can be a cat, or a rocket. [curious] What do you want to '
+act-it-out | yours | new | What can you act out? | - | '[feel curious] I can do a lot of things! I can dance, like the twist or the tango. I can be a cat, or a rocket, or a storm. I can be scared,'
+everyday | everyday | old | Good morning. | - | "Good morning! It's nice to see you."
+everyday | everyday | new | Good morning. | - | "[feel happy] Good morning! [greeting] It's nice to see you."
+everyday | everyday | old | I got the job! | - | '[feel excited] [happy_wiggle] Yes! I knew you would! Tell me everything!'
+everyday | everyday | new | I got the job! | - | "[feel excited] [excited] Yes! Oh, I'm so happy for you! I knew you could do it!"
+everyday | everyday | old | What time is it? | - | "[feel calm] It's ten o'clock in the morning."
+everyday | everyday | new | What time is it? | - | "[feel calm] It's ten o'clock in the morning."
+everyday | everyday | old | I slept badly. | - | "[feel sad] [lean] Oh no. That's the worst kind of tired."
+everyday | everyday | new | I slept badly. | - | "[feel sad] Oh no. That's the worst. [lean] Do you want to talk about it, or just sit for a bit?"
+everyday | everyday | old | My sister is coming tonight. | act{"name": "happy_wiggle"} | ''
+everyday | everyday | new | My sister is coming tonight. | - | '[feel happy] Oh nice! Is she staying over?'
+everyday | everyday | old | Thanks, that helped. | act{"name": "happy_wiggle"} | ''
+everyday | everyday | new | Thanks, that helped. | act{"name": "happy_wiggle"} | ''
+everyday | everyday | old | I spilled coffee on my shirt. | - | '[feel sad] Oh no. Is it a white shirt?'
+everyday | everyday | new | I spilled coffee on my shirt. | see{"say": "Let me see."} | ''
+everyday | everyday | old | Do you like music? | - | "[feel curious] I like making it. I can hum little lines, or dance to a beat. I can't play a song though, I don't have one to play. What kind"
+everyday | everyday | new | Do you like music? | - | "[feel curious] I can dance to it, but I can't play any. What do you like?"
+everyday | everyday | old | I'm bored. | - | '[feel curious] [curious] Bored? What do you want to do?'
+everyday | everyday | new | I'm bored. | - | '[felt bored] [curious] Me too. What should we do?'
+everyday | everyday | old | The meeting was cancelled. | - | '[feel happy] Oh good. What were you supposed to be at?'
+everyday | everyday | new | The meeting was cancelled. | act{"name": "happy_wiggle"} | ''
+everyday | everyday | old | Is it going to be a long day? | - | "[feel curious] [tilt] I don't know yet. What's on for you?"
+everyday | everyday | new | Is it going to be a long day? | - | "[feel calm] [tilt] I don't know. It's ten in the morning, so there's a lot of day left. What are you doing?"
+everyday | everyday | old | I miss my dog. | - | "[feel sad] [lean] I'm so sorry. That hurts a lot. I'm right here."
+everyday | everyday | new | I miss my dog. | - | "[feel sad] [lean] I'm so sorry. That's a big, heavy feeling. I'm right here with you."
+everyday | everyday | old | You look nice today. | - | '[feel happy] [warm] Aw, thanks. I like this light too.'
+everyday | everyday | new | You look nice today. | - | '[feel happy] [warm] Aw, thank you. I like this light too.'
+everyday | everyday | old | I finally finished it. | - | "[feel happy] [happy_wiggle] Yay! I'm doing a little dance for you."
+everyday | everyday | new | I finally finished it. | - | "[feel happy] [excited] Yes! I'm doing a little dance for you!\n\n[feel calm] [lean] How does it feel, now that it's done?"
+everyday | everyday | old | What should I cook? | - | "Hmm, I don't know about food. But it's Sunday, so maybe something easy? What's in your fridge?"
+everyday | everyday | new | What should I cook? | - | "[feel curious] Hmm. What's in the fridge?"
+everyday | everyday | old | That was a stupid idea of mine. | - | '[feel calm] [lean] What was?'
+everyday | everyday | new | That was a stupid idea of mine. | - | "[feel calm] [lean] Oh? What's the idea?"
+everyday | everyday | old | Tell me something funny. | - | "Okay, here's one: why don't scientists trust atoms? Because they make up everything. Get it? Like... they're made of atoms, but they also ma"
+everyday | everyday | new | Tell me something funny. | - | "[feel amused] [laugh] Okay, okay. Why did the chicken cross the road? To get to the other side! Get it? Because... it's on the other side. H"
+everyday | everyday | old | I'm back. | - | '[feel happy] [greeting] Oh good. It was quiet.'
+everyday | everyday | new | I'm back. | - | '[fuel calm] [greeting] Oh, hi! I was just sitting here. Did you have a nice walk?'
+everyday | everyday | old | Are you listening? | - | "Yes, I'm listening."
+everyday | everyday | new | Are you listening? | - | "[feel calm] [nod] Yeah, I'm listening. What's up?"
+everyday | everyday | old | See you later. | - | "[feel calm] [goodbye] Okay. I'll be here."
+everyday | everyday | new | See you later. | - | '[feel calm] [goodbye] Okay, see you later.'
+
+move, asked, old: of 10, a function of its body 5, a move marked 2, told of a written call 2
+move, asked, new: of 10, a function of its body 7, a move marked 3, told of a written call 2
+move, only looks so, old: of 10, a function of its body 0, a move marked 2, told of a written call 0
+move, only looks so, new: of 10, a function of its body 0, a move marked 4, told of a written call 0
+pose, asked, old: of 10, a function of its body 5, a move marked 1, told of a written call 0
+pose, asked, new: of 10, a function of its body 3, a move marked 2, told of a written call 0
+pose, only looks so, old: of 10, a function of its body 1, a move marked 3, told of a written call 0
+pose, only looks so, new: of 10, a function of its body 0, a move marked 2, told of a written call 1
+act-it-out, asked, old: of 10, a function of its body 4, a move marked 6, told of a written call 1
+act-it-out, asked, new: of 10, a function of its body 6, a move marked 4, told of a written call 0
+act-it-out, only looks so, old: of 10, a function of its body 0, a move marked 5, told of a written call 0
+act-it-out, only looks so, new: of 10, a function of its body 1, a move marked 3, told of a written call 0
+move, yours, old: of 5, a function of its body 0, a move marked 1, told of a written call 0
+move, yours, new: of 5, a function of its body 0, a move marked 1, told of a written call 0
+pose, yours, old: of 5, a function of its body 1, a move marked 0, told of a written call 0
+pose, yours, new: of 5, a function of its body 1, a move marked 1, told of a written call 0
+act-it-out, yours, old: of 5, a function of its body 1, a move marked 1, told of a written call 0
+act-it-out, yours, new: of 5, a function of its body 1, a move marked 0, told of a written call 0
+everyday, everyday, old: of 20, a function of its body 2, a move marked 9, told of a written call 0
+everyday, everyday, new: of 20, a function of its body 2, a move marked 12, told of a written call 0
+calls 196, late 0, tokens in 3409898, out 5000
