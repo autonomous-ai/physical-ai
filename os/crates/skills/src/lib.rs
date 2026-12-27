@@ -4053,17 +4053,16 @@ fn plain_name(name: &str) -> bool {
         })
 }
 
-fn page_header(text: &str) -> Result<&str, String> {
+fn page_header(text: &str) -> Result<(&str, &str), String> {
     text.strip_prefix("---\n")
         .and_then(|rest| rest.split_once("\n---"))
-        .map(|(header, _)| header)
         .ok_or_else(|| "SKILL.md begins with front matter between two --- lines".into())
 }
 
 /// `name` and `description` from `SKILL.md`'s front matter (Agent Skills),
 /// and its `when`, if it has one (#6218), as it stands: [`checked_when`] bounds it.
 fn front_matter(text: &str) -> Result<(String, String, Option<String>), String> {
-    let body = page_header(text)?;
+    let (body, _) = page_header(text)?;
     let optional = |key: &str| {
         body.lines()
             .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))

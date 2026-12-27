@@ -14,14 +14,36 @@ pub(super) const WHY: &str =
 
 /// The writer distinguishes a recurring time, an occasion and a spoken cue.
 /// Never turn a missing or broken answer into an untimed installation.
-fn made_time(page: &str, occasion: bool) -> Result<Option<pai_msgs::SkillTime>, String> {
+fn made_time(page: &str) -> Result<Option<pai_msgs::SkillTime>, String> {
     const WHY: &str = "I couldn't save the skill's time. Please clarify when it should run.";
-    let mut fields = crate::page_header(page)?
-        .lines()
-        .filter_map(|line| line.trim_start().strip_prefix("schedule:"));
+    // A loose reading can lose a condition and leave an unconditional alarm.
+    // Check the writer's whole header, with the same exact keys the loader reads.
+    let (header, rest) = crate::page_header(page)?;
+    if !rest.starts_with('\n') {
+        return Err(WHY.into());
+    }
+    let mut fields = std::collections::BTreeMap::new();
+    for line in header.lines().filter(|line| !line.trim().is_empty()) {
+        let (key, value) = line.split_once(':').ok_or(WHY)?;
+        let value = value.trim();
+        if !matches!(key, "name" | "description" | "schedule" | "when")
+            || value.is_empty()
+            || fields.insert(key, value).is_some()
+        {
+            return Err(WHY.into());
+        }
+    }
     let time: Option<pai_msgs::SkillTime> =
-        serde_json::from_str(fields.next().ok_or(WHY)?).map_err(|_| WHY)?;
-    if fields.next().is_some() || (time.is_some() && occasion) {
+        serde_json::from_str(fields.get("schedule").ok_or(WHY)?).map_err(|_| WHY)?;
+    if let Some(when) = fields.get("when")
+        && (time.is_some()
+            || crate::checked_when(
+                Some(when.to_string()),
+                crate::WHEN_PICKED_MOST_BYTES,
+                "SKILL.md's",
+            )
+            .is_none())
+    {
         return Err(WHY.into());
     }
     if let Some(time) = &time {
@@ -98,11 +120,7 @@ pub(super) fn change(
         "page = true\n"
     };
     // An uploaded page has no authority to add a recurring alarm.
-    let time = if uploaded {
-        None
-    } else {
-        made_time(page, when.is_some())?
-    };
+    let time = if uploaded { None } else { made_time(page)? };
     let mut manifest = manifest.to_owned();
     if let Some(time) = &time {
         manifest.push_str("[schedule]\n");
@@ -235,6 +253,13 @@ mod tests {
             r#"schedule: {"kind":"weekly","time":"22:00","weekday":"noday"}"#,
             r#"schedule: {"kind":"days","time":"22:00","days":["monday","monday"]}"#,
             r#"schedule: {"kind":"daily","time":"22:00","camera":true}"#,
+            "schedule: null\nwhen: \n",
+            "schedule: null\nwhen: Day\nwhen: Night",
+            "schedule: null\n---broken\nwhen: Only when someone is there",
+            "schedule: {\"kind\":\"daily\",\"time\":\"22:00\"}\n  when: Only when someone is there",
+            "schedule: {\"kind\":\"daily\",\"time\":\"22:00\"}\nwhen : Only when someone is there",
+            "schedule: {\"kind\":\"daily\",\"time\":\"22:00\"}\nwhen:\nwhen: Only when someone is there",
+            "schedule: {\"kind\":\"daily\",\"time\":\"22:00\"}\nschedule : null",
             "schedule: null\nschedule: null\nwhen: Movie night",
             "schedule: {\"kind\":\"daily\",\"time\":\"22:00\"}\nwhen: Only when someone is there",
         ] {
