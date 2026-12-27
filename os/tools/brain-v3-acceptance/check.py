@@ -68,6 +68,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-airs", "made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
+SCENES += ("story-due-talked", "story-due-own")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -3272,6 +3273,45 @@ def scene_night_rest(messages, report, args, requests):
     report.check(len(told) == 1, "rings-asleep", f"the reminder told {len(told)} time(s) while it slept")
     after = [m for m in steps if m.n > woke]
     report.check(bool(after), "thinks-awake", f"{len(after)} steps after it woke, the first {(after[0].at_us - to_us) / 1e6 if after else 0:.1f} s on")
+
+
+def due_in_a_story(messages, report):
+    """A timer falls due while a long story sounds: its words are never given up on the way, told once, and not only once the story has been
+    told to its end."""
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("what") == "say"]
+    if not need(report, due, "due", "`schedule/due` with the timer pending"):
+        return
+    told = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and "eggs" in (m.payload.get("text") or "").lower()]
+    report.check(len(told) == 1, "told-once", f"told {len(told)} time(s) ({ns(told)})")
+    given_up = [m for m in ends if m.at_us > due[0].at_us and m.payload.get("outcome") == "dropped"]
+    report.check(not given_up, "never-given-up", "no words were given up" if not given_up
+                 else f"{len(given_up)} time(s): {[m.payload.get('why') for m in given_up]}")
+    if not told:
+        return
+    timer = next((m for m in ends if m.payload.get("ask") == told[0].payload.get("ask")), None)
+    if not need(report, [timer] if timer else [], "timer-end", "the end of the timer's words"):
+        return
+    began = words_began(messages, timer)
+    began = min(began, timer.at_us) if began else timer.at_us
+    # The longest of what else was said: the story, or the rest of it behind its first sentence.
+    story = max((m for m in ends if m is not timer and m not in given_up), key=lambda m: m.payload.get("took_ms") or 0, default=None)
+    if not need(report, [story] if story else [], "story", "the end of the story"):
+        return
+    whole = story.payload.get("outcome") == "did" and story.at_us <= began
+    report.check(story.at_us > due[0].at_us, "due-in-the-story", "it fell due before the story was over")
+    report.check(not whole, "in-the-story", f"told {(timer.at_us - due[0].at_us) / 1e6:.1f} s after it fell due, " +
+                 ("once the story had been told to its end" if whole else "at a sentence's end"))
+
+
+def scene_story_due_talked(messages, report, args, requests):
+    """Two others talk beside the story, so its sentence takes long."""
+    due_in_a_story(messages, report)
+
+
+def scene_story_due_own(messages, report, args, requests):
+    """The story is the lamp's own: nobody asked for it."""
+    due_in_a_story(messages, report)
 
 
 def scene_story_due(messages, report, args, requests):

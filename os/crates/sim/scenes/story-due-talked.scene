@@ -1,0 +1,12 @@
+# A timer rings while the lamp tells a long story and two others talk beside it: each time it stands still, so the sentence takes longer than
+# the timer's words may wait. On the lamp they were given up four times over, 38 s long (27 Dec, 21:40, #13006). They come at the end of
+# that sentence, once. Run it with `run-scene.py story-due-talked`.
+0:00 remind 0:34 Take the eggs off.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me a long story.
+0:20 another arrives
+0:35 say We could go by the shop later.
+0:39 say Did you bring the keys?
+0:43 say They are in the car.
+1:10 end

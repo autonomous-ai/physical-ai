@@ -1,0 +1,8 @@
+# A timer rings while the lamp tells a long story by itself, with nobody having asked. `pai-act` lets the turn of its own words lapse after 10 s,
+# so the timer got an ordinary one and waited for the story's end, 27 s (27 Dec, #13006). It comes at the end of a sentence, and nobody
+# waits for the rest of a remark. Run it with `run-scene.py story-due-own`.
+0:00 remind 0:28 Take the eggs off.
+0:05 arrive
+0:08 sit
+0:13 knock
+1:10 end

@@ -165,7 +165,7 @@ A question answered, then the slide closed. `gate/muted` is muted for sleep (`as
 
 **What they set sounds on a lamp they put to sleep: `sleeps-and-rings`.** One is due while it sleeps: told then (`rings-asleep`), with the senses shut (`hears-nothing`). One is due while it is muted and one behind the slide: silent there, told after (`silent-muted`, `silent-slide`). Each is told once (`told-once`).
 
-**A timer rings in the middle of a long story: `story-due`.** The story stops at the end of a sentence, the timer is told once (`told-once`) within 8 s of its time (`told-soon`), and the story is told to its end after it (`goes-on`), from the sentence after the last one heard or from that one's beginning (`nothing-lost-or-twice`).
+**A timer rings in the middle of a long story: `story-due`.** The story stops at the end of a sentence, the timer is told once (`told-once`) within 8 s of its time (`told-soon`), and the story is told to its end after it (`goes-on`), from the sentence after the last one heard or from that one's beginning (`nothing-lost-or-twice`). With two others talking beside it (`story-due-talked`), or into a story of the lamp's own that nobody asked for (`story-due-own`), it comes at the end of the sentence too: its words are never given up on the way (`never-given-up`), and not told only once the story is over (`in-the-story`).
 
 **An alarm called off during the good night: `asleep-called-off`.** They speak into it, so the lamp stays awake (`stays-awake`), and the alarm never sounds (`called-off`). Then a hand wakes the sleeping lamp one second before the next is due: told once (`rings-once`).
 

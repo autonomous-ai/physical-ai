@@ -2109,6 +2109,25 @@ def first_minute_test():
     expect("story-due: the story begun again from the start fails", story_due(rest=tale, heard=50), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence left out fails", story_due(rest="One night it snowed. The end."), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence told twice fails", story_due(heard=50), 1, "FAIL nothing-lost-or-twice")
+    def in_a_story(scene, told_at=30.0, given_up=0, story_ends=40.0, story="did"):
+        r = Recording().world(4.0).add(17.0, "voice/state", {"state": "speaking"}).add(24.0, "schedule/due", {"pending": 1})
+        said = [(25.0 + n, "dropped", "expired", f"due-{n}", 500) for n in range(given_up)]
+        said += [(told_at + 1.0, "did", None, "due-9", 1_000), (story_ends, story, None if story == "did" else "outranked", "d-1", 20_000)]
+        said += [(told_at, "state", "listening", None, None), (told_at + 0.1, "state", "speaking", None, None)]
+        for at, outcome, why, ask, took in sorted(said, key=lambda one: one[0]):
+            if outcome == "state":
+                r.add(at, "voice/state", {"state": why})
+                continue
+            if ask == "due-9":
+                r.add(at - 0.05, "voice/line", {"by": "lamp", "text": "Your eggs are ready.", "ask": ask})
+            r.add(at, "robot/outcome", {"ask": ask, "cause": "d", "who": "voice", "what": "say", "outcome": outcome, "why": why, "by": None,
+                                        "at_us": int(at * S), "took_ms": took})
+        return r.run(scene)
+    for scene in ("story-due-talked", "story-due-own"):
+        expect(f"{scene}: told in the story passes", in_a_story(scene), 0, "PASS in-the-story")
+        expect(f"{scene}: a story that ends for it passes", in_a_story(scene, story_ends=29.9, story="cut"), 0, "PASS in-the-story")
+        expect(f"{scene}: told once the story is over fails", in_a_story(scene, told_at=41.0), 1, "FAIL in-the-story")
+        expect(f"{scene}: words given up on the way fail", in_a_story(scene, given_up=2), 1, "FAIL never-given-up")
     def paused_story(resume=100, continued=28.0, complete=True, again=False, cut=False):
         r = Recording().world(4.0)
         def play(at, until, ask, first, last):

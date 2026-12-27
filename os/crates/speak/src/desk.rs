@@ -92,6 +92,8 @@ pub enum Tell {
 #[derive(Debug)]
 struct Saying {
     ask: Ask,
+    /// How long after it was asked it was to begin at the latest ([`Ask::by_us`]).
+    within_us: u64,
     /// The name its later pieces come under.
     talk: String,
     words: Talk,
@@ -252,6 +254,7 @@ impl Desk {
         let at = at.unwrap_or(self.asks.len());
         let source = ask.source.clone();
         let mut saying = Saying {
+            within_us: ask.by_us.saturating_sub(ask.asked_us),
             ask,
             talk,
             words,
@@ -637,21 +640,8 @@ impl Desk {
             return;
         };
         story.words.way.through = None;
-        if story.begun.is_none()
-            || story.ended_by.is_some()
-            || story.ask.rings
-            || story.words.unbroken
-            || story.words.way.ended().is_some()
-        {
-            return;
-        }
-        let answers = story.ask.answers() && !story.ask.answers_nobody;
         let Some(at) = rest.iter().position(|call| {
-            // An answer lets in all that somebody is owed, anything else what they set to sound at its time.
-            call.ask.between
-                && (answers || call.ask.rings)
-                && call.ended_by.is_none()
-                && call.words.way.due().is_some_and(|b| !b.header.drop)
+            story.lets_in(call) && call.words.way.due().is_some_and(|b| !b.header.drop)
         }) else {
             return;
         };
@@ -748,8 +738,16 @@ impl Desk {
         }
     }
 
-    /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over.
+    /// What there is to tell at `now_us`, in its order. An ask nobody has heard by its time is over. The time of one that
+    /// has the next break counts from that break: people who talk into a story make its sentence long, and what somebody
+    /// set to sound is as true behind it.
     pub fn tell(&mut self, now_us: u64) -> Vec<Tell> {
+        if let Some((story, rest)) = self.asks.split_first_mut() {
+            for call in rest.iter_mut().filter(|call| story.lets_in(call)) {
+                let by_us = now_us.saturating_add(call.within_us);
+                call.ask.by_us = call.ask.by_us.max(by_us);
+            }
+        }
         for at in 0..self.asks.len() {
             let saying = &self.asks[at];
             if saying.begun.is_none() && now_us > saying.ask.by_us {
@@ -812,6 +810,20 @@ impl Saying {
 
     /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked. For as long as a person wants
     /// quiet it is theirs, also of an answer that was on its way here as they asked for it. In a fault it is the gate's.
+    /// Whether `call` comes at the next break of this one, which sounds.
+    fn lets_in(&self, call: &Self) -> bool {
+        let sounds = self.begun.is_some()
+            && self.ended_by.is_none()
+            && !self.ask.rings
+            && !self.words.unbroken
+            && self.words.way.ended().is_none();
+        // An answer lets in all that somebody is owed, anything else what they set to sound at its time. That comes whatever
+        // turn it was given: only the voice knows for sure that something sounds still.
+        let answers = self.ask.answers() && !self.ask.answers_nobody;
+        let comes = call.ask.rings || answers && call.ask.between;
+        sounds && comes && call.ended_by.is_none()
+    }
+
     fn goes_by(&mut self, may: &GateMaySay) {
         let unheard = self.begun.is_none() && !may.lets(self.ask.rings);
         if unheard || may.ends(self.ask.asked_us) {

@@ -701,6 +701,14 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py story-due --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "the same while two others talk beside the story: its words are never given up on the way"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py story-due-talked --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "and into a story of the lamp's own, that nobody asked for"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py story-due-own --root "$HOME/.p" --no-build
+        continue-on-error: true
       - name: "an alarm called off during the good night never sounds, and one due as a hand wakes the lamp is told once"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py asleep-called-off --root "$HOME/.p" --no-build
