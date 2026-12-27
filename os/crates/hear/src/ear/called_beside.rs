@@ -107,9 +107,9 @@ impl Ear {
     /// By the words at a pause, somebody else has spoken on after whoever called the lamp in this line (contract 0.446).
     pub(super) fn others_follow(&mut self) {
         if !self.called
-            && let Some(call) = self.calls.first()
+            && let Some(name_us) = self.calls.first().map(|call| call.began_us)
         {
-            self.hears_whole(call.began_us);
+            self.hears_whole(name_us);
         }
     }
 
@@ -252,8 +252,8 @@ impl Ear {
                 self.say_turn(&turn);
             }
             // The next call was heard before this one was cut out.
-            if let Some(next) = self.calls.first() {
-                self.hears_whole(next.began_us);
+            if let Some(next_us) = self.calls.first().map(|call| call.began_us) {
+                self.hears_whole(next_us);
             }
         } else if first {
             // Still theirs alone, from its beginning on.
