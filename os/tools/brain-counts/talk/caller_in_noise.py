@@ -42,7 +42,7 @@ def ask(words, at):
     told = (f'Your name sounded near word {at + 1} (counting from one), "{words[at]}".\n'
             'Compared with the caller, the first voice is unknown and the latest voice is unknown.\n'
             f'Heard: "{" ".join(words)}"')
-    body = {"max_tokens": 120, "temperature": 0, "stream": False,
+    body = {"max_tokens": 120, "temperature": 0, "stream": False, "reasoning_effort": "none",
             "messages": [{"role": "system", "content": SYSTEM}, *BEFORE, {"role": "user", "content": told + "\n/no_think"}]}
     if os.environ.get("LOOK_READ_MODEL"):
         body["model"] = os.environ["LOOK_READ_MODEL"]
@@ -99,10 +99,12 @@ def main():
             at += words[at].startswith("Hey")
             kind = "alone, nothing cut" if name.startswith("a") else "others follow, cut right" if want else "just ended, nothing cut"
             try:
-                got = cut(ask(words, at), words, at)
+                answered = ""
+                answered = ask(words, at)
+                got = cut(answered, words, at)
             except (OSError, ValueError, KeyError, TypeError) as error:
                 late += 1
-                print(f"{name:18} no answer it can read ({type(error).__name__})")
+                print(f"{name:18} no answer it can read ({type(error).__name__}): {answered!r}")
                 continue
             total[kind] = total.get(kind, 0) + 1
             right[kind] = right.get(kind, 0) + (got == want)
