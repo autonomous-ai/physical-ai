@@ -298,10 +298,7 @@ fn private_timer_receipts_connect_both_ids_and_keep_list_order() {
     assert_eq!(set["result"]["effect"], "changed", "{set}");
     assert_eq!(set["result"]["was"], "none");
     assert_eq!(set["result"]["thing"], r#"the timer "Tea" (id 1)"#);
-    assert_eq!(
-        first, "5 min, 5 min left, set 2026-10-14 08:00:00, due 2026-10-14 08:05:00",
-        "{set}"
-    );
+    assert_eq!(first, "5 min, 5 min left, set 2026-10-14 08:00:00", "{set}");
     assert!(!set.to_string().contains(ANN));
     let duplicate = set_tea("a-tea-retry");
     assert_eq!(duplicate["result"]["effect"], "already");
@@ -318,8 +315,7 @@ fn private_timer_receipts_connect_both_ids_and_keep_list_order() {
     );
     assert_eq!(changed["result"]["thing"], r#"the timer "Tea" (id 3)"#);
     assert_eq!(
-        new,
-        "8 min, 8 min left, first set 2026-10-14 08:00:00, changed 2026-10-14 08:01:00, due 2026-10-14 08:09:00",
+        new, "8 min, 8 min left, first set 2026-10-14 08:00:00, changed 2026-10-14 08:01:00",
         "{changed}"
     );
     let list = mine("list_reminders", json!({}));
@@ -1947,6 +1943,30 @@ fn a_repeat_delivery_and_another_egg_timer_are_different_requests() {
     assert_eq!((retries, seconds), (10, 10));
 }
 
+/// Asked for by its length, a timer's answer says how long it runs, and how to say a time only where one was asked for.
+#[test]
+fn a_timer_is_told_by_its_length_and_a_reminder_by_its_time() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    for (seconds, length) in [
+        (1, "1 second"),
+        (20, "20 seconds"),
+        (90, "1 minute 30 seconds"),
+        (600, "10 minutes"),
+        (5_400, "1 hour 30 minutes"),
+        (129_600, "1 day 12 hours"),
+    ] {
+        let set = actions.call("set_timer", json!({"text":length,"seconds":seconds}));
+        assert_eq!(set["result"]["runs_for"], length, "{set}");
+        assert!(set["result"].get("say").is_none(), "{set}");
+        // For the programs that go by it.
+        assert!(set["result"]["clock"].is_string(), "{set}");
+    }
+    let set = actions.call("set_reminder", json!({"text":"Call Ana","time":"09:00"}));
+    assert_eq!(set["result"]["say"], tools::SAY_CLOCK, "{set}");
+    assert!(set["result"].get("runs_for").is_none(), "{set}");
+}
+
 /// Retrying an act for a line reuses its timer. The line may have
 /// another length in it, and another person may ask the same thing.
 #[test]
@@ -1967,6 +1987,7 @@ fn a_timer_retry_is_scoped_to_its_line_and_what_that_line_asked_for() {
     assert_eq!(again["result"]["status"], "already_set", "{again}");
     assert_eq!(again["result"]["id"], first["result"]["id"]);
     assert_eq!(again["result"]["clock"], first["result"]["clock"]);
+    assert_eq!(again["result"]["runs_for"], "5 minutes");
     assert_eq!(
         texts(&actions.call_as("list_reminders", json!({}), ann.clone())).len(),
         1
