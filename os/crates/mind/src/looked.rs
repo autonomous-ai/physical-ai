@@ -18,7 +18,7 @@
 //!   knowing of it, as what is due is. No other line keeps it: `pai-speak` says it once an open one is
 //!   over and was nobody's, and ends it unheard, to be told again, when that was for the lamp.
 //! - Dropped or never heard, it is asked for again; begun and cut, or left unsaid by the model, it is
-//!   over, as any answer is. The model words it once: words that came too late, or that nobody heard,
+//!   over, as any answer is, and as any answer's its rest is kept for whoever asked ([`crate::held`]). The model words it once: words that came too late, or that nobody heard,
 //!   are said as they are. When the model fails, the lamp says in its own line that it couldn't answer.
 //! - A mind that starts takes up what the one before it still looked up ([`Mind::take_up`]): nobody looks
 //!   any more, so whoever asked is told in the lamp's own line that there is no answer.
@@ -119,6 +119,8 @@ pub(crate) struct Looked {
     said: String,
     /// What the lamp had said since the question, as the model that wrote [`Next::Say`] was told.
     knew: Vec<String>,
+    /// Those are all the words of that turn, and since when it has given them.
+    whole: Option<u64>,
     /// Who was in view then ([`in_view`]).
     before_whom: Vec<String>,
 }
@@ -150,8 +152,25 @@ impl Looked {
         if !over {
             // Of a turn nobody heard nothing was told.
             self.said.clear();
+            self.whole = None;
         }
         over
+    }
+
+    /// Its turn, asked for as the ask that ended so, was cut after they had heard some of it: `held` keeps the rest,
+    /// once. Not of one that was still being written, nor where they wanted no more.
+    fn keep_rest(&mut self, end: &RobotOutcome, held: &crate::held::Held) {
+        let Some(began_us) = self.whole.take() else {
+            return;
+        };
+        if let Some(heard) = end.heard.filter(|heard| *heard > 0)
+            && end.outcome == Went::Cut
+            && !end.stopped_by_a_person()
+        {
+            let asked = &self.asked;
+            let of = (asked.line.as_str(), asked.person.as_deref(), asked.care);
+            held.keep_found(&end.ask, of, (&self.said, began_us), heard);
+        }
     }
 
     /// What the lamp has said, of `own`, since they asked, but for its answer to that line and what
@@ -467,6 +486,7 @@ impl Mind {
                 next: Next::Lost,
                 said: String::new(),
                 knew: Vec::new(),
+                whole: None,
                 before_whom: Vec::new(),
             });
         }
@@ -493,6 +513,7 @@ impl Mind {
             next: Next::Word,
             said: String::new(),
             knew: Vec::new(),
+            whole: None,
             before_whom: Vec::new(),
         };
         let Ok(mut looked) = self.looked.lock() else {
@@ -587,13 +608,37 @@ impl Mind {
         }
     }
 
-    /// What the turn `ids` has given to the voice until now, if it tells what was looked up.
-    pub(crate) fn found_said(&self, ids: &[String], sent: &str) {
+    /// What the turn `ids` has given to the voice until now, if it tells what was looked up. `whole`: that is all of it.
+    pub(crate) fn found_said(&self, ids: &[String], sent: &str, whole: bool) {
         if let Ok(mut looked) = self.looked.lock()
             && let Some(one) = looked.iter_mut().find(|one| one.tells_one_of(ids))
         {
             sent.clone_into(&mut one.said);
+            one.whole = whole.then(clock::now_us);
         }
+    }
+
+    /// What was being told of a find was cut: its rest is kept now, before the next line is told of it. That it is over is
+    /// seen as it is told ([`Self::tell_found`]).
+    pub(crate) fn settle_found(&self, world: Option<&Value>) {
+        let world = world.unwrap_or(&Value::Null);
+        let Ok(mut looked) = self.looked.lock() else {
+            return;
+        };
+        for one in looked.iter_mut().filter(|one| one.whole.is_some()) {
+            if let Some(end) = self.found_ended(one, world)
+                && !self.ended_by_them(&one.asked)
+            {
+                one.keep_rest(&end, &self.held);
+            }
+        }
+    }
+
+    /// How the turn that was asked for `one` ended, once it has.
+    fn found_ended(&self, one: &Looked, world: &Value) -> Option<RobotOutcome> {
+        let ask = &one.request.as_ref()?.id;
+        let end = self.actors.outcome(ask, Instant::now());
+        end.or_else(|| end_of(world, &one.begins, ask))
     }
 
     /// What the model wrote for the turn `ids`, whole, if that tells what was looked up: nobody has
@@ -705,11 +750,9 @@ impl Mind {
             if one.found.is_none() {
                 return true;
             }
-            if let Some(ask) = one.request.as_ref().map(|request| request.id.clone()) {
-                let end = self.actors.outcome(&ask, Instant::now());
-                if let Some(end) = end.or_else(|| end_of(&world, &one.begins, &ask))
-                    && one.ended(&end)
-                {
+            if let Some(end) = self.found_ended(one, &world) {
+                one.keep_rest(&end, &self.held);
+                if one.ended(&end) {
                     if let Some(line) = one.asked.written.get() {
                         told.push((*line, one.told_them(&end)));
                     }
@@ -2018,6 +2061,76 @@ mod tests {
             let second = turn_asked(&room, 2).await;
             assert!(worded(&mind, &second).await.said);
             assert_eq!(*room.said.lock().unwrap(), ["Rain until six."]);
+        }
+    }
+
+    /// "Louder" in the middle of what it had looked up: louder, and the rest was gone. It is kept like any answer's, for
+    /// whoever asked, whether the next line is taken before the lamp has seen that it was cut or after. Not after a stop,
+    /// and not of words that were still being written.
+    #[tokio::test]
+    async fn a_find_that_was_cut_has_a_rest_like_any_answer() {
+        let there = |track: &str, who: &str| {
+            let n = if who == ANA { 1 } else { 2 };
+            json!({"here": {"someone": true},
+                "people": [{"track": track, "person": who, "face": {"n": n, "ids": [track]}}]})
+        };
+        let ben = "p-00000000000000be";
+        let cut = Some("user_interrupted");
+        for (seen_first, outcome, why, heard, kept) in [
+            (false, "cut", cut, Some(16), true),
+            (true, "cut", cut, Some(16), true),
+            (false, "cut", Some("spoken_stop"), Some(16), false),
+            (false, "did", None, None, false),
+        ] {
+            let (room, web, mind, _) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&["[nod] It rains until six. Then it is dry."]),
+            ]);
+            *room.world.lock().unwrap() = there("t-1", ANA);
+            asked(&mind).await;
+            web.send(Ok(rain())).unwrap();
+            let ask = turn_asked(&room, 1).await;
+            assert!(worded(&mind, &ask).await.said);
+            ends(&room, outcome, why, heard);
+            if seen_first {
+                mind.tell_found();
+            }
+            for _ in 0..2 {
+                mind.settle_found(None);
+            }
+            let offered = |track: &str, who: &str| {
+                let world = there(track, who);
+                let mut says = line("l-2", "A bit louder.");
+                says.face = Some(track.into());
+                let speaks = crate::held::Speaks::of(&says, Some(&world), false);
+                mind.held.for_the_next(None, 0, &speaks);
+                mind.held.rests()
+            };
+            assert!(offered("t-2", ben).is_empty(), "it is Ana's");
+            let rests = offered("t-1", ANA);
+            assert_eq!(
+                rests.len(),
+                usize::from(kept),
+                "{seen_first} {outcome} {why:?}"
+            );
+            if let Some(rest) = rests.first() {
+                assert_eq!(rest.about, "will it rain in Hue?");
+                assert_eq!(rest.heard, "It rains until six.");
+                assert_eq!(rest.unheard, "Then it is dry.");
+            }
+            // It isn't looked up or told anew beside that.
+            mind.tell_found();
+            assert!(mind.looked.lock().unwrap().is_empty());
+            assert_eq!(
+                room.asked
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|ask| ask.id.starts_with("found-"))
+                    .count(),
+                1
+            );
         }
     }
 
