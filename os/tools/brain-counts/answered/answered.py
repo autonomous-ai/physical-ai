@@ -6,7 +6,7 @@
                                      END=HHMM ends it at that minute. No thinking, as a step of the lamp's has none.
 
 A step is told "You spoke last, 4 s ago, and nobody has answered yet." That is so behind a question. Behind an answer nobody owes one, and on the
-lamp eleven steps in a row wrote "they haven't answered". `now` is that sentence, `answer` says what those words were: an answer to them.
+lamp the step that wished it once more wrote "they have not answered". `now` is that sentence, `answer` says what those words were: an answer to them.
 
 - `answered`  twenty things they asked and were told, nothing asked back: the steps 1, 3, 5 and 7 s after its last word
 - `asked`     eight answers that end in a question of the lamp's: the same steps
