@@ -7204,7 +7204,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CallPause` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Whether somebody who paused in a line still open has finished (0.249), from `pai-mind.service` alone (`CallPause::WRITERS`), the answer to `hearing/line`'s `until_us`: `line`, `until_us` (the pause, as it came), `finished` (`yes`: the line ends there; `no`: it stays open, and another answer on the same pause may follow; `not_known`: nobody could be asked or no answer came, and how it sounded decides), `at_us`. `theirs` (0.331, only with `yes`): of a line told with `since_name`, which of its words are the caller's, from the first up to, not with, the second number. `to_others` (0.389, only when it is news): `true` once the line's words so far were said to somebody else or by a radio, `false` when later words of it say otherwise. `others_follow` (0.450, only with `no`): by the words, somebody else has spoken on after whoever called the lamp, so `pai-hear` has the caller's words cut out of the line; it holds after they have spoken on too
+Whether somebody who paused in a line still open has finished (0.249), from `pai-mind.service` alone (`CallPause::WRITERS`), the answer to `hearing/line`'s `until_us`: `line`, `until_us` (the pause, as it came), `finished` (`yes`: the line ends there; `no`: it stays open, and another answer on the same pause may follow; `not_known`: nobody could be asked or no answer came, and how it sounded decides), `at_us`. `theirs` (0.331, only with `yes`): of a line told with `since_name`, which of its words are the caller's, from the first up to, not with, the second number. `to_others` (0.389, only when it is news): `true` once the line's words so far were said to somebody else or by a radio, `false` when later words of it say otherwise. `others_follow` (0.450, only with `no`): by the words, somebody else has spoken on after whoever called the lamp, so `pai-hear` has the caller's words cut out of the line; it holds after they have spoken on too. `leaves` (0.506, only with `not_known`): of a line that is over, the older line whose answer is under way and stays
 
 Fields of `CallPause` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7216,6 +7216,7 @@ Fields of `CallPause` (`crates/msgs/src/brain_v3.rs`):
 | `theirs` | list [integer, integer] (may be absent) | — | Of a line told with `HearingLine::since_name`: which of its `words` whoever called the lamp said, from the first of them up to, not with, the second number. |
 | `to_others` | boolean (may be absent) | — | Whether the line's words so far were said to somebody else, or by a radio (contract 0.389): said as that becomes known, and again once later words of the line say otherwise. |
 | `others_follow` | boolean (may be absent) | — | By the words, somebody else has spoken on after whoever called the lamp, so the last of them aren't theirs (contract 0.450): `pai-hear` then has the caller's words cut out of the line. |
+| `leaves` | string (may be absent) | — | Of a line that is over: the older line whose answer is under way and stays (contract 0.506). |
 | `at_us` | integer | µs | — |
 
 Example values (made up from the type, not from a lamp):
@@ -7231,6 +7232,7 @@ Example values (made up from the type, not from a lamp):
   ],
   "to_others": true,
   "others_follow": true,
+  "leaves": "example",
   "at_us": 1
 }
 ```

@@ -17714,6 +17714,241 @@ fn in_a_room(room: Room, says_end: Option<Went>, turns: Vec<Turn>) -> InARoom {
     (mind, model, room, stage, kept)
 }
 
+/// Somebody called with a question, and before a word of its answer is heard somebody says something else to the lamp. Only one
+/// more of theirs takes the answer along. Another's is answered behind it, and so is one of which nobody can tell whose it is
+/// (27 Dec, #13006: three such lines, and whoever had called heard nothing for 13 s).
+#[tokio::test]
+async fn only_whoever_asked_takes_their_answer_back() {
+    let alone = |others: &[u64]| {
+        let one = json!({"face": {"n": 4, "ids": ["t-4"]}, "track": "t-4", "visit": {"id": "visit-1-t-4"}});
+        let others = others.iter().map(|n| {
+            json!({"face": {"n": n, "ids": [format!("t-{n}")]}, "track": format!("t-{n}"), "visit": {"id": format!("visit-1-t-{n}")}})
+        });
+        let people: Vec<Value> = std::iter::once(one).chain(others).collect();
+        json!({"here": {"someone": true}, "people": people})
+    };
+    let nobody = json!({"here": {"someone": true}, "people": []});
+    // Whose voice and face the second line has, who is there, a voice heard before, words in need, and whether both are
+    // answered in one.
+    for (what, voice, face, world, before, care, one_answer) in [
+        (
+            "the same voice",
+            Some(7),
+            None,
+            nobody.clone(),
+            None,
+            false,
+            true,
+        ),
+        (
+            "the same face",
+            None,
+            Some("t-4"),
+            alone(&[]),
+            None,
+            false,
+            true,
+        ),
+        (
+            "another voice",
+            Some(8),
+            None,
+            nobody.clone(),
+            None,
+            false,
+            false,
+        ),
+        (
+            "another face",
+            None,
+            Some("t-5"),
+            alone(&[5]),
+            None,
+            false,
+            false,
+        ),
+        (
+            "nobody can tell",
+            None,
+            None,
+            nobody.clone(),
+            None,
+            false,
+            false,
+        ),
+        (
+            "nobody can tell, one is there",
+            None,
+            None,
+            alone(&[]),
+            None,
+            false,
+            true,
+        ),
+        (
+            "the same, and a voice before",
+            None,
+            None,
+            alone(&[]),
+            Some(9),
+            false,
+            false,
+        ),
+        (
+            "nobody can tell, two are there",
+            None,
+            None,
+            alone(&[5]),
+            None,
+            false,
+            false,
+        ),
+        ("words in need", None, None, nobody, None, true, true),
+    ] {
+        let turns = vec![
+            Turn::says(&["", "", "", "Yes, I can hear you."]).every(Duration::from_millis(100)),
+            Turn::says(&["Still here."]),
+        ];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        mind.a_voice(Some(7), Some(&world));
+        mind.a_voice(before, Some(&world));
+        *room.world.lock().unwrap() = Some(world);
+        let first = Line {
+            voice: Some(7),
+            face: Some("t-4".into()),
+            ..said_ago("h-1.2-3", "can you hear me?", 3)
+        };
+        let second = Line {
+            voice,
+            face: face.map(str::to_owned),
+            care,
+            ..said_ago("h-1.2-4", "just making sure", 1)
+        };
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            mind.hear_aloud(second).await
+        };
+        tokio::join!(mind.hear_aloud(first), next);
+        let answers = stage.said_answers.lock().unwrap().clone();
+        let heard = |line: &str| answers.iter().any(|of| of.as_deref() == Some(line));
+        assert!(heard("h-1.2-4"), "{what}: {answers:?}");
+        assert_eq!(heard("h-1.2-3"), !one_answer, "{what}: {answers:?}");
+        // The first question goes along with the second, or was answered by itself.
+        let asked = model.asked();
+        let asked = &asked[1].words;
+        assert_eq!(
+            asked.contains("can you hear me?"),
+            one_answer,
+            "{what}: {asked}"
+        );
+    }
+}
+
+/// Whoever talks into an answer that they hear is listened to. Nobody can tell whose such a line is nearly always: one over
+/// the lamp's own voice has no number, and with its arm folded nobody is in view (Mirror PM, 27 Dec). Only one known to be another's
+/// leaves the answer alone then, and none that calls the lamp.
+#[tokio::test]
+async fn a_line_into_an_answer_they_hear_is_listened_to() {
+    let (again, calls) = ("what was his name again?", "Hey Lamp, what time is it?");
+    let (sounds, unheard) = (Some(Some(12)), Some(None));
+    for (what, words, voice, silent, owed, stays) in [
+        ("into a story", again, None, sounds, false, false),
+        ("with the name", calls, None, sounds, false, false),
+        ("while it sounds", again, None, None, false, false),
+        ("another's", again, Some(8), sounds, false, true),
+        ("another's, who calls", calls, Some(8), sounds, false, false),
+        ("nothing was heard yet", again, None, unheard, false, true),
+        ("and they call", calls, None, unheard, false, true),
+        ("the voice has nothing yet", again, None, None, true, true),
+    ] {
+        let (mind, _, room, _, _) = in_a_room(Room::default(), None, Vec::new());
+        *room.answering.lock().unwrap() = Some("h-1.2-3".into());
+        *room.silent.lock().unwrap() = silent;
+        room.owed.store(owed, Ordering::SeqCst);
+        let _answers = mind.answers_to(&Line {
+            voice: Some(7),
+            ..said_ago("h-1.2-3", "tell me a story", 9)
+        });
+        let line = Line {
+            voice,
+            ..said_ago("h-1.2-4", words, 1)
+        };
+        let world = json!({"here": {"someone": true}, "people": []});
+        let left = mind.leaves(&line, Some(&world));
+        assert_eq!(left.is_some(), stays, "{what}");
+    }
+}
+
+/// "No, don't!" is too short for a voice's number. Whoever may have asked, a deed not done yet can be asked for again, and one
+/// done can't be taken back (core-loop-m2, 27 Dec): it isn't done. One known to be another's takes nothing back.
+#[tokio::test]
+async fn a_no_that_may_be_theirs_stops_what_is_about_to_be_done() {
+    for (words, voice, done) in [
+        ("No, don't!", None, false),
+        ("No, don't!", Some(8), true),
+        ("Yes, she can hear you.", None, true),
+    ] {
+        let turns = vec![
+            Turn::says(&["Sure, a nod. ", " ", " ", " "])
+                .every(Duration::from_millis(150))
+                .calling(acts::ACT, json!({"name": "nod"})),
+            Turn::says(&["Okay."]),
+        ];
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let stage = stage.answering(BODY_MOVE, Ok(json!({"accepted": true})));
+        let (stage, room) = (Arc::new(stage), Arc::new(Room::default()));
+        *room.world.lock().unwrap() = Some(json!({"here": {"someone": true}, "people": []}));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(Scripted::new(turns), room, kept, stage.clone());
+        let first = Line {
+            voice: Some(7),
+            ..said_ago("h-1.2-3", "give me a nod", 2)
+        };
+        let second = Line {
+            voice,
+            ..said_ago("h-1.2-4", words, 0)
+        };
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            mind.hear_aloud(second).await
+        };
+        let (first, _) = tokio::join!(mind.hear_aloud(first), next);
+        let acts = first.expect("answered").decision.acts;
+        assert_eq!(!acts.is_empty(), done, "{words} {voice:?}: {acts:?}");
+    }
+}
+
+/// A line of somebody else that came behind an answer isn't in the way of what that answer does.
+#[tokio::test]
+async fn what_an_answer_does_waits_for_no_line_that_leaves_it_alone() {
+    let (mind, _, room, _, _) = in_a_room(Room::default(), None, Vec::new());
+    let first = said_ago("h-1.2-3", "nod if you hear me", 3);
+    let second = Line {
+        voice: Some(8),
+        ..said_ago("h-1.2-4", "I can hear you", 1)
+    };
+    let _answers = mind.answers_to(&Line {
+        voice: Some(7),
+        ..first
+    });
+    assert!(!mind.has_left("h-1.2-4", "h-1.2-3"));
+    let world = room.world.lock().unwrap().clone();
+    let stays = mind.leaves(&second, world.as_ref());
+    assert_eq!(stays.as_deref(), Some("h-1.2-3"));
+    assert!(mind.has_left("h-1.2-4", "h-1.2-3"));
+    // Known by its own second reading for one of theirs, what the voice was told stands.
+    let theirs = Line {
+        voice: Some(7),
+        ..second
+    };
+    assert_eq!(mind.leaves(&theirs, None).as_deref(), Some("h-1.2-3"));
+    drop(_answers);
+    assert_eq!(mind.leaves(&theirs, None), None, "it is over");
+}
+
 /// Somebody else's line is open for as long as the voice may keep an answer: it has no moment to begin it, and ends it
 /// unheard, `expired`. Nothing has made it wrong, so the same words are said again until they are heard, and the model
 /// isn't asked anew. Not once somebody said something newer to the lamp, and not when nobody is there any more.
@@ -17868,7 +18103,7 @@ async fn the_answer_to_a_line_from_before_a_forget_goes_with_it() {
     }
 }
 
-/// One step says two lines were for the lamp: one answer, told of both, in either order.
+/// One step says two lines of one person were for the lamp: one answer, told of both, in either order.
 #[tokio::test]
 async fn two_lines_taken_together_get_one_answer_to_both() {
     for newer_first in [false, true] {
@@ -17877,8 +18112,12 @@ async fn two_lines_taken_together_get_one_answer_to_both() {
             Turn::says(&["On the shelf, and it's three."]),
         ];
         let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
-        let keys = said_ago("h-1.2-3", "I can't find my keys", 4);
-        let time = said_ago("h-1.2-4", "and what time is it?", 2);
+        let theirs = |line: Line| Line {
+            voice: Some(7),
+            ..line
+        };
+        let keys = theirs(said_ago("h-1.2-3", "I can't find my keys", 4));
+        let time = theirs(said_ago("h-1.2-4", "and what time is it?", 2));
         if newer_first {
             // The older one's yes comes as the newer is answered: it has an answer of its own after.
             let (one, two) = tokio::join!(mind.hear_aloud(time), mind.hear_aloud(keys));
@@ -17902,7 +18141,7 @@ async fn two_lines_taken_together_get_one_answer_to_both() {
     }
 }
 
-/// A question whose answer had no word yet as a short sound came for a line: 5.4 s in the making, in its
+/// A question whose answer had no word yet as a short word of theirs came for a line: 5.4 s in the making, in its
 /// third round with the model (the main test lamp, 26 Dec 14:31). Looked something up for it, moved or
 /// done it, the next answer knows of it.
 #[tokio::test]
@@ -17949,13 +18188,18 @@ async fn a_question_whose_answer_had_not_begun_is_told_with_the_next_line() {
             Arc::new(Kept::default()),
             stage.clone(),
         );
-        let asked = said_ago("h-1.2-3", "what's up for me today?", 4);
+        let theirs = |line: Line| Line {
+            voice: Some(7),
+            ..line
+        };
+        let asked = theirs(said_ago("h-1.2-3", "what's up for me today?", 4));
         let short = async {
             while model.asked().len() < 2 {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
             tokio::time::sleep(outcomes::MOTION_WAIT * 2).await;
-            mind.hear_aloud(said_ago("h-1.2-4", "Of course.", 0)).await
+            mind.hear_aloud(theirs(said_ago("h-1.2-4", "Of course.", 0)))
+                .await
         };
         tokio::join!(mind.hear_aloud(asked), short);
         let last = model.asked().pop().unwrap();
