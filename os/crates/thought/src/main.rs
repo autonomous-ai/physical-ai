@@ -2208,7 +2208,7 @@ mod tests {
                 Some("no_answer"),
             ),
             ended(
-                "run-5-3",
+                "run-7-0",
                 "actions",
                 "light.set",
                 "failed",
@@ -2324,7 +2324,7 @@ mod tests {
         for _ in 0..2 {
             outcome_told(&danced, "run", 9, &mut fresh);
         }
-        assert_eq!(fresh.did.len(), 9);
+        assert_eq!(fresh.did.len(), 10);
         assert_eq!(
             fresh.did.last().unwrap().went,
             "did; its light failed, not_reached, your ask"
