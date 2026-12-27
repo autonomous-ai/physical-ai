@@ -1237,18 +1237,17 @@ pub fn act(
                     result
                 }
             };
-            let plainly = |ask: &str| kept(ask, &body);
             let Some(old) = call.args["number"].as_u64().filter(|_| name == CORRECT) else {
-                return (None, plainly(ask));
+                return (None, kept(ask, &body));
             };
-            let mut linked = body.clone();
-            linked["replaces"] = old.into();
-            linked[SHOWN] = call.args[SHOWN].clone();
-            let mut result = kept(ask, &linked);
-            // Memory keeps nothing by that number to put it in place of: what is right is kept all
-            // the same, and is the newer of the two.
+            body["replaces"] = old.into();
+            body[SHOWN] = call.args[SHOWN].clone();
+            let mut result = kept(ask, &body);
+            // A refusal can mean that this number was never shown. It says
+            // nothing about whether the old fact still exists.
             if result["why"] == "refused" {
-                return (None, plainly(&format!("{ask}-n")));
+                result["next"] =
+                    "Memory refused that correction. Nothing was changed or added.".into();
             }
             // Corrected since it was told, as in the same breath: which of the two is right, or whether both
             // are, only they said.

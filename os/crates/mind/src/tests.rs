@@ -21712,17 +21712,18 @@ async fn it_thinks_back_and_answers_from_what_came() {
 }
 
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the
-/// lamp was told, and as who said it. The model's own word for either counts for nothing. What
-/// memory keeps no such thing of is kept plainly, so what is right is never lost.
+/// lamp was told, and as who said it. The model's own word for either counts for nothing.
+/// A refusal leaves it alone and adds no other fact.
 #[tokio::test]
 async fn a_correction_takes_the_old_ones_place() {
     let args = json!({"text": "Her sister is Hannah.", "number": 4,
         "speaker": "p-fedcba9876543210", "shown": [1, 2]});
-    for (reply, asks) in [
-        (Ok(json!({"ok": true, "id": 9, "replaced": 4})), 1),
+    for reply in [
+        Ok(json!({"ok": true, "id": 9, "replaced": 4})),
         // As memory's service refuses: by its code alone.
-        (Err("refused".to_owned()), 2),
+        Err("refused".to_owned()),
     ] {
+        let accepted = reply.is_ok();
         let stage = Stage::default().answering(acts::MEMORY_REMEMBER, reply);
         let (mind, model, _, stage) = remembering(
             vec![
@@ -21733,7 +21734,7 @@ async fn a_correction_takes_the_old_ones_place() {
         );
         hear(&mind, from("7", "no, my sister is Hannah")).await;
         let asked = stage.asked();
-        assert_eq!(asked.len(), asks, "{asked:?}");
+        assert_eq!(asked.len(), 1, "{asked:?}");
         let first = &asked[0].2;
         assert_eq!(first["op"], "remember");
         assert_eq!(first["text"], "Her sister is Hannah.");
@@ -21742,16 +21743,21 @@ async fn a_correction_takes_the_old_ones_place() {
             (&json!(4), &json!([4]), &json!(ANA))
         );
         // It is told in words what it put aside, as the number doesn't show whose it was.
-        if asks == 1 {
-            let told = model.asked()[1].messages.last().unwrap()["content"].clone();
-            let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        let told: Value = serde_json::from_str(told.as_str().unwrap()).unwrap();
+        assert_eq!(told["ok"], accepted);
+        if accepted {
             assert_eq!(told["was"], "her sister is Eva", "{told}");
             assert_eq!(told["now"], "Her sister is Hannah.", "{told}");
-        }
-        if let Some(plainly) = asked.get(1) {
-            assert_ne!(plainly.1, asked[0].1, "an ask of its own");
-            assert!(plainly.2.get("replaces").is_none());
-            assert_eq!(plainly.2["text"], "Her sister is Hannah.");
+        } else {
+            assert_eq!(told["why"], "refused");
+            assert!(told.get("was").is_none() && told.get("now").is_none());
+            assert!(
+                told["next"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Nothing was changed")
+            );
         }
     }
 }
