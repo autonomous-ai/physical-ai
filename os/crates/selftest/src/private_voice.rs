@@ -57,6 +57,7 @@ struct Proof {
     next: Option<u64>,
     samples: Vec<i16>,
     requested: Vec<i16>,
+    boundaries: Vec<usize>,
 }
 
 impl Proof {
@@ -74,6 +75,7 @@ impl Proof {
                 .chunks_exact(2)
                 .map(|b| i16::from_le_bytes([b[0], b[1]])),
         );
+        self.boundaries.push(self.requested.len());
         self.sent += bytes.len() as u64 / 2;
         self.last = play.last;
         Ok(())
@@ -131,17 +133,6 @@ impl Proof {
         let Some((line, id)) = &self.reply else {
             return false;
         };
-        // The virtual card may pad either side with silence. Require the
-        // actual waveform of this ask, including every interior pause.
-        let Some(first) = self.requested.iter().position(|s| *s != 0) else {
-            return false;
-        };
-        let Some(at) = self.samples.iter().position(|s| *s != 0) else {
-            return false;
-        };
-        let Some(begin) = at.checked_sub(first) else {
-            return false;
-        };
         self.whole
             && self.last
             && self.sent > 0
@@ -150,20 +141,63 @@ impl Proof {
             && self.decision.as_ref() == Some(line)
             && self.ask.as_ref() == Some(id)
             && self.samples.len() as u64 >= self.sent
-            && self.samples.get(begin..begin + self.requested.len()) == Some(&self.requested[..])
-            && self.samples[begin + self.requested.len()..]
-                .iter()
-                .all(|s| *s == 0)
+            && self.matches_blocks()
+    }
+
+    // A late play block can leave silence on the virtual card. Only
+    // skip zeros before a block, never a sample inside the block.
+    fn matches_blocks(&self) -> bool {
+        let mut captured = self.samples.as_slice();
+        let mut from = 0;
+        let mut sounded = false;
+        for &to in &self.boundaries {
+            let block = &self.requested[from..to];
+            from = to;
+            if let Some(first) = block.iter().position(|s| *s != 0) {
+                sounded = true;
+                let Some(offset) = captured
+                    .iter()
+                    .position(|s| *s != 0)
+                    .and_then(|at| at.checked_sub(first))
+                else {
+                    return false;
+                };
+                captured = &captured[offset..];
+            }
+            let Some(rest) = captured.strip_prefix(block) else {
+                return false;
+            };
+            captured = rest;
+        }
+        sounded && captured.iter().all(|s| *s == 0)
     }
 }
 
-// Convert the synthetic voice and the virtual card to the recognizer's
-// mono signed 16 kHz stream. No audio file or recording is created.
+// Downsample the fixture and card to 16 kHz. A windowed sinc suppresses
+// content above the new Nyquist frequency before taking each sample.
+// Both streams stay in memory.
 fn convert(samples: &[i16], rate: u32) -> Vec<u8> {
+    use std::f64::consts::PI;
     let mut bytes = Vec::new();
+    let cutoff = 0.9 * f64::from(RATE) / f64::from(rate);
     for i in 0..samples.len() * RATE as usize / rate as usize {
-        let at = i * rate as usize / RATE as usize;
-        bytes.extend(samples[at].to_le_bytes());
+        let at = i as f64 * f64::from(rate) / f64::from(RATE);
+        let mut total = 0.;
+        let mut weight = 0.;
+        let begin = (at as usize).saturating_sub(15);
+        let end = (at as usize + 17).min(samples.len());
+        for (j, sample) in samples[begin..end].iter().enumerate() {
+            let x = PI * (at - (begin + j) as f64);
+            let sinc = if x == 0. {
+                cutoff
+            } else {
+                (x * cutoff).sin() / x
+            };
+            let w = sinc * (1. + (x / 16.).cos());
+            total += f64::from(*sample) * w;
+            weight += w;
+        }
+        bytes.extend(((total / weight).round() as i16).to_le_bytes());
     }
     bytes
 }
@@ -195,7 +229,19 @@ fn fixture(question: &str) -> io::Result<Vec<u8>> {
 }
 
 fn local(samples: &[i16]) -> io::Result<Vec<String>> {
+    // The reader knows the vocabulary, never the expected pair. Both
+    // the answer text and the card still have to agree with the ask.
+    let grammar = Path::new(ROOT).join("digits.jsgf");
+    fs::write(
+        &grammar,
+        format!(
+            "#JSGF V1.0;\ngrammar digits;\npublic <pair> = <digit> <digit>;\n<digit> = {};\n",
+            DIGITS.join(" | ")
+        ),
+    )?;
     let mut read = Command::new("/usr/bin/pocketsphinx_continuous")
+        .arg("-jsgf")
+        .arg(grammar)
         .args([
             "-infile",
             "/dev/stdin",
@@ -478,6 +524,52 @@ mod tests {
         p.decision = Some("line-a".into());
         p.reply = Some(("line-a".into(), "other".into()));
         assert!(!p.complete());
+    }
+
+    #[test]
+    fn only_zero_padding_between_play_blocks_is_allowed() {
+        let mut p = words();
+        p.play(
+            SpeakerPlay {
+                last: false,
+                ..block("d-s1")
+            },
+            &[1, 0, 0, 0, 2, 0],
+        )
+        .unwrap();
+        p.play(
+            SpeakerPlay {
+                from: 3,
+                ..block("d-s1")
+            },
+            &[0, 0, 3, 0],
+        )
+        .unwrap();
+        p.played(end("d-s1", 5, Some(PlayedEnd::Whole))).unwrap();
+        let mut data = vec![0, 1, 0, 2];
+        data.extend([0; 480]); // 20 ms late at 24 kHz
+        data.extend([0, 3, 0]);
+        p.samples = data;
+        assert!(p.complete());
+        p.samples[55] = 4;
+        assert!(!p.complete());
+        p.samples = vec![1, 0, 0, 2, 0, 3];
+        assert!(!p.complete());
+        p.samples = vec![1, 0, 2, 3, 0];
+        assert!(!p.complete());
+    }
+
+    #[test]
+    fn resampling_keeps_dc_and_rejects_high_frequencies() {
+        let dc = convert(&[1000; 240], 24000);
+        assert_eq!(dc, 1000_i16.to_le_bytes().repeat(160));
+        let wave = [10000, -10000].repeat(120);
+        let low = convert(&wave, 24000);
+        assert!(
+            low[32..288]
+                .chunks_exact(2)
+                .all(|p| i16::from_le_bytes([p[0], p[1]]).unsigned_abs() < 50)
+        );
     }
 
     #[test]

@@ -1170,8 +1170,11 @@ no live app, memory, computer, light, motor or volume service. The mind
 listens only on that bus. The guest uses the candidate's normal call,
 talk and speech paths. The final heard line, decision, spoken answer and
 playback receipts must agree. The virtual card must emit the requested
-samples in order and a separate offline recognizer must read the two
-digits from that output. The receipt contains only build, attempt, stage
+samples in order. It may add silence between play blocks. Each block
+must still match, including its internal pauses. A separate offline
+recognizer checks the output after filtering it to 16 kHz. Its grammar
+accepts any pair of digits, so the check also requires an exact answer
+in the spoken line and the matching playback receipts. The receipt contains only build, attempt, stage
 and result. A different pronunciation or transcription can defer a
 working build. The probe cannot test the physical card.
 
