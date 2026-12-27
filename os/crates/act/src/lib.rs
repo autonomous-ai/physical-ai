@@ -2952,7 +2952,9 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let reply = held(clients.mind, || mind_client(bus))
                 .and_then(|client| client.call(&call, &asked, limit));
             let fits = match reply {
-                Ok(reply) => Some(taken_of(&reply).contains(&id)),
+                Ok(reply) if taken_of(&reply).contains(&id) => Some(true),
+                Ok(reply) if reply["why"] == turns::OTHERS_TALK => Some(false),
+                Ok(_) => None,
                 Err(_) => {
                     *clients.mind = None;
                     None

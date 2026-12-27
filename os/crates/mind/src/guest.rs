@@ -6,6 +6,7 @@
 //! model that words a remark and judges at once whether to say it says it.
 use crate::for_me::{To, one_word, quoted};
 use crate::model::{A_WORD, Ask};
+use crate::moment::quiet;
 use crate::{Mind, ago, clock, lately};
 use pai_msgs::WorldHappened;
 use serde::Deserialize;
@@ -106,20 +107,14 @@ impl Mind {
         self.senses.said_to(line).or_else(others)
     }
 
-    /// Whether the lamp's own `words` may be said now, known by `until`: they are left unsaid when a talk
-    /// of others goes on and they can wait. With no talk of others lately nobody is asked. With no answer
-    /// they are said: nothing it did before is lost to a question.
-    pub(crate) async fn may_say(&self, words: &str, until: Instant) -> bool {
-        let Some(world) = self.world().await else {
-            return true;
-        };
+    /// Why the lamp's own words must wait. With no talk to weigh, ask nothing.
+    pub(crate) async fn guest_quiet(&self, words: &str, until: Instant) -> Option<&'static str> {
+        let world = self.world().await?;
         let to = |line: &str| {
             let said = self.said_to.lock().ok()?;
             said.iter().find(|(id, _)| id == line).map(|(_, to)| *to)
         };
-        let Some(told) = told(&world, to, self.senses.forgot_us(), clock::now_us()) else {
-            return true;
-        };
+        let told = told(&world, to, self.senses.forgot_us(), clock::now_us())?;
         let began = Instant::now();
         let means = format!("Said:\n{told}\nThe lamp means to say: {}", quoted(words));
         // Side by side: neither needs the other's answer.
@@ -127,20 +122,22 @@ impl Mind {
             self.guest_word(GOES_ON, format!("Said:\n{told}"), until),
             self.guest_word(CANT_WAIT, means, until)
         );
-        let is = |word: &Option<String>, it: &str| {
-            word.as_deref()
-                .is_some_and(|word| word.eq_ignore_ascii_case(it))
+        // Only an end to their talk or a warning that cannot wait lets the
+        // lamp break in. A missing verdict tells us neither.
+        let why = match (goes_on.as_deref(), cant_wait.as_deref()) {
+            (Some("no"), _) | (_, Some("yes")) => None,
+            (Some("yes"), Some("no")) => Some(quiet::OTHERS_TALK),
+            _ => Some(quiet::MODEL),
         };
-        let may = !(is(&goes_on, "yes") && is(&cant_wait, "no"));
         let told = |word: &Option<String>| word.clone().unwrap_or_else(|| "not known".into());
         eprintln!(
             "pai-mind: others talked near it: their talk goes on: {}, its own words can't wait: {}: they are {} (asked, {} ms)",
             told(&goes_on),
             told(&cant_wait),
-            if may { "said" } else { "left unsaid" },
+            if why.is_none() { "said" } else { "left unsaid" },
             began.elapsed().as_millis()
         );
-        may
+        why
     }
 
     /// Whether the lamp's own `words`, all of them, may be said beside somebody in need: they are of a danger, and

@@ -1588,17 +1588,12 @@ impl Mind {
         let own_words = marks::split(&first, &library).0;
         // Its own words bring up nothing twice that somebody left open ([`crate::asked_before`]).
         let left_open = async {
-            let open = left_open?;
-            match open.await {
-                // Give the check the whole ask, independent of the earlier wording cutoff.
-                // The voice still accepts nothing past the caller's deadline.
-                Ok(Some(open)) => match self.nothing_new(&open, &own_words, by).await {
-                    Some(true) => Some(quiet::ASKED_BEFORE),
-                    Some(false) => None,
-                    None => Some(quiet::MODEL),
-                },
-                _ => None,
-            }
+            let open = left_open?.await.ok().flatten()?;
+            // The last check may use all the wording time, but leave the
+            // voice its margin even when no answer comes.
+            self.nothing_new(&open, &own_words, deadline)
+                .await
+                .then_some(quiet::ASKED_BEFORE)
         };
         let unfit = if to != SaidFor::Own {
             None
@@ -1611,12 +1606,8 @@ impl Mind {
         } else if own_words.is_empty() {
             None
         } else {
-            // The wording deadline already leaves the voice its margin. Taking it twice
-            // can lose the answer that people are still talking to one another.
-            match tokio::join!(self.may_say(&own_words, deadline), left_open) {
-                (false, _) => Some(quiet::OTHERS_TALK),
-                (true, why) => why,
-            }
+            let (guest, repeat) = tokio::join!(self.guest_quiet(&own_words, deadline), left_open);
+            guest.or(repeat)
         };
         // A person's line, or a newer moment, came while the words were written: nothing said.
         let seat_over = if let [ask] = ids.as_slice()
@@ -1969,16 +1960,16 @@ impl Mind {
     }
 
     /// Whether a skill's `line` that nobody asked for may be said now, known by `by`: the question the lamp's own remarks
-    /// go through ([`Mind::may_say`]). A recording has no words to weigh, so of it only the talk counts.
+    /// go through ([`Mind::guest_quiet`]). A recording has no words to weigh, so of it only the talk counts.
     pub(crate) async fn line_fits(
         &self,
         line: pai_msgs::LineFits,
         by: Instant,
     ) -> pai_msgs::MindMomentReply {
-        let fits = self.may_say(&line.words, by).await;
+        let why = self.guest_quiet(&line.words, by).await;
         pai_msgs::MindMomentReply {
-            taken: fits.then_some(line.id).into_iter().collect(),
-            why: (!fits).then(|| quiet::OTHERS_TALK.to_owned()),
+            taken: why.is_none().then_some(line.id).into_iter().collect(),
+            why: why.map(str::to_owned),
             ..Default::default()
         }
     }

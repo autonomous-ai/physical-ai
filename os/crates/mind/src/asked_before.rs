@@ -24,8 +24,8 @@
 //! - **What can be known isn't asked:** the lamp's own lines are those said while whoever is there now was there.
 //!   With none of them there is nothing it can have brought up, and nobody is asked. Nor whether it was taken
 //!   up, when nobody has said a word since.
-//! - **Only a known repeat is reported as one.** An unanswered last check keeps the remark quiet for
-//!   lack of an answer. Where somebody may be hurt it is asked as often as the lamp likes.
+//! - **Only a known repeat stays unsaid.** An unanswered check cannot rule out news.
+//!   Where somebody may be hurt it is asked as often as the lamp likes.
 use crate::for_me::quoted;
 use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
@@ -416,16 +416,15 @@ impl Mind {
         Some(check)
     }
 
-    /// A verbatim repeat needs no further question. For different words, only
-    /// check a subject already judged left open. A new subject or change lets
-    /// the remark through even when the other answer never comes.
-    /// None when neither establishes news and a last answer is missing.
-    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, by: Instant) -> Option<bool> {
+    /// An uninterrupted exact repeat needs no further question. Otherwise
+    /// silence from either check leaves room for news. Only agreement that
+    /// the subject is old and unchanged keeps the words back.
+    pub(crate) async fn nothing_new(&self, open: &Open, words: &str, by: Instant) -> bool {
         if open.exact.as_deref() == Some(words) {
-            return Some(true);
+            return true;
         }
         let Some((line, its, count)) = &open.subject else {
-            return Some(false);
+            return false;
         };
         let changed = format!(
             "The lamp said, {}: {}\nIt is about to say: {}",
@@ -462,10 +461,10 @@ impl Mind {
             match again {
                 Some(true) => "its words are left unsaid",
                 Some(false) => "its words are said",
-                None => "no conclusive answer about the final words, kept quiet",
+                None => "no conclusive answer about the final words, allow for news",
             }
         );
-        again
+        again == Some(true)
     }
 
     /// The model's one word to a small question, or none by `until`.
