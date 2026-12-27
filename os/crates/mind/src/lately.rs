@@ -1343,6 +1343,35 @@ mod tests {
         );
     }
 
+    /// Heard one, heard none, couldn't tell, and nobody says: four worlds, four different things in the words both minds
+    /// read (contract 0.370).
+    #[test]
+    fn no_sound_and_no_ear_for_one_are_two_answers() {
+        let both = |listening: Value, entries: &[Value]| {
+            let mut world = world(entries);
+            world["signals"]["listening"] = listening;
+            let now = crate::now::Now::of(&world).words(1_000 * S);
+            (now, told(&[], &world, &[], 0))
+        };
+        let dog = json!({"kind": "sound", "at_us": 990 * S, "goes_on": true,
+            "sounded_like": [{"name": "Dog", "sure_percent": 91}]});
+        let listens = json!({"since_us": 400 * S});
+        let (words, lately) = both(listens.clone(), &[dog]);
+        let listening =
+            "You have been listening to the sounds in the room for 10 min without a stop.";
+        assert!(words.contains(listening), "{words}");
+        assert!(lately.contains("sounded like Dog (91% sure)"), "{lately}");
+        let (words, lately) = both(listens, &[]);
+        assert!(words.contains(listening), "{words}");
+        assert!(!lately.contains("sound"), "{lately}");
+        let (words, _) = both(json!({"since_us": 820 * S, "cannot": "busy"}), &[]);
+        let couldnt = "You haven't been able to tell the sounds in the room for 3 min, as you have too much else to do. \
+                       Whether there were any since, you don't know.";
+        assert!(words.contains(couldnt), "{words}");
+        let (words, _) = both(Value::Null, &[]);
+        assert!(!words.contains("sounds in the room"), "{words}");
+    }
+
     /// By the sound model's names, each with how sure it is; the ones with no name as before (contract 0.370).
     #[test]
     fn a_sound_is_told_with_what_it_sounded_like() {

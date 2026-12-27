@@ -772,6 +772,17 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
                 scores: SoundScores { speech: 0.0, music: 0.95, laughter: 0.95, door: 0.0, footsteps: 0.0 },
                 own_voice: OwnVoiceEvidence::Clear, styles: vec![MusicStyle::Jazz], kinds: vec![] },
         ], checked!(SoundClasses)).together(&["status", "reason", "model_id", "window", "scores", "own_voice", "styles", "kinds"]),
+        // A sound in a room without talk, music or a laugh, which are told by themselves.
+        sense(Input::Sound, [
+            SoundClasses::Scored { model_id: "m1".into(),
+                window: SoundWindow { start_us: ago(1_000), end_us: ago(40), completed_us: ago(10), capture_epoch: 1 },
+                scores: SoundScores { speech: 0.0, music: 0.0, laughter: 0.0, door: 0.0, footsteps: 0.0 },
+                own_voice: OwnVoiceEvidence::Clear, styles: vec![], kinds: vec![SoundKind { name: "Cough".into(), score: 0.9 }] },
+            SoundClasses::Scored { model_id: "m1".into(),
+                window: SoundWindow { start_us: ago(1_000), end_us: ago(40), completed_us: ago(10), capture_epoch: 1 },
+                scores: SoundScores { speech: 0.0, music: 0.0, laughter: 0.0, door: 0.0, footsteps: 0.0 },
+                own_voice: OwnVoiceEvidence::Clear, styles: vec![], kinds: vec![SoundKind { name: "Doorbell".into(), score: 0.6 }] },
+        ], checked!(SoundClasses)),
         sense(Input::Gesture, [
             BodyGesture { name: "nod".into(), state: GestureState::Began, source: Some("a1".into()), why: None, by: None, mark: Some("m1".into()) },
             BodyGesture { name: "shake".into(), state: GestureState::Dropped, source: Some("a2".into()), why: Some("cut".into()), by: Some("a3".into()), mark: None },
@@ -876,6 +887,7 @@ fn senses(at_us: u64, second: u64) -> Vec<Sense> {
 /// What no model is told, and need not be, each with why.
 #[rustfmt::skip]
 const UNTOLD: &[(&str, &[&str])] = &[
+    ("a door and steps are told by their names, among the kinds", &["ears/classes scores.door", "ears/classes scores.footsteps"]),
     ("contract 0.390: for whoever waits until somebody has gone, a light, and for no model", &["room/presence seen_empty"]),
     ("contract 0.265: the thinking reads the better words from hearing/line itself, beside this view", &["hearing/line again"]),
     ("whose message it is and when it was made: its readers match and order by it", &[
@@ -970,6 +982,9 @@ const UNTOLD: &[(&str, &[&str])] = &[
 /// What the talk is told and the thinking isn't, each with why.
 #[rustfmt::skip]
 const THE_TALK_ALONE: &[(&str, &[&str])] = &[
+    ("the thinking hears of a sound as it begins, by its name (world/events sounded_like), beside this view", &[
+        "ears/classes kinds[].name", "ears/classes kinds[].score",
+    ]),
     ("contract 0.360: a hand on its head now is the thinking's too once its steps are counted with it", &[
         "controls/touch_state sources",
     ]),
@@ -993,9 +1008,5 @@ const THE_THINKING_ALONE: &[(&str, &[&str])] = &[
 /// What a model should be told and isn't yet, with who tells it and in which contract.
 #[rustfmt::skip]
 const NOT_YET: &[(&str, &[&str])] = &[
-    ("Sounds, 0.370: what was heard, by name", &[
-        "ears/classes kinds[].name", "ears/classes kinds[].score", "ears/classes scores.door",
-        "ears/classes scores.footsteps",
-    ]),
     ("Builder 3, 0.379: a head down on the desk", &["room/activity for_s", "room/activity state"]),
 ];
