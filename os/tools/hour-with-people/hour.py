@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An hour with people at the lamp (os/docs/hour-with-people.md): shows one step at a time, keeps when it began, and counts afterwards.
 
-    hour.py steps.json [--from 21]                 # the screen, in the browser: Enter goes on, A again, S skips
+    hour.py steps.json [--from 21] [--to 26]       # the screen, in the browser: Enter goes on, A again, S skips
     hour.py steps.json --count REC.jsonl           # one line for each step, from `pai-bus record-all`
 
 The steps are the page's own table, so the two never differ. It prints numbers and kinds, never a word that was said.
@@ -61,31 +61,48 @@ def lines(say):
 
 
 class Hour:
-    """Where the hour is: each step's begin, kept in the file at once, so that it goes on there if it is started again."""
+    """Where the hour is: each step's begin, kept in the file at once, so that it goes on there if it is started again. `first`, if
+    somebody gave it, is where it begins now, whatever is in the file; `last`, where it ends."""
 
-    def __init__(self, path, first=1):
+    def __init__(self, path, first=None, last=None):
         self.path, self.plan, self.lock = path, steps(), threading.Lock()
-        self.first = first
-        self.log = []
+        self.first, self.last, self.log = first, last or len(self.plan), []
         if os.path.exists(path):
             with open(path) as kept:
                 self.log = json.load(kept)["log"]
+        # Before its first key: an hour that was over when it was opened is somebody else's, and says so.
+        self.opened = first is not None or not self.log
+        self.was_over = first is None and self.step() is None
 
-    def keep(self, step, what):
-        self.log.append({"step": step, "what": what, "at": round(time.time() * 1000)})
+    def write(self):
         with open(self.path + ".new", "w") as out:
             json.dump({"log": self.log}, out)
         os.replace(self.path + ".new", self.path)
 
+    def keep(self, step, what):
+        self.log.append({"step": step, "what": what, "at": round(time.time() * 1000)})
+        self.write()
+
     def step(self):
         """The step that is on: 0 before the first, None once all is over."""
-        last = self.log[-1] if self.log else None
-        return 0 if last is None else None if last["what"] == "end" else last["step"]
+        if self.opened:
+            return 0
+        return None if self.log[-1]["what"] == "end" else self.log[-1]["step"]
+
+    def anew(self):
+        """A new hour in this file. The one in it is kept beside it."""
+        n = 1
+        while os.path.exists(f"{self.path}.{n}"):
+            n += 1
+        os.replace(self.path, f"{self.path}.{n}")
+        self.log, self.opened, self.was_over = [], True, False
 
     def press(self, key, on):
         """`on`: the step the key was pressed at. A second press for the same one does nothing."""
         with self.lock:
             step = self.step()
+            if key == "new" and step is None:
+                return self.anew()
             if step is None or str(step) != str(on):
                 return
             if key == "again" and step:
@@ -93,19 +110,21 @@ class Hour:
             elif key in ("next", "skip"):
                 if key == "skip" and step:
                     self.keep(step, "skip")
-                after = step + 1 if step else self.first
-                self.keep(after if after <= len(self.plan) else step, "begin" if after <= len(self.plan) else "end")
+                after = step + 1 if step else self.first or 1
+                self.opened = False
+                over = after > self.last
+                self.keep(step if over else after, "end" if over else "begin")
 
     def screen(self):
         step = self.step()
         if step is None:
-            return {"step": "over"}
+            return {"step": "over", "was_over": self.was_over}
         if step == 0:
-            return {"step": 0}
+            return {"step": 0, "first": self.first or 1}
         now, ran = self.plan[step - 1], time.time() - self.log[-1]["at"] / 1000
-        after = self.plan[step]["at_s"] if step < len(self.plan) else 62 * 60
+        after = self.plan[step]["at_s"] if step < len(self.plan) else 59 * 60
         looks = any(0 <= ran - at < NOW_S for at in NOWS.get(step, ()))
-        return {"step": step, "of": len(self.plan), "who": now["who"], "do": now["do"], "say": lines(now["say"]), "ran": round(ran),
+        return {"step": step, "of": self.last, "who": now["who"], "do": now["do"], "say": lines(now["say"]), "ran": round(ran),
                 "takes": after - now["at_s"], "now": looks, "read": READ if step in NOWS else None}
 
 
@@ -137,11 +156,13 @@ class Door(http.server.BaseHTTPRequestHandler):
         pass
 
 
-def show(path, first, port, browser):
-    Door.hour = Hour(path, first)
+def show(path, first, last, port, browser):
+    Door.hour = Hour(path, first, last)
     door = http.server.ThreadingHTTPServer(("127.0.0.1", port), Door)
     at = f"http://127.0.0.1:{door.server_address[1]}/"
     print(f"The screen: {at}   Enter goes on, A does it again, S skips it. Ctrl-C ends the program, not the hour.", flush=True)
+    if Door.hour.was_over:
+        print(f"The hour in {path} is over. N on the screen begins a new one; this one is kept beside it.", flush=True)
     if browser:
         webbrowser.open(at)
     try:
@@ -321,22 +342,19 @@ def count(rows, log):
             slept, was = slept + (now and not was), now
         row(24, len(breaths) == 4 and slept == 1 and not was, f"{len(breaths)} breaths of 4, slept {slept} times of 1, {'asleep' if was else 'awake'} at the end")
     answers(25, 2)
-    if 26 in of:
-        first = of[26].lines(True)
-        row(26, None, f"the first answer {of[26].seconds(first[0]) if first else 'never'} after the step began; the rest from the journal and the film")
-    answers(27, 6)
-    moved(29, 6)
-    if 30 in of:
-        stops, cut = of[30].stops(), of[30].moves("stopped")
+    answers(26, 6)
+    moved(28, 6)
+    if 29 in of:
+        stops, cut = of[29].stops(), of[29].moves("stopped")
         took = [min((at - stop for at in cut if at >= stop), default=None) for stop in stops]
-        row(30, len(stops) == 3 and all(at is not None and at < 1000 for at in took), f"{len(stops)} stops of 3, still after {ms(took)}")
-    moved(31, 4)
-    if 32 in of:
+        row(29, len(stops) == 3 and all(at is not None and at < 1000 for at in took), f"{len(stops)} stops of 3, still after {ms(took)}")
+    moved(30, 4)
+    if 31 in of:
         # What it met is the body's to say (`hand_on`): a move that ended by it says only that it was interrupted.
-        met, ends = of[32].events("hand_on"), of[32].moves("stopped")
+        met, ends = of[31].events("hand_on"), of[31].moves("stopped")
         gave_way = sum(any(-500 <= end - at < 2000 for end in ends) for at in met)
-        folds = [b.get("stand") for _, b in of[32].on("body/posture")].count("folded")
-        row(32, len(met) >= 6 and gave_way == len(met) and not folds,
+        folds = [b.get("stand") for _, b in of[31].on("body/posture")].count("folded")
+        row(31, len(met) >= 6 and gave_way == len(met) and not folds,
             f"met something {len(met)} times of 6, gave way {gave_way} times, {'it sat down' if folds else 'it never sat down'}")
     return out
 
@@ -345,12 +363,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("steps", help="the file that keeps when each step began")
     parser.add_argument("--count", metavar="REC.jsonl")
-    parser.add_argument("--from", dest="first", type=int, default=1, metavar="N", help="begin at this step")
+    parser.add_argument("--from", dest="first", type=int, metavar="N", help="begin at this step, whatever the file says")
+    parser.add_argument("--to", dest="last", type=int, metavar="N", help="end after this step: 26 is the last without the arm")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     if not args.count:
-        return show(args.steps, args.first, args.port, not args.no_browser)
+        return show(args.steps, args.first, args.last, args.port, not args.no_browser)
     with open(args.steps) as kept:
         log = json.load(kept)["log"]
     told(read(args.count), log)

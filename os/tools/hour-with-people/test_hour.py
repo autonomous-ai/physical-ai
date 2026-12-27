@@ -11,7 +11,7 @@ hour = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hour)
 
 MIN = 100_000
-STEPS = range(1, 34)
+STEPS = range(1, 33)
 
 
 def stop(at):
@@ -35,7 +35,7 @@ def good():
     rows = [(n * MIN + 1, "world/state", {"people": [{"person": "p-1"} if n in (8, 15, 16) else {}]}) for n in STEPS]
     s = lambda n, at=0: n * MIN + 1000 + at
     rows += [event(s(1), "arrived"), said(s(1, 500))]
-    many = {2: 3, 7: 2, 9: 1, 10: 1, 13: 6, 14: 10, 15: 1, 16: 1, 17: 1, 18: 6, 19: 3, 20: 2, 25: 2, 26: 1, 27: 6, 29: 6, 31: 4}
+    many = {2: 3, 7: 2, 9: 1, 10: 1, 13: 6, 14: 10, 15: 1, 16: 1, 17: 1, 18: 6, 19: 3, 20: 2, 25: 2, 26: 6, 28: 6, 30: 4}
     for n, answers in many.items():
         rows += [said(s(n, 3000 * i), "h-1") for i in range(answers)]
     rows += [said(s(3, 22_000)), said(s(3, 45_000)), said(s(17, 61_000))]
@@ -43,8 +43,8 @@ def good():
         rows += [(s(4, 6000 * i), "controls/touch", {"source": "head", "gesture": "tap"}), act(s(4, 6000 * i + 50), "hm")]
         # Told from its sound, and once more from its word.
         rows += stop(s(5, 20_000 * i)) + stop(s(5, 20_000 * i + 700)) + [event(s(11, 20_000 * i), "facing"), event(s(12, 14_000 + 20_000 * i + 700), "facing")]
-        rows += [(s(30, 9000 * i), "act/request", {"action": {"kind": "stop"}}),
-                 (s(30, 9000 * i + 400), "act/progress", {"kind": "move", "status": "stopped"})]
+        rows += [(s(29, 9000 * i), "act/request", {"action": {"kind": "stop"}}),
+                 (s(29, 9000 * i + 400), "act/progress", {"kind": "move", "status": "stopped"})]
     rows += [(s(4, 30_000 + 6000 * i), "controls/touch", {"source": "head", "gesture": "stroke"}) for i in range(2)]
     rows += stop(s(6)) + stop(s(6, 20_000))
     for n in (8, 15, 16):
@@ -54,8 +54,8 @@ def good():
     rows += [act(s(24, 10_000 * i), "falling_asleep") for i in range(4)]
     rows += [(s(24, 31_000), "gate/muted", {"muted": True, "reason": "sleep"}), (s(24, 40_000), "gate/muted", {"muted": False})]
     for i in range(6):
-        rows += [event(s(32, 9000 * i), "hand_on"), (s(32, 9000 * i + 500), "act/progress", {"kind": "move", "status": "stopped", "why": "interrupted"})]
-    log = [{"step": n, "what": "begin", "at": n * MIN} for n in STEPS] + [{"step": 33, "what": "end", "at": 34 * MIN}]
+        rows += [event(s(31, 9000 * i), "hand_on"), (s(31, 9000 * i + 500), "act/progress", {"kind": "move", "status": "stopped", "why": "interrupted"})]
+    log = [{"step": n, "what": "begin", "at": n * MIN} for n in STEPS] + [{"step": 32, "what": "end", "at": 33 * MIN}]
     return sorted(rows, key=lambda row: row[0]), log
 
 
@@ -73,7 +73,7 @@ class AnHour(unittest.TestCase):
     def test_a_good_hour_has_nothing_wrong(self):
         told = self.told(*good())
         self.assertEqual([n for n, how in told.items() if how == "WRONG"], [])
-        self.assertEqual(set(STEPS) - set(told), {28, 33})
+        self.assertEqual(set(STEPS) - set(told), {27, 32})
 
     def test_a_dead_lamp_is_right_only_where_silence_is(self):
         _, log = good()
@@ -103,16 +103,40 @@ class TheScreen(unittest.TestCase):
 
     def test_a_key_counts_once_and_the_hour_goes_on_after_a_new_start(self):
         one = hour.Hour(self.path)
-        self.assertEqual(one.screen(), {"step": 0})
+        self.assertEqual(one.screen(), {"step": 0, "first": 1})
         for key, on in [("next", 0), ("next", 0), ("next", 1), ("again", 2), ("skip", 2), ("next", 2), ("push", 3)]:
             one.press(key, on)
         self.assertEqual([(kept["step"], kept["what"]) for kept in one.log], [(1, "begin"), (2, "begin"), (2, "begin"), (2, "skip"), (3, "begin")])
         again = hour.Hour(self.path)
         self.assertEqual(again.screen()["step"], 3)
-        for n in range(3, 34):
+        for n in range(3, 33):
             again.press("next", n)
-        self.assertEqual(again.screen(), {"step": "over"})
+        self.assertEqual(again.screen(), {"step": "over", "was_over": False})
         self.assertEqual(again.log[-1]["what"], "end")
+
+    def test_an_hour_that_is_over_says_so_and_a_new_one_begins_beside_it(self):
+        one = hour.Hour(self.path, last=2)
+        for on in (0, 1, 2):
+            one.press("next", on)
+        self.assertEqual((one.screen()["was_over"], one.log[-1]["what"], one.log[-1]["step"]), (False, "end", 2))
+        again = hour.Hour(self.path)
+        self.assertEqual(again.screen(), {"step": "over", "was_over": True})
+        again.press("next", "over")
+        self.assertEqual(again.screen()["step"], "over", "Enter alone begins nothing over an hour that is kept")
+        again.press("new", "over")
+        again.press("next", 0)
+        self.assertEqual(again.screen()["step"], 1)
+        self.assertEqual(sorted(os.listdir(self.folder.name)), ["steps.json", "steps.json.1"])
+
+    def test_from_counts_whatever_is_in_the_file(self):
+        one = hour.Hour(self.path, last=1)
+        one.press("next", 0)
+        one.press("next", 1)
+        later = hour.Hour(self.path, first=21)
+        self.assertEqual(later.screen(), {"step": 0, "first": 21})
+        later.press("next", 0)
+        self.assertEqual(later.screen()["step"], 21)
+        self.assertEqual(sorted(hour.windows(later.log)), [1, 21], "what was there stays")
 
     def test_every_step_has_its_words_and_who_says_them(self):
         steps = {step["n"]: hour.lines(step["say"]) for step in hour.steps()}
@@ -121,7 +145,7 @@ class TheScreen(unittest.TestCase):
         self.assertEqual(steps[1], [])
         for step in hour.steps():
             self.assertIn(step["who"], ("you", "both"))
-            self.assertEqual(step["who"] == "both", step["n"] in (16, 17, 18, 19, 20, 31, 32))
+            self.assertEqual(step["who"] == "both", step["n"] in (16, 17, 18, 19, 20, 30, 31))
 
     def test_now_comes_by_itself(self):
         one = hour.Hour(self.path, first=12)

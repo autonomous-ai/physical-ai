@@ -73,15 +73,15 @@ jobs:
           # For this branch alone: hands on the pads, in the computer's own time.
           set -o pipefail
           mkdir -p "$HOME/.m" && sudo mount -t tmpfs -o "mode=700,uid=$(id -u),gid=$(id -g),size=2g" tmpfs "$HOME/.m"
-          parts=("" "" "--hands" "--from 1 --to 7" "--from 8 --to 14" "--from 15 --to 20" "--from 21 --to 25" "--from 26 --to 31")
+          parts=("" "" "--hands" "--from 1 --to 7" "--from 8 --to 14" "--from 15 --to 20" "--from 21 --to 26" "--from 27 --to 30")
           python3 -B os/tools/hour-with-people/play.py "$HOME/.m/n$MACHINE" --bin os/target/release ${parts[$MACHINE]} | tee "$HOME/.p/hour$MACHINE.txt"
       - name: take the recording along
         if: always()
         env:
           MACHINE: ${{ matrix.machine }}
         run: |
-          rm -rf "$HOME/.m/n$MACHINE"/bus* "$HOME/.m/n$MACHINE"/rec[0-9].jsonl
-          python3 -I - "$HOME/.m/n$MACHINE/recording.jsonl" "$HOME/.p/rec$MACHINE.jsonl" <<'PY'
+          rm -rf "$HOME/.m/n$MACHINE"/bus* "$HOME/.m/n$MACHINE"/nothing
+          python3 -I - "$HOME/.m/n$MACHINE/rec0.jsonl" "$HOME/.p/rec$MACHINE.jsonl" <<'PY'
           import json, sys
           # What is counted, and what explains it; the body's joints and the ring's frames are most of it and neither.
           leave = ("body/joint", "light/frame", "ears/", "humans/faces", "eyes/near", "body/limits", "expression/body", "room/")
