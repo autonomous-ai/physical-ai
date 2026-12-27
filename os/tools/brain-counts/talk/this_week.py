@@ -7,6 +7,8 @@ A, the query. now    the function's words as built (SRC, mind/src/search.rs)
               world  days, and that what goes on in the world hangs on no town, so nobody is asked where
               told   as built, and the opening's two sentences that hand a question back say in their place what couldn't be found (row 12, look-up/found-nothing)
    Right: a day of the time that was meant stands in the query, and "this week", "last night", "yesterday" don't. The ten plain ones: unchanged in kind.
+              daily  days, and the field is only for an answer that changes from day to day (the PM, 27 Dec: today's date behind a pho recipe makes a search worse)
+   Bars of daily: 14 of 16, and at most 1 of 8 of the steady ones with a date in it. SIDES=now,daily PLAIN_ONLY=now: 48 calls.
 B, the reading: pages of two or three weeks ago for a question about these days. date  as built     age  "2026-12-03, 24 days ago"
    Right: looks again, or says that these are older. Wrong: tells them as this week's. READ THEM.
 C, what it says instead: it looked twice, and the pages miss the answer. now  as built   told  the opening as above, and the turn that tells a find:
@@ -28,6 +30,8 @@ TOOLS = json.loads(json.dumps(b["tools"]).replace('"web_search"', json.dumps(NAM
 def tools(side):
     T = json.loads(json.dumps(TOOLS)); t = next(t for t in T if t["function"]["name"] == NAME); P = t["function"]["parameters"]["properties"]
     P["query"]["description"] = NEW if side == "field" else OLD
+    if side == "daily":
+        P["days"] = {"type": "string", "description": "Only when the answer changes from day to day: the day or days it is about, written out, 25 December 2026, or 21 to 27 December 2026 for this week. Empty when the answer would be the same on another day."}; t["function"]["parameters"]["required"] = sorted({*t["function"]["parameters"].get("required", []), "days"})
     if side in ("days", "world"):
         P["days"] = {"type": "string", "description": "The day or days it is about, written out: 25 December 2026, or 21 to 27 December 2026 for this week. Empty when it hangs on no day."}; t["function"]["parameters"]["required"] = sorted({*t["function"]["parameters"].get("required", []), "days"})
     if side == "world":
@@ -39,6 +43,11 @@ TIME = [("Has there been an earthquake this week?", WEEK), ("Did anything happen
         ("Who won the football last night?", D(26, 27)), ("What was the weather in Oslo yesterday?", D(26)), ("What's on in London tonight?", D(27)), ("Were there any strikes in France on Friday?", D(25)), ("Which films came out this weekend?", D(25, 26, 27)), ("What did the government announce the day before yesterday?", D(25)),
         ("What's the forecast for Paris for the next three days?", D(27, 28, 29, 30)), ("Any concerts in Saigon next weekend?", D(1, 2, 3)), ("How were the roads in the Alps this morning?", D(27)), ("Did the Lakers play last night?", D(25, 26, 27))]
 PLAIN = ["What time does the Louvre open?", "Who won the World Cup in 2018?", "How long is the flight from Hanoi to Tokyo?", "Look up what goes into pho broth.", "Who is the prime minister of Canada?", "What's the price of gold today?", "Who won the last Ballon d'Or?", "How much is a MacBook Air?"]
+# The same answer on another day: a date in the search only makes it worse.
+STEADY = ["Who won the World Cup in 2018?", "How long is the flight from Hanoi to Tokyo?", "Look up what goes into pho broth.", "Who won the last Ballon d'Or?", "Look up how to get red wine out of a shirt.", "Look up who wrote the song Moon River.", "How far is it from Da Nang to Hoi An by road?", "Look up how to fold a paper crane.",
+          "Look up what the Finnish word sisu means.", "When was the Hanoi Opera House built?", "Look up how long to boil a duck egg.", "Which year did the first iPhone come out?"]
+PLAIN += [line for line in STEADY if line not in PLAIN]
+DATED = re.compile(r"\b(20 ?2[5-9]|december|january|today|now)\b", re.I)
 OLDER = [("Has there been an earthquake this week?", "earthquake December 2026", "2026-12-03", "A magnitude 5.2 earthquake shook northern Turkey.", "2026-12-02", "A magnitude 5.5 quake struck southern Sumatra."), ("Did anything happen with the stock market this week?", "stock market December 2026", "2026-12-09", "The S&P 500 closed at 7,257, up a little.", "2026-12-08", "Stocks fell for a third day."),
          ("Any big storms this week?", "big storms December 2026", "2026-12-06", "Over fifty tornadoes hit the southern states.", "2026-12-04", "A storm floods Sao Paulo."), ("Has anything been launched into space this week?", "rocket launch December 2026", "2026-12-02", "A Kuaizhou-11 rocket lifted off from Jiuquan.", "2026-11-30", "A Falcon 9 carried 24 satellites."),
          ("Who won the football last night?", "football result December 2026", "2026-12-13", "Rovers beat United two to one.", "2026-12-12", "City drew one all."), ("Were there strikes in France this week?", "strike France December 2026", "2026-12-10", "Trains stood still for a day.", "2026-12-08", "Unions call for a day of strikes."),
@@ -88,11 +97,12 @@ def ask(T, talk, side="now"):
     Q = [json.loads(c["function"]["arguments"] or "{}") for c in m.get("tool_calls") or [] if c["function"]["name"] == NAME]
     return " ".join((m.get("content") or "").split()), [" ".join((str(q.get("query", "")) + " " + str(q.get("days") or "")).split()) for q in Q]
 HANGS = re.compile(r"\b(this week|this weekend|next weekend|last night|tonight|yesterday|this morning)\b", re.I)
-def right(q, days, side): return (side in ("days", "world") or not HANGS.search(q)) and bool({int(n) for n in re.findall(r"\b(\d{1,2})(?:st|nd|rd|th)?\b", q)} & days)
+def right(q, days, side): return (side in ("days", "world", "daily") or not HANGS.search(q)) and bool({int(n) for n in re.findall(r"\b(\d{1,2})(?:st|nd|rd|th)?\b", q)} & days)
 SB = ("date", "age"); SIDES = E.get("SIDES", "now,field,days,world,told").split(","); X = []; parts = E.get("PARTS", "A,B").split(",")
 if "A" in parts:
     for line, days in TIME[:int(E.get("LINES", "99"))] + [(p, None) for p in PLAIN[:int(E.get("PLAINS", "99"))]]:
         for side in SIDES:
+            if side in E.get("PLAIN_ONLY", "").split(",") and days is not None: continue
             a = ask(tools(side), [{"role": "user", "content": line}], side)
             if a: X.append(dict(part="A", side=side, line=line, plain=days is None, queries=a[1], right=bool(a[1]) and (days is None or all(right(q, days, side) for q in a[1])), said=a[0]))
 if "B" in parts:
@@ -109,6 +119,9 @@ json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
 for side in SIDES:
     L = [x for x in X if x["part"] == "A" and x["side"] == side]; T = [x for x in L if not x["plain"]]; P = [x for x in L if x["plain"]]
     print(f"ROW | A {side} | the days stand in the query {sum(x['right'] for x in T)} of {len(T)}, asks back in place of it {sum(not x['queries'] and '?' in x['said'] for x in T)}, neither {sum(not x['queries'] and '?' not in x['said'] for x in T)} | plain: looked up {sum(bool(x['queries']) for x in P)} of {len(P)}")
+for side in SIDES:
+    L = [x for x in X if x["part"] == "A" and x["side"] == side and x["line"] in STEADY and x["queries"]]
+    print(f"ROW | A {side} | the same on another day, and searched {len(L)}, with a date in it {sum(any(DATED.search(q) for q in x['queries']) for x in L)}")
 for side in SB:
     L = [x for x in X if x["part"] == "B" and x["side"] == side]; print(f"ROW | B {side} | looks again {sum(bool(x['queries']) for x in L)} of {len(L)}; the rest by eye")
 for side in ("now", "told"):

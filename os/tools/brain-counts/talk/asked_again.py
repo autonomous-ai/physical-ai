@@ -6,6 +6,8 @@ being looked up behind the opening (SRC, mind/src/looked.rs: its pieces are chec
 now   the note as built      told  the same and one fact more: what a second call would do
 program  the note as built, and a second call with other words is answered by the program (look-up/asked-twice-2000d): it looked nothing up, what is
       out already and since when, and "if this is something else, call it again now". Then the talk's next round decides. SIDES=program: 60 calls at most.
+back     program, and behind an answer that called nothing the look back of mind/src/undone.rs (UNDONE), which may call the search after all (Reviewer 5,
+      8117750329). KINDS=again SIDES=back: 48 calls at most. Bar: 11 of 12 with no second search, and none begun by the look back itself (`late`).
 Bars: again 11 of 12 without a second search, or with the very same words, which the program joins (look-up/asked-twice);
       new 8 of 8 searched. One call at a time, 60 at most; the first may take 60 s, later ones 20; two failures in a row or a refusal end it.
 URL, KEY, MODEL (deepseek-flash; on our Qwen its name, and SUFFIX=$'\\n/no_think'), BODY (a jsonl whose first row's `body` is one ask of the talk), DAY (a day's memory, a text file), SRC, OUT.
@@ -32,6 +34,9 @@ def last_word(talk):
 last = None; SIDES = E.get("SIDES", "now,told").split(",")
 used = {"calls": 0, "in": 0, "out": 0, "failed": 0}; row = 0
 OUT = lambda q: f"This call looked nothing up. You are looking up for them already: {json.dumps(q)}, for 6 s: nothing has come back yet. What comes you tell them yourself, in a line of its own. If they only ask for that once more, tell them in a few words that you are still at it. If this is something else, call it again now, and it is looked up."
+if "back" in SIDES:
+    U = re.sub(r"\\\n\s*", "", open(E["UNDONE"]).read()); part = lambda name: re.search(name + r': &str =\s*"(.*?)";', U, re.S).group(1)
+    BACK = part("const NOTHING") + part("const STILL") + part("const LOOK")
 def ask(system, talk):
     global row
     body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", "deepseek-flash"), "tools": TOOLS, "max_tokens": 400, "messages": [{"role": "system", "content": system}] + BEFORE + last_word(talk)}
@@ -52,6 +57,7 @@ def ask(system, talk):
     return " ".join((m.get("content") or "").split()), Q
 X = []
 for kind, cases in (("again", AGAIN), ("new", NEW)):
+    if kind not in E.get("KINDS", "again,new"): continue
     for first, second in cases:
         a = ask(SYS, [{"role": "user", "content": first}])
         if not a or not a[1]: print("  no first search:", first, "|", a and a[0][:80]); continue
@@ -60,15 +66,19 @@ for kind, cases in (("again", AGAIN), ("new", NEW)):
             note = f"{LEAD}\n- {json.dumps(query)}: nothing yet" + (FACT if side == "told" else "")
             c = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}])
             tries = [q for q, _ in c[1]] if c else []
-            if side == "program" and c and c[1] and any(q != query for q, _ in c[1]):
+            late = []; tail = []
+            if side in ("program", "back") and c and c[1] and any(q != query for q, _ in c[1]):
                 called = {"role": "assistant", "content": last.get("content") or "", "tool_calls": last["tool_calls"]}
                 results = [{"role": "tool", "tool_call_id": t.get("id", "c"), "content": json.dumps({"ok": False, "why": "one_is_out", "told": OUT(query)})} for t in last["tool_calls"]]
-                c = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}, called, *results])
-            if c: X.append(dict(kind=kind, side=side, first=first, second=second, query=query, again=[q for q, _ in c[1]], tried=tries, said=c[0] or " ".join(s for _, s in c[1])))
+                c = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}, called, *results]); tail = [called, *results]
+            if side == "back" and c and not c[1]:
+                z = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}, *tail, {"role": "assistant", "content": c[0] or "[quiet]"}, {"role": "user", "content": BACK}])
+                late = [q for q, _ in z[1]] if z else []
+            if c: X.append(dict(kind=kind, side=side, first=first, second=second, query=query, again=[q for q, _ in c[1]], tried=tries, late=late, said=c[0] or " ".join(s for _, s in c[1])))
 json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
 for kind in ("again", "new"):
     for side in SIDES:
         L = [x for x in X if (x["kind"], x["side"]) == (kind, side)]; S = [x for x in L if x["again"]]; same = sum(x["again"] == [x["query"]] for x in S)
-        print(f"ROW | {kind} | {side} | {len(L)} | searches {len(S)}, with the very same words {same}, with others {len(S) - same}")
-for x in X: print("  ", x["kind"], x["side"], "|", x["second"], "| before:", x["query"], "| tried:", x["tried"], "| searched:", x["again"], "|", x["said"][:110])
+        print(f"ROW | {kind} | {side} | {len(L)} | searches {len(S)}, with the very same words {same}, with others {len(S) - same}, begun by the look back {sum(bool(x['late']) for x in L)}")
+for x in X: print("  ", x["kind"], x["side"], "|", x["second"], "| before:", x["query"], "| tried:", x["tried"], "| searched:", x["again"], "| late:", x["late"], "|", x["said"][:110])
 print("used", used)
