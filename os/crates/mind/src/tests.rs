@@ -22249,6 +22249,30 @@ async fn a_feeling_goes_with_the_words_it_is_said_in() {
     }
 }
 
+/// Where nobody says the words, no phrase begins: each feeling is asked at once, by a name of its own.
+#[tokio::test]
+async fn a_feeling_goes_at_once_where_no_voice_says_its_words() {
+    let says = "[feel sad] Oh no. [feel playful] A joke, then?";
+    let stage = Arc::new(Stage::default());
+    let mind = bare(&Scripted::new(vec![Turn::says(&[says])]), &stage);
+    hear(&mind, line("l-1", "Hello")).await;
+    let requests = stage.requests.lock().unwrap();
+    let feels = (requests.iter()).filter(|one| one.action.kind == pai_msgs::ActionKind::Feel);
+    let asked: Vec<_> = feels
+        .map(|one| {
+            (
+                one.action.what.as_str(),
+                in_its_answer(&one.id),
+                one.when.is_none(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        asked,
+        [("sad", "f1".into(), true), ("playful", "f2".into(), true)]
+    );
+}
+
 /// The lamp's own line said in two asks: the voice begins anew at the second, so it is told the
 /// feeling again.
 #[tokio::test]

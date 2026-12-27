@@ -3248,18 +3248,20 @@ impl Mind {
             if worded
                 && answer.said
                 && let Some(heard) = heard
-                && let Some(Ok(mut out)) = answer.marks_out.as_ref().map(|out| out.lock())
             {
-                // It goes with its words, as a move does (contract 0.96, 0.517).
-                let when = pai_msgs::ActPhrase {
+                // It goes with its words, as a move does (contract 0.96, 0.517), or at once where nobody says them.
+                let out = answer.marks_out.as_ref();
+                let when = out.map(|_| pai_msgs::ActPhrase {
                     of: answer.cause_id.clone(),
                     mark: heard.id.clone(),
-                };
+                });
                 let request = new
-                    .then(|| mark.request(heard.id.clone(), &answer.cause_id, Some(when)))
+                    .then(|| mark.request(heard.id.clone(), &answer.cause_id, when))
                     .flatten();
                 answer.feels += 1;
-                out.push((heard, request.clone()));
+                if let Some(Ok(mut out)) = out.map(|out| out.lock()) {
+                    out.push((heard, request.clone()));
+                }
                 if let Some(request) = request {
                     self.actors.request(&request);
                 }
