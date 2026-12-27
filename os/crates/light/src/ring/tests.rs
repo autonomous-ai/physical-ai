@@ -388,6 +388,61 @@ fn the_gates_word_says_which_face_shows() {
     assert_eq!(told.hears(later), Hears::No, "the gate fell silent");
 }
 
+/// After a start the waking face keeps the ring until the lamp hears, understands and speaks. What somebody did to shut its
+/// senses shows at once.
+#[test]
+fn its_light_waits_for_a_lamp_that_is_ready() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = Bus::new(root.path()).unwrap();
+    let mut told = told(&bus);
+    assert!(told.wakes(monotonic_us()), "nothing is said yet");
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "test")
+        .unwrap();
+    let mut world = bus
+        .publisher_declared(
+            WorldState::TOPIC,
+            &WorldState::declaration(),
+            WorldState::SOURCE,
+        )
+        .unwrap();
+    for (open, why, ready, wakes) in [
+        (false, Some("unknown"), None, true),
+        (true, None, None, true),
+        (true, None, Some(false), true),
+        (false, Some("slide"), Some(false), false),
+        (false, Some("put_to_sleep"), Some(false), false),
+        (false, Some("muted"), Some(false), false),
+        (true, None, Some(false), true),
+        (true, None, Some(true), false),
+    ] {
+        let senses = GateSenses {
+            open,
+            why: why.map(str::to_owned),
+        };
+        gate.publish_json(monotonic_us(), &senses).unwrap();
+        let lamp = ready.map_or(
+            serde_json::json!({}),
+            |ready| serde_json::json!({ "ready": ready }),
+        );
+        world
+            .publish_json(monotonic_us(), &serde_json::json!({ "self": lamp }))
+            .unwrap();
+        // Both are taken before it is asked: the last word of each is there to read.
+        told.look();
+        assert_eq!(
+            told.may_hear.as_ref().map(|(senses, _)| senses),
+            Some(&senses)
+        );
+        assert_eq!(told.ready, ready == Some(true));
+        assert_eq!(
+            told.wakes(monotonic_us()),
+            wakes,
+            "{open} {why:?} {ready:?}"
+        );
+    }
+}
+
 /// The button as Controls has it: a finger on it for so long, or none.
 fn button(at_us: u64, held_us: Option<u64>) -> pai_msgs::TouchSourceState {
     pai_msgs::TouchSourceState {
