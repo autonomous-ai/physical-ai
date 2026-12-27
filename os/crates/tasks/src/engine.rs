@@ -3259,6 +3259,7 @@ impl<P: Persistence> Engine<P> {
                     untold: None,
                     asks: None,
                     then: None,
+                    ended_boot_ms: None,
                     for_person: None,
                     stop_requested: false,
                     tell: false,
@@ -4553,9 +4554,11 @@ impl<P: Persistence> Engine<P> {
         let started = task.dispatch.confirmed.as_ref()?;
         let asked = task.asked.as_ref()?;
         let before = started.boot_id != now.boot_id;
-        let newest = task.observations.last().map(|seen| &seen.data);
+        let current = task.observations.last();
         let again = task.taken_up && following(task, now);
-        let end = newest.filter(|seen| settled(seen) && !again);
+        let end = current
+            .map(|seen| &seen.data)
+            .filter(|seen| settled(seen) && !again);
         let mut waits_for = None;
         let status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
             // The owner has taken it. Only the agent can confirm its start.
@@ -4586,7 +4589,7 @@ impl<P: Persistence> Engine<P> {
         let kept = !self.forgotten(forgotten, task);
         // Work a person stopped ends quietly, as they know, unless it stopped after they were
         // answered.
-        let untold = match (end, task.observations.last()) {
+        let untold = match (end, current) {
             (Some(_), Some(seen)) => (seen.told.is_none()).then_some(seen.id),
             _ if matches!(status, WorkStatus::Failed | WorkStatus::Unsure)
                 && task.dispatch.told.is_none() =>
@@ -4615,7 +4618,7 @@ impl<P: Persistence> Engine<P> {
         let news = failed_stop.filter(|stop| theirs && stop.late && !stop.failure_told);
         let untold = untold.or_else(|| news.and_then(|stop| stop.given_up));
         if before {
-            let seen_now = task.observations.last().map(|seen| &seen.observed.boot_id);
+            let seen_now = current.map(|seen| &seen.observed.boot_id);
             let owed = asked.owed || seen_now == Some(&now.boot_id);
             let under_way = status == WorkStatus::Started && watched_age(task, now).is_some();
             if !(theirs && under_way || untold.is_some() && owed) {
@@ -4626,9 +4629,23 @@ impl<P: Persistence> Engine<P> {
         let note = end
             .filter(|_| status != WorkStatus::Stopped)
             .map(|seen| seen.answer.as_str());
+        // A new poll, a delivery or a restart of this process must not move
+        // the observed end. The store clock only names a time within one boot.
+        let ended_boot_ms = current
+            .filter(|_| {
+                kept && end.is_some()
+                    && matches!(
+                        status,
+                        WorkStatus::Done | WorkStatus::Failed | WorkStatus::Stopped
+                    )
+            })
+            .map(|seen| &seen.observed)
+            .filter(|at| at.boot_id == now.boot_id && at.monotonic_ms <= now.monotonic_ms)
+            .map(|at| at.monotonic_ms);
         Some(TaskWork {
             id: task.id,
             status,
+            ended_boot_ms,
             stop_requested,
             waits_for,
             blocked_by: None,
@@ -5844,6 +5861,7 @@ mod tests {
             untold: None,
             asks: None,
             then: None,
+            ended_boot_ms: None,
             for_person: None,
             stop_requested: false,
             tell: false,
@@ -13180,6 +13198,38 @@ mod tests {
     }
 
     #[test]
+    fn a_job_keeps_its_observed_end_after_lunch_and_a_service_restart() {
+        let (mut engine, memory) = opened();
+        let id = accepted(&mut engine, 10);
+        let index = find(&engine.state, id).unwrap();
+        engine.state.tasks[index].asked = Some(asked_by(Some(1), &None, &None, None).unwrap());
+        let before = clock(11);
+        assert!(
+            engine.progress(&before, &BTreeSet::new(), None).tasks[0]
+                .ended_boot_ms
+                .is_none()
+        );
+        let word = observe(&mut engine, id, "39 euros", 100);
+        assert_eq!(word, observe(&mut engine, id, "39 euros", 500));
+        let lunch = clock(3_600_100);
+        let reopened = Engine::open(memory, targets(), STORE, RESTART, &lunch).unwrap();
+        assert!(
+            reopened
+                .settled_within(&lunch, crate::progress::SETTLED_FOR_MS)
+                .is_empty()
+        );
+        let after = reopened.progress(&lunch, &BTreeSet::new(), None);
+        after.check().unwrap();
+        assert_eq!(after.tasks[0].ended_boot_ms, Some(100));
+        let next_boot = Clock {
+            boot_id: "another".to_owned(),
+            ..lunch
+        };
+        let next = reopened.progress(&next_boot, &BTreeSet::new(), None);
+        assert!(next.tasks.iter().all(|job| job.ended_boot_ms.is_none()));
+    }
+
+    #[test]
     fn work_taken_up_again_after_its_answer_is_said_to_be_under_way() {
         let (mut engine, memory) = opened();
         let id = accepted(&mut engine, 10);
@@ -13209,6 +13259,11 @@ mod tests {
         at += WATCH_LATER_MS;
         assert_eq!(look(&mut engine, at, at_work.clone()), (Done, Started));
         assert!(stored(&memory).tasks[index].taken_up);
+        assert!(
+            engine.progress(&clock(at), &BTreeSet::new(), None).tasks[0]
+                .ended_boot_ms
+                .is_none()
+        );
         // Looked at past the wait after an answer, and under way during each look too.
         while at < answered + WATCH_FOLLOW_MS + WATCH_LATER_MS {
             at += WATCH_LATER_MS;

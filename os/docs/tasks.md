@@ -10753,9 +10753,13 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   last line (up to 160 characters) and when the tracker saw that line. A poll
   with no line cannot make it newer. The talk quotes it as untrusted data.
   The ordinary read, shared topics and unsolicited announcements carry no step.
-- **When it ended** comes from `tasks/status.settled` while the entry is present.
-  The store, task and outcome must match. This dates the observed end. The time
-  a person asked for a job cannot date its end.
+- **When it ended** is the first observation of the current answer on
+  `tasks/progress`, in `ended_boot_ms` on that job. The task clock counts
+  milliseconds since boot, including suspend on Linux. Repeated polls and
+  restarting the task service preserve the date. Work taken up again loses
+  its end. There is no date for an observation from a previous boot.
+  For an older task service, the talk can also date a matching end while
+  it is on `tasks/status.settled`. That signal for skills still lasts two minutes.
 - **`why`** (contract 0.261) is the dispatch's `code` for work that failed
   before its agent had it, which has no `note`: `folder_missing`,
   `busy`. What is refused at `prepare` never becomes work: its code goes to whoever asked.

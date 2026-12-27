@@ -12812,6 +12812,35 @@ async fn current_work_reaches_the_next_line_before_the_world_catches_up() {
     );
 }
 
+/// The task store's dated end reaches the talk even with no tasks/status at all.
+#[tokio::test]
+async fn a_dated_end_reaches_the_question_without_a_recent_watch() {
+    struct NoRecentWatch;
+    impl Senses for NoRecentWatch {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["self"]["tasks"] = json!([]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+    }
+    let model = Scripted::new(vec![Turn::says(&["It finished."])]);
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(NoRecentWatch),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        Handed::answering(Ok(())),
+    );
+    let report = json!({"store_id": "a".repeat(32), "tasks": [
+        {"id":8,"line_us":8,"status":"done","ended_boot_ms":pai_msgs::task_boot_ms().unwrap()}]});
+    mind.work(&serde_json::from_value(report).unwrap());
+    hear(&mind, said_by("l-2", "When did it finish?", None)).await;
+    assert!(model.asked()[0].system.contains("seen finished "));
+}
+
 /// The last look at an agent on their computer reaches "How far is it?", and only as a look at this very store's job.
 #[tokio::test]
 async fn how_an_agent_was_last_found_reaches_the_talk() {

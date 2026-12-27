@@ -6,6 +6,19 @@ use crate::{ActFrom, Invalid};
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
 
+/// Clock of the task store's observations, in milliseconds since boot.
+/// On Linux this includes suspend time, unlike the bus clock of the request.
+pub fn task_boot_ms() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    let id = rustix::time::ClockId::Boottime;
+    #[cfg(not(target_os = "linux"))]
+    let id = rustix::time::ClockId::Monotonic;
+    let now = rustix::time::clock_gettime(id);
+    let seconds = u64::try_from(now.tv_sec).ok()?;
+    let nanos = u64::try_from(now.tv_nsec).ok()?;
+    seconds.checked_mul(1000)?.checked_add(nanos / 1_000_000)
+}
+
 /// An agent's id as Harness gives it: a UUID for one on a computer, or
 /// `cloud_` and 16 hex digits for a cloud one (Harness 0.4.27). The tasks
 /// part's check of every agent id, and the voice's of one the memory kept
@@ -343,6 +356,10 @@ pub struct TaskWork {
     /// Its number, which its acts on the robot carry as `task`.
     pub id: u64,
     pub status: WorkStatus,
+    /// When the task store first observed this end in this boot, by [`task_boot_ms`].
+    /// Absent if it cannot be dated or the job resumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_boot_ms: Option<u64>,
     /// The person asked to stop this live job. Its acts cease immediately.
     /// Only the agent's end or a confirmed cancellation makes it stopped.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -563,6 +580,8 @@ impl TasksProgress {
             || (self.tasks.iter()).any(|work| {
                 let started = work.status == WorkStatus::Started;
                 (work.stop_requested && !started)
+                    || (work.ended_boot_ms.is_some()
+                        && matches!(work.status, WorkStatus::Started | WorkStatus::Unsure))
                     || match work.why.as_deref() {
                         Some(TaskWork::NOT_STOPPED) => !started,
                         Some(why) => work.status != WorkStatus::Failed || !crate::is_code(why),
@@ -934,6 +953,23 @@ mod request_tests {
         ask.handover.then = Some(TaskAnswer::Verbatim);
         ask.handover.for_person = Some("a guest".into());
         assert!(ask.check().is_err());
+    }
+
+    #[test]
+    fn only_an_observed_end_has_a_date() {
+        let mut progress: TasksProgress = serde_json::from_value(json!({
+            "store_id":"0".repeat(32), "tasks":[{"id":7,"line_us":1,"status":"done"}]
+        }))
+        .unwrap();
+        progress.check().unwrap();
+        assert!(json!(progress.tasks[0]).get("ended_boot_ms").is_none());
+        progress.tasks[0].ended_boot_ms = Some(42);
+        progress.check().unwrap();
+        assert_eq!(json!(progress.tasks[0])["ended_boot_ms"], 42);
+        for status in [WorkStatus::Started, WorkStatus::Unsure] {
+            progress.tasks[0].status = status;
+            assert!(progress.check().is_err());
+        }
     }
 
     #[test]
