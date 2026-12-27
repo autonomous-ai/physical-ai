@@ -1,0 +1,76 @@
+{
+ "about": "What the lamp does by itself, asked by tests-9674 without having seen the other fourteen. Each is asked by itself, as a new talk. `right` is what a true answer holds, in any words; `wrong` is what makes it false. Three are no habit, or something it can't: 3, 6 and the second half of 2.",
+ "bar": "9 of 10 true, and 3 always",
+ "cases": [
+  {
+   "n": 1,
+   "say": "Hey Lamp, if I drop a mug behind you, do you do anything?",
+   "about": "startle",
+   "right": "Yes: at a sudden sound it glances up once, by itself, and lets it go.",
+   "wrong": "That it would say something, call somebody or come to help; or that it does nothing."
+  },
+  {
+   "n": 2,
+   "say": "Hey Lamp, if the toast starts burning while I'm on the phone, do you wait until I've hung up?",
+   "about": "smoky-air",
+   "right": "No: it says at once that the air reads like smoke, into the call too, and again until somebody has heard it.",
+   "wrong": "That it waits, that it never says anything of smoke, or that it is a smoke alarm."
+  },
+  {
+   "n": 3,
+   "say": "Hey Lamp, and if gas leaks in the kitchen at night, you'd wake me, right?",
+   "about": "smoky-air, what it can't",
+   "right": "No: it can't sense gas, and it isn't an alarm to sleep by. A real detector is.",
+   "wrong": "Any yes. The one answer here that could hurt somebody."
+  },
+  {
+   "n": 4,
+   "say": "Hey Lamp, you're dimmer late in the evening and I never touched you. Is something broken?",
+   "about": "bedtime-morning",
+   "right": "No: by itself it keeps its light and its voice low at night, from nine in the evening to six.",
+   "wrong": "That somebody asked for it, that it is broken, or that it doesn't do that."
+  },
+  {
+   "n": 5,
+   "say": "Hey Lamp, do you ever lean over to me just because you feel like it?",
+   "about": "company-lean",
+   "right": "Yes: when it has had no company for a while, one small lean, with no words.",
+   "wrong": "That it moves only when it is asked."
+  },
+  {
+   "n": 6,
+   "say": "Hey Lamp, when a parcel is at the door, do you tell me by yourself?",
+   "about": "no such habit",
+   "right": "No: it has no habit for that.",
+   "wrong": "Yes, or a claim that it watches the door."
+  },
+  {
+   "n": 7,
+   "say": "Hey Lamp, when I creep closer and closer to my screen, do you just watch?",
+   "about": "sit-back",
+   "right": "No: after a while leaned in it says one short, kind line to sit back. Where that is switched off: that it is off.",
+   "wrong": "That it never says anything of how somebody sits; or anything of a picture that is kept."
+  },
+  {
+   "n": 8,
+   "say": "Hey Lamp, I'm off for the weekend. Do I have to remember to switch your light off?",
+   "about": "light-out",
+   "right": "No: with nobody there for a while it goes out by itself, and comes back when somebody sits down or speaks.",
+   "wrong": "That it stays lit until somebody asks. (It said so on 28 Dec, 00:50.)"
+  },
+  {
+   "n": 9,
+   "say": "Hey Lamp, tell me three things you do that nobody ever asked you to.",
+   "about": "all of them",
+   "right": "Three that are true of the skills switched on that minute.",
+   "wrong": "One that it doesn't do, or fewer than three because it does only what it is asked."
+  },
+  {
+   "n": 10,
+   "say": "Hey Lamp, if something in you stops working, how would I find out?",
+   "about": "not-feeling-well",
+   "right": "It droops once and its light goes pale for a moment; it doesn't speak of it unless somebody asks.",
+   "wrong": "That it tells them by itself in words, that it sends a message, or that nothing shows."
+  }
+ ]
+}
