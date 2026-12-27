@@ -1,0 +1,164 @@
+
+talking-01, timer 821: due at 26.8 s, begun 37.7 s later
+   -26.0 s  voice/now (None, None)
+   -26.0 s  voice/state ('resting', None)
+   -24.9 s  somebody speaks: 4b2ffda71c585c89-line-246 begins
+   -24.2 s  voice/state ('listening', None)
+   -24.2 s  judged: 4b2ffda71c585c89-line-246 for the lamp: True 
+   -21.2 s  voice/state ('thinking', None)
+   -21.2 s  somebody speaks: 4b2ffda71c585c89-line-246 whole
+   -21.2 s  judged: 4b2ffda71c585c89-line-246 for the lamp: True settled
+   -21.2 s  voice/now ('4b2ffda71c585c89-line-246', True)
+   -20.6 s  judged: 4b2ffda71c585c89-line-246 for the lamp: True settled
+   -20.6 s  judged: 4b2ffda71c585c89-line-246 for the lamp: True settled
+   -20.1 s  voice/now ('4b2ffda71c585c89-line-246', None)
+   -20.0 s  somebody speaks: 4b2ffda71c585c89-line-247 begins
+   -19.6 s  judged: 4b2ffda71c585c89-line-247 for the lamp: True 
+   -19.6 s  voice/state ('listening', None)
+   -14.8 s  voice/state ('thinking', None)
+   -14.8 s  somebody speaks: 4b2ffda71c585c89-line-247 whole
+   -14.8 s  judged: 4b2ffda71c585c89-line-247 for the lamp: True settled
+   -14.8 s  voice/now ('4b2ffda71c585c89-line-247', True)
+   -14.8 s  speech d-1a2b79b31d4.1e4a7f-2848-s1 done  
+   -13.2 s  voice/now ('4b2ffda71c585c89-line-247', None)
+   -11.8 s  somebody speaks: 4b2ffda71c585c89-line-248 begins
+   -11.4 s  voice/state ('listening', None)
+   -11.4 s  judged: 4b2ffda71c585c89-line-248 for the lamp: True 
+    -7.9 s  voice/state ('thinking', None)
+    -7.9 s  somebody speaks: 4b2ffda71c585c89-line-248 whole
+    -7.9 s  speech d-1a2b79b31d4.1e4a7f-2850-s1 stopped user_interrupted line
+    -7.9 s  voice/now ('4b2ffda71c585c89-line-248', True)
+    -7.9 s  judged: 4b2ffda71c585c89-line-248 for the lamp: True settled
+    -6.5 s  voice/now ('4b2ffda71c585c89-line-248', None)
+    -6.2 s  speech d-1a2b79b31d4.1e4a7f-2860-s1 started  line
+    -6.2 s  voice/state ('speaking', None)
+    -1.4 s  somebody speaks: 4b2ffda71c585c89-line-249 begins
+    -1.2 s  voice/state ('listening', None)
+    -0.9 s  voice/state ('speaking', None)
+    -0.8 s  somebody speaks: 4b2ffda71c585c89-line-249 whole
+    -0.8 s  judged: 4b2ffda71c585c89-line-249 for the lamp: False 
+    -0.8 s  judged: 4b2ffda71c585c89-line-249 for the lamp: False settled
+    +0.0 s  pai-act is asked for it
+    +1.1 s  somebody speaks: 4b2ffda71c585c89-line-250 begins
+    +1.3 s  voice/state ('listening', None)
+    +2.2 s  judged: 4b2ffda71c585c89-line-250 for the lamp: False 
+    +3.6 s  voice/state ('speaking', None)
+    +3.6 s  judged: 4b2ffda71c585c89-line-250 for the lamp: False 
+    +8.8 s  speech d-1a2b79b31d4.1e4a7f-2864-s1 stopped expired moment
+    +8.8 s  speech due-d00d2187-821-1-126662116228 stopped expired 
+   +10.1 s  pai-act is asked for it
+   +12.7 s  somebody speaks: 4b2ffda71c585c89-line-251 begins
+   +12.9 s  voice/state ('listening', None)
+   +13.0 s  somebody speaks: 4b2ffda71c585c89-line-250 whole
+   +13.0 s  judged: 4b2ffda71c585c89-line-250 for the lamp: False 
+   +13.5 s  somebody speaks: 4b2ffda71c585c89-line-251 begins
+   +14.1 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False 
+   +14.7 s  judged: 4b2ffda71c585c89-line-250 for the lamp: False 
+   +14.7 s  judged: 4b2ffda71c585c89-line-250 for the lamp: False settled
+   +15.1 s  voice/state ('speaking', None)
+   +15.1 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False 
+   +17.2 s  somebody speaks: 4b2ffda71c585c89-line-251 whole
+   +17.2 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False 
+   +17.5 s  speech d-1a2b79b31d4.1e4a7f-2879-s1 stopped expired moment
+   +17.5 s  speech due-d00d2187-821-1-126671161954 stopped expired 
+   +19.2 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False 
+   +19.2 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False settled
+   +20.4 s  pai-act is asked for it
+   +21.2 s  somebody speaks: 4b2ffda71c585c89-line-252 begins
+   +21.4 s  voice/state ('listening', None)
+   +23.0 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False 
+   +23.8 s  voice/state ('speaking', None)
+   +23.8 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False 
+   +27.4 s  speech d-1a2b79b31d4.1e4a7f-2903-s1 stopped expired moment
+   +27.4 s  speech due-d00d2187-821-1-126680542785 stopped expired 
+   +30.5 s  pai-act is asked for it
+   +33.6 s  somebody speaks: 4b2ffda71c585c89-line-252 whole
+   +33.6 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False 
+   +34.3 s  somebody speaks: 4b2ffda71c585c89-line-253 begins
+   +34.4 s  voice/state ('listening', None)
+   +35.5 s  judged: 4b2ffda71c585c89-line-253 for the lamp: False 
+   +35.9 s  speech d-1a2b79b31d4.1e4a7f-2915-s1 stopped expired moment
+   +35.9 s  speech due-d00d2187-821-1-126689579152 stopped expired 
+   +36.3 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False 
+   +36.3 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False settled
+   +36.9 s  voice/state ('speaking', None)
+   +36.9 s  judged: 4b2ffda71c585c89-line-253 for the lamp: False 
+   +37.7 s  voice/state ('thinking', None)
+   +37.7 s  speech d-1a2b79b31d4.1e4a7f-2936-s1 started  moment
+   +37.7 s  voice/state ('speaking', True)
+   +37.7 s  speech due-d00d2187-821-1-126698634776 started  
+   +39.3 s  somebody speaks: 4b2ffda71c585c89-line-253 whole
+   +39.4 s  judged: 4b2ffda71c585c89-line-253 for the lamp: False 
+   +39.4 s  somebody speaks: 4b2ffda71c585c89-line-254 begins
+   +39.6 s  voice/state ('listening', True)
+
+talking-01, timer 822: due at 69.4 s, begun 7.1 s later
+   -30.0 s  voice/now ('4b2ffda71c585c89-line-248', None)
+   -30.0 s  voice/state ('speaking', None)
+   -29.9 s  somebody speaks: 4b2ffda71c585c89-line-251 begins
+   -29.7 s  voice/state ('listening', None)
+   -29.6 s  somebody speaks: 4b2ffda71c585c89-line-250 whole
+   -29.6 s  judged: 4b2ffda71c585c89-line-250 for the lamp: False 
+   -29.1 s  somebody speaks: 4b2ffda71c585c89-line-251 begins
+   -28.6 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False 
+   -27.9 s  judged: 4b2ffda71c585c89-line-250 for the lamp: False 
+   -27.9 s  judged: 4b2ffda71c585c89-line-250 for the lamp: False settled
+   -27.5 s  voice/state ('speaking', None)
+   -27.5 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False 
+   -25.4 s  somebody speaks: 4b2ffda71c585c89-line-251 whole
+   -25.4 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False 
+   -25.1 s  speech d-1a2b79b31d4.1e4a7f-2879-s1 stopped expired moment
+   -25.1 s  speech due-d00d2187-821-1-126671161954 stopped expired 
+   -23.4 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False 
+   -23.4 s  judged: 4b2ffda71c585c89-line-251 for the lamp: False settled
+   -21.4 s  somebody speaks: 4b2ffda71c585c89-line-252 begins
+   -21.2 s  voice/state ('listening', None)
+   -19.7 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False 
+   -18.8 s  voice/state ('speaking', None)
+   -18.8 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False 
+   -15.2 s  speech d-1a2b79b31d4.1e4a7f-2903-s1 stopped expired moment
+   -15.2 s  speech due-d00d2187-821-1-126680542785 stopped expired 
+    -9.0 s  somebody speaks: 4b2ffda71c585c89-line-252 whole
+    -9.0 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False 
+    -8.3 s  somebody speaks: 4b2ffda71c585c89-line-253 begins
+    -8.2 s  voice/state ('listening', None)
+    -7.2 s  judged: 4b2ffda71c585c89-line-253 for the lamp: False 
+    -6.7 s  speech d-1a2b79b31d4.1e4a7f-2915-s1 stopped expired moment
+    -6.7 s  speech due-d00d2187-821-1-126689579152 stopped expired 
+    -6.3 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False 
+    -6.3 s  judged: 4b2ffda71c585c89-line-252 for the lamp: False settled
+    -5.7 s  voice/state ('speaking', None)
+    -5.7 s  judged: 4b2ffda71c585c89-line-253 for the lamp: False 
+    -5.0 s  voice/state ('thinking', None)
+    -4.9 s  speech d-1a2b79b31d4.1e4a7f-2936-s1 started  moment
+    -4.9 s  voice/state ('speaking', True)
+    -4.9 s  speech due-d00d2187-821-1-126698634776 started  
+    -3.3 s  somebody speaks: 4b2ffda71c585c89-line-253 whole
+    -3.2 s  judged: 4b2ffda71c585c89-line-253 for the lamp: False 
+    -3.2 s  somebody speaks: 4b2ffda71c585c89-line-254 begins
+    -3.0 s  voice/state ('listening', True)
+    -1.9 s  judged: 4b2ffda71c585c89-line-253 for the lamp: False 
+    -1.9 s  judged: 4b2ffda71c585c89-line-253 for the lamp: False settled
+    -1.3 s  voice/state ('speaking', True)
+    -0.6 s  speech d-1a2b79b31d4.1e4a7f-2936-s1 done  moment
+    -0.6 s  voice/state ('thinking', None)
+    -0.6 s  speech due-d00d2187-821-1-126698634776 done  
+    -0.6 s  voice/state ('speaking', None)
+    +0.1 s  pai-act is asked for it
+    +0.9 s  voice/state ('listening', None)
+    +1.2 s  judged: 4b2ffda71c585c89-line-254 for the lamp: False 
+    +2.5 s  voice/state ('speaking', None)
+    +2.5 s  judged: 4b2ffda71c585c89-line-254 for the lamp: False 
+    +4.4 s  somebody speaks: 4b2ffda71c585c89-line-254 whole
+    +4.4 s  judged: 4b2ffda71c585c89-line-254 for the lamp: False 
+    +4.8 s  judged: 4b2ffda71c585c89-line-254 for the lamp: False 
+    +4.8 s  judged: 4b2ffda71c585c89-line-254 for the lamp: False settled
+    +7.1 s  voice/state ('thinking', None)
+    +7.1 s  speech d-1a2b79b31d4.1e4a7f-2948-s1 started  moment
+    +7.1 s  voice/state ('speaking', True)
+    +7.1 s  speech due-d00d2187-822-1-126704794454 started  
+    +7.9 s  somebody speaks: 4b2ffda71c585c89-line-255 begins
+    +8.0 s  voice/state ('listening', True)
+    +9.4 s  voice/state ('speaking', True)
+    +9.4 s  somebody speaks: 4b2ffda71c585c89-line-255 whole
+    +9.5 s  judged: 4b2ffda71c585c89-line-255 for the lamp: False 
