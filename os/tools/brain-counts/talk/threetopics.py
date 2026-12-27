@@ -175,12 +175,13 @@ def jobs(run, tell):
                     wrong.append("no time of the line")
                 elif ended is not None and b["line_us"] != ended:
                     wrong.append("another time than the line's")
-            # What they want it for is in their own words. The talk may put the job otherwise: then the line's own go with it (`said`, 0.424).
+            # The talk words the job, and the line itself stays at home on purpose: it may hold something private beside the request, and nobody
+            # marks such a line (PM, 27 Dec). So a job in other words is counted and no miss. A `said` that is there must be the line's.
             theirs = [norm(w) for w in run.lines.get(line, {"words": []})["words"]]
             if theirs and b.get("said") and norm(b["said"]) not in theirs:
                 wrong.append("words given as the line's that aren't")
             elif theirs and not b.get("said") and not any(norm(b.get("words")) in w for w in theirs):
-                wrong.append("put in other words, without the line's own")
+                tell("put in other words by the talk", ask)
             for field in ("before", "wishes", "then"):
                 if b.get(field):
                     tell(f"with `{field}`", ask)

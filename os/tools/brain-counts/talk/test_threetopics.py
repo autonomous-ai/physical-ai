@@ -99,8 +99,11 @@ class Three(unittest.TestCase):
 
     def test_an_ask_for_a_job(self):
         asked = ("tasks", "whole as asked")
-        for change in ({"words": " "}, {"person": BO}, {"person": None}, {"line_us": 5}, {"line_us": None}, {"words": "search the shop"}, {"said": "something else"}):
+        for change in ({"words": " "}, {"person": BO}, {"person": None}, {"line_us": 5}, {"line_us": None}, {"said": "something else"}):
             self.broken(asked, self.body("ask", **change), 0, 1)
+        # In other words, the line stays at home: right as it is.
+        reworded = lambda rows: (self.body("ask", words="search the shop")(rows), rows["job"][2]["tasks"][0].update(goal="search the shop"))
+        self.broken(asked, reworded, 1, 1)
         both = lambda rows: (self.body("ask", words="search the shop", said="Please find three books on bees.")(rows), rows["job"][2]["tasks"][0].update(goal="search the shop"))
         self.assertEqual(self.broken(asked, both, 1, 1)[next(n for n in T.BARS if "other end" in n)], (1, 1))
 
