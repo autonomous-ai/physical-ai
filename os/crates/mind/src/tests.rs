@@ -12353,8 +12353,19 @@ fn what_is_set_up_is_read_from_the_bus() {
     for of in [status::COMPUTER, status::REPORTS] {
         assert_eq!(senses.status(of), away, "{of}");
     }
-    // With no gate heard the senses are shut, and that is told.
-    assert_eq!(senses.status(status::SETTINGS)["camera"], "shut");
+    // Without a report the talk cannot assert the camera is shut.
+    assert_eq!(
+        senses.status(status::SETTINGS)["not_known_just_now"][0],
+        "camera"
+    );
+    let mut world = bus
+        .publisher_declared(
+            pai_msgs::WorldState::TOPIC,
+            &pai_msgs::WorldState::declaration(),
+            pai_msgs::WorldState::SOURCE,
+        )
+        .unwrap();
+    let camera = |at, value| json!({"signals":{"sensing":{"camera":{"at_us":at,"value":value}}}});
     let now = pai_bus::monotonic_us();
     let mut volume = bus
         .publisher_declared(
@@ -12405,6 +12416,7 @@ fn what_is_set_up_is_read_from_the_bus() {
     let settings = loop {
         let now = pai_bus::monotonic_us();
         consents.publish_json(now, &looking).unwrap();
+        world.publish_json(now, &camera(now, false)).unwrap();
         std::thread::sleep(Duration::from_millis(20));
         let settings = senses.status(status::SETTINGS);
         if settings["not_known_just_now"].is_null() || std::time::Instant::now() > until {
@@ -12429,6 +12441,14 @@ fn what_is_set_up_is_read_from_the_bus() {
         why: None,
     };
     gate.publish_json(pai_bus::monotonic_us(), &open).unwrap();
+    let now = pai_bus::monotonic_us();
+    world.publish_json(now, &camera(now, false)).unwrap();
+    assert_eq!(
+        senses.status(status::SETTINGS)["camera"],
+        "shut",
+        "permission is not capture"
+    );
+    world.publish_json(now, &camera(now, true)).unwrap();
     assert_eq!(senses.status(status::SETTINGS)["camera"], "open");
 }
 

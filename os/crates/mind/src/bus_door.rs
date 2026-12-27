@@ -1384,12 +1384,8 @@ impl Senses for BusSenses {
     }
 
     fn set_now(&self) -> Vec<(&'static str, bool)> {
-        let looks = self.consents().and_then(|yes| {
-            // This setting changes both permissions. When they differ, the
-            // owner of each says how it stands, without a combined answer.
-            (yes.seen_activity.allowed == yes.face_expressions.allowed)
-                .then_some(yes.seen_activity.allowed)
-        });
+        // Face expressions alone do not grant the stream a view of the desk.
+        let looks = self.consents().map(|yes| yes.seen_activity.allowed);
         let reports = (self.kept::<pai_msgs::ReportsState>(pai_msgs::ReportsState::TOPIC))
             .map(|state| state.share);
         [
