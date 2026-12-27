@@ -9966,7 +9966,7 @@ async fn handover_an_unanswered_or_invalid_selection_still_starts_only_the_job_o
 }
 
 #[tokio::test]
-async fn handover_during_and_after_care_starts_the_job_without_the_extra_facts() {
+async fn handover_stays_on_the_lamp_during_care_and_sends_no_extra_facts_afterward() {
     for during in [true, false] {
         let handed = Handed::answering(Ok(()));
         let mut turns = Vec::new();
@@ -10005,7 +10005,11 @@ async fn handover_during_and_after_care_starts_the_job_without_the_extra_facts()
         )
         .await;
         let asks = handed.asks();
-        assert_eq!(asks.len(), 1, "during care = {during}");
+        if during {
+            assert!(asks.is_empty(), "the lamp handles a care turn itself");
+            continue;
+        }
+        assert_eq!(asks.len(), 1);
         assert_eq!(asks[0].2, task);
         assert_eq!(asks[0].1.handover, Default::default());
     }
