@@ -1247,6 +1247,8 @@ pub struct Mind {
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
     /// The model for a question that may think first ([`Self::thinks_first_with`]).
     thinks_first: std::sync::OnceLock<Arc<dyn Model>>,
+    /// The one outstanding question about context for a worker.
+    job_question: Arc<tokio::sync::Mutex<()>>,
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
@@ -1809,6 +1811,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             thinks_first: std::sync::OnceLock::new(),
+            job_question: Default::default(),
             withheld_us: std::sync::Mutex::default(),
             untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
@@ -2052,9 +2055,19 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
-        let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        self.turned.notify_waiters();
+        let turn = self.supersede(repair::takes_back(&line.words));
         self.hear_as(turn, new_id("d"), line, out, None, None).await
+    }
+
+    /// Publish a retraction before waking an earlier answer. The spoken
+    /// line may still be waiting for the earlier one to leave the floor.
+    fn supersede(&self, takes_back: bool) -> u64 {
+        let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
+        if takes_back {
+            self.said_no.fetch_max(turn, Ordering::SeqCst);
+        }
+        self.turned.notify_waiters();
+        turn
     }
 
     /// Sent before the settled verdict, for the talker's copy of the line alone.
@@ -4234,9 +4247,24 @@ impl Mind {
             let not = Some(why.to_owned());
             return (Some(Act::new("tasks", "run", not)), told);
         }
-        ask.handover = self.handover(line, answer, &task).await.unwrap_or_default();
-        if self.taken_back(turn) {
+        // A later line ends the optional wait. Apply the same conditions
+        // as before the call: only work promised aloud can outlive its turn.
+        let turned = self.turned.notified();
+        if self.newest.load(Ordering::SeqCst) == turn {
+            ask.handover = tokio::select! {
+                biased;
+                () = turned => None,
+                () = answer.out.closed() => None,
+                context = self.handover(line, answer, &task) => context,
+            }
+            .unwrap_or_default();
+        }
+        let promised = answer.heard && !self.held.nobody_heard(&answer.cause_id);
+        if self.taken_back(turn) || (!promised && self.newest.load(Ordering::SeqCst) != turn) {
             return (None, acts::not_taken(rules::why::SUPERSEDED));
+        }
+        if !promised && answer.out.is_closed() {
+            return (None, acts::not_taken(rules::why::CUT));
         }
         ask.tell = !is_skill && call.args["tell"] == true;
         let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;

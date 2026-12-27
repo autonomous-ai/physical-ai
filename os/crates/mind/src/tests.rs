@@ -9281,6 +9281,79 @@ impl Senses for Offered {
 }
 
 #[tokio::test]
+async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_question() {
+    struct Paused(mpsc::UnboundedSender<mpsc::Sender<crate::model::Piece>>);
+    impl crate::model::Model for Paused {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            let (tx, rx) = mpsc::channel(4);
+            if ask.messages[0]["content"]
+                .as_str()
+                .unwrap()
+                .starts_with("A lamp that talks with people at home hands")
+            {
+                self.0.send(tx).unwrap();
+            }
+            rx
+        }
+    }
+    let promised = &["I'll start the first job. "][..];
+    let another = "Please do the second job.";
+    for (words, next, expected) in [
+        (&[][..], another, &["Second job"][..]),
+        (promised, another, &["First job", "Second job"][..]),
+        (
+            promised,
+            "No, do the second job instead.",
+            &["Second job"][..],
+        ),
+    ] {
+        let handed = Handed::answering(Ok(()));
+        let talk = Scripted::new(vec![
+            Turn::says(words).calling(START_TASK, json!({"task":"First job"})),
+            Turn::says(&[]).calling(START_TASK, json!({"task":"Second job"})),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            talk,
+            Arc::new(Offered),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let (sent, mut questions) = mpsc::unbounded_channel();
+        mind.thinks_first_with(Arc::new(Paused(sent)));
+        let earlier = mind.clone();
+        let first = tokio::spawn(async move {
+            hear(
+                &earlier,
+                said_by("l-20", "Please do the first job.", Some(1)),
+            )
+            .await
+        });
+        let stream = questions.recv().await.unwrap();
+        hear(&mind, said_by("l-21", next, Some(1))).await;
+        first.await.unwrap();
+        assert!(questions.try_recv().is_err());
+        let asks = handed.asks();
+        assert_eq!(asks.len(), expected.len());
+        for job in expected {
+            assert!(
+                asks.iter()
+                    .any(|(_, ask, words)| words == job && ask.handover == Default::default())
+            );
+        }
+        stream
+            .send(crate::model::Piece::Text("yes".into()))
+            .await
+            .unwrap();
+        stream.send(crate::model::Piece::Done).await.unwrap();
+        let _slot = mind.job_question.lock().await;
+        assert_eq!(handed.asks().len(), expected.len());
+        assert!(questions.try_recv().is_err());
+    }
+}
+
+#[tokio::test]
 async fn handover_without_the_thinking_route_keeps_the_offer_and_wishes_at_home() {
     let handed = Handed::answering(Ok(()));
     let model = Scripted::new(handing("Compare the books").to_vec());

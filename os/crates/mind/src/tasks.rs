@@ -674,25 +674,29 @@ fn handover_a_new_list_can_reuse_the_number_of_a_withdrawn_wish() {
     assert!(!changes.affects(1, &other));
 }
 
-/// Ask about one fact, with no history, functions or access to other
-/// candidates. Sending the questions together keeps one slow answer from
-/// delaying the start of every other question.
-fn needed(
-    model: &dyn crate::model::Model,
-    request: &str,
-    job: &str,
-    fact: String,
-) -> tokio::sync::mpsc::Receiver<crate::model::Piece> {
+/// Only one optional question per mind can be outstanding, including an
+/// old stream whose listener has gone away. Its reader owns the slot so
+/// dropping the wait does not start a second request on top of the first.
+async fn needed(mind: &crate::Mind, request: &str, job: &str, fact: String) -> Option<bool> {
+    let model = mind.thinks_first.get()?;
+    let slot = mind.job_question.clone().try_lock_owned().ok()?;
     let text = format!(
         include_str!("job-selection.md"),
         request = json!(request),
         job = json!(job),
         fact = fact
     );
-    model.ask(crate::model::Ask {
+    let pieces = model.ask(crate::model::Ask {
         messages: vec![json!({"role":"user","content":text.trim_end()})],
         tools: Vec::new(),
+    });
+    tokio::spawn(async move {
+        let _slot = slot;
+        choice(pieces).await
     })
+    .await
+    .ok()
+    .flatten()
 }
 
 async fn choice(mut pieces: tokio::sync::mpsc::Receiver<crate::model::Piece>) -> Option<bool> {
@@ -744,34 +748,27 @@ impl crate::Mind {
         {
             return None;
         }
-        let model = self.thinks_first.get()?;
-        let ask = |fact| needed(model.as_ref(), &line.words, task, fact);
-        let exchange = answer.before.as_ref().map(|before| {
-            ask(format!(
+        let ask = |fact| needed(self, &line.words, task, fact);
+        let before = if let Some(before) = &answer.before
+            && ask(format!(
                 "They said: {} The lamp said: {}",
                 json!(before.they),
                 json!(before.you)
             ))
-        });
-        let offered: Vec<_> = (1..=answer.wishes.len() as u64)
-            .filter_map(|number| {
-                let text = self.eligible(answer, number)?;
-                Some((
-                    number,
-                    ask(format!("A wish of theirs that holds: {}", json!(text))),
-                ))
-            })
-            .collect();
-        let before = if let Some(question) = exchange
-            && choice(question).await?
+            .await?
         {
-            answer.before.clone()
+            Some(before.clone())
         } else {
             None
         };
         let mut chosen = Vec::new();
-        for (number, question) in offered {
-            if choice(question).await? {
+        for number in 1..=answer.wishes.len() as u64 {
+            if self.senses.forgot_us() != answer.context_forgot_us {
+                return None;
+            }
+            if let Some(text) = self.eligible(answer, number)
+                && ask(format!("A wish of theirs that holds: {}", json!(text))).await?
+            {
                 chosen.push(number);
             }
         }
