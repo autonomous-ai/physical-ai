@@ -152,6 +152,28 @@ fn what_the_eyes_lost_is_no_turning_away() {
     );
 }
 
+/// They leave the picture right behind their words. Which way they stood is told if the eyes could tell it until they began, and not
+/// if they had lost it before: once they are gone, nobody can ask the eyes any more.
+#[test]
+fn who_leaves_takes_along_whether_the_eyes_could_tell() {
+    for (seen, words) in [
+        (Some(true), Some("was facing you before they spoke too")),
+        (None, None),
+    ] {
+        let mut room = Room::default();
+        room.looks(0, 2, Some(false), Some(1.0));
+        room.looks(2, 6, Some(true), Some(1.0));
+        room.looks(6, 14, seen, Some(1.0));
+        let line = room.says("l-1", 10, 12, 1);
+        room.nobody(14, 16);
+        let told = room.judged(&line, 15);
+        match words {
+            Some(words) => assert!(told.contains(words), "{told}"),
+            None => assert!(!told.contains("The one who spoke"), "{told}"),
+        }
+    }
+}
+
 /// The one in view has spoken before with this voice. Now somebody much alike speaks: seen to be them, seen not to be, or not to be
 /// told. Each stands on the line, stays there once they have left, and a mouth that was read late puts it right.
 #[test]

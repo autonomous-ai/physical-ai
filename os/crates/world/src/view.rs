@@ -2470,6 +2470,9 @@ impl World {
                 self.grown.tell(kind, now_us, about, since);
             }
         }
+        for person in &view.people {
+            (self.grown.happened).seen_turned(&person.track, person.turned, now_us);
+        }
         // Last: a change seen in this look is news in it, and has happened.
         self.grown.ready_since = ready_us;
         view.news = self.grown.news(now_us);
