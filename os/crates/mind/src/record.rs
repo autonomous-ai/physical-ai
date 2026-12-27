@@ -80,11 +80,6 @@ impl Telling {
         self.withheld
     }
 
-    /// Set when it was given a sign-in's code or account: its decision and memory go by it too.
-    pub fn sign_in(&self) -> Option<Withheld> {
-        self.withheld.filter(|why| *why == Withheld::SignIn)
-    }
-
     fn row(&self, what: &str, facts: Value, words: Value, parts: Vec<Part>) {
         let Some(about) = &self.about else { return };
         let mut all = fields(self.cause.clone());

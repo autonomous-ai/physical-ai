@@ -5587,6 +5587,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         held: None,
         feels: 0,
         out,
+        private_words: false,
         said: false,
         acts: Vec::new(),
         spaced: true,
@@ -12355,6 +12356,100 @@ async fn a_day_is_asked_of_the_calendar_and_worded_in_the_same_answer() {
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 
+/// The question carries no identifier. The only request is to the eyes for the speaker of this line.
+#[tokio::test]
+async fn visit_sharing_is_read_for_the_one_speaker_and_never_changed() {
+    let person = json!({"track":"7","person":ANA,"face":{"n":1,"ids":["7"]}});
+    for (people, face, args, reply, expected) in [
+        (
+            json!([person]),
+            "7",
+            json!({"of":"visit_sharing"}),
+            json!({"visits":true,"name":"hidden"}),
+            Some(true),
+        ),
+        (
+            json!([person]),
+            "7",
+            json!({"of":"visit_sharing"}),
+            json!({"visits":false}),
+            Some(false),
+        ),
+        (
+            json!([person]),
+            "7",
+            json!({"of":"visit_sharing"}),
+            json!({"error":"not_known"}),
+            None,
+        ),
+        (
+            json!([person]),
+            "8",
+            json!({"of":"visit_sharing"}),
+            json!({"visits":true}),
+            None,
+        ),
+        (
+            json!([person,{"track":"8"}]),
+            "7",
+            json!({"of":"visit_sharing"}),
+            json!({"visits":true}),
+            None,
+        ),
+        (
+            json!([person]),
+            "7",
+            json!({"of":"visit_sharing","person":ANA}),
+            json!({"visits":true}),
+            None,
+        ),
+    ] {
+        let mut world = standing();
+        world["people"] = people;
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(status::NAME, args),
+            Turn::says(&["Okay."]),
+        ]);
+        let missing = reply["error"].is_string();
+        let stage = Arc::new(Stage::default().answering(acts::EYES_WHO, Ok(reply)));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Given {
+                world: Some(world),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let (decision, _) = hear(&mind, from(face, "Do you tell others I came by?")).await;
+        assert!(decision.acts.is_empty());
+        let asks = stage.asked();
+        if expected.is_some() || missing {
+            assert_eq!(asks.len(), 1, "{asks:?}");
+            assert_eq!(asks[0].0, acts::EYES_WHO.name);
+            assert_eq!(asks[0].2, json!({"visit_sharing":ANA}));
+        } else {
+            assert!(asks.is_empty(), "{asks:?}");
+        }
+        let told = told_of_acts(&model);
+        if let Some(yes) = expected {
+            assert_eq!(decision.withheld, Some(Withheld::BetweenUs));
+            assert_eq!(
+                mind.untold([&decision.cause_id]),
+                Some(sign_in::Secret::Visits)
+            );
+            assert_eq!(
+                told,
+                [json!({"ok":true,"may_tell_others_you_were_here":yes})]
+            );
+        } else {
+            assert_eq!(told[0]["ok"], false);
+            assert!(told[0]["may_tell_others_you_were_here"].is_null());
+        }
+    }
+}
+
 /// "How loud are you?" is read in the same answer: `status` is asked of the senses, what they say
 /// goes back to the model, and no act joins the decision. One of nothing it knows asks nobody.
 #[tokio::test]
@@ -12568,7 +12663,7 @@ fn what_is_set_up_is_read_from_the_bus() {
         .publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")
         .unwrap();
     let ngan = SetupVoice {
-        speed: None,
+        speed: Some("fast".into()),
         voice: Some("Ngan".into()),
         own: None,
     };
@@ -12604,7 +12699,7 @@ fn what_is_set_up_is_read_from_the_bus() {
     };
     assert_eq!(
         settings,
-        json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "camera": "shut",
+        json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "speech_speed":"fast", "camera": "shut",
             "may_notice_what_people_do": true, "may_read_faces": false})
     );
     assert_eq!(

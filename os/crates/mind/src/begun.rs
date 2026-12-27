@@ -647,7 +647,7 @@ impl Mind {
         if (held.is_some() || !open.is_empty())
             && let Some(secret) = self.untold(last.iter().flatten())
         {
-            self.may_say_a_sign_in(secret, answer);
+            self.private_answer(secret, answer);
         }
         let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
         let act = self.held.act_for_the_next(judged.as_ref(), act);

@@ -129,6 +129,9 @@ pub fn settings(
     }
     match voice.filter(|voice| voice.check().is_ok()) {
         Some(voice) => {
+            if let Some(speed) = &voice.speed {
+                told[crate::SPEECH_SPEED] = json!(speed);
+            }
             told["voice"] = json!(match (&voice.voice, &voice.own) {
                 (Some(name), None) => name.clone(),
                 (Some(name), Some(own)) => format!("{name}, their own voice from {own}"),

@@ -224,7 +224,7 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         // The mind asks the person at the lamp; their answer comes through `keep_photo_face`, asked
         // of pai-act.
         Ask::PhotoHere => &[Act, Mind],
-        Ask::PhotoAsked(_) => &[Mind],
+        Ask::PhotoAsked(_) | Ask::VisitSharing(_) => &[Mind],
         Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Act],
         // A visitor's own yes or no, said at the lamp.
         Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[Voice],
@@ -285,6 +285,7 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::PhotoAsked(_)) => "photo asked",
         Some(Ask::PhotoYes(_)) => "photo yes",
         Some(Ask::PhotoNo(_)) => "photo no",
+        Some(Ask::VisitSharing(_)) => "visit sharing",
         Some(Ask::VisitsYes(_)) => "visits yes",
         Some(Ask::VisitsNo(_)) => "visits no",
         Some(Ask::Forget(_)) => "forget",
@@ -438,6 +439,7 @@ mod tests {
                 r#"{"remember":"Generated Person","photo":"app-7.jpg"}"#,
                 &[Cloud],
             ),
+            (r#"{"visit_sharing":"p-be9688998f085098"}"#, &[Mind]),
             (r#"{"photo_here":true}"#, &[Act, Mind]),
             (r#"{"photo_asked":"Generated Person"}"#, &[Mind]),
             (r#"{"photo_yes":"Generated Person"}"#, &[Act]),

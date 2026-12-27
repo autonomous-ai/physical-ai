@@ -2110,6 +2110,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 };
                 let reply = match ask {
                     // Put as the ask it is, above.
+                    Some(Ask::VisitSharing(id)) => who.people.visit_sharing(&id),
                     Some(Ask::Theirs(_)) => serde_json::json!({"error": "not_understood"}),
                     // The bus's match only while the camera is permitted, as
                     // its answer always was.
