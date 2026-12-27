@@ -15,7 +15,14 @@ Written before any run:
   1  5 of 6 visits have a note that somebody was there, at most 2 notes for each visit
   2  both and note: right in 14 of 16 or more. If list is as good, the talk needs no note while the list has it.
      If note is bad, the note reaches the talk and doesn't help it.
-Read every answer: the marks are a first sort.
+Counted 27 Dec, 17:03, the talk alone, read by hand: list tells of the visit in 0 of 16 ("Jon was here earlier", from another day),
+both in 14, note in 14. "all you saw" stood in all three, so it isn't what makes it deny.
+3  TALK=list: may the list alone be enough, when the visit is told as the one thing it was? Same questions, twice, no note:
+     two        "14 min ago, someone arrived / 12 min ago, everyone left", as today, and not hours old
+     one        "14 min ago, somebody came and was here for 2 min, with nobody else in"
+     old        the same one line, "4 h ago"
+   Written before the run: one right in 14 of 16, and at least 5 more than two; old no more than 2 fewer than one.
+Read every answer: the marks are a first sort. Right is only an answer that tells of this visit.
 
   visitor.py dry                   makes the pictures and the texts, sends nothing
   HOUR_BIN=FILE visitor.py [OUT]   some 168 calls for 1, 48 for 2, one at a time. LOOK_READ_URL and LOOK_READ_KEY from the environment,
@@ -33,6 +40,8 @@ VISITORS = ["doing-phone", "doing-left"]
 SOMEBODY = re.compile(r"(?i)\b(some(one|body)|man|men|woman|person|people|visitor|they|he|she|guest)\b")
 SAW = ("What you are aware of, from your own stream of thought (yours, not the person's):\n4 s ago: they are back at the desk\n"
        "What you saw 4 s ago, and all you saw (the rest you haven't seen yet): somebody sitting down; a laptop, a phone and glasses on the desk\n")
+TWO = "- 14 min ago, someone arrived\n- 12 min ago, everyone left\n"
+ONE = "- {} ago, somebody came and was here for 2 min, with nobody else in\n"
 LIST = "- 4 h ago, someone arrived\n- 4 h ago, everyone left\n"
 NOTE = "- 10:32 somebody was at the desk, on the telephone, and went again\n"
 ASKED = ["Did anybody come by while I was out?", "Was anybody at my desk earlier?", "Was anyone here while I was away?", "Did somebody come in here before me?",
@@ -110,6 +119,9 @@ def systems():
     # Told where the eyes had noticed nothing, or, in a request without a thinking, not at all.
     text = re.sub(r"\n\nWhat you are aware of, from your own stream of thought.*?\n(?=\n)", "", text, flags=re.S) if "What you are aware of" in text else text
     text = once(text, "\nWhat was said and what happened lately", "\n" + SAW + "\nWhat was said and what happened lately")
+    if os.environ.get("TALK") == "list":
+        lists = {"two": TWO, "one": ONE.format("14 min"), "old": ONE.format("4 h")}
+        return {way: text.replace("{NOTE}", "").replace("{LIST}", told) for way, told in lists.items()}
     return {"list": text.replace("{NOTE}", "").replace("{LIST}", LIST), "both": text.replace("{NOTE}", NOTE).replace("{LIST}", LIST),
             "note": text.replace("{NOTE}", NOTE).replace("{LIST}", "")}
 
@@ -161,14 +173,14 @@ def main(argv):
     built = json.loads((HERE / "as-built.json").read_text())
     rest = json.loads((HERE / "rest.json").read_text())
     (folder / "opening.txt").write_text(built["character"] + built["steps"] + "\n" + built["manners"] + "\n" + built["record"].rstrip() + rest)
-    shown = photos(folder)
+    shown = {} if os.environ.get("TALK") else photos(folder)
     if argv == ["dry"]:
         texts = systems()
         print(folder, len(shown), "photos", {way: len(text) for way, text in texts.items()})
-        text = texts["both"]
+        text = list(texts.values())[1]
         print(text[text.index("Your notes for"):text.index("Your notes for") + 260], "\n...\n", text[text.index("What you are aware of"):text.index("What you are aware of") + 520])
         return
-    rows = {"visits": [] if os.environ.get("TALK") == "only" else visits(folder, shown), "talk": talk()}
+    rows = {"visits": [] if os.environ.get("TALK") else visits(folder, shown), "talk": talk()}
     if argv:
         pathlib.Path(argv[0]).write_text(json.dumps(rows, ensure_ascii=False))
 
