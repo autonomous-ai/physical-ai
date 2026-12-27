@@ -3,6 +3,9 @@
 something together, haven't ended.
 
     LOOK_READ_URL=... LOOK_READ_KEY=... python3 -I still_talking.py [ROUNDS]     84 calls a round, at most 8 tokens an answer
+    ... still_talking.py fresh [ROUNDS]     80 calls a round: twenty talks of two that the first count (27 Dec, 18:36) hasn't seen,
+                                            silent for 60 and 200 s, `today` and `listens` alone. Bar, before any run: goes on 18 of 20
+                                            a round and at least 3 more than today; is over no more than 1 of 20 below today
 
 The question is the mind's own (mind/src/guest.md, guest.rs `told`), asked before the lamp says something by itself. Three ways:
 today    as it is: the last words, how long ago, to whom
@@ -45,6 +48,28 @@ PAIRS = [
     ([(6, O, "I'll leave it here for you."), (0, O, "Great, thanks.")], LEFT, False),
     ([(8, O, "Anyway, back to work."), (0, O, "Yep. Me too.")], ONE, False),
 ]
+FRESH = [
+    ([(5, O, "Here, page twelve."), (0, O, "Wait, I'm still reading.")], TWO, True),
+    ([(6, O, "That's the one with the crooked roof."), (0, O, "Where? Ah, there.")], TWO, True),
+    ([(4, O, "Shuffle them first."), (0, O, "Okay. Your turn.")], TWO, True),
+    ([(7, O, "Does the red wire go left?"), (0, O, "Let me look at the drawing.")], TWO, True),
+    ([(5, O, "I think this photo is from the summer."), (0, O, "Look at your hair!")], TWO, True),
+    ([(6, O, "Which of the two do you like better?"), (0, O, "I have to think about that.")], TWO, True),
+    ([(3, O, "There's a mistake somewhere in this column."), (0, O, "I'll check it from the top.")], TWO, True),
+    ([(8, O, "Hold it like this."), (0, O, "Like that?")], TWO, True),
+    ([(5, O, "Watch what it does now."), (0, O, "Shh, it's starting.")], TWO, True),
+    ([(6, O, "Two more pieces and it's done."), (0, O, "Don't tell me where they go.")], TWO, True),
+    ([(6, O, "I'm off, then."), (0, O, "Take care, say hello to Ben.")], LEFT, False),
+    ([(4, O, "Your taxi is here."), (0, O, "Coming!")], LEFT, False),
+    ([(5, O, "I'll get us some lunch."), (0, O, "Great, no onions for me.")], LEFT, False),
+    ([(7, O, "Thanks for the coffee."), (0, O, "Any time.")], LEFT, False),
+    ([(5, O, "So we're agreed."), (0, O, "Yes. Good, that's settled.")], TWO, False),
+    ([(6, O, "All right, I'll let you work."), (0, O, "Thanks, talk to you later.")], TWO, False),
+    ([(4, O, "I need an hour of quiet now."), (0, O, "Sure, I've got plenty to do, too.")], TWO, False),
+    ([(5, O, "That was the last one."), (0, O, "Finally. Done for today.")], TWO, False),
+    ([(6, O, "Goodnight, I'm going up."), (0, O, "Night.")], LEFT, False),
+    ([(5, O, "Forget it, it doesn't matter."), (0, O, "Fine.")], TWO, False),
+]
 used = [0, 0, 0]
 
 
@@ -74,20 +99,22 @@ def ask(way, said, there, silent):
     return (answer["choices"][0]["message"]["content"] or "").strip().strip(".").lower()
 
 
-def cases():
-    for kind, these in (("phone", CALLS), ("two", PAIRS)):
+def cases(fresh=False):
+    for kind, these in ((("two, fresh", FRESH),) if fresh else (("phone", CALLS), ("two", PAIRS))):
         for said, there, goes_on in these:
-            for silent in (45, 150):
+            for silent in ((60, 200) if fresh else (45, 150)):
                 yield kind, said, there, goes_on, silent
 
 
 def main():
     assert OVER in TODAY, "guest.md has changed: put the new sentence in here"
-    rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+    fresh = sys.argv[1:2] == ["fresh"]
+    rounds = int((sys.argv[2:] if fresh else sys.argv[1:] or ["1"])[0]) if len(sys.argv) > (2 if fresh else 1) else 1
+    ways = ("today", "listens") if fresh else ("today", "who", "listens")
     right, total, late = {}, {}, 0
     for _ in range(rounds):
-        for kind, said, there, goes_on, silent in cases():
-            for way in ("today", "who", "listens"):
+        for kind, said, there, goes_on, silent in cases(fresh):
+            for way in ways:
                 try:
                     word = ask(way, said, there, silent)
                 except (OSError, ValueError, KeyError, TypeError) as error:
@@ -101,9 +128,9 @@ def main():
                 if not good:
                     print(f"{way:8} {silent:3} s  said {word!r:8} {'goes on' if goes_on else 'is over'}: {said[-1][2]}")
     kinds = list(dict.fromkeys(kind for _, kind in total))
-    print("\n| | today | who | listens |\n|---|---:|---:|---:|")
+    print("\n| | " + " | ".join(ways) + " |\n|---|" + "---:|" * len(ways))
     for kind in kinds:
-        print(f"| {kind} | " + " | ".join(f"{right.get((way, kind), 0)} of {total.get((way, kind), 0)}" for way in ("today", "who", "listens")) + " |")
+        print(f"| {kind} | " + " | ".join(f"{right.get((way, kind), 0)} of {total.get((way, kind), 0)}" for way in ways) + " |")
     print(f"\ncalls {used[0]}, tokens in {used[1]}, out {used[2]}, no answer {late}")
 
 
