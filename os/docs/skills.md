@@ -637,7 +637,9 @@ skills".)
   Without either, a skill with quiet hours never starts itself.
 - `--state-dir DIR` is the part's own folder, where the skills a person
   turned off with a skill's `[stop]` are kept across a restart: `DIR/off`,
-  one skill's name a line (#1685). It is read at the start, and the journal
+  one skill's name a line (#1685). Those off until tomorrow stand in
+  `DIR/until-tomorrow`, each with the wall clock of that morning, so "not
+  today" holds for a lamp that was unplugged meanwhile. `DIR/off` is read at the start, and the journal
   says which, and again at each look, every 2 s (of `skills/folder`, #10709), and before
   a `[stop]`'s off or on is written: the app turns a skill off and on there
   too, through the manage helper (#2815, "The manage helper" below), and
