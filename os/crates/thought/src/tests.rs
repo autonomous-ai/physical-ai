@@ -3977,7 +3977,8 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     impl Model for Sees {
         fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
             let told = ask.messages[0]["content"].as_str().unwrap_or_default();
-            let answer = if told.contains("This is what you wait for") {
+            let waits = told.contains("This is what you wait for");
+            let answer = if waits {
                 self.0.lock().unwrap().push(told.to_owned());
                 match told.contains("and see them again.") {
                     true => "1: them being back, they came in just now: yes",
@@ -3988,6 +3989,9 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
             };
             let (tx, rx) = tokio::sync::mpsc::channel(4);
             tokio::spawn(async move {
+                if waits {
+                    tokio::time::sleep(Duration::from_millis(40)).await;
+                }
                 let _ = tx.send(Piece::Text(answer.to_owned())).await;
                 let _ = tx.send(Piece::Done).await;
             });
@@ -4085,6 +4089,21 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     .await;
     assert_eq!(lost.len(), 1, "{lost:?}");
     assert_ne!(lost[0].id, acts[0].id);
+    // A bell while the question is out begins a step and is over with it: the next question hears of it all the same.
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let _ = stream.poll(60_000_000, &away, Fresh::default());
+    model.0.lock().unwrap().clear();
+    let bell = Fresh {
+        events: vec!["the doorbell rang".into()],
+        ..Fresh::default()
+    };
+    let _ = stream.poll(61_000_000, &away, bell);
+    for _ in 0..2 {
+        said(&mut stream, 62_000_000, &away, Vec::new()).await;
+    }
+    let asked = model.0.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[0].contains("the doorbell rang"), "{asked:?}");
     // Taken back while the question is out, it isn't said.
     let mut stream = Stream::new(model, "opening".into());
     assert!(

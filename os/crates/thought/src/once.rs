@@ -94,7 +94,13 @@ pub(crate) fn happened(answer: &str, waits: usize) -> Vec<usize> {
             .split(|c: char| !c.is_alphanumeric())
             .filter(|word| !word.is_empty())
             .collect();
-        let number = words.first().and_then(|word| word.parse::<usize>().ok());
+        // "2 people are here: yes" answers for no number 2: a mark or nothing stands behind one that counts.
+        let counts = |word: &&&str| {
+            let behind = line.split_once(**word).map_or("", |(_, behind)| behind);
+            !behind.starts_with(char::is_whitespace)
+        };
+        let number = words.first().filter(counts);
+        let number = number.and_then(|word| word.parse::<usize>().ok());
         if let Some(number) = number {
             at = number.checked_sub(1);
         }
@@ -214,6 +220,7 @@ mod tests {
                 vec![],
             ),
             ("1: not yet\n2: yes.\n3: yes\n9: yes", vec![1, 2]),
+            ("1: everybody, 2 of them:\n2 people are here: yes", vec![0]),
             ("yes", vec![]),
             ("", vec![]),
         ] {

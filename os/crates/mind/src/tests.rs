@@ -21068,7 +21068,7 @@ async fn a_reminder_for_when_something_happens_is_kept_as_a_wish_to_be_done_once
 /// "Whenever I come home, say hello" is asked by the same function, and holds from then on.
 #[tokio::test]
 async fn what_is_to_be_so_each_time_is_a_wish_that_stands() {
-    let args = json!({"text": "Say hello.", "when": "when they come home", "each_time": true});
+    let args = json!({"text": "Say hello.", "when": "when they come home", "each_time": true, "between_us": true});
     let reply = json!({"ok": true, "id": 9, "existing": false});
     let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
     let turns = vec![
@@ -21083,6 +21083,7 @@ async fn what_is_to_be_so_each_time_is_a_wish_that_stands() {
         .find(|(service, _, _)| *service == "memory/remember");
     let keep: pai_msgs::memory_asked::Keep =
         serde_json::from_value(wish.unwrap().2.clone()).unwrap();
+    assert!(keep.secret);
     assert_eq!(
         (keep.when, keep.text.as_str()),
         (None, "Each time (when they come home): Say hello.")

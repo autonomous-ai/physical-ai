@@ -1585,6 +1585,9 @@ pub struct Stream {
     fitting: Option<Asking>,
     /// The facts it was last asked with, and how many times it was asked.
     fitted: (String, u64),
+    /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
+    fits_asked_us: Option<u64>,
+    once_asked_us: Option<u64>,
     /// Whether something has happened that it waits for, being asked ([`Self::once`]).
     waiting: Option<OnceAsking>,
     /// The facts it was last asked that with, and how many times it was asked.
@@ -1751,6 +1754,8 @@ impl Stream {
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
             fitted: (String::new(), 0),
+            fits_asked_us: None,
+            once_asked_us: None,
             waiting: None,
             waited: (String::new(), 0),
             once_said: Vec::new(),
@@ -2927,9 +2932,18 @@ impl Stream {
         each.collect()
     }
 
-    /// What happened since the last step, for a question beside the steps.
-    fn just_now(&self, now_us: u64) -> String {
-        let since = self.conversation.until_us();
+    /// What happened since the last step, for a question beside the steps, and what the last such question, asked at
+    /// `asked_us`, hadn't heard of: a bell that began a step while it was out would be in none of them.
+    fn just_now(&self, now_us: u64, asked_us: Option<u64>) -> String {
+        let news = |past: &&Happening| {
+            past.is_news()
+                && !matches!(past.what, What::Act(_))
+                && asked_us.is_some_and(|asked| past.came_us > asked)
+        };
+        let missed = self.past.iter().filter(news).map(|past| past.came_us).min();
+        let before =
+            |until: u64| missed.map_or(until, |missed| until.min(missed.saturating_sub(1)));
+        let since = self.conversation.until_us().map(before);
         // A line just said is in nothing else it is told.
         let mut happened = self.happened(since, now_us, ANSWERS_NOW, &[]);
         happened.extend(self.not_said_yet());
@@ -2992,6 +3006,7 @@ impl Stream {
             .cloned()
             .collect();
         if of.is_empty() {
+            self.once_asked_us = None;
             return;
         }
         let doing = view.now.desk.and_then(|desk| desk.seen_more);
@@ -3015,7 +3030,8 @@ impl Stream {
             moment.push_str("Nobody is in view.\n");
         }
         moment.push_str(&self.facts(view, now_us, &[]));
-        moment.push_str(&self.just_now(now_us));
+        moment.push_str(&self.just_now(now_us, self.once_asked_us));
+        self.once_asked_us = Some(now_us);
         let ask = crate::once::ask(&of, moment.trim_end());
         self.waiting = Some(OnceAsking {
             about: self.given(&self.once_id(n), "once", view, now_us, &ask),
@@ -3128,7 +3144,8 @@ impl Stream {
             text.push_str(&format!("It is {}.\n", view.time));
         }
         text.push_str(&self.facts(view, now_us, &view.asked));
-        text.push_str(&self.just_now(now_us));
+        text.push_str(&self.just_now(now_us, self.fits_asked_us));
+        self.fits_asked_us = Some(now_us);
         self.fitted = (fits, self.fitted.1 + 1);
         let (skills, page) = &self.skills;
         let since_us = |skill: &crate::fits::Skill| {

@@ -722,6 +722,7 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
     if call.name == REMIND_WHEN {
         // With no occasion it is refused, never kept as what holds from now on.
         let when = call.args[WHEN].as_str().unwrap_or_default().trim();
+        let between_us = call.args[BETWEEN_US] == true;
         call.args = match (call.args[EACH_TIME] == true, call.args["text"].as_str()) {
             // What is to be so whenever it happens holds from now on, as any wish does.
             (true, Some(text)) if !when.is_empty() && !text.trim().is_empty() => {
@@ -729,6 +730,9 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
             }
             (_, text) => json!({"text": text, WHEN: when}),
         };
+        if between_us {
+            call.args[BETWEEN_US] = true.into();
+        }
         call.name = FROM_NOW_ON.to_owned();
     }
     call
@@ -829,15 +833,18 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             REMIND_WHEN,
             "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, as soon as \
              something happens: \"remind me to call the bank when I'm back\", \"tell Mum when she walks in\", \"let me \
-             know when the music stops\". You see and hear the room all day, also between your answers, so you will \
-             notice it by yourself, and say it then: never ask when that will be. Saying that you will keeps nothing: \
+             know when the music stops\". You see and hear this room all day, also between your answers, so you will \
+             notice it by yourself, and say it then: never ask when that will be. What happens anywhere else (\"when \
+             I'm at the shop\") you would never notice: tell them that instead. Saying that you will keeps nothing: \
              without this you have forgotten it.",
             json!({"type": "object", "properties": {
                 WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
                     they are back', 'when Ben is here', 'when the music stops'."},
                 "text": {"type": "string", "description": "What you are to remind, tell or ask then, and whom."},
                 EACH_TIME: {"type": "boolean", "description": "true when they want it every time that happens \
-                    (\"whenever I come home\"), and not only the next time"}},
+                    (\"whenever I come home\"), and not only the next time"},
+                BETWEEN_US: {"type": "boolean", "description": "true when it is to stay between the two of you: you \
+                    say it only when they are alone with you"}},
                 "required": [WHEN, "text"]}),
         ),
         function(
