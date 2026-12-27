@@ -1646,8 +1646,9 @@ impl Mind {
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return self.quiet(reply, nothing, decision).await;
         }
-        let voices = marks::voices(&words, &marked, None);
-        let mut feeling = marks::at_words(&words, &mut marked, &library, &mut held);
+        let voices = own_names(marks::voices(&words, &marked, None), &say_id(id, 1));
+        let felt = marks::feelings((&say_id(id, 1), id), &words, &marked, &voices, None);
+        let feeling = marks::at_words(&words, &mut marked, &library, &mut held);
         let said = (self.say(id, 1, words, (&marked, voices), to, within)).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
@@ -1685,6 +1686,7 @@ impl Mind {
         });
         self.spoken.said(id);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
+        self.ask_felt(id, 1, felt);
         // The rest that wasn't written soon, said once it is, unless a person has begun a line.
         if !ended {
             self.owed_drafted(&ids, Drafted::Writing);
@@ -1709,7 +1711,10 @@ impl Mind {
             let worded = !words.is_empty();
             let more = words.clone();
             let voices = marks::voices(&words, &marked, feeling.as_ref());
-            let last = marks::at_words(&words, &mut marked, &library, &mut held);
+            let voices = own_names(voices, &say_id(id, 2));
+            let of = say_id(id, 2);
+            let felt = marks::feelings((&of, id), &words, &marked, &voices, feeling.as_ref());
+            marks::at_words(&words, &mut marked, &library, &mut held);
             let said = self.say(id, 2, words, (&marked, voices), to, within);
             let said = if worded {
                 said.await
@@ -1733,8 +1738,8 @@ impl Mind {
                     self.owed_words(&ids, id, &sent, whole);
                     self.found_said(&ids, &sent);
                 }
-                feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
+                self.ask_felt(id, 2, felt);
             } else {
                 whole = false;
             }
@@ -1744,9 +1749,6 @@ impl Mind {
             whole = false;
         }
         self.look_again(&ids, again, &calls, &sent);
-        if whole && let Some(mark) = &feeling {
-            self.ask_feeling(id, id, mark);
-        }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
         decision.says = says;
@@ -1904,7 +1906,7 @@ impl Mind {
         acts: &mut Vec<crate::Act>,
     ) {
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
-            // The feeling belongs to the whole line, once both parts are known.
+            // A feeling goes with the mark that tells the voice how to say it ([`Self::ask_felt`]).
             if matches!(mark, Marked::Feel(_)) {
                 continue;
             }
@@ -1915,6 +1917,17 @@ impl Mind {
             if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);
                 acts.extend(mark.act());
+            }
+        }
+    }
+
+    /// The feelings of this decision's say `n`, asked of `pai-act` once the voice took the words: each with its phrase,
+    /// and one that has none at once.
+    fn ask_felt(&self, id: &str, n: u32, felt: Vec<(Marked, Option<pai_msgs::ActRequest>)>) {
+        for (mark, request) in felt {
+            match request {
+                Some(request) => self.actors.request(&request),
+                None => self.ask_feeling(&say_id(id, n), id, &mark),
             }
         }
     }
@@ -2015,6 +2028,15 @@ pub fn serve(
     let (holds, _) = pai_ipc::act_ends::Holds::on(bus, crate::bus_door::SOURCE)?;
     holds.clear()?;
     serve_with(server, mind, runtime, stop, Some(holds))
+}
+
+/// The marks the voice is told, each by a name no other words have: `pai-act` waits for it by that name.
+fn own_names(marks: Vec<pai_msgs::WordMark>, of: &str) -> Vec<pai_msgs::WordMark> {
+    let named = |mark: pai_msgs::WordMark| pai_msgs::WordMark {
+        id: format!("{of}-{}", mark.id),
+        ..mark
+    };
+    marks.into_iter().map(named).collect()
 }
 
 /// A talk on the mind's list, struck off once its decision is told, however that went.
