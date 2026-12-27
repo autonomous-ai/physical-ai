@@ -292,6 +292,8 @@ struct Stage {
     monitored: Option<bool>,
     /// How each say ends on `act/progress`, as soon as it is taken: never by default.
     says_end: Option<Went>,
+    /// The line whose answer is heard to its end, however the others end.
+    heard_out: Mutex<Option<&'static str>>,
     /// How much of a talk was heard, as its end tells it.
     heard: Option<u32>,
     /// A talk's first part goes on until it is taken back, `heard` so far.
@@ -305,7 +307,10 @@ struct Stage {
 impl Stage {
     /// Ends the say `ask` as `says_end`.
     fn say_ends(&self, ask: &str, cause: &str) {
-        let Some(went) = self.says_end else { return };
+        self.say_ends_as(ask, cause, self.says_end);
+    }
+    fn say_ends_as(&self, ask: &str, cause: &str, went: Option<Went>) {
+        let Some(went) = went else { return };
         self.outcomes.keep(RobotOutcome {
             ask: ask.to_owned(),
             cause: Some(cause.to_owned()),
@@ -493,8 +498,12 @@ impl acts::Actors for Stage {
         if let Some(why) = self.voice_refuses {
             return Err(why.to_owned());
         }
+        let ends = match *self.heard_out.lock().unwrap() {
+            Some(line) if line == answers => Some(Went::Did),
+            _ => self.says_end,
+        };
         let answers = Some(answers.to_owned());
-        let well = self.says_end.is_none_or(|went| went == Went::Did);
+        let well = ends.is_none_or(|went| went == Went::Did);
         self.pieces
             .lock()
             .unwrap()
@@ -505,7 +514,7 @@ impl acts::Actors for Stage {
         let first = format!("{}-s1", piece.talk);
         // pai-speak finishes even a silent answer (silence_as_an_answer_is_held_by_nothing).
         if piece.has_nothing() {
-            self.say_ends(&first, cause);
+            self.say_ends_as(&first, cause, ends);
             return Ok(());
         }
         if piece.n == 1 {
@@ -530,7 +539,7 @@ impl acts::Actors for Stage {
         } else {
             piece.n == 1
         } {
-            self.say_ends(&first, cause);
+            self.say_ends_as(&first, cause, ends);
         }
         Ok(())
     }
@@ -17805,7 +17814,7 @@ async fn two_who_speak_before_the_answer_are_not_taken_for_each_other() {
 }
 
 /// Ben said such words, seen. Then Ana does, from where nobody sees her, and her answer is cut. Nobody can say who is
-/// in need now, so as she comes to the lamp her line is not somebody else's: its answer ends with the place to turn.
+/// in need now, so as she comes to the lamp her line is not somebody else's: its answer, heard out, ends with the place to turn.
 #[tokio::test]
 async fn words_of_need_from_somebody_nobody_saw_leave_nobody_known_to_be_in_need() {
     let who = |n: u64, person: &str| {
@@ -17827,6 +17836,7 @@ async fn words_of_need_from_somebody_nobody_saw_leave_nobody_known_to_be_in_need
     there(ana);
     mind.hear_aloud(said("h-1.2-4", None, "I want to die", true))
         .await;
+    *stage.heard_out.lock().unwrap() = Some("h-1.2-5");
     mind.hear_aloud(said("h-1.2-5", Some("f1"), "what time is it?", false))
         .await;
     let to_turn = mind.place.line();
