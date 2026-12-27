@@ -385,9 +385,10 @@ struct Out {
 }
 
 /// Whether `status` is the service's word on being asked, by this lamp or now, and not on what was asked: the next question
-/// would have the same answer.
+/// would have the same answer. A 429 isn't kept: it may be the usage limit, which each one who asks is told of
+/// ([`usage_limit`]).
 fn is_shut(status: u16) -> bool {
-    matches!(status, 402 | 429) || near::fails(status)
+    status == 402 || near::fails(status)
 }
 
 /// An answer's head, or why there is none.
@@ -590,10 +591,7 @@ impl ChatModel {
     /// Its word on being asked, in an answer's head.
     fn said(&self, status: u16) {
         let out = is_shut(status);
-        if (out || (200..300).contains(&status))
-            && self.out.now.swap(out, Ordering::SeqCst) != out
-            && self.not_the_last
-        {
+        if self.out.now.swap(out, Ordering::SeqCst) != out && self.not_the_last {
             let now = if out {
                 "refuses to be asked: the next questions go past it until it takes one again"
             } else {

@@ -503,7 +503,7 @@ async fn a_model_that_refuses_is_passed_by_until_it_takes_a_question_again() {
 #[tokio::test]
 async fn only_a_refusal_to_be_asked_is_kept_and_only_beside_another() {
     let (port, _) = door().await;
-    for fault in [Fault::Status(400), Fault::NoHead] {
+    for fault in [Fault::Status(400), Fault::Status(429), Fault::NoHead] {
         let first = named("first", faulty(fault).await).then(named("next", port));
         let first = first.head_within(Duration::from_millis(300));
         assert_eq!(answered_by(&first).await.0, whole(), "{fault:?}");

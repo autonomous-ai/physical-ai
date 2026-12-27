@@ -476,7 +476,8 @@ asked at its own address (`near::is_the_talks`). The check at the start goes whe
 the next at once, the same messages and functions, with the next one's own name and fields: refused with any status, no
 connection, no head in 8 s (`FIRST_WITHIN`), or broken off before a word of it was handed on. An answer already begun is
 never asked again. After silence the next question goes to the lamp's own first. **A refusal is kept**: one that says that the
-lamp may not ask at all or not now (402, 429, 401, 403, 404, 5xx), and not what was wrong with this question. The questions after
+lamp may not ask at all or not now (401, 402, 403, 404, 5xx), and not what was wrong with this question. A 429 isn't kept, as it
+may be the usage limit. The questions after
 it go past that model at once, the talk's and the judge's, and beside them it is asked the same, one at a time, until it takes
 one; then the next question is its own again. On the lamp it had been asked 352 times in twelve minutes of an outage, about
 0.3 s each and three to four of them an answer (27 Dec 2026). There is no clock in it and no count. With no other model there it
