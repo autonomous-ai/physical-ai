@@ -119,6 +119,8 @@ pub(crate) const CHANGES_WISH: &str = "asked_number";
 pub(crate) const OLD_ENDS: &str = "old_ends_unix_ms";
 /// Keeps one thing to say once something happens ("when I'm back"): a wish to be done once, then.
 pub(crate) const REMIND_WHEN: &str = "remind_when";
+/// Whether they want it every time that happens.
+const EACH_TIME: &str = "each_time";
 /// What has to happen first, in their words.
 pub(crate) const WHEN: &str = "when";
 /// Whether the one a wish takes the place of waits for something, in the call as the mind hands it on.
@@ -719,8 +721,14 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
     }
     if call.name == REMIND_WHEN {
         // With no occasion it is refused, never kept as what holds from now on.
-        let when = call.args[WHEN].as_str().unwrap_or_default();
-        call.args = json!({"text": call.args["text"], WHEN: when});
+        let when = call.args[WHEN].as_str().unwrap_or_default().trim();
+        call.args = match (call.args[EACH_TIME] == true, call.args["text"].as_str()) {
+            // What is to be so whenever it happens holds from now on, as any wish does.
+            (true, Some(text)) if !when.is_empty() && !text.trim().is_empty() => {
+                json!({"text": format!("Each time ({when}): {}", text.trim())})
+            }
+            (_, text) => json!({"text": text, WHEN: when}),
+        };
         call.name = FROM_NOW_ON.to_owned();
     }
     call
@@ -827,7 +835,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             json!({"type": "object", "properties": {
                 WHEN: {"type": "string", "description": "What has to happen first, whole, as they said it: 'when \
                     they are back', 'when Ben is here', 'when the music stops'."},
-                "text": {"type": "string", "description": "What you are to remind, tell or ask then, and whom."}},
+                "text": {"type": "string", "description": "What you are to remind, tell or ask then, and whom."},
+                EACH_TIME: {"type": "boolean", "description": "true when they want it every time that happens \
+                    (\"whenever I come home\"), and not only the next time"}},
                 "required": [WHEN, "text"]}),
         ),
         function(
