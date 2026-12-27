@@ -185,4 +185,4 @@ key, and the person's own model keys, as its credentials (`--second-config %d/se
   ahead of a line is asked by that line's own id (`{"ahead": LINE}`, never the newest line's), and
   is left out of the model's call for now (`bus_door::AHEAD_IN_THE_CALL`): it goes in once memory
   confirms at hand-over that the line is its person's. The words recall is taken as before.
-- `mind/thread` and `mind/moment` come later.
+- `mind/moment` words what the thinking wants said (`moment.rs`).
