@@ -10,7 +10,9 @@ if not proof.exists():
     proof.mkdir()
     for item in ("pai-hermes/.hermes/hermes-agent", "pai-hermes/.hermes/memories",
                  "pai-openclaw/node", "pai-openclaw/state", "pai-tasks/.harness/runtime",
-                 "pai-tasks/.harness/auth", "pai/skills/handmade"):
+                 "pai-tasks/.harness/auth", "pai/skills/handmade", "pai-tasks/.local/share/harness/cli/data",
+                 "pai-tasks/.local/share/harness/cli/0.7.80", "pai-tasks/.local/state/harness/runtime",
+                 "pai-hermes.old/.hermes/hermes-agent"):
         folder = Path("/var/lib") / item
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "rehearsal-proof").write_text("ours")

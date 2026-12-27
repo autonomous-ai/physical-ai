@@ -33,7 +33,7 @@ docker export "$cid" | sudo tar --numeric-owner -xf - -C "$root"
 docker rm "$cid" >/dev/null
 echo lamp-7071 | sudo tee "$root/etc/hostname" >/dev/null
 sudo mkdir "$root/rehearsal"
-sudo cp "$here/../brain-v3-arm/lamp_side.py" "$here/guest.py" "$here/standin.py" "$here/ready.py" "$root/rehearsal/"
+sudo cp "$here/interrupted.py" "$here/../brain-v3-arm/lamp_side.py" "$here/guest.py" "$here/standin.py" "$here/ready.py" "$root/rehearsal/"
 sudo tee "$root/etc/systemd/system/rehearsal.service" >/dev/null <<UNIT
 [Unit]
 Description=The rehearsal
@@ -79,7 +79,17 @@ export PATH="$here:$PATH"
 lamp=$here/../brain-v3-arm/on-my-lamp.sh
 check() { "$lamp" check lamp-7071; }
 trial() {
-    printf 'yes\n' | "$lamp" on --newest lamp-7071
+    if [[ ${1:-} == dropped ]]; then
+        if printf 'yes\n' | DISCONNECT=yes "$lamp" on --newest lamp-7071; then return 1; fi
+        guest test -f /run/rehearsal-dropped
+        for tick in {1..120}; do
+            if ! guest systemctl is-active --quiet pai-home-switch.service; then break; fi
+            sleep 1
+        done
+        guest cat /run/pai-home-switch/result
+    else
+        printf 'yes\n' | "$lamp" on --newest lamp-7071
+    fi
     sleep 35
     check
     guest test -f /run/pai-b-arm/placed
@@ -89,10 +99,10 @@ trial() {
         [[ $(guest systemctl show -p ActiveState --value "$unit") == inactive ]]
     done
     guest tar -tf /var/backups/pai-brain-v3/before.tar > "$out/packed"
-    for kept in pai-hermes/.hermes/memories pai-openclaw/state pai-tasks/.harness/auth pai/skills/handmade; do
+    for kept in pai-hermes/.hermes/memories pai-openclaw/state pai-tasks/.harness/auth pai/skills/handmade pai-tasks/.local/share/harness/cli/data; do
         grep -Fx "var/lib/$kept/rehearsal-proof" "$out/packed"
     done
-    [[ $(grep -c /rehearsal-proof "$out/packed") == 4 ]]
+    [[ $(grep -c /rehearsal-proof "$out/packed") == 5 ]]
     guest grep -Eq '"muted":[[:space:]]*true' /var/lib/pai-gate/mute.json
     guest cmp /var/lib/pai-rehearsal/withheld /opt/pai-brain-trial/shown/opt/eyes/models/face_detection_yunet_2023mar.onnx
     guest tar -xOf /var/backups/pai-brain-v3/before.tar var/lib/pai-rehearsal/memory | grep -x before
@@ -126,7 +136,7 @@ guest systemctl is-active --quiet lamp-update-back.timer
 [[ $(guest stat -c %i /run/systemd/system.control/lamp-update-back.service) == "$owner_mask" ]]
 [[ $(guest systemctl show -p LoadState --value pai-body.service) == masked ]]
 echo "Back passed, updater resumed, previous mask preserved"
-trial
+trial dropped
 [[ $(saved) == "$first" ]]
 stop
 echo 'Boot the same lamp again'
