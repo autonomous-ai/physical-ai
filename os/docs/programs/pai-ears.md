@@ -1,4 +1,4 @@
-# `pai-ears`: reads microphone 1: the room's sounds
+# `pai-ears`: measures and classifies room sounds on microphone 1
 
 ## What it owns
 
@@ -17,18 +17,17 @@ how sure the same model is that somebody speaks in it, in the second where it is
 surest. It puts no bar on that either, the sound is gone with the answer, and it
 needs no yes to room sounds: it is given a line, never the room.
 
-It listens only while the voice's lease on `voice/privacy` says yes. It names
+It listens only while the gate's lease on `gate/senses` says yes. It names
 sounds only with a person's yes to room sounds. It keeps no sound.
 
 ## What it never does
 
-- It does not hear words, or when a person's turn starts and ends. `pai-voice`
+- It does not hear words, or when a person's turn starts and ends. `pai-hear`
   does, on microphone 2.
 - It does not hear the name (`pai-name`) or "stop" (`pai-stop`).
 - It does not react to a knock. `pai-expression` glances, and `pai-thought`
   decides anything more, from what `pai-world` tells it.
-- It does not decide if it may listen. `pai-voice` gives the lease, and
-  `pai-gate` holds the mute.
+- It does not decide if it may listen. `pai-gate` gives the lease and holds the mute.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -36,10 +35,10 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `mic1/audio` | – | `pai-voice` |
-| `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `voice/state` | – | `pai-speak`, `pai-voice` |
+| `gate/senses` | kept | `pai-gate` |
+| `mic1/audio` | – | `pai-ears` |
+| `speaker/played` | – | `pai-sound` |
+| `voice/state` | – | `pai-speak` |
 
 From the hardware: microphone 1.
 
@@ -47,23 +46,26 @@ From the hardware: microphone 1.
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `ears/classes` | – | `pai-world` |
-| `ears/level` | – | `pai-hear`, `pai-voice` |
+| `ears/level` | – | `pai-hear` |
 | `ears/sudden` | – | `pai-world` |
-| `mic1/audio` | – | `pai-control`, `pai-name`, `pai-sound`, `pai-voice` |
+| `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-sound` |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
-| `ears/somebody` | no program |
+| `ears/somebody` | `pai-hear` |
+
+No fixed bus service or action called.
 
 ## Its code and tests
 
-- **Code:** `os/crates/ears`
+- Start in [`os/crates/ears/src/main.rs`](../../../os/crates/ears/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-ears.service`
 - **Tests:** beside the code and in `os/crates/ears/tests/body_sounds_stay_home.rs`, `os/crates/ears/tests/its_own_sounds.rs`, `os/crates/ears/tests/pcm_bus.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-ears`
+- From `os/` run `cargo test --locked -p pai-ears`.
 - **Scenes that check a topic it writes:** `thought-knock`
 
 <!-- /facts -->
