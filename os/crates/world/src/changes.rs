@@ -78,9 +78,41 @@ pub(crate) struct Changes {
     told: BTreeMap<Key, Value>,
     /// The new value, and since when it has held.
     waiting: BTreeMap<Key, (Value, u64)>,
+    /// Of whom the eyes once couldn't tell which way they are turned: since when they can again, if they can.
+    lost: BTreeMap<String, Option<u64>>,
 }
 
 impl Changes {
+    /// Since when the eyes can tell again which way `track` is turned, after they couldn't.
+    pub(crate) fn again_us(&self, track: &str) -> Option<u64> {
+        self.lost.get(track).copied().flatten()
+    }
+
+    /// Which way the eyes can tell in this look, and which not. Whoever is told as here is remembered, as their turns are.
+    fn look(&mut self, view: &WorldView, now_us: u64) {
+        for person in &view.people {
+            // Under a number of their own before, they are the same person.
+            let known = |id: &&String| self.lost.contains_key(*id);
+            let was = [&person.track]
+                .into_iter()
+                .chain(person.ids.iter().rev())
+                .find(known);
+            let was = was.map(|id| self.lost[id]);
+            let now = match person.turned {
+                None => Some(None),
+                Some(_) => was.map(|again| again.or(Some(now_us))),
+            };
+            if let Some(now) = now {
+                self.lost.insert(person.track.clone(), now);
+            }
+        }
+        let (told, people) = (&self.told, &view.people);
+        self.lost.retain(|track, _| {
+            people.iter().any(|person| person.track == *track)
+                || told.contains_key(&(Fact::Face, Some(track.clone())))
+        });
+    }
+
     /// What is new in `view`, as of `now_us`. The first view is what there
     /// is, not a change; a fact not known is not a change either way.
     /// `person_in` is whether a person has a part in the talk now: they
@@ -88,6 +120,7 @@ impl Changes {
     /// window too, and that alone is its doing, no conversation yet. With each
     /// change comes when its new value was first read.
     pub(crate) fn take(&mut self, view: &WorldView, person_in: bool, now_us: u64) -> Vec<Changed> {
+        self.look(view, now_us);
         let mut now = facts(view);
         let conversation = (Fact::Conversation, None);
         let going = self.told.get(&conversation) == Some(&Value::Is(true));

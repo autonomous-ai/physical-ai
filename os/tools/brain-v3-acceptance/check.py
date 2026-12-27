@@ -1650,9 +1650,9 @@ def scene_task_two(messages, report, args, requests):
     if not report.check(len(ran) == 2, "two-begun", f"two jobs began, each on its asking ({ns(ran)})" if len(ran) == 2
                         else f"{len(ran)} jobs began"):
         return
-    # Work of theirs is going: the talk is told so, starts nothing, and asks again with `beside` for this is other work.
+    # Work of theirs is going, and this is other work: it begins, with one call.
     asked = [setting for verb, setting in task_acts(ran[1]) if verb == "run"]
-    report.check(asked == [ALREADY, "accepted"], "beside-what-goes", f"the second was asked for as {asked}")
+    report.check(asked == ["accepted"], "beside-what-goes", f"the second was asked for as {asked}")
     first, second = (m.payload.get("id") for m in ran)
     stop = next((m for m in heard_lines(messages) if "stop the packing list" in m.payload["text"].lower()), None)
     if not report.check(stop is not None, "the-stop", f"heard at n={stop.n}" if stop else "no line that stops one"):

@@ -207,6 +207,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (SaidLine::TOPIC, "private_read"),
     (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "oldest.rang"),
     (ScheduleDue::TOPIC, "skill.words"),
     (ScheduleDue::TOPIC, "yours.words"),
     (ScheduleDue::TOPIC, "told"),
@@ -221,6 +222,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::PHOTO),
     (WorldView::TOPIC, WorldView::VISIT),
+    (WorldView::TOPIC, WorldView::AGAIN),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -4213,6 +4215,7 @@ mod tests {
             [
                 ("voice/line", "private_read"),
                 ("schedule/due", "oldest.words"),
+                ("schedule/due", "oldest.rang"),
                 ("schedule/due", "skill.words"),
                 ("schedule/due", "yours.words"),
                 ("schedule/due", "told"),
@@ -4227,6 +4230,7 @@ mod tests {
                 ("world/state", "people.face"),
                 ("world/state", "people.photo"),
                 ("world/state", "people.visit"),
+                ("world/state", "people.again_us"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),

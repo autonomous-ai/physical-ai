@@ -384,13 +384,6 @@ pub(crate) enum Wording {
     Plain(String),
 }
 
-/// Every ask of the occurrence `due` offers begins so.
-fn begins(due: &ScheduleDue) -> Option<String> {
-    let notice = due.oldest.as_ref().filter(|_| due.enabled && due.ready)?;
-    let store = due.store_id.get(..8)?;
-    Some(format!("due-{store}-{}-{}-", notice.id, notice.delivery))
-}
-
 /// A restart finds the same question by its prefix. The name alone can fill
 /// an entire id. Bind its prefix to the name, file digest and owner, leaving
 /// room for both the time and the acknowledgement. Consent uses the full pair.
@@ -476,20 +469,14 @@ fn plain(item: &Value) -> String {
             .trim_end()
             .to_owned();
     }
-    let begins = if item["kind"] == "timer" {
-        pai_msgs::RING_TIMER_DONE
-    } else {
-        pai_msgs::RING_REMINDER_DUE
-    };
+    let kind = item["kind"].as_str().unwrap_or_default();
     if item["you_do_it"] == true {
+        let begins = pai_msgs::ring_words(kind, "");
         return format!("{begins} I couldn't finish this for you. {text}")
             .trim_end()
             .to_owned();
     }
-    match pai_msgs::ring_label(item["kind"].as_str().unwrap_or_default(), text) {
-        Some(label) => format!("{begins} {label}"),
-        None => begins.to_owned(),
-    }
+    pai_msgs::ring_words(kind, text)
 }
 
 /// The `kind` of an [`Owed::item`] that is ended work.
@@ -2074,7 +2061,7 @@ impl Mind {
         let at_act = self.senses.voice_asks();
         let world = self.senses.world().unwrap_or_default();
         self.waiting(due, &world, &at_act);
-        let Some(begins) = begins(due) else {
+        let Some(begins) = due.asks_begin() else {
             self.owe(|of| *of == Of::Schedule, None);
             if due.enabled && due.ready {
                 self.line_since();
