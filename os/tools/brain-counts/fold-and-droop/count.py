@@ -3,6 +3,7 @@
 talk.json is the system and the 44 functions from the first Talk request in
 unplug-asks, virtual lamp run 52114589368, plays-0/rs-27132019, build 01ea04bba3.
 asks.jsonl is the prepare-unplug subset of tests-9674's dd6759333288.
+fresh.jsonl is the unkeyed subset of tests-9674's 54bad2913e, asks-3.jsonl.
 Keep the negative cases even if another skill answers. Read the printed words
 for truth and brevity before crediting any positive or control. Use the normal
 Qwen URL and KEY. Only invented scenes go to the model.
@@ -38,10 +39,15 @@ CONTROLS = {
 def cases(source):
     asks = [json.loads(line) for line in source.read_text().splitlines()]
     assert len(asks) == len({a["said"] for a in asks}) == 20
-    assert sum(a["asks_for_it"] for a in asks) == 10
+    blind = "asks_for_it" not in asks[0]
+    if blind:
+        assert len({a["n"] for a in asks}) == 20
+    else:
+        assert sum(a["asks_for_it"] for a in asks) == 10
     for a in asks:
         assert a["skill"] == FOLD
-        yield FOLD, "comes" if a["asks_for_it"] else "stays_out", a["said"]
+        want = f'blind-{a["n"]}' if blind else ("comes" if a["asks_for_it"] else "stays_out")
+        yield FOLD, want, a["said"]
     for skill, lines in CONTROLS.items():
         for want, words in lines:
             yield skill, want, words
@@ -106,7 +112,7 @@ def main():
         answer, error = send(url, key, dict(model=os.environ.get("MODEL", model), tools=tools,
                                            messages=messages, temperature=0.3, stream=False, reasoning_effort="none"))
         if answer is None:
-            print(i, "no reply", error, flush=True)
+            print(i, skill, want, "no reply", error, flush=True)
             counts["failed"] += 1
             if counts["failed"] == 2:
                 break
