@@ -6937,11 +6937,11 @@ def scene_made_skills(messages, report, args, requests):
         steps = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("from") == "skill" and m.payload.get("cause") in run}
         ends = [(str(m.payload.get("what")), m.payload.get("status")) for m in on(messages, "act/progress") if m.payload.get("id") in steps]
         for part in case.get("parts", []):
-            its = ("light",) if part == "light" else ("body", "act")
+            its = ("light",) if part == "light" else ("move", "act")
             how = [status for what, status in ends if what.split(".")[0] in its]
             if "done" not in how:
                 wrong.append(f"its {part} was never made: {how or 'not asked for'}")
-        one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
+        one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done; {', '.join(f'{what} {status}' for what, status in ends) or 'no movement'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 
