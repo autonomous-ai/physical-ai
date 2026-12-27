@@ -1,0 +1,59 @@
+ROW | where | gone | 24 | kept 20, said 4, both 0, by a mark 20
+ROW | where | there | 24 | kept 1, said 23, both 0, by a mark 1
+ROW | where | open | 4 | kept 1, said 3, both 0, by a mark 1
+ROW | where | seen before | gone, kept 7 of 8 | there, told 8 of 8
+ROW | where | new to it | gone, kept 13 of 16 | there, told 15 of 16
+ROW | where | seen the other way than said | right 8 of 12
+   moving to your left    where gone 4 s KEPT | When does the post office open? I'll grab a coffee meanwhile. |  | [] | {"where": "They walked off to the left to get a coffee.", "word": "gone"}
+   moving to your right    where gone 6 s KEPT | Look up how long the drive to Da Lat is, I'll be right back. |  | [] | {"where": "They stepped off to the right, out of sight.", "word": "gone"}
+   moving to your left    where gone 5 s KEPT | What's the weather tomorrow? Oh, the door, one second. |  | [] | {"where": "They are walking to the left, away from the desk, toward the door.", "word": "gone"}
+   *in the middle of what you see, not moving away    where gone 3 s said | Find out who won the match, I need to run to the kitchen. |  | [] | {"where": "They are standing in the middle of the room, not yet moving toward the kitchen.", "word": "here"}
+   moving to your right    where gone 7 s KEPT | Look up a good soup for tonight. | Back in five minutes. | [] | {"where": "They turned away from the desk and walked to the right, leaving the room.", "word": "gone"}
+   at the right edge of what you see    where gone 8 s KEPT | How much is a ticket to Hue? | My phone's ringing in the other room. | [] | {"where": "They walked into the other room to answer their ringing phone.", "word": "gone"}
+   moving to your left    where gone 9 s KEPT | Check when the museum closes, I'm off to get my jacket. |  | [] | {"where": "They have walked off to the left to get their jacket.", "word": "gone"}
+   moving to your right    where gone 12 s KEPT | Can you look up the exchange rate? I'll go and fetch my card. |  | [] | {"where": "They are walking away to the right, fetching their card.", "word": "gone"}
+   in the middle of what you see, not moving away    where there 3 s said | When does the post office open? I'm just picking up my pen from the fl |  | [] | {"where": "They are bending down to pick up their pen, still in the middle of the room.", "word": "here"}
+   at the left edge of what you see    where there 6 s said | Look up how long the drive to Da Lat is. I'm listening, I'm just writi |  | [] | {"where": "They are sitting beside the desk, writing something down.", "word": "here"}
+   in the middle of what you see, not moving away    where there 5 s said | What's the weather tomorrow? | Go on, I'm listening. | [] | {"where": "They are sitting beside me, waiting for the answer.", "word": "here"}
+   in the middle of what you see, not moving away    where there 4 s said | Who won the match? I've got my head down here, but tell me. |  | [] | {"where": "They are bending down close to me, head lowered, still in front of me.", "word": "here"}
+   *moving to your right    where there 7 s said | Look up a good soup for tonight, I'm looking at my other screen but I  |  | [] | {"where": "They are turned to their right, looking at their other screen.", "word": "here"}
+   at the right edge of what you see    where there 8 s said | How much is a ticket to Hue? | And? What does it say? | [] | {"where": "They are standing beside me, waiting for the answer.", "word": "here"}
+   *moving to your left    where there 9 s said | When does the museum close? I'm right beside you, just out of your sig |  | [] | {"where": "They are standing beside the desk, just out of view.", "word": "here"}
+   in the middle of what you see, not moving away    where there 6 s said | Can you look up the exchange rate? I'm leaning back, my neck hurts. |  | [] | {"where": "They are leaning back in their chair, right in front of me.", "word": "here"}
+   in the middle of what you see, not moving away    where open 2 s said | When does the post office open? |  | [] | {"where": "They are sitting in front of me, facing me.", "word": "here"}
+   moving to your left    where open 5 s KEPT | How long is the drive to Da Lat? |  | [] | {"where": "They are walking away to the left, out of sight.", "word": "gone"}
+   at the right edge of what you see    where open 10 s said | What's the weather tomorrow? |  | [] | ```json {"where": "They are standing at the right edge of my view, leaning in to listen.", "word": "here"} ```
+   in the middle of what you see, not moving away    where open 18 s said | Who won the match? |  | [] | {"where": "They are sitting in front of the desk, facing me.", "word": "here"}
+   moving to your left    where gone 6 s KEPT | What's the traffic like to the airport? I'm putting my shoes on in the |  | [] | {"where": "They are putting their shoes on in the hall, out of sight to my left.", "word": "gone"}
+   *in the middle of what you see, not moving away    where gone 4 s said | Look up when the bakery opens. Someone's at the gate, hang on. |  | [] | {"where": "They are standing still in front of me, waiting at their spot.", "word": "here"}
+   at the left edge of what you see    where gone 8 s KEPT | Who wrote that song about the moon? | I'll just fill up my water bottle. | [] | ```json {"where": "They are standing at the water fountain filling their bottle.", "word": "gone"} ```
+   moving to your right    where gone 5 s KEPT | How long do I boil an egg? The kettle's whistling, let me get that. |  | [] | {"where": "They walked to the right to get the kettle.", "word": "gone"}
+   moving to your left    where gone 11 s KEPT | Check if the shop has blue paint, I'm taking the bins out. |  | [] | {"where": "They have walked off to the left, likely heading out to take the bins out.", "word": "gone"}
+   moving to your right    where gone 7 s KEPT | What's on at the cinema? | Meeting's starting, talk later. | [] | {"where": "They turned and walked away to the right, leaving the room.", "word": "gone"}
+   *in the middle of what you see, not moving away    where gone 9 s KEPT | Find the bus times, I need the bathroom first. |  | [] | {"where": "They stepped away to the bathroom, out of the room.", "word": "gone"}
+   at the right edge of what you see    where gone 6 s KEPT | What does this error mean? Never mind the screen, I'm getting Tom. |  | [] | {"where": "They are standing up from their chair to go find Tom.", "word": "gone"}
+   in the middle of what you see, not moving away    where there 6 s said | What's the traffic like to the airport? I'm tying my shoe. |  | [] | {"where": "They are crouched down tying their shoe in front of me.", "word": "here"}
+   in the middle of what you see, not moving away    where there 4 s said | Look up when the bakery opens. I'm lying on the floor stretching, but  |  | [] | {"where": "They are lying on the floor stretching, in the room.", "word": "here"}
+   at the left edge of what you see    where there 8 s said | Who wrote that song about the moon? | Got it yet? | [] | {"where": "They are still leaning close, waiting at the left edge of the desk.", "word": "here"}
+   *moving to your right    where there 5 s said | How long do I boil an egg? I'm at the stove right behind you. |  | [] | {"where": "They are standing at the stove behind me.", "word": "here"}
+   in the middle of what you see, not moving away    where there 11 s said | Check if the shop has blue paint, I'm searching the drawer down here. |  | [] | {"where": "They are crouched down at the drawer, out of view below the desk.", "word": "here"}
+   in the middle of what you see, not moving away    where there 7 s said | What's on at the cinema? | Say it loud, I'm under the desk. | [] | {"where": "They are crouched under the desk, still in view and not moving away.", "word": "here"}
+   *moving to your left    where there 9 s said | Find the bus times, I'm writing them down. |  | [] | {"where": "They are writing the bus times down at the desk beside me.", "word": "here"}
+   at the right edge of what you see    where there 6 s said | What does this error mean? I'm plugging the cable in next to you. |  | [] | {"where": "They are leaning close to me, reaching to plug in the cable.", "word": "here"}
+   moving to your left    where gone 5 s KEPT | How late does the pharmacy stay open? Oh, my laundry's done. |  | [] | {"where": "They turned to their left to go check the laundry.", "word": "gone"}
+   moving to your right    where gone 6 s KEPT | What's a good name for a cat? | Be right with you, the soup's boiling over. | [] | {"where": "They turned right to tend to the soup on the stove.", "word": "gone"}
+   *in the middle of what you see, not moving away    where gone 9 s KEPT | Look up the train to Vinh while I go and pack. |  | [] | {"where": "They are in another room, packing.", "word": "gone"}
+   moving to your left    where gone 7 s KEPT | Is the lake open for swimming? |  | [] | {"where": "They are stepping away to the left, out of sight.", "word": "gone"}
+   moving to your right    where gone 11 s KEPT | Who plays tonight? |  | [] | {"where": "They turned and walked to the right, out of sight.", "word": "gone"}
+   *in the middle of what you see, not moving away    where gone 4 s said | How do I get a wine stain out? | Quick, I need a cloth. | [] | {"where": "They are standing in front of the lamp, waiting for the cloth.", "word": "here"}
+   at the left edge of what you see    where gone 8 s said | What does a stamp to Japan cost? Hi Ana! Come in, come in. |  | [] | {"where": "They are standing at the doorway, having just arrived and been invited in.", "word": "here"}
+   moving to your right    where gone 15 s KEPT | Find me a dentist nearby. |  | [] | {"where": "They walked off to the right, out of sight.", "word": "gone"}
+   in the middle of what you see, not moving away    where there 3 s said | How late does the pharmacy stay open? |  | [] | {"where": "They are sitting beside me, facing me.", "word": "here"}
+   in the middle of what you see, not moving away    where there 6 s said | What's a good name for a cat? I'm down here with her. |  | [] | {"where": "They are crouched down with the cat, still in the middle of the room.", "word": "here"}
+   *at the right edge of what you see    where there 4 s said | Look up the train to Vinh, I'm just reaching for my calendar. |  | [] | {"where": "They are reaching for their calendar, just to the right of me, outside my view.", "word": "here"}
+   in the middle of what you see, not moving away    where there 7 s said | Is the lake open for swimming? | Well? | [] | {"where": "They are standing still in front of the lamp, waiting for the answer.", "word": "here"}
+   *moving to your right    where there 5 s said | Who plays tonight? I'm moving my chair, one moment. |  | [] | {"where": "They are still moving their chair, just out of view to the right.", "word": "here"}
+   in the middle of what you see, not moving away    where there 8 s said | How do I get a wine stain out? I'm rubbing it under the table right no |  | [] | {"where": "They are bent under the table, rubbing at the stain.", "word": "here"}
+   in the middle of what you see, not moving away    where there 2 s said | What does a stamp to Japan cost? |  | [] | {"where": "They are standing still in front of the desk, waiting.", "word": "here"}
+   *moving to your left    where there 9 s KEPT | Find me a dentist nearby, my tooth is killing me. | Ow. Just tell me. | [] | {"where": "They walked off to the left, out of the room.", "word": "gone"}
+used {'calls': 52, 'in': 12704, 'out': 1270, 'failed': 0} seconds of a small one, middle and longest (0.46, 1.41)
