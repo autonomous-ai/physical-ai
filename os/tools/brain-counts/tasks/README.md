@@ -32,3 +32,8 @@ computer or an account.
 `again_later.py`: "look it up now and once more in fifty minutes". Does the talk begin the part for now and give the later
 one to the schedule as the lamp's own? And does an agent that gets the whole wish promise a look that nothing will start?
 Beside the ten wishes stand five whose time is no later part. At most 92 calls. Nothing here starts an agent.
+
+# The last word of an agent's turn, with a real model
+
+`asks_them.py`: does "May I delete them?" count as a question that waits, and "Let me know if you'd like anything else" as
+the end of a report? Twelve of each, and twelve plain reports, some of which quote a question. 36 short calls.
