@@ -24,5 +24,5 @@ pub fn tool() -> Value {
 /// What the model is told where there are no such words.
 pub fn nothing() -> Value {
     json!({"ok": false, "why": "nothing_to_repeat",
-        "next": "There are no words of yours that they heard to the end just now. Answer them yourself."})
+        "next": "You have just said them again, or there are none that they heard to the end. The rest is yours to say."})
 }

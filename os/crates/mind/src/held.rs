@@ -977,13 +977,14 @@ impl Held {
         }
     }
 
-    /// The words the answer to `line`, said at `said_us`, says once more, if there are any. What came from a picture is
+    /// The words the answer to `line`, said at `said_us`, says once more, if there are any: once, then they are said. What came from a picture is
     /// from one still: as plain words the next answer copied it for what is in view then (Reviewer 4 on #13006).
     pub fn once_more(&self, line: &str, said_us: u64) -> Option<String> {
         let (words, pictured) = {
-            let again = self.again.lock().ok()?;
-            let one = again.iter().find(|one| one.line == line)?;
-            (one.words.clone(), one.pictured)
+            let mut again = self.again.lock().ok()?;
+            let at = again.iter().position(|one| one.line == line)?;
+            let one = again.remove(at)?;
+            (one.words, one.pictured)
         };
         if pictured {
             self.took_a_picture(line, said_us);

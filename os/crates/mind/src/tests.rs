@@ -9799,6 +9799,110 @@ async fn its_last_words_are_said_once_more_as_they_were() {
     }
 }
 
+/// A mind whose last words were `said`, on a lamp with timers and a body that nods.
+fn having_said(said: &str, script: Vec<Turn>) -> (Arc<Mind>, Arc<Scripted>, Arc<Stage>) {
+    let own = Own {
+        ago: Duration::from_secs(2),
+        theirs: false,
+        by: Sayer::default(),
+        text: said.into(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-0".into()],
+        unheard: String::new(),
+    };
+    let stage = Stage {
+        settings: acts::settings(),
+        ..Stage::default()
+    };
+    let stage = Arc::new(
+        stage
+            .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"at": "14:31"}})))
+            .answering(BODY_MOVE, Ok(json!({"accepted": true}))),
+    );
+    let model = Scripted::new(script);
+    let senses = Arc::new(LastExchange(Mutex::new(vec![own])));
+    let mind = Mind::new(
+        model.clone(),
+        senses,
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    (mind, model, stage)
+}
+
+/// "Say that again, and set a timer for five minutes.": the old words tell nothing of the timer, so it is told after
+/// them. Asked for them once more in that same answer, the lamp has said them (Mirror PM on #13006).
+#[tokio::test]
+async fn what_was_done_beside_the_old_words_is_told_and_they_are_said_once() {
+    let timer = json!({"label": "tea", "seconds": 300});
+    let (mind, model, stage) = having_said(
+        "Okay, I'll set it for ten minutes.",
+        vec![
+            Turn::says(&["Sure."])
+                .calling(say_again::NAME, json!({}))
+                .calling("set_timer", timer),
+            Turn::says(&[]).calling(say_again::NAME, json!({})),
+            Turn::says(&["Five minutes, starting now."]),
+        ],
+    );
+    let (decision, said) = hear(&mind, line("l-1", "say that again, and five minutes")).await;
+    let said = said.concat();
+    assert_eq!(said.matches("ten minutes").count(), 1, "{said}");
+    assert!(
+        said.trim().ends_with("Five minutes, starting now."),
+        "{said}"
+    );
+    assert_eq!((stage.asked().len(), decision.acts.len()), (1, 1));
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    let told = &asked[1].messages[asked[1].messages.len() - 2]["content"];
+    assert_eq!(
+        told, "Sure. Okay, I'll set it for ten minutes.",
+        "it knows that they were said"
+    );
+    let told = asked[2].messages.last().unwrap()["content"]
+        .as_str()
+        .unwrap();
+    let told: Value = serde_json::from_str(told).unwrap();
+    assert_eq!(told, say_again::nothing(), "a second time there are none");
+}
+
+/// Somebody speaks while "Sure, a nod." is said: the old words stay unsaid, and the nod comes as it was promised.
+#[tokio::test]
+async fn old_words_are_not_said_to_whoever_has_spoken_since() {
+    let (mind, _, stage) = having_said(
+        "It rained.",
+        vec![
+            Turn::says(&["Sure, a nod. ", " "])
+                .every(Duration::from_millis(300))
+                .calling(say_again::NAME, json!({}))
+                .calling(acts::ACT, json!({"name": "nod"})),
+            Turn::says(&["Two minutes, then."]),
+        ],
+    );
+    let (tx, mut rx) = mpsc::channel(16);
+    let older = tokio::spawn({
+        let mind = mind.clone();
+        async move { mind.hear(line("l-1", "again, and nod"), tx).await }
+    });
+    assert_eq!(rx.recv().await.unwrap(), "Sure, a nod. ");
+    hear(&mind, line("l-2", "how long is it?")).await;
+    let older = tokio::time::timeout(Duration::from_secs(5), older).await;
+    let older = older.expect("the older answer ends").unwrap();
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    let mut rest = String::new();
+    while let Ok(more) = rx.try_recv() {
+        rest.push_str(&more);
+    }
+    assert!(!rest.contains("rained"), "{rest}");
+    assert_eq!(
+        older.decision.acts,
+        [Act::new("body", "move", Some("nod".into()))]
+    );
+    assert_eq!(stage.asked().len(), 1);
+}
+
 /// Words from a picture said once more are from that picture still, for the answer after them.
 #[tokio::test]
 async fn words_from_a_picture_said_once_more_are_from_it_still() {
@@ -9875,13 +9979,15 @@ fn words_to_say_once_more_go_with_their_line() {
     held.may_say_again("l-2", Some(("Two.", false)), 20);
     held.may_say_again("l-1", Some(("One and a half.", false)), 30);
     let words = |line: &str| held.once_more(line, 1);
-    assert_eq!(words("l-1").as_deref(), Some("One and a half."));
-    assert_eq!(words("l-2").as_deref(), Some("Two."));
     assert_eq!(words("l-3"), None);
-    held.forget(20);
-    assert_eq!(words("l-2"), None);
     assert_eq!(words("l-1").as_deref(), Some("One and a half."));
-    held.may_say_again("l-1", None, 40);
+    assert_eq!(words("l-1"), None, "they are said");
+    held.may_say_again("l-1", Some(("One and a half.", false)), 30);
+    held.forget(20);
+    assert_eq!(words("l-2"), None, "forgotten");
+    assert_eq!(words("l-1").as_deref(), Some("One and a half."));
+    held.may_say_again("l-1", Some(("Three.", false)), 40);
+    held.may_say_again("l-1", None, 50);
     assert_eq!(words("l-1"), None, "asked anew, there are none");
 }
 

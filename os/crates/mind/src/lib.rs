@@ -2707,19 +2707,23 @@ impl Mind {
                 continue;
             }
             // Its last words, said here as they were: an answer, after which nothing is left to say but what else was asked.
+            // Stopped, nothing more is said, and what else was called is asked still.
             let (again, calls): (Vec<Call>, Vec<Call>) = calls
                 .into_iter()
                 .partition(|call| call.name == say_again::NAME);
             let words =
                 (again.first()).and_then(|_| self.held.once_more(&line.line, line.said_us()));
+            let repeats = words.is_some();
             let calls = match words {
                 Some(words) => {
-                    self.whole_so_far(answer, told).await;
-                    if !self.send_bits(answer, vec![marks::Bit::Text(words)]).await {
-                        return quiet::CUT;
+                    if answer.stopped.is_none() {
+                        self.whole_so_far(answer, told).await;
+                        if !self.send_bits(answer, vec![marks::Bit::Text(words)]).await {
+                            return quiet::CUT;
+                        }
                     }
                     if calls.is_empty() {
-                        return ended::WHOLE;
+                        return answer.stopped.unwrap_or(ended::WHOLE);
                     }
                     calls
                 }
@@ -2790,7 +2794,8 @@ impl Mind {
                 Some(said) => said,
                 None => answer.text[told..].trim().to_owned(),
             };
-            let worded = !said.is_empty();
+            // Old words said again tell nothing of what was done beside them: an old promise is no new one.
+            let worded = !said.is_empty() && !repeats;
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
@@ -2840,7 +2845,7 @@ impl Mind {
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
-                "content": worded.then_some(said),
+                "content": (!said.is_empty()).then_some(said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()},
