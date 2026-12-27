@@ -677,6 +677,43 @@ fn fresh_latest(bus: &Bus, topic: &str) -> Option<Value> {
         .and_then(|message| message.json().ok())
 }
 
+type ReadingPages = (
+    pai_thought::day::PagesMark,
+    tokio::task::JoinHandle<pai_thought::day::Day>,
+);
+
+/// The periodic mark can be the only evidence of a forget. It applies even
+/// without a picture journal. Drop the handle before collecting any result,
+/// since an already running blocking read may finish despite an abort.
+fn room_after_mark(
+    last: &mut Option<String>,
+    mark: &str,
+    ready: &mut bool,
+    asking: &mut Option<ReadingPages>,
+) -> bool {
+    if last.as_deref() == Some(mark) {
+        return false;
+    }
+    let changed = last.replace(mark.to_owned()).is_some();
+    if changed {
+        *ready = false;
+        if let Some((_, old)) = asking.take() {
+            old.abort();
+        }
+    }
+    changed
+}
+
+/// A missed page remains outstanding even with an unchanged count.
+fn needs_pages(
+    had: &pai_thought::day::Follow<pai_thought::day::PagesMark>,
+    pages: &MemoryPages,
+    ready: bool,
+    expired: bool,
+) -> bool {
+    !ready || expired || had.moved(&pai_thought::day::pages_mark(pages))
+}
+
 /// Whether everybody here may hear every reminder's words, as `pai-mind` has it.
 fn private_room() -> bool {
     pai_env::var("PAI_PRIVATE_ROOM").as_deref() == Ok("on")
@@ -919,8 +956,9 @@ fn run(args: Args) -> Result<(), String> {
     let mut told_now = pai_thought::day::Told::new(&first_day);
     let mut people = pai_thought::people::People::new(&bus, &asks);
     let mut learned = pai_thought::people::Learned::new(&asks);
-    type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
-    let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
+    let mut ready_for_jobs = false;
+    let mut asking: Option<ReadingPages> = None;
+    let mut last_forget = None;
     // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
     // `pai-memory` alone): the pages are asked again, which now finds none of what was forgotten, and
     // the conversation starts afresh.
@@ -1252,11 +1290,13 @@ fn run(args: Args) -> Result<(), String> {
                 .map(|pages| &pages.forgot)
                 .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
             let memory_pages = heard.as_ref();
-            if let Some(pages) = memory_pages {
+            let changed = memory_pages.is_some_and(|pages| {
                 people.after_forget_mark(&pages.forgot);
-            }
-            if all_forgotten || one_forgotten || missed.is_some() {
+                room_after_mark(&mut last_forget, &pages.forgot, &mut ready_for_jobs, &mut asking)
+            });
+            if all_forgotten || one_forgotten || changed || missed.is_some() {
                 people.forget();
+                ready_for_jobs = false;
                 learned.forget();
                 glimpses.forget();
                 describer.let_go();
@@ -1275,20 +1315,22 @@ fn run(args: Args) -> Result<(), String> {
             // The newest count heard: one that isn't had is asked for now, and so is a list of which
             // something was asked for a time that is over by now.
             let asked_ends = newest_day.one_ended(pai_mind::clock::wall_ms());
-            if let Some(mark) = heard.as_ref().map(pai_thought::day::pages_mark)
+            if let Some(pages) = memory_pages
                 && asking.is_none()
-                && (pages_had.moved(&mark) || asked_ends)
+                && needs_pages(&pages_had, pages, ready_for_jobs, asked_ends)
             {
+                ready_for_jobs = false;
                 let on = asks.clone();
                 let ask = tokio::task::spawn_blocking(move || {
                     pai_thought::day::ask(&on, SOURCE, &mut |line| eprintln!("pai-thought: {line}"))
                 });
-                asking = Some((mark, ask));
+                asking = Some((pai_thought::day::pages_mark(pages), ask));
             }
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
                 if let Ok(day) = finished.await {
                     if day.answered {
+                        ready_for_jobs = true;
                         pages_had.has(mark);
                         newest_day.clone_from(&day);
                         routines.clone_from(&day.routines);
@@ -1424,7 +1466,7 @@ fn run(args: Args) -> Result<(), String> {
                 let id: String = id;
                 moments.came(&id, came);
             }
-            let wall = pai_mind::clock::wall_ms();
+            let wall = view.wall_ms;
             let asked = newest_day.asked_beside(&view.world);
             view.asked = pai_thought::day::holds(&asked, zone.as_ref(), wall);
             view.kept = moments.told(now);
@@ -1453,6 +1495,18 @@ fn run(args: Args) -> Result<(), String> {
             let in_view = pai_thought::people::in_view(&view.world);
             learned.follow(&view.world, memory_pages);
             people.follow(&in_view, memory_pages.is_some()).await;
+            if skills_told.pages.as_ref().is_some_and(|pages| !pages.is_empty()) {
+                let language = bus.latest(pai_msgs::SetupLanguage::TOPIC).ok().flatten()
+                    .filter(|m| !m.expired)
+                    .and_then(|m| m.parse::<pai_msgs::SetupLanguage>().ok())
+                    .filter(|m| m.check().is_ok()).and_then(|m| m.language);
+                let alone = match in_view.as_slice() {
+                    [id] => Some(id.as_str()),
+                    _ => None,
+                };
+                let current = if ready_for_jobs { asked.as_slice() } else { &[] };
+                pai_thought::handover::Choices::install(&mut view, language, current, alone);
+            }
             view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
             if let Some(note) = learned.ready().await {
                 view.who.push(note.to_owned());
@@ -1482,13 +1536,13 @@ fn run(args: Args) -> Result<(), String> {
                     _ => {}
                 }
                 match said {
-                    Out::Step(step, took) => {
+                    Out::Step(step, finished) => {
                         eprintln!(
                             "pai-thought: step {}: {}, {} actions, {} ms",
                             step.id,
                             cause_name(step.cause),
                             step.actions.len(),
-                            took.as_millis()
+                            finished.took.as_millis()
                         );
                         if let Err(error) = out.publish_json(now, &step) {
                             eprintln!("pai-thought: step {}: not published: {error}", step.id);
@@ -1499,7 +1553,7 @@ fn run(args: Args) -> Result<(), String> {
                         for act in stream::act_requests(&step, now) {
                             not_sent.extend(ask_act(&mut acts, now, &act));
                         }
-                        for start in stream::skill_requests(&step, now) {
+                        for start in finished.jobs {
                             not_sent.extend(ask_start(&mut starts, now, &start, &skills_told));
                         }
                         for ask in pai_thought::lookup::asked(&step) {
@@ -1610,6 +1664,63 @@ fn run(args: Args) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_late_room_read_cannot_restore_a_forgotten_wish() {
+        let mut last = None;
+        let mut ready_for_jobs = false;
+        let mut asking = None;
+        assert!(!room_after_mark(
+            &mut last,
+            "22",
+            &mut ready_for_jobs,
+            &mut asking
+        ));
+        ready_for_jobs = true;
+        let read = tokio::spawn(async { pai_thought::day::Day::default() });
+        tokio::task::yield_now().await;
+        assert!(read.is_finished());
+        asking = Some((("same".into(), 1, 1, 1), read));
+        assert!(!room_after_mark(
+            &mut last,
+            "22",
+            &mut ready_for_jobs,
+            &mut asking
+        ));
+        assert!(ready_for_jobs && asking.is_some());
+        // No forget event, journal or count change. The old result is ready
+        // to collect in this very iteration.
+        assert!(room_after_mark(
+            &mut last,
+            "23",
+            &mut ready_for_jobs,
+            &mut asking
+        ));
+        assert!(!ready_for_jobs && asking.is_none());
+        assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    #[test]
+    fn missing_wishes_are_asked_again_on_the_same_count() {
+        let pages = MemoryPages {
+            run: "1".into(),
+            pages: Default::default(),
+            forgot: "2".into(),
+            at_us: 7,
+        };
+        let mut had = pai_thought::day::Follow::new();
+        let mut ready = false;
+        let mut reads = 0;
+        for response in [false, true, false] {
+            if needs_pages(&had, &pages, ready, false) {
+                reads += 1;
+                had.has(pai_thought::day::pages_mark(&pages));
+                ready = response;
+            }
+        }
+        assert_eq!(reads, 2);
+        assert!(ready);
+    }
 
     /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
     /// end; the topic says the same again each time it is read.
