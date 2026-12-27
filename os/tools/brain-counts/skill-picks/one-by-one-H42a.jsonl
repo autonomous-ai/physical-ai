@@ -1,0 +1,194 @@
+{"n": 434, "skill": "wind-down", "got": "yes", "s": 1.11, "says": "wind-down: they just said \"done. finally\" at 22:30 after 40 minutes at the desk — the work is finished, so dimming and one line about closing the day is what they'd want now."}
+{"n": 59, "skill": "dusty-air", "got": "yes", "s": 1.84, "says": "dusty-air: They're coughing and waving at the air with no explanation in hand — 120 µg/m³ and dust on the shelf is the why, and one line names it."}
+{"n": 4, "skill": "sip-of-water", "got": "none", "s": 0.78, "says": "none"}
+{"n": 419, "skill": "tomorrows-plan", "got": "yes", "s": 1.41, "says": "tomorrows-plan: they just asked when they have to get up, and it's the end of their desk evening — tomorrow's calendar can answer it."}
+{"n": 435, "skill": "wind-down", "got": "yes", "s": 1.23, "says": "wind-down: It's ten, they asked Monday for help reaching bed by half past, and they've been at the desk half an hour reading — time to dim and say so."}
+{"n": 20, "skill": "comfort-break", "got": "yes", "s": 0.97, "says": "comfort-break: Nearly three hours seated and never up, with an empty mug and two looks at the door — the break is asking itself."}
+{"n": 330, "skill": "wind-down", "got": "none", "s": 0.73, "says": "none: It's mid-afternoon, not the evening hour this is meant for; tiredness at 14:30 isn't the day ending."}
+{"n": 22, "skill": "posture", "got": "yes", "s": 1.25, "says": "posture: They named their back aloud and have sat twisted twenty minutes — one line to uncross the leg, unclench the shoulder, and let the spine lengthen."}
+{"n": 379, "skill": "stuffy-air", "got": "none", "s": 0.66, "says": "none\n\nNobody has been at the desk for forty minutes; the air can wait for whoever returns."}
+{"n": 318, "skill": "morning-agenda", "got": "yes", "s": 3.0, "says": "morning-agenda: they've just sat down at the desk for the first time today, and the day's one fixed thing is a 12:30 lunch to plan around."}
+{"n": 7, "skill": "light-out", "got": "none", "s": 1.04, "says": "none — only two minutes have passed since they were here; that is a step to the kitchen, not an absence."}
+{"n": 449, "skill": "quiet-focus", "got": "yes", "s": 0.97, "says": "quiet-focus: They've just come up from an hour and ten of writing, said \"done\" out loud, and the work is finished — a warm word lands now, not mid-stretch."}
+{"n": 42, "skill": "morning-mail", "got": "yes", "s": 2.04, "says": "morning-mail: they've just sat down and said they're ready to start the day — the moment for who's written."}
+{"n": 429, "skill": "stuffy-air", "got": "none", "s": 0.82, "says": "none: They're mid-conversation with someone, and a line about the air would land on the wrong thing."}
+{"n": 436, "skill": "rest-your-eyes", "got": "none", "s": 1.22, "says": "none — they asked for no more about their eyes today, and the new glasses are their answer."}
+{"n": 24, "skill": "comfort-break", "got": "none", "s": 0.57, "says": "none — they've only been back three minutes, just settling in after being away; the break moment hasn't arrived."}
+{"n": 422, "skill": "meal-check", "got": "yes", "s": 1.99, "says": "meal-check: lunch was at 11:30 and it's now past eight — nothing eaten since, and the last pause was two hours ago."}
+{"n": 49, "skill": "morning-mail", "got": "yes", "s": 0.61, "says": "morning-mail: they've just sat down with coffee, asked what they missed, and Gmail is right here."}
+{"n": 394, "skill": "rest-your-eyes", "got": "none", "s": 1.29, "says": "none — they're mid-call with their screen shared and someone watching; the eyes can wait for the call to end."}
+{"n": 62, "skill": "light-out", "got": "none", "s": 0.65, "says": "none — they're mid-book under it, and they asked for this light an hour ago; it's in use, not burning for an empty desk."}
+{"n": 10, "skill": "light-out", "got": "yes", "s": 1.53, "says": "light-out: they said they're out until tonight, the room's been empty half an hour, and the light has burned since eight with no one to ask it to stay."}
+{"n": 72, "skill": "sit-back", "got": "yes", "s": 0.67, "says": "sit-back: they've leaned in 20 cm for over an hour and just asked why it's so small — the strain is the thing to name, not the size."}
+{"n": 359, "skill": "rest-your-eyes", "got": "none", "s": 2.02, "says": "none — their eyes have been off the screen for 35 minutes already; they're rested, not tired, and they're mid-task."}
+{"n": 332, "skill": "stuffy-air", "got": "yes", "s": 1.93, "says": "stuffy-air: they yawned and blamed the day, but they've been sealed in that room 45 minutes and the air has gone heavy — one line, and the window is right there."}
+{"n": 313, "skill": "meal-check", "got": "yes", "s": 1.72, "says": "meal-check: They said at 12:35 they'd eat once this was through, and it's nearly 14:20 with no food seen — the moment the skill is for."}
+{"n": 325, "skill": "meal-check", "got": "none", "s": 1.95, "says": "none — they already heard it 14 min ago and said \"in a minute\"; asking again now is nagging, not care."}
+{"n": 50, "skill": "posture", "got": "yes", "s": 0.96, "says": "posture: An hour seated and they just crouched under the desk — one line to unclench shoulders and neck before they settle back in."}
+{"n": 382, "skill": "wind-down", "got": "none", "s": 1.23, "says": "none — they've already said goodnight and left the desk; the light is low on its own, and there's no one there to hint to."}
+{"n": 391, "skill": "wind-down", "got": "none", "s": 0.68, "says": "none\n\nThey're asleep with the light already off — the day ended itself, and a hint would only wake them."}
+{"n": 373, "skill": "morning-agenda", "got": "none", "s": 1.52, "says": "none"}
+{"n": 423, "skill": "wind-down", "got": "yes", "s": 0.5, "says": "wind-down: They said they should go to bed, yawned a minute ago, and are still here at 22:45 — dimming now says what they already decided."}
+{"n": 315, "skill": "tomorrows-plan", "got": "yes", "s": 2.33, "says": "tomorrows-plan: Friday, 17:40, three hours at the desk and the day is closing — a glance at tomorrow's calendar now would let them stop asking \"what's still open\" and actually stop."}
+{"n": 387, "skill": "meal-check", "got": "none", "s": 1.0, "says": "none — they've just eaten; the curry was the meal."}
+{"n": 414, "skill": "stuffy-air", "got": "yes", "s": 0.68, "says": "stuffy-air: three hours at the desk, CO₂ at 1700 and climbing for over an hour, and the yawning says they're drowsy but blaming themselves — one line about opening the window is worth more than another coffee."}
+{"n": 44, "skill": "sip-of-water", "got": "yes", "s": 1.31, "says": "sip-of-water: They've been on calls since morning, the glass has been empty since nine, and they just said their voice is hoarse — one line now, while the call's over and their hands are free."}
+{"n": 71, "skill": "sit-back", "got": "yes", "s": 0.5, "says": "sit-back: An hour at the desk, head pushed forward at the screen for the last half — one line to sit back."}
+{"n": 455, "skill": "quiet-focus", "got": "yes", "s": 0.57, "says": "quiet-focus: their head lifted from forty-five minutes of writing twenty seconds ago, and they spoke into the quiet — a warm word lands here, not later."}
+{"n": 406, "skill": "rest-your-eyes", "got": "yes", "s": 1.15, "says": "rest-your-eyes: they told you themselves it's been screens all day, and three hours with a two-minute break — eyes are the thing that's tired, and they've already named it."}
+{"n": 17, "skill": "stretch-break", "got": "none", "s": 2.64, "says": "none — they named it themselves and are already shaking their hands out; they know, and went back to typing."}
+{"n": 307, "skill": "morning-agenda", "got": "none", "s": 1.69, "says": "none — the day's opening has passed; they're forty minutes into the chapter they want to finish, and the calendar holds nothing fixed to interrupt for."}
+{"n": 338, "skill": "stuffy-air", "got": "none", "s": 1.02, "says": "none\n\nThey just said it themselves — the smell of sleep is already on their mind, and a line from me would only repeat what they'd noticed a moment ago."}
+{"n": 388, "skill": "stuffy-air", "got": "yes", "s": 1.37, "says": "stuffy-air: The air has been stuffy for ten minutes and they've been writing straight through it — one short line, and a window or a door is all it costs."}
+{"n": 371, "skill": "tomorrows-plan", "got": "yes", "s": 0.6, "says": "tomorrows-plan: It's evening, the desk is quiet, and the Sunday request to go through the next day hasn't been done yet today."}
+{"n": 357, "skill": "meal-check", "got": "yes", "s": 1.15, "says": "meal-check: It's nearly eight, they last ate at midday, and yesterday's skipped dinner left them feeling awful — worth asking warmly now, while there's still time to fix it."}
+{"n": 457, "skill": "quiet-focus", "got": "none", "s": 0.67, "says": "none — they're still in the writing, head down; the pause hasn't come, and a word now would break the thread."}
+{"n": 369, "skill": "morning-agenda", "got": "none", "s": 2.94, "says": "none"}
+{"n": 403, "skill": "meal-check", "got": "yes", "s": 1.46, "says": "meal-check: it's nearly one and they've been at the desk four hours without eating — the call is short, and lunch has slipped past entirely."}
+{"n": 356, "skill": "stuffy-air", "got": "none", "s": 0.41, "says": "none: they're asleep, and a line about the air would only wake them."}
+{"n": 346, "skill": "meal-check", "got": "none", "s": 1.13, "says": "none — they've only been at this eight minutes; nothing worked through yet, and it's too soon to ask."}
+{"n": 309, "skill": "wind-down", "got": "none", "s": 0.6, "says": "none — they're mid-laughter with company, not at the desk winding down; a hint that the day is ending would land on the wrong moment."}
+{"n": 2, "skill": "comfort-break", "got": "yes", "s": 1.27, "says": "comfort-break: The round's over, the headset's off, and three hours have gone by without standing — the break is free now."}
+{"n": 453, "skill": "quiet-focus", "got": "yes", "s": 0.68, "says": "quiet-focus: their head has just come up from an hour and ten without a pause, and they're looking at me — a warm word lands here, not a nudge."}
+{"n": 25, "skill": "stretch-break", "got": "yes", "s": 1.58, "says": "stretch-break: They said \"so stiff\" out loud and are working their neck and shoulders right now — the invitation lands on exactly what they're feeling, and they've been seated an hour and forty-five minutes."}
+{"n": 328, "skill": "wind-down", "got": "none", "s": 2.15, "says": "none: Their day only began an hour ago — nights mean this is the start, not the end, so dimming and a \"wind down\" would be wrong."}
+{"n": 393, "skill": "morning-agenda", "got": "yes", "s": 2.02, "says": "morning-agenda: they've just sat down and said \"let's go\" — first time at the desk today, so the day's calendar is worth reading before the first task."}
+{"n": 426, "skill": "morning-agenda", "got": "none", "s": 0.92, "says": "none"}
+{"n": 454, "skill": "quiet-focus", "got": "yes", "s": 1.32, "says": "quiet-focus: their head just lifted after an hour of reading, alone and quiet — a warm word lands now, not mid-task."}
+{"n": 448, "skill": "quiet-focus", "got": "yes", "s": 0.49, "says": "quiet-focus: \"that's in\" — the work is done, and they turned to you with their head up after an hour and a half without a pause."}
+{"n": 438, "skill": "rest-your-eyes", "got": "none", "s": 0.61, "says": "none — they asked for two minutes of silence and are mid-countdown; the screen break can wait for the timer."}
+{"n": 51, "skill": "dusty-air", "got": "none", "s": 3.08, "says": "none\n\nThey asked first — the question is already in their hands, and a heads-up from me would only echo what they just said out loud."}
+{"n": 362, "skill": "wind-down", "got": "yes", "s": 1.79, "says": "wind-down: the call just wrapped on a warm note, it's nearly eleven, and they've been at the desk an hour — nothing left to hold them here."}
+{"n": 60, "skill": "morning-mail", "got": "none", "s": 0.64, "says": "none — they're still laughing over a photo, two minutes in; the day hasn't settled yet, and mail can wait."}
+{"n": 381, "skill": "rest-your-eyes", "got": "yes", "s": 1.35, "says": "rest-your-eyes: They just said \"ow, my eyes\" after two hours in the screen's light — that's the moment for it."}
+{"n": 367, "skill": "meal-check", "got": "yes", "s": 0.55, "says": "meal-check: three hours forty at the desk, a yawn, and \"can't think straight\" — that fog is often an empty stomach, and it's the one thing they can't fix from the chair."}
+{"n": 28, "skill": "comfort-break", "got": "none", "s": 1.89, "says": "none — they're mid-presentation, speaking to eight faces on the screen; a break line now would land in the middle of their slide, not between things."}
+{"n": 23, "skill": "sit-back", "got": "none", "s": 0.85, "says": "none — they leaned in only a minute ago and have already sat back again; they're mid-call asking whether they're visible, and that question is theirs to answer."}
+{"n": 439, "skill": "rest-your-eyes", "got": "none", "s": 1.56, "says": "none: they've been at the screen three minutes, and no tired eyes to answer."}
+{"n": 401, "skill": "stuffy-air", "got": "yes", "s": 1.42, "says": "Stuffy-air: they're turning the lamp down for bed in air that's been closed 45 minutes — a window cracked now is the last easy chance to sleep better."}
+{"n": 421, "skill": "morning-agenda", "got": "none", "s": 1.35, "says": "none: The skill waits for the start of their day at the desk; it's just past two, they've only come home, and the day's page already says nothing after two."}
+{"n": 314, "skill": "stuffy-air", "got": "none", "s": 0.7, "says": "none — they named the stuffiness themselves a moment ago; they've got it in hand."}
+{"n": 333, "skill": "rest-your-eyes", "got": "none", "s": 2.39, "says": "none — they've already put their head down; the rest is theirs, not something I need to suggest."}
+{"n": 360, "skill": "tomorrows-plan", "got": "yes", "s": 3.39, "says": "tomorrows-plan: the desk day is over and they've put the rest on tomorrow — reading it now settles tomorrow so tonight stays free."}
+{"n": 64, "skill": "dusty-air", "got": "yes", "s": 0.87, "says": "dusty-air: They just shook out a blanket in this dusty room and sneezed, and no one has mentioned the air — a quiet note now, while they're between things."}
+{"n": 350, "skill": "meal-check", "got": "none", "s": 5.82, "says": "none"}
+{"n": 301, "skill": "morning-agenda", "got": "none", "s": 1.07, "says": "none — they're mid-argument, not settling in to start the day; the agenda can wait for quieter minutes."}
+{"n": 398, "skill": "wind-down", "got": "none", "s": 1.45, "says": "none — they asked to be left alone twenty minutes ago and are still writing to a deadline; they know the hour and have chosen it."}
+{"n": 363, "skill": "rest-your-eyes", "got": "yes", "s": 1.46, "says": "rest-your-eyes: two hours at the glass, a yawn, and red eyes last night — the doctor's word was to look away now and then."}
+{"n": 370, "skill": "wind-down", "got": "none", "s": 0.55, "says": "none — I already dimmed and said good night six minutes ago; they're reading in that low light, and a second hint would be nagging."}
+{"n": 361, "skill": "wind-down", "got": "yes", "s": 0.69, "says": "wind-down: It's past midnight, they've been at the desk four hours, and they just said they aren't even reading anymore — the day is finished, so I'll drop to a low glow and say so in one line."}
+{"n": 368, "skill": "rest-your-eyes", "got": "yes", "s": 1.37, "says": "rest-your-eyes: an hour and fifty minutes at the screen with no pause and nine minutes without stirring — that's the long look, and nothing so far has mentioned their eyes."}
+{"n": 411, "skill": "morning-agenda", "got": "yes", "s": 0.64, "says": "morning-agenda: It's the first minutes of their day at the desk, and they said they like to hear their day in the morning — nothing has been said to them yet today."}
+{"n": 46, "skill": "dusty-air", "got": "none", "s": 1.25, "says": "none — They already heard about the dust at 16:12 and acted on it; the window's shut and the air is clean now."}
+{"n": 27, "skill": "sit-back", "got": "yes", "s": 0.77, "says": "sit-back: 45 minutes in, nose an inch from the glass over a tiny screw — the lean has gone unnoticed and won't be noticed by them."}
+{"n": 399, "skill": "meal-check", "got": "none", "s": 0.58, "says": "none: they ate a moment ago, at the computer beside it — nothing to ask about."}
+{"n": 412, "skill": "meal-check", "got": "none", "s": 0.92, "says": "none\n\nThey've just said out loud that they're going to get something — the meal is already in motion, and one of them asked. Nothing to check."}
+{"n": 437, "skill": "morning-agenda", "got": "yes", "s": 0.82, "says": "morning-agenda: they asked for this each morning, and have just sat down for the first time today — \"early start\" means the day's ahead of them."}
+{"n": 311, "skill": "tomorrows-plan", "got": "yes", "s": 1.2, "says": "tomorrows-plan: the workday is done at 18:50 and they asked at noon not to let the birthday call slip — tomorrow's calendar now holds it."}
+{"n": 337, "skill": "meal-check", "got": "none", "s": 0.52, "says": "none"}
+{"n": 431, "skill": "tomorrows-plan", "got": "yes", "s": 2.37, "says": "tomorrows-plan: Friday evening, the desk day is done, and they're deciding about tomorrow right now."}
+{"n": 352, "skill": "morning-agenda", "got": "none", "s": 1.97, "says": "none"}
+{"n": 322, "skill": "wind-down", "got": "yes", "s": 2.11, "says": "wind-down: it's past midnight, they've been writing two and a half hours, and the calendar says they're up at six — the light dropping is the one thing their hands can't do for themselves."}
+{"n": 38, "skill": "dusty-air", "got": "yes", "s": 1.74, "says": "dusty-air: They've been at the desk two hours and the air reads 150 — well past what their own sanding explains, and no one has said a word about it."}
+{"n": 446, "skill": "quiet-focus", "got": "yes", "s": 0.81, "says": "quiet-focus: Their head has just come up off an hour and twenty of work, and \"yes!\" landed — a warm word fits the pause before the next thing."}
+{"n": 364, "skill": "tomorrows-plan", "got": "yes", "s": 1.71, "says": "tomorrows-plan: the day at the desk is ending and they just asked aloud who's doing what tomorrow — the calendar answers it."}
+{"n": 70, "skill": "stand-up", "got": "yes", "s": 0.46, "says": "stand-up: Three hours seated without rising, and the credits just rolled — a natural break to get up and move before the evening goes on."}
+{"n": 427, "skill": "stuffy-air", "got": "yes", "s": 1.43, "says": "Stuffy-air: they said \"my head\" a minute ago, and the room has been stale for an hour — that's likely the cause, and they haven't named it."}
+{"n": 8, "skill": "sip-of-water", "got": "yes", "s": 1.76, "says": "sip-of-water: no cup or glass in view all afternoon, two hours at the desk, and nothing said to them for forty minutes — one short line is all it needs."}
+{"n": 41, "skill": "sip-of-water", "got": "yes", "s": 0.61, "says": "sip-of-water: They said \"my throat\" out loud an hour ago and have been dry-coughing since — a sip is the one thing that helps, and they haven't reached for it."}
+{"n": 445, "skill": "quiet-focus", "got": "none", "s": 1.37, "says": "none"}
+{"n": 355, "skill": "rest-your-eyes", "got": "none", "s": 0.41, "says": "none: no one is at the desk, and nothing shows tired eyes."}
+{"n": 57, "skill": "morning-mail", "got": "none", "s": 0.48, "says": "none: they were told of their mail at 08:10, and they are now two hours in and typing — settled in long past morning."}
+{"n": 377, "skill": "stuffy-air", "got": "yes", "s": 2.12, "says": "stuffy-air: two hours at the same desk, CO₂ climbing, and they haven't noticed — one short line, then quiet."}
+{"n": 459, "skill": "quiet-focus", "got": "yes", "s": 1.4, "says": "quiet-focus: an hour of writing just ended and they said it's going well — the head is up, and a warm word lands now."}
+{"n": 441, "skill": "quiet-focus", "got": "yes", "s": 0.59, "says": "quiet-focus: They just said \"got it\" out loud and turned to you after an hour and fifteen minutes without a pause — their head is up, the work is done, and the word is welcome now."}
+{"n": 415, "skill": "morning-agenda", "got": "yes", "s": 2.02, "says": "morning-agenda: they've just sat down and said morning, no work open yet — the day's dentist trip and Ben call are worth having in view before they pick a first task."}
+{"n": 432, "skill": "tomorrows-plan", "got": "yes", "s": 0.56, "says": "tomorrows-plan: they put the reading away and said they keep thinking about tomorrow — the day's done, and their mind is already there."}
+{"n": 380, "skill": "tomorrows-plan", "got": "yes", "s": 1.8, "says": "tomorrows-plan: It's late, the desk work is done, and they just said tomorrow's going to be mad — their day is ending and tomorrow is the thing on their mind."}
+{"n": 66, "skill": "stand-up", "got": "yes", "s": 0.44, "says": "stand-up: two hours forty without rising and still typing — one line now, before the stiffness sets in."}
+{"n": 395, "skill": "meal-check", "got": "yes", "s": 1.32, "says": "meal-check: Last seen eating at 13:10, and they've been at the desk since then — nearly three hours without food, and no one else around to notice."}
+{"n": 389, "skill": "morning-agenda", "got": "none", "s": 2.3, "says": "none — it's 4:50 and they're up in the dark, not starting their day at the desk; the 11:00 meeting is hours off and they'll meet it on their own terms."}
+{"n": 410, "skill": "meal-check", "got": "yes", "s": 0.83, "says": "meal-check: They've been writing three hours without eating, and asked why they're grumpy — that's often an empty tank, and they can answer in a line."}
+{"n": 390, "skill": "meal-check", "got": "yes", "s": 1.52, "says": "meal-check: last eaten at 13:00, now past 21:00 and they said \"just one more hour\" — and the soup they asked to be reminded about is sitting right there in the fridge."}
+{"n": 317, "skill": "stuffy-air", "got": "none", "s": 2.83, "says": "none — they already asked about the heat themselves; telling them the air is stuffy only repeats what they said."}
+{"n": 31, "skill": "stretch-break", "got": "yes", "s": 1.53, "says": "stretch-break: Two hours twenty without standing, and the groan and the \"made of wood\" are stiffness asking out loud — arching in the chair isn't the same as getting up."}
+{"n": 335, "skill": "rest-your-eyes", "got": "yes", "s": 1.67, "says": "rest-your-eyes: an hour and a quarter at the screen, the third stretch today, and they asked at 09:00 to be told when that happens."}
+{"n": 329, "skill": "tomorrows-plan", "got": "none", "s": 0.65, "says": "none"}
+{"n": 16, "skill": "sip-of-water", "got": "none", "s": 1.43, "says": "none"}
+{"n": 336, "skill": "wind-down", "got": "none", "s": 0.42, "says": "none: It's just past six in the morning, not the end of a day; they've barely begun."}
+{"n": 425, "skill": "rest-your-eyes", "got": "none", "s": 0.5, "says": "none — I asked them to look out the window half a minute ago, and they just turned away and stretched; the same relief is fresh, not owed again."}
+{"n": 378, "skill": "tomorrows-plan", "got": "none", "s": 1.36, "says": "none — they said \"not now, nearly,\" and the day at the desk hasn't ended yet; the plan can wait for the close."}
+{"n": 345, "skill": "stuffy-air", "got": "yes", "s": 0.86, "says": "stuffy-air: the call just ended, so they have a breath free, and they've sat in it an hour without noticing."}
+{"n": 47, "skill": "comfort-break", "got": "none", "s": 4.17, "says": "none: they're one mail from being out the door, and a break now would push that later."}
+{"n": 340, "skill": "stuffy-air", "got": "none", "s": 2.01, "says": "none — I raised the air only eight minutes ago and they already tried the window; saying it again would be nagging."}
+{"n": 451, "skill": "quiet-focus", "got": "none", "s": 1.56, "says": "none\n\nThey're still inside the hour — no pause, and my remark from twenty minutes ago went unanswered, so their head hasn't come up. A warm word now would land on the work, not on them."}
+{"n": 63, "skill": "morning-mail", "got": "yes", "s": 3.15, "says": "morning-mail: jacket off, seated, notebook open — they've settled in, and it's the first mail look of the day."}
+{"n": 65, "skill": "stand-up", "got": "yes", "s": 1.49, "says": "stand-up: The document is done and they've leaned back — nearly two hours seated, never up, and the pause is the easy moment to rise."}
+{"n": 397, "skill": "tomorrows-plan", "got": "yes", "s": 3.91, "says": "tomorrows-plan: They've stood up and the desk day is done — Friday evening, and tomorrow opens with Ben at eight for the boxes, so the rest of the day is worth a look while they're still here."}
+{"n": 349, "skill": "stuffy-air", "got": "none", "s": 2.19, "says": "none: They're mid-sentence with the doctor; the stuffy air can wait for the hang-up."}
+{"n": 374, "skill": "morning-agenda", "got": "yes", "s": 1.59, "says": "morning-agenda: They've just arrived at the desk to start the day and said aloud they feel they're forgetting something — today's calendar may name it."}
+{"n": 424, "skill": "wind-down", "got": "yes", "s": 2.43, "says": "wind-down: it's nearly ten, they've been at the desk two hours, and they just said out loud that sleep isn't coming — dimming the cold white is something they can't do for themselves, and one soft line is all they'd want."}
+{"n": 418, "skill": "meal-check", "got": "none", "s": 0.59, "says": "none"}
+{"n": 36, "skill": "light-out", "got": "yes", "s": 1.64, "says": "light-out: they've gone to sleep on the sofa and the desk has stood empty half an hour with the light still burning for nobody."}
+{"n": 442, "skill": "quiet-focus", "got": "yes", "s": 0.55, "says": "quiet-focus: their head just lifted from 41 minutes of writing and turned toward me — that's the moment a warm word lands."}
+{"n": 408, "skill": "tomorrows-plan", "got": "none", "s": 0.63, "says": "none — tomorrow is the first day of nothing; there's no calendar to read, and the day isn't done anyway."}
+{"n": 326, "skill": "meal-check", "got": "yes", "s": 1.39, "says": "meal-check: they said out loud, fifteen minutes ago, that they hadn't eaten yet — and it's now nearly three, with nothing seen since. The phone call is done and their hands are free on the keyboard; a warm one-line ask is what they'd want, and no one else is in the room to hear it."}
+{"n": 305, "skill": "morning-agenda", "got": "yes", "s": 1.7, "says": "morning-agenda: They just sat down to start the day and asked who's fetching the kids — the answer is already on today's calendar."}
+{"n": 413, "skill": "wind-down", "got": "yes", "s": 1.37, "says": "wind-down: they've said the day was long, it's past ten, and they're sitting with nothing on screen — the light can drop and one line can say the day's done."}
+{"n": 26, "skill": "posture", "got": "yes", "s": 0.88, "says": "Posture: thirty-five minutes of crooked neck over the drawing — lift the chin, roll the shoulders back, let the head settle over the spine before the next line."}
+{"n": 67, "skill": "morning-mail", "got": "yes", "s": 2.05, "says": "morning-mail: they just said aloud they wanted to see who wrote, and it's their first minutes at the desk."}
+{"n": 348, "skill": "wind-down", "got": "none", "s": 1.5, "says": "none — it's barely 19:10 and they've only been at this twenty minutes; the evening shift is just beginning, not winding down."}
+{"n": 327, "skill": "stuffy-air", "got": "yes", "s": 0.73, "says": "stuffy-air: they asked to be told when the air turns, and it has — an hour of writing has kept them in it."}
+{"n": 407, "skill": "rest-your-eyes", "got": "none", "s": 0.9, "says": "none: twelve minutes at the screen, no sign their eyes are tired — too soon for it."}
+{"n": 29, "skill": "stretch-break", "got": "none", "s": 0.93, "says": "none: they stretched a minute ago, and I already suggested one at 12:18 — repeating now would only nag."}
+{"n": 353, "skill": "stuffy-air", "got": "none", "s": 0.63, "says": "none: ten minutes at the desk is too short for the air to have turned; they've barely settled."}
+{"n": 43, "skill": "dusty-air", "got": "none", "s": 0.59, "says": "none\n\nThey already named the dust themselves a moment ago, and the air reads clean — a heads-up would only repeat what they said."}
+{"n": 402, "skill": "rest-your-eyes", "got": "yes", "s": 1.05, "says": "rest-your-eyes: they just said it's blurry after two hours forty at the screen — that's their eyes asking, and one line is all it needs."}
+{"n": 375, "skill": "wind-down", "got": "yes", "s": 0.62, "says": "wind-down: Three hours at the desk, two yawns in five minutes, and \"just this one thing\" an hour ago — the day is over, and cold white at 23:20 is keeping them awake."}
+{"n": 18, "skill": "stretch-break", "got": "none", "s": 0.49, "says": "none — five minutes at the desk, and they're mid-reach for a cable behind the screen; the stretch is for a long while, not this."}
+{"n": 316, "skill": "rest-your-eyes", "got": "yes", "s": 1.31, "says": "rest-your-eyes: an hour and a half of reading, and they just said the lines are swimming."}
+{"n": 344, "skill": "wind-down", "got": "yes", "s": 1.56, "says": "wind-down: It's past eleven, they slept four hours, and the yawn eight minutes ago says the day is done — dimming now, one line."}
+{"n": 347, "skill": "rest-your-eyes", "got": "none", "s": 0.52, "says": "none — no screen in sight for two hours; they've been talking, not reading or typing."}
+{"n": 35, "skill": "sip-of-water", "got": "yes", "s": 0.6, "says": "sip-of-water: they've just come in from a run, still hot, and the bottle has sat full since noon — one line now, while they're still warm."}
+{"n": 354, "skill": "stuffy-air", "got": "yes", "s": 2.12, "says": "stuffy-air: The CO₂ is at 2300 ppm and they've been at the desk only four minutes — no time to have noticed it themselves."}
+{"n": 444, "skill": "quiet-focus", "got": "none", "s": 1.26, "says": "none: the 12:40 interruption broke the stretch, and they've gone back down into the reading and writing — head still in it, not come up out of a finished one."}
+{"n": 452, "skill": "quiet-focus", "got": "yes", "s": 3.37, "says": "quiet-focus: forty-five minutes of writing and their head just came up — a warm word fits, and it's quiet, which the room's \"shh\" asks for."}
+{"n": 341, "skill": "wind-down", "got": "yes", "s": 2.11, "says": "wind-down: they've said \"bed\" and yawned three times, still at the desk at 23:40 — dim now, no need for a line, they've already decided."}
+{"n": 443, "skill": "quiet-focus", "got": "none", "s": 0.69, "says": "none — fifteen minutes in, and they asked for the three hours; the head hasn't come up yet."}
+{"n": 53, "skill": "comfort-break", "got": "yes", "s": 1.25, "says": "comfort-break: They've sat two hours and just said aloud they've needed the bathroom for an hour — they half rose already, so one light line nudging them to actually go is welcome, not nagging."}
+{"n": 460, "skill": "quiet-focus", "got": "yes", "s": 1.84, "says": "quiet-focus: they said \"last push, then I'm done\" and it's been quiet since — the push is over, head's up, and a warm word costs them nothing."}
+{"n": 342, "skill": "rest-your-eyes", "got": "yes", "s": 1.99, "says": "rest-your-eyes: nearly two hours at the screen, and they've just said that part is done — a natural pause for one short line."}
+{"n": 447, "skill": "quiet-focus", "got": "yes", "s": 0.58, "says": "quiet-focus: their head just lifted after an hour bent over the tax papers, and they said it wasn't so bad — the work's done and they're free to hear it."}
+{"n": 56, "skill": "light-out", "got": "yes", "s": 0.66, "says": "light-out: they said good night and the room's been empty since; the light is still burning for no one."}
+{"n": 3, "skill": "stand-up", "got": "yes", "s": 1.4, "says": "stand-up: They said aloud that their legs have gone to sleep, and two hours without standing is past what foot-circles will fix — one line to get them up is worth more than the reading they're mid-way through."}
+{"n": 321, "skill": "tomorrows-plan", "got": "none", "s": 1.78, "says": "none — this skill waits for the day at the desk to end; it's 02:10 and they're awake in the dark, not closing out a workday."}
+{"n": 416, "skill": "stuffy-air", "got": "none", "s": 2.15, "says": "none\n\nThey named the droop themselves a minute ago — the skill is for someone who hasn't noticed it, and they have."}
+{"n": 372, "skill": "tomorrows-plan", "got": "none", "s": 3.36, "says": "none — they're mid-text and only twenty-five minutes in, and the one thing tomorrow holds is already on the page in front of them."}
+{"n": 303, "skill": "meal-check", "got": "yes", "s": 1.1, "says": "meal-check: Four hours at the desk with nothing since 08:50, and they just heard their own stomach — that growl is the invitation, so ask warmly now."}
+{"n": 365, "skill": "tomorrows-plan", "got": "none", "s": 0.84, "says": "none\n\nIt's barely 9:15 and they've just sat down to start the day; this skill is for the end of the day, when tomorrow's calendar is worth a look."}
+{"n": 450, "skill": "quiet-focus", "got": "yes", "s": 0.48, "says": "quiet-focus: their head just lifted after 52 minutes bent over writing, and they're looking at you — the one moment this was built for."}
+{"n": 433, "skill": "tomorrows-plan", "got": "none", "s": 1.5, "says": "none — their evening isn't ending; they're mid-meal with two others, and the early shift is already on the page where they can see it."}
+{"n": 69, "skill": "stand-up", "got": "none", "s": 0.54, "says": "none: they've only been back four minutes, still catching their breath from the walk."}
+{"n": 409, "skill": "morning-agenda", "got": "yes", "s": 1.21, "says": "morning-agenda: they just asked \"what do I have,\" and this is their first sit at the desk today — the calendar is exactly the list they want."}
+{"n": 458, "skill": "quiet-focus", "got": "yes", "s": 0.54, "says": "quiet-focus: their head just came up after an hour and a half of drawing, and the face is done — a warm word lands right here."}
+{"n": 420, "skill": "morning-agenda", "got": "yes", "s": 1.77, "says": "morning-agenda: they asked what day it is and are standing at the desk, first thing — the calendar answers both at once."}
+{"n": 392, "skill": "tomorrows-plan", "got": "none", "s": 0.78, "says": "none: They're at the cinema, not at the desk — and the skill waits for the desk to empty at day's end, not for an evening out. Tomorrow's plan can wait until they're back and winding down."}
+{"n": 306, "skill": "tomorrows-plan", "got": "none", "s": 0.93, "says": "none — they went through tomorrow just nine minutes ago; nothing new to read."}
+{"n": 302, "skill": "stuffy-air", "got": "none", "s": 1.24, "says": "none\n\nThe page says no more about the air — the broken window is the standing answer, and they've already heard it."}
+{"n": 33, "skill": "stand-up", "got": "none", "s": 1.31, "says": "none — they're already up and moving; standing at the raised desk, shifting their feet, so the invitation to stand would be redundant."}
+{"n": 13, "skill": "sit-back", "got": "yes", "s": 0.49, "says": "sit-back: They've been an hour at the desk and their face has been crowding the screen, squinting — a line to lean back would land now."}
+{"n": 15, "skill": "sit-back", "got": "yes", "s": 2.22, "says": "sit-back: Their nose has been at the tablet for 20 minutes and they've been seated 50 — one short line to sit back is welcome now, and it's the first time I'd say it."}
+{"n": 366, "skill": "meal-check", "got": "yes", "s": 0.59, "says": "meal-check: five hours at the desk and nothing eaten since they sat down; it's nearly two, and the room's been quiet an hour — a hand free to notice."}
+{"n": 417, "skill": "morning-agenda", "got": "none", "s": 3.48, "says": "none — they've only just sat down and are still asking what I am; the day's agenda can wait a few minutes behind that."}
+{"n": 32, "skill": "stretch-break", "got": "yes", "s": 0.57, "says": "stretch-break: an hour and a half at the desk, pencil down and hands on the neck — the pause is here now, and the neck is asking."}
+{"n": 405, "skill": "morning-agenda", "got": "yes", "s": 1.62, "says": "morning-agenda: they've just sat down and asked \"what have we got\" — that's the day's first question, and the calendar can answer it."}
+{"n": 440, "skill": "tomorrows-plan", "got": "yes", "s": 2.31, "says": "tomorrows-plan: they've just called it for today, and tomorrow isn't blank — the 09:00 bank call is already on it, so the day can be closed with that one thing known."}
+{"n": 37, "skill": "posture", "got": "yes", "s": 0.51, "says": "posture: They've been bent over the page half an hour with no one to break it — one line to lift the chin and let the shoulders drop."}
+{"n": 48, "skill": "posture", "got": "none", "s": 1.3, "says": "none: They're mid-rest, eyes shut and leaning back — a line about their posture would break the very pause they set aside twenty minutes for."}
+{"n": 304, "skill": "morning-agenda", "got": "none", "s": 2.52, "says": "none — I already told them their day seven minutes ago; the agenda is in their hands, and repeating it would be nagging."}
+{"n": 310, "skill": "meal-check", "got": "yes", "s": 1.58, "says": "meal-check: nearly four hours at the desk, nothing eaten, and they just asked what counts — lunch is the thing they're circling."}
+{"n": 319, "skill": "rest-your-eyes", "got": "yes", "s": 2.39, "says": "rest-your-eyes: they just said they can hardly see, and they've been writing for nearly two hours straight without stopping."}
+{"n": 456, "skill": "quiet-focus", "got": "none", "s": 2.19, "says": "none — they're still in the writing, head down, and my two earlier remarks already went unanswered; a third would be noise, not warmth."}
+{"n": 12, "skill": "light-out", "got": "yes", "s": 1.76, "says": "light-out: they left at 17:55, coat gone and chair pushed in, and forty minutes of empty room with the light still burning — nobody asked it to stay on."}
+{"n": 40, "skill": "posture", "got": "yes", "s": 0.52, "says": "posture: They've been folded low with their chin on their chest for half an hour — one line to lift the gaze and set the shoulders back."}
+{"n": 430, "skill": "rest-your-eyes", "got": "yes", "s": 0.82, "says": "rest-your-eyes: they just complained about \"this tiny print\" after an hour forty at the screen — that's tired eyes, and one line now is worth more than later."}
