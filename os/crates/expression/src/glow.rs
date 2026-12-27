@@ -4,10 +4,9 @@
 //! this asks of the ring in the same tick, on `act/request`: `pai-act` passes it
 //! on under the lamp's own holds.
 //!
-//! The ring never shows a feeling alone. A glow begins only while the head
-//! shows the feeling and
-//! is renewed only while the head may go on. After a nod or a thought it
-//! comes back with the head. Each ask holds for
+//! At rest the glow starts with the head. When the arm stops reporting its
+//! joints the ring can still show the feeling. When the arm returns it
+//! joins the same glow. Pause and unplug hold both. Each ask holds for
 //! [`HOLDS_US`], the time the head takes to go back, so a glow no longer
 //! renewed is gone about when the head is, with nothing to take back.
 //!
@@ -148,9 +147,9 @@ pub(crate) fn ask_id(what: &str, clock_id: &str, now_us: u64) -> String {
 /// What the planner allows the ring this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct May {
-    /// The lamp rests and the head shows the feeling.
+    /// The lamp rests and the ring may begin showing the feeling.
     pub begin: bool,
-    /// The head may go on showing it.
+    /// The ring may renew a glow already underway.
     pub go_on: bool,
 }
 

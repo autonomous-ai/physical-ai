@@ -328,7 +328,7 @@ prepared earlier that nobody heard are rewritten if the company changed. The mod
 put it. The reminder still rings on time, even in an empty room.
 
 **A due reminder or timer** (`owed.rs`; contract 0.177, 0.209) is a talk the mind itself asks
-`pai-act` for, at a person's rank. Its words go to the voice as a talk of one piece, so its end says
+`pai-act` for, at a person's rank. Its words go to the voice as a talk, in as many pieces as an answer of that length has, so its end says
 how much of it was heard (`heard`). A newer line doesn't drop it. While a line is answered knowing what is due, it isn't asked: "is my tea
 ready?", said just then, is answered first. No other line keeps it, open or not judged yet: the voice begins nothing over one, says it at
 once when that was nobody's, and ends it unheard, to be told again, when it was for the lamp. Cut, it is asked again, and the model is first asked, by the words that were heard, whether they have had it: a yes ends it, anything else tells it. So it is after an answer made knowing it ("Yes, it's ready!"), once that answer is over. Words nobody heard any
@@ -463,6 +463,12 @@ then gives each ask of the model: when it was asked, when its first words came (
 none before them) and when it was done, all counted from when the line came. The acts are asked once an
 ask is done, so a slow answer says whether the time went before the first ask, in the model, or in the
 acts between one ask's end and the next. An ask's time includes opening a connection when none is warm.
+
+An answer ends as soon as nobody waits for it, its thinking too: its stream alone is closed, the others on the
+connection go on. One whose first word was all that was wanted is read to its end for at most 2 s. Some questions
+nobody gives up, so each says what it is and the most tokens its answer can be (`model::Ask::of`): past that, or cut there
+by the service (`finish_reason: "length"`), it is no answer, and no call in it is given on. The journal names
+each that ended so by its question, without anybody's words.
 
 A second journal line, `reads for <the line's id>`, says how long each read before the first ask took:
 the world view, the time, memory's recall, the settings, the lamp's own lines and what was learned about whoever speaks. They run at once,

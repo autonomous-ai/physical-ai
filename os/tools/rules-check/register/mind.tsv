@@ -34,9 +34,14 @@ mind/looked.rs They asked already, so you don't ask whether to.	plumbing	tells t
 mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, as lines. A line is told only while the lamp has the acts it marks, so no example names an act that has no file
 mind/marks.rs The names are never heard.	plumbing	not new: the same sentence, after the one on lights was put in before it. A fact: a mark is taken out of the words
 mind/marks.rs most replies never turn.	signal	Wording: tells the model how often a reply changes its feeling, so that it doesn't look for one; the model decides (the PM's words, counted, #12964).
+mind/model.rs A_TALK	plumbing	how long one answer of the talk can be, its functions' arguments included; it ends only an answer that has no end
+mind/model.rs A_WORD	plumbing	how long the answer to a small question can be; it ends only an answer that has no end
 mind/model.rs CALL_OPENS	plumbing	the wire's own form: how a model's template opens a call, which the service failed to read as one; never a person's or the lamp's words
+mind/model.rs MOST_LINE_BYTES	plumbing	the most bytes of one line of a model's stream, past which it is none that ends
+mind/model.rs MOST_TAKEN	plumbing	the service's own limit: the longest answer DeepSeek's chat takes a question for
 mind/model.rs THERE_AFTER	plumbing	when HTTP/2 asks whether the connection is still there; a slow model answers the ping and is waited for as before
 mind/model.rs THERE_WITHIN	plumbing	how long the ping's answer may take before the connection is opened anew; it says nothing about the model or the person
+mind/model.rs THOUGHT_ABOUT	plumbing	how much a model may think before any answer; it ends only thinking that has no end
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
 mind/now.rs You don't yet know why or how someone can help.	signal	a fact, in place of a guess: the body waits for help and hasn't said yet what is wrong (0.355)

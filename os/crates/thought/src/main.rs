@@ -8,9 +8,10 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindCause, MindDecision,
-    Online, ReadAgain, RobotOutcome, SaidLine, SetupCharacter, SkillsChanged, TaskSignIn,
-    TasksRequest, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    ActProgress, ActRequest, ActSort, ActStatus, Actor, CallVerdict, HearingLine, MemoryPages,
+    MindCause, MindDecision, Online, ReadAgain, RobotOutcome, SaidLine, SetupCharacter,
+    SkillsChanged, TaskSignIn, TasksRequest, ThoughtStep, Went, WorldEvent, WorldEventKind,
+    WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -1197,13 +1198,16 @@ fn run(args: Args) -> Result<(), String> {
                 eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
             }
             for message in take(&mut went) {
-                if let Ok(act) = message.parse::<ActProgress>()
-                    && act.check().is_ok()
-                    && let Some(outcome) = act.end()
-                {
+                let Some(act) = (message.parse::<ActProgress>().ok()).filter(|a| a.check().is_ok())
+                else {
+                    continue;
+                };
+                if let Some(outcome) = act.end() {
                     let heard = outcome.heard_when_cut();
                     fresh.cut.extend(heard.map(|heard| (outcome.ask.clone(), heard)));
                     outcome_told(&outcome, &run, now, &mut fresh);
+                } else if (act.status, act.kind) == (ActStatus::Started, ActSort::Speech) {
+                    fresh.began.push(act.id);
                 }
             }
             skill_ends.recover(&bus, &stream, &run, now, &mut fresh);

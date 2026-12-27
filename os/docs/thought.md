@@ -238,7 +238,9 @@ with why, also when `pai-tasks` lost it in a restart (`since_us` is after the as
 With none of this said, it asked for the same skill again in the next step in 10 of 17 runs (core-loop-m2,
 #12831 c8063165055).
 **What it asked its voice to say** is told among what has happened, in its own words, until it is said or let go
-(`Stream::not_said_yet`): `3 s ago, your talk: ask what the noise was (asked, not said yet)`. It is said once
+(`Stream::not_said_yet`): `3 s ago, your talk: ask what the noise was (asked, not said yet)`. From its first sound on, which
+`pai-act` tells on `act/progress` under the talk's own ask, it stands there as `(you are saying it now)`: told as not said yet
+until its last word, it asked for the same offer again while they were hearing it. It is said once
 `pai-act` names it no more in `act/now`'s `voice`, and let go once its end is told, with why. The clock's next step begins
 before the ask is out, so without this it asked the same question in three steps in a row, and two were heard (Pipeline's
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,

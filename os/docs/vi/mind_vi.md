@@ -259,7 +259,7 @@ nói nhận trong hạn được tính là đã nhận, còn lời nhận sau h�
 giờ chào hai lần.
 
 **Lời nhắc hay hẹn giờ đã đến hạn** (`owed.rs`; hợp đồng 0.177, 0.209) là một `talk` do chính bộ óc
-nhờ `pai-act`, ở mức ưu tiên của một người. Lời của nó đến giọng nói dưới dạng `talk` một mảnh, nên khi
+nhờ `pai-act`, ở mức ưu tiên của một người. Lời của nó đến giọng nói dưới dạng `talk`, với số mảnh như một câu trả lời dài bằng thế, nên khi
 kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một câu mới hơn không bỏ nó đi. Khi một câu còn đang nói, chưa
 được xét, hay đang được trả lời với hiểu biết là việc ấy đã đến hạn, nó chưa được nhờ: "trà của tôi xong chưa?" hỏi đúng lúc ấy
 được trả lời trước. Trong căn phòng không bao giờ yên, nó chờ nhiều nhất 15 giây, rồi giọng nói nói nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và trước hết mô hình được

@@ -1285,6 +1285,7 @@ mod feeling_light {
         bus: Bus,
         voice: Publisher,
         joints: Publisher,
+        joints_say: bool,
         world: Publisher,
         asks: Subscriber,
         wall_ms: Arc<AtomicU64>,
@@ -1321,6 +1322,7 @@ mod feeling_light {
         /// The ring's lifts for a person (`notice.rs`).
         lifts: usize,
         head: Option<&'static str>,
+        body_requested: bool,
         /// Listening, it knows of nobody who talks.
         no_line: bool,
     }
@@ -1364,6 +1366,7 @@ mod feeling_light {
                 library: publisher(ActLibrary::TOPIC, ActLibrary::declaration(), "act"),
                 there: Some(own_library()),
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
+                joints_say: true,
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),
                 asks: bus
@@ -1425,7 +1428,9 @@ mod feeling_light {
                 effort: vec![0.; 5],
                 commanded: vec![0.; 5],
             };
-            self.joints.publish_json(self.now_us, &joints).unwrap();
+            if self.joints_say {
+                self.joints.publish_json(self.now_us, &joints).unwrap();
+            }
             if let Some(turns) = &self.turns {
                 self.now.publish_json(self.now_us, turns).unwrap();
             }
@@ -1456,6 +1461,7 @@ mod feeling_light {
                 at_us: now,
                 asks,
                 lifts,
+                body_requested: output.body.is_some(),
                 head: names
                     .into_iter()
                     .find(|name| output.state.behaviours.iter().any(|said| said == name)),
@@ -1649,10 +1655,46 @@ mod feeling_light {
         }
     }
 
-    /// Whatever keeps the head from showing the feeling keeps the ring from
-    /// it, and so does the gate's hold on the lamp's own light.
     #[test]
-    fn the_ring_never_shows_a_feeling_the_head_may_not() {
+    fn the_ring_shows_a_feeling_without_joints_and_the_head_joins_when_they_return() {
+        let mut lamp = Lamp::new(NOON);
+        lamp.joints_say = false;
+        let mut alone = lamp.feels("happy");
+        alone.extend(lamp.run(2));
+        assert!(alone.iter().all(|step| !step.body_requested));
+        assert!(lamp.acts.is_empty());
+        let glow = asked(&alone);
+        let first = glow.first().expect("a light without a move");
+        assert_eq!(first.cause.as_deref(), Some(glow::CAUSE));
+        assert_eq!(first.action.what, "warm");
+        assert_eq!(first.action.args["level"], 4);
+        lamp.joints_say = true;
+        let together = lamp.run(2);
+        assert!(
+            together.iter().any(
+                |step| step.body_requested && step.head == Some(feeling::name(FeltKind::Happy))
+            )
+        );
+        let again = asked(&together);
+        assert!(!again.is_empty());
+        assert!(again.iter().all(|ask| ask.id == first.id));
+
+        lamp.joints_say = false;
+        lamp.run(1);
+        let stale = lamp.run(2);
+        // The internal posture eases out, but the arm gets no request.
+        assert!(stale.iter().all(|step| !step.body_requested));
+        assert!(!asked(&stale).is_empty());
+
+        // A loss of voice timing is still a stop, even on a tick that
+        // returns early, before the planner has computed a new glow.
+        lamp.voice_says = false;
+        lamp.run(1);
+        assert!(asked(&lamp.run(2)).is_empty());
+    }
+
+    #[test]
+    fn the_ring_respects_holds_pause_and_speech_with_or_without_joints() {
         type Kept = (&'static str, i32, fn(&mut Lamp));
         let kept: [Kept; 5] = [
             ("the gate holds own", NOON, |lamp| {
@@ -1672,15 +1714,18 @@ mod feeling_light {
             }),
         ];
         for (why, minute, keep) in kept {
-            let mut lamp = Lamp::new(minute);
-            keep(&mut lamp);
-            // The pause is looked at once a second of the host's own time.
-            if why == "paused" {
-                std::thread::sleep(Duration::from_millis(1_100));
+            for joints in [true, false] {
+                let mut lamp = Lamp::new(minute);
+                lamp.joints_say = joints;
+                keep(&mut lamp);
+                // The pause is looked at once a second of the host's own time.
+                if why == "paused" {
+                    std::thread::sleep(Duration::from_millis(1_100));
+                }
+                lamp.run(1);
+                assert!(asked(&lamp.feels("happy")).is_empty(), "{why}");
+                assert!(asked(&lamp.run(5)).is_empty(), "{why}, joints={joints}");
             }
-            lamp.run(1);
-            assert!(asked(&lamp.feels("happy")).is_empty(), "{why}");
-            assert!(asked(&lamp.run(5)).is_empty(), "{why}");
         }
     }
 
