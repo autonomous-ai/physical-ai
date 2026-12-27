@@ -12,8 +12,9 @@
 //! the bus off the lamp ever has it.
 //!
 //! The ask is `{}` or `{"longest": N}`, the picture's longest side in pixels,
-//! [`LEAST_SIDE`] to [`MOST_SIDE`] ([`LONGEST`] when not given), and for the talk `they_asked`. The answer is
-//! [`Glimpse`], with the JPEG attached. With no picture to give (the camera
+//! [`LEAST_SIDE`] to [`MOST_SIDE`] ([`LONGEST`] when not given), for the same picture in a second size
+//! `larger`, and for the talk `they_asked`. The answer is
+//! [`Glimpse`], with the JPEG attached, and the larger one behind it. With no picture to give (the camera
 //! shut, or its newest frame older than [`FRESH`]) the call is refused
 //! [`NONE`]: the stream shows nothing then, and says nothing of a picture;
 //! the agent is told `no_picture`.
@@ -53,35 +54,50 @@ pub const NONE: &str = "no picture";
 pub struct GlimpseAsk {
     /// The picture's longest side.
     pub longest: u32,
+    /// The same picture once more in this one answer, with this longest side: more than `longest`.
+    pub larger: Option<u32>,
     /// A person asks with their own words now for what only a picture tells: their yes to this one
     /// picture, also while they don't want to be watched (contract 0.402). [`TALK`]'s alone.
     pub they_asked: bool,
 }
 
 /// The ask in `body`: `{}` for [`LONGEST`], or `{"longest": N}` within [`LEAST_SIDE`] to
-/// [`MOST_SIDE`], either with `"they_asked": true` or `false`; anything else is refused (`None`).
+/// [`MOST_SIDE`], either with `"larger": N`, longer than that and within [`MOST_SIDE`], and with
+/// `"they_asked": true` or `false`; anything else is refused (`None`).
 pub fn asked(body: &serde_json::Value) -> Option<GlimpseAsk> {
     let mut asked = GlimpseAsk {
         longest: LONGEST,
+        larger: None,
         they_asked: false,
+    };
+    let side = |value: &serde_json::Value| {
+        (value.as_u64())
+            .and_then(|side| u32::try_from(side).ok())
+            .filter(|side| (LEAST_SIDE..=MOST_SIDE).contains(side))
     };
     for (key, value) in body.as_object()? {
         match key.as_str() {
-            "longest" => {
-                asked.longest = value
-                    .as_u64()
-                    .and_then(|side| u32::try_from(side).ok())
-                    .filter(|side| (LEAST_SIDE..=MOST_SIDE).contains(side))?;
-            }
+            "longest" => asked.longest = side(value)?,
+            "larger" => asked.larger = Some(side(value)?),
             "they_asked" => asked.they_asked = value.as_bool()?,
             _ => return None,
         }
     }
-    Some(asked)
+    (asked.larger.is_none_or(|larger| larger > asked.longest)).then_some(asked)
 }
 
-/// What the answer says of its attached picture.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The same picture larger, in the same attachment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Larger {
+    /// Its size in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// The byte of the attachment its JPEG begins at: the smaller one is before it.
+    pub from: usize,
+}
+
+/// What the answer says of its attached picture: one frame of the camera, whatever sizes of it are attached.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Glimpse {
     /// The picture's size in pixels.
     pub width: u32,
@@ -96,15 +112,37 @@ pub struct Glimpse {
     /// asker's to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changed_pct: Option<u8>,
+    /// Where the camera pointed as the frame was taken, in radians: about the base's yaw, and down in
+    /// the arm's plane ([`crate::head_settle::aim`]). Left out when the body said nothing near that time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim: Option<[f64; 2]>,
+    /// The same frame larger, when the ask named [`GlimpseAsk::larger`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub larger: Option<Larger>,
 }
 
 impl Glimpse {
     /// Whether the answer is one a caller may show: a size within the most
     /// an ask may name.
     pub fn check(&self) -> bool {
-        (1..=MOST_SIDE).contains(&self.width)
-            && (1..=MOST_SIDE).contains(&self.height)
+        let sides =
+            |width, height| (1..=MOST_SIDE).contains(&width) && (1..=MOST_SIDE).contains(&height);
+        sides(self.width, self.height)
             && self.changed_pct.is_none_or(|pct| pct <= 100)
+            && (self.aim).is_none_or(|aim| aim.iter().all(|angle| angle.is_finite()))
+            && (self.larger).is_none_or(|larger| sides(larger.width, larger.height))
+    }
+
+    /// The attached JPEGs, the one of [`Self::width`] and the larger one, each at most [`MOST_BYTES`];
+    /// `None` when the attachment isn't what the answer says.
+    pub fn pictures(&self, mut attached: Vec<u8>) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
+        let larger = match self.larger {
+            Some(larger) if larger.from <= attached.len() => Some(attached.split_off(larger.from)),
+            Some(_) => return None,
+            None => None,
+        };
+        let whole = |jpeg: &Vec<u8>| !jpeg.is_empty() && jpeg.len() <= MOST_BYTES;
+        (whole(&attached) && larger.as_ref().is_none_or(whole)).then_some((attached, larger))
     }
 }
 
@@ -128,6 +166,7 @@ mod tests {
         ] {
             let ask = GlimpseAsk {
                 longest,
+                larger: None,
                 they_asked,
             };
             assert_eq!(asked(&body), Some(ask), "{body}");
@@ -139,11 +178,57 @@ mod tests {
             json!({"longest": 640, "more": 1}),
             json!({"other": 1}),
             json!({"they_asked": "yes"}),
+            json!({"larger": LONGEST}),
+            json!({"larger": MOST_SIDE + 1}),
+            json!({"longest": 800, "larger": 320}),
             json!([]),
             json!(null),
         ] {
             assert_eq!(asked(&refused), None, "{refused}");
         }
+        let both = asked(&json!({"larger": 800, "longest": 320})).unwrap();
+        assert_eq!((both.longest, both.larger), (320, Some(800)));
+    }
+
+    #[test]
+    fn one_answer_holds_both_sizes_of_its_picture() {
+        let one = Glimpse {
+            width: 320,
+            height: 240,
+            at_us: 7,
+            at_unix_ms: 8,
+            changed_pct: None,
+            aim: Some([0.5, -0.25]),
+            larger: None,
+        };
+        let both = Glimpse {
+            larger: Some(Larger {
+                width: 800,
+                height: 600,
+                from: 5,
+            }),
+            ..one.clone()
+        };
+        assert!(one.check() && both.check());
+        let attached = b"smalllarge".to_vec();
+        assert_eq!(
+            one.pictures(attached.clone()),
+            Some((attached.clone(), None))
+        );
+        assert_eq!(
+            both.pictures(attached.clone()),
+            Some((b"small".to_vec(), Some(b"large".to_vec())))
+        );
+        // Cut short, it is neither.
+        assert_eq!(both.pictures(b"small".to_vec()), None);
+        assert_eq!(both.pictures(b"sma".to_vec()), None);
+        assert!(
+            !Glimpse {
+                aim: Some([f64::NAN, 0.0]),
+                ..one
+            }
+            .check()
+        );
     }
 
     #[test]
@@ -154,6 +239,8 @@ mod tests {
             at_us: 7,
             at_unix_ms: 1_766_000_000_000,
             changed_pct: None,
+            aim: None,
+            larger: None,
         };
         assert_eq!(
             serde_json::to_value(&glimpse).unwrap(),

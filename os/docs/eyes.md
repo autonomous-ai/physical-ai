@@ -3234,9 +3234,15 @@ agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`,
   to the longest side asked, and encodes it as a JPEG at quality 75. A look
   never waits on it, and nothing is decoded or encoded unless the stream asks.
 - **The ask** is `{}` (640 on the longest side) or `{"longest": N}`, 160 to
-  1280, and `they_asked` for the talk (below). The answer is `{width, height, at_us, at_unix_ms}`, the picture
+  1280, `"larger": M` beside it for the same frame in a second size, and `they_asked` for the talk (below). The answer is
+  `{width, height, at_us, at_unix_ms}`, the picture
   attached as a sealed memory file (`docs/bus.md`, "Attachments"). A frame
   older than 2 s, or none (the camera shut), is refused `no picture`.
+- **Both sizes are one frame** (`larger: {width, height, from}`): the larger JPEG begins at byte `from` of the one
+  attachment. So its time, its place and its `changed_pct` are true of both.
+- **`aim` says where the camera pointed** as the frame was taken, in radians, about the base's yaw and down in the arm's
+  plane (`head_settle::aim`): from the `body/joint_states` reading nearest the frame, and left out when none is within
+  160 ms of it. The eyes read the joints with `PAI_EYES_SPEAKING_STEADY`, for the faces.
 - **`changed_pct` says how much of the picture changed** since the one given
   just before it, in percent, so the stream can tell a still room from a
   waving hand. The eyes keep the mean brightness of 16 by 12 cells of the last
