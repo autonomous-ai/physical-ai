@@ -9133,7 +9133,7 @@ fn the_last_answer_goes_whole_into_the_talk() {
     assert_eq!(talk[0]["content"], whole);
     // Whoever is asked whether a thought was said already has the last word of it too.
     let since = mind.lines_since(&own, &Sayer::default(), None, Duration::ZERO);
-    assert_eq!(since[0].words, whole);
+    assert_eq!(since[0].told_of, format!("the lamp said: \"{whole}\""));
 }
 
 #[tokio::test]
