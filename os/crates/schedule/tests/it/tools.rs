@@ -2165,8 +2165,10 @@ fn a_reminder_just_said_is_snoozed_and_set_again_n_minutes_later() {
         snoozed["result"]["now"]
             .as_str()
             .unwrap()
-            .contains("snoozed to")
+            .contains("snoozed, 10 min left")
     );
+    assert_eq!(snoozed["result"]["again_in"], "10 minutes");
+    assert!(snoozed["result"].get("say").is_none(), "{snoozed}");
     assert_eq!(snoozed["result"]["clock"], "08:25");
     let list = actions.call_as("list_reminders", json!({}), ann.clone());
     assert_eq!(texts(&list), ["Call the plumber"], "{list}");
