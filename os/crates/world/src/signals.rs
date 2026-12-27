@@ -44,8 +44,8 @@ pub struct Signals {
     down: Option<(u64, u64)>,
     /// When whoever sat there before that was last seen.
     sat_before_us: Option<u64>,
-    /// When the eyes last began to tell of the desk again, after they had said nothing for longer than the look
-    /// away that ends no sitting.
+    /// When the eyes last began to tell of the desk: with their first word, or again after they had said nothing for
+    /// longer than the look away that ends no sitting.
     desk_again_us: Option<u64>,
     /// The same as this sitting began: a gap in the middle of it says nothing of the time before.
     gap_before_us: Option<u64>,
@@ -314,7 +314,8 @@ impl Signals {
         let still = at_us.saturating_sub(self.desk_at) <= us(RoomActivity::LASTS);
         let was = self.now.desk.filter(|_| still);
         let gap_us = u64::from(RoomActivity::SITTING_GAP_S) * 1_000_000;
-        if self.desk_at > 0 && at_us.saturating_sub(self.desk_at) > gap_us {
+        // Their first word ends a gap too: until then nobody knows that they looked.
+        if self.desk_at == 0 || at_us.saturating_sub(self.desk_at) > gap_us {
             self.desk_again_us = Some(at_us);
         }
         self.desk_at = at_us;

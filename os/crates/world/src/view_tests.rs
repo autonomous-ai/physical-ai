@@ -5885,7 +5885,8 @@ fn whether_somebody_sits_down_for_the_first_time_today_is_told_as_far_as_the_lam
         let desk = run.world.view(at, false).signals.unwrap().desk;
         desk.unwrap().unwatched
     };
-    assert!(!unwatched(&mut run, first), "it has looked since it began");
+    // The eyes' first word came with them: that nobody sat there before is not known, only not seen.
+    assert!(unwatched(&mut run, first));
     // It stays the first through the sitting, a short look away in it too.
     let on = first + 60 * S;
     assert_eq!(sat(&mut run, on, today, "at_desk", 60), (Some(true), None));
@@ -7704,6 +7705,36 @@ fn a_chair_nobody_looked_at_was_not_empty() {
         let last = run.world.view(later, false).signals.unwrap().desk.unwrap();
         assert_eq!(last.sitting_since_us, Some(T0 + 8_400 * S));
         assert_eq!(last.unwatched, unwatched, "as when they sat down, {gap:?}");
+    }
+}
+
+/// The slide was shut all night, and somebody sits down as it opens: the first today that it saw. Eyes that have
+/// told of an empty desk all night know that it is the first.
+#[test]
+fn eyes_that_said_nothing_yet_have_not_looked() {
+    for (told_from, unwatched) in [(1, false), (9 * 3_600, true)] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        run.world.today(T0 + 3_600 * S);
+        let mut desk = |s: u64, state: &str| {
+            let seen = json!({"state": state, "for_s": 0, "sitting_s": 0, "baseline": true});
+            run.feed(Input::Desk, "eyes", T0 + s * S, seen);
+            run.world
+                .view(T0 + s * S, false)
+                .signals
+                .unwrap()
+                .desk
+                .unwrap()
+        };
+        for s in (told_from..9 * 3_600).step_by(60) {
+            desk(s, "away");
+        }
+        let sits = desk(9 * 3_600, "at_desk");
+        assert_eq!(
+            (sits.first_today, sits.unwatched),
+            (Some(true), unwatched),
+            "{told_from}"
+        );
     }
 }
 
