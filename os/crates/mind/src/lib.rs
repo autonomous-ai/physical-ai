@@ -1548,7 +1548,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             // How long they had been away is the thinking's, in words (contract 0.245).
-            for field in ["ids", "face", "person", "away_s", "photo"] {
+            for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
             }
         }
@@ -5540,13 +5540,14 @@ fn has_outcome(name: &str) -> bool {
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
-const READS: [&str; 6] = [
+const READS: [&str; 7] = [
     "world",
     "time",
     "memory",
     "settings",
     "own lines",
     "learned",
+    "names",
 ];
 
 /// What `read` gave, and how long it took.

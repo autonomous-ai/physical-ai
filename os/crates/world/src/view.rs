@@ -2294,6 +2294,10 @@ impl World {
                     here_s: u32::try_from(now_us.saturating_sub(since) / 1_000_000)
                         .unwrap_or(u32::MAX),
                     photo: self.photo_of(&face.id),
+                    visit: kept.map(|kept| pai_msgs::WorldVisit {
+                        id: format!("visit-{since}-{}", kept.track),
+                        spoken: self.grown.happened.said_since(since),
+                    }),
                 }
             })
             .collect()

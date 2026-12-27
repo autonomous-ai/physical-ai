@@ -8239,3 +8239,60 @@ fn a_line_from_before_the_gate_opened_is_no_hearing() {
         }
     }
 }
+
+/// A visit has a name of its own: the same through a look aside, a face found again under another id and the eyes knowing
+/// it only then; another once they come back. And it says whether the lamp has said something in it that was heard.
+#[test]
+fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
+    let mut run = Replay::new();
+    let ana = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let visit = |run: &mut Replay, from: u64, to: u64, face: &str, known: bool| {
+        for s in from..to {
+            seen_here(run, T0 + s * S, &[face_json(face, 0.3, true, None)]);
+            run.world
+                .known_faces(if known { ana(face) } else { vec![] });
+        }
+        let one = run
+            .world
+            .view(T0 + (to - 1) * S + MS, false)
+            .people
+            .remove(0);
+        one.visit.unwrap()
+    };
+    let nobody = |run: &mut Replay, from: u64, to: u64| {
+        run.world.known_faces(vec![]);
+        for s in from..to {
+            seen_here(run, T0 + s * S, &[]);
+        }
+    };
+    let first = visit(&mut run, 1, 10, "f1", true);
+    assert!(!first.spoken);
+    nobody(&mut run, 10, 13);
+    let found = visit(&mut run, 13, 20, "f3", true);
+    assert_eq!(found, first, "a look aside");
+    // Cut before a sound of it: nobody has heard a word.
+    run.feed(Input::Line, "voice", T0 + 19 * S, announcement("a-1"));
+    run.world.happened();
+    run.ended("voice", T0 + 19 * S, interrupt(0));
+    assert!(!visit(&mut run, 19, 20, "f3", true).spoken);
+    run.feed(
+        Input::Line,
+        "voice",
+        T0 + 20 * S,
+        spoke("Hi.", None, "a-2", false),
+    );
+    let spoken = visit(&mut run, 20, 24, "f3", true);
+    assert_eq!((spoken.id, spoken.spoken), (first.id.clone(), true));
+    nobody(&mut run, 24, 700);
+    let back = visit(&mut run, 700, 710, "f9", true);
+    assert_ne!(back.id, first.id, "back after long");
+    assert!(!back.spoken);
+    let world = json!({"people": [{"visit": first}, {"visit": back}, {"visit": {"id": "visit-1-f2", "spoken": true}}, {}]});
+    let open = [first.id, back.id];
+    assert_eq!(pai_msgs::WorldVisit::without_a_word(&world), open);
+}
