@@ -3,8 +3,8 @@ use crate::{Catalogue, Engine, Input, Output};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ClockStamp, Diagnostic, ExpressionBody, ExpressionState, HearingTurn, JointState, Level,
-    SpeakerPlayed, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming, WorldState,
-    WorldView,
+    SpeakerPlayed, VoiceNow, VoicePlayout, VoiceProgress, VoiceSound, VoiceState, VoiceTiming,
+    WorldState, WorldView,
 };
 use std::{
     fs::{self, File, OpenOptions},
@@ -421,6 +421,7 @@ pub struct Service {
     /// The turns of a talk without the old voice, and what is heard of the lamp's voice then.
     new_voice: crate::new_voice::NewVoice,
     played: Subscriber,
+    answers: Subscriber,
     going_on_at: Option<u64>,
     body: Publisher,
     state: Publisher,
@@ -525,6 +526,7 @@ impl Service {
                 SpeakerPlayed::TYPE,
                 SpeakerPlayed::WRITERS,
             )?,
+            answers: bus.subscribe_typed(VoiceNow::TOPIC, "expression", VoiceNow::TYPE)?,
             going_on_at: None,
             body: bus.publisher_declared(
                 ExpressionBody::TOPIC,
@@ -723,6 +725,15 @@ impl Service {
     /// What was heard of the lamp's voice, and the turn as it is now, without the old voice.
     fn take_turns(&mut self, now_us: u64) {
         let mut inputs = Vec::new();
+        for _ in 0..DRAIN_LIMIT {
+            let Ok(Some(message)) = self.answers.recv(Duration::ZERO) else {
+                break;
+            };
+            match message.parse::<VoiceNow>() {
+                Ok(now) => self.new_voice.answers(now_us, &now),
+                Err(_) => self.counts.refused += 1,
+            }
+        }
         for _ in 0..DRAIN_LIMIT {
             let Ok(Some(message)) = self.played.recv(Duration::ZERO) else {
                 break;
