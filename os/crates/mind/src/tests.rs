@@ -19483,6 +19483,33 @@ async fn the_decision_says_which_acts_a_look_back_asked_for() {
     assert!(first.get("looked_back").is_none(), "{first}");
 }
 
+/// A model that gives nothing at all: the line said meanwhile doesn't wait until it gives up. The older answer ends with
+/// it, and does nothing that comes too late.
+#[tokio::test]
+async fn an_answer_whose_model_is_silent_ends_with_a_newer_line() {
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).ending(End::Hang),
+            Turn::says(&["Ten o'clock."]),
+        ],
+        Stage::default(),
+    );
+    let (out, _words) = mpsc::channel(16);
+    let first = mind.hear(line("l-1", "What time is it?"), out);
+    let then = async {
+        asked_times(&model, 1).await;
+        hear(&mind, line("l-2", "Are you there? What time is it?")).await
+    };
+    let both = async { tokio::join!(first, then) };
+    let (older, (newer, said)) = tokio::time::timeout(Duration::from_millis(1500), both)
+        .await
+        .expect("the older answer ends with the newer line");
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(!older.decision.said && older.decision.acts.is_empty());
+    assert!(newer.said, "{said:?}");
+    assert!(stage.asked().is_empty());
+}
+
 /// A newer line, or the voice letting the answer go as at a stop or a mute, ends that look at once: nothing of it is
 /// done, and nobody waits its 3 s out (the PM's reader, 27 Dec).
 #[tokio::test]
@@ -21560,6 +21587,37 @@ async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
             assert_eq!(*service, "gate/ask_stop");
             assert_eq!(*body, json!({"line": "l-190", "said_us": 1}));
         }
+    }
+}
+
+/// "Be quiet." "Okay." "No, go on.": the stop that was still read for is taken back by the third line, though the second had
+/// ended its answer already.
+#[tokio::test]
+async fn a_stop_still_read_for_is_taken_back_by_any_later_line() {
+    for (last, stops) in [("No, go on.", false), ("What time is it?", true)] {
+        let (mind, model, _, stage) = acting(
+            vec![
+                Turn::says(&[" "])
+                    .every(Duration::from_millis(600))
+                    .calling(acts::STOP, json!({})),
+                Turn::says(&["All right."]),
+                Turn::says(&["Fine."]),
+            ],
+            Stage::default().answering(acts::GATE_ASK_STOP, Ok(json!({"said": true}))),
+        );
+        let (tx, _rx) = mpsc::channel(16);
+        let older = tokio::spawn({
+            let mind = mind.clone();
+            async move { mind.hear(line("l-190", "Be quiet."), tx).await }
+        });
+        asked_times(&model, 1).await;
+        hear(&mind, line("l-191", "Okay.")).await;
+        assert_eq!(older.await.unwrap().ended, quiet::SUPERSEDED);
+        assert!(stage.asked().is_empty(), "not read to its end yet");
+        hear(&mind, line("l-192", last)).await;
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), usize::from(stops), "{last}: {asked:?}");
     }
 }
 
