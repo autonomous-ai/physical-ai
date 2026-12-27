@@ -881,7 +881,7 @@ pub struct SkillListed {
     /// word or at its set time, and a small act of the robot's own is its thinking's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
-    /// The same triggers as numbers (contract 0.481), one for each way it starts: whoever picks its moment
+    /// The same triggers as numbers (contract 0.489), one for each way it starts: whoever picks its moment
     /// tells what is so now beside what is asked. Empty for one whose author says `when` in words, and
     /// for what no number says.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -922,7 +922,7 @@ pub struct SkillListed {
     pub takes: Vec<SkillTakes>,
 }
 
-/// One way a skill starts, as far as its file says it in numbers (contract 0.481).
+/// One way a skill starts, as far as its file says it in numbers (contract 0.489).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillStart {
     /// All of these at once, what sets it off first.
