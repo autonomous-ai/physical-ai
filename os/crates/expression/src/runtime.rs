@@ -779,6 +779,7 @@ impl Service {
                 .map(|(_, view)| view);
             let around = crate::held::Around {
                 talks: self.engine.talks(began),
+                says: self.engine.speaks(began),
                 line: view.and_then(|view| {
                     let line =
                         crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;
