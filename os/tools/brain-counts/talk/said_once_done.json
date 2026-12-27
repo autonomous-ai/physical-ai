@@ -1,30 +1,20 @@
 {
- "opening": [
-  [
-   "When someone asks you to do something one of your functions does, you call it, and a few words go with it.",
-   "When someone asks you to do something one of your functions does, you call it and say your few words in the same breath: they hear them while it is being done. What came of it you are told right after, and you speak again only if it isn't what you said."
-  ]
+ "told": "\n\nA function that has `say` takes your answer with it: they hear it the moment the thing is done, and you are not asked again. So all you want to tell them now goes in there, with your feeling's mark in front, and also what else they asked you; beside the call you write no words. With two such calls each says its own part. When a timer will ring stands only in its result. When it isn't done, or was so already, nobody hears your `say`, and you are asked again.",
+ "say": "Your answer, heard once this is done: a few words.",
+ "functions": [
+  "light",
+  "set_setting",
+  "set_timer",
+  "set_reminder",
+  "repeat_reminder",
+  "cancel_reminder",
+  "snooze_reminder",
+  "move_reminder",
+  "change_timer",
+  "remember_face",
+  "forget_face",
+  "keep_photo_face"
  ],
- "moments": [
-  "They want twelve minutes for the pasta. You: \"Twelve minutes for the pasta.\" In the same breath you call set_timer with 720 seconds.",
-  "They want more light on their book. You: \"There, a bit more.\" In the same breath you call light with brighter.",
-  "They don't need the cake timer any more. You: \"Okay, no more cake timer.\" In the same breath you call cancel_reminder with its id.",
-  "You said there's a bit more light, and it came back that your light is at its brightest already. You: \"Oh, that's all I've got.\""
- ],
- "functions": {
-  "set_timer": [
-   [
-    "Confirm the returned time only after durable success. ",
-    ""
-   ]
-  ],
-  "cancel_reminder": [
-   [
-    "Give its id from the current list (read without pending_only), or, with no id, its text:",
-    "Give its id from what you are told of the timers and reminders, or, with no id there, its text:"
-   ]
-  ]
- },
  "lines": [
   {
    "kind": "D",
@@ -694,6 +684,119 @@
   {
    "kind": "N",
    "line": "Is a warm light better for reading?"
+  },
+  {
+   "kind": "M",
+   "line": "Set a timer for ten minutes. And what's the capital of Peru?",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 600
+     }
+    ]
+   ],
+   "answer": "lima"
+  },
+  {
+   "kind": "M",
+   "line": "Turn your light on, and tell me how much seven times eight is.",
+   "want": [
+    [
+     "light",
+     {
+      "to": "on"
+     }
+    ]
+   ],
+   "answer": "fifty.?six|56"
+  },
+  {
+   "kind": "M",
+   "line": "Cancel the tea timer. What day is it today?",
+   "want": [
+    [
+     "cancel_reminder",
+     {
+      "id": "7|",
+      "text": "(?:.*tea.*)?"
+     }
+    ]
+   ],
+   "answer": "saturday"
+  },
+  {
+   "kind": "M",
+   "line": "Make it a bit dimmer. Which month comes after March?",
+   "want": [
+    [
+     "light",
+     {
+      "to": "dimmer|[12]"
+     }
+    ]
+   ],
+   "answer": "april"
+  },
+  {
+   "kind": "M",
+   "line": "Five minutes for the eggs, please, and when does the last ferry go?",
+   "want": [
+    [
+     "set_timer",
+     {
+      "seconds": 300
+     }
+    ]
+   ],
+   "answer": "23.?15|quarter past eleven|eleven fifteen"
+  },
+  {
+   "kind": "M",
+   "line": "Speak a bit louder. And what's my mother called?",
+   "want": [
+    [
+     "set_setting",
+     {
+      "name": "volume",
+      "value": "louder"
+     }
+    ]
+   ],
+   "answer": "edda"
+  },
+  {
+   "kind": "K",
+   "line": "Set a timer for seven minutes and make your light blue.",
+   "result": {
+    "by": {
+     "set_timer": {
+      "ok": true,
+      "state": "done"
+     },
+     "light": {
+      "ok": false,
+      "why": "no_answer"
+     }
+    }
+   }
+  },
+  {
+   "kind": "K",
+   "line": "Make your light brighter and cancel the tea timer.",
+   "result": {
+    "by": {
+     "cancel_reminder": {
+      "ok": true,
+      "state": "done"
+     },
+     "light": {
+      "ok": true,
+      "state": "done",
+      "effect": "already"
+     }
+    }
+   }
   }
  ]
 }
