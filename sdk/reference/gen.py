@@ -1579,6 +1579,7 @@ EXAMPLES_OF_TYPES: dict[str, object] = {
     },
     # Its values lie deeper in `skills/brief/reply` than an example is made (`example`'s depth).
     "SkillTakes": {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
+    "SkillStart": {"needs": [{"kind": "here", "for_s": 60, "away_s": 0}], "between_s": 3600},
 }
 
 # What a source says that the code no longer does: per topic, the words in
