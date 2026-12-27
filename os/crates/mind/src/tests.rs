@@ -10213,7 +10213,7 @@ async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
                 args,
             };
             let ask = mind.task_ask("check".into(), &line, queued.person.clone());
-            mind.stop_preparing(&line, &ask, &call, number, held.as_ref())
+            mind.stop_preparing(&line, &ask, &call, number, held.as_ref(), &[])
         };
         // A stale or contradictory ID never falls back to the only job.
         assert_eq!(
