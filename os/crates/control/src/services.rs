@@ -137,11 +137,15 @@ impl Services {
         let tools = tools.clone();
         std::thread::Builder::new()
             .spawn(move || {
-                if let Ok(said) = tools.answer_to(&question) {
-                    answer["yes"] = json!(said["yes"] == true);
-                }
+                let said = tools.answer_to(&question);
+                answer["yes"] = json!(said.as_ref().is_ok_and(|a| a["yes"] == true));
                 // Never retry a send, even when the account gives no answer.
                 let result = services.send_line(&answer.to_string());
+                // Silence leaves no question to finish. An explicit no still needs
+                // its cancellation receipt, even after the deadline.
+                if matches!(said, Err(code) if matches!(code.as_str(), "no_answer" | "not_asked")) {
+                    return;
+                }
                 let end = if answer["yes"] != true {
                     "cancelled"
                 } else {

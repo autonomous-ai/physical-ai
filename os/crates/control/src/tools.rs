@@ -670,15 +670,6 @@ impl Tools {
 
     /// Retire just this question. Never repeat a write if the report is lost.
     pub(crate) fn finish_change(&self, question: &Question, result: &str) {
-        // Expiry already removes an unanswered task. It cannot accept a
-        // cancellation receipt after that point.
-        if result == "cancelled"
-            && question
-                .until_us
-                .is_some_and(|end| pai_bus::monotonic_us() >= end)
-        {
-            return;
-        }
         let finish = json!({"run":question.run,"id":question.task,"word":question.word,"finish":true,"result":result});
         if ask_tasks(&self.asked, finish).is_err() {
             eprintln!("pai-control: could not retire the skill's question");
@@ -698,9 +689,6 @@ impl Tools {
         }
         loop {
             std::thread::sleep(LOOK);
-            if until_us.is_some_and(|end| pai_bus::monotonic_us() >= end) {
-                return Err("no_answer".to_owned());
-            }
             if self.is_over(task) {
                 return Err("stopped".to_owned());
             }
@@ -726,12 +714,16 @@ impl Tools {
                     }
                     return Ok(said["answer"].take());
                 }
+                // Tasks closes an unanswered question and keeps a timely answer.
+                // A reply that it still waits can cross that answer on the bus.
                 Ok(_) => {}
-                // Its last word on the question.
                 Err(code) if ["no_answer", "not_asked"].contains(&code.as_str()) => {
                     return Err(code);
                 }
-                // It is busy or begins again: the question may still stand.
+                // Only use the clock when tasks cannot tell us.
+                Err(_) if until_us.is_some_and(|end| pai_bus::monotonic_us() >= end) => {
+                    return Err("no_answer".to_owned());
+                }
                 Err(_) => std::thread::sleep(LISTEN),
             }
         }
@@ -1980,9 +1972,30 @@ pub(crate) mod tests {
         services.questions = Some(act.tools.clone());
         let request = json!({"op":"call","name":"service_write","skill":"post","run":"task-1",
             "args":{"question":"different","yes":true,"receipt":"forged","id":55}});
+        // A zero deadline puts the first read after expiry without sleeping.
+        // Tasks can still have a timely answer. Services may already have lost
+        // its receipt, in which case the same work must report failure.
+        let yes = || Ok(json!({"id":7,"word":5,"answer":{"yes":true}}));
+        let no = || Ok(json!({"id":7,"word":5,"answer":{"yes":false}}));
+        let cases = [
+            (u64::MAX, yes(), Some("done")),
+            (u64::MAX, no(), Some("cancelled")),
+            (
+                u64::MAX,
+                Ok(json!({"id":7,"word":6,"answer":{"yes":true}})),
+                Some("cancelled"),
+            ),
+            (0, yes(), Some("done")),
+            (0, no(), Some("cancelled")),
+            (0, yes(), Some("failed")),
+            (0, Err("no_answer".to_owned()), None),
+            (0, Err("not_asked".to_owned()), None),
+            (u64::MAX, Err("nobody_to_ask".to_owned()), None),
+        ];
+        let replies = cases.each_ref().map(|(until, _, end)| (*until, *end));
         let (tx, rx) = std::sync::mpsc::channel();
         let account = std::thread::spawn(move || {
-            for i in 0..5 {
+            for (i, (until_us, end)) in replies.into_iter().enumerate() {
                 for prepare in [true, false] {
                     let (mut stream, _) = listener.accept().unwrap();
                     let mut line = String::new();
@@ -1992,7 +2005,7 @@ pub(crate) mod tests {
                         assert_eq!(body["ask_person"], true);
                         assert!(body.get("yes").is_none());
                         json!({"ok":true,"result":{"held":true,"sent":false,"read_back":text},
-                            "question":{"receipt":format!("private-{i}"),"goes_to":[address],"until_us":u64::MAX}})
+                            "question":{"receipt":format!("private-{i}"),"goes_to":[address],"until_us":until_us}})
                     } else {
                         assert_eq!(body["op"], "answer_person");
                         assert_eq!(body["run"], "task-1");
@@ -2000,23 +2013,18 @@ pub(crate) mod tests {
                         assert_eq!(body["receipt"], format!("private-{i}"));
                         assert_eq!(body["sha256"], pai_services::serve::read_back_sha256(text));
                         tx.send(body["yes"].clone()).unwrap();
-                        json!({"ok":true,"result":{"sent":body["yes"]}})
+                        if end == Some("failed") {
+                            json!({"ok":false,"error":"no such write waiting"})
+                        } else {
+                            json!({"ok":true,"result":{"sent":body["yes"]}})
+                        }
                     };
                     writeln!(stream, "{reply}").unwrap();
                 }
             }
         });
         let wait = Duration::from_secs(5);
-        for (i, answer) in [
-            Ok(json!({"id":7,"word":5,"answer":{"yes":true}})),
-            Ok(json!({"id":7,"word":5,"answer":{"yes":false}})),
-            Ok(json!({"id":7,"word":6,"answer":{"yes":true}})),
-            Err("no_answer".to_owned()),
-            Err("nobody_to_ask".to_owned()),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        for (_, answer, end) in cases {
             let start = services.clone();
             let line = request.to_string();
             let script = std::thread::spawn(move || start.call(&line));
@@ -2026,7 +2034,7 @@ pub(crate) mod tests {
             assert!(q.body.get("id").is_none());
             assert_eq!(q.body["question"], format!("Shall I do this? {text}"));
             assert_eq!(q.body["say"], json!([address]));
-            if i == 4 {
+            if matches!(&answer, Err(code) if code == "nobody_to_ask") {
                 ask.reply(q, answer).unwrap();
                 assert!(script.join().unwrap().is_err());
             } else {
@@ -2040,26 +2048,22 @@ pub(crate) mod tests {
                 assert_eq!(poll.body["word"], 5);
                 assert_eq!(poll.body["run"], "task-1");
                 asked.reply(poll, answer).unwrap();
-                let finish = asked.recv(wait).unwrap().unwrap();
-                assert_eq!(
-                    finish.body,
-                    json!({"id":7,"word":5,"run":"task-1","finish":true,
-                    "result": if i==0 {"done"} else {"cancelled"}})
-                );
-                asked
-                    .reply(finish, Ok(json!({"id":7,"word":5,"finished":true})))
-                    .unwrap();
+                if let Some(result) = end {
+                    let finish = asked.recv(wait).unwrap().unwrap();
+                    assert_eq!(
+                        finish.body,
+                        json!({"id":7,"word":5,"run":"task-1","finish":true,"result":result})
+                    );
+                    asked
+                        .reply(finish, Ok(json!({"id":7,"word":5,"finished":true})))
+                        .unwrap();
+                }
             }
-            assert_eq!(rx.recv_timeout(wait).unwrap(), i == 0);
+            assert_eq!(
+                rx.recv_timeout(wait).unwrap(),
+                matches!(end, Some("done" | "failed"))
+            );
         }
-        let expired = Question {
-            task: 7,
-            word: 5,
-            run: Some("task-1".into()),
-            until_us: Some(0),
-        };
-        assert_eq!(act.tools.answer_to(&expired).unwrap_err(), "no_answer");
-        act.tools.finish_change(&expired, "cancelled");
         assert!(asked.recv(Duration::ZERO).unwrap().is_none());
         account.join().unwrap();
     }

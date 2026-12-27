@@ -2504,6 +2504,12 @@ the task number and question number on the answer. Only an affirmative
 answer can release this particular change, once. Declining, stopping,
 expiry or losing the question leaves it unsent.
 
+The task runner keeps an answer accepted in time until control reports
+the outcome on that same task. Control reads the answer even if the
+deadline has passed. An expired service receipt means the change failed.
+An explicit no gets a cancellation result. An unanswered question expires
+without a second report.
+
 The private reply to services names the receipt, run and skill and
 the digest of the readback. Services checks the account, link and skill
 limits again before sending. An unlink or wipe discards the affected
