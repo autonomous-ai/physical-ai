@@ -171,6 +171,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
     if voice.is_some() && (is_talk || wordless) {
         return Err("no_such_voice");
     }
+    let private_read = body.get(ActRequest::PRIVATE_READ).and_then(Value::as_bool) == Some(true);
     let line = piece.as_ref().map(|piece| {
         let (by, app) = match text(body, "skill") {
             _ if is_talk => (LineBy::Lamp, None),
@@ -180,9 +181,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
         SaidLine {
             // The speech engine gets the intact piece. The shared line only
             // tells that the skill spoke, with the id that closes its ask.
-            text: if is_talk
-                || body.get(ActRequest::PRIVATE_READ).and_then(Value::as_bool) == Some(true)
-            {
+            text: if is_talk || private_read {
                 String::new()
             } else {
                 untagged(&piece.text)
@@ -221,6 +220,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
         answers_nobody,
         voice,
         line,
+        private_read,
         gives_way,
         rings,
         ring,

@@ -1881,7 +1881,10 @@ gets the words, including senders, subjects and event titles. The configured
 speech provider may receive those words to make audio.
 
 For these lines, `voice/line` carries the skill and ask ID with empty
-`text`. The rest of the lamp can follow the speech and its completion
+`text`. The speaker also leaves these words out of `voice/saying`, which
+would put them in the call judge's question when someone talks over the
+lamp. That also leaves the local wake and stop detectors without their
+word timing cue for these reads. The rest of the lamp can follow the speech and its completion
 without copying the account data into the room state or the next model
 request. Other exact lines keep their text. This covers the skill's own
 read step. An agent answering a person's account question uses its own
