@@ -1099,6 +1099,8 @@ impl ActRequest {
     /// The `cause` of the light's lift as the lamp is called: at its name, and for a line in an open
     /// conversation with it (contract 0.258).
     pub const CALLED: &str = "called";
+    /// The same lift for a hand that opened the lamp's ear (`call/open`, contract 0.435): nobody has called it.
+    pub const TOUCHED: &str = "touched";
     /// The `cause` of the point that goes round while the lamp thinks of what it was told: it shows as the answer to a
     /// call does ([`Self::answers_a_call`]), and its end says what it was for (contract 0.436).
     pub const THINKS: &str = "thinks";
@@ -1111,7 +1113,10 @@ impl ActRequest {
     pub fn answers_a_call(&self) -> bool {
         self.from == ActFrom::Expression
             && self.action.kind == ActionKind::Light
-            && matches!(self.cause.as_deref(), Some(Self::CALLED | Self::THINKS))
+            && matches!(
+                self.cause.as_deref(),
+                Some(Self::CALLED | Self::TOUCHED | Self::THINKS)
+            )
     }
 
     /// Whether it sounds on a sleeping lamp too ([`Self::RINGS`]).

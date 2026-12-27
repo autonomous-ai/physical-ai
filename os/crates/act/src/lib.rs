@@ -2335,7 +2335,9 @@ fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
 fn moods_source(cause: Option<&str>) -> String {
     match cause {
         None => "expression".to_owned(),
-        Some(ActRequest::THINKS) => format!("expression-{}", ActRequest::CALLED),
+        Some(ActRequest::THINKS | ActRequest::TOUCHED) => {
+            format!("expression-{}", ActRequest::CALLED)
+        }
         Some(cause) => format!("expression-{cause}"),
     }
 }

@@ -69,10 +69,11 @@ impl OpenLines {
         (self.0.iter()).any(|open| open.line != line && open.being_said(now_us))
     }
 
-    /// The lamp was called by its name.
-    pub fn called(&mut self, now_us: u64) {
-        for line in &mut self.0 {
-            line.of_the_talk |= line.being_said(now_us);
+    /// The lamp was called by its name in `line`. Another one said beside it, by whoever began to speak in the same
+    /// moment, is none of that call.
+    pub fn called(&mut self, line: &str) {
+        for open in &mut self.0 {
+            open.of_the_talk |= open.line == line;
         }
     }
 

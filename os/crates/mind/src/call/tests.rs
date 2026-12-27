@@ -491,6 +491,24 @@ fn a_tap_or_a_button_press_before_the_line_or_while_it_is_judged_calls_it() {
     assert_eq!(why(&mut call, 100 * S + 600 * MS), Some(CalledWhy::Touch));
 }
 
+/// Told so to the ring, from when the hand left for as long as a line may begin that the tap calls (`call/open`).
+#[test]
+fn after_a_tap_the_ear_is_open_for_as_long_as_the_tap_calls_a_line() {
+    let mut call = Call::new();
+    assert_eq!(call.open(94 * S), None);
+    assert!(call.tapped(94 * S, 95 * S, 95 * S + 10 * MS));
+    let open = call.open(95 * S + 10 * MS).unwrap();
+    let until_us = 95 * S + TAPPED_BEFORE_US;
+    assert_eq!(
+        (open.why, open.since_us, open.until_us),
+        (CalledWhy::Touch, 95 * S, until_us)
+    );
+    assert_eq!(call.open(until_us - 1), Some(open));
+    assert_eq!(call.open(until_us), None);
+    begun(&mut call, "at-the-last", until_us - 1);
+    assert_eq!(why(&mut call, until_us + 100 * MS), Some(CalledWhy::Touch));
+}
+
 #[test]
 fn a_tap_that_stopped_the_lamps_speech_or_read_late_is_no_call() {
     let mut call = Call::new();
@@ -498,6 +516,7 @@ fn a_tap_that_stopped_the_lamps_speech_or_read_late_is_no_call() {
     // The hand arrives while the lamp speaks, and the gate asks a stop for it.
     call.gate_stopped(99 * S + 10 * MS);
     assert!(!call.tapped(99 * S + 10 * MS, 99 * S + 200 * MS, 99 * S + 210 * MS));
+    assert_eq!(call.open(99 * S + 210 * MS), None, "it opened nothing");
     call.voice(Voice::Listening, 99 * S + 300 * MS);
     // One said as the hand lay there: the gate asks none for the hand then, and it calls nothing either.
     call.gate_stopped(99 * S + 500 * MS);

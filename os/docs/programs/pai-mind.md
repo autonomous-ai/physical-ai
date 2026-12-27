@@ -89,6 +89,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-voice`, `pai-world` |
 | `apps/call` | – | `pai-control` |
 | `apps/trigger` | – | `pai-control` |
+| `call/open` | kept | `pai-world` |
 | `call/pause` | event | `pai-hear`, `pai-speak`, `pai-voice` |
 | `call/verdict` | kept | `pai-act`, `pai-body`, `pai-cloud`, `pai-gate`, `pai-hear`, `pai-speak`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `hearing/line` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-hear`, `pai-memory`, `pai-skills`, `pai-thought`, `pai-world` |

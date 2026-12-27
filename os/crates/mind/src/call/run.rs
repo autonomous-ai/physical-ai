@@ -16,8 +16,8 @@ use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
     ActNow, ActProgress, ActRequest, ActSort, ActStatus, Acting, AgainHad, BodyLease, BodyNow,
-    BodyPosture, CallKind, CallPause, CallVerdict, Called, Diagnostic, Finished, GateHold,
-    GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level, LineSource,
+    BodyPosture, CallKind, CallOpen, CallPause, CallVerdict, Called, Diagnostic, Finished,
+    GateHold, GateStop, HearingHeard, HearingLine, HearingTurn, HearingWord, Level, LineSource,
     MindHearRequest, NameHeard, ReadAgain, SaidLine, SkillEvent, StopHeard, StopSettled, StopWord,
     TouchEvent, TouchGesture, TouchSource, TurnState, VoiceState, WorldState, WorldView,
 };
@@ -812,6 +812,8 @@ pub fn serve(
     let mut known =
         bus.publisher_declared(StopSettled::TOPIC, &StopSettled::declaration(), PUBLISHER)?;
     let mut known_said: Option<(StopSettled, u64)> = None;
+    let mut opens = bus.publisher_declared(CallOpen::TOPIC, &CallOpen::declaration(), PUBLISHER)?;
+    let mut open_said: Option<(CallOpen, u64)> = None;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
     if crate::clock::other() {
@@ -819,6 +821,7 @@ pub fn serve(
         out.stamp_monotonic_clock();
         pauses.stamp_monotonic_clock();
         known.stamp_monotonic_clock();
+        opens.stamp_monotonic_clock();
         diagnostics.stamp_monotonic_clock();
     }
     let mut call = Call::looking_for_answers(asking.and_then(|asking| asking.answered_within));
@@ -1448,6 +1451,16 @@ pub fn serve(
         {
             let _ = known.publish_json(now_us, &settled_now);
             known_said = Some((settled_now, now_us));
+        }
+        let open_now = CallOpen {
+            open: call.open(now_us),
+        };
+        let every_us = CallOpen::EVERY.as_micros() as u64;
+        if (open_said.as_ref())
+            .is_none_or(|(was, at)| *was != open_now || now_us.saturating_sub(*at) >= every_us)
+        {
+            let _ = opens.publish_json(now_us, &open_now);
+            open_said = Some((open_now, now_us));
         }
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {
             let trouble = counts.unreadable + counts.failing;

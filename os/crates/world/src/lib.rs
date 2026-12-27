@@ -304,13 +304,13 @@ impl World {
             && verdict.called.why == Some(CalledWhy::Name);
         if by_name && self.called_line.as_ref() != Some(&verdict.line) {
             self.called_line = Some(verdict.line.clone());
-            self.name_heard(at_us);
+            self.name_heard(&verdict.line, at_us);
         }
     }
 
-    fn name_heard(&mut self, at_us: u64) {
+    fn name_heard(&mut self, line: &str, at_us: u64) {
         self.called_at = Some(at_us);
-        self.open_lines.called(at_us);
+        self.open_lines.called(line);
         self.grown.called(at_us);
     }
 
