@@ -1639,7 +1639,8 @@ mod unplug_tests {
             )
             .unwrap();
         for off in [false, true, false] {
-            said.publish_json(pai_ipc::monotonic_us(), &skills(off)).unwrap();
+            said.publish_json(pai_ipc::monotonic_us(), &skills(off))
+                .unwrap();
             assert_eq!(startle_off(&bus), off);
         }
     }
