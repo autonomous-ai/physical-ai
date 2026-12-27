@@ -3756,7 +3756,7 @@ async fn the_faqs_page_sends_it_to_its_own_settings_in_the_same_answer() {
     assert_eq!(asked.len(), 3);
     assert!(asked[1].tools.iter().any(|tool| tool == status::NAME));
     let told = asked[1].messages.last().unwrap()["content"].to_string();
-    assert!(told.contains("I read with status, of yourself"), "{told}");
+    assert!(told.contains("the names I read with status"), "{told}");
 }
 
 /// A developer's skill that lights for half a minute beside its note, with nothing said yet: the
