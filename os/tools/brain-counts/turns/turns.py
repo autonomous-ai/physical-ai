@@ -1,7 +1,11 @@
-"""Three counts of small yes-or-no questions (core-loop-m2, #13006), one call at a time. Every question stands in asks.json as it is sent, all of it invented.
+"""Four counts of small yes-or-no questions (core-loop-m2, #13006), one call at a time. Every question stands in asks.json as it is sent, all of it invented.
 
   turns.py let_be          80 calls. The lamp waits for their answer: do they still mean to give it? Bar, for `plain` (what is built,
                            mind/src/turn-still.md): soon 19 of 20, thinking 6 of 8, long 11 of 12. `number` is the text before it.
+                           28 Dec: `plain` soon 8, thinking 5, long 11; `number` 17, 8, 12. Not built as it was.
+  turns.py let_be_2        48 calls. Asked only once the talk is over (20 s and more), by a text with no number in it: `built`, with 14
+                           fresh rows beside the first ones, and `before` (`plain`) on the fresh alone. Bar for `built`, set before any
+                           run: thinking 14 of 16, long 16 of 18, and on neither kind worse than `before`.
   turns.py switch_other    40 calls. It is about to switch a skill: is the line about something else altogether? Bar: asked 19 of 20 "no",
                            not asked 17 of 20 "yes", and both of the pair right, whatever the others say.
   turns.py stood_before   104 calls. They paused, and the words are whole as they stand: is there more to come? Bar for `alone` (as built)
@@ -74,4 +78,4 @@ def main(name):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1]) if len(sys.argv) == 2 and sys.argv[1] in ("let_be", "switch_other", "stood_before") else sys.exit(__doc__)
+    main(sys.argv[1]) if len(sys.argv) == 2 and sys.argv[1] in ("let_be", "let_be_2", "switch_other", "stood_before") else sys.exit(__doc__)
