@@ -1152,6 +1152,10 @@ impl Mind {
             true => self.as_talk(&own, &now, world),
             false => Vec::new(),
         };
+        if let Some(words) = (spoke.then(|| self.last_words(&own, &now, world))).flatten() {
+            self.held.may_say_again(&line.line, words, now_us);
+            system.push_str(crate::lately::AGAIN);
+        }
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);

@@ -465,6 +465,9 @@ pub struct Held {
     ended: Mutex<Option<Ended>>,
     asked: Mutex<VecDeque<Asked>>,
     need: Mutex<Option<Need>>,
+    /// The lines told that the lamp's last words can be said once more: each with those words, and when it was told.
+    /// Bound to the line, as an answer begun for a newer one has other last words.
+    again: Mutex<VecDeque<(String, String, u64)>>,
 }
 
 impl Held {
@@ -948,6 +951,24 @@ impl Held {
         }
     }
 
+    /// The answer to `line` may say `words` once more, by the mark ([`crate::marks::AGAIN`]).
+    pub fn may_say_again(&self, line: &str, words: &str, now_us: u64) {
+        if let Ok(mut again) = self.again.lock() {
+            again.retain(|(of, ..)| of != line);
+            if again.len() >= crate::OWN_MOST {
+                again.pop_front();
+            }
+            again.push_back((line.to_owned(), words.to_owned(), now_us));
+        }
+    }
+
+    /// The words the answer to `line` says once more, if it was told of them.
+    pub fn once_more(&self, line: &str) -> Option<String> {
+        let again = self.again.lock().ok()?;
+        let told = again.iter().find(|(of, ..)| of == line);
+        told.map(|(_, words, _)| words.clone())
+    }
+
     /// The act the "wait" `last` ended, until it was gone on with; `act`, as [`act_ended`] finds it now.
     fn ended(&self, last: Option<&Judged>, act: Option<String>) -> Option<Ended> {
         let last =
@@ -1009,6 +1030,9 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         }
         if let Ok(mut paused) = self.paused.lock() {
             paused.take_if(|paused| paused.told.began_us <= forgot_us);
+        }
+        if let Ok(mut again) = self.again.lock() {
+            again.retain(|(.., told_us)| *told_us > forgot_us);
         }
     }
 

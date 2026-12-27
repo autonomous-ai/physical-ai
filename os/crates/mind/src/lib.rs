@@ -3136,6 +3136,13 @@ impl Mind {
                         None => {}
                     }
                 }
+                marks::Bit::Mark(marks::Marked::Again) => {
+                    if let Some(words) = self.held.once_more(&answer.cause_id) {
+                        answer.goes_on = true;
+                        answer.after_acts |= answer.said;
+                        bits = [marks::Bit::Text(words)].into();
+                    }
+                }
                 marks::Bit::Text(text) => {
                     if !self.send(answer, text).await {
                         return false;

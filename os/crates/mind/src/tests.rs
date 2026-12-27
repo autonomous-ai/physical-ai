@@ -9722,6 +9722,108 @@ fn the_last_answer_goes_whole_into_the_talk() {
     assert_eq!(since[0].words, whole);
 }
 
+/// Asked for its last words once more, it says those, to the letter, and nothing the model wrote beside the mark. The
+/// model's own telling stays its own to say, and an answer that was told of no last words has none to say again.
+#[tokio::test]
+async fn its_last_words_are_said_once_more_as_they_were() {
+    let story = format!(
+        "{}And the last word is \"quince\".",
+        "It rained. ".repeat(60)
+    );
+    let own = |of: &str| Own {
+        ago: Duration::from_secs(2),
+        theirs: false,
+        by: Sayer::default(),
+        text: story.clone(),
+        cut: false,
+        as_is: false,
+        of: vec![of.into()],
+        unheard: String::new(),
+    };
+    for (own, writes, says) in [
+        (
+            vec![own("l-0")],
+            ["[again]", " It rained once."],
+            story.clone() + " ",
+        ),
+        (
+            vec![own("l-0")],
+            ["Sure. [again]", ""],
+            format!("Sure. {story} "),
+        ),
+        (
+            vec![own("l-0")],
+            ["It rained", ", then a quince."],
+            "It rained, then a quince. ".into(),
+        ),
+        (vec![], ["[again]", ""], String::new()),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&writes)]);
+        let told = !own.is_empty();
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(LastExchange(Mutex::new(own))),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let (_, said) = hear(&mind, line("l-1", "say that again")).await;
+        assert_eq!(
+            said.concat().split_whitespace().collect::<Vec<_>>(),
+            says.split_whitespace().collect::<Vec<_>>(),
+            "{writes:?}"
+        );
+        assert_eq!(model.asked()[0].system.contains(lately::AGAIN), told);
+    }
+}
+
+/// Whose last words can be said once more, and which: not somebody else's, not words cut short or told to nobody again.
+#[test]
+fn only_words_they_heard_whole_are_said_once_more() {
+    let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
+    let by = |person: &str| Sayer {
+        person: Some(person.into()),
+        ..Sayer::default()
+    };
+    let line = |theirs: bool, ago: u64, text: &str, cut: bool| Own {
+        ago: Duration::from_secs(ago),
+        theirs,
+        by: if theirs { by(BEN) } else { Sayer::default() },
+        text: text.into(),
+        cut,
+        as_is: false,
+        of: vec!["l-1".into()],
+        unheard: String::new(),
+    };
+    let own = |cut| {
+        [
+            line(true, 3, "how far?", false),
+            line(false, 1, " Two miles. ", cut),
+        ]
+    };
+    let whole = own(false);
+    assert_eq!(mind.last_words(&whole, &by(BEN), None), Some("Two miles."));
+    assert_eq!(mind.last_words(&whole, &by("p-another"), None), None);
+    assert_eq!(mind.last_words(&own(true), &by(BEN), None), None);
+    // What came from a picture was said too.
+    mind.held.took_a_picture("l-1", 1);
+    assert_eq!(mind.last_words(&whole, &by(BEN), None), Some("Two miles."));
+}
+
+/// Two answers are under way at a time, and each has its own last words. A forget takes them all.
+#[test]
+fn words_to_say_once_more_go_with_their_line() {
+    let held = held::Held::default();
+    held.may_say_again("l-1", "One.", 10);
+    held.may_say_again("l-2", "Two.", 20);
+    held.may_say_again("l-1", "One and a half.", 30);
+    assert_eq!(held.once_more("l-1").as_deref(), Some("One and a half."));
+    assert_eq!(held.once_more("l-2").as_deref(), Some("Two."));
+    assert_eq!(held.once_more("l-3"), None);
+    held.forget(20);
+    assert_eq!(held.once_more("l-2"), None);
+    assert_eq!(held.once_more("l-1").as_deref(), Some("One and a half."));
+}
+
 #[tokio::test]
 async fn a_question_blocking_the_next_job_reaches_the_talk_on_its_first_reply() {
     let handed = Handed::with_start(Ok(()), Start::Blocked(12));
@@ -9990,7 +10092,11 @@ impl Senses for Waits {
 
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
         let mut all = Offered.remembered(person);
-        for one in all.today.iter_mut().flat_map(|today| today.asked.iter_mut()) {
+        for one in all
+            .today
+            .iter_mut()
+            .flat_map(|today| today.asked.iter_mut())
+        {
             if one.id == 9 {
                 one.when = Some("When I'm back".into());
                 one.text = "When I'm back: call the bank".into();
@@ -10016,7 +10122,11 @@ async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
         handed.clone(),
     );
     mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
-    hear(&mind, said_by("l-20", "Compare the books, please.", Some(1))).await;
+    hear(
+        &mind,
+        said_by("l-20", "Compare the books, please.", Some(1)),
+    )
+    .await;
     sent_after_selection(&mind).await;
     assert_eq!(handed.asks()[0].1.handover.wishes, ["Large print only."]);
 }
