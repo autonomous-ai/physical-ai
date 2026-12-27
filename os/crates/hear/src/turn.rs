@@ -715,7 +715,10 @@ mod tests {
             panic!("{began:?}");
         };
         let since = kept.turn.since(*at_us).unwrap();
-        assert_eq!((since.at_us, since.spoke_us), (26 * BLOCK_US, 50 * BLOCK_US));
+        assert_eq!(
+            (since.at_us, since.spoke_us),
+            (26 * BLOCK_US, 50 * BLOCK_US)
+        );
         let before = heard.turn.began_with(since);
         assert_eq!(before.len() + sound.len(), (156 - 26) * BLOCK);
         assert_eq!(heard.turn.sound().len(), (156 - 26) * BLOCK);
