@@ -73,16 +73,22 @@ pub struct Before {
     pub words: String,
 }
 
+/// Where the speaker looked before speaking. Looking elsewhere identifies no other person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Gaze {
+    pub at_lamp: bool,
+    pub before_ms: u64,
+}
+
 /// How the one who spoke stood to the lamp.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turned {
-    /// Their own eyes, read before this line. Looking elsewhere identifies no other person.
-    Eyes {
-        at_lamp: bool,
-        before_ms: u64,
-    },
     /// They turned to it as they began.
     AsTheyBegan,
+    /// They turned to it only after the line began.
+    Later {
+        after_ms: u64,
+    },
     /// They faced it before that too.
     Already,
     Away,
@@ -118,6 +124,7 @@ pub struct Heard {
     pub who: Who,
     /// None when that wasn't seen.
     pub turned: Option<Turned>,
+    pub gaze: Option<Gaze>,
     pub view: View,
     /// What was said before it, the lamp's own words too, in any order.
     pub before: Vec<Before>,
@@ -139,6 +146,7 @@ pub struct Heard {
 pub(crate) struct Room {
     who: Who,
     turned: Option<Turned>,
+    gaze: Option<Gaze>,
     view: View,
     sounds: Sounds,
     before: Vec<(u64, Who)>,
@@ -174,6 +182,7 @@ impl Room {
             && self.overlap == now.overlap
             && self.saying == now.saying
             && self.turned == now.turned
+            && self.gaze == now.gaze
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
             && self.sounds.name_heard() == now.sounds.name_heard()
@@ -240,6 +249,7 @@ impl Heard {
             overlap: self.overlap(),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
+            gaze: self.gaze,
             view: self.view,
             sounds: self.sounds,
             before: self
@@ -282,29 +292,25 @@ impl Heard {
         });
         let voice = line.sound.and_then(|sound| sound.voice);
         let who = who_said(line.face.as_deref(), voice, world);
+        let signals = world.signals.as_ref();
+        let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
+        // Only the face seen saying this line. A voice alone can be another's, much alike.
+        let face = line.face.as_ref().filter(|_| {
+            signals.is_none_or(|signals| signals.camera && signals.eyes_shut.is_none())
+        });
+        let gaze = face.and_then(|face| {
+            let look = signals?.speaker_looks.iter().find(|look| {
+                look.line == line.line
+                    && look.face == *face
+                    && (began_us..line.start_us).contains(&look.at_us)
+            })?;
+            Some(Gaze {
+                at_lamp: look.looking,
+                before_ms: (line.start_us - look.at_us).div_ceil(1_000),
+            })
+        });
         let turned = || {
-            // Of the face seen saying this very line: a voice alone can be another's, much alike.
-            let face = line.face.as_ref()?;
-            let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
-            if world
-                .signals
-                .as_ref()
-                .is_some_and(|signals| !signals.camera || signals.eyes_shut.is_some())
-            {
-                return None;
-            }
-            if let Some(signals) = world.signals.as_ref()
-                && let Some(look) = signals.speaker_looks.iter().find(|look| {
-                    look.line == line.line
-                        && look.face == *face
-                        && (began_us..line.start_us).contains(&look.at_us)
-                })
-            {
-                return Some(Turned::Eyes {
-                    at_lamp: look.looking,
-                    before_ms: (line.start_us - look.at_us).div_ceil(1_000),
-                });
-            }
+            face?;
             let Who::Voice(track) = &who else { return None };
             let last = entries().rev().find(|entry| {
                 matches!(
@@ -312,12 +318,15 @@ impl Heard {
                     WorldEventKind::Facing | WorldEventKind::FacingAway
                 ) && entry.r#ref.as_ref() == Some(track)
             });
-            match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
-                Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
-                Some((WorldEventKind::Facing, false)) => Some(Turned::Already),
+            match last.map(|entry| (entry.kind, entry.since_us)) {
+                Some((WorldEventKind::Facing, at)) if at > line.start_us => Some(Turned::Later {
+                    after_ms: (at - line.start_us).div_ceil(1_000),
+                }),
+                Some((WorldEventKind::Facing, at)) if at >= began_us => Some(Turned::AsTheyBegan),
+                Some((WorldEventKind::Facing, _)) => Some(Turned::Already),
                 // They turned away while they spoke: neither is so of the whole line.
-                Some((_, true)) => None,
-                Some((_, false)) => Some(Turned::Away),
+                Some((_, at)) if at >= began_us => None,
+                Some(_) => Some(Turned::Away),
                 // No turn is told any more: as they stand now is how they stood.
                 None => {
                     let them = world.people.iter().find(|person| person.track == *track);
@@ -331,10 +340,10 @@ impl Heard {
                 }
             }
         };
-        let signals = world.signals.as_ref();
         let faces = signals.and_then(|signals| signals.faces.as_ref());
         Some(Self {
             turned: turned(),
+            gaze,
             words,
             view: match (signals.map(|signals| signals.camera), faces) {
                 (Some(false), _) => View::Shut,
@@ -507,13 +516,19 @@ pub fn told(heard: &Heard) -> String {
         View::Faces(2) => "In view: two people.\n".to_owned(),
         View::Faces(more) => format!("In view: {more} people.\n"),
     };
+    if let Some(Gaze { at_lamp, before_ms }) = heard.gaze {
+        let where_to = if at_lamp { "at you" } else { "elsewhere" };
+        let _ = writeln!(
+            text,
+            "{before_ms} ms before speaking, the speaker was looking {where_to}."
+        );
+    }
     match heard.turned {
         None => {}
-        Some(Turned::Eyes { at_lamp, before_ms }) => {
-            let where_to = if at_lamp { "at you" } else { "elsewhere" };
+        Some(Turned::Later { after_ms }) => {
             let _ = writeln!(
                 text,
-                "{before_ms} ms before speaking, the speaker was looking {where_to}."
+                "The one who spoke turned to you {after_ms} ms after they began."
             );
         }
         Some(Turned::AsTheyBegan) => {
@@ -907,6 +922,7 @@ mod tests {
             words: "The one on the box.".into(),
             who: voice("v7"),
             turned: Some(Turned::Already),
+            gaze: None,
             view: View::Faces(2),
             before: vec![
                 before(4, voice("v2"), "Which one?"),
@@ -1267,7 +1283,11 @@ mod tests {
                     "{text}"
                 );
                 assert!(text.contains(words) && !text.contains("f1") && !text.contains("f2"));
-                assert!(!text.contains("turned to you"));
+                assert!(
+                    text.contains("turned to you 1000 ms after they began."),
+                    "{text}"
+                );
+                assert!(!text.contains("as they began"));
                 let now = heard.room(&room);
                 assert!(now.still_applies(&now, true));
                 if let Some(previous) = first {
@@ -1301,6 +1321,28 @@ mod tests {
     }
 
     #[test]
+    fn a_reader_looks_up_to_ask_the_lamp() {
+        let mut signals = look(1);
+        signals["speaker_looks"] = serde_json::json!([
+            {"line":"l-9","face":"f1","at_us":99*S+750_000,"looking":false}
+        ]);
+        let mut said = line(Some("f1"));
+        said.words = Some("How far away is the moon?".into());
+        let room = world(
+            signals,
+            serde_json::json!([
+                {"kind":"facing","at_us":100*S,"ref":"f1"}
+            ]),
+        );
+        let heard = Heard::of(&said, 102 * S, &room).unwrap();
+        let text = told(&heard);
+        assert!(text.contains("250 ms before speaking, the speaker was looking elsewhere.\nThe one who spoke turned to you as they began."), "{text}");
+        let mut earlier = heard.clone();
+        earlier.turned = None;
+        assert!(!earlier.room(&room).still_applies(&heard.room(&room), true));
+    }
+
+    #[test]
     fn an_unmatched_or_late_look_is_unknown() {
         let said = line(Some("f1"));
         for (camera, face, at) in [
@@ -1314,7 +1356,7 @@ mod tests {
             ]});
             let view = world(signals, serde_json::json!([]));
             let heard = Heard::of(&said, 102 * S, &view).unwrap();
-            assert!(!matches!(heard.turned, Some(Turned::Eyes { .. })));
+            assert_eq!(heard.gaze, None);
             if !camera {
                 assert_eq!(heard.turned, None);
             }
@@ -1401,6 +1443,7 @@ mod tests {
             words: "Yes, please.".into(),
             who: Who::Somebody,
             turned: None,
+            gaze: None,
             view: View::Shut,
             before: vec![before(4, Who::Lamp, "Shall I dim the light a little?")],
             sounds: Sounds::default(),
