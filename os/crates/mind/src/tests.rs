@@ -19960,8 +19960,8 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
-/// A bare reply still starts beside the judge. The greeting waits only if
-/// the spelling of an address could change.
+/// A bare reply still starts beside the judge. The greeting waits only if the spelling of an address could change and
+/// the lamp's name wasn't heard: where it was, the answer is begun with the name in that word's place.
 #[tokio::test]
 async fn a_short_answer_starts_without_waiting_for_a_name() {
     use pai_msgs::CalledWhy::{ForMe, Name};
@@ -19974,8 +19974,8 @@ async fn a_short_answer_starts_without_waiting_for_a_name() {
             ("hey lamp", true),
             ("HEY LAMP!", true),
             ("hi LaMp, call Lynn.", true),
-            ("Hey Lynn!", false),
-            ("Hey, no, the other one.", false),
+            ("Hey Lynn!", why == Name),
+            ("Hey, no, the other one.", why == Name),
         ] {
             let first = Line {
                 why: Some(why),
