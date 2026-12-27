@@ -523,10 +523,23 @@ impl List {
     /// The list is full: of what it has most of, the oldest goes. Were it the oldest of all, the lamp's own small moves,
     /// one every few seconds, would push out what somebody said a minute ago, and with it that they are in a talk.
     fn lets_go_of_the_most_told(&mut self) {
-        let of = |kind: WorldEventKind| self.entries.iter().filter(|one| one.kind == kind).count();
+        // What somebody asked the lamp for is another thing than what it does by itself (World on #13006, 27 Dec).
+        let sort = |one: &Happened| {
+            let asked = one
+                .went
+                .as_ref()
+                .is_some_and(|went| went.asked_by.is_some());
+            (one.kind, asked)
+        };
+        let of = |one: &Happened| {
+            self.entries
+                .iter()
+                .filter(|other| sort(other) == sort(one))
+                .count()
+        };
         // Of two with as many, the one whose oldest is older.
-        let most = self.entries.iter().map(|one| of(one.kind)).max();
-        let oldest = (self.entries.iter()).position(|one| Some(of(one.kind)) == most);
+        let most = self.entries.iter().map(of).max();
+        let oldest = self.entries.iter().position(|one| Some(of(one)) == most);
         if let Some(at) = oldest {
             self.entries.remove(at);
         }

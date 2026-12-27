@@ -33,7 +33,7 @@
 //! answered each time, whatever was lifted before. People who talk to each
 //! other are not answered so: one that isn't called lifts nothing until a line
 //! was for the lamp, nor after one that was for somebody else, whether a
-//! conversation is open or not ([`line_for_it`]).
+//! voice's window is open or not, while it is of a talk with the lamp ([`line_for_it`]).
 //!
 //! **A call** (contract 0.258) is answered over every light, also the one they work by, and over a
 //! dance's: it is for the lamp and for nobody else. The ring lifts at its name's first sign, while
@@ -204,7 +204,8 @@ fn for_it(view: &WorldView) -> Option<&str> {
 }
 
 /// The line the one attended to says now, when it may be for the lamp: it is
-/// called, or the last line judged was for it too.
+/// called, or it is of a talk with the lamp whose last line judged was for it too. A line for it alone says nothing of
+/// now: it may stand in the list for hours.
 pub fn line_for_it(view: &WorldView) -> Option<&str> {
     let line = view.focus.as_ref()?.line.as_deref()?;
     let called = view
@@ -213,7 +214,8 @@ pub fn line_for_it(view: &WorldView) -> Option<&str> {
         .and_then(|signals| signals.verdict.as_ref())
         .is_some_and(|verdict| verdict.line == line && verdict.called.open);
     let last = view.happened.as_ref().and_then(last_judged);
-    (called || last == Some(true)).then_some(line)
+    let of_a_talk = view.turn.is_some_and(|turn| turn.of_a_talk);
+    (called || of_a_talk && last == Some(true)).then_some(line)
 }
 
 /// Whether the last line with words that was judged was for the lamp. A sound
@@ -1460,6 +1462,7 @@ mod tests {
             json!({"n": n, "kind": "judged", "at_us": n, "since_us": n, "ref": format!("l{of}"),
                    "judged": called(open)})
         };
+        let of_a_talk = std::cell::Cell::new(true);
         let lifts = |entries: Vec<Value>, conversation: bool, verdict: Option<(&str, bool)>| {
             let mut view = json!({
                 "people_in_view": 0, "known_in_view": 0, "facing_lamp": 0,
@@ -1468,6 +1471,7 @@ mod tests {
                 "conversation_open": conversation, "window_left_ms": 0, "tasks_running": 0,
                 "privacy": "open", "muted": false, "quiet_hours": false, "room": "quiet",
                 "at_ms": 1, "seq": 1,
+                "turn": {"state": "speaking", "since_us": 1, "of_a_talk": of_a_talk.get()},
                 "focus": {"track": "f1", "why": "heard", "line": "now"},
                 "happened": {"n": entries.len(), "entries": entries},
             });
@@ -1506,7 +1510,14 @@ mod tests {
             heard(3, words, None),
             judged(4, 3, true),
         ];
-        assert!(lifts(to_it, false, None));
+        assert!(lifts(to_it.clone(), false, None));
+        // It was for the lamp an hour ago, and stands in the list still: two people talk now.
+        of_a_talk.set(false);
+        assert!(!lifts(to_it.clone(), false, None));
+        assert!(
+            lifts(to_it, false, Some(("now", true))),
+            "called by its name"
+        );
     }
 
     /// Not over a light they put out, nor while the gate holds the lamp's own; a hold that ends
