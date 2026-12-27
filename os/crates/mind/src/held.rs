@@ -785,10 +785,9 @@ impl Held {
     }
 
     /// The same for the answers to `lines` alone, each call with what came of it.
-    pub(crate) fn did_for(&self, lines: &[String]) -> Vec<(Call, Value)> {
+    pub(crate) fn did_for(&self, lines: &[String]) -> Vec<Deed> {
         (self.deeds().into_iter())
             .filter(|deed| lines.contains(&deed.line))
-            .map(|deed| (deed.call, deed.result))
             .collect()
     }
 

@@ -441,17 +441,37 @@ pub fn told(
     if let Some(outcome) = outcome.filter(|outcome| !outcome.undone.is_empty()) {
         taken["undone"] = serde_json::json!(outcome.undone);
     }
-    let replied = [&taken, &taken["result"]].map(Change::of_reply);
-    if let Some(outcome) = outcome
-        && replied.iter().all(Vec::is_empty)
-    {
-        match outcome.changes.as_slice() {
-            [] => {}
-            [one] => one.beside(&mut taken),
-            more => taken["changes"] = serde_json::json!(more),
+    if let Some(end) = outcome {
+        measurements(&mut taken, &end.changes);
+        // Completion and change are different facts. An actor can tell us
+        // the effect in its reply when the end has only the measurements.
+        if end.outcome == Went::Did {
+            let effect = end
+                .effect
+                .or_else(|| Effect::of_reply(&taken))
+                .or_else(|| Effect::of_reply(&taken["result"]));
+            if let Some(effect @ (Effect::Already | Effect::Nothing)) = effect {
+                taken["effect"] = serde_json::json!(effect);
+                taken["changed"] = false.into();
+            }
         }
     }
     taken
+}
+
+/// The public measurements on an act's end, once, where the reply didn't give them.
+pub(crate) fn measurements(taken: &mut Value, changes: &[Change]) {
+    if changes.is_empty()
+        || [&*taken, &taken["result"]]
+            .into_iter()
+            .any(|v| !Change::of_reply(v).is_empty())
+    {
+        return;
+    }
+    match changes {
+        [one] => one.beside(taken),
+        more => taken["changes"] = serde_json::json!(more),
+    }
 }
 
 /// What the model is told of an act that is done as it is taken, a setting or a timer, when neither its beginning nor
@@ -714,7 +734,7 @@ mod tests {
                 true,
                 None
             ),
-            json!({"ok": true, "state": "done", "effect": "already",
+            json!({"ok": true, "state": "done", "effect": "already", "changed":false,
                 "thing": "your light", "was": same, "now": same})
         );
         let volume = Change::of("volume", "50", "60");

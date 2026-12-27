@@ -234,16 +234,31 @@ impl Mind {
         // a "Thanks!" the light went warmer again, 12 times of 12, and a second timer was set, 8 of 12; with its calls 0
         // of 72 (27 Dec). An answer whose words are told as others ([`Mind::untold`]) goes without them: they are as much
         // of it as its words are.
-        let mut did = match self.untold(&said.of) {
+        let deeds = match self.untold(&said.of) {
             Some(_) => Vec::new(),
             None => self.held.did_for(&said.of),
         };
-        // To somebody else it is told that it was done, and not what another's wish was.
-        if !theirs {
+        // Without a known speaker keep the private reply out. The public
+        // measurements for this exact ask still belong to its tool answer.
+        let mut did = Vec::with_capacity(deeds.len());
+        let list = world
+            .filter(|_| !theirs && !deeds.is_empty())
+            .and_then(|world| world.get("happened"))
+            .and_then(|list| WorldHappened::deserialize(list).ok());
+        for deed in deeds {
+            let mut result = deed.result;
             // A job has its own check by ask and requester below.
-            did.iter_mut()
-                .filter(|(call, _)| call.name != crate::tasks::START_TASK)
-                .for_each(|(_, result)| crate::acts::unworded(result));
+            if !theirs && deed.call.name != crate::tasks::START_TASK {
+                crate::acts::unworded(&mut result);
+                let mut entries = list.iter().flat_map(|list| &list.entries);
+                if let Some(end) = entries
+                    .find(|e| e.went.is_some() && e.r#ref.as_ref() == Some(&deed.ask))
+                    .and_then(|e| e.went.as_ref())
+                {
+                    crate::outcomes::measurements(&mut result, &end.changes);
+                }
+            }
+            did.push((deed.call, result));
         }
         if let Some(last) = talk.last_mut().filter(|_| !did.is_empty()) {
             let id = |at: usize| format!("before-{at}");
@@ -690,7 +705,9 @@ fn of_entry(entry: &Happened, id: Option<&str>, world: Option<&Value>) -> Sayer 
 /// How an act of the lamp's went, and whether a person had asked for it by a line in the list.
 /// Nothing for its words, which are told as said.
 fn act_in_words(act: &HappenedAct, list: &WorldHappened) -> Option<String> {
-    if act.who == Actor::Voice {
+    // pai-sound also reports speaker level changes as Voice. Only speech
+    // is already told by its words, as in pai-world's told_by_its_words.
+    if act.who == Actor::Voice && (act.what == "say" || act.what.starts_with("say.")) {
         return None;
     }
     let name = act.what.strip_prefix("act.").unwrap_or(&act.what);
@@ -792,7 +809,8 @@ fn deed_in_words(
             )
         }
         // Taken, and something is still wanted of them: which of two, or when.
-        None if field("next").is_some() => "not done yet".to_owned(),
+        // A completed act's next field can be guidance for wording its answer.
+        None if state != Some("done") && field("next").is_some() => "not done yet".to_owned(),
         Some((Went::Did, _)) | None => {
             let effect = end
                 .and_then(|end| end.effect)
@@ -915,6 +933,11 @@ mod tests {
         for (result, told) in [
             (json!({"ok": true, "state": "done"}), "done"),
             (
+                json!({"ok":true, "state":"done", "effect":"already",
+                    "result":{"already":true, "next":"Nothing changed."}}),
+                "done, and nothing changed: it was so already",
+            ),
+            (
                 json!({"ok": true, "state": "done", "effect": "already"}),
                 "done, and nothing changed: it was so already",
             ),
@@ -1033,6 +1056,26 @@ mod tests {
     }
 
     /// "Did you turn it down?" is answered by what came of it, not by its having been asked.
+    #[test]
+    fn the_speakers_level_is_an_act_even_when_its_words_are_told_elsewhere() {
+        let turn = |what| {
+            went(
+                990,
+                "voice",
+                what,
+                "did",
+                json!({"effect":"changed",
+            "changes":[{"thing":"your volume", "was":60, "now":40}]}),
+            )
+        };
+        for what in ["set_setting.volume", "volume_down"] {
+            let room = world(&[went(980, "voice", "say.mind", "did", json!({})), turn(what)]);
+            let words = told(&[], &room, &[], 0);
+            assert!(words.contains("your volume: 60 -> 40"), "{words}");
+            assert!(!words.contains("say.mind"), "{words}");
+        }
+    }
+
     #[test]
     fn an_act_that_changed_nothing_is_told_so() {
         let dimmer = |effect: Value| {
