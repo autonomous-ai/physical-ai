@@ -9672,9 +9672,9 @@ async fn handover_during_and_after_care_starts_the_job_without_the_extra_facts()
 }
 
 #[tokio::test]
-async fn handover_forgetting_before_or_during_selection_starts_only_the_job() {
+async fn handover_forgetting_before_or_during_selection_withdraws_the_job() {
     #[derive(Default)]
-    struct Forgets(AtomicU64);
+    struct Forgets(AtomicU64, Arc<tokio::sync::Notify>);
     impl Senses for Forgets {
         fn world(&self) -> Option<Value> {
             Offered.world()
@@ -9687,6 +9687,9 @@ async fn handover_forgetting_before_or_during_selection_starts_only_the_job() {
         }
         fn forgot_us(&self) -> u64 {
             self.0.load(Ordering::SeqCst)
+        }
+        fn on_forget(&self) -> Option<Arc<tokio::sync::Notify>> {
+            Some(self.1.clone())
         }
     }
     struct ForgetAt(Arc<Scripted>, Arc<Forgets>, usize);
@@ -9724,11 +9727,44 @@ async fn handover_forgetting_before_or_during_selection_starts_only_the_job() {
         sent_after_selection(&mind).await;
         assert_eq!(script.asked().len(), 2);
         assert_eq!(selection.asked().len(), when);
-        let asks = handed.asks();
-        assert_eq!(asks.len(), 1);
-        assert_eq!(asks[0].2, "Find books");
-        assert_eq!(asks[0].1.handover, Default::default());
+        assert!(handed.asks().is_empty());
     }
+
+    // No spoken line, and the model hasn't answered when the phone forgets.
+    struct Silent(mpsc::UnboundedSender<mpsc::Sender<crate::model::Piece>>);
+    impl crate::model::Model for Silent {
+        fn ask(&self, _: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            let (tx, rx) = mpsc::channel(4);
+            self.0.send(tx).unwrap();
+            rx
+        }
+    }
+    let senses = Arc::new(Forgets::default());
+    let handed = Handed::answering(Ok(()));
+    let mind = Mind::with_tasks(
+        Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"Find books"})),
+            Turn::says(&["Okay."]),
+        ]),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    let (sent, mut questions) = mpsc::unbounded_channel();
+    mind.thinks_first_with(Arc::new(Silent(sent)));
+    hear(&mind, said_by("l-20", "Yes, please.", Some(1))).await;
+    let stream = tokio::time::timeout(Duration::from_secs(5), questions.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(mind.preparing().is_some());
+    senses.0.store(1, Ordering::SeqCst);
+    senses.1.notify_waiters();
+    sent_after_selection(&mind).await;
+    assert!(handed.asks().is_empty());
+    drop(stream);
+    assert!(mind.early_refusals(1).is_empty());
 }
 
 #[tokio::test]

@@ -1030,6 +1030,10 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// Takes in what waits on the topics it keeps, as a line has just come on one of them.
     fn take_in(&self) {}
+    /// A forget can come from another device while the room is silent.
+    fn on_forget(&self) -> Option<Arc<tokio::sync::Notify>> {
+        None
+    }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.
@@ -4260,7 +4264,17 @@ impl Mind {
             }
             return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
         }
-        let started = blocking(move || tasks.start(&ask, skill.as_deref(), &task)).await;
+        // A forget before selection must not fall through to a bare request.
+        let senses = self.senses.clone();
+        let forgot = answer.context_forgot_us;
+        let started = blocking(move || {
+            senses.take_in();
+            if senses.forgot_us() != forgot {
+                return Err("forgotten".into());
+            }
+            tasks.start(&ask, skill.as_deref(), &task)
+        })
+        .await;
         let (setting, mut told) = match started {
             Ok(tasks::Start::Blocked(id)) => (
                 "asked".to_owned(),

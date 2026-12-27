@@ -880,9 +880,13 @@ impl crate::Mind {
         let mut launch = ask.clone();
         tokio::spawn(async move {
             let turned = mind.turned.notified();
+            // Subscribe before comparing the generation in select(). A phone
+            // can forget while the very first question is still unanswered.
+            let forgot = mind.senses.on_forget().map(|n| n.notified_owned());
             if mind.newest.load(std::sync::atomic::Ordering::SeqCst) == turn {
                 launch.handover = tokio::select! {
                     biased;
+                    () = async { if let Some(signal) = forgot { signal.await } else { std::future::pending().await } } => None,
                     () = turned => None,
                     facts=tokio::time::timeout(crate::let_off::WITHIN,context.select(&mind,&request.words))=>facts.ok().flatten(),
                 }
@@ -892,11 +896,9 @@ impl crate::Mind {
             let words = request.words.clone();
             let sender = mind.clone();
             let result = crate::blocking(move || {
-                if sender.taken_back(turn) {
+                sender.senses.take_in();
+                if sender.taken_back(turn) || sender.senses.forgot_us() != context.forgot {
                     return Ok(None);
-                }
-                if sender.senses.forgot_us() != context.forgot {
-                    launch.handover = Default::default();
                 }
                 tasks.start(&launch, skill.as_deref(), &words).map(Some)
             })
