@@ -1,0 +1,9 @@
+# Two people, then an explicit call. Leave enough quiet after the handoff to
+# hear a stale answer even if it was held until the second person finished.
+0:02 arrive
+0:03 another arrives
+0:04 sit
+0:06 speak 0:08 How far away is the moon?
+0:09.4 another speak 0:11 No idea. Ask the lamp.
+0:21 speak 0:23 Hey Lamp, how far away is the moon?
+0:34 end

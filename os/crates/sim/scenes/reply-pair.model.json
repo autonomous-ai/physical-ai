@@ -1,0 +1,12 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"first": "Answer with one word: yes or no.", "again": true, "say": "no"},
+    {"when": "is due now", "again": true, "say": "Time for tea."},
+    {"when": "Heard of the lamp's words", "again": true, "say": "yes"},
+    {"role": "tool", "again": true, "say": "Tea timer set."},
+    {"role": "user", "when": "moon", "again": true, "first_ms": 2900, "every_ms": 10, "say": "About 384,400 kilometres."},
+    {"role": "user", "when": "tea for twelve seconds", "again": true, "calls": [{"name":"set_timer","arguments":{"seconds":12,"text":"tea"}}]},
+    {"again": true, "say": "How long for?"}
+  ]
+}

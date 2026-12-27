@@ -21,6 +21,27 @@ Steps 0, 2 and 3 were run on Mac 3 by Hear 2 (#11806, `98edf69403`): `hello.scen
 
 Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it rests on. Any FAIL exits 1. The checker's own tests are `python3 -I os/tools/brain-v3-acceptance/check-test.py`: each scene passes on a recording that has what it must, and fails on recordings that break it in the ways below.
 
+## Which earlier line did they mean?
+
+Run these two regression scenes at real speed from the repository root. The first command builds the virtual lamp.
+
+```sh
+python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reply-handoff
+python3 -B -I os/tools/brain-v3-acceptance/run-scene.py reply-timer --no-build
+```
+
+- **reply-handoff** — A asks how far away the moon is. The lamp begins preparing an answer. B says “No idea. Ask the lamp.”
+  Ten quiet seconds allow a stale answer to surface. Only A’s later “Hey Lamp” gets a spoken distance, once and in full.
+  The two speakers take turns far enough apart for the simulated microphone’s one-second look back to see a single moving mouth.
+- **reply-timer** — The judge gives the tea request to a person. The same speaker later corrects whom they meant, without
+  repeating the duration. The talk script can set the timer only if its current request includes the original twelve seconds.
+  The checker follows a single successful set through the schedule to one spoken completion.
+
+The scripted judge in `crates/sim/scenes/reply-pair.asked.json` gives the addressee first. Its two follow-ups say
+`person answers 1` and `lamp corrects 1`, referring to the only earlier human line. A judge that reads just the first word
+still gets the intended addressee. The checks use the recorded speakers, addresses, sound and schedule. They do not
+inspect a model's reasoning or measure its accuracy. The checker tests include passing recordings and broken ones.
+
 ## Every scene
 
 | Check | What must hold |

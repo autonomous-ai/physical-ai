@@ -26,7 +26,8 @@
 //!   `arrive right there`: it has a place in the room, so its place in the picture moves as the real `pai-body` turns the
 //!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
 //! - `another arrives`, `another leaves`: a second face, smaller and at the right of the picture, as somebody who comes in
-//!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
+//!   further back. It looks at the lamp. Use `another speak UNTIL TEXT` to give it a line.
+//!   Only that face's lips move during this line. Ordinary `speak` remains the first person's.
 //! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
 //!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
 //! - `photo NAME`: somebody has added the first face's from a photo, as `NAME`. The eyes answer for it as on a lamp
@@ -377,6 +378,8 @@ pub enum Act {
     Talk(Duration),
     /// Saying a line from now until this scene time, when its words are heard.
     Speak(Duration, String),
+    /// The second person speaks on the same microphone.
+    AnotherSpeak(Duration, String),
     /// The lamp's name is heard in a line that is still being said ([`spoken_out`]): the line's words.
     Name(String),
     /// A voice until this scene time of which no word can be made out.
@@ -470,7 +473,7 @@ fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
     let mut spoken = Vec::new();
     for event in &events {
         match &event.act {
-            Act::Speak(until, text) => {
+            Act::Speak(until, text) | Act::AnotherSpeak(until, text) => {
                 if calls_the_lamp(text) {
                     spoken.push(Event {
                         at: name_told(event.at, *until, text),
@@ -512,6 +515,17 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
         let at = time_of(time).ok_or_else(|| bad("a time is seconds or M:SS"))?;
         let rest = rest.trim();
         let (word, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+        let spoken = |rest: &str, by: fn(Duration, String) -> Act| {
+            let (until, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+            match (time_of(until), text.trim()) {
+                (Some(until), text) if until > at && !text.is_empty() => {
+                    Ok(by(until, text.to_owned()))
+                }
+                _ => Err(bad(
+                    "speak takes the time the line ends, after its own, and its words",
+                )),
+            }
+        };
         let act = match (word, text.trim()) {
             ("arrive", "") => Act::Arrive(ComesIn::Middle),
             ("arrive", "left") => Act::Arrive(ComesIn::Left),
@@ -534,18 +548,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
             },
-            ("speak", rest) => {
-                let (until, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-                match (time_of(until), text.trim()) {
-                    (Some(until), text) if until > at && !text.is_empty() => {
-                        Act::Speak(until, text.to_owned())
-                    }
-                    _ => {
-                        return Err(bad(
-                            "speak takes the time the line ends, after its own, and its words",
-                        ));
-                    }
-                }
+            ("speak", rest) => spoken(rest, Act::Speak)?,
+            ("another", rest) if rest.starts_with("speak ") => {
+                spoken(rest["speak ".len()..].trim_start(), Act::AnotherSpeak)?
             }
             ("sound", until) => match time_of(until) {
                 Some(until) if until > at => Act::Sound(until),
@@ -634,7 +639,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another speak UNTIL TEXT, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, laugh UNTIL, music UNTIL, knock, touch, pat UNTIL, does drink, does eat, does yawn, does stretch, does celebrate, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, restart PROGRAM SECONDS, remind AT TEXT and end",
                 ));
             }
         };
@@ -710,6 +715,20 @@ impl Lips {
     const TALKS: f32 = 1.5;
     const STILL: f32 = -2.5;
 
+    /// As the eyes report a face judged by its lips (Face Mesh's inner lips, yes from 0.015).
+    fn speaking(&mut self, talking: bool, now_us: u64) -> Speaking {
+        Speaking {
+            state: if talking {
+                SpeakingState::Yes
+            } else {
+                SpeakingState::No
+            },
+            score: if talking { 0.03 } else { 0.0 },
+            from: Some(SpeakingFrom::Mesh),
+            lips: self.look(talking, now_us),
+        }
+    }
+
     /// A look at `now_us`, since the last of which they have been talking or not: the newest second read.
     fn look(&mut self, talking: bool, now_us: u64) -> Option<LipsRead> {
         const SECOND_US: u64 = 1_000_000;
@@ -768,7 +787,8 @@ struct Person {
     face: u32,
     /// A second face is in the picture too (`another arrives`).
     another: bool,
-    /// The second one's lips: they never talk.
+    /// The second one's lips and the end of their line.
+    another_until_us: Option<u64>,
     another_lips: Lips,
     /// Which id the eyes have for the second face: one more at each `another new`.
     another_face: u32,
@@ -1661,12 +1681,18 @@ fn play_paced(
                 | Act::Name(_)
                 | Act::StopSound(_)
                 | Act::Speak(..)
+                | Act::AnotherSpeak(..)
                 | Act::Sound(_)
                 | Act::SoundOver
                     if muted == Some(true) => {}
                 // The line begins here; its words are a `say` of their own at its end ([`spoken_out`]).
-                Act::Speak(until, _) => {
-                    person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                Act::Speak(until, _) | Act::AnotherSpeak(until, _) => {
+                    let end = Some(start_us + until.as_micros() as u64);
+                    if matches!(event.act, Act::AnotherSpeak(..)) {
+                        person.another_until_us = end;
+                    } else {
+                        person.talking_until_us = end;
+                    }
                     let begun = Speech {
                         text: String::new(),
                         finished: false,
@@ -1952,6 +1978,7 @@ fn play_paced(
         let middle = 0.5 + side;
         let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
         let talking = person.talking_until_us.is_some_and(|until| now_us < until);
+        let other_talking = person.another_until_us.is_some_and(|until| now_us < until);
         let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
             vec![Face {
                 pitch: None,
@@ -1965,18 +1992,7 @@ fn play_paced(
                 // Turned away: about 45 degrees, past what the eyes call facing.
                 yaw: Some(if person.looking_away { 0.8 } else { 0.0 }),
                 facing: Some(!person.looking_away),
-                // As the eyes say a face they judged by its lips (Face Mesh's
-                // inner lips: `yes` from 0.015).
-                speaking: Some(Speaking {
-                    state: if talking {
-                        SpeakingState::Yes
-                    } else {
-                        SpeakingState::No
-                    },
-                    score: if talking { 0.03 } else { 0.0 },
-                    from: Some(SpeakingFrom::Mesh),
-                    lips: person.lips.look(talking, now_us),
-                }),
+                speaking: Some(person.lips.speaking(talking, now_us)),
                 follows: None,
             }]
         } else {
@@ -2007,12 +2023,7 @@ fn play_paced(
                 confidence: 0.99,
                 yaw: Some(0.0),
                 facing: Some(true),
-                speaking: Some(Speaking {
-                    state: SpeakingState::No,
-                    score: 0.0,
-                    from: Some(SpeakingFrom::Mesh),
-                    lips: person.another_lips.look(false, now_us),
-                }),
+                speaking: Some(person.another_lips.speaking(other_talking, now_us)),
                 follows: None,
             });
         }
@@ -2047,6 +2058,7 @@ fn play_paced(
         // they laugh, laughter.
         let laughing = person.laughing_until_us.is_some_and(|until| now_us < until);
         let music = now_us < music_until_us;
+        let talking = talking || other_talking;
         if talking || laughing || music {
             let window = SoundWindow {
                 start_us: now_us.saturating_sub(960_000),
@@ -3011,6 +3023,45 @@ mod tests {
         for (is, want) in seen.iter().zip([THERE, 0.0, -THERE / 2.0]) {
             assert!((is - want).abs() < 0.001, "{seen:?}");
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_reply_moves_the_second_mouth_only() {
+        let dir = folder("two-speakers");
+        let events =
+            parse("0 arrive\n0 another arrives\n1 speak 3 Which?\n4 another speak 6 Blue.\n7 end")
+                .unwrap();
+        assert!(parse("4 another speak 3 Blue.").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut mouths = Vec::new();
+        let played = play(&events, &clock, &bus, |at| {
+            if [2, 5, 7].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                let faces = bus
+                    .latest(Faces::TOPIC)
+                    .unwrap()
+                    .unwrap()
+                    .parse::<Faces>()
+                    .unwrap();
+                mouths.push(
+                    faces
+                        .faces
+                        .into_iter()
+                        .filter(|f| {
+                            f.speaking
+                                .as_ref()
+                                .is_some_and(|s| s.state == SpeakingState::Yes)
+                        })
+                        .map(|f| f.id)
+                        .collect::<Vec<_>>(),
+                );
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(played.lines, 2);
+        assert_eq!(mouths, [vec!["scene0"], vec!["another0"], vec![]]);
         let _ = fs::remove_dir_all(&dir);
     }
 

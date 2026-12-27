@@ -67,6 +67,7 @@ SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
+SCENES += ("reply-handoff", "reply-timer")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5171,6 +5172,68 @@ def settled_for(messages, line):
     final = min(finals, key=lambda m: abs(m.at_us - line.at_us))
     return final, [m for m in on(messages, "call/verdict") if m.payload.get("line") == final.payload.get("line")
                    and m.payload.get("settled") is True]
+
+
+def reply_pair(messages, report, words, addressed, expected_faces):
+    """Check the audible inputs and the speaker evidence. Only the new line can change what is owed."""
+    heard = [m.payload for m in on(messages, "hearing/line") if m.payload.get("final")]
+    if not report.check([h.get("words") for h in heard] == words, "pair-words",
+                        f"{len(heard)} final lines, expected {len(words)} in order"):
+        return None
+    ids = [h.get("line") for h in heard]
+    if not report.check(all(ids) and len(set(ids)) == len(ids), "pair-lines", f"line IDs {ids}"):
+        return None
+    faces = [h.get("face") for h in heard]
+    report.check(faces == expected_faces, "pair-speakers", f"speakers {faces}, expected {expected_faces}")
+    timed = all(h.get("start_us") and (h.get("sound") or {}).get("for_ms") for h in heard)
+    if not report.check(timed, "pair-time", "line starts and speech durations recorded" if timed else "missing speech times"):
+        return None
+    calls = [m.payload for m in on(messages, "call/verdict") if m.payload.get("settled")]
+    for i, line in enumerate(ids):
+        got = [v.get("called", {}).get("open") for v in calls if v.get("line") == line]
+        report.check(got == [addressed[i]], f"pair-address-{i + 1}", f"called {got}, expected {[addressed[i]]}")
+    return heard
+
+
+def scene_reply_handoff(messages, report, args, requests):
+    """Two people settle the question first. Only the later direct call gets an answer."""
+    heard = reply_pair(messages, report, ["How far away is the moon?", "No idea. Ask the lamp.",
+                                          "Hey Lamp, how far away is the moon?"], [True, False, True],
+                       ["scene0", "another0", "scene0"])
+    if not heard:
+        return
+    called = heard[-1]
+    early = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking"
+             and m.at_us < called["start_us"]]
+    report.check(not early, "quiet-until-called", f"{len(early)} speaking samples before the explicit call")
+    said = lines_of_its_own(messages)
+    report.check(len(said) == 1 and said[0].at_us >= called["start_us"] and said[0].payload.get("answers") == called["line"]
+                 and not said[0].payload.get("cut") and "kilometres" in said[0].payload["text"],
+                 "moon-once", f"{len(said)} lamp lines, expected one whole distance answering the explicit call")
+
+
+def scene_reply_timer(messages, report, args, requests):
+    """A correction after the earlier request was closed. The schedule must actually keep and deliver the timer."""
+    heard = reply_pair(messages, report, ["Set a timer for the tea for twelve seconds.",
+                                          "No, I meant the lamp to set the timer."], [False, True], ["scene0", "scene0"])
+    if not heard:
+        return
+    corrected = heard[1]["start_us"] + heard[1]["sound"]["for_ms"] * 1000
+    set_once = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "schedule"
+                and m.payload.get("what") == "set_timer" and m.payload.get("outcome") == "did"]
+    report.check(len(set_once) == 1 and set_once[0].at_us >= corrected, "set-after-correction",
+                 f"{len(set_once)} successful sets, expected one after the correction")
+    kept = [(m, item) for m in on(messages, "schedule/next") for item in m.payload.get("items", [])]
+    ids = {item.get("id") for _, item in kept}
+    right = all(m.at_us >= corrected and item.get("kind") == "timer" and item.get("text") == "tea"
+                and item.get("due_unix_ms", 0) - item.get("set_unix_ms", 0) == 12000 for m, item in kept)
+    report.check(len(ids) == 1 and None not in ids and right, "tea-duration",
+                 f"{len(ids)} scheduled IDs, expected one twelve-second tea timer")
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending") == 1
+           and (m.payload.get("oldest") or {}).get("id") in ids]
+    told = [m for m in lines_of_its_own(messages) if m.payload["text"] == "Time for tea."]
+    report.check(bool(due) and len(told) == 1 and told[0].n > due[0].n and not told[0].payload.get("cut"),
+                 "tea-due", f"pending {bool(due)}, completion announced {len(told)} time(s)")
 
 
 def scene_seam_one_judge(messages, report, args, requests):

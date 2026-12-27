@@ -2985,6 +2985,54 @@ def asked_stop_test():
     expect("seam-asked-stop: the line with no name never taken as the lamp's fails", run(asked_stop_scene(unnamed=None)), 1, "FAIL unnamed-judged")
 
 
+def reply_pair_test():
+    def heard(r, at, line, face, words, called):
+        r.add(at, "hearing/line", {"line": line, "face": face, "words": words, "final": True,
+                                  "start_us": (at - 2) * S, "sound": {"for_ms": 2000}})
+        r.add(at + 0.1, "call/verdict", {"line": line, "settled": True, "called": {"open": called}})
+
+    def moon(second="another0", early=False, answer="c", cut=False):
+        r = Recording().world(0)
+        heard(r, 8, "a", "scene0", "How far away is the moon?", True)
+        heard(r, 11, "b", second, "No idea. Ask the lamp.", False)
+        if early:
+            r.add(12, "voice/state", {"state": "speaking"})
+        heard(r, 23, "c", "scene0", "Hey Lamp, how far away is the moon?", True)
+        if answer:
+            r.add(27, "voice/line", {"by": "lamp", "text": "About 384,400 kilometres.", "answers": answer, "cut": cut})
+        return r.run("reply-handoff")
+
+    def timer(sets=(17,), seconds=12, tells=1, due=True):
+        r = Recording().world(0)
+        heard(r, 8, "a", "scene0", "Set a timer for the tea for twelve seconds.", False)
+        heard(r, 16, "b", "scene0", "No, I meant the lamp to set the timer.", True)
+        for i, at in enumerate(sets, 1):
+            r.add(at, "robot/outcome", {"ask": str(i), "who": "schedule", "what": "set_timer", "outcome": "did"})
+            item = {"id": i, "text": "tea", "kind": "timer", "set_unix_ms": 1000, "due_unix_ms": 1000 + seconds * 1000}
+            for tick in (at, at + 1):
+                r.add(tick, "schedule/next", {"items": [item]})
+        if due:
+            r.add(29, "schedule/due", {"pending": 1, "oldest": {"id": 1}})
+        for n in range(tells):
+            r.add(30 + n, "voice/line", {"by": "lamp", "text": "Time for tea."})
+        return r.run("reply-timer")
+
+    expect("handoff: answer the call once", moon(), 0, "PASS moon-once")
+    expect("handoff: one person cannot play both", moon(second="scene0"), 1, "FAIL pair-speakers")
+    expect("handoff: even a false start fails", moon(early=True), 1, "FAIL quiet-until-called")
+    expect("handoff: stale reply", moon(answer="a"), 1, "FAIL moon-once")
+    expect("handoff: missing reply", moon(answer=None), 1, "FAIL moon-once")
+    expect("handoff: cut reply", moon(cut=True), 1, "FAIL moon-once")
+    expect("timer: one timer across snapshots", timer(), 0, "PASS tea-due")
+    expect("timer: set before the correction", timer(sets=(9,)), 1, "FAIL set-after-correction")
+    expect("timer: said but never set", timer(sets=()), 1, "FAIL set-after-correction")
+    expect("timer: set twice", timer(sets=(17, 18)), 1, "FAIL tea-duration")
+    expect("timer: wrong length", timer(seconds=20), 1, "FAIL tea-duration")
+    expect("timer: announced without firing", timer(due=False), 1, "FAIL tea-due")
+    expect("timer: announced twice", timer(tells=2), 1, "FAIL tea-due")
+    expect("timer: not announced", timer(tells=0), 1, "FAIL tea-due")
+
+
 def judge_test():
     run = lambda r: r.run("seam-one-judge")
     expect("seam-one-judge: passes", run(judge_scene()), 0, "PASS overtaken-answered")
@@ -5141,6 +5189,7 @@ def main():
     giver_test()
     ends_test()
     judge_test()
+    reply_pair_test()
     asked_stop_test()
     waits_test()
     tap_test()

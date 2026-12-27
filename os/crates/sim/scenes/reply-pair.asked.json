@@ -1,0 +1,10 @@
+{
+  "model": "lamp-asked",
+  "turns": [
+    {"first": "Answer with one word: yes or no.", "again": true, "say": "no"},
+    {"ends": "No idea. Ask the lamp.\"", "again": true, "first_ms": 120, "say": "person answers 1"},
+    {"when": "I meant the lamp to set the timer", "again": true, "first_ms": 120, "say": "lamp corrects 1"},
+    {"when": "tea for twelve seconds", "again": true, "first_ms": 120, "say": "person"},
+    {"again": true, "first_ms": 120, "say": "lamp"}
+  ]
+}

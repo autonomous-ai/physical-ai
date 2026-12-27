@@ -181,6 +181,8 @@ REPEAT_LONG = os.path.join(SCENE_FILES, "repeat-long.model.json")
 IDLE_FEELING_THOUGHT = os.path.join(SCENE_FILES, "idle-feeling.thought.json")
 IDLE_SHIFT_THOUGHT = os.path.join(SCENE_FILES, "idle-shift.thought.json")
 SEAM_LOOKS_THOUGHT = os.path.join(SCENE_FILES, "seam-looks-line.thought.json")
+REPLY_PAIR = ("--mind-script", os.path.join(SCENE_FILES, "reply-pair.model.json"),
+              "--asked-script", os.path.join(SCENE_FILES, "reply-pair.asked.json"))
 SEAM_JUDGE_MIND = os.path.join(SCENE_FILES, "seam-one-judge.model.json")
 ASKED_FACED = os.path.join(SCENE_FILES, "first-faced.asked.json")
 ASKED_MEETING = os.path.join(SCENE_FILES, "asked-meeting.asked.json")
@@ -316,6 +318,8 @@ SCENES = {
     "idle-shift": dict(file="idle-shift.scene", at="10:00", speed=1, run=LOOP + ("--thought-script", IDLE_SHIFT_THOUGHT)),
     "seam-one-giver": dict(file="seam-one-giver.scene", at="10:00", speed=1,
                            run=LOOP + ("--mind-script", SEAM_GIVER_MIND, "--thought-script", SEAM_GIVER_THOUGHT)),
+    "reply-handoff": dict(file="reply-handoff.scene", at="10:00", speed=1, run=("--brain",) + REPLY_PAIR),
+    "reply-timer": dict(file="reply-timer.scene", at="10:00", speed=1, run=LOOP + ("--settings",) + REPLY_PAIR),
     "seam-one-judge": dict(file="seam-one-judge.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEAM_JUDGE_MIND)),
     "seam-asked-stop": dict(file="seam-asked-stop.scene", at="10:00", speed=1,
                             run=("--brain", "--thought-script", SEAM_STOP_THOUGHT, "--mind-script", SEAM_STOP_MIND)),
