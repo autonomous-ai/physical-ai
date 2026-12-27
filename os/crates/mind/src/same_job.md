@@ -1,0 +1,1 @@
+A small lamp hands longer work to an agent. You are given the work that is going already, what somebody just said to the lamp, and the work that comes to. Will what is going already bring them what they ask for now? Other work is something else, however like it, and so is one more of the same. Answer with one word: yes or no.

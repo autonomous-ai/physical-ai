@@ -4701,13 +4701,18 @@ impl Mind {
             }
         }
         let on = ask.on.clone();
-        if call.args[tasks::BESIDE] != true
-            && let Some((going, why)) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
-        {
-            let told = serde_json::json!({"ok": false, "why": why, "going": going,
-                "now": tasks::WORK_UNDER_WAY});
-            let not = Some(why.to_owned());
-            return (Some(Act::new("tasks", "run", not)), told);
+        if let Some(going) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer) {
+            let words = line.said().theirs().words();
+            let not = match self.is_going(&going.work, &words, &task).await {
+                Some(true) => Some((going.why, tasks::WORK_UNDER_WAY)),
+                Some(false) => None,
+                None => Some((tasks::NOT_COMPARED, tasks::WORK_NOT_COMPARED)),
+            };
+            if let Some((why, now)) = not {
+                let told =
+                    serde_json::json!({"ok": false, "why": why, "going": going.told, "now": now});
+                return (Some(Act::new("tasks", "run", Some(why.to_owned()))), told);
+            }
         }
         ask.tell = !is_skill && call.args["tell"] == true;
         use tasks::Reservation;
@@ -4808,15 +4813,51 @@ impl Mind {
         (Some(Act::new("tasks", "run", Some(setting))), told)
     }
 
-    /// The work that is going as `ask` asks for more like it, in words; none when there is none. A second
-    /// one beside it may send a mail twice, so whether they want that is the model's to say first.
+    /// Whether what is `going` already brings them the `task` they asked for in `words`: the model's to say, and it is asked
+    /// that alone. None when it can't be had.
+    async fn is_going(&self, going: &[String], words: &str, task: &str) -> Option<bool> {
+        if going.is_empty() {
+            return Some(false);
+        }
+        let quoted = |words: &str| format!("\"{}\"", words.replace('"', "'"));
+        let going: Vec<String> = going.iter().map(|one| quoted(one)).collect();
+        let asked = format!(
+            "Going already: {}\nThey said: {}\nWhat that comes to: {}\nWill what is going already bring them that?",
+            going.join(", "),
+            quoted(words),
+            quoted(task)
+        );
+        let ask = model::Ask::line(tasks::SAME_JOB.trim_end(), &asked, Vec::new())
+            .of("whether that work is going already", model::A_WORD);
+        match for_me::one_word(&*self.model, ask).await {
+            Ok(word) if word.eq_ignore_ascii_case("yes") => Some(true),
+            Ok(word) if word.eq_ignore_ascii_case("no") => Some(false),
+            // What the model wrote may be of their words, so the journal has only that it was neither.
+            Ok(_) => {
+                eprintln!(
+                    "pai-mind: whether that work is going already isn't known: neither yes nor no"
+                );
+                None
+            }
+            Err(why) => {
+                eprintln!(
+                    "pai-mind: whether that work is going already isn't known: {}",
+                    why.0
+                );
+                None
+            }
+        }
+    }
+
+    /// The work that is going as `ask` asks for more like it; none when there is none. The same work twice may send a
+    /// mail twice, so it is looked at first whether this is that ([`Self::is_going`]).
     fn under_way(
         &self,
         tasks: &dyn Tasks,
         skill: Option<&str>,
         ask: &TaskAsk,
         answer: &Answer,
-    ) -> Option<(Vec<String>, &'static str)> {
+    ) -> Option<tasks::Going> {
         let person = ask.person.as_deref();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
@@ -4840,8 +4881,10 @@ impl Mind {
         let now_us = clock::now_us();
         // Keep the same guard against a second start without claiming the first began.
         let mut why = tasks::UNCONFIRMED;
-        let mut going: Vec<_> = going
+        let mut work = Vec::new();
+        let mut told: Vec<_> = going
             .map(|one| {
+                work.extend(one.goal.clone());
                 if one.waits_for != Some(pai_msgs::WaitsFor::Turn) {
                     why = tasks::UNDER_WAY;
                 }
@@ -4857,8 +4900,11 @@ impl Mind {
                 && separate(&one.id)
                 && !work::another_person(one.person.as_deref(), person)
         });
-        going.extend(unanswered.map(|one| tasks::not_known_yet(&one, to, now_us)));
-        (!going.is_empty()).then_some((going, why))
+        told.extend(unanswered.map(|one| {
+            work.push(one.words.clone());
+            tasks::not_known_yet(&one, to, now_us)
+        }));
+        (!told.is_empty()).then_some(tasks::Going { work, told, why })
     }
 
     async fn skills(&self) -> Value {

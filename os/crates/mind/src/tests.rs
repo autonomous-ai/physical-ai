@@ -12787,11 +12787,11 @@ async fn a_stop_without_confirmation_leaves_the_next_line_free_to_start_other_wo
     assert_eq!(asks[1].2, "Look up the trains");
 }
 
-/// "Start it again" while it is going: nothing is started, and the model is told what is going, its
-/// number and since when. It starts a second one only by saying that it goes beside the first. Work
-/// this very answer has stopped, another skill's and another person's hold nothing up.
+/// "Start it again" while it is going: the model is asked by itself whether that is what is going. If it is, nothing is
+/// started, and the talk is told what is going, its number and since when; other work begins, with no second call. Work
+/// this very answer has stopped, another skill's and another person's are asked about by nobody.
 #[tokio::test]
-async fn work_like_what_is_going_is_started_only_beside_it() {
+async fn work_begins_beside_what_is_going_unless_it_is_that_very_work() {
     const BEN: &str = "p-00000000000000bb";
     let work = "Mail the club that I'm coming";
     let ask = |beside: Value| {
@@ -12807,7 +12807,14 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
     };
     let stop = Turn::says(&[]).calling(STOP_TASK, json!({"task": 7}));
     let answer = || Turn::says(&["Okay."]);
-    let held = |more: Value| (going(more), vec![ask(Value::Null), answer()], false);
+    let word = |word| Turn::says(&[word]);
+    let held = |more: Value| {
+        (
+            going(more),
+            vec![ask(Value::Null), word("Yes."), answer()],
+            false,
+        )
+    };
     let begun = |more: Value| (going(more), vec![ask(Value::Null), answer()], true);
     for (one, turns, starts) in [
         held(json!({})),
@@ -12819,13 +12826,32 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
         begun(json!({"status": "done"})),
         begun(json!({"skill": "find"})),
         held(json!({"cause": "l-2"})),
-        (going(json!({})), vec![ask(json!(true)), answer()], true),
+        (
+            going(json!({})),
+            vec![ask(Value::Null), word("no"), answer()],
+            true,
+        ),
+        // Nobody could say: it isn't begun, and they are told just that.
+        (
+            going(json!({})),
+            vec![ask(Value::Null), word("Perhaps."), answer()],
+            false,
+        ),
+        // The argument of before says nothing any more.
+        (
+            going(json!({})),
+            vec![ask(json!(true)), word("yes"), answer()],
+            false,
+        ),
         (
             going(json!({})),
             vec![stop, ask(Value::Null), answer()],
             true,
         ),
     ] {
+        let unknown = turns
+            .iter()
+            .any(|turn| format!("{turn:?}").contains("Perhaps"));
         let model = Scripted::new(turns);
         let mut world = standing();
         world["self"]["tasks"] = json!([one]);
@@ -12846,13 +12872,19 @@ async fn work_like_what_is_going_is_started_only_beside_it() {
         let started = handed.asks().iter().any(|(verb, ..)| *verb == "start");
         assert_eq!(started, starts, "{one}");
         if !starts {
-            let reason = if one["waits_for"] == "turn" {
+            let reason = if unknown {
+                tasks::NOT_COMPARED
+            } else if one["waits_for"] == "turn" {
                 tasks::UNCONFIRMED
             } else {
                 tasks::UNDER_WAY
             };
             assert_eq!(said.acts, [task("run", reason)]);
-            let told = model.asked()[1].messages.last().unwrap()["content"].to_string();
+            let question = model.asked()[1].messages.last().unwrap()["content"].to_string();
+            for words in [work, "Start it again"] {
+                assert!(question.contains(words), "{question}");
+            }
+            let told = model.asked()[2].messages.last().unwrap()["content"].to_string();
             assert!(told.contains("(number 7), asked for"), "{told}");
             assert!(
                 !told.contains("club"),
@@ -24758,6 +24790,7 @@ async fn handover_an_unheard_answer_already_started_the_job() {
                 START_TASK,
                 json!({"task":"Find a children's book on bees","asked_in":named}),
             ),
+            Turn::says(&["yes"]),
             Turn::says(&["There is already a search going."]),
         ]);
         let mind = Mind::with_tasks(
