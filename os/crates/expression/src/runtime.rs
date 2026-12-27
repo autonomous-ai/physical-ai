@@ -777,9 +777,10 @@ impl Service {
                     Duration::from_micros(began.saturating_sub(*at)) <= WorldState::LASTS
                 })
                 .map(|(_, view)| view);
+            let says = self.engine.is_saying(began);
             let around = crate::held::Around {
-                talks: self.engine.talks(began),
-                says: self.engine.speaks(began),
+                talks: says || self.engine.talks(began),
+                says,
                 line: view.and_then(|view| {
                     let line =
                         crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;

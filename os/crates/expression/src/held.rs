@@ -36,9 +36,9 @@ const FELT_ALREADY: &str = "felt_already";
 /// What goes on around a feeling, by which it ends.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Around<'a> {
-    /// The lamp thinks of an answer or says it (`voice/state`, on its face).
+    /// The lamp thinks of an answer or says it (`voice/state`).
     pub talks: bool,
-    /// Its words go on, also between two phrases.
+    /// It has begun to say something that isn't over: also between two phrases, and while it stands still for somebody.
     pub says: bool,
     /// The newest line said to the lamp, by its id, and since when it is as it is: being said, or over (`hearing/turn`).
     pub line: Option<(&'a str, Option<u64>)>,
