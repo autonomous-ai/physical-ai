@@ -7977,7 +7977,7 @@ def scene_unplug_asks(messages, report, args, requests):
     if skill and yes:
         repeats = [m.n for m in lines_of_its_own(messages) if skill[-1].n < m.n < yes.n]
         report.check(skill[-1].n < yes.n and not repeats, "one-warning", f"extra lines after the warning at {repeats}")
-    report.check(len(words) == 2 and "leave me plugged in" in words[0] and "if you have to unplug me, hold my head" in words[1],
+    report.check(len(words) == 2 and "leave me plugged in" in words[0] and words[1] == "i couldn't fold my arm. please keep your hands clear. my arm could drop if i lose power.",
                  "wait-and-warn", f"the skill said {words}")
     said = [m for m in lines_of_its_own(messages) if "turn myself off?" in m.payload["text"].lower()]
     requests = requests or []

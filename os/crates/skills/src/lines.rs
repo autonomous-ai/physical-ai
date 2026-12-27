@@ -4,7 +4,7 @@ use pai_services::task_no_yes::WITHIN_MS;
 pub const UNPLUG_READY: &str = "My arm is folded. You can unplug me now.";
 
 pub const UNPLUG_FAILED: &str =
-    "I can't fold my arm right now. If you have to unplug me, hold my head while you do.";
+    "I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power.";
 
 pub const UNPLUG_STAY: &str = "Okay, I'll stay.";
 

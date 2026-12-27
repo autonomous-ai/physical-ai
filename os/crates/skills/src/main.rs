@@ -11258,7 +11258,7 @@ mod tests {
             pai_skills::UnplugLines {
                 folding: "Please leave me plugged in while I fold my arm.".into(),
                 ready: "My arm is folded. You can unplug me now.".into(),
-                failed: "I can't fold my arm right now. If you have to unplug me, hold my head while you do."
+                failed: "I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power."
                     .into(),
                 stay: "Okay, I'll stay.".into(),
                 timeout: "I'm still plugged in, so I'm getting back up.".into(),
@@ -11690,7 +11690,7 @@ mod tests {
         say_unplug_failure("prepare-unplug", &sockets);
         let asked = serving.join().unwrap();
         assert!(
-            asked.contains("đỡ đầu mình") && !asked.contains(not_yet),
+            asked.contains("để tay tránh xa") && !asked.contains(not_yet),
             "{asked}"
         );
     }

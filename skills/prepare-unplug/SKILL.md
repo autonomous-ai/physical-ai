@@ -11,9 +11,12 @@ Expression and Voice, it requests the body's existing guarded fold. It never wri
 servo goals, disables protections, or cuts power.
 
 The skill checks the body's live report before it asks for a fold. If the
-body is off, the warning explains how to support the head if needed. No
-new request holds the arm or the ring. During a fold the lamp asks the
-person to wait. The body must confirm that the joints have settled, and
+body is off, the lamp sends no fold request. If the body is off or the
+fold fails, the lamp warns the person in their language:
+
+> I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power.
+
+During a fold the lamp asks the person to wait. The body must confirm that the joints have settled, and
 Expression and Ring must both confirm the asleep presentation for that
 same request. Only then can the lamp ask about turning off.
 

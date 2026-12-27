@@ -42,14 +42,14 @@ const LINES: [[&str; 8]; 11] = [
         "Por favor, no me desenchufes mientras pliego el brazo.",
     ],
     [
-        "I can't fold my arm right now. If you have to unplug me, hold my head while you do.",
-        "Mình chưa gập tay được. Nếu bạn phải rút điện, nhớ đỡ đầu mình trong lúc rút nhé.",
-        "今はアームをたためないよ。どうしてもプラグを抜くなら、抜く間は頭を支えてね。",
-        "我现在没法收起手臂。如果一定要拔掉电源，请在拔插头时托住我的头。",
-        "지금은 팔을 접을 수 없어요. 꼭 플러그를 뽑아야 한다면 뽑는 동안 제 머리를 받쳐 주세요.",
-        "Je ne peux pas replier mon bras pour le moment. Si vous devez me débrancher, soutenez ma tête pendant que vous le faites.",
-        "Jeg kan ikke folde armen sammen lige nu. Hvis du er nødt til at tage stikket ud, så støt mit hoved imens.",
-        "Ahora no puedo plegar el brazo. Si tienes que desenchufarme, sujétame la cabeza mientras lo haces.",
+        "I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power.",
+        "Mình không gập tay lại được. Bạn nhớ để tay tránh xa cánh tay mình nhé. Nếu mất điện, cánh tay mình có thể rơi xuống.",
+        "アームをたためなかったよ。手を近づけないでね。電源が切れるとアームが落ちるかもしれないよ。",
+        "我的手臂没能收起来。请把手移开。断电时，我的手臂可能会掉下来。",
+        "팔을 접지 못했어요. 손을 가까이 대지 마세요. 전원이 끊기면 제 팔이 아래로 떨어질 수 있어요.",
+        "Je n’ai pas pu replier mon bras. Gardez vos mains à distance, s’il vous plaît. Mon bras pourrait tomber si le courant est coupé.",
+        "Jeg kunne ikke folde armen sammen. Hold hænderne væk, tak. Min arm kan falde ned, hvis jeg mister strømmen.",
+        "No pude plegar el brazo. Por favor, mantén las manos alejadas. Si me quedo sin corriente, el brazo podría caer.",
     ],
     [
         "Okay, I'll stay.",
@@ -225,7 +225,7 @@ mod tests {
     fn a_line_is_said_in_the_lamps_language_and_a_persons_words_stay() {
         for line in [
             "Please leave me plugged in while I fold my arm.",
-            "I can't fold my arm right now. If you have to unplug me, hold my head while you do.",
+            "I couldn't fold my arm. Please keep your hands clear. My arm could drop if I lose power.",
         ] {
             for lang in &LANGUAGES[1..] {
                 assert_ne!(in_language(line, lang), line, "{lang}");
