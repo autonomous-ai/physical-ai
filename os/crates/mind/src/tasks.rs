@@ -741,7 +741,7 @@ impl TaskAsk {
 
 struct Context {
     words: String,
-    before: Option<pai_msgs::TaskExchange>,
+    before: Vec<pai_msgs::TaskExchange>,
     wishes: Vec<crate::remembered::Wish>,
     forgot: u64,
 }
@@ -752,18 +752,24 @@ impl Context {
         if mind.senses.forgot_us() != self.forgot {
             return None;
         }
-        let before = if let Some(before) = &self.before
-            && ask(format!(
+        // The wire has room for one exchange. An aside need not hide the
+        // condition just before it, and a closer match ends the search.
+        let mut before = None;
+        for pair in &self.before {
+            if mind.senses.forgot_us() != self.forgot {
+                return None;
+            }
+            if ask(format!(
                 "They said: {} The lamp said: {}",
-                json!(before.they),
-                json!(before.you)
+                json!(pair.they),
+                json!(pair.you)
             ))
             .await?
-        {
-            Some(before.clone())
-        } else {
-            None
-        };
+            {
+                before = Some(pair.clone());
+                break;
+            }
+        }
         let live = |wish: &crate::remembered::Wish| {
             wish.until_unix_ms
                 .is_none_or(|end| crate::clock::wall_ms().is_some_and(|now| now < end))
@@ -838,7 +844,7 @@ impl crate::Mind {
             })
             .map(|(_, wish)| wish.clone())
             .collect();
-        if wishes.is_empty() && answer.before.is_none() {
+        if wishes.is_empty() && answer.before.is_empty() {
             return None;
         }
         Some(Context {

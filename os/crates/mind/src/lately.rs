@@ -77,20 +77,37 @@ pub struct Line {
 }
 
 impl Mind {
-    /// Only a complete, linked exchange with the same speaker can travel with a job.
-    pub(crate) fn task_exchange(
+    /// Try the newest complete exchange first. Never look past a change of
+    /// speaker, a gap, or words that could not go with the job themselves.
+    pub(crate) fn task_exchanges(
         &self,
         own: &[Own],
         now: &Sayer,
         world: Option<&Value>,
-    ) -> Option<pai_msgs::TaskExchange> {
+    ) -> Vec<pai_msgs::TaskExchange> {
+        if own.iter().any(|line| self.said_in_need(&line.of).is_some()) {
+            return Vec::new();
+        }
+        let mut lines = own.to_vec();
+        lines.sort_by_key(|line| std::cmp::Reverse(line.ago));
         let told = Told {
             now: Some(now),
             world,
             spoke: true,
             ..Told::default()
         };
-        let (Some(they), you) = just_said(own, &told, Some(self))? else {
+        let mut pairs = Vec::new();
+        for pair in lines.rchunks_exact(2) {
+            let Some(exchange) = self.task_exchange(pair, &told) else {
+                break;
+            };
+            pairs.push(exchange);
+        }
+        pairs
+    }
+
+    fn task_exchange(&self, pair: &[Own], told: &Told<'_>) -> Option<pai_msgs::TaskExchange> {
+        let (Some(they), you) = just_said(pair, told, None)? else {
             return None;
         };
         if they.cut

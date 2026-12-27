@@ -2223,7 +2223,7 @@ impl Mind {
             kept: Vec::new(),
             wishes: Vec::new(),
             let_off: None,
-            before: None,
+            before: Vec::new(),
             context_forgot_us: forgot_us,
             work_privacy: Default::default(),
             wish_changes: Default::default(),
@@ -4872,7 +4872,7 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<let_off::Asking>,
-    before: Option<pai_msgs::TaskExchange>,
+    before: Vec<pai_msgs::TaskExchange>,
     /// What memory had already forgotten when the exchange and wishes were read.
     context_forgot_us: u64,
     work_privacy: tasks::WorkPrivacy,

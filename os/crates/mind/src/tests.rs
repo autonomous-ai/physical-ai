@@ -5437,7 +5437,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         chose_quiet: false,
         lookup_started: false,
         handed_on: false,
-        before: None,
+        before: Vec::new(),
         context_forgot_us: 0,
         work_privacy: Default::default(),
         wish_changes: Default::default(),
@@ -9813,33 +9813,58 @@ async fn handover_the_talk_sees_both_conditions_and_can_give_the_complete_job() 
             ]
         }
     }
-    let job = "Find a desk fan for at most forty dollars including delivery.";
-    let ask = Turn::says(&[]).calling(START_TASK, json!({"task":job}));
-    let model = Scripted::new(vec![ask, Turn::says(&["Okay."])]);
-    let handed = Handed::answering(Ok(()));
-    let mind = Mind::with_tasks(
-        model.clone(),
-        Arc::new(Budget),
-        Arc::new(Kept::default()),
-        Stage::none(),
-        handed.clone(),
-    );
-    mind.thinks_first_with(Scripted::new(vec![Turn::says(&["yes"])]));
-    hear(
-        &mind,
-        said_by("l-20", "Find me a decent desk fan.", Some(1)),
-    )
-    .await;
-    sent_after_selection(&mind).await;
-    let shown = json!(model.asked()[0].messages).to_string();
-    assert!(shown.contains("forty dollars") && shown.contains("including delivery"));
-    let asks = handed.asks();
-    assert_eq!(asks.len(), 1);
-    assert_eq!(asks[0].2, job);
-    assert_eq!(
-        asks[0].1.handover.before.as_ref().unwrap().they,
-        "Yeah, including delivery."
-    );
+    let (reader, _, _) = lamp(Vec::new());
+    let mut history = Budget.own_lines();
+    let speaker = history[2].by.clone();
+    let pairs = |lines: &[Own]| reader.task_exchanges(lines, &speaker, None).len();
+    assert_eq!(pairs(&history), 2);
+    history[0].by.face = Some("f3".into());
+    assert_eq!(pairs(&history), 1);
+    history[2].by.face = Some("f3".into());
+    assert_eq!(pairs(&history), 0);
+    let mut history = Budget.own_lines();
+    history[3].cut = true;
+    assert_eq!(pairs(&history), 0);
+    for (choices, expected) in [
+        (vec!["yes"], "Yeah, including delivery."),
+        (
+            vec!["no", "yes"],
+            "I've got about forty dollars to spend, tops.",
+        ),
+    ] {
+        let job = "Find a desk fan for at most forty dollars including delivery.";
+        let ask = Turn::says(&[]).calling(START_TASK, json!({"task":job}));
+        let model = Scripted::new(vec![ask, Turn::says(&["Okay."])]);
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Budget),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let select = Scripted::new(choices.iter().map(|answer| Turn::says(&[answer])).collect());
+        mind.thinks_first_with(select.clone());
+        hear(
+            &mind,
+            said_by("l-20", "Find me a decent desk fan.", Some(1)),
+        )
+        .await;
+        sent_after_selection(&mind).await;
+        let shown = json!(model.asked()[0].messages).to_string();
+        assert!(shown.contains("forty dollars") && shown.contains("including delivery"));
+        let asks = handed.asks();
+        assert_eq!(asks.len(), 1);
+        assert_eq!(asks[0].2, job);
+        assert_eq!(asks[0].1.handover.before.as_ref().unwrap().they, expected);
+        let shown = select.asked();
+        assert_eq!(shown.len(), choices.len());
+        assert!(!shown[0].words.contains("Forty dollars altogether?"));
+        if let Some(previous) = shown.get(1) {
+            assert!(previous.words.contains("Forty dollars altogether?"));
+            assert!(!previous.words.contains("Yeah, including delivery."));
+        }
+    }
 }
 
 #[tokio::test]
