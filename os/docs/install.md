@@ -558,6 +558,14 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   records through ALSA only. A round carries this file
   (updates.md, "Settings and tmpfiles"). The masks take effect from the
   next boot, so a `pulseaudio` already running keeps going until then.
+  Its one kernel setting is `net.ipv4.tcp_slow_start_after_idle = 0`: a
+  connection keeps its speed over a rest. The mind asks the talk's model with
+  some 65,000 bytes, mostly after a rest, and by the kernel's default they
+  went out in three round trips each time. The answer's headers came after
+  474 ms with it and 558 without, in the middle of 142 and 182 askings
+  (27 Dec, four minutes each in turn). It holds from the next boot too: the
+  round's `lamp-update-apply` has a network of its own (`PrivateNetwork=yes`),
+  and this setting is each network's own.
 - **The body's unit id** is the host name (`--unit-id %H`), and no unit
   says `ConditionHost=`.
 - **The clock** (#811): a lamp has no battery clock, so after a boot its
