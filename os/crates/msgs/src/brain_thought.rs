@@ -692,6 +692,11 @@ pub struct TalkState {
     /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<TalkWait>,
+    /// The answer it keeps the rest of, by the decision its words were asked for under: somebody said "wait" in the middle
+    /// of it. It goes on with it if they want that, so nobody else does. Absent once it is told, let go of by a "stop" or a
+    /// forget, or too long ago.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keeps: Option<String>,
 }
 
 /// The wake-up time they set and when the speaker finished the call on this boot.
@@ -804,6 +809,7 @@ impl TalkState {
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
+        (self.keeps.as_ref()).map_or(Ok(()), |of| check_id("keeps", of))?;
         match &self.answers {
             Some(line) => check_id("answers", line),
             None if self.at_it || !self.said.is_empty() => invalid("it answers no line".into()),

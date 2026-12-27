@@ -1035,6 +1035,26 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         Some(paused.told.decision.clone())
     }
 
+    /// The decision whose rest is kept, whoever speaks next: from the "wait" on, and not only once a line after it was
+    /// told of it. `cut` is the decision whose words the person cut, by the voice's outcome.
+    pub fn keeps(
+        &self,
+        cut: Option<&str>,
+        last: Option<&Judged>,
+        stopped_us: u64,
+    ) -> Option<String> {
+        let telling = self.telling.lock().ok()?;
+        let newest = telling.as_ref().filter(|told| {
+            told.whole && (told.cut || cut == Some(told.decision.as_str())) && waits(told, last)
+        });
+        if let Some(told) = newest {
+            return Some(told.decision.clone());
+        }
+        let paused = self.paused.lock().ok()?;
+        let paused = (paused.as_ref()).filter(|paused| stays(paused, last, stopped_us))?;
+        Some(paused.told.decision.clone())
+    }
+
     /// The decision whose words it keeps.
     pub fn decision(&self) -> Option<String> {
         let telling = self.telling.lock().ok()?;
@@ -2101,6 +2121,33 @@ moving too, which makes a sound of its own. "
         assert_eq!((held.go_on(), held.paused()), (None, None));
         held.telling("l-4", "l-4", "Three four.");
         assert!(held.for_the_next(Some(&pause), 0, &somebody()).is_none());
+    }
+
+    /// Whoever else thinks is told whose the rest is: from the "wait" on, before any line came after it, until it is said
+    /// or let go of. Not of an answer that anything else cut, nor of one still being written.
+    #[test]
+    fn it_is_told_whose_the_rest_is_until_it_is_said() {
+        let held = Held::default();
+        held.telling("l-1", "d-1", "One two. Three four.");
+        let pause = judged(CallKind::Pause);
+        assert_eq!(held.keeps(Some("d-1"), Some(&pause), 0), None, "not whole");
+        held.whole("d-1");
+        assert_eq!(held.keeps(None, Some(&pause), 0), None, "not cut");
+        assert_eq!(held.keeps(Some("d-1"), None, 0), None, "no wait");
+        assert_eq!(
+            held.keeps(Some("d-1"), Some(&pause), 0).as_deref(),
+            Some("d-1")
+        );
+
+        let held = waited("One two. Three four.", 7);
+        assert_eq!(held.keeps(None, Some(&pause), 0).as_deref(), Some("d-1"));
+        assert_eq!(held.keeps(None, None, u64::MAX), None, "pressed");
+        assert!(held.go_on().is_some());
+        assert_eq!(held.keeps(None, Some(&pause), 0), None, "said");
+
+        let held = waited("One two. Three four.", 7);
+        held.forget(crate::clock::now_us());
+        assert_eq!(held.keeps(None, Some(&pause), 0), None, "forgotten");
     }
 
     /// "Stop" after it, a forget, or another answer they had wait: that one is no longer gone on with.
