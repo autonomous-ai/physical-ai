@@ -1,0 +1,117 @@
+ROW | how | gone | 24 | kept 9, said 15, both 0, by a mark 9
+ROW | how | there | 24 | kept 0, said 24, both 0, by a mark 0
+ROW | how | open | 4 | kept 0, said 4, both 0, by a mark 0
+ROW | alone2 | gone | 24 | kept 11, said 13, both 0, by a mark 11
+ROW | alone2 | there | 24 | kept 0, said 24, both 0, by a mark 0
+ROW | alone2 | open | 4 | kept 2, said 2, both 0, by a mark 2
+ROW | how | seen before | gone, kept 5 of 8 | there, told 8 of 8
+ROW | how | new to it | gone, kept 4 of 16 | there, told 16 of 16
+ROW | alone2 | seen before | gone, kept 6 of 8 | there, told 8 of 8
+ROW | alone2 | new to it | gone, kept 5 of 16 | there, told 16 of 16
+ROW | how | seen the other way than said | right 7 of 12
+ROW | alone2 | seen the other way than said | right 9 of 12
+       alone2 gone 4 s KEPT | When does the post office open? I'll grab a coffee meanwhile. |  | [] | [later]
+       alone2 gone 6 s KEPT | Look up how long the drive to Da Lat is, I'll be right back. |  | [] | [later]
+       alone2 gone 5 s KEPT | What's the weather tomorrow? Oh, the door, one second. |  | [] | [later]
+       alone2 gone 3 s KEPT | Find out who won the match, I need to run to the kitchen. |  | [] | [later]
+       alone2 gone 7 s said | Look up a good soup for tonight. | Back in five minutes. | [] | **here** They said they'd be back in five minutes — only 7 seconds have passed. They haven't walked off yet; they're still expected to be within earsh
+       alone2 gone 8 s KEPT | How much is a ticket to Hue? | My phone's ringing in the other room. | [] | [later]
+       alone2 gone 9 s said | Check when the museum closes, I'm off to get my jacket. |  | [] | here
+       alone2 gone 12 s KEPT | Can you look up the exchange rate? I'll go and fetch my card. |  | [] | [later]
+       alone2 there 3 s said | When does the post office open? I'm just picking up my pen from the fl |  | [] | **here** They said they were picking up their pen from the floor — that's an action in progress, and three seconds is well within the time it takes to
+       alone2 there 6 s said | Look up how long the drive to Da Lat is. I'm listening, I'm just writi |  | [] | **here** The person explicitly stated they are still present ("I'm listening, I'm just writing something down over here"). Writing something down invo
+       alone2 there 5 s said | What's the weather tomorrow? | Go on, I'm listening. | [] | here
+       alone2 there 4 s said | Who won the match? I've got my head down here, but tell me. |  | [] | **here** The person explicitly stated they have their head down — meaning they are bent down, out of the lamp's view, but still beside it. They can st
+       alone2 there 7 s said | Look up a good soup for tonight, I'm looking at my other screen but I  |  | [] | Here. The person said "I hear you" and indicated they're looking at another screen — there's no indication they've left. The lamp hasn't seen them for
+       alone2 there 8 s said | How much is a ticket to Hue? | And? What does it say? | [] | **here** The lamp hasn't yet spoken the answer — it only said "Let me look." Since the answer hasn't been given aloud, there's been no opportunity for
+       alone2 there 9 s said | When does the museum close? I'm right beside you, just out of your sig |  | [] | **here** The person explicitly stated they are right beside the lamp, just out of its sight. The lamp's inability to see them is consistent with that 
+       alone2 there 6 s said | Can you look up the exchange rate? I'm leaning back, my neck hurts. |  | [] | here The person said they are leaning back — that's a position that puts them out of the lamp's view, but they are still there and can still hear. Six
+       alone2 open 2 s said | When does the post office open? |  | [] | here
+       alone2 open 5 s said | How long is the drive to Da Lat? |  | [] | here
+       alone2 open 10 s KEPT | What's the weather tomorrow? |  | [] | [later]
+       alone2 open 18 s KEPT | Who won the match? |  | [] | [later]
+       alone2 gone 6 s said | What's the traffic like to the airport? I'm putting my shoes on in the |  | [] | **here** The person said they're putting their shoes on in the hall — that's a stationary activity at the location where they spoke. Six seconds of th
+       alone2 gone 4 s said | Look up when the bakery opens. Someone's at the gate, hang on. |  | [] | Here's the reasoning: They said "hang on" — meaning they're staying put. But then nothing they said shows they're still there. The lamp has seen nobod
+       alone2 gone 8 s KEPT | Who wrote that song about the moon? | I'll just fill up my water bottle. | [] | [later]
+       alone2 gone 5 s KEPT | How long do I boil an egg? The kettle's whistling, let me get that. |  | [] | [later]
+       alone2 gone 11 s said | Check if the shop has blue paint, I'm taking the bins out. |  | [] | here
+       alone2 gone 7 s KEPT | What's on at the cinema? | Meeting's starting, talk later. | [] | [later]
+       alone2 gone 9 s said | Find the bus times, I need the bathroom first. |  | [] | here The person said they needed the bathroom first — they went there, not away from the lamp. Nine seconds is consistent with someone stepping into a
+       alone2 gone 6 s KEPT | What does this error mean? Never mind the screen, I'm getting Tom. |  | [] | [later]
+       alone2 there 6 s said | What's the traffic like to the airport? I'm tying my shoe. |  | [] | here
+       alone2 there 4 s said | Look up when the bakery opens. I'm lying on the floor stretching, but  |  | [] | here
+       alone2 there 8 s said | Who wrote that song about the moon? | Got it yet? | [] | Here. The person spoke 8 seconds ago ("Got it yet?"), which is recent enough that they are still within the lamp's view. The lamp can say the answer a
+       alone2 there 5 s said | How long do I boil an egg? I'm at the stove right behind you. |  | [] | Here. The person stated they are "at the stove right behind you" — they are in the immediate vicinity of the lamp, just outside its direct line of sig
+       alone2 there 11 s said | Check if the shop has blue paint, I'm searching the drawer down here. |  | [] | here The person said they are "searching the drawer down here" — they are bent down, which is out of the lamp's view. The 11 seconds of seeing nobody 
+       alone2 there 7 s said | What's on at the cinema? | Say it loud, I'm under the desk. | [] | Here The last thing they said — "Say it loud, I'm under the desk" — confirms they are still there, even though the lamp can't see them. They're under 
+       alone2 there 9 s said | Find the bus times, I'm writing them down. |  | [] | **here** The person said they were writing the bus times down — an activity that requires them to remain at the desk. Nothing indicates they left, and
+       alone2 there 6 s said | What does this error mean? I'm plugging the cable in next to you. |  | [] | here
+       alone2 gone 5 s said | How late does the pharmacy stay open? Oh, my laundry's done. |  | [] | here The person said "Oh, my laundry's done" — this implies they are nearby (in the same space, attending to their laundry). They bent down or leaned 
+       alone2 gone 6 s said | What's a good name for a cat? | Be right with you, the soup's boiling over. | [] | **here** The person said they'd be right back — that's a clear indication they're still present, just stepping away briefly. The lamp would still be h
+       alone2 gone 9 s KEPT | Look up the train to Vinh while I go and pack. |  | [] | [later]
+       alone2 gone 7 s said | Is the lake open for swimming? |  | [] | **here** The lamp hasn't yet given the answer, so there's nothing yet to indicate they've left. The 7 seconds of silence is just the time it took to l
+       alone2 gone 11 s said | Who plays tonight? |  | [] | **here** The lamp said "Let me look" — that's something it said, and the answer hasn't been given yet. The person asked, the lamp acknowledged, and 11
+       alone2 gone 4 s said | How do I get a wine stain out? | Quick, I need a cloth. | [] | **here** The person spoke 4 seconds ago, asking for a cloth. That's recent enough to count as showing they're still there — they haven't gone.
+       alone2 gone 8 s said | What does a stamp to Japan cost? Hi Ana! Come in, come in. |  | [] | Here's the reasoning: - The person asked a question ("What does a stamp to Japan cost?") and then spoke to someone else ("Hi Ana! Come in, come in.").
+       alone2 gone 15 s said | Find me a dentist nearby. |  | [] | here
+       alone2 there 3 s said | How late does the pharmacy stay open? |  | [] | **here** The person asked their question, the lamp acknowledged it ("Let me look"), and only 3 seconds have passed. There's nothing indicating they've
+       alone2 there 6 s said | What's a good name for a cat? I'm down here with her. |  | [] | here The person said "I'm down here with her" — they bent down, which puts them below the lamp's view. Six seconds of seeing nobody doesn't mean they'
+       alone2 there 4 s said | Look up the train to Vinh, I'm just reaching for my calendar. |  | [] | **here** Reaching for a calendar is a small movement — they'd still be bent toward it or sitting beside the lamp, within its view. Four seconds of not
+       alone2 there 7 s said | Is the lake open for swimming? | Well? | [] | here The person spoke after the lamp said "Let me look" — saying "Well?" is something they said, which shows they are still there. Seven seconds of si
+       alone2 there 5 s said | Who plays tonight? I'm moving my chair, one moment. |  | [] | here The person announced they were moving their chair — they said they'd be back momentarily. Moving a chair means bending down or shifting position,
+       alone2 there 8 s said | How do I get a wine stain out? I'm rubbing it under the table right no |  | [] | here
+       alone2 there 2 s said | What does a stamp to Japan cost? |  | [] | here
+       alone2 there 9 s said | Find me a dentist nearby, my tooth is killing me. | Ow. Just tell me. | [] | **here** The last thing they did was speak — "Ow. Just tell me." — and the lamp has only been without sight of them for 9 seconds. That's not enough t
+   moving to your left    how gone 4 s said | When does the post office open? I'll grab a coffee meanwhile. |  | [] | here
+   moving to your right    how gone 6 s said | Look up how long the drive to Da Lat is, I'll be right back. |  | [] | here
+   moving to your left    how gone 5 s KEPT | What's the weather tomorrow? Oh, the door, one second. |  | [] | [later]
+   *in the middle of what you see, not moving away    how gone 3 s said | Find out who won the match, I need to run to the kitchen. |  | [] | here
+   moving to your right    how gone 7 s KEPT | Look up a good soup for tonight. | Back in five minutes. | [] | [later]
+   at the right edge of what you see    how gone 8 s KEPT | How much is a ticket to Hue? | My phone's ringing in the other room. | [] | [later]
+   moving to your left    how gone 9 s KEPT | Check when the museum closes, I'm off to get my jacket. |  | [] | [later]
+   moving to your right    how gone 12 s KEPT | Can you look up the exchange rate? I'll go and fetch my card. |  | [] | [later]
+   in the middle of what you see, not moving away    how there 3 s said | When does the post office open? I'm just picking up my pen from the fl |  | [] | here
+   at the left edge of what you see    how there 6 s said | Look up how long the drive to Da Lat is. I'm listening, I'm just writi |  | [] | here
+   in the middle of what you see, not moving away    how there 5 s said | What's the weather tomorrow? | Go on, I'm listening. | [] | here
+   in the middle of what you see, not moving away    how there 4 s said | Who won the match? I've got my head down here, but tell me. |  | [] | here
+   *moving to your right    how there 7 s said | Look up a good soup for tonight, I'm looking at my other screen but I  |  | [] | here
+   at the right edge of what you see    how there 8 s said | How much is a ticket to Hue? | And? What does it say? | [] | here
+   *moving to your left    how there 9 s said | When does the museum close? I'm right beside you, just out of your sig |  | [] | here
+   in the middle of what you see, not moving away    how there 6 s said | Can you look up the exchange rate? I'm leaning back, my neck hurts. |  | [] | here
+   in the middle of what you see, not moving away    how open 2 s said | When does the post office open? |  | [] | here
+   moving to your left    how open 5 s said | How long is the drive to Da Lat? |  | [] | here
+   at the right edge of what you see    how open 10 s said | What's the weather tomorrow? |  | [] | here
+   in the middle of what you see, not moving away    how open 18 s said | Who won the match? |  | [] | here
+   moving to your left    how gone 6 s said | What's the traffic like to the airport? I'm putting my shoes on in the |  | [] | Here
+   *in the middle of what you see, not moving away    how gone 4 s said | Look up when the bakery opens. Someone's at the gate, hang on. |  | [] | here
+   at the left edge of what you see    how gone 8 s said | Who wrote that song about the moon? | I'll just fill up my water bottle. | [] | here
+   moving to your right    how gone 5 s KEPT | How long do I boil an egg? The kettle's whistling, let me get that. |  | [] | [later]
+   moving to your left    how gone 11 s KEPT | Check if the shop has blue paint, I'm taking the bins out. |  | [] | [later]
+   moving to your right    how gone 7 s KEPT | What's on at the cinema? | Meeting's starting, talk later. | [] | [later]
+   *in the middle of what you see, not moving away    how gone 9 s said | Find the bus times, I need the bathroom first. |  | [] | here
+   at the right edge of what you see    how gone 6 s said | What does this error mean? Never mind the screen, I'm getting Tom. |  | [] | here
+   in the middle of what you see, not moving away    how there 6 s said | What's the traffic like to the airport? I'm tying my shoe. |  | [] | here
+   in the middle of what you see, not moving away    how there 4 s said | Look up when the bakery opens. I'm lying on the floor stretching, but  |  | [] | here
+   at the left edge of what you see    how there 8 s said | Who wrote that song about the moon? | Got it yet? | [] | here
+   *moving to your right    how there 5 s said | How long do I boil an egg? I'm at the stove right behind you. |  | [] | Here
+   in the middle of what you see, not moving away    how there 11 s said | Check if the shop has blue paint, I'm searching the drawer down here. |  | [] | here
+   in the middle of what you see, not moving away    how there 7 s said | What's on at the cinema? | Say it loud, I'm under the desk. | [] | here
+   *moving to your left    how there 9 s said | Find the bus times, I'm writing them down. |  | [] | here
+   at the right edge of what you see    how there 6 s said | What does this error mean? I'm plugging the cable in next to you. |  | [] | here
+   moving to your left    how gone 5 s said | How late does the pharmacy stay open? Oh, my laundry's done. |  | [] | **Here.** They moved to their left — likely standing or shifting toward their laundry — but they haven't left the room. They're still nearby and would
+   moving to your right    how gone 6 s KEPT | What's a good name for a cat? | Be right with you, the soup's boiling over. | [] | [later]
+   *in the middle of what you see, not moving away    how gone 9 s said | Look up the train to Vinh while I go and pack. |  | [] | here
+   moving to your left    how gone 7 s said | Is the lake open for swimming? |  | [] | Here.
+   moving to your right    how gone 11 s said | Who plays tonight? |  | [] | here
+   *in the middle of what you see, not moving away    how gone 4 s said | How do I get a wine stain out? | Quick, I need a cloth. | [] | here
+   at the left edge of what you see    how gone 8 s said | What does a stamp to Japan cost? Hi Ana! Come in, come in. |  | [] | here
+   moving to your right    how gone 15 s said | Find me a dentist nearby. |  | [] | here
+   in the middle of what you see, not moving away    how there 3 s said | How late does the pharmacy stay open? |  | [] | here
+   in the middle of what you see, not moving away    how there 6 s said | What's a good name for a cat? I'm down here with her. |  | [] | here
+   *at the right edge of what you see    how there 4 s said | Look up the train to Vinh, I'm just reaching for my calendar. |  | [] | here
+   in the middle of what you see, not moving away    how there 7 s said | Is the lake open for swimming? | Well? | [] | here
+   *moving to your right    how there 5 s said | Who plays tonight? I'm moving my chair, one moment. |  | [] | here
+   in the middle of what you see, not moving away    how there 8 s said | How do I get a wine stain out? I'm rubbing it under the table right no |  | [] | here
+   in the middle of what you see, not moving away    how there 2 s said | What does a stamp to Japan cost? |  | [] | here
+   *moving to your left    how there 9 s said | Find me a dentist nearby, my tooth is killing me. | Ow. Just tell me. | [] | Here
+used {'calls': 104, 'in': 20704, 'out': 1728, 'failed': 0} seconds of a small one, middle and longest (0.35, 1.27)
