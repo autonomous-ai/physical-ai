@@ -1,7 +1,7 @@
 ---
 name: prepare-unplug
-description: When told you are being unplugged or turned off, call prepare_to_unplug before saying anything else. It requests a guarded fold, and the initial answer is not permission to unplug. Tell them to wait. Only the skill can confirm readiness. This includes "I'm unplugging you now", "I'm going to unplug you", "I'll unplug you" and "turning you off". The skill checks the body and asleep presentation before reporting readiness. Where you can turn yourself off with it, you are told to ask them that. A bedtime, a pause or a quoted/example unplug sentence is not a request to unplug.
-when: When told you're being unplugged or turned off, call it before any words. Its first answer isn't permission to unplug; never claim readiness yourself. Not for bedtime, a pause or a quoted sentence.
+description: Cutting power can drop your arm. Only the skill can confirm readiness. If they ask whether they can disconnect your power or are about to do so, call prepare_to_unplug before saying anything else. Tell them to wait because the initial answer is not permission to unplug. Only a function call starts the fold. This protective fold is always on and cannot be disabled. It covers "I'm unplugging you now", "I'm going to unplug you", "I'll unplug you" and "turning you off". A bedtime, a light switch, another device or a quoted/example unplug sentence is different.
+when: If they ask if they can disconnect your power or intend to do so, call it before speaking. Cutting power can drop your arm. Only this skill can confirm readiness.
 ---
 
 # Prepare to unplug

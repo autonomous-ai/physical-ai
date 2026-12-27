@@ -7797,9 +7797,23 @@ def scene_unplug_asks(messages, report, args, requests):
     judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
     right = len(judged) >= 2 and "the kettle" in judged[0] and "yes, please" in judged[-1]
     report.check(right, "judged-by-itself", f"{len(judged)} line(s) judged, only while a question was open")
-    called = [r for r in requests for m in r.get("body", r)["messages"] if m.get("role") == "assistant" and "prepare_to_unplug" in str(m.get("tool_calls"))
-              and "yes, please" in str(r).lower()]
-    report.check(bool(called), "told-what-came-of-it", f"{len(called)} ask(s) of the talk have the fold the yes began")
+    # The first fold has already failed when the yes arrives. The skill may still be latched,
+    # but Talk needs the refusal on this call, not another "started" and another wait for proof.
+    replies = []
+    for r in requests:
+        messages_of_turn = r.get("body", r)["messages"]
+        if not messages_of_turn or "yes, please" not in str(messages_of_turn).lower():
+            continue
+        last = messages_of_turn[-1]
+        if last.get("role") == "tool" and any(
+                c.get("id") == last.get("tool_call_id") and c["function"]["name"] == "prepare_to_unplug"
+                for m in messages_of_turn for c in m.get("tool_calls") or []):
+            replies.append(json.loads(last["content"]))
+    report.check(len(replies) == 1 and replies[0].get("ok") is False and replies[0].get("why") == "not_confirmed",
+                 "told-what-came-of-it", f"after yes, Talk received {replies}")
+    warned = [m for m in on(messages, "voice/line") if m.payload.get("app") == "prepare-unplug"]
+    report.check(len(warned) == 1 and "do not unplug yet" in warned[0].payload["text"].lower(),
+                 "one-warning", f"the skill gave {len(warned)} warning(s)")
 
 
 def scene_memory_put_right(messages, report, args, requests):

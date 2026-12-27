@@ -5,12 +5,12 @@
     {"role": "tool", "first_ms": 300, "say": "I'm folding up. Shall I turn myself off?"},
     {"when": "they said next: \"hey lamp, no, i meant", "first_ms": 300, "say": "no"},
     {"when": "i meant the kettle", "first_ms": 400, "say": "Ah, the kettle."},
-    {"role": "tool", "first_ms": 300, "say": "Ah, the kettle. I'm getting up again."},
+    {"role": "tool", "when": "not_folded", "first_ms": 300, "say": "Ah, the kettle. I'll stay on."},
     {"when": "pulling your plug", "first_ms": 400, "calls": [{"name": "prepare_to_unplug", "arguments": {}}]},
     {"role": "tool", "first_ms": 300, "say": "I'm folding up. Shall I turn myself off?"},
     {"when": "they said next: \"hey lamp, yes, please", "first_ms": 300, "say": "yes"},
-    {"when": "yes, please", "first_ms": 400, "say": "Okay, I'll do that."},
-    {"role": "tool", "first_ms": 300, "say": "I'm turning myself off, wait a moment."},
+    {"when": "yes, please", "first_ms": 400, "say": "I'll check."},
+    {"role": "tool", "when": "not_confirmed", "first_ms": 300, "say": "I couldn't turn myself off."},
     {"again": true, "first_ms": 300, "say": "Okay."}
   ]
 }
