@@ -532,8 +532,12 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     assert_eq!(with.reads(&first), Finished::Yes);
     let one = with.told(|line| line.r#final && line.line != first.line);
     assert_eq!(count(&one), "call 6");
+    let mut next = with.asked();
+    // Not told as the radio: somebody waits there for an answer.
+    let turn = with.turn();
+    assert_eq!(turn.line, next.line);
+    assert_ne!(turn.state, TurnState::GoesOn);
     loop {
-        let next = with.asked();
         assert!(next.start_us > old && next.start_us < new);
         let n = usize::from(next.name_in_line.unwrap().word);
         assert_eq!(
@@ -543,6 +547,7 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
         if with.reads(&next) == Finished::Yes {
             break;
         }
+        next = with.asked();
     }
     let two = with.told(|line| line.r#final && count(line) == "call 4");
     assert!(two.start_us > one.start_us);

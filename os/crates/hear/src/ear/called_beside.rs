@@ -255,6 +255,10 @@ impl Ear {
             // even if it was a hearing of its own.
             if let Some(next_us) = self.calls.first().map(|call| call.began_us) {
                 self.begins_better();
+                // Whoever calls is waited for: only what is left after the last of them goes on by itself.
+                if let Some(turn) = self.lines.beside(false, monotonic_us()) {
+                    self.say_turn(&turn);
+                }
                 self.hears_whole(next_us);
             }
         } else if first {

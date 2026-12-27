@@ -748,12 +748,15 @@ struct JustSaid {
 }
 
 /// A line heard lately: its id, its words, who said it, and when it came.
+#[derive(Clone)]
 struct LineKept {
     id: String,
     words: String,
     by: Sayer,
     /// As [`Line::care`].
     care: bool,
+    /// The speaker's end, independent of when the answer began.
+    ended_us: Option<u64>,
     at_us: u64,
 }
 
@@ -1630,10 +1633,11 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     )
 }
 
-/// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
-/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
-pub const SEES_NOTHING: &str =
-    "What you have noticed with your eyes by yourself in the last minute: nothing.";
+/// What the talker is told when the stream has said nothing of what it sees: it can't think, it was
+/// shown no picture yet, or memory forgot. None of them says that nothing was there. Told nothing, it made
+/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec). How to know
+/// what is there now [`see::TOLD`] says, where it is offered.
+pub const SIGHT_UNTOLD: &str = "What your eyes saw by themselves lately you haven't been told.";
 
 /// What the thinking is aware of, as `world/state` has it (`signals.mind`, contract 0.162), and what it
 /// saw: the camera's pictures go to the stream alone, so its words for them are the talker's eyes
@@ -1651,7 +1655,7 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
     if aware.is_none() && saw.is_none() && people.is_none() {
         return None;
     }
-    let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
+    let sees = saw.map_or(SIGHT_UNTOLD.to_owned(), |saw| {
         format!(
             "What you saw {}, and all you saw (the rest you haven't seen yet): {}",
             since(saw.at_us),
@@ -2231,23 +2235,29 @@ impl Mind {
         if !line.is_note() && line.care && (own.harm || own.turn || !theirs) {
             self.held.needs(&line.line, &by, own.harm);
         }
-        if let Ok(mut lines) = self.lines.lock() {
-            for (earlier, care) in earlier {
-                lines.push_back(LineKept {
-                    id: earlier.line.clone(),
-                    words: earlier.words.clone(),
-                    by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
-                    care: care.turn,
-                    at_us: clock::now_us(),
-                });
-            }
-            lines.push_back(LineKept {
-                id: line.line.clone(),
-                words: line.words.clone(),
-                by: by.clone(),
-                care: line.care,
+        // Keep the same view of each speaker in recent lines and in an answer nobody heard.
+        let beside: Vec<_> = earlier
+            .into_iter()
+            .map(|(earlier, care)| LineKept {
+                id: earlier.line.clone(),
+                words: earlier.words.clone(),
+                by: Sayer::seen(earlier.face.as_deref(), world.as_ref()),
+                care: care.turn,
+                ended_us: earlier.ended_us,
                 at_us: clock::now_us(),
-            });
+            })
+            .collect();
+        let newest = LineKept {
+            id: line.line.clone(),
+            words: line.words.clone(),
+            by,
+            care: line.care,
+            ended_us: line.was.as_ref().and_then(|was| was.ended_us),
+            at_us: clock::now_us(),
+        };
+        if let Ok(mut lines) = self.lines.lock() {
+            lines.extend(beside.iter().cloned());
+            lines.push_back(newest.clone());
             while lines.len() > LINES_KEPT {
                 lines.pop_front();
             }
@@ -2266,15 +2276,7 @@ impl Mind {
         }
         // A sound with no words asks nothing of its own, unless the lamp was called by it.
         if line.worded() || line.why.is_some() {
-            let care = line.care;
-            let whose = held::Whose { by, care };
-            (self.held).answering(
-                &line.line,
-                whose,
-                &line.words,
-                &line.earlier,
-                clock::now_us(),
-            );
+            self.held.answering(newest, beside);
         }
         let asked = std::time::Instant::now();
         let mut answer = Answer {
@@ -4345,7 +4347,7 @@ impl Mind {
         let mut ask = self.task_ask(id, line, person.clone());
         if let Some((one, _)) = named {
             ask.cause = Some(one.line.clone());
-            ask.line_us = one.ended_us.or(ask.line_us);
+            ask.line_us = one.ended_us;
         }
         let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
@@ -4584,9 +4586,7 @@ impl Mind {
                 return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
             }
             Reservation::Busy => return (None, serde_json::json!({"ok":false,"why":"busy"})),
-            // Independent work can still go alongside without borrowing
-            // the first job's questions or the answers to them.
-            Reservation::OtherJob | Reservation::Direct => answer.work_asked.push(ask.id.clone()),
+            Reservation::Direct => answer.work_asked.push(ask.id.clone()),
         }
         // A forget before selection must not fall through to a bare request.
         let senses = self.senses.clone();

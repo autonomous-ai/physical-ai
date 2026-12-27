@@ -770,6 +770,56 @@ fn a_talk_taken_back_is_quiet_at_once() {
     assert_eq!(*lamp.heard.lock().unwrap(), [2]);
 }
 
+/// What its asker heard is said before it takes the words back for it, and is read before: a mute and a settled "wait" that come
+/// in the same moment as the taking back end the words as that person's, every time.
+#[test]
+fn words_taken_back_in_the_moment_of_a_mute_or_a_wait_end_by_the_person() {
+    let mut lamp = Lamp::new();
+    let mut gate = (lamp.bus)
+        .publisher_declared(GateMaySay::TOPIC, &GateMaySay::declaration(), "gate")
+        .unwrap();
+    let mut mind = (lamp.bus)
+        .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "mind")
+        .unwrap();
+    for n in 0..12 {
+        let all = GateMaySay {
+            may: MaySay::All,
+            ends_before_us: None,
+        };
+        gate.publish_json(monotonic_us(), &all).unwrap();
+        thread::sleep(Duration::from_millis(50));
+        let id = format!("c-{n}");
+        let words = talk(1, "One two three four. ", json!({"talk": format!("t-{n}")}));
+        let goal = lamp.goal(&id, words).unwrap();
+        // At another place of the service's round each time.
+        thread::sleep(Duration::from_millis(20 + n));
+        let now = monotonic_us();
+        let why = if n % 2 == 0 {
+            let muted = GateMaySay {
+                may: MaySay::Nothing,
+                ends_before_us: Some(now),
+            };
+            gate.publish_json(now, &muted).unwrap();
+            "shut"
+        } else {
+            let wait = json!({"line": format!("l-{n}"), "called": {"open": false}, "waited_ms": 0, "at_us": now,
+                "kind": "pause", "settled": true, "ended_us": now});
+            mind.publish_json(now, &wait).unwrap();
+            "user_interrupted"
+        };
+        (lamp.client)
+            .cancel(&format!("{id}-back"), &goal, Duration::from_secs(3))
+            .unwrap();
+        let end = lamp.outcome();
+        assert_eq!(end.ask, id);
+        assert_eq!(
+            (end.why.as_deref(), end.by.as_deref()),
+            (Some(why), Some("person")),
+            "{n}"
+        );
+    }
+}
+
 /// A person's stop, which the gate passes on, ends it, and says that a person did.
 #[test]
 fn a_stop_ends_it() {

@@ -89,6 +89,8 @@ struct Saying {
     begun: Option<u64>,
     /// Who ended it, once somebody has.
     ended_by: Option<(&'static str, Option<String>)>,
+    /// A person told the lamp to stop since it was asked, or to wait: how its words end if its asker takes them back now.
+    quieted: Option<&'static str>,
 }
 
 /// A line said to the lamp whose answer nobody has heard yet.
@@ -137,6 +139,16 @@ pub fn of_a_talk(line: &SaidLine) -> bool {
 const GATE: &str = "pai-gate";
 /// A person, as an outcome names them.
 const PERSON: &str = "person";
+
+/// Why words end that a person stopped so.
+fn why_stopped(by: StopBy) -> &'static str {
+    match by {
+        StopBy::Said => "stopped",
+        StopBy::Touch => "touched",
+        // They may want the rest: `pai-mind` keeps it.
+        StopBy::Wait => "user_interrupted",
+    }
+}
 
 impl Desk {
     /// The first of an ask's words. Refused, nothing is told of it: its asker has the answer.
@@ -206,6 +218,7 @@ impl Desk {
             words,
             begun: None,
             ended_by: None,
+            quieted: None,
         };
         // Its sound may be there at once: what may not be said is over before anything looks for sound.
         if let Some(may) = &self.may_say {
@@ -230,20 +243,17 @@ impl Desk {
     pub fn cancel(&mut self, id: &str) -> bool {
         let saying = self.asks.iter_mut().find(|one| one.ask.id == id);
         saying.is_some_and(|saying| {
-            let source = saying.ask.source.clone();
-            saying.end("cancelled", source);
+            match saying.quieted {
+                Some(why) => saying.end(why, Some(PERSON.to_owned())),
+                None => saying.end("cancelled", saying.ask.source.clone()),
+            }
             true
         })
     }
 
     /// A person's stop: all that was asked before they said it ends.
     pub fn stop(&mut self, stop: &GateStop) {
-        let why = match stop.by {
-            StopBy::Said => "stopped",
-            StopBy::Touch => "touched",
-            // They may want the rest: `pai-mind` keeps it.
-            StopBy::Wait => "user_interrupted",
-        };
+        let why = why_stopped(stop.by);
         for saying in &mut self.asks {
             if saying.ask.asked_us <= stop.said() {
                 saying.end(why, Some(PERSON.to_owned()));
@@ -388,6 +398,20 @@ impl Desk {
         }
         if !verdict.settled {
             return;
+        }
+        // The stop itself comes from the gate (`Desk::stop`). The mind hears this verdict too and takes its words back,
+        // which may be here first: it was that person all the same.
+        let by = match verdict.kind {
+            Some(CallKind::Stop) => Some(StopBy::Said),
+            Some(CallKind::Pause) => Some(StopBy::Wait),
+            _ => None,
+        };
+        if let Some(by) = by {
+            // What was asked since they said it isn't what they stopped.
+            let before = |ask: &Ask| verdict.ended_us.is_none_or(|said| ask.asked_us <= said);
+            for saying in self.asks.iter_mut().filter(|saying| before(&saying.ask)) {
+                saying.quieted = Some(why_stopped(by));
+            }
         }
         self.settled(&verdict.line, verdict.called.open);
     }
@@ -643,11 +667,13 @@ impl Saying {
         self.waits_still() && !self.ask.answers() && (!ask.waits || ask.answers())
     }
 
-    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked.
+    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked. For as long as a person wants
+    /// quiet it is theirs, also of an answer that was on its way here as they asked for it. In a fault it is the gate's.
     fn goes_by(&mut self, may: &GateMaySay) {
         let unheard = self.begun.is_none() && !may.lets(self.ask.rings);
         if unheard || may.ends(self.ask.asked_us) {
-            self.end("shut", Some(GATE.to_owned()));
+            let by = may.ends_before_us.map_or(GATE, |_| PERSON);
+            self.end("shut", Some(by.to_owned()));
         }
     }
 

@@ -121,6 +121,7 @@ impl Pending {
             then: None,
             for_person: None,
             tell: false,
+            stop_requested: false,
         }
     }
 }
