@@ -55,7 +55,8 @@
 //! follows a line to somebody else the point waits until it is judged ([`Said::to_others`]).
 //!
 //! It goes on, once "let me look" is said, for as long as the talk looks something up for them (`signals.looking`): it is
-//! still at their answer. What came, their next line, a stop and a mute end the look, and this with it.
+//! still at their answer. What came, a stop and a mute end the look, and this with it; another line that it answers ends
+//! this alone.
 //!
 //! **Work that waits for a person's answer** (`self.tasks`, `waits_for: person`) is the only work in which nothing goes on
 //! without them, so the ring says it by itself: one soft arc goes round in the standing colour as the work begins to wait
@@ -138,8 +139,8 @@ pub struct Said {
     pub for_it: Option<String>,
     /// The light that shows, whoever asked for it, under any sign of its own.
     pub light: Option<Light>,
-    /// Whether the talk looks something up for somebody (`signals.looking`).
-    pub looks: bool,
+    /// The lines for which the talk looks something up (`signals.looking`).
+    pub looks: Vec<String>,
     /// The newest work that waits for a person's answer: its number, and its question's.
     pub waits: Option<(u64, Option<u64>)>,
     /// Whether the lamp thinks of an answer or says it. Not the world's: the planner knows it from the voice itself.
@@ -147,12 +148,6 @@ pub struct Said {
 }
 
 impl Said {
-    /// Whether the lamp is still at somebody's answer though its voice rests: it looks something up for them, and nobody
-    /// is saying another line to it.
-    pub fn still_looks(&self) -> bool {
-        self.looks && !self.talks && self.call.is_none() && self.line.is_none()
-    }
-
     pub fn of(view: &WorldView) -> Self {
         Self {
             line: line_for_it(view).map(str::to_owned),
@@ -163,7 +158,9 @@ impl Said {
             unjudged: unjudged(view),
             to_others: to_others(view),
             for_it: for_it(view).map(str::to_owned),
-            looks: (view.signals.as_ref()).is_some_and(|now| !now.looking.is_empty()),
+            looks: (view.signals.iter())
+                .flat_map(|now| now.looking.iter().map(|look| look.line.clone()))
+                .collect(),
             waits: waits(view),
             talks: false,
             light: (view.lamp.as_ref())
@@ -433,6 +430,19 @@ fn point(clock_id: &str, now_us: u64, standing: Option<&Light>) -> ActRequest {
 }
 
 impl Notice {
+    /// Whether the lamp is still at somebody's answer though its voice rests: it looks something up for the line it answered
+    /// last, and nobody is saying another to it. For an older line they have gone on to something else.
+    pub fn still_looks(&self, said: &Said) -> bool {
+        let last = said.for_it.as_ref().or(self.line.as_ref());
+        // Not known just after a start: then nothing says that they have.
+        let theirs = last.is_none_or(|line| said.looks.contains(line));
+        !said.looks.is_empty()
+            && theirs
+            && !said.talks
+            && said.call.is_none()
+            && said.line.is_none()
+    }
+
     /// That it thinks, for as long as it does: asked as it begins, in the place of the lift for the
     /// line that is over, and asked on. True with the ask that begins it. It doesn't begin at a line
     /// that may well have been for somebody else; one that goes round already goes on. It says which
@@ -964,11 +974,13 @@ mod tests {
     #[test]
     fn it_is_at_their_answer_while_it_looks_something_up() {
         let looks = || Said {
-            looks: true,
+            for_it: Some("l-1".into()),
+            looks: vec!["l-1".into()],
             ..Said::default()
         };
-        assert!(looks().still_looks());
-        assert!(!Said::default().still_looks());
+        let still = |said: &Said| Notice::default().still_looks(said);
+        assert!(still(&looks()));
+        assert!(!still(&Said::default()));
         for ends in [
             Said {
                 talks: true,
@@ -983,8 +995,35 @@ mod tests {
                 ..looks()
             },
         ] {
-            assert!(!ends.still_looks(), "{ends:?}");
+            assert!(!still(&ends), "{ends:?}");
         }
+    }
+
+    /// "Let me look", and then they ask for something else and have their answer: they have gone on, and the point of the
+    /// first is not taken up again, though that look goes on. A line for somebody else ends nothing: they still wait.
+    #[test]
+    fn a_look_for_an_older_line_shows_no_point() {
+        let looks = |for_it: Option<&str>, lines: &[&str]| Said {
+            for_it: for_it.map(str::to_owned),
+            looks: lines.iter().map(|line| (*line).to_owned()).collect(),
+            ..Said::default()
+        };
+        let mut notice = Notice::default();
+        let mut points = |now: u64, said: &Said| {
+            let thinks = notice.still_looks(said);
+            (notice.thinks(now * S, "boot", thinks, Some(said), all(true))).is_some()
+        };
+        assert!(points(1, &looks(Some("l-1"), &["l-1"])));
+        assert!(
+            points(2, &looks(None, &["l-1"])),
+            "a line for somebody else"
+        );
+        assert!(!points(3, &looks(Some("l-2"), &["l-1"])), "the time, told");
+        assert!(!points(4, &looks(None, &["l-1"])), "nor later");
+        assert!(
+            points(5, &looks(Some("l-3"), &["l-1", "l-3"])),
+            "its own look"
+        );
     }
 
     fn signed(at_us: u64) -> Said {
