@@ -629,6 +629,20 @@ new one comes to that line all the same, its answer is refused (`answered`), so 
 
 A mind that runs and hangs is still there by this, and then nobody answers: not covered yet.
 
+**A timer or a reminder that is due** is told all the same (`rung.rs`): it is a promise, and its plain words need no
+model. `pai-act` reads `schedule/due` too. While `world/state` says that the mind is `gone`, and the bus names none
+that came since, it says what `pai-mind` says without a model (`pai_msgs::ring_words`: "Your timer is done. rice"), by
+the same turn and the same gate as the mind's own ask. Heard to its end, or stopped by a person, it acknowledges it to
+`pai-schedule`, which then names the next. Otherwise it is asked for again with the schedule's next word.
+
+- **Told once:** its asks begin as the mind's for the same delivery do (`ScheduleDue::asks_begin`). So it waits for one the
+  mind asked before it went, and a mind that comes back finds this one, or its end, and doesn't tell it again.
+- **How the plain words begin** is kept as sound. If the voice couldn't make the rest without the internet, they aren't
+  begun again before it is back.
+- **Not** what only a mind can do: what the lamp was to do itself at that time (`yours`), and a skill's news. They wait.
+- **Not** at the lamp's start before the world has heard from any mind: nobody is gone then. A mind that never comes up at
+  all isn't covered yet.
+
 ## A lamp nobody can think for
 
 The stream chooses when the lamp stands and folds (`stand`, `fold`, contract 0.119). While it

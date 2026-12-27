@@ -270,6 +270,8 @@ pub enum Ask {
         by: AskedBy,
         priority: Priority,
     },
+    /// What was due was told while no mind is there: `body` says so, as `pai-schedule` takes it.
+    Rang { id: String, body: Value },
     /// A change of the volume, of the light, or of a timer or reminder, by its name.
     Call {
         /// Whose it is, when it isn't the lamp's own ([`ActRequest::source`]).
@@ -392,6 +394,7 @@ impl Ask {
             | Self::Sound { id, .. }
             | Self::Skill { id, .. }
             | Self::Timer { id, .. }
+            | Self::Rang { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
             | Self::Unlight { id, .. }
