@@ -2593,10 +2593,19 @@ fn a_line_begun_in_a_talk_keeps_it_open_until_it_is_judged_and_a_televisions_ope
     says(&mut run, "l-1", T0 + 22 * S, T0 + 25 * S);
     assert!(!open(&mut run, T0 + 25 * S));
     assert!(!of_a_talk(&mut run, T0 + 25 * S));
-    run.world.name_heard(T0 + 25 * S);
+    run.world.name_heard("l-1", T0 + 25 * S);
     says(&mut run, "l-1", T0 + 25 * S, T0 + 45 * S);
     assert!(open(&mut run, T0 + 45 * S));
     assert!(of_a_talk(&mut run, T0 + 45 * S));
+
+    // Two begin in the same moment, and one of them calls it: what the other one says is of no talk (tests-9674 on
+    // #12992, 27 Dec: the ring stayed lit until they were done).
+    let mut run = talked();
+    at_the_line(&mut run, "hers", "speaking", T0 + 22 * S, T0 + 22 * S);
+    says(&mut run, "his", T0 + 22 * S, T0 + 23 * S);
+    run.world.name_heard("hers", T0 + 23 * S);
+    says(&mut run, "his", T0 + 23 * S, T0 + 30 * S);
+    assert!(!of_a_talk(&mut run, T0 + 30 * S));
 }
 
 /// A room where people talk among themselves, a line every 3 s: each line
@@ -3490,6 +3499,31 @@ fn a_wait_the_gate_knows_of_is_told_while_the_gate_says_it() {
     run.feed(Input::GateHold, "gate", T0 + 6 * S, waits);
     run.feed(Input::GateHold, "gate", T0 + 7 * S, json!({"scopes": []}));
     assert_eq!(told(&mut run, T0 + 7 * S), None);
+}
+
+/// A touch opened its ear (`call/open`, contract 0.435): told while the mind says so, and no longer than it holds.
+#[test]
+fn an_ear_a_touch_opened_is_told_until_it_shuts() {
+    let mut run = Replay::new();
+    let told = |run: &mut Replay, at_us| {
+        let signals = run.world.view(at_us, false).signals.unwrap();
+        signals.open.map(|ear| ear.since_us)
+    };
+    let open =
+        |until_us: u64| json!({"open": {"why": "touch", "since_us": T0, "until_us": until_us}});
+    run.feed(Input::CallOpen, "call", T0, open(T0 + 2 * S));
+    assert_eq!(told(&mut run, T0 + S), Some(T0));
+    assert_eq!(
+        told(&mut run, T0 + 2 * S),
+        None,
+        "over, though nobody has said so yet"
+    );
+    run.feed(Input::CallOpen, "call", T0 + 2 * S, open(T0 + 9 * S));
+    assert_eq!(told(&mut run, T0 + 4 * S), Some(T0));
+    assert_eq!(told(&mut run, T0 + 6 * S), None, "not renewed for 3 s");
+    run.feed(Input::CallOpen, "call", T0 + 7 * S, open(T0 + 9 * S));
+    run.feed(Input::CallOpen, "call", T0 + 8 * S, json!({}));
+    assert_eq!(told(&mut run, T0 + 8 * S), None);
 }
 
 #[test]

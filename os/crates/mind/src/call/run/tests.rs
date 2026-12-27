@@ -7,10 +7,10 @@ use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActProgress, ActRequest, CallKind, CallPause, CallVerdict, CalledWhy, Finished, GateHold,
-    GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay, OverWhat,
-    SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying, VoiceState,
-    WorldState,
+    ActProgress, ActRequest, CallKind, CallOpen, CallPause, CallVerdict, CalledWhy, Finished,
+    GateHold, GateMaySay, GateSenses, GateStop, HearingHeard, HearingLine, HearingWord, MaySay,
+    OverWhat, SaidLine, SpeakerPlayed, StopBy, StopHeard, StopSettled, TouchEvent, VoiceSaying,
+    VoiceState, WorldState,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -660,6 +660,16 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
     let mut gate = (lamp.bus)
         .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
         .unwrap();
+    let mut opens = (lamp.bus)
+        .subscribe_typed(CallOpen::TOPIC, "test", CallOpen::TYPE)
+        .unwrap();
+    // Whether any said since the last look has the ear open, and why.
+    let mut told = move || {
+        let said = std::iter::from_fn(|| opens.recv(Duration::ZERO).unwrap());
+        said.filter_map(|said| said.parse::<CallOpen>().unwrap().open)
+            .last()
+            .map(|ear| ear.why)
+    };
     let mut taps = |contact: u64, stopped: bool| {
         let now = monotonic_us();
         let began_us = now - 100_000;
@@ -688,9 +698,11 @@ async fn a_tap_calls_when_the_gate_asked_no_stop_for_that_hand() {
     lamp.says("l-1", "What time is it?");
     let stopped = lamp.settled("l-1").await;
     assert_ne!(stopped.called.why, Some(CalledWhy::Touch));
+    assert_eq!(told(), None, "a tap that stopped it opens nothing");
     lamp.room();
     taps(2, false);
     tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(told(), Some(CalledWhy::Touch), "before a word is said");
     lamp.says("l-2", "What time is it?");
     let stopped_nothing = lamp.settled("l-2").await;
     assert_eq!(stopped_nothing.called.why, Some(CalledWhy::Touch));

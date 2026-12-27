@@ -194,7 +194,7 @@ fn until(
 fn a_call_and_an_answer_then_a_follow_up_in_the_window() {
     let mut world = World::new();
     world.faces(&faces(vec![face("f1", true)]), T0);
-    world.name_heard(T0);
+    world.name_heard("l-1", T0);
     world.voice_state(&state(Voice::Listening), T0);
     world.heard(&heard("what time is it", true, 7), T0 + 2 * S);
     world.voice_state(&state(Voice::Thinking), T0 + 2 * S);
@@ -826,7 +826,7 @@ fn a_talk_is_over_when_the_program_that_owes_its_last_line_begins_again() {
             look(&mut world, &mut ears, &mut counts);
         }
         let (now, line) = (monotonic_us(), format!("l-{hears_again}"));
-        world.name_heard(now - 16 * S);
+        world.name_heard("l-1", now - 16 * S);
         let turn = |state: &str, at: u64| -> HearingTurn {
             serde_json::from_value(
                 serde_json::json!({"line": line, "state": state, "since_us": at}),
