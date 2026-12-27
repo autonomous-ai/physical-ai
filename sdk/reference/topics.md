@@ -4004,7 +4004,7 @@ Fields of `LightRequest` (`crates/msgs/src/arbitration.rs`):
 | `drawn` | object, see [`DrawnLight`](#type-drawnlight) (may be absent) | px | A light over time, if the asker draws one: `pai-light` plays it, and the ring is given `pixels` alone. |
 | `id` | string (may be absent) | — | This ask's own id (Brain v3's contract 0.23): the ring then ends it with exactly one end on `act/progress` whose `ask` is this. |
 | `cause` | string (may be absent) | — | What it was asked for (a line's or an impulse's id), carried to the outcome. |
-| `gone` | object, see [`LightGone`](#type-lightgone) (may be absent) | — | Why a light goes before its time, on a request that gives it back (contract 0.476): the end of the ask that had it then says so. |
+| `gone` | object, see [`LightGone`](#type-lightgone) (may be absent) | — | Why a light goes before its time, on a request that gives it back (contract 0.477): the end of the ask that had it then says so. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -9213,7 +9213,7 @@ A light asked for that lapses (`light/request`): a skill's glow, or anything els
 | `drawn` | object, see [`DrawnLight`](#type-drawnlight) (may be absent) | px | A light over time, if the asker draws one: `pai-light` plays it, and the ring is given `pixels` alone. |
 | `id` | string (may be absent) | — | This ask's own id (Brain v3's contract 0.23): the ring then ends it with exactly one end on `act/progress` whose `ask` is this. |
 | `cause` | string (may be absent) | — | What it was asked for (a line's or an impulse's id), carried to the outcome. |
-| `gone` | object, see [`LightGone`](#type-lightgone) (may be absent) | — | Why a light goes before its time, on a request that gives it back (contract 0.476): the end of the ask that had it then says so. |
+| `gone` | object, see [`LightGone`](#type-lightgone) (may be absent) | — | Why a light goes before its time, on a request that gives it back (contract 0.477): the end of the ask that had it then says so. |
 
 <a id="type-linkedaccount"></a>
 

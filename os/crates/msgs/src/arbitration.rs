@@ -111,7 +111,7 @@ pub struct LightRequest {
     /// outcome. Only with an `id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
-    /// Why a light goes before its time, on a request that gives it back (contract 0.476): the end of the ask that had it
+    /// Why a light goes before its time, on a request that gives it back (contract 0.477): the end of the ask that had it
     /// then says so. Without it that ask was done, as one whose time is up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gone: Option<LightGone>,
