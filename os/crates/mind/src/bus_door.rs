@@ -1740,6 +1740,11 @@ impl Senses for BusSenses {
         engines.filter(|engines| engines.check().is_ok())?.default
     }
 
+    fn first_talk_ms(&self) -> Option<u64> {
+        let met = self.kept::<pai_msgs::SetupMeeting>(pai_msgs::SetupMeeting::TOPIC);
+        met.filter(|met| met.check().is_ok())?.began_ms
+    }
+
     fn accounts(&self, line: &str) -> Value {
         use crate::status::{self, why};
         use pai_msgs::ServicesLinkedReply;

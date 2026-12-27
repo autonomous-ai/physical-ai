@@ -994,6 +994,11 @@ pub trait Senses: Send + Sync + 'static {
     fn agent(&self) -> Option<String> {
         None
     }
+    /// When its first talk with a person began (`setup/meeting`, contract 0.212), on the wall clock: none by default,
+    /// before there was one, and on a lamp set up before that was kept.
+    fn first_talk_ms(&self) -> Option<u64> {
+        None
+    }
     /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
     /// default. Blocking, as [`Senses::status`].
     fn accounts(&self, _line: &str) -> Value {
@@ -5242,7 +5247,14 @@ impl Mind {
             status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
             status::ACCOUNTS => senses.accounts(&asked_in),
             status::YOURSELF => {
-                status::runs_on(&model.name(), model.by_their_key(), senses.agent())
+                let since = senses.first_talk_ms().zip(clock::wall_ms());
+                let since = since.and_then(|(talk, now)| now.checked_sub(talk));
+                status::runs_on(
+                    &model.name(),
+                    model.by_their_key(),
+                    senses.agent(),
+                    since.map(|ms| ago(Duration::from_millis(ms))),
+                )
             }
             status::COMPUTER => status::with_agent(senses.status(of), senses.agent()),
             _ => senses.status(of),

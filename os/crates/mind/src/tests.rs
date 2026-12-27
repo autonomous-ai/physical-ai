@@ -15803,7 +15803,7 @@ async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
         [
             json!({"ok": true, "volume": 40}),
             // The scripted model has no name.
-            json!({"ok": true, "agent_on_you": "hermes", "not_known_just_now": ["language_model"]}),
+            json!({"ok": true, "agent_on_you": "hermes", "not_known_just_now": ["language_model", "first_talk_with_anybody"]}),
             json!({"ok": true, "linked": ["Gmail"]}),
             json!({"ok": false, "why": status::why::UNKNOWN})
         ]
@@ -15887,6 +15887,27 @@ fn the_agent_it_runs_on_is_read_from_the_bus() {
         tasks.publish_json(pai_bus::monotonic_us(), &said).unwrap();
         assert_eq!(senses.agent().as_deref(), name);
     }
+}
+
+/// "How long have you been here?": since its first talk, also once all of the meeting is over and nobody says it any more.
+#[test]
+fn since_when_people_talk_with_it_is_read_from_the_bus() {
+    use pai_msgs::SetupMeeting;
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.first_talk_ms(), None);
+    let mut setup = bus
+        .publisher_declared(SetupMeeting::TOPIC, &SetupMeeting::declaration(), "setup")
+        .unwrap();
+    let mut met = SetupMeeting::default();
+    setup.publish_json(pai_bus::monotonic_us(), &met).unwrap();
+    assert_eq!(senses.first_talk_ms(), None, "nobody has talked with it");
+    met.began_ms = Some(1_000);
+    met.ended_ms = Some(2_000);
+    setup.publish_json(pai_bus::monotonic_us(), &met).unwrap();
+    drop(setup);
+    assert_eq!(senses.first_talk_ms(), Some(1_000));
 }
 
 /// How a person wrote that they would like the lamp to be, until they clear it: told right after who it

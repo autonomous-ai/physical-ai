@@ -9,7 +9,8 @@
 //!   (`setup/language`, `setup/voice`, setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
 //!   looking (`consent/state`, `pai-voice`), each as what it allows.
 //! - `yourself` ([`runs_on`]): the model that answers this talk, which the mind knows itself, and the
-//!   agent its longer work goes to on the robot (`tasks/engines`, `pai-tasks`). Who asks what it is
+//!   agent its longer work goes to on the robot (`tasks/engines`, `pai-tasks`), and how long ago its first talk with
+//!   anybody was (`setup/meeting`, `pai-setup`). Who asks what it is
 //!   doesn't ask for a setting: named among them, it looked for 11 of 22 (26 Dec).
 //! - `accounts`: asked of `pai-services` (`services/linked`), which keeps the links and says no when
 //!   nobody can tell that it is their owner who asks. For a person's line alone.
@@ -42,7 +43,8 @@ pub fn tool() -> Value {
             \"settings\": your volume, your language, speaking pace, which voice you speak in, whether your camera is open, and whether \
             you may notice what people do and read their faces. \
             \"visit_sharing\": whether the person asking lets you tell others they came by. Their own permission, read in private. \
-            \"yourself\": which language model you think with, and which agent (Hermes, OpenClaw) does your longer jobs.",
+            \"yourself\": which language model you think with, which agent (Hermes, OpenClaw) does your longer jobs, and \
+            when you first talked with anybody, so how long you have been here.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string",
                 "enum": ([&OF[..], &[YOURSELF, VISITS]].concat())}},
             "required": ["of"]},
@@ -64,16 +66,25 @@ pub fn told(mut answer: Value) -> Value {
     answer
 }
 
-/// `yourself`: the `model` that would answer now, whether it is a person's own `by_their_key`, and the
-/// robot's own `agent`. One nobody can name is in `not_known_just_now`: the model named a wrong one with
+/// `yourself`: the `model` that would answer now, whether it is a person's own `by_their_key`, the robot's own `agent`,
+/// and how long ago its first `talk` with anybody was, in words. One nobody can name is in `not_known_just_now`: the model named a wrong one with
 /// nothing to go by (#8729).
-pub fn runs_on(model: &str, by_their_key: bool, agent: Option<String>) -> Value {
+pub fn runs_on(
+    model: &str,
+    by_their_key: bool,
+    agent: Option<String>,
+    talk: Option<String>,
+) -> Value {
     let model = (!model.is_empty()).then(|| match by_their_key {
         true => format!("{model}, with their own key"),
         false => model.to_owned(),
     });
     let (mut told, mut away) = (json!({"ok": true}), Vec::new());
-    for (what, name) in [("language_model", model), (AGENT, agent)] {
+    for (what, name) in [
+        ("language_model", model),
+        (AGENT, agent),
+        (FIRST_TALK, talk),
+    ] {
         match name {
             Some(name) => told[what] = json!(name),
             None => away.push(what),
@@ -97,6 +108,8 @@ pub fn with_agent(mut computer: Value, agent: Option<String>) -> Value {
 
 /// The robot's own agent, as the model is told it.
 const AGENT: &str = "agent_on_you";
+/// Since when people talk with it.
+const FIRST_TALK: &str = "first_talk_with_anybody";
 
 #[cfg(test)]
 mod tests {
@@ -105,17 +118,23 @@ mod tests {
     #[test]
     fn what_it_runs_on_is_named_or_told_as_not_known() {
         assert_eq!(
-            runs_on("deepseek-flash", false, Some("hermes".into())),
-            json!({"ok": true, "language_model": "deepseek-flash", "agent_on_you": "hermes"})
+            runs_on(
+                "deepseek-flash",
+                false,
+                Some("hermes".into()),
+                Some("9 days ago".into())
+            ),
+            json!({"ok": true, "language_model": "deepseek-flash", "agent_on_you": "hermes",
+                "first_talk_with_anybody": "9 days ago"})
         );
         assert_eq!(
-            runs_on("gpt-5-mini", true, None),
+            runs_on("gpt-5-mini", true, None, None),
             json!({"ok": true, "language_model": "gpt-5-mini, with their own key",
-                "not_known_just_now": ["agent_on_you"]})
+                "not_known_just_now": ["agent_on_you", "first_talk_with_anybody"]})
         );
         assert_eq!(
-            runs_on("", false, None)["not_known_just_now"],
-            json!(["language_model", "agent_on_you"])
+            runs_on("", false, None, None)["not_known_just_now"],
+            json!(["language_model", "agent_on_you", "first_talk_with_anybody"])
         );
         let computer = || json!({"ok": true, "work_goes_to": "robot"});
         assert_eq!(
