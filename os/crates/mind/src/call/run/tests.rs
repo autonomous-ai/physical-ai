@@ -1214,13 +1214,37 @@ async fn a_question_nobody_waits_for_is_closed() {
     let mut lamp = Lamp::new("closed", Some(model.clone()));
     pauses_there(&mut lamp, "l-1");
     model.has(2, 2).await;
-    for pauses in 2..=4 {
-        pause_from(&mut lamp, "l-1", None);
+    for (pauses, words) in [
+        (2, "what time is it in"),
+        (3, "what time is it in London"),
+        (4, "what time is it in London or"),
+    ] {
+        pause_with(&mut lamp, "l-1", None, words);
         model.has(2 * pauses, 2).await;
     }
-    lamp.says("l-1", "what time is it in London?");
+    lamp.says("l-1", "what time is it in London or Paris?");
     // Whom the whole line was said to.
     model.has(9, 1).await;
+}
+
+/// Faint sounds that come faster than the model answers: what it says of the words at the first pause ends the line at the
+/// one it is in, though that one was asked about for itself (Reviewer 1 on #13006, 27 Dec).
+#[tokio::test]
+async fn a_sound_without_a_word_closes_no_question_about_the_words() {
+    let model = Arc::new(AtAPause {
+        to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+        finished: Scripted::new(vec![
+            Turn::says(&["done"]).every(Duration::from_millis(600)),
+            Turn::says(&["done"]).every(Duration::from_secs(60)),
+        ]),
+    });
+    let mut lamp = Lamp::new("sound-between", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    pauses_there(&mut lamp, "l-1");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let until_us = pause_from(&mut lamp, "l-1", None);
+    let (_, said) = wait_for_pause(&mut pauses, until_us).await;
+    assert_eq!((said.until_us, said.finished), (until_us, Finished::Yes));
 }
 
 /// The name in an open line's words, as `pai-hear` tells them, is said on the bus as a call while the line
@@ -1277,10 +1301,14 @@ fn pauses_there(lamp: &mut Lamp, line: &str) -> u64 {
 }
 
 fn pause_from(lamp: &mut Lamp, line: &str, voice: Option<u64>) -> u64 {
+    pause_with(lamp, line, voice, "what time is it?")
+}
+
+fn pause_with(lamp: &mut Lamp, line: &str, voice: Option<u64>, words: &str) -> u64 {
     let until_us = monotonic_us();
     let sound = voice.map(|voice| json!({"for_ms":900, "voice":voice}));
     let line = json!({"line": line, "final": false, "called": {"open": false, "why": null},
-        "who": null, "start_us": until_us - 900_000, "words": "what time is it?",
+        "who": null, "start_us": until_us - 900_000, "words": words,
         "until_us": until_us, "sound": sound});
     lamp.lines.publish_json(monotonic_us(), &line).unwrap();
     until_us

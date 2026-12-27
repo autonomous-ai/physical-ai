@@ -147,6 +147,13 @@ fn reader(heard: &HearingLine) -> usize {
     usize::from(heard.again == Some(ReadAgain::Better))
 }
 
+/// The model is to be asked about the pause that `line` is in, once however often that is found.
+fn to_ask_at(pauses: &mut Vec<String>, line: &str) {
+    if !pauses.iter().any(|asked| asked == line) {
+        pauses.push(line.to_owned());
+    }
+}
+
 /// Both have the very same words, and they aren't known to be two voices'.
 fn no_word_since(before: &HearingLine, heard: &HearingLine) -> bool {
     let voice = |line: &HearingLine| line.sound.as_ref().and_then(|sound| sound.voice);
@@ -536,6 +543,8 @@ impl Call {
             return question == Question::Whom;
         };
         let at_pause = |at: u64| (line.pause.as_ref()).is_some_and(|pause| pause.until_us == at);
+        // Whether they have finished is asked of the words: a sound without one leaves it as it is.
+        let of_its_words = |at: u64| (line.pause.as_ref()).is_some_and(|pause| pause.is_of(at));
         match question {
             Question::Whom => true,
             // Of a stop word it says enough also where the line has gone on since.
@@ -543,7 +552,7 @@ impl Call {
                 at_pause(at) || line.word_asks.iter().any(|(of, _)| *of == at)
             }
             Question::WhomAfterAll => line.others == Answered::Asked,
-            Question::Finished(at) => at_pause(at) && !line.heard && line.ended_us.is_none(),
+            Question::Finished(at) => of_its_words(at) && !line.heard && line.ended_us.is_none(),
             Question::SoFar => !line.judged && line.asked.is_none(),
         }
     }
@@ -661,10 +670,14 @@ impl Call {
                 if !same && !first {
                     self.better.push(heard.line.clone());
                 }
+                // What was said of these words before waited for this reading alone.
+                if pause.done && pause.asked {
+                    to_ask_at(&mut self.pauses, &heard.line);
+                }
                 return;
             }
             if std::mem::take(&mut pause.over) && !pause.asked {
-                self.pauses.push(heard.line.clone());
+                to_ask_at(&mut self.pauses, &heard.line);
             }
             return;
         }
@@ -698,7 +711,7 @@ impl Call {
             unwaited: false,
             taken: false,
         });
-        self.pauses.push(heard.line.clone());
+        to_ask_at(&mut self.pauses, &heard.line);
     }
 
     /// The words of `heard`, a line still open, call the lamp as soon as they open with its name, as the
@@ -799,7 +812,7 @@ impl Call {
             pause.waited_us.push(asked_us);
             pause.middle = true;
             if !pause.over {
-                self.pauses.push(line.id.clone());
+                to_ask_at(&mut self.pauses, &line.id);
             }
         }
         Some(CallPause {
