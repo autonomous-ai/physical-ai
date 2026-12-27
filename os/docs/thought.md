@@ -315,7 +315,12 @@ closed the eyes, the camera stopped), nor one more than that before the newest, 
 stream saw before:** beside them, the moment gives the `seeing` answer of the last whole step
 that was shown one (`What you saw before, 3 s ago: "…"`, by when that picture was taken; a step
 shown none says the same on `thought/step`, as `last_saw`, contract 0.123), so what is new in front of it is
-what differs. A moment with a new picture never says "Nothing new". If nothing was heard or
+what differs. **Where the newest picture comes alone, the one it described last goes with it** (`Stream::described`): `Two
+pictures from your camera are attached: the one of 29 min ago, then the newest (0 s ago).` and `What you saw in the first: "…"`.
+While it says the same again, that one stays, so whatever has come since is new in front of it; once it says something else, that
+picture takes its place. By its words alone it wrote its last ones again: a red box stood on the desk for 39 minutes, and none of
+351 steps named it; with the two pictures 12 of 12 did (27 December, #13006). Shut eyes, a forget and a refused picture let it go; it
+is in memory alone, one at most. A moment with a new picture never says "Nothing new". If nothing was heard or
 happened, it says `Nothing heard or happened since your last step (3 s ago); only the picture is
 new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures held up to the
 camera went unremarked). It isn't said over an answer, a move that failed, a look-up under way or what one brought (`Happening::is_told`): they stand below it, under `What has happened since`. **A long quiet with someone there** is told too: `Nothing has been said

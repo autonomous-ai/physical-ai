@@ -4974,6 +4974,108 @@ fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
     assert_eq!(Now::of(&json!({"self": {}})).words(now), "");
 }
 
+/// Beside the newest picture goes the one it first described as it still does: while it says the same again that one stays,
+/// so what has come since is new in front of it. Once it says something else, that picture takes its place. Of pictures in
+/// which something moves it sees the change itself, and shut eyes and a forget keep none.
+#[tokio::test]
+async fn the_picture_it_described_goes_with_the_newest() {
+    let sees = |what: &str| -> Turn {
+        let step = format!("seeing: {what}\nlistening: nothing\nthought: quiet\nactions: none\n");
+        Turn::says(&[step.leak()])
+    };
+    let mut turns: Vec<Turn> = (0..6).map(|_| sees("they write in a notebook")).collect();
+    turns.extend((0..14).map(|_| sees("a red box beside the notebook")));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let picture = |at_us: u64, changed_pct: u8| Fresh {
+        frames: vec![Frame {
+            at_us,
+            jpeg: format!("small {at_us}").into_bytes(),
+            changed_pct: Some(changed_pct),
+            large: Some(format!("large {at_us}").into_bytes()),
+        }],
+        ..Fresh::default()
+    };
+    // Which pictures each step was sent, by when they were taken.
+    let sent = |n: usize| -> Vec<u64> {
+        let asked = json!(model.asked()[n].messages).to_string();
+        let of = |at: &u64| asked.contains(&base64(format!("large {at}").as_bytes()));
+        (1..=9)
+            .map(|second| second * 10_000_000)
+            .filter(of)
+            .collect()
+    };
+    for n in 1..=5u64 {
+        let at = n * 10_000_000;
+        stream.poll(at, &awake(), picture(at, 0));
+        // The step that began as the one before ended had that one's picture, and ends first.
+        until_said(&mut stream, at + 1, &awake()).await;
+        until_said(&mut stream, at + 2, &awake()).await;
+    }
+    let asked = model.asked();
+    let at = |second: u64| {
+        let words = format!("large {}", second * 10_000_000);
+        asked.iter().position(|ask| {
+            json!(ask.messages)
+                .to_string()
+                .contains(&base64(words.as_bytes()))
+        })
+    };
+    assert_eq!(sent(at(1).unwrap()), [10_000_000], "nothing described yet");
+    let pairs: Vec<Vec<u64>> = (0..asked.len()).map(sent).collect();
+    // The first stays beside the newest while it says the same.
+    assert!(
+        pairs.contains(&vec![10_000_000, 20_000_000])
+            && pairs.contains(&vec![10_000_000, 30_000_000]),
+        "{pairs:?}"
+    );
+    assert!(!pairs.contains(&vec![20_000_000, 30_000_000]), "{pairs:?}");
+    // It has said something new of a later one: that one now.
+    let last = pairs
+        .iter()
+        .rfind(|pair| pair.contains(&50_000_000))
+        .unwrap();
+    assert_eq!(*last, [30_000_000, 50_000_000], "{pairs:?}");
+    let told = asked
+        .iter()
+        .find(|ask| ask.words.contains("Two pictures"))
+        .unwrap();
+    assert!(
+        told.words.contains("Two pictures from your camera are attached: the one of 10 s ago, then the newest (0 s ago).\n\
+             What you saw in the first: \"they write in a notebook\"\n"),
+        "{}",
+        told.words
+    );
+    // Something moves: the ten, and no other.
+    let mut moves = picture(60_000_000, 9);
+    moves
+        .frames
+        .insert(0, picture(59_700_000, 0).frames.remove(0));
+    stream.poll(60_000_000, &awake(), moves);
+    until_said(&mut stream, 60_000_001, &awake()).await;
+    until_said(&mut stream, 60_000_002, &awake()).await;
+    let words = model
+        .asked()
+        .iter()
+        .rev()
+        .find(|ask| ask.words.contains("last 2 pictures"))
+        .map(|ask| ask.words.clone());
+    assert!(words.is_some_and(|words| words.contains("What you saw before, ")));
+    // Shut eyes let it go.
+    stream.eyes_closed();
+    let before = model.asked().len();
+    stream.poll(70_000_000, &awake(), picture(70_000_000, 0));
+    until_said(&mut stream, 70_000_001, &awake()).await;
+    until_said(&mut stream, 70_000_002, &awake()).await;
+    let first = model.asked()[before..]
+        .iter()
+        .find(|ask| ask.words.contains("picture"))
+        .unwrap()
+        .words
+        .clone();
+    assert!(!first.contains("Two pictures"), "{first}");
+}
+
 /// A moment shows only pictures of now: the newest alone when nothing changes, the last ten when
 /// something moves in them or someone spoke; an empty or oversized one never, one past
 /// `PICTURE_KEEPS` never, and none stays in the history (the PM's 23:49 on #12464, point 5).
@@ -5630,11 +5732,11 @@ async fn a_new_picture_comes_with_what_it_saw_before_and_is_never_nothing_new() 
     let asked = model.asked();
     let words = &asked[1].words;
     assert!(
-        words.contains("Your camera's newest picture is attached (0 s ago).\n"),
+        words.contains("Two pictures from your camera are attached: the one of 3 s ago, then the newest (0 s ago).\n"),
         "{words}"
     );
     assert!(
-        words.contains("What you saw before, 3 s ago: \"a man at the desk, typing\"\n"),
+        words.contains("What you saw in the first: \"a man at the desk, typing\"\n"),
         "{words}"
     );
     assert!(words.contains("only the picture is new."), "{words}");

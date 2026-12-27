@@ -1050,6 +1050,16 @@ impl Frame {
     }
 }
 
+/// A picture and what it said it saw in it, from the step that first said so. While it says the same again it stays: with the
+/// picture of the step before it compared a thing that had come meanwhile with itself. A red box stood on the desk for 39
+/// minutes, and in none of 351 steps it named it: it wrote its own last words again. With such a picture beside the newest it
+/// named the box in 12 of 12, without in none (our Qwen, 27 Dec, #13006; `os/tools/brain-counts/hour/anew.py`).
+struct Described {
+    at_us: u64,
+    what: String,
+    url: String,
+}
+
 /// The bytes' size only: a picture is never printed.
 impl std::fmt::Debug for Frame {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1667,6 +1677,8 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<pai_msgs::MindNotice>,
+    /// The picture its newest words on what it sees were first said of ([`Described`]).
+    described: Option<Described>,
     /// The newest step's awareness that said anything, and when that step began.
     last_aware: Option<pai_msgs::MindNotice>,
     /// How the people in the last picture it was shown seemed to it: a step's `people` answer.
@@ -1889,6 +1901,7 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            described: None,
             last_aware: None,
             last_people: None,
             chose: Default::default(),
@@ -2094,6 +2107,7 @@ impl Stream {
         self.said_to.clear();
         self.again.clear();
         self.recent.clear();
+        self.described = None;
         self.to_say = None;
         self.let_go = 0;
         self.cause_id = None;
@@ -2155,6 +2169,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
+        self.described = None;
         self.last_aware = None;
         self.last_people = None;
         self.chose.clear();
@@ -2280,6 +2295,7 @@ impl Stream {
         // Every picture kept for the next moment, so a step that fails doesn't send one again
         // either (Reviewer 1's HOLD on #12676). None is kept with a step or in the history.
         self.recent.clear();
+        self.described = None;
         // The question of where a thing is carries one too.
         self.finding = None;
     }
@@ -2845,7 +2861,13 @@ impl Stream {
             // of it is what differs (the PM's 21:18 on #12464, item 1: pictures held up to it
             // went unremarked).
             let newest_ago = ago(now_us.saturating_sub(newest.at_us));
-            text.push_str(&if shown == 1 {
+            let before = self.beside_the_newest(shown);
+            text.push_str(&if let Some(before) = before {
+                format!(
+                    "Two pictures from your camera are attached: the one of {}, then the newest ({newest_ago}).\n",
+                    ago(now_us.saturating_sub(before.at_us))
+                )
+            } else if shown == 1 {
                 format!("Your camera's newest picture is attached ({newest_ago}).\n")
             } else {
                 format!(
@@ -2855,9 +2877,12 @@ impl Stream {
             });
             if let Some(seeing) = &self.last_seeing {
                 let words: String = seeing.what.chars().take(SAID_CHARS).collect();
+                let when = match before {
+                    Some(_) => "in the first".to_owned(),
+                    None => format!("before, {}", ago(now_us.saturating_sub(seeing.at_us))),
+                };
                 text.push_str(&format!(
-                    "What you saw before, {}: \"{}\"\n",
-                    ago(now_us.saturating_sub(seeing.at_us)),
+                    "What you saw {when}: \"{}\"\n",
                     words.replace('"', "'").replace(['\n', '\r'], " ")
                 ));
             }
@@ -2997,6 +3022,14 @@ impl Stream {
         } else {
             self.recent.len().min(1)
         }
+    }
+
+    /// What goes beside the newest picture where that comes alone: the one it described last. With the ten of a moment in
+    /// which something moves it sees the change itself.
+    fn beside_the_newest(&self, shown: usize) -> Option<&Described> {
+        let newest = self.recent.back().filter(|_| shown == 1)?;
+        let described = self.described.as_ref();
+        described.filter(|described| described.at_us < newest.at_us)
     }
 
     /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
@@ -3683,6 +3716,7 @@ impl Stream {
                 .is_some_and(|until| now_us < until)
         {
             self.recent.clear();
+            self.described = None;
         }
         let keeps = PICTURE_KEEPS.as_micros() as u64;
         // Counted from the newest, so the run of pictures before it is whole.
@@ -3703,6 +3737,11 @@ impl Stream {
                 false => frame.data_url(),
             })
             .collect();
+        let before = self.beside_the_newest(shown);
+        let before_us = before.map(|described| described.at_us);
+        if let Some(described) = before {
+            urls.insert(0, described.url.clone());
+        }
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
         let mut moment = self.moment(cause, view, now_us, shown);
         let seen = crate::handover::Seen::at(view);
@@ -3753,8 +3792,11 @@ impl Stream {
             let given = crate::day_rows::Given {
                 cause: cause_name(cause),
                 cause_id: cause_id.as_deref(),
-                pictures: (self.recent.iter().skip(self.recent.len() - shown))
-                    .map(|frame| frame.at_us)
+                pictures: (before_us.into_iter())
+                    .chain(
+                        (self.recent.iter().skip(self.recent.len() - shown))
+                            .map(|frame| frame.at_us),
+                    )
                     .collect(),
                 model,
                 world: &view.world,
@@ -4258,7 +4300,18 @@ impl Stream {
                             if let Some(at_us) = step.seen_at_us
                                 && !step.answers.seeing.trim().is_empty()
                             {
-                                self.last_seeing = Some(notice(at_us, step.answers.seeing.trim()));
+                                let seeing = step.answers.seeing.trim();
+                                if let Some((at_us, url)) = running.newest
+                                    && (self.described.as_ref())
+                                        .is_none_or(|described| described.what != seeing)
+                                {
+                                    self.described = Some(Described {
+                                        at_us,
+                                        what: seeing.to_owned(),
+                                        url,
+                                    });
+                                }
+                                self.last_seeing = Some(notice(at_us, seeing));
                             }
                             // The newest picture decides, also when it says nothing of anybody: how
                             // somebody looked goes with them.
@@ -4360,6 +4413,7 @@ impl Stream {
                 Err(why) if refused(&why) && running.seeing => {
                     self.images_refused += 1;
                     self.recent.clear();
+                    self.described = None;
                     self.pictures_off_until_us = Some(now_us + PICTURES_PAUSE.as_micros() as u64);
                     self.pending = true;
                     out.push(Out::ImagesRefused(running.id, self.images_refused));
