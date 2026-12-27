@@ -15,11 +15,9 @@
 //!   `lamp-update`'s `no_other_lampos_unit_can_write_lamp_controls_yes`
 //!   holds every `lampos` unit to one of the two). The file is read and
 //!   written never through a link.
-//! - **Recorded by the voice alone** ([`RECORD`] on the owner's socket,
-//!   `admin.sock`): only a peer in the voice's cgroup ([`VOICE`], by its
-//!   `SO_PEERCRED` pid) may record, after the person's spoken yes to the
-//!   say-back. Any other peer, `pai-skills` included, is refused
-//!   ([`NOT_THE_VOICE`]).
+//! - **No new spoken yes**. With the old voice retired, the owner's
+//!   socket refuses every record request ([`NOT_THE_VOICE`]).
+//!   Existing records can still be checked and forgotten.
 //! - **Read by anyone on that socket** ([`CHECK`]): agreed, waiting (no yes
 //!   of that name) or changed (a yes for other bytes or other grants).
 //! - **Taken back** ([`FORGET`]): by a remove of the skill (its manage
@@ -48,10 +46,6 @@ pub const RECORD: &str = "task_yes_record";
 pub const CHECK: &str = "task_yes_check";
 /// `{"task_yes_forget": NAME}`: answered `{"forgot": BOOL}`.
 pub const FORGET: &str = "task_yes_forget";
-
-/// `pai-voice`, where the system's manager puts it: the one peer that may
-/// record a yes (as `pai_skills::package::VOICE_LINK`).
-pub const VOICE: &str = "/pai.slice/pai-voice.slice/pai-voice.service";
 
 /// What a record from any peer but the voice is told.
 pub const NOT_THE_VOICE: &str = "only the voice records the person's yes to a skill's task";
@@ -799,39 +793,6 @@ pub fn forget(state: &Path, name: &str) -> Result<bool, String> {
     }
     let kept: Vec<Yes> = all.into_iter().filter(|yes| yes.name != name).collect();
     keep(state, &kept).map(|()| true)
-}
-
-/// Whether `/proc/<pid>/cgroup`'s text puts the process in the voice's
-/// unit (or a cgroup under it): the unified hierarchy's line (`0::…`), or
-/// systemd's own on a hybrid one (`…:name=systemd:…`).
-pub fn from_voice(cgroup: &str) -> bool {
-    cgroup.lines().any(|line| {
-        let mut fields = line.splitn(3, ':');
-        let (Some(_), Some(controllers), Some(path)) =
-            (fields.next(), fields.next(), fields.next())
-        else {
-            return false;
-        };
-        (controllers.is_empty() || controllers == "name=systemd")
-            && path
-                .strip_prefix(VOICE)
-                .is_some_and(|below| below.is_empty() || below.starts_with('/'))
-    })
-}
-
-/// Whether the peer with `pid` (its `SO_PEERCRED`) is the voice, by its
-/// cgroup, read only from the process that connected ([`crate::peer`]: its
-/// start time must be the same before and after the cgroup is read and no
-/// later than the time of the accept, which narrows the pid-recycle window
-/// and does not close it); never on a system without `/proc`, and never on
-/// anything unreadable. Call it straight after the accept.
-pub fn peer_is_voice(pid: Option<i32>) -> bool {
-    peer_is_voice_with(pid, &|path: &str| std::fs::read_to_string(path).ok())
-}
-
-/// [`peer_is_voice`] over `read`, a `/proc` file's text or none.
-pub fn peer_is_voice_with(pid: Option<i32>, read: &dyn Fn(&str) -> Option<String>) -> bool {
-    crate::peer::cgroup_with(pid, read).is_some_and(|cgroup| from_voice(&cgroup))
 }
 
 /// The answer on the owner's socket to a yes request in `asked`, kept in
@@ -1836,19 +1797,6 @@ mod tests {
         let grants = asker::GRANTS.iter().chain([&asker::NET]);
         let grants: Vec<String> = grants.map(|(grant, _)| (*grant).to_owned()).collect();
         assert_eq!(grants_ok(&grants), Ok(()));
-    }
-
-    /// The voice's cgroup, by the line systemd writes, and nothing beside it.
-    #[test]
-    fn the_voice_is_known_by_its_cgroup() {
-        assert!(from_voice(&format!("0::{VOICE}\n")));
-        assert!(from_voice(&format!("1:name=systemd:{VOICE}/child\n")));
-        assert!(!from_voice(
-            "0::/pai.slice/pai-parts.slice/pai-skills.service\n"
-        ));
-        assert!(!from_voice(&format!("0::{VOICE}-not\n")));
-        assert!(!from_voice(&format!("4:cpu:{VOICE}\n")));
-        assert!(!peer_is_voice(None));
     }
 
     #[test]

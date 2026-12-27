@@ -641,7 +641,7 @@ mod tests {
         let units: BTreeSet<String> = [
             "lamp-selftest.timer",
             "lamp-voice.service",
-            "lamp-eyes-camera.socket",
+            "lamp-apps-manage.socket",
         ]
         .map(String::from)
         .into();
@@ -654,7 +654,7 @@ mod tests {
                 "lamp-voice.service"
             };
             assert!(at(voice) < at("-selftest.timer"), "{names:?}");
-            assert!(at("-eyes-camera.socket") < at(voice), "{names:?}");
+            assert!(at("-apps-manage.socket") < at(voice), "{names:?}");
             assert_eq!(names.last().map(|n| n.ends_with(".timer")), Some(true));
         }
     }
@@ -662,7 +662,7 @@ mod tests {
     #[test]
     fn both_directions_start_independent_units_without_waking_dormant_setup() {
         let enabled = [
-            "lamp-eyes-camera.socket",
+            "lamp-apps-manage.socket",
             "lamp-records.timer",
             "lamp-hermes-gateway.service",
             "lamp-skill-start-dir.service",
@@ -680,7 +680,7 @@ mod tests {
         assert_eq!(
             plan(&enabled, &prior, true).unwrap(),
             [
-                "pai-eyes-camera.socket",
+                "pai-apps-manage.socket",
                 "pai-skill-start-dir.service",
                 "pai.target",
                 "pai-hermes-gateway.service",
@@ -689,7 +689,7 @@ mod tests {
         assert_eq!(
             plan(&enabled, &prior, false).unwrap(),
             [
-                "lamp-eyes-camera.socket",
+                "lamp-apps-manage.socket",
                 "lamp-skill-start-dir.service",
                 "lampos.target",
                 "lamp-hermes-gateway.service",

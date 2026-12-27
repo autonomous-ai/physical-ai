@@ -2800,10 +2800,7 @@ pub async fn admin(listener: UnixListener, shared: Arc<Shared>) {
             continue;
         };
         let shared = shared.clone();
-        // Whether the peer is the voice, by its pid's cgroup: the one part
-        // that may record the person's yes to a skill's task.
-        let from_the_voice =
-            crate::task_yes::peer_is_voice(stream.peer_cred().ok().and_then(|peer| peer.pid()));
+        // No service succeeds the retired voice as a writer of spoken grants.
         let cred = stream.peer_cred().ok();
         let peer = crate::app_yes::peer_of(
             cred.as_ref().and_then(|cred| cred.pid()),
@@ -2820,7 +2817,7 @@ pub async fn admin(listener: UnixListener, shared: Arc<Shared>) {
                             Err(why) => json!({"error": why}),
                         }
                     }
-                    _ => admin_answer(&shared, &line, from_the_voice, peer),
+                    _ => admin_answer(&shared, &line, false, peer),
                 };
                 if write
                     .write_all(format!("{answer}\n").as_bytes())
