@@ -34,7 +34,7 @@ said yet, like how long, you ask first. To anything else you say what you think 
 keep the talk going by asking.";
 
 /// Before the lamp's last deeds ([`Mind::deeds`]), which are the last of what the model is told: so [`renew`] finds them.
-const DEEDS: &str = "\n\nWhat you have done lately, newest last, what it was -> what it is since:";
+const DEEDS: &str = "\n\nWhat you have done lately, newest last. Each change shows before -> after at the time of that action.";
 
 /// `told`, the message with what is so now, with its [`Mind::deeds`] as they are now, `deeds`.
 pub(crate) fn renew(told: &mut Value, deeds: &str) {
@@ -111,7 +111,7 @@ impl Mind {
     }
 
     /// What the lamp has done lately, the newest last: how long ago, whose words asked for it, what it was done to, what
-    /// that was and what it is since, and how it ended. As the last exchange's calls and "you did light.red" among what
+    /// that was before and just after, and how it ended. As the last exchange's calls and "you did light.red" among what
     /// was said, "put your light back how it was" and "a bit more" had nothing to go by: 11 of 18 such lines were
     /// answered rightly, with this 67 of 72, and of forty others 99 and 105 of 120 (Qwen, 27 Dec). It is what was before
     /// that does it: without it, 27 of 54. The calls of the last exchange stay beside it ([`Mind::as_talk`]): with the
@@ -1000,6 +1000,20 @@ mod tests {
             deed_in_words(&forgot, false, None, None),
             "as somebody asked: forget, done"
         );
+    }
+
+    #[test]
+    fn a_previous_switch_keeps_its_time_beside_a_current_rest() {
+        let current = "Your settings now\n- water: paused because earlier nudges went unnoticed";
+        let mut message = json!({"role":"system", "content":current});
+        let past = format!("{DEEDS}\n- 20 min ago, water skill: off -> on, done");
+        renew(&mut message, &past);
+        let text = message["content"].as_str().unwrap();
+        assert!(text.starts_with(current));
+        assert!(text.contains("at the time of that action"));
+        assert!(text.ends_with("20 min ago, water skill: off -> on, done"));
+        renew(&mut message, "");
+        assert_eq!(message["content"], current);
     }
 
     #[test]
