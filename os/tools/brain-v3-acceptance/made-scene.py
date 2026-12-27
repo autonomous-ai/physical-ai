@@ -501,6 +501,8 @@ NEWS = (("my driving test is tomorrow", "Good luck tomorrow!"), ("my sister has 
         ("the cat has been hiding all day", "I hope she comes out soon."), ("I start piano lessons tonight", "I can not wait to hear you."),
         ("my friend from Porto is visiting", "What fun, enjoy it."), ("I am reading a book about whales", "Tell me the best part."))
 ANA = "p-24d4b96f58da6d4a"
+# A hello has its own words each time, as a model's has: for the very same ones once more the mind asks for a reason.
+HELLOS = ("Welcome back, Ana!", "Ana, there you are!", "Good to see you again, Ana!", "Hello Ana, you were missed!", "Ana! How did it go?")
 
 
 def returns(draw):
@@ -509,7 +511,7 @@ def returns(draw):
     rounds, news = ["hour", "morning", "week", "two", "stranger"], draw.sample(NEWS, 5)
     draw.shuffle(rounds)
     events, turns, thoughts, cases, now, arrival = [(3, "arrive"), (3, f"known {ANA}")], [], [], [], 3.0, 1
-    for what, (heard, said) in zip(rounds, news):
+    for what, (heard, said), hello in zip(rounds, news, HELLOS):
         now += draw.choice((7, 8, 9))
         # Their mouth moves while they say it, or the lamp can't tell whose line it is.
         events.append((now - 2.5, f"speak {at(now)} Hey Lamp, {heard}."))
@@ -525,6 +527,7 @@ def returns(draw):
         elif what != "stranger":
             thoughts.append({"when": f"they said: \"hey lamp, {heard}", "first_ms": 700, "every_ms": 5,
                              "say": f"thought: she is back\nactions:\n- talk: greet her and ask about this: {heard}"})
+            turns.append({"when": f"greet her and ask about this: {heard}", "again": True, "first_ms": 400, "every_ms": 20, "say": hello})
         arrival += 1
         cases.append({"arrival": arrival, "what": what, "gone_s": gone, "heard": heard})
         now += draw.choice((14, 16, 18))
@@ -1092,7 +1095,8 @@ def skills(draw):
         if kind:
             thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
-        turns.append({"when": note, "first_ms": 400, "say": line})
+        # For the talk alone: the questions before its words tell the note too, and one of them may come first.
+        turns.append({"first": "You are Lamp: a desk lamp", "when": note, "first_ms": 400, "say": line})
         cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line,
                       "with": "somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk"})
         now += draw.choice((26, 29, 32))

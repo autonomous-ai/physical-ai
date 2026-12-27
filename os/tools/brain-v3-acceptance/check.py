@@ -1076,6 +1076,13 @@ def aims_the_focus(messages, report, speed=1.0):
         i = bisect.bisect_right(received, aim.recv_us)
         return [after.payload.get("track")] if received[i:i + 1] == [after.recv_us] else []
 
+    def until_then(aim):
+        """In one step of the scene's clock an aim and a change of the focus bear the same time. An aim that came first was for the focus
+        that stood until then."""
+        upto = [f for f in focuses.found if f.at_us <= aim.at_us]
+        then = [f for f in upto if f.at_us == aim.at_us and f.n > aim.n]
+        return [upto[-len(then) - 1].payload.get("track")] if then and len(upto) > len(then) else []
+
     def read_from(aim):
         """The looks an aim may be from: pai-attention aims from the newest look it has read, and reads a look within
         the aim's bound (`aim-each-look`), so at ten times a look read a step late is aimed at the next step's stamp.
@@ -1106,7 +1113,7 @@ def aims_the_focus(messages, report, speed=1.0):
         if not looks_read or aim.recv_us < looks[0].recv_us:
             continue
         # The focus as it stood at the aim, or one said within the least gap after it (a step at least on a scene).
-        tracks = tracks_at(aim.at_us) + stood_still(aim)
+        tracks = tracks_at(aim.at_us) + stood_still(aim) + until_then(aim)
         if not any(fits(aim, look, tracks) for look in looks_read):
             wrong.append(aim)
     report.check(not wrong, "aims-the-focus",

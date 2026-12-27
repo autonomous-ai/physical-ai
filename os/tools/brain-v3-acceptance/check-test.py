@@ -573,6 +573,17 @@ def step_test():
     expect("aim: one that came before the recording's first look isn't judged", before_the_first_look(-1), 0, "PASS aims-the-focus")
     expect("aim: the same with the look there is", before_the_first_look(0), 1, "FAIL aims-the-focus")
     expect("aim: at somebody else's face fails", new_ids(["f0", "f2"]), 1, "FAIL aims-the-focus")
+    def changed_in_the_same_step(first):
+        r = aimed_scene()
+        aim = max((row for row in r.rows if row.get("header", {}).get("topic") == "body/gaze_command"), key=lambda row: row["header"]["at_us"])
+        at_us = aim["header"]["at_us"]
+        r.add(at_us / S, "attention/focus", {"track": "f2", "why": "facing", "since_us": at_us, "aim": {"x": 0.25, "y": 0.45}, "at_us": at_us},
+              source="attention")
+        if first:
+            aim["n"], r.rows[-1]["n"] = r.rows[-1]["n"], aim["n"]
+        return r.run("line")
+    expect("aim: at the focus that stood until the change in the same step passes", changed_in_the_same_step(False), 0, "PASS aims-the-focus")
+    expect("aim: at it once the change was told fails", changed_in_the_same_step(True), 1, "FAIL aims-the-focus")
     def cut_by_the_side(aimed_at):
         """The face's box ends at the picture's side, its whole middle at 0.95."""
         r = aimed_scene()
