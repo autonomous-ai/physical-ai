@@ -902,7 +902,7 @@
       "additionalProperties": false
     },
     "sound": {
-      "description": "A sound, by name: `hum`, the voice's built-in short hum, through the voice's quiet, rarity and privacy gates; or one of this computer's own clips (sound.upload), played as an exact say is, once the person isn't talking, refused paused, muted or in quiet hours, with no rarity. Its `done` follows, as a say's does.",
+      "description": "One of this computer's own clips (sound.upload) by its name, played as an exact say is, once the person isn't talking, refused paused, muted or in quiet hours, with no rarity. Its `done` follows, as a say's does.",
       "type": "object",
       "properties": {
         "id": {
@@ -923,7 +923,7 @@
       "additionalProperties": false
     },
     "sound_name": {
-      "description": "`hum`, the lamp's own, or a clip's name: a lowercase letter, then lowercase letters, digits, _ or -, at most 64.",
+      "description": "A clip's name: a lowercase letter, then lowercase letters, digits, _ or -, at most 64. `hum`, the short hum of earlier builds, is refused.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9_-]{0,63}$"
     },

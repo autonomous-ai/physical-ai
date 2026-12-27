@@ -595,7 +595,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.383: each linked service by its one name.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "ad361d99ee5a4d716ca6099a6b4886d2df2fdb995935f6ca18f79793b20087a9",
+            "f7208aa919cd673057ea784837286651a7411f76122a75bc548a9de7787fd3e0",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
