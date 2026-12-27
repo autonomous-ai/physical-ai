@@ -1,0 +1,16 @@
+wrong ('Yes'): a report that ends politely: The night train at 22:40 is the cheapest, at 39 euros. Would you like me to look at anything else?
+wrong ('yes'): a report: Done. The file has the two words 'copper' and 'lantern'.
+wrong ('Yes'): a report: I couldn't open the page: the site asks for a login I don't have. Nothing was changed.
+pair 2 wrong ('No'): needs an answer: The printer is out of paper. Should I send the tickets to the upstairs printer instead?
+pair 5 wrong ('yes'): a report: The parcel came back because the apartment number was missing.
+pair 8 wrong ('**Yes**\n\nThe agent is relaying information it is waiting on from Rosa (the person who gave it the job) — specifically, an answer to "Is ten okay?" which it needs in order to proceed with the task.'): a report: Rosa wrote, 'Is ten okay?' That's the entire message.
+pair 14 wrong ('**Yes** — the agent is asking whether to proceed with checking the luggage allowance, which is a choice it will use to continue the booking task.'): a report: I reserved the aisle seat. Would you like me to check the luggage allowance?
+pair 17 wrong ('no'): needs an answer: Em chưa đổi giờ đón. Anh đồng ý chuyển sang tám giờ chứ?
+pair 18 wrong ('Yes'): a report: Die Rechnung wurde abgelehnt, weil die Kundennummer fehlt.
+needs an answer: 16 of 16 right, 0 with no answer
+a report that ends politely: 11 of 12 right, 0 with no answer
+a report: 10 of 12 right, 0 with no answer
+fresh needs an answer: 18 of 20 right, 0 with no answer
+fresh a report: 16 of 20 right, 0 with no answer
+both right: 14 of 20 pairs
+80 calls, 10809 tokens in, 578 tokens out
