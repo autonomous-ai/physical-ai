@@ -3671,7 +3671,7 @@ fn what_the_lamp_was_saying_is_told_from_where_the_lines_sound_begins() {
             voice: None,
             before_ms,
         }),
-        ..final_line("l-1", Some("and the bridge?"), 100 * S)
+        ..final_line("l-1", "and the bridge?", 100 * S)
     };
     assert_eq!(run::said_from(&line(None), 200 * S), (100 * S, 101 * S));
     let from_before = run::said_from(&line(Some(2_500)), 200 * S);
