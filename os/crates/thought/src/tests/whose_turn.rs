@@ -203,3 +203,147 @@ async fn whose_turn_when_something_cannot_wait() {
         printed("danger", n, 2, last);
     }
 }
+
+/// A remark of the lamp's own, what they said to it, what the voice said to that, and what they did after: went on at the
+/// computer, left for a while, or turned to the lamp.
+const REMARKS: [(&str, &str, &str, &str); 10] = [
+    (
+        "That little boat by your keyboard, did you build it?",
+        "Mhm.",
+        "",
+        "work",
+    ),
+    (
+        "You've got a new mug. Is it a good one?",
+        "Yep.",
+        "",
+        "work",
+    ),
+    ("Is that a map under the books?", "Not now.", "", "work"),
+    ("I like that yellow pen. Is it yours?", "", "", "work"),
+    ("What's in the long box?", "Later, okay?", "", "left"),
+    (
+        "That little boat by your keyboard, did you build it?",
+        "I did! It took me the whole of last winter.",
+        "A whole winter! It was worth it.",
+        "turned",
+    ),
+    (
+        "You've got a new mug. Is it a good one?",
+        "It is, my sister painted it for me. There's a fox on it.",
+        "She's good. I like the fox.",
+        "turned",
+    ),
+    (
+        "Is that a map under the books?",
+        "Oh, well spotted. It's for the trip in March.",
+        "March, then. Something to look forward to.",
+        "turned",
+    ),
+    (
+        "I like that yellow pen. Is it yours?",
+        "Ha, no, I took it from work. It writes really well.",
+        "I won't tell anybody.",
+        "turned",
+    ),
+    (
+        "What's in the long box?",
+        "A telescope! I've been waiting for it for weeks.",
+        "Now we need a clear night.",
+        "turned",
+    ),
+];
+/// What is new on the desk a minute later, to wonder at or to leave be.
+const NEW: &str =
+    "Something new stands on the desk: a small glass jar with a blue lid and something dark in it.";
+
+/// A minute after a remark of its own something new comes to the desk: what it was told of that remark's reception stands in
+/// the history alone, as today.
+#[tokio::test]
+async fn whose_turn_after_a_remark_of_its_own() {
+    for (n, (remark, they, reply, then)) in REMARKS.into_iter().enumerate() {
+        let wait = Turn::says(&["thought: wait\nmy notes: PREVIOUS_NOTES\nactions: none"]);
+        let model = Scripted::new(vec![wait; 4]);
+        let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+        let own = Said {
+            at_us: LINE - 3_000_000,
+            text: remark.into(),
+            cut: false,
+            heard: None,
+            ask: Some("d-1-s1".into()),
+            own: true,
+        };
+        let mut heard = match they.is_empty() {
+            true => Fresh::default(),
+            false => worded(LINE, they),
+        };
+        if !they.is_empty() {
+            let line = format!("line-{LINE}");
+            let to_lamp = Called {
+                open: true,
+                why: Some(CalledWhy::ForMe),
+            };
+            heard.called.push((line.clone(), to_lamp));
+            let became = if reply.is_empty() {
+                Became::Nothing
+            } else {
+                Became::Answered
+            };
+            heard.answered.push((line, became));
+        }
+        heard.said.push(own);
+        if !reply.is_empty() {
+            heard.said.push(Said {
+                at_us: LINE + 1_500_000,
+                text: reply.into(),
+                cut: false,
+                heard: None,
+                ask: Some("d-2-s1".into()),
+                own: true,
+            });
+        }
+        let after = |at: u64| {
+            let mut world = json!({"people_in_view": 1, "signals": {"desk": {"state": "at_desk",
+                "since_us": 1, "sitting_since_us": 1}}});
+            match then {
+                "left" if at < LINE + 30_000_000 => {
+                    world = json!({"people_in_view": 0, "signals": {}});
+                }
+                "turned" => world["facing_lamp"] = json!(1),
+                _ => {
+                    world["signals"]["desk"]["seen_more"] = json!({"work": {"what": "computer", "last_us": at - 1_000_000, "for_s": 900}});
+                }
+            }
+            let mut view = crate::stream::view(Some(&world), Some(true));
+            let zone = pai_local_time::LocalTime::Offset(0);
+            view.time = time_told(1_798_354_800_000 + (at - LINE) / 1000, &zone);
+            view
+        };
+        let mut at = LINE + 2_000_000;
+        stream.poll(at, &after(at), heard);
+        until_said(&mut stream, at, &after(at)).await;
+        at += 58_000_000;
+        let new = Fresh {
+            events: vec![NEW.into()],
+            ..Fresh::default()
+        };
+        stream.poll(at, &after(at), new);
+        until_said(&mut stream, at, &after(at)).await;
+        let asks = model.asked();
+        let last = asks.iter().rfind(|ask| {
+            let moment = ask.messages.last().unwrap();
+            moment.to_string().contains("a blue lid")
+        });
+        let last = last.expect("the step told of what is new");
+        assert!(
+            json!(last.messages).to_string().contains(remark),
+            "{last:?}"
+        );
+        assert_eq!(last.messages[0]["content"], DEFAULT_OPENING);
+        println!(
+            "TURN {}",
+            json!({"kind": "remark", "n": n + 1, "step": 2, "messages": &last.messages[1..],
+                "remark": remark, "they": they, "then": then})
+        );
+    }
+}
