@@ -4121,8 +4121,8 @@ Example, as a lamp sent it (redacted):
 
 Actions session, persisted revision and up to eight source-owned light/volume ceilings
 
-- **Published by:** `pai-voice` (its volume), with `PAI_OUTPUT_CAPS=on`
-- **Listened to by:** Voice's ring worker, with `PAI_OUTPUT_CAPS=on`
+- **Published by:** `pai-sound` (its volume), with `PAI_OUTPUT_CAPS=on`
+- **Listened to by:** `pai-light`'s ring, with `PAI_OUTPUT_CAPS=on`; `pai-mind`, which skill keeps the volume low and until when
 
 Fields of `OutputCaps` (`crates/msgs/src/output_caps.rs`):
 

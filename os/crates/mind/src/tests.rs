@@ -3410,6 +3410,58 @@ fn the_volume_and_pace_come_from_their_owners() {
     }
 }
 
+/// At ten in the evening it knows why it is quiet, until when, and that whoever asks for louder gets it.
+#[test]
+fn a_volume_the_night_keeps_low_says_so_and_until_when() {
+    use pai_msgs::{OutputCap, OutputCaps, SpeakerVolume};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let (volume, caps) = (SpeakerVolume::declaration(), OutputCaps::declaration());
+    let mut volume =
+        (bus.publisher_declared(SpeakerVolume::TOPIC, &volume, SpeakerVolume::SOURCE)).unwrap();
+    let mut held = (bus.publisher_declared(OutputCaps::TOPIC, &caps, OutputCaps::SOURCE)).unwrap();
+    let now_ms = clock::wall_ms().unwrap();
+    let cap = |skill: &str, for_ms: i64, light, volume| OutputCap {
+        source: format!("skill-{skill}"),
+        token: "window-1".into(),
+        issued_unix_ms: now_ms - 3_600_000,
+        valid_until_unix_ms: now_ms.checked_add_signed(for_ms).unwrap(),
+        light_channel_max: light,
+        volume_raw_max: volume,
+    };
+    let night = |for_ms, volume| cap("bedtime-morning", for_ms, Some(24), volume);
+    let (zone, _) = time::zone_now().unwrap();
+    let until = time::local_of(&zone, now_ms + 3_600_000);
+    let low = format!(
+        " Your skill bedtime-morning keeps it low until {} unless somebody asks for louder.",
+        &until[11..]
+    );
+    let hush = cap("a-hush", 60_000, None, Some(60));
+    let low = low.as_str();
+    for (level, entries, more) in [
+        (35, vec![night(3_600_000, Some(35))], low),
+        (15, vec![night(3_600_000, Some(35))], low),
+        // The tightest of them is the one that counts.
+        (35, vec![hush, night(3_600_000, Some(35))], low),
+        // Muted by somebody, it isn't the skill that did it.
+        (0, vec![night(3_600_000, Some(35))], ""),
+        // Somebody asked for more, or the night is over, or nothing holds.
+        (55, vec![night(3_600_000, None)], ""),
+        (35, vec![night(-1, Some(35))], ""),
+        (35, vec![], ""),
+    ] {
+        let at_us = pai_bus::monotonic_us();
+        let state = json!({"stamp": {"clock_id": "b", "at_us": at_us, "sequence": 1},
+            "session_id": "0123456789abcdef", "revision": 1, "entries": entries});
+        held.publish_json(at_us, &state).unwrap();
+        (volume.publish_json(at_us, &json!({"volume": level, "muted": level == 0}))).unwrap();
+        let muted = if level == 0 { ", muted" } else { "" };
+        let plain = format!("Your speaking volume now: {level} of 100{muted}.");
+        assert_eq!(senses.speech_settings(), plain + more);
+    }
+}
+
 /// Each setting is told as its own program says it, and none that no program says.
 #[test]
 fn on_the_bus_the_mind_reads_which_settings_are_on() {
