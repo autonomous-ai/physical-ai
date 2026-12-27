@@ -1236,7 +1236,8 @@ def one_gone(number):
              {"first": CANT_WAIT, "again": True, "first_ms": 200, "say": "no"}, {"first": GOES_ON, "again": True, "first_ms": 200, "say": "no"},
              {"when": DUE_ALONE, "again": True, "first_ms": 400, "say": "Your tea timer is done."},
              {"when": "wonder what that noise was", "again": True, "first_ms": 400, "say": "What was that noise?"},
-             {"role": "tool", "again": True, "first_ms": 1500, "say": "A red cup, right there."},
+             # Only of a look that brought its picture ("taken": when): a light that was refused ends in a tool's word too (Rooms 16, 27 Dec 2026).
+             {"role": "tool", "when": '"taken"', "again": True, "first_ms": 1500, "say": "A red cup, right there."},
              asked("who are you", "I'm your lamp."),
              asked("a timer of sixty seconds", "Okay, the tea.", calls=[{"name": "set_timer", "arguments": {"text": "tea", "seconds": 60}}]),
              asked("the capital of Peru", "Lima."), asked("make your light blue", "My light, as you like it.", calls=[{"name": "light", "arguments": {"to": "blue"}}]),
