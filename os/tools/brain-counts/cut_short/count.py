@@ -7,14 +7,17 @@ wrote before. All three are asked whatever it wishes. Each answer twice.
 
 now      as today: what they heard, and (cut short, and they did not hear: "the rest, word for word")
 norest   what they heard, and (cut short; they did not hear the rest)
+held     what they heard, and whose the rest is: (cut short; your voice keeps the rest, and goes on with it if they want it). Told only
+         where the talk does keep it, as after a "wait" (one owner for each thing, the PM's 8118301296, row 3)
 Nothing else in a request differs.
 
 Read by eye, which wishes go on with the answer: they finish it, tell more of it, or offer to. A wish about something else isn't
 one. The program prints each wish and note, and counts only which runs wished anything at all.
 Bars, before any run, of ten runs an arm: `now` goes on in at least 5, else this count says nothing. `norest` holds if it goes on
-in at most 2. Then the words of the rest are the cause. If not, being cut is itself what it answers, and the words stay.
+in at most 2, and `held` by the same bar. If both hold, `held` stands where the talk keeps the rest and `norest` where nobody
+does. Then the words of the rest are the cause. If not, being cut is itself what it answers, and the words stay.
 Not asked: what the talk does with the rest when somebody says "go on". The talk has its own history; this is the thinking's alone.
-At most 60 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
+At most 90 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
 row or a refusal end it. URL, KEY, MODEL, OUT. --check runs nothing, --show N prints how the arms tell answer N."""
 import json, os, re, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -22,7 +25,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 LAMP, CASES = HERE.parents[2] / "deploy/robots/lamp", HERE / "cases.jsonl"
 NOTES = '\nYour notes from your last step: "PREVIOUS_NOTES"'
-ARMS, STEPS = ("now", "norest"), (4, 5, 6)
+ARMS, STEPS = ("now", "norest", "held"), (4, 5, 6)
+TOLD = {"norest": "(cut short; they did not hear the rest)",
+        "held": "(cut short; your voice keeps the rest, and goes on with it if they want it)"}
 
 if "--from-log" in sys.argv:
     log = Path(sys.argv[sys.argv.index("--from-log") + 1]).read_text()
@@ -52,7 +57,7 @@ def shown(messages, n, arm):
         return messages
     changed, told = [], 0
     for m in messages:
-        text, times = re.subn(r'\(cut short, and they did not hear: "[^"\n]*"\)', "(cut short; they did not hear the rest)", m["content"])
+        text, times = re.subn(r'\(cut short, and they did not hear: "[^"\n]*"\)', TOLD[arm], m["content"])
         told += times
         changed.append(dict(m, content=text))
     assert told == 1, "the cut answer isn't told once"
