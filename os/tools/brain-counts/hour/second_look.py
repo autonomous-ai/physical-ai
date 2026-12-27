@@ -11,12 +11,12 @@ that was there before among them. second_look_new.md asks for a line `new:` besi
   turned  the same desk, the head turned by a little    right: nothing in `new`
   far     the same, turned by four times as much        right: nothing in `new`
   moved   the box lies further down, the head is still   right: `new` names the box
-First run, 27 Dec 18:50, second_look_new.md, the first four, read by eye: box 6 of 6, gone 6, same 6, turned 4: "the notebook has shifted slightly".
+First run, 27 Dec, before 18:50, second_look_new.md, the first four, read by eye: box 6 of 6, gone 6, same 6, turned 4: "the notebook has shifted slightly".
 The model isn't told that the head is its own and turns. second_look_head.md says so, and nothing else differs.
 Written before the second run, of 6 each, for `head`: box, gone, same and moved 6, or no fewer than `new` where that has less; turned and far 5 or more.
 `new` had 16 words at the most with the box, one more than its first bar; 20 is the bar now.
 
-Second run, 27 Dec 18:56: `head` box, gone, same, turned 6 of 6; far 0 of 6 ("a croissant appeared"), moved 1 of 6 (`new` 0 of 6).
+Second run, 27 Dec, before 18:52: `head` box, gone, same, turned 6 of 6; far 0 of 6 ("a croissant appeared"), moved 1 of 6 (`new` 0 of 6).
 BOTH RUNS SHOWED PICTURES OF 800 PIXELS. The lamp's second look gets those of 320 (describe.rs takes `Frame::data_url`, the small one).
 Third: `told` says with the two pictures how the head turned between them, which the eyes know from `body/joint_states`; `small` is the same with 320.
   both    the head turned by a little, and the box came  right: `new` names the box
