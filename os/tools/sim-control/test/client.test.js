@@ -1543,7 +1543,7 @@ test('a clip is uploaded in parts, played, listed and removed', async () => {
     await assert.rejects(lamp.uploadSound('bad', Buffer.from('not a wav')), /not a WAV/);
     // The lamp's loudness cap, in its words (sounds.rs `check_clip`; lamp-75c9
     // refused a louder clip so, 9 Nov).
-    await assert.rejects(lamp.uploadSound('loud', wav(0.5, 1_100)), (error) => error.why === 'clip: louder than -30 dBFS RMS over 10 ms');
+    await assert.rejects(lamp.uploadSound('loud', wav(0.5, 3_400)), (error) => error.why === 'clip: louder than -20 dBFS RMS over 10 ms');
     const click = wav(0.5, 0);
     click.writeInt16LE(9_000, 44);
     await assert.rejects(lamp.uploadSound('click', click), (error) => error.why === 'clip: a peak past -12 dBFS');

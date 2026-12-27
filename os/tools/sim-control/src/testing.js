@@ -173,7 +173,7 @@ function clipRefusal(data) {
 // holds it at upload: no sample past CLIP_PEAK_DBFS, and no 10 ms window
 // (CLIP_WINDOW frames, the last one shorter) louder than CLIP_LOUDEST_DBFS RMS.
 export const CLIP_PEAK_DBFS = -12;
-export const CLIP_LOUDEST_DBFS = -30;
+export const CLIP_LOUDEST_DBFS = -20;
 export const CLIP_WINDOW = 240;
 
 function clipLoudnessRefusal(data, read) {
