@@ -77,6 +77,23 @@ class Home(unittest.TestCase):
         model.write_bytes(b"new")
         self.assertEqual(lamp.inventory(wanted), [sha])
 
+    def test_bad_transfer_never_replaces_a_staged_build(self):
+        slot = lamp.TRIAL / "home"
+        slot.mkdir(parents=True)
+        (slot / "build.json").write_text("{}")
+        with patch.object(sys, "stdin") as stream, self.assertRaises(SystemExit):
+            stream.buffer = io.BytesIO(b"broken packet")
+            lamp.receive("0" * 64)
+        self.assertEqual((slot / "build.json").read_text(), "{}")
+
+    def test_bad_source_tree_never_connects(self):
+        def download(*args, **kwargs):
+            (self.root / "build" / "TREE").write_text("other tree")
+        with patch.object(subprocess, "run", side_effect=download), patch.object(host, "git", return_value="tree"), \
+                patch.object(host, "remote") as remote, self.assertRaises(host.arm.Refused):
+            host.prepare(self.root, host.TESTED, "tip", 1, "lamp-7071")
+        remote.assert_not_called()
+
     def test_archive_and_its_member_are_both_verified(self):
         buf = io.BytesIO()
         with tarfile.open(fileobj=buf, mode="w") as archive:

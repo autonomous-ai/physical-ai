@@ -1,4 +1,36 @@
-# The B arm's switch script
+# Try Brain v3 on your lamp
+
+From the repository root, replace `lamp-7071` with your lamp's name or IP address.
+
+```sh
+os/tools/brain-v3-arm/on-my-lamp.sh on lamp-7071
+os/tools/brain-v3-arm/on-my-lamp.sh check lamp-7071
+os/tools/brain-v3-arm/on-my-lamp.sh back lamp-7071
+```
+
+Use a checkout with `origin` pointing at autonomous-ai/physical-ai, Python 3.9 or newer, Git, tar
+and GitHub CLI signed in with access to Actions. Set up [SSH by key](../../docs/joining.md#setting-up-a-lamp)
+to `orangepi` first. The lamp needs passwordless sudo, Python 3 and free space for the build and backup.
+Use only your own lamp. Leave it still while it switches.
+
+- `on` shows the lamp and build and asks before connecting. Press Enter to cancel. It takes the exact
+  `first/brain-v3-lamp` tip the team has tried on a lamp. If that build is unavailable it stops.
+  Developers can use `on --newest lamp-7071` for the most recent successful ARM64 build in
+  `first/brain-v3` history, including merged branches. Use a full history for that search.
+- The computer checks the build's source tree, binary hashes and any missing models it downloads from
+  the build's `models.json`. The first switch saves the lamp's settings and data on the lamp in
+  `/var/backups/pai-brain-v3/before.tar`. This is private, may contain credentials and is never uploaded.
+  Later trials keep this first copy.
+- Let the lamp settle, then run `check` to see the branch, commit date, mute and running programs' status.
+  If a switch is interrupted, use `check` and then `back`. If the versions disagree about mute the
+  switch stops. Check privacy on the lamp. The tool never writes either mute record.
+- `back` returns to the installed software. The motor stays off until restart. Restarting also ends the trial.
+  Both leave changes to the lamp's data in place. Older software may set newer files aside.
+  The backup is for recovery and is never automatically restored.
+
+Run `python3 -IB os/tools/brain-v3-arm/on-my-lamp-test.py` for offline checks.
+
+## The B arm's switch script
 
 Part of [Brain v3](../../docs/brain-v3.md)'s test rig. The A/B bench ([`brain-v3-bench`](../brain-v3-bench/README.md)) switches a test lamp from A, the lamp as it runs, to B, a lampOS build, and back. `arm.py` makes the script that does it, `barm-steps.sh`, from one downloaded ARM64 artifact:
 
