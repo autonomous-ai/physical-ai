@@ -1294,6 +1294,19 @@ pub fn act(
     ask: &str,
     cause: &str,
 ) -> (Option<Act>, Value) {
+    act_with_reader(actors, settings, call, ask, cause, None)
+}
+
+/// The timer list goes directly to Schedule, without Act to identify the
+/// speaker. Its reader comes from the line, separate from the tool arguments.
+pub(crate) fn act_with_reader(
+    actors: &dyn Actors,
+    settings: &[Value],
+    call: &Call,
+    ask: &str,
+    cause: &str,
+    reader: Option<pai_msgs::ScheduleCaller>,
+) -> (Option<Act>, Value) {
     let by_act = |kind: ActionKind, what: &str, args: Map<String, Value>| {
         told_act(actors.act(&ActRequest {
             id: ask.to_owned(),
@@ -1545,7 +1558,10 @@ pub fn act(
             };
             let act = Act::new(who, name, set);
             if name == pai_schedule::tools::LIST {
-                let body = json!({"op": "call", "name": name, "args": args});
+                let mut body = json!({"op": "call", "name": name, "args": args});
+                if let Some(reader) = reader {
+                    body["caller"] = json!(reader);
+                }
                 return (Some(act), told(actors.ask(SCHEDULE_CALL, ask, &body)));
             }
             (Some(act), by_act(ActionKind::Call, name, args))
