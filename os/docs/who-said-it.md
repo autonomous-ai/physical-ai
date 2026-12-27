@@ -30,12 +30,12 @@ So for the thinking it isn't a correction that is lost. It never had the speaker
 
 ## The design
 
-**The id stays, and whoever keeps a line asks the list again.** Nothing new goes over the bus. What is new is a sentence in the contract and one reader for all:
+**The id stays, and whoever keeps a line asks the list again.** Nothing new goes over the bus. What is new is a sentence in the contract, and World's one field for all:
 
 1. **The contract:** *an entry of `happened` may be filled in after it was told, under its own number: `heard.face`, `heard.who`, `heard.person`, `heard.unseen`. A number tells which entries are new, and never
    that an old one is as it was.*
-2. **Three answers stay three.** `pai_msgs` gets `HappenedLine::said_by()`: `Somebody { face, person }`, `NobodyInView`, `NotKnown`. Nobody asks for `unseen` or a missing face by themselves any more: `unseen: false`
-   isn't "seen", and a missing face isn't a no. Row 4 (a voice from behind) needs the same.
+2. **Three answers stay three,** by World's field `heard.seen_by` ([three-answers.md](https://github.com/autonomous-ai/physical-ai/blob/world/three-answers/os/docs/three-answers.md), 2): `face`, `nobody_in_view`, `not_looked`, or absent where
+   nobody can tell. Nobody asks for `unseen` or a missing face by themselves any more: `unseen: false` isn't "seen", and a missing face isn't a no.
 3. **The talk:** a kept line of nobody's takes its speaker from the list as soon as it stands there. One that has a speaker stays as it is.
 4. **The thinking** keeps the speaker by the line's id, as it does for whom a line was said to (`Stream::said_to`), and says it in the history and in the newest moment, in place of `who`:
 
@@ -73,4 +73,4 @@ So for the thinking it isn't a correction that is lost. It never had the speaker
 
 ## In what order
 
-`HappenedLine::said_by()` with the sentence in the contract first, as World and the call's judge need it for row 4; then the talk; then the thinking, after its count.
+World's `seen_by` with the sentence in the contract first; then the talk; then the thinking, after its count.
