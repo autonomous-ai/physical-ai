@@ -201,6 +201,8 @@ struct Room {
     voice: u8,
     /// Microphone 2 where a person over the lamp's voice is kept, while it is there, and its count.
     over_voice: Option<(Publisher, u64)>,
+    /// Nobody speaks there, and little is left of the lamp's own voice.
+    kept_is_quiet: bool,
     /// When the next sound is heard, for a test that goes by it: sent faster than it is said, it would all be now.
     clock: Option<u64>,
     verdicts: Publisher,
@@ -303,6 +305,7 @@ impl Room {
             sound: says(SOUND, Audio::declaration()),
             voice: 1,
             over_voice: None,
+            kept_is_quiet: false,
             clock: None,
             verdicts: says(CallVerdict::TOPIC, CallVerdict::declaration()),
             pauses: says(CallPause::TOPIC, CallPause::declaration()),
@@ -362,7 +365,8 @@ impl Room {
                     ..header.audio.clone()
                 };
                 *count += 1;
-                let block = audio.block(&[OVER_ITS_VOICE; 640]).unwrap();
+                let kept = u8::from(!self.kept_is_quiet) * OVER_ITS_VOICE;
+                let block = audio.block(&[kept; 640]).unwrap();
                 let at_us = heard_us.expect("both say the same time");
                 while (over_voice.publish_bytes(at_us, Audio::ENCODING, &block))
                     .unwrap()
@@ -991,6 +995,37 @@ fn what_is_said_over_the_lamps_voice_is_read_where_the_person_is_kept() {
     room.hears(1_000, true);
     room.hears(700, false);
     assert_eq!(room.over().words.as_deref(), Some("words over its voice"));
+}
+
+/// "Hey Lamp, and another one for nine minutes for the rice." over the lamp's voice was "Minutes for the rice.": the line
+/// began when the lamp fell silent (the test lamp, 27 Dec).
+#[test]
+fn a_line_over_the_lamps_voice_begins_where_the_person_does() {
+    let mut room = Room::new("begins");
+    let bus = Bus::new(&room.root).unwrap();
+    let declared = Audio::declaration();
+    let kept = bus.publisher_declared(Audio::OVER_VOICE_TOPIC, &declared, "test");
+    room.over_voice = Some((kept.unwrap(), 0));
+    let start_us = monotonic_us();
+    room.clock = Some(start_us);
+    room.senses(true);
+    let mut says = |room: &mut Room, taken_out: u64| {
+        room.kept_is_quiet = true;
+        room.hears(1_000, false);
+        let spoke_us = room.clock.unwrap();
+        room.kept_is_quiet = false;
+        room.hears(taken_out, false);
+        room.hears(1_000, true);
+        room.kept_is_quiet = true;
+        room.hears(700, false);
+        let over = room.over();
+        assert_eq!(over.words.as_deref(), Some("words over its voice"));
+        over.start_us.abs_diff(spoke_us)
+    };
+    for taken_out in [0, 1_200, 0, 2_000] {
+        let off_us = says(&mut room, taken_out);
+        assert!(off_us <= 20_000, "{taken_out}: {off_us}");
+    }
 }
 
 /// The ears are asked of each line's sound. What they say goes with its words, at the pause and at its end; without

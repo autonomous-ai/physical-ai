@@ -119,6 +119,10 @@ struct Ear {
     /// Until when the lamp itself sounded last.
     lamp_us: u64,
     over_voice: OverVoice,
+    /// Who speaks there. It begins no line: one that `turn` begins began where this one did. The person is taken out with
+    /// the lamp's voice, so `turn` often noticed them only once the lamp was silent: in 23 of 95 lines up to 2.5 s late,
+    /// their first words lost (hear-m2, 27 Dec, #12992).
+    kept: Turn,
     /// What a line that begins now is read from: the last blocks of it, as many as [`Turn`] keeps from before one.
     before: VecDeque<[i16; BLOCK]>,
     /// The newest stop word told, and those whose sound is being read.
@@ -128,6 +132,8 @@ struct Ear {
     lines: Lines,
     /// When the newest line's sound begins.
     began_us: u64,
+    /// When `mic2/audio` noticed whoever speaks in it.
+    noticed_us: u64,
     /// The connection the next line takes, opened before it begins; in a talk none of its own.
     next: Option<JoinHandle<Option<Stream>>>,
     /// Those that hear all lines of the talk.
@@ -334,6 +340,13 @@ impl Ear {
     fn is_read(&mut self, at_us: u64, block: &[i16; BLOCK]) -> [i16; BLOCK] {
         let of_two = self.topics.microphone == SOUND;
         let kept = (self.over_voice.block(at_us)).filter(|_| of_two);
+        match &kept {
+            Some(block) => {
+                self.kept.hear(at_us, block, Some(false));
+            }
+            // A turn with a hole in it is none.
+            None => self.kept.over(),
+        }
         let read = kept.unwrap_or(*block);
         if self.before.len() == LEAD {
             self.before.pop_front();
@@ -360,10 +373,18 @@ impl Ear {
                 spoke_us,
                 sound,
             } => {
-                (self.began_us, self.whose_asked) = (at_us, false);
                 let from = self.before.len().saturating_sub(sound.len() / BLOCK);
-                let read = self.before.range(from..).flatten().copied().collect();
-                self.began(spoke_us, read);
+                let noticed: Vec<i16> = self.before.range(from..).flatten().copied().collect();
+                (self.began_us, self.noticed_us) = (at_us, at_us);
+                self.whose_asked = false;
+                let (mut first_us, mut read) = (spoke_us, Vec::new());
+                if let Some(since) = self.kept.since(at_us) {
+                    self.began_us = since.at_us;
+                    first_us = since.spoke_us.min(spoke_us);
+                    read = self.turn.began_with(since);
+                }
+                read.extend(noticed);
+                self.began(first_us, read);
             }
             Step::Pauses { since_us } => self.paused(since_us),
             Step::Resumed => {
@@ -373,6 +394,7 @@ impl Ear {
                 self.pauses(false, at_us);
             }
             Step::Ended { spoke_us } => {
+                self.kept.over();
                 let spoke = self.turn.spoke();
                 self.give(Sound::Over { spoke });
                 self.over();
@@ -453,16 +475,22 @@ impl Ear {
         }
     }
 
+    /// How much of the open line's sound is from before `mic2/audio` noticed them: the lamp is in it, too.
+    fn unnoticed(&self) -> usize {
+        (self.noticed_us.saturating_sub(self.began_us) / BLOCK_US) as usize * BLOCK
+    }
+
     /// Whose voice the open line is said in, asked once, when so much of it has been spoken. Not of one the lamp sounded in: what
     /// it left is in the sound, too.
     fn asks_whose(&mut self, least: usize) {
-        let sound = self.turn.spoken();
+        let unnoticed = self.unnoticed();
+        let sound = self.turn.spoken().get(unnoticed..).unwrap_or_default();
         if self.whose_asked || sound.len() < least {
             return;
         }
         if let Some(line) = self.lines.open() {
             self.whose_asked = true;
-            if self.lamp_us <= self.began_us {
+            if self.lamp_us <= self.noticed_us {
                 self.whose.ask(Asked {
                     line: line.to_owned(),
                     of: Of::Line,
@@ -476,11 +504,12 @@ impl Ear {
     /// Whether a person speaks in the open line, which pauses since `since_us`: mostly known as soon as its words are.
     fn asks_the_ears(&self, since_us: u64) {
         if let Some(line) = self.lines.open() {
+            let sound = self.turn.sound().get(self.unnoticed()..);
             self.somebody.ask(Asked {
                 line: line.to_owned(),
                 of: Of::Line,
                 since_us,
-                sound: self.turn.sound().to_vec(),
+                sound: sound.unwrap_or_default().to_vec(),
             });
         }
     }
@@ -636,7 +665,10 @@ impl Ear {
         });
         let mut untold = read.chain(self.lines.untold());
         let line = untold.next();
-        let decided_us = self.turn.decided_us(self.heard_us);
+        let mut decided_us = self.turn.decided_us(self.heard_us);
+        if !self.turn.open() {
+            decided_us = decided_us.min(self.kept.may_begin_us(self.heard_us));
+        }
         let next_us = untold.next().map(|next| next.start_us);
         let word_us = self.words.iter().map(|word_us| word_us - 1).min();
         let until_us = (next_us.into_iter().chain(word_us)).fold(decided_us, u64::min);
@@ -754,6 +786,7 @@ impl Ear {
             reading.task.abort();
         }
         self.turn.forget();
+        self.kept.forget();
         self.over_voice.shut();
         self.before.clear();
         self.words.clear();
@@ -774,6 +807,7 @@ impl Ear {
     /// Sound was lost, so what comes isn't what followed: the open line is over with what it has.
     fn broken(&mut self) {
         self.counts.lost += 1;
+        self.kept.forget();
         if let Some(spoke_us) = self.turn.forget() {
             let spoke = self.turn.spoke();
             self.give(Sound::Over { spoke });
@@ -853,12 +887,14 @@ pub fn serve(
         turn,
         lamp_us: 0,
         over_voice: OverVoice::default(),
+        kept: Turn::unjudged(),
         before: VecDeque::with_capacity(LEAD),
         word_us: 0,
         words: Vec::new(),
         says_word,
         lines: Lines::new(run),
         began_us: 0,
+        noticed_us: 0,
         next: None,
         talk: Talk::default(),
         in_talk: false,

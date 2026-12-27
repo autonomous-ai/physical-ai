@@ -148,6 +148,12 @@ A line's words and its times come from microphone 2 on the voice board, in the h
 read.
 
 - **When somebody speaks** is told from `mic2/audio`, where the lamp's own voice is taken out. Without it no line opens.
+- **Where a line begins** is told from `mic2/over_voice`, too. The same turns run there, with the same numbers. They begin no line: one that
+  `mic2/audio` begins takes its beginning from the turn that is open there, never from before the last line's end. Of 95 lines
+  begun over the lamp's voice (26 and 27 Dec) 23 had begun up to 2.5 s after the person, when the lamp fell silent, and their
+  first words were lost. With it 7. Of the words said 19 in 100 are lost for 25, and in 11 lines some of the lamp's own words
+  come first: who judges the line is told what the lamp was saying meanwhile (`voice/saying`). Whose voice it is, and whether it is a person's, is still asked of the sound
+  since `mic2/audio` noticed them.
 - **What they say is read from `mic2/over_voice`.** The lamp's voice is taken out of `mic2/audio` so thoroughly that a person over
   it goes too, in holes of up to 0.6 s: of 824 words that people read over its story 200 were understood from there, and 380 from
   `mic2/over_voice` (Whisper, 26 Dec, real voices laid over the lamp's own recording). Both are cut from the same block and say

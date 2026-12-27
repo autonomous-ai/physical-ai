@@ -233,7 +233,8 @@ impl Ear {
         if let Some(turn) = self.lines.ended(another.spoke_us, monotonic_us()) {
             self.say_turn(&turn);
         }
-        (self.began_us, self.whose_asked, self.asked) = (another.at_us, false, None);
+        (self.began_us, self.noticed_us) = (another.at_us, another.at_us);
+        (self.whose_asked, self.asked) = (false, None);
         self.began(another.at_us, another.sound);
         if let Some(since_us) = another.pauses_since_us {
             self.paused(since_us);

@@ -9,7 +9,7 @@
 //! the line waits for the answer (contract 0.377). A mind that says nothing at all holds a pause no longer than the sound
 //! does that is least sure, 1.5 s.
 use pai_msgs::{CallPause, Finished};
-use pai_turn_end_wire::{Classifier, Submit, Token};
+use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use sonora_agc2::vad_wrapper::VoiceActivityDetectorWrapper;
 use std::collections::VecDeque;
 
@@ -136,6 +136,33 @@ struct Open {
     asked: Asked,
 }
 
+/// No judge: how long the quiet lasts decides.
+struct NoJudge;
+
+impl Classifier for NoJudge {
+    fn submit(&mut self, _: Token, _: &[i16]) -> Submit {
+        Submit::Unavailable
+    }
+
+    fn poll(&mut self) -> Option<Outcome> {
+        None
+    }
+
+    fn availability(&self) -> Availability {
+        Availability::Closed
+    }
+
+    fn cancel(&mut self) {}
+}
+
+/// What a turn that is open has up to a time.
+pub struct Since {
+    pub at_us: u64,
+    pub spoke_us: u64,
+    sound: Vec<i16>,
+    speaks: Vec<bool>,
+}
+
 /// One microphone's turns.
 pub struct Turn {
     vad: VoiceActivityDetectorWrapper,
@@ -158,6 +185,52 @@ impl Turn {
             spoke: 0,
             utterance: 0,
             generation: 0,
+        }
+    }
+
+    /// The turns of a sound that nobody is asked of.
+    pub fn unjudged() -> Self {
+        Self::new(Box::new(NoJudge))
+    }
+
+    /// The turn that is open here began before `at_us`: what it has up to there.
+    pub fn since(&self, at_us: u64) -> Option<Since> {
+        let open = self.open.as_ref().filter(|open| open.from_us < at_us)?;
+        let blocks = ((at_us - open.from_us) / BLOCK_US) as usize;
+        let first = open.speaks.iter().position(|speaks| *speaks)?;
+        Some(Since {
+            at_us: open.from_us,
+            spoke_us: open.from_us + first as u64 * BLOCK_US,
+            sound: open.sound.get(..blocks * BLOCK)?.to_vec(),
+            speaks: open.speaks.get(..blocks)?.to_vec(),
+        })
+    }
+
+    /// The line that has just begun here began there already. Its sound up to here comes first: every place in the line
+    /// counts from its beginning. That sound is given back.
+    pub fn began_with(&mut self, since: Since) -> Vec<i16> {
+        if let Some(open) = &mut self.open {
+            let speech = since.speaks.iter().filter(|speaks| **speaks).count();
+            open.speech = (open.speech).saturating_add(u16::try_from(speech).unwrap_or(u16::MAX));
+            open.speaks.splice(..0, since.speaks);
+            open.sound.splice(..0, since.sound.iter().copied());
+            open.from_us = since.at_us;
+            self.spoke += since.sound.len();
+        }
+        since.sound
+    }
+
+    /// What was heard here so far is of no line to come.
+    pub fn over(&mut self) {
+        self.open = None;
+        self.before.clear();
+    }
+
+    /// From where on a line that is noticed next may still have its beginning here.
+    pub fn may_begin_us(&self, heard_us: u64) -> u64 {
+        match &self.open {
+            Some(open) => open.from_us,
+            None => self.before.front().map_or(heard_us, |(at_us, ..)| *at_us),
         }
     }
 
@@ -407,7 +480,7 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_turn_end_wire::{Availability, Outcome, Verdict};
+    use pai_turn_end_wire::Verdict;
     use std::sync::{Arc, Mutex};
 
     /// Answers each ask at once with what it was given, or can't.
@@ -625,6 +698,39 @@ mod tests {
             speech(60, Some(true))[..],
             [Step::Pauses { .. }, Step::Ended { .. }]
         ));
+    }
+
+    #[test]
+    fn a_line_begins_where_the_other_sound_has_them_since() {
+        let (mut heard, mut kept) = (Heard::new(None), Heard::new(None));
+        // The lamp speaks. Where the person is taken out with it there is nothing for a second.
+        assert_eq!(heard.hears(50, 0.0), []);
+        assert_eq!(kept.hears(50, 0.0), []);
+        assert_eq!(heard.hears(100, 0.0), []);
+        assert_eq!(kept.hears(100, 0.9).len(), 1);
+        assert_eq!(kept.turn.may_begin_us(150 * BLOCK_US), 26 * BLOCK_US);
+        kept.hears(6, 0.9);
+        let began = heard.hears(6, 0.9);
+        let [(6, Step::Began { at_us, sound, .. })] = &began[..] else {
+            panic!("{began:?}");
+        };
+        let since = kept.turn.since(*at_us).unwrap();
+        assert_eq!((since.at_us, since.spoke_us), (26 * BLOCK_US, 50 * BLOCK_US));
+        let before = heard.turn.began_with(since);
+        assert_eq!(before.len() + sound.len(), (156 - 26) * BLOCK);
+        assert_eq!(heard.turn.sound().len(), (156 - 26) * BLOCK);
+        assert!((heard.turn.spoke() - 1.3).abs() < 1e-9);
+        // Every place in the line counts from there, and it pauses as ever.
+        let spoke_us = 156 * BLOCK_US;
+        assert_eq!(
+            heard.hears(ASKED_AT.into(), 0.0),
+            [(20, Step::Pauses { since_us: spoke_us })]
+        );
+        // The next line has nothing of this one.
+        kept.turn.over();
+        assert!(kept.turn.since(200 * BLOCK_US).is_none());
+        kept.hears(3, 0.9);
+        assert!(kept.turn.since(200 * BLOCK_US).is_none());
     }
 
     #[test]
