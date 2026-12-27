@@ -5581,3 +5581,59 @@ fn a_task_on_openclaw_is_held_in_the_queue_until_its_gateway_serves() {
         "the held task went first"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn probe_idle_cost() {
+    fn threads() -> std::collections::BTreeMap<u64, (String, u64, u64)> {
+        let mut all = std::collections::BTreeMap::new();
+        for entry in std::fs::read_dir("/proc/self/task").unwrap().flatten() {
+            let dir = entry.path();
+            let id = entry.file_name().to_string_lossy().parse().unwrap();
+            let Ok(name) = std::fs::read_to_string(dir.join("comm")) else {
+                continue;
+            };
+            let Ok(ran) = std::fs::read_to_string(dir.join("schedstat")) else {
+                continue;
+            };
+            let n: Vec<u64> = ran
+                .split_whitespace()
+                .filter_map(|w| w.parse().ok())
+                .collect();
+            all.insert(id, (name.trim().to_owned(), n[0], n[2]));
+        }
+        all
+    }
+    let look = |what: &str| {
+        let before = threads();
+        let began = Instant::now();
+        thread::sleep(Duration::from_secs(15));
+        let s = began.elapsed().as_secs_f64();
+        let mut total = 0.0;
+        for (id, (name, ns, runs)) in threads() {
+            let (_, ns0, runs0) = before.get(&id).cloned().unwrap_or_default();
+            let share = (ns - ns0) as f64 / 1e7 / s;
+            total += share;
+            if share > 0.005 {
+                eprintln!(
+                    "PROBE {what}: {name:>18} {share:6.2} % of a core, {:6.0} wakes/s",
+                    (runs - runs0) as f64 / s
+                );
+            }
+        }
+        eprintln!("PROBE {what}: total {total:.2} %");
+    };
+    let s = Running::with(false, true);
+    look("empty store");
+    for _ in 0..16 {
+        let prepared = s.prepare();
+        assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
+        s.wait(&prepared["id"], |v| {
+            !["queued", "attempting", "prepared"]
+                .contains(&v["task"]["dispatch"]["state"].as_str().unwrap_or(""))
+        });
+        thread::sleep(Duration::from_millis(300));
+    }
+    eprintln!("PROBE store {}", s.status()["summary"]);
+    look("sixteen kept");
+}

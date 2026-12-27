@@ -2882,7 +2882,24 @@ fn owner<C: Clock>(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as u64)
         .max(newest_sign_in_id(&sign_in_ids));
+    let mut spent = [Duration::ZERO; 11];
+    let mut turns = 0u32;
+    let mut at = Instant::now();
+    macro_rules! mark {
+        ($n:expr) => {
+            spent[$n] += at.elapsed();
+            at = Instant::now();
+        };
+    }
     while !stop.load(Ordering::Acquire) {
+        turns += 1;
+        if turns % 500 == 0 {
+            let us: Vec<u128> = spent.iter().map(|d| d.as_micros() / 500).collect();
+            eprintln!(
+                "PROBE owner us a turn [tend, wait, forgets, tasks_now, works, progress, next, settled, direct, report]: {us:?}"
+            );
+            spent = [Duration::ZERO; 11];
+        }
         if let Some(session) = sign_in.as_mut() {
             let was_open = session.open();
             for said in session.tend(Instant::now()) {
@@ -3404,6 +3421,7 @@ fn owner<C: Clock>(
             busy = false;
         }
         stops_awaited = answer_stops(stops_awaited, &mut engine, &clock.sample()?)?;
+        mark!(0);
         match incoming.recv_timeout(TICK) {
             Ok(work) => {
                 // "How far along is it?": a direct task's progress read from
@@ -3861,6 +3879,7 @@ fn owner<C: Clock>(
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
+        mark!(1);
         // Memory forgot something: the work lets go of its words, before any of them is told below.
         for what in forgets.iter_mut().flat_map(crate::forgets::Forgets::take) {
             let mark = engine.forgets(&what, forgotten.as_ref());
@@ -3873,6 +3892,7 @@ fn owner<C: Clock>(
             crate::works::forget_all();
             works_due = Instant::now();
         }
+        mark!(2);
         // "Tasks now" takes each task's line before the watch can let the
         // task go, below.
         if let (Some(record), Some(tracker)) = (tasks_now.as_mut(), tracker.as_ref()) {
@@ -3882,6 +3902,7 @@ fn owner<C: Clock>(
                 unix_ms(),
             );
         }
+        mark!(3);
         // The work records too, before the watch lets a task's line go.
         if works_due <= Instant::now() {
             works_due = Instant::now() + WORKS_EVERY;
@@ -3892,6 +3913,7 @@ fn owner<C: Clock>(
                 forgotten.as_ref(),
             );
         }
+        mark!(4);
         // A launch queued while a start is being checked goes ahead of the
         // check (#8170, the latency rule): the check's `ps` ends at once and
         // is run again after the launch.
@@ -3925,6 +3947,7 @@ fn owner<C: Clock>(
                 }
             }
         }
+        mark!(5);
         if !busy && !stop.load(Ordering::Acquire) {
             let now = clock.sample()?;
             // Harness's daemon first, once, after a sign-in by code
@@ -4176,6 +4199,7 @@ fn owner<C: Clock>(
                 busy = true;
             }
         }
+        mark!(6);
         gate.show(start_daemon_due.is_some());
         // A task that left the watch leaves the bus at once, not at the
         // next read.
@@ -4188,6 +4212,7 @@ fn owner<C: Clock>(
             let found = engine.settled_within(&clock.sample()?, crate::progress::SETTLED_FOR_MS);
             tracker.settled(&found, unix_ms());
         }
+        mark!(7);
         if switch_looked.elapsed() >= crate::direct::SWITCH_LOOK_EVERY {
             switch_looked = Instant::now();
             crate::direct::switch_check();
@@ -4202,6 +4227,7 @@ fn owner<C: Clock>(
                 direct.refresh_if_changed(tracker.as_mut(), &watched);
             }
         }
+        mark!(8);
         if let Some(tracker) = tracker.as_mut()
             && let Some(fresh) = tracker.take(engine.store_id())
         {
@@ -4224,6 +4250,7 @@ fn owner<C: Clock>(
             set_up,
             sign_in: sign_in_stands.clone(),
         };
+        mark!(9);
     }
     Ok(())
 }
