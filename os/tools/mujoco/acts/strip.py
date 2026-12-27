@@ -222,7 +222,7 @@ class Room:
     def __init__(self):
         import mujoco, numpy
         self.mj, self.np = mujoco, numpy
-        build = HERE.parent / "lamp" / "build"
+        build = HERE / "out" / "lamp"
         if not (build / "lamp.xml").exists(): sys.exit("no lamp yet: run setup.sh beside this file")
         from lamp_model import STAND, LampModel
         scene = build / f"_acts{os.getpid()}.xml"

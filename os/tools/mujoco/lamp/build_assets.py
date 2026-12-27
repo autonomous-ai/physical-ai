@@ -8,7 +8,7 @@ pose.rs / body.state have it, in radians): axis = sign * axis in the bone frame,
 model carries sign -1 for it (measured on lamp-75c9, 1 Dec): more counts turn the base RIGHT (clockwise from above), as pai-body does.
 The model is Z-up (the glTF is Y-up): the root body `lamp_base` carries the 90 degree turn.
 
-  python build_assets.py [--out DIR] [--faces 45000]
+  python build_assets.py [--glb FILE] [--out DIR] [--faces 45000]
 Needs: mujoco, numpy, trimesh, fast-simplification (pip). Writes DIR/lamp.xml and DIR/meshes/*.stl.
 """
 import argparse, json, math, pathlib, re
@@ -85,10 +85,11 @@ def quat_wxyz(R):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", default=str(HERE.parent / "build")); ap.add_argument("--faces", type=int, default=300000); ap.add_argument("--keep-wire", action="store_true")
+    ap.add_argument("--glb", type=pathlib.Path, default=GLB, help="lamp CAD file (defaults to the checkout)")
     a = ap.parse_args(); out = pathlib.Path(a.out); (out / "meshes").mkdir(parents=True, exist_ok=True)
     frames, joints = rest_frames()
     link_of = {prefix: name for name, _, _, prefix, _ in CHAIN}
-    scene = trimesh.load(str(GLB), force="scene")
+    scene = trimesh.load(str(a.glb), force="scene")
     prims = []  # (link name or 'base', geometry, rgba)
     total = 0
     for node in scene.graph.nodes_geometry:
@@ -113,8 +114,9 @@ def main():
         # The CAD's shells have no consistent outward winding and MuJoCo culls back faces: keep both orientations of every face, so a face
         # shows (and is lit) from whichever side the camera is on.
         g.merge_vertices(); g.fix_normals()
+        kept += len(g.faces)  # count each face once, before adding the reverse winding
         g = trimesh.Trimesh(vertices=g.vertices, faces=np.vstack([g.faces, g.faces[:, ::-1]]), process=False)
-        name = "m%03d_%s" % (n, link); g.export(out / "meshes" / (name + ".stl")); n += 1; kept += len(g.faces)
+        name = "m%03d_%s" % (n, link); g.export(out / "meshes" / (name + ".stl")); n += 1
         geoms[link].append((name, rgba))
     # ---- XML
     X = ['<mujoco model="autonomous_lamp">', '  <compiler angle="radian" meshdir="meshes" autolimits="true"/>',

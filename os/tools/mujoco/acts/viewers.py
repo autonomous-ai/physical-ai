@@ -11,14 +11,17 @@ Write down before anybody looks which words you'd count as right. Who drew it do
 import argparse, json, pathlib, random, shutil, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
-QUESTION = """A small desk lamp with an arm, a head and a ring of light stands on a table, seen from where you sit. {many} silent films of
-it lie in {folder}, film-01.png to film-{many:02}.png, each as one picture of stills in their order, with the time in each. Look
-at them in that order and at nothing else. Judge each by itself. For each: what does the lamp do or feel? In your own words, at
-most eight, the first thing that comes to you. And how alive does it look, from 1 (a machine running a pattern) to 10 (a living
-thing)? Answer with one line for each: `NN | your words | number`."""
+QUESTION = """A desk lamp stands on a table. Open the {many} pictures in {folder}, film-01.png through film-{many:02}.png.
+Each sheet shows one movement. Read the frames left to right, top row first. For each sheet, what does the lamp
+do or feel? Give your first impression in up to eight words. How alive does it look from 1 (a machine running
+a pattern) to 10 (a living thing)? Write one line per sheet in the form NN | your words | number."""
 
 
 def deal(names, viewers, to):
+    if not names or len(set(names)) != len(names):
+        sys.exit("Give each act name once, e.g. viewers deal sparrow droop startle bob yawn")
+    if (to / "key.json").exists() or any(to.glob("?.txt")):
+        sys.exit(f"Keep the existing round in {to}. Use --to with a fresh directory for another round.")
     missing = [name for name in names if not (HERE / "out" / f"{name}.png").exists()]
     if missing: sys.exit(f"no picture yet of {', '.join(missing)}: strip.py --front {' '.join(missing)}")
     key = {}
@@ -33,11 +36,30 @@ def deal(names, viewers, to):
 
 
 def count(to):
-    key, said = json.loads((to / "key.json").read_text()), {}
-    for file in sorted(to.glob("?.txt")):
-        for line in filter(None, map(str.strip, file.read_text().splitlines())):
-            n, words, alive = (part.strip() for part in line.split("|"))
-            said.setdefault(key[file.stem + n], []).append((words, float(alive)))
+    if not (to / "key.json").is_file():
+        sys.exit(f"No round in {to}. Run viewers deal first.")
+    key = json.loads((to / "key.json").read_text())
+    said, seen = {}, set()
+    for viewer in sorted({code[0] for code in key}):
+        file = to / f"{viewer}.txt"
+        if not file.is_file():
+            sys.exit(f"Save the answers for {viewer}/ in {file}, one per line like 01 | leans forward | 7")
+        for number, line in enumerate(file.read_text().splitlines(), 1):
+            if not line.strip():
+                continue
+            try:
+                n, words, alive = (part.strip() for part in line.split("|"))
+                score = float(alive)
+            except ValueError:
+                sys.exit(f"{file} line {number} needs NN | words | number")
+            code = viewer + n
+            if code not in key or code in seen or not words or not 1 <= score <= 10:
+                sys.exit(f"{file} line {number} needs a unique sheet number, words and a score from 1 to 10")
+            seen.add(code)
+            said.setdefault(key[code], []).append((words, score))
+        missing = sorted(code[1:] for code in key if code.startswith(viewer) and code not in seen)
+        if missing:
+            sys.exit(f"{file} needs answers for {', '.join(missing)}")
     print("| act | what viewers said | alive |\n|---|---|---:|")
     for name, all_ in sorted(said.items()):
         print(f"| `{name}` | {' · '.join(words for words, _ in all_)} | {sum(n for _, n in all_) / len(all_):.1f} |")
@@ -46,6 +68,6 @@ def count(to):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("do", choices=("deal", "count")); ap.add_argument("names", nargs="*")
-    ap.add_argument("--viewers", type=int, default=3); ap.add_argument("--to", type=pathlib.Path, default=HERE / "out" / "viewers")
+    ap.add_argument("--viewers", type=int, choices=range(1, 13), default=3); ap.add_argument("--to", type=pathlib.Path, default=HERE / "out" / "viewers")
     a = ap.parse_args()
     deal(a.names, a.viewers, a.to.resolve()) if a.do == "deal" else count(a.to.resolve())
