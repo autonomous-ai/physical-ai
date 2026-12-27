@@ -27094,8 +27094,8 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
             .into_iter()
             .map(|(service, ..)| service)
             .collect();
-        let mut want = vec![acts::MEMORY_REMEMBER];
-        want.extend((!stays).then_some(acts::MEMORY_FORGET));
+        let mut want = vec![acts::MEMORY_REMEMBER.name];
+        want.extend((!stays).then_some(acts::MEMORY_FORGET.name));
         assert_eq!(asked, want, "{args} {heard} {says:?}");
         let owed = mind.owed_note("l-3", crate::timers::To::One(Some(ANA)));
         assert_eq!(owed.is_none(), stays, "{owed:?}");
@@ -27141,7 +27141,7 @@ async fn their_yes_keeps_the_wish_they_were_asked_about() {
         let asked = stage.asked();
         assert_eq!(asked.len(), kept, "{word}: {asked:?}");
         for (service, _, body) in &asked {
-            assert_eq!(*service, acts::MEMORY_REMEMBER);
+            assert_eq!(*service, acts::MEMORY_REMEMBER.name);
             assert_eq!(body["text"], wish["text"]);
             assert_eq!(body["person"], ANA);
         }

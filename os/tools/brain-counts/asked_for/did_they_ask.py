@@ -12,6 +12,7 @@ the number, one of three by what mattered. The lamp knows more, and its judge is
 the voices it was, and what the lamp itself was saying just then. Now this question is told the same.
 Thinking for real (28 Dec, 03:10) it was right in 19, 18 and 3 of 8, and took 3.6 s nine times in ten: so nobody waits for it, no word counts
 as a no, and the question says how to tell whom words are for. The lines it was wrong at are known by now: Reviewer 4's are the measure.
+This text (28 Dec, 03:24): 20, 19 and 6 of 8, 0.61 s in the middle, 2.1 nine times in ten; Reviewer 4's 8 of 10 asked, 10 of 10 nobody asked.
 
 `asked`: 20 real wishes, half of them without its name, some put as a question or a complaint, some badly heard.
 `nobody asked`: 20 lines that sound like one. The first three are like those of the lamp. All lines are invented.
