@@ -629,7 +629,8 @@ else's that nobody has answered, with that fact behind it ("Nobody has answered 
 The stream's is asked the rest, and this too where the sound was like "stop".
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
-the line. A line of self-harm (`care`) and the answer to it are told too, as the stream is told
+the line. Of an answer of the lamp's that was cut, only what was heard is told, and that it was cut off there: told all that
+was written, with an end nobody had heard, it took "And then?" for somebody else's (28 Dec). A line of self-harm (`care`) and the answer to it are told too, as the stream is told
 them: without them the next line of such a talk was mostly taken as said to somebody else (#12831).
 The voice's own line of care has no words there, so it is told only that one was said. A face that was lost and found again is the same voice. How they
 stood is told only when it is known whose face spoke; with no known face, the line is "somebody"'s.

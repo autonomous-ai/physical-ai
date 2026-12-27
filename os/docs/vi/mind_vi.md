@@ -428,7 +428,9 @@ cả câu chỉ là một cái tên hoặc một từ ngắn thì rất có th�
 hiểu đúng như lời của nó. Ghi chú này chỉ đi cùng câu đang được trả lời, không đi cùng những câu đã nói trước đó. Riêng "Hey Lamp" đã bị ghi thành từ khác 35
 trong 37 lần, và khi không được cho biết, đèn cãi lại ("Helen again? That's not me").
 
-`Heard::of` điền nó từ câu nói và `world/state`: mọi lời mà `happened` còn giữ từ trước câu đó. Câu
+`Heard::of` điền nó từ câu nói và `world/state`: mọi lời mà `happened` còn giữ từ trước câu đó. Với một câu trả
+lời của đèn bị cắt ngang, chỉ phần đã nghe được mới được kể, kèm việc đèn bị cắt ở đó: khi được kể cả phần đã viết, với cái
+kết chưa ai nghe, mô hình tưởng "And then?" là nói với người khác (28/12). Câu
 nói về việc tự làm hại mình (`care`) và lời đáp lại nó cũng được kể, như dòng suy nghĩ vẫn được nghe: thiếu
 chúng, câu tiếp theo của cuộc nói chuyện ấy hầu như bị coi là nói với người khác (#12831). Câu `care` do giọng nói
 tự nói không có lời ở đó, nên chỉ được kể là đèn đã nói một câu. Một gương mặt bị mất dấu rồi tìm lại vẫn là cùng một giọng. Người nói quay về đèn

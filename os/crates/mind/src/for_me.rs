@@ -52,6 +52,9 @@ pub const AT_A_LONGER_PAUSE: &str = include_str!("at_a_longer_pause.md");
 
 /// What stands for words of the lamp's that the list doesn't tell.
 const UNTOLD: &str = "(your words aren't told here)";
+/// Behind words of the lamp's that were cut. Told all that it had written, "That's the end." with it, of a story of which
+/// they had heard a line, the model took "And then?" for somebody else's (the lamp, 28 Dec).
+const CUT_THERE: &str = " (you were cut off there, in the middle, and had more to say)";
 
 /// Who said something.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,7 +75,10 @@ pub struct Before {
     pub event: u64,
     pub ago_s: u64,
     pub who: Who,
+    /// Of the lamp's own, what was heard of them.
     pub words: String,
+    /// The lamp's own were cut off there, and the rest has not been said since.
+    pub cut: bool,
 }
 
 /// How the one who spoke stood to the lamp.
@@ -262,6 +268,7 @@ impl Heard {
             list.filter(move |entry| entry.at_us <= over_us)
         };
         let before = entries().filter_map(|entry| {
+            let mut cut = false;
             let (who, words) = match (&entry.heard, &entry.said) {
                 (Some(heard), _) if entry.r#ref.as_ref() != Some(&line.line) => {
                     let voice = heard.sound.and_then(|sound| sound.voice);
@@ -270,7 +277,21 @@ impl Heard {
                 }
                 // The voice's own line of care is in the list without its words.
                 (_, Some(said)) if said.text.is_empty() => (Who::Lamp, UNTOLD.to_owned()),
-                (_, Some(said)) => (Who::Lamp, said.text.clone()),
+                (_, Some(said)) => {
+                    let later = entries().filter(|later| later.n > entry.n);
+                    let later = later.filter_map(|later| Some(later.said.as_ref()?.text.as_str()));
+                    let heard = said.ended.as_ref().and_then(|ended| ended.heard);
+                    let (words, unheard) = match heard {
+                        Some(heard) => crate::held::parts(&said.text, heard, later),
+                        None => (said.text.as_str(), ""),
+                    };
+                    // None of it was heard: nobody can go on with that.
+                    if words.is_empty() {
+                        return None;
+                    }
+                    cut = !unheard.is_empty();
+                    (Who::Lamp, words.to_owned())
+                }
                 _ => return None,
             };
             let ago_s = (over_us - entry.at_us) / 1_000_000;
@@ -279,6 +300,7 @@ impl Heard {
                 ago_s,
                 who,
                 words,
+                cut,
             })
         });
         let voice = line.sound.and_then(|sound| sound.voice);
@@ -513,7 +535,8 @@ pub fn told(heard: &Heard) -> String {
     for said in &before {
         let who = voices.told(&said.who);
         let words = quoted(&said.words);
-        let _ = writeln!(text, "- {} s ago, {who} said: {words}", said.ago_s);
+        let cut = if said.cut { CUT_THERE } else { "" };
+        let _ = writeln!(text, "- {} s ago, {who} said: {words}{cut}", said.ago_s);
     }
     if let Some(own) = &heard.so_far {
         let _ = writeln!(text, "- just now, you said: {}", quoted(own));
@@ -892,6 +915,7 @@ mod tests {
             ago_s,
             who,
             words: words.into(),
+            cut: false,
         }
     }
 
@@ -1185,6 +1209,40 @@ mod tests {
             "ymax": 0.6, "confidence": 0.9});
         serde_json::json!({"camera": true,
             "faces": {"at_us": 100 * S, "faces": vec![face; faces]}})
+    }
+
+    /// A story with its end written, of which they heard the first words before somebody asked something else: "And then?"
+    /// goes on with what was heard, and not with an end nobody heard. Once the rest is said, nothing is left of the cut.
+    #[test]
+    fn of_its_own_words_it_is_told_what_was_heard() {
+        let story = "Once there was a fox. He had a boat. That's the end!";
+        let told_of = |heard: u32, after: &[&str]| {
+            let mut entries = vec![
+                serde_json::json!({"kind":"said", "at_us":80*S, "ref":"say-1",
+                "said":{"by":"lamp","text":story,"cut":true,
+                    "ended":{"why":"user_interrupted","by":"person","heard":heard}}}),
+            ];
+            entries.extend(after.iter().map(|text| {
+                serde_json::json!({"kind":"said", "at_us":90*S, "ref":"say-2",
+                    "said":{"by":"lamp","text":text}})
+            }));
+            told(&Heard::of(&line(None), 102 * S, &world(look(1), entries.into())).unwrap())
+        };
+        let cut = told_of(17, &["It's two."]);
+        let first = format!("- 22 s ago, you said: \"Once there was a fox.\"{CUT_THERE}\n");
+        assert!(cut.contains(&first), "{cut}");
+        assert!(!cut.contains("the end") && cut.contains("you said: \"It's two.\"\n"));
+        let gone_on = told_of(
+            17,
+            &["Once there was a fox. He had a boat. That's the end!"],
+        );
+        assert!(!gone_on.contains("cut off"), "{gone_on}");
+        assert!(!told_of(0, &[]).contains("fox"), "nobody heard any of it");
+        let whole = told_of(41, &[]);
+        assert!(
+            whole.contains("That's the end!\"\n"),
+            "its last word ended as it was cut: {whole}"
+        );
     }
 
     #[test]
