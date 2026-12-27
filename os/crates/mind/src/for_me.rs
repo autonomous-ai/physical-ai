@@ -123,6 +123,8 @@ pub struct Heard {
     pub speech_ms: Option<u32>,
     /// What the lamp itself was saying as the line was heard: its last words aren't among those before until it is over.
     pub saying: Option<String>,
+    /// Whether the sentence it was in then is a question.
+    pub asking: bool,
     /// What the lamp has said that isn't among those before yet, up to where the line began: an answer is in the room's list
     /// only once it is over, and whoever goes on with it behind its last word looked like somebody nobody had spoken to
     /// (#13006, 27 Dec).
@@ -327,6 +329,7 @@ impl Heard {
             speech_ms: line.sound.map(|sound| sound.for_ms),
             person_sure: line.person_sure,
             saying: None,
+            asking: false,
             so_far: None,
             unanswered: None,
         })
@@ -691,6 +694,52 @@ pub async fn confirm_name(model: &dyn Model, heard: &Heard) -> bool {
     .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
 }
 
+/// Whether what the microphone heard over the lamp's own voice was that voice: asked by itself, and only where it was
+/// speaking. None there was nothing of its own to compare. Told that it was asking, it takes one of twenty answers for its
+/// own words, and five without (Bench M2 (b)'s count on #13006, 27 Dec).
+pub async fn own_words(model: &dyn Model, heard: &Heard) -> bool {
+    let Some(own) = &heard.saying else {
+        return false;
+    };
+    let question = "You are Lamp, and your microphone hears your own voice too, often with a word \
+                    written wrong. You are given what you were saying and what your microphone heard \
+                    in that moment. Are these your own words, come back? Answer with one word: yes or no.";
+    let asking = if heard.asking {
+        " You were asking them something."
+    } else {
+        ""
+    };
+    let words = format!(
+        "You were saying: {}{asking}\nYour microphone heard: {}",
+        quoted(own),
+        quoted(&heard.words)
+    );
+    one_word(
+        model,
+        Ask::line(question, &words, Vec::new()).of("whether words are its own", A_WORD),
+    )
+    .await
+    .is_ok_and(|word| word.eq_ignore_ascii_case("yes"))
+}
+
+/// Both at once. Only a line that is taken for the lamp's waits to know whether it is the lamp's own voice.
+pub(crate) async fn whom_or_own(
+    whom: impl Future<Output = Result<To, NoAnswer>>,
+    own: impl Future<Output = bool>,
+) -> Result<(To, bool), NoAnswer> {
+    let (mut whom, mut own) = (std::pin::pin!(whom), std::pin::pin!(own));
+    let (to, known) = tokio::select! {
+        to = &mut whom => (to?, None),
+        known = &mut own => (whom.await?, Some(known)),
+    };
+    let own = to.for_lamp()
+        && match known {
+            Some(known) => known,
+            None => own.await,
+        };
+    Ok((to, own))
+}
+
 /// How somebody who has paused stands ([`finished`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AtPause {
@@ -888,6 +937,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
+            asking: false,
             so_far: None,
             unanswered: None,
         }
@@ -1293,6 +1343,7 @@ mod tests {
             person_sure: None,
             speech_ms: None,
             saying: None,
+            asking: false,
             so_far: None,
             unanswered: None,
         };
@@ -1429,6 +1480,55 @@ mod tests {
         );
         let without = last(&line(Who::Somebody, None));
         assert_eq!(without, "Just now, somebody said: \"The one on the box.\"");
+    }
+
+    /// Whether it heard itself is asked by itself, only where it was speaking, with whether it was asking. Anything but a
+    /// yes leaves the line as it was.
+    #[tokio::test]
+    async fn its_own_voice_is_a_question_of_its_own() {
+        let heard = |asking| Heard {
+            words: "Tea.".into(),
+            saying: Some("Do you want tea, or".into()),
+            asking,
+            ..logo()
+        };
+        for (says, yes) in [("Yes.", true), ("no", false), ("perhaps", false)] {
+            let model = Scripted::new(vec![Turn::says(&[says])]);
+            assert_eq!(own_words(&*model, &heard(true)).await, yes, "{says}");
+            let asked = model.asked()[0].messages.last().unwrap()["content"].clone();
+            let told = "You were saying: \"Do you want tea, or\" You were asking them something.\n\
+                        Your microphone heard: \"Tea.\"";
+            assert_eq!(asked, told);
+        }
+        let model = Scripted::new(vec![Turn::says(&["yes"])]);
+        own_words(&*model, &heard(false)).await;
+        assert!(!format!("{:?}", model.asked()).contains("asking them something"));
+        let quiet = Scripted::new(vec![]);
+        assert!(!own_words(&*quiet, &logo()).await);
+        assert!(quiet.asked().is_empty(), "it wasn't speaking");
+    }
+
+    /// What was said to somebody else never waits for the second question, and what is taken for the lamp's does.
+    #[tokio::test]
+    async fn only_a_line_for_the_lamp_waits_for_whose_voice_it_was() {
+        let to = |to| async move { Ok(to) };
+        let never = std::future::pending::<bool>();
+        let said = whom_or_own(to(To::Person), never).await.unwrap();
+        assert_eq!(said, (To::Person, false));
+        for own in [true, false] {
+            let late = async {
+                tokio::task::yield_now().await;
+                own
+            };
+            let said = whom_or_own(to(To::Lamp), late).await.unwrap();
+            assert_eq!(said, (To::Lamp, own));
+            let first = async {
+                tokio::task::yield_now().await;
+                Ok(To::Lamp)
+            };
+            let said = whom_or_own(first, async { own }).await.unwrap();
+            assert_eq!(said, (To::Lamp, own));
+        }
     }
 
     /// "What's yours?" "Why toast?": the answer isn't in the room's list yet as they go on with it.

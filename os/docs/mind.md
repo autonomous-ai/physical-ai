@@ -609,7 +609,9 @@ When the stop model heard a stop in the line (`stop/heard`) and its words name n
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written
 wrong. Then it may answer `stop` or `wait` too, and `pai-mind` says that verdict. It is told what those two mean: a stop
 or a hold is all they want, and a line that wants more ("Wait, what did she say?") is `lamp`. While the lamp was speaking it
-may also answer `own`: the words were the lamp's own voice, back by its microphone. When the ears find a noise likelier than speech
+may also answer `own`: the words were the lamp's own voice, back by its microphone. Of every other line heard over its voice
+that is asked by itself, beside the first question (`for_me::own_words`): what it was saying, whether that was a question, also one it hadn't
+finished, what the microphone heard, and "Are these your own words, come back?". Only a line taken for the lamp's waits for that answer, and a yes makes it `own`. When the ears find a noise likelier than speech
 (`person_sure`, [contract 0.306](contract/0.306.md)), the judge hears how likely a noise was and may answer `nobody`.
 The question about noise came from the lamp hearing its own motors as words (core-loop-m2, 26 Dec). When the ears
 favour speech, give both the same chance or have no result, the ordinary question stands. A late result only
