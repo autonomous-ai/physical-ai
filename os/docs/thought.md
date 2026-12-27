@@ -55,6 +55,14 @@ voice's `llm_extra`: every step on the main test lamp failed 400, #11876.)
 The unit is `deploy/product/pai-thought.service`. It runs as root, because the settings and the key
 in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 
+## When the arm has to rest
+
+A new `world/state.signals.arm_seat` starts one ordinary talk request. The joint and cause
+come from the body. For a hot arm the guard distinguishes a seat that ends by itself
+from one that waits for a person. The request uses the hold time from the head pads.
+The start time identifies the seat through repeated reports and a gap. A seat first seen
+during quiet hours, while muted or offline is passed over, including when quiet ends.
+
 ## A step
 
 **The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for four pages

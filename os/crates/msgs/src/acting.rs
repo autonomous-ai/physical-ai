@@ -257,6 +257,7 @@ mod tests {
             other,
             since_us: 1,
             sits_since_us: None,
+            arm_seat: None,
             stand_motion: None,
         }
     }

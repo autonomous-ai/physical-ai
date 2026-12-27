@@ -8,8 +8,8 @@ use crate::{
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
-    ActProgress, Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow, Claim, DrawnMove,
-    GestureState, RobotOutcome, StandMotion, Went,
+    ActProgress, Actor, ArmJoint, ArmSeat, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow,
+    Claim, DrawnMove, GestureState, RobotOutcome, SeatReason, StandMotion, Went,
 };
 use serde_json::json;
 use std::{
@@ -103,8 +103,55 @@ struct Playing {
     /// Since when it sits at rest the way it sits, or 0 while it doesn't.
     sits: AtomicU64,
     stand_motion: AtomicU8,
+    /// Joint and reason in one atomic read. The motor loop never waits for the bus.
+    arm_seat: AtomicU8,
 }
 impl Playing {
+    const SEATS: [(&str, &str, bool, ArmJoint, SeatReason); 6] = [
+        (
+            "base_pitch",
+            "hot",
+            true,
+            ArmJoint::Shoulder,
+            SeatReason::HotUntilCool,
+        ),
+        (
+            "base_pitch",
+            "hot",
+            false,
+            ArmJoint::Shoulder,
+            SeatReason::HotUntilHold,
+        ),
+        (
+            "base_pitch",
+            "strained",
+            false,
+            ArmJoint::Shoulder,
+            SeatReason::StrainedUntilHold,
+        ),
+        (
+            "elbow_pitch",
+            "hot",
+            true,
+            ArmJoint::Elbow,
+            SeatReason::HotUntilCool,
+        ),
+        (
+            "elbow_pitch",
+            "hot",
+            false,
+            ArmJoint::Elbow,
+            SeatReason::HotUntilHold,
+        ),
+        (
+            "elbow_pitch",
+            "strained",
+            false,
+            ArmJoint::Elbow,
+            SeatReason::StrainedUntilHold,
+        ),
+    ];
+
     /// No ticket: one is a small count.
     const CALLED: u64 = u64::MAX;
     /// A move that came another way than `body/move`.
@@ -116,6 +163,7 @@ impl Playing {
             since: AtomicU64::new(monotonic_us()),
             sits: AtomicU64::new(0),
             stand_motion: AtomicU8::new(u8::MAX),
+            arm_seat: AtomicU8::new(u8::MAX),
         }
     }
 
@@ -125,6 +173,13 @@ impl Playing {
             glimpse.stand_motion.map_or(u8::MAX, |m| m as u8),
             Ordering::Release,
         );
+        let seat = glimpse.seated.and_then(|(joint, why)| {
+            Self::SEATS.iter().position(|&(name, kind, rests, ..)| {
+                (joint, why, glimpse.seat_rests) == (name, kind, rests)
+            })
+        });
+        self.arm_seat
+            .store(seat.map_or(u8::MAX, |i| i as u8), Ordering::Release);
         let sits = glimpse.sits && !glimpse.limp;
         if sits != (self.sits.load(Ordering::Acquire) != 0) {
             let since = if sits { monotonic_us() } else { 0 };
@@ -159,6 +214,20 @@ impl Playing {
         ]
         .into_iter()
         .find(|&motion| motion as u8 == code)
+    }
+
+    fn arm_seat(&self, previous: Option<ArmSeat>, at: u64) -> Option<ArmSeat> {
+        let &(_, _, _, joint, reason) =
+            Self::SEATS.get(usize::from(self.arm_seat.load(Ordering::Acquire)))?;
+        let since_us = previous
+            .filter(|s| s.joint == joint && s.reason == reason)
+            .map_or(at, |s| s.since_us);
+        Some(ArmSeat {
+            head_hold_us: crate::unseat_in::HOLD_US,
+            joint,
+            reason,
+            since_us,
+        })
     }
 
     fn sits(&self) -> Option<u64> {
@@ -891,18 +960,13 @@ impl Outcomes {
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
     /// A change keeps the time it was seen at. On a scene, played faster than the host's clock, both
     /// are the scene's: who reads it counts there how long it is good for.
-    fn say_now(
-        &mut self,
-        ask: Option<&str>,
-        key: u64,
-        since: u64,
-        sits: Option<u64>,
-        stand_motion: Option<StandMotion>,
-        now: u64,
-    ) {
+    fn say_now(&mut self, ask: Option<&str>, key: u64, since: u64, plays: &Playing, now: u64) {
         let reflex = (key == Playing::CALLED).then_some(BodyNow::CALLED);
         let other = key == Playing::OTHER;
         let at = self.scene.as_ref().map_or(now, |scene| scene.now().0);
+        let sits = plays.sits();
+        let stand_motion = plays.stand_motion();
+        let arm_seat = plays.arm_seat(self.said.as_ref().and_then(|(said, _)| said.arm_seat), at);
         let sat = self.said.as_ref().and_then(|(said, _)| said.sits_since_us);
         let sits_since_us = match &self.scene {
             Some(_) => sits.map(|_| sat.unwrap_or(at)),
@@ -915,6 +979,7 @@ impl Outcomes {
                     && said.other == other =>
             {
                 if sits_since_us == sat
+                    && arm_seat == said.arm_seat
                     && stand_motion == said.stand_motion
                     && at.saturating_sub(*told) < BodyNow::EVERY.as_micros() as u64
                 {
@@ -923,6 +988,7 @@ impl Outcomes {
                 BodyNow {
                     sits_since_us,
                     stand_motion,
+                    arm_seat,
                     ..said.clone()
                 }
             }
@@ -933,6 +999,7 @@ impl Outcomes {
                 since_us: self.scene.as_ref().map_or(since, |_| at),
                 sits_since_us,
                 stand_motion,
+                arm_seat,
             },
         };
         if self.now.publish_json(at, &value).is_err() {
@@ -1132,14 +1199,7 @@ impl Door {
                     // Its end came in before the motor loop's next look: it's over as of now.
                     let over = key != 0 && ask.is_none() && key < Playing::OTHER;
                     let since = if over { now } else { since };
-                    outcomes.borrow_mut().say_now(
-                        ask,
-                        key,
-                        since,
-                        plays.sits(),
-                        plays.stand_motion(),
-                        now,
-                    );
+                    outcomes.borrow_mut().say_now(ask, key, since, &plays, now);
                     let request = match server.recv(Duration::from_millis(4)) {
                         Ok(Some(r)) => r,
                         Ok(None) => continue,
@@ -1461,8 +1521,9 @@ mod simulated_tests {
             .subscribe_typed(BodyNow::TOPIC, "t", BodyNow::TYPE)
             .unwrap();
         // The host's clock goes on a tenth of a second between two looks.
+        let plays = Playing::new();
         let mut said = |now: u64| {
-            outcomes.say_now(Some("a"), 1, 1, None, None, now);
+            outcomes.say_now(Some("a"), 1, 1, &plays, now);
             let message = heard.recv(Duration::from_millis(100)).unwrap();
             message.map(|message| message.header.at_us)
         };
@@ -1472,12 +1533,44 @@ mod simulated_tests {
         assert_eq!(said(300_000), Some(6_000_000));
         // A rise reported before the next heartbeat leaves the act's age alone.
         at(6_100_000);
-        outcomes.say_now(Some("a"), 1, 1, None, Some(StandMotion::Rising), 400_000);
+        plays.see(&Glimpse {
+            stand_motion: Some(StandMotion::Rising),
+            ..Glimpse::default()
+        });
+        outcomes.say_now(Some("a"), 1, 1, &plays, 400_000);
         let message = heard.recv(Duration::from_secs(3)).unwrap().unwrap();
         let now = message.parse::<BodyNow>().unwrap();
         assert_eq!(now.ask.as_deref(), Some("a"));
         assert_eq!(now.since_us, 5_000_000);
         assert_eq!(now.stand_motion, Some(StandMotion::Rising));
+
+        // A seat goes out at once, keeps its start across a heartbeat and
+        // a different movement, and disappears as soon as the guard lifts.
+        for (time, key, seated) in [
+            (6_200_000, 1, true),
+            (7_200_000, 1, true),
+            (7_300_000, 0, true),
+            (7_400_000, 0, false),
+        ] {
+            at(time);
+            plays.see(&Glimpse {
+                seated: seated.then_some(("base_pitch", "hot")),
+                seat_rests: seated,
+                ..Glimpse::default()
+            });
+            outcomes.say_now((key == 1).then_some("a"), key, 1, &plays, time);
+            let message = heard.recv(Duration::from_secs(3)).unwrap().unwrap();
+            let body = message.parse::<BodyNow>().unwrap();
+            assert_eq!(
+                body.arm_seat,
+                seated.then_some(ArmSeat {
+                    since_us: 6_200_000,
+                    head_hold_us: crate::unseat_in::HOLD_US,
+                    joint: ArmJoint::Shoulder,
+                    reason: SeatReason::HotUntilCool
+                })
+            );
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

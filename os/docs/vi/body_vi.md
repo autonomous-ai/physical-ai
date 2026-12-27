@@ -462,6 +462,11 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
 cánh tay vẫn có thể chuyển động trong lúc bộ điều khiển giữ nguyên độ cao. `pai-posture` vẫn
 đo độ cao và chuyển động từ các khớp.
 
+Khi cơ chế bảo vệ buộc đèn ngồi xuống, `arm_seat` trên `body/now` cho biết thời điểm, khớp
+bị ảnh hưởng, nguyên nhân và cách đứng dậy. Đèn có thể tự đứng lên khi nguội hoặc cần người
+giữ nhẹ miếng cảm ứng trên đầu. `head_hold_us` là thời gian giữ tính bằng micrô giây.
+`pai-world` chuyển thông tin này cho bộ phận suy nghĩ để đèn giải thích một lần.
+
 `pai-act` là nơi duy nhất chia lượt cho cái đầu, nên thân đèn chỉ kiểm tra và báo lại:
 
 - **Kết thúc một động tác:** `{id, end: id của yêu cầu}` kết thúc đúng động tác ấy, chỉ khi bên đã yêu cầu nó gọi.

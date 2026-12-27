@@ -182,6 +182,7 @@ fn it_says_the_posture_from_the_body_and_stops_cleanly() {
         other: false,
         since_us: monotonic_us(),
         sits_since_us: None,
+        arm_seat: None,
         stand_motion: Some(StandMotion::Still),
     };
     let mut swing = standing();

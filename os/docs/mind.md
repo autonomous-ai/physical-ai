@@ -196,6 +196,12 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
   looks at that while it waits for an answer: when the mind it asked is gone, or has started again, the
   answer has failed, and the person is told.
 
+## A protective seat
+
+The thinking asks for an explanation through an ordinary voice turn. The talker checks
+that `world/state.signals.arm_seat` still names the same start before wording it and
+again before speaking. A release, a stale report or quiet hours cancel the explanation.
+
 ## A line, step by step
 
 When the judge settles a line for someone else, `call/verdict.said_to` carries its answer ([0.425](contract/0.425.md)). An answer at a pause belongs to the final words only if that pause still applies. A call, stop or wait has no such field.

@@ -96,6 +96,9 @@ pub struct WorldSignals {
     /// Since when the body sits at rest the way it sits now (`body/now`, contract 0.148).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sits_since_us: Option<u64>,
+    /// Why the strain guard seated the arm and how it can rise again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm_seat: Option<crate::ArmSeat>,
     /// What the person at the lamp's face shows, against how they sat down (`room/activity`):
     /// leaning in, say. Absent once the eyes no longer say it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -331,6 +334,12 @@ pub struct PatNow {
 
 impl WorldSignals {
     pub(crate) fn check(&self) -> Result<(), Invalid> {
+        if self
+            .arm_seat
+            .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
+        {
+            return invalid("signals.arm_seat start or hold is 0".into());
+        }
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
         }
