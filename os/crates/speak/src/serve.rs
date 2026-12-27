@@ -497,7 +497,7 @@ impl Serve {
                                 continue;
                             };
                             if let Some(talk) = self.desk.words(&id) {
-                                talk.sound(0, &own_sound::samples(sound));
+                                talk.sound(0, &own_sound::samples(sound, &id));
                                 talk.sounded(0);
                             }
                             self.takes(id, goal, None);

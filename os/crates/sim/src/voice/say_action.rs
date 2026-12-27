@@ -52,8 +52,9 @@ pub const NAME: &str = pai_msgs::SAY_ACTION;
 pub const TYPE: &str = "pai_msgs/Say";
 /// A say's act, by name, on `act/progress`, as the real voice names it.
 const WHAT: &str = "say";
-/// How long the real voice's `hm` lasts (`pai-speak`, `own_sound`).
-const HM_MS: u32 = 300;
+/// How long the real voice's `hm` and `waking` last (`pai-speak`, `own_sound`).
+const HM_MS: u32 = 360;
+const WAKING_MS: u32 = 620;
 /// Who may ask it, as the real voice lists them. A caller let in
 /// as the same user has no unit, and an action's goal can be ended only by the unit that asked it.
 const CALLERS: [Writer; 8] = [
@@ -433,6 +434,7 @@ fn its_sound(body: &Value) -> Option<OwnSound> {
 fn make_a_sound(sound: OwnSound, cancelled: &Arc<AtomicBool>, voices: &Voices) -> Ended {
     let ms = match sound {
         OwnSound::Hm => HM_MS,
+        OwnSound::Waking => WAKING_MS,
         OwnSound::Breath => OwnSound::BREATH_MS,
     };
     locked(&voices.state).sounds(cancelled);

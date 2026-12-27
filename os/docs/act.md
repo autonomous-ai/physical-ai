@@ -71,8 +71,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
       each as `say`.
     - It has no turn of its own and no line of its own in the talk. The act is over once its moves and its sounds are, and
       whatever ends the act ends its sound. An act that only says something is told as the voice's (`who: voice`).
-  - **A sound with no words** (contract 0.304): `robot.sound("hm")`, a soft "hm?", or `robot.sound("breath")`, a long
-    breath out. As with words it goes beside a move or now, and is left out while the voice has its turn. It isn't speech.
+  - **A sound with no words** (contract 0.304): `robot.sound("hm")`, a soft "hm?", `robot.sound("waking")`, a sleepy one
+    (0.501), or `robot.sound("breath")`, a long breath out. As with words it goes beside a move or now, and is left out while the voice has its turn. It isn't speech.
   `REFLEX = True` in an act's file says that the lamp does it by itself for what was done to it (`hm`, `falling_asleep`,
   `waking`): `pai-expression` asks for it, and no mind, agent or paired computer is offered it.
   `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
