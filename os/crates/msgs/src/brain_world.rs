@@ -1661,7 +1661,7 @@ pub struct WorldDoing {
     pub call: Option<CallSeen>,
 }
 
-/// A call as the eyes saw it (`world/doing`'s `call`): what was seen, and nothing of whether it is over. The looks of one
+/// A call as the eyes saw it (`world/doing`'s `call`, contract 0.440): what was seen, and nothing of whether it is over. The looks of one
 /// sitting are one call. All times are of the lamp's one clock.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CallSeen {
