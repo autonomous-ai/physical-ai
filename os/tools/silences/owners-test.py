@@ -3,15 +3,22 @@ import base64,json,os,subprocess,sys,tempfile
 HERE=os.path.dirname(os.path.abspath(__file__))
 CASE=os.path.join(tempfile.mkdtemp(),"case.jsonl")
 S=10**6
+def lamp(name,ev):
+    """The same as the lamp's own recorder writes it, packed, in a run's folder."""
+    import gzip
+    os.makedirs(name,exist_ok=True)
+    with gzip.open(os.path.join(name,"bus.jsonl.gz"),"wt") as o:
+        for at,t,p in sorted(ev,key=lambda e:e[0]): o.write(json.dumps({"t":t,"at":at/1000,"by":"x","b":p})+"\n")
 def rec(name,ev):
     with open(name,"w") as o:
         for at,t,p in sorted(ev,key=lambda e:e[0]): o.write(json.dumps({"recv_us":at,"header":{"topic":t,"at_us":at},"payload_b64":base64.b64encode(json.dumps(p).encode()).decode()})+"\n")
 def play(of,start,n,frm): return [(start+i*20000+20000,"speaker/played",{"of":of,"from":frm+i*480,"to":frm+i*480+480,"start_us":start+i*20000,"end_us":start+i*20000+20000}) for i in range(n)]
 def goal(at): return (at,"speak/say/goal/done",{"elapsed_us":900,"unit":"pai-act.service"})
 def ask(at,el): return (at,"act/ask/done",{"elapsed_us":el,"unit":"pai-mind.service"})
-def say(at,f): return (at,"voice/saying",{"of":"a","at":0,"from":f})
+def say(at,f): return (at,"voice/saying",{"of":"a","at":0,"from":f,"words":"One two. "})
 base=play("a",S,100,0)+play("a",6*S,100,48000)+[say(S-50000,0),goal(S-900000),ask(S-900000,1000)]
 now=lambda at,s:(at,"voice/now",{"answers":"l","silent":s} if s else {"answers":"l"})
+base+=[now(500000,False)]
 T=lambda at,w:(at,"hearing/turn",{"line":"m","state":"ended","words":w})
 cases={
  "model":[goal(5*S+500000),ask(5*S+500100,1000),say(6*S-100000,48000)],
@@ -24,7 +31,11 @@ cases={
 }
 bad=0
 for want,more in cases.items():
-    rec(CASE,base+more); out=subprocess.run([sys.executable,os.path.join(HERE,"owners.py"),CASE],capture_output=True,text=True)
-    line=out.stdout.strip().splitlines()[-1] if out.stdout else out.stderr[-300:]
-    ok=want in line and "  3.0 s" in line; bad+=not ok; print("ok " if ok else "BAD",want,"|",line)
+    for write,at in ((rec,CASE),(lamp,CASE+"-run")):
+        write(at,base+more); out=subprocess.run([sys.executable,"-I",os.path.join(HERE,"owners.py"),at],capture_output=True,text=True)
+        rows=[l for l in out.stdout.splitlines() if l.startswith("    3.0 s")]
+        ok=len(rows)==2 and all(want in l for l in rows) and "a whole sentence" in rows[1] and "One" not in out.stdout; bad+=not ok
+        print("ok " if ok else "BAD",want,write.__name__,"|",rows[1].strip() if len(rows)==2 else (out.stdout+out.stderr)[-300:])
+lamp(CASE+"-short",[e for e in base if e[1]!="voice/now"]); out=subprocess.run([sys.executable,"-I",os.path.join(HERE,"owners.py"),CASE+"-short"],capture_output=True,text=True)
+ok="left out, it has no voice/now" in out.stdout; bad+=not ok; print("ok " if ok else "BAD","a topic is missing")
 sys.exit(bad)
