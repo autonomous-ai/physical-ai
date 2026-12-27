@@ -141,7 +141,13 @@ pub(crate) fn within(text: &str, heard_name: bool) -> Option<String> {
 /// `text` from `call` on, as [`within`] found it there: what was said to the lamp for certain. All of it, where
 /// nothing comes behind the call ("You can talk to me again, hey Lamp.").
 pub(crate) fn from_the_call<'a>(text: &'a str, call: &str) -> &'a str {
-    let mut begins = std::iter::once(0).chain(text.match_indices(' ').map(|(at, _)| at + 1));
+    let in_word = |c: char| c.is_alphanumeric() || c == '\'' || c == '\u{2019}';
+    let mut before = false;
+    let mut begins = text.char_indices().filter_map(|(at, c)| {
+        let begins = in_word(c) && !before;
+        before = in_word(c);
+        begins.then_some(at)
+    });
     let from = begins.find(|at| {
         let words = plain(&text[*at..]);
         words.len() > 2 && words[..2].join(" ") == call
@@ -203,6 +209,7 @@ mod tests {
                 "You can talk again, hey Lamp.",
             ),
             ("Ça va, Zoë ? Hey Lamp, louder.", "Hey Lamp, louder."),
+            ("Not now, sweetheart.Hey Lamp, louder.", "Hey Lamp, louder."),
         ] {
             let call = within(text, true).unwrap();
             assert_eq!(from_the_call(text, &call), from);

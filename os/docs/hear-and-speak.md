@@ -43,7 +43,7 @@ It says what it is given, at once, stops when told, and tells what was heard.
 | `speaker/play` | The sound, and "drop the rest" |
 | `voice/say`'s feedback and result, `act/progress` with `kind: speech` | Each ask ends once: whole, or cut, by whom, and how much was heard |
 | `voice/line` | A line said as written as it begins, a talk once it is over |
-| `voice/phrase` | Where each marked phrase sounds |
+| `voice/phrase` | Where each marked phrase sounds, and that the words it is in are over. `of` is the line a talk answers. For a remark, and for a line said as written, it is the ask. `pai-act` holds each marked move and light by that name. An answer nobody heard tells neither |
 | `voice/saying` | Each piece of its words before it sounds, and where it lies in the ask's sound, in the samples `speaker/played` counts (0.292). By it `pai-stop` and `pai-name` know the lamp's own "stop" and "Hey Lamp" |
 | `voice/state` | `listening`, `thinking`, `speaking` or `resting`. Listening: somebody says a line that is known to be for the lamp. Thinking: that line is over, and nobody has heard its answer yet. Whether anybody at all is heard is on `hearing/turn` |
 

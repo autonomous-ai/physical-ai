@@ -6,7 +6,7 @@
 //!   ([`read`]): on Linux only from the actors the mind asks.
 //! - After a round's acts, the words that follow wait for those acts' outcomes together, up to
 //!   [`OUTCOME_WAIT`] in all. An act still going then (a nod not yet over, a long skill) is told
-//!   as started, never as done ([`told`]).
+//!   as started, never as done ([`told`]); of one that has no length nobody knows it then ([`not_known`]).
 //! - An act that waits for another ([`NOT_BEGUN`]) is told as that, with what it waits for, until its
 //!   start is told ([`Kept::goes`]).
 //! - An ask its actor refused has no outcome and is not waited for, nor is a read, which
@@ -16,8 +16,8 @@
 //!   line is told of ([`Kept::cut_of`], `crate::repair`).
 use pai_bus::Bus;
 use pai_msgs::{
-    ActProgress, ActSort, ActStatus, Effect, RobotOutcome, TaskWork, TasksProgress, WaitsFor, Went,
-    WorkStatus,
+    ActProgress, ActSort, ActStatus, Change, Effect, RobotOutcome, TaskWork, TasksProgress,
+    WaitsFor, Went, WorkStatus,
 };
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -395,6 +395,9 @@ fn each<T: serde::de::DeserializeOwned>(
 /// came or the wait ended: done only on `did`; not done, with the actor's reason or how it went,
 /// otherwise; and started, not done, while no outcome has come. One that waits for another ([`NOT_BEGUN`]) is
 /// told as that until it has `begun`, with the act `ahead` of it by its name ([`Kept::named`]).
+///
+/// What each thing was and is (contract 0.420) its actor says in its reply or on its end: from the end
+/// it goes beside the rest here, of one that failed too, as the list of what happened lately has it.
 pub fn told(
     mut taken: Value,
     outcome: Option<&RobotOutcome>,
@@ -438,6 +441,30 @@ pub fn told(
     if let Some(outcome) = outcome.filter(|outcome| !outcome.undone.is_empty()) {
         taken["undone"] = serde_json::json!(outcome.undone);
     }
+    let replied = [&taken, &taken["result"]].map(Change::of_reply);
+    if let Some(outcome) = outcome
+        && replied.iter().all(Vec::is_empty)
+    {
+        match outcome.changes.as_slice() {
+            [] => {}
+            [one] => one.beside(&mut taken),
+            more => taken["changes"] = serde_json::json!(more),
+        }
+    }
+    taken
+}
+
+/// What the model is told of an act that is done as it is taken, a setting or a timer, when neither its beginning nor
+/// its end came in [`OUTCOME_WAIT`]. As `started` it was told as done, 12 times of 12 ("There, a bit warmer."); so, "I
+/// asked for warmer, but I can't tell if it took" (27 Dec, #12992).
+pub fn not_known(mut taken: Value) -> Value {
+    if let Some(told) = taken.as_object_mut() {
+        told.remove("state");
+    }
+    taken["ok"] = "maybe".into();
+    taken["why"] =
+        "its answer has not come: it may be done or not, and asked again it could be done twice"
+            .into();
     taken
 }
 
@@ -662,6 +689,47 @@ mod tests {
             told(taken, None, false, None),
             json!({"ok": true, "state": "started"})
         );
+    }
+
+    /// The light says what it was and is on its end alone, a setting in its reply too: the answer has it once
+    /// either way, in the words of the list of what happened lately.
+    #[test]
+    fn what_it_was_and_is_comes_with_the_answer() {
+        let light = Change::of(
+            "your light",
+            "white at level 1 of 5",
+            "white at level 1 of 5",
+        );
+        let end = |went, changes: &[Change]| RobotOutcome {
+            changes: changes.to_vec(),
+            effect: (went == Went::Did).then_some(Effect::Already),
+            ..outcome("d-a1", went, None)
+        };
+        let taken = json!({"ok": true});
+        let same = "white at level 1 of 5";
+        assert_eq!(
+            told(
+                taken.clone(),
+                Some(&end(Went::Did, std::slice::from_ref(&light))),
+                true,
+                None
+            ),
+            json!({"ok": true, "state": "done", "effect": "already",
+                "thing": "your light", "was": same, "now": same})
+        );
+        let volume = Change::of("volume", "50", "60");
+        let both = [light.clone(), volume];
+        let failed = told(taken, Some(&end(Went::Failed, &both)), true, None);
+        assert_eq!(failed["ok"], false);
+        assert_eq!(Change::of_reply(&failed), both);
+        // Its reply said it already.
+        let replied = json!({"ok": true, "result": {"thing": "volume", "was": 50, "now": 60}});
+        let told = told(replied, Some(&end(Went::Did, &both[1..])), true, None);
+        assert!(
+            told["thing"].is_null() && told["changes"].is_null(),
+            "{told}"
+        );
+        assert_eq!(told["result"]["now"], 60);
     }
 
     #[test]

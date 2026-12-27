@@ -2114,6 +2114,10 @@ pub struct MindAct {
     pub verb: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setting: Option<String>,
+    /// A look back asked for it, once its words were out: they had said it, or it was asked, and nothing had been
+    /// called for it (contract 0.416).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looked_back: bool,
 }
 
 impl MindAct {
@@ -2171,8 +2175,9 @@ pub struct MindDecision {
     /// Why it stayed quiet, as a short code: never with `said`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
-    /// Its own words may be in no record, and why: it was given a sign-in's code or account to say
-    /// (contract 0.235). Told before those words are heard, for who keeps what the lamp says.
+    /// Why its words must stay out of records and off paired computers. An
+    /// answer may acquire a reason after its first words. A reader sharing
+    /// replies needs the final decision and must respect any earlier mark.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
     /// Its answer to a line is over, and how: told again with this once the last of its words were

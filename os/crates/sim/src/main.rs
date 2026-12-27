@@ -237,7 +237,7 @@ fn main() {
         (Some("model"), Some(dir)) => model(&dir, &args),
         (Some("forget-faces"), Some(dir)) => forget_faces(&dir),
         (Some("kit-who"), Some(bus_root)) => kit_who(&bus_root),
-        // The stand-in voice's hearing, started by `run --brain` itself (brain.rs).
+        // The stand-in voice's hearing, started by `run` itself (brain.rs).
         (Some(pai_sim::brain::HEAR_LINES), Some(bus_root)) if args.len() >= 4 => {
             pai_sim::brain::run_hear_lines(
                 &bus_root,
@@ -1571,15 +1571,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
             Some(Err(line)) => eprintln!("pai-sim: {line}"),
             None => {}
         }
-        // With no real voice the stand-in says each heard line, in a process the readers of a person's words take as pai-hear.
-        if real_voice.is_none() {
-            let mut hearing = watched_group(std::env::current_exe()?);
-            hearing
-                .arg(pai_sim::brain::HEAR_LINES)
-                .args([&bus_root, &say]);
-            hearing.args(&scene_clock);
-            extras.push(("the stand-in's hearing", hearing.spawn_part()?));
-        }
         eprintln!(
             "pai-sim: Brain v3: pai-mind answers the voice's lines by voice/say; watch it with `pai-bus tap world/state --root {}`",
             bus_root.display()
@@ -1609,6 +1600,16 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 ),
             }
         }
+    }
+    // With no real voice the stand-in says each heard line, in a process the readers of a person's words take as pai-hear. The
+    // judge above reads it without `--brain` too, so a line with the name, a stop and a computer's phrase work with no model.
+    if real_voice.is_none() {
+        let mut hearing = watched_group(std::env::current_exe()?);
+        hearing
+            .arg(pai_sim::brain::HEAR_LINES)
+            .args([&bus_root, &say]);
+        hearing.args(&scene_clock);
+        extras.push(("the stand-in's hearing", hearing.spawn_part()?));
     }
     if let Some(port) = kit_port {
         let run = pai_sim::kit::run_folder(dir)?;
