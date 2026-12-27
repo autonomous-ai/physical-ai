@@ -9808,6 +9808,8 @@ async fn the_next_exchange_reads_the_job_change_by_ask() {
                 ..Sayer::default()
             },
             Some(&world),
+            "l-9",
+            &mut Vec::new(),
         )
     };
     let talk = read(Some(BEN));
@@ -9863,7 +9865,7 @@ fn a_light_cut_after_it_started_has_one_end_in_both_accounts() {
     ]}});
     for lines in [&own[..], &own[1..]] {
         let read = |world| {
-            let talk = mind.as_talk(lines, &by, world);
+            let talk = mind.as_talk(lines, &by, world, "l-9", &mut Vec::new());
             let reply = talk.iter().find(|m| m["role"] == "tool").unwrap();
             serde_json::from_str::<Value>(reply["content"].as_str().unwrap()).unwrap()
         };
@@ -9905,7 +9907,13 @@ fn the_last_exchange_keeps_only_the_public_measurements_for_an_unnamed_speaker()
             "went":{"who":"voice","what":"set_setting.volume","outcome":"did","effect":"changed",
                     "changes":[{"thing":"your volume","was":60,"now":40}]}
         }]}});
-        let talk = mind.as_talk(&own, &Sayer::default(), Some(&world));
+        let talk = mind.as_talk(
+            &own,
+            &Sayer::default(),
+            Some(&world),
+            "l-9",
+            &mut Vec::new(),
+        );
         let result: Value = serde_json::from_str(talk[1]["content"].as_str().unwrap()).unwrap();
         assert_eq!(result["was"] == 60, public, "{result}");
         assert_eq!(result["now"] == 40, public, "{result}");
@@ -9937,7 +9945,7 @@ fn a_job_refused_before_dispatch_still_has_a_call() {
         of: vec!["l-1".into()],
         unheard: String::new(),
     }];
-    let talk = mind.as_talk(&own, &Sayer::default(), None);
+    let talk = mind.as_talk(&own, &Sayer::default(), None, "l-9", &mut Vec::new());
     let call = &talk[0]["tool_calls"][0];
     assert_eq!(call["function"]["name"], START_TASK);
     assert_eq!(call["function"]["arguments"], "{}");
@@ -9965,7 +9973,7 @@ fn the_last_answer_goes_whole_into_the_talk() {
         unheard: String::new(),
     }];
     let whole = long.replace('"', "'");
-    let talk = mind.as_talk(&own, &Sayer::default(), None);
+    let talk = mind.as_talk(&own, &Sayer::default(), None, "l-9", &mut Vec::new());
     assert_eq!(talk[0]["content"], whole);
     // Whoever is asked whether a thought was said already has the last word of it too.
     let since = mind.lines_since(&own, &Sayer::default(), None, Duration::ZERO);
@@ -26406,6 +26414,7 @@ impl Senses for Remembers {
             lines: vec!["kept (number 4): her sister is Eva".into()],
             kept: vec![(4, "her sister is Eva".into())],
             not_told: 0,
+            brought: 1,
         }
     }
     fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
@@ -26669,6 +26678,75 @@ async fn it_thinks_back_and_answers_from_what_came() {
     assert_eq!(days, ("2026-12-20".into(), "2026-12-24".into()));
     let told = model.asked()[1].messages.last().unwrap()["content"].clone();
     assert!(told.as_str().unwrap().contains("her sister is Eva"));
+}
+
+/// "Shall I go on?", "Yes, please": what it thought back to is still there at the next line, for the one whose memory
+/// it was, with the numbers of what it had kept. Not for anybody else, nor after a forget.
+#[tokio::test]
+async fn what_it_thought_back_to_is_there_at_the_next_line() {
+    let days = json!({"from": "2026-12-24"});
+    let (mind, _, _, _) = remembering(
+        vec![
+            Turn::says(&[]).calling(crate::remembered::RECALL, days.clone()),
+            Turn::says(&["Your sister Eva. Shall I go on?"]),
+        ],
+        Stage::default(),
+    );
+    hear(&mind, from("7", "What did we talk about?")).await;
+    // What the lamp said last, to `of`, and `line` after it, said by `person`.
+    let next = |of: &str, line: &str, person: Option<&str>| {
+        let own = [Own {
+            ago: Duration::ZERO,
+            theirs: false,
+            by: Sayer::default(),
+            text: "Your sister Eva. Shall I go on?".into(),
+            cut: false,
+            as_is: false,
+            of: vec![of.into()],
+            unheard: String::new(),
+        }];
+        let now = Sayer {
+            person: person.map(str::to_owned),
+            ..Sayer::default()
+        };
+        let mut kept = Vec::new();
+        (mind.as_talk(&own, &now, None, line, &mut kept), kept)
+    };
+    let is_told = |(talk, kept): (Vec<Value>, Vec<(u64, String)>)| {
+        let call = &talk[0]["tool_calls"][0];
+        assert_eq!(call["function"]["name"], crate::remembered::RECALL);
+        assert_eq!(call["function"]["arguments"], days.to_string());
+        assert_eq!(talk[1]["tool_call_id"], call["id"]);
+        let told = talk[1]["content"].as_str().unwrap();
+        assert!(told.contains("her sister is Eva"), "{told}");
+        assert_eq!(kept, [(4, "her sister is Eva".to_owned())]);
+    };
+    is_told(next("l-1", "l-2", Some(ANA)));
+    // Told, it is used up: it goes with the line right after alone.
+    assert_eq!(next("l-2", "l-3", Some(ANA)).0.len(), 1);
+    // Anybody else is told why it isn't there, and nothing of what it was.
+    for (person, why) in [(Some(BEN), "another person's own"), (None, "look at you")] {
+        let (talk, kept) = next("l-1", "l-2", person);
+        assert!(talk[0]["tool_calls"].is_null(), "{talk:?}");
+        let told = talk[1]["content"].as_str().unwrap();
+        assert!(told.contains(why) && !told.contains("Eva"), "{told}");
+        assert!(kept.is_empty());
+    }
+    // The one nobody knew made it think back to the same days, and there was nothing for them.
+    mind.held.thought_back(crate::held::ThoughtBack {
+        lines: vec!["l-2".into()],
+        said_us: u64::MAX - 1,
+        of: None,
+        args: days.clone(),
+        result: json!({"ok": false, "why": crate::remembered::why::NOTHING_FOUND}),
+        kept: Vec::new(),
+    });
+    // They look at it and say it again, as they were asked: it is still there, also when that line is read anew.
+    is_told(next("l-2", "l-3", Some(ANA)));
+    is_told(next("l-2", "l-3", Some(ANA)));
+    assert_eq!(next("l-3", "l-4", Some(ANA)).0.len(), 1);
+    mind.held.forget_asked(u64::MAX);
+    assert_eq!(next("l-1", "l-2", Some(ANA)).0.len(), 1);
 }
 
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the

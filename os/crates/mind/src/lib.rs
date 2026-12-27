@@ -3677,10 +3677,22 @@ impl Mind {
                 continue;
             }
             if call.name == remembered::RECALL {
-                let person = self.who_said(answer, call).await;
+                let of = self.who_said(answer, call).await;
+                let before = answer.kept.len();
                 let found = self
-                    .think_back(line, person, &call.args, &mut answer.kept)
+                    .think_back(line, of.clone(), &call.args, &mut answer.kept)
                     .await;
+                // What brought nothing is nothing to go on with.
+                if found["ok"] == true {
+                    self.held.thought_back(held::ThoughtBack {
+                        lines: vec![line.line.clone()],
+                        said_us: line.said_us(),
+                        of,
+                        args: call.args.clone(),
+                        result: found.clone(),
+                        kept: answer.kept[before..].to_vec(),
+                    });
+                }
                 results.push(found);
                 continue;
             }
