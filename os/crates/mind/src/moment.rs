@@ -1610,7 +1610,7 @@ impl Mind {
         let within = by.saturating_duration_since(Instant::now());
         let mut sent = words.clone();
         if matches!(to, SaidFor::Due { .. }) {
-            self.owed_words(&ids, id, &sent);
+            self.owed_words(&ids, id, &sent, whole);
             // With a call, what it wrote isn't all it did: it is asked again.
             if whole && calls.is_empty() {
                 self.found_words(&ids, &written);
@@ -1706,7 +1706,7 @@ impl Mind {
                     sent.push_str(&more);
                 }
                 if matches!(to, SaidFor::Due { .. }) {
-                    self.owed_words(&ids, id, &sent);
+                    self.owed_words(&ids, id, &sent, whole);
                     self.found_said(&ids, &sent);
                 }
                 feeling = last.or(feeling);

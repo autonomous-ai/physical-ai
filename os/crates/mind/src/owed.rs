@@ -151,6 +151,8 @@ pub(crate) struct Owed {
     told_with: Vec<Value>,
     /// Its words as last given to the voice, and when the ask they were written for began.
     sent: String,
+    /// Those were all that the model wrote. Heard to their end, the others are still owed.
+    sent_whole: bool,
     sent_us: u64,
     /// All its words were written for, `pai-schedule`'s items.
     sent_with: Vec<Value>,
@@ -310,7 +312,13 @@ fn told_of(item: &Value) -> Value {
 fn tells(item: &Value) -> Value {
     match occurrence(item) {
         Some(which) => json!([which, item["text"], lost_count(item)]),
-        None => item.clone(),
+        None => {
+            let mut what = item.clone();
+            if let Some(what) = what.as_object_mut() {
+                what.remove("late_by_ms");
+            }
+            what
+        }
     }
 }
 
@@ -765,6 +773,7 @@ impl Owed {
             told_in: None,
             told_with: Vec::new(),
             sent: String::new(),
+            sent_whole: true,
             sent_us: 0,
             sent_with: Vec::new(),
             begun_us: 0,
@@ -807,7 +816,8 @@ impl Owed {
     fn ended(&mut self, end: &RobotOutcome) {
         use crate::moment::quiet::{ALREADY_SAID, LATE, MODEL, NO_WORDS, UNSAID};
         let why = end.why.as_deref().unwrap_or_default();
-        self.said = end.outcome == Went::Did
+        let half = end.outcome == Went::Did && !self.sent_whole;
+        self.said = end.outcome == Went::Did && !half
             || end.stopped_by_a_person()
             || self.had
             || (self.cut > 0 && self.heard.is_empty() && [ALREADY_SAID, UNSAID].contains(&why));
@@ -816,7 +826,7 @@ impl Owed {
         // A model that answered with nothing to say was reached: the plain ones can be said whole again.
         let reached = [UNSAID, NO_WORDS].contains(&why);
         self.plain_begun = !reached && (self.plain_begun || halfway && self.sent_plain);
-        let cut = end.outcome == Went::Cut && !unheard || halfway;
+        let cut = end.outcome == Went::Cut && !unheard || halfway || half;
         if cut {
             self.cut += 1;
         }
@@ -1269,6 +1279,7 @@ impl Mind {
             let words = plain(&owed.item);
             let theirs = in_language(&words, &self.senses.place().1).into_owned();
             owed.sent.clone_from(&theirs);
+            owed.sent_whole = true;
             owed.sent_us = owed.begun_us;
             return Some(Wording::Plain(theirs));
         }
@@ -1529,9 +1540,9 @@ impl Mind {
     }
 
     /// The words of what the model wrote for the talk `ids` that were given to the voice, `sent`, as the decision
-    /// `id`, if it is one that is due. A question is open from
+    /// `id`, if it is one that is due; `whole`, if those are all it wrote. A question is open from
     /// there on: whether it was heard, the voice says ([`crate::asked_first::Asked::stands`]).
-    pub(crate) fn owed_words(&self, ids: &[String], id: &str, sent: &str) {
+    pub(crate) fn owed_words(&self, ids: &[String], id: &str, sent: &str, whole: bool) {
         if let Ok(mut owed) = self.owed.lock()
             && let Some(owed) = owed.iter_mut().find(|owed| ids.contains(&owed.request.id))
         {
@@ -1543,6 +1554,7 @@ impl Mind {
                 links.record(task, word, id);
             }
             sent.clone_into(&mut owed.sent);
+            owed.sent_whole = whole;
             owed.sent_us = owed.begun_us;
             let asked = match &owed.of {
                 Of::Photo { face } => Some(crate::photo::asked(*face, id)),
@@ -2293,6 +2305,8 @@ mod tests {
         /// What `pai-control` was asked and told of a skill's yes.
         skills: Mutex<Vec<Value>>,
         said: Mutex<Vec<String>>,
+        /// The voice refuses the second half of what the model wrote.
+        no_rest: AtomicBool,
         /// Under which ids.
         says: Mutex<Vec<String>>,
         /// How the newest ask ended.
@@ -2480,6 +2494,9 @@ mod tests {
         ) -> Result<String, String> {
             let due = matches!(to, acts::SaidFor::Due { .. } | acts::SaidFor::Ring);
             assert!(due, "what a person asked to be told of");
+            if self.0.no_rest.load(Ordering::SeqCst) && !self.0.said.lock().unwrap().is_empty() {
+                return Err("held".into());
+            }
             self.0.says.lock().unwrap().push(id.to_owned());
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())
@@ -5049,6 +5066,51 @@ mod tests {
         }
         assert_eq!(model.asked().len(), 1);
         assert_eq!(room.said.lock().unwrap().len(), tries.len());
+    }
+
+    /// The second half of what the model wrote is refused, and the first is heard to its end: the job isn't told by that.
+    /// Whether they have had it is asked of what they heard, and the rest is told.
+    #[tokio::test]
+    async fn half_of_it_heard_to_its_end_is_not_all_of_it() {
+        for refused in [false, true] {
+            let halves = ["The night train is the cheapest. ", "It leaves at ten."];
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&halves).every(Duration::from_millis(700)),
+                Turn::says(&["no"]),
+                Turn::says(&["And it leaves at ten."]),
+            ]);
+            ana_there(&room);
+            room.no_rest.store(refused, Ordering::SeqCst);
+            mind.work(&works(Some(3)));
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            assert_eq!(room.said.lock().unwrap().len(), if refused { 1 } else { 2 });
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.work(&works(Some(3)));
+            let told = |room: &Room| {
+                room.told
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|told| told["word"] == 3)
+            };
+            assert_eq!(told(&room), !refused);
+            if !refused {
+                continue;
+            }
+            room.no_rest.store(false, Ordering::SeqCst);
+            let next = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(next.id, first.id);
+            assert!(worded(&mind, &next).await.said);
+            let judged = model.asked()[1].messages.last().unwrap().to_string();
+            assert!(
+                judged.contains("cheapest.") && judged.contains("cut short"),
+                "{judged}"
+            );
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.work(&works(Some(3)));
+            assert!(told(&room));
+        }
     }
 
     /// Who can hear it is part of what the words were written for: a voice out of view, somebody who has joined them or
