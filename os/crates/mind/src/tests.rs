@@ -7818,6 +7818,43 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             assert_eq!(result[0]["state"], "scheduled");
         }
     }
+    // The same 301 bytes can run now. Only scheduling them fails, and the
+    // answer explains the text limit without giving back the private task.
+    let task = format!("{}!", "茶".repeat(100));
+    for later in [true, false] {
+        let mut args = json!({"skill":"find", "task":task});
+        if later {
+            args["when"] = json!({"kind":"daily", "time":"08:30"});
+        }
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_SKILL, args),
+            Turn::says(&["Okay."]),
+        ]);
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paged(true)),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        hear(&mind, line("line-42", &task)).await;
+        if later {
+            assert!(handed.asks().is_empty());
+            let told = told_of_acts(&model);
+            assert_eq!(told[0]["ok"], false);
+            assert_eq!(told[0]["why"], "bad_text");
+            assert!(
+                told[0]["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("300 UTF-8 bytes")
+            );
+            assert!(!told[0].to_string().contains('茶'));
+        } else {
+            assert_eq!(handed.asks()[0].2, format!("find: {task}"));
+        }
+    }
     for there in [true, false] {
         let handed = Handed::answering(Ok(()));
         let words = "Look for my keys.";

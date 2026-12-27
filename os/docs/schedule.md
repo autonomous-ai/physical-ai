@@ -825,8 +825,10 @@ lamp-06c1 at 11450, 11 Nov 01:30, "Call the plumber." was said, "snooze it"
 came 9 s later, and with the reminder already gone from the set list only
 `list_reminders` ran; the lamp said "Snoozing it for five minutes. Nothing
 is due right now, so there's nothing to snooze.", and the cancel after it
-found it "already gone"). For `SAID_SNOOZABLE_MS` (2 min) after it was said,
-its said-record entry keeps the item as it was (`Said::again`, optional
+found it "already gone"). A one-time item stays changeable for as long as
+the minds remember the announcement (`pai_msgs::OWN_KEEPS`, ten minutes).
+At exactly ten minutes its id is no longer offered for snooze or cancel.
+Until then the record keeps the original item (`Said::again`, optional
 stored metadata, so no `schema` bump), and survives a restart. `Snooze` of
 that id and its said delivery sets it again, as it was, then snoozes it: the
 delivery goes up by one and it is due `seconds` from now. `Cancel` of that id
@@ -1162,11 +1164,17 @@ build that saves the store drops the skips.
 | `list_reminders` | none (empty object allowed) | `pending_only` (default false), `after_id` (default 0) | `ListSet` with the line's `asker`, at most eight source items per page, only the line's own, and the room's (set by no one) |
 | `skip_reminder` | `day` and either `id` or `text` | `through`, `time` or `restore` | Skip part of one repeating reminder. If several reminders match, ask which one. |
 | `cancel_reminder` | `id`, or `text` | none | `Cancel` of the selected whole item/series, only the line's own or the room's; by `text`, the one item whose text holds the words (case and edge spaces aside), resolved from the line's own list, else the matches named and nothing cancelled |
-| `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time one said within two minutes (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
+| `snooze_reminder` | `id`, `seconds` | none | `Get` then `Snooze` of the exact pending delivery, or of a one-time item announced less than ten minutes ago (its said delivery, from `ListSet`'s `said`), only the line's own or the room's |
 | `move_reminder` (#8840) | `time`, `day`, and `id` or `text` | | The one reminder named, resolved from the line's own list as a cancel by `text` is: `Set` again with its words at `time`, keeping how it repeats (daily stays `Daily`, weekly keeps its weekday, once stays `At`), its zone, and for a one-time one the `day` said, or its own date where a caller leaves the day out; a repeating one takes no day; as the mover's, or as the room's when the old one was the room's (`list_set`'s `set_by_room`); then `Cancel` of the old one. Never neither: a failed `Set` changes nothing. A failed `Cancel` leaves both, told as not moved with `old_kept`, `old_id` and the new `id`. A `Set` whose reply is lost (`uncertain`) is told as uncertain with no `old_id`, so both may then be set, as when pai-schedule stops between the two. Several or none matching: named, nothing moves. A timer, or an `every` series, is not moved by clock: told so, nothing changes. A new id, not the old one: there is no edit op in pai-schedule, so a store an older build reads is the same |
 | `change_timer` | `id`, and `more_seconds` or `left_seconds` | | A timer that still runs rings so much later (below 0: sooner), or so long from now: `Get` for what is left of it, `Set` again with its words, then `Cancel` of the old one, as a move does it (never neither; `old_kept`). Less than nothing left, a reminder, or an id they don't have: told so, nothing changes. Before it there was no call for "Two more minutes", and the talk said yes and did nothing (Bench M2's count: 9 of 24 changes right, 21 with it) |
 
-Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
+The text for a reminder, timer or scheduled skill must fit in 300 UTF-8
+bytes. A `bad_text` refusal says whether the text is too long, blank or
+contains control characters. It leaves the schedule unchanged and omits
+the private text. A skill requested for later never starts immediately on
+refusal. The limit applies only to scheduled work.
+
+Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
 `tomorrow`, `next`, or `YYYY-MM-DD` in 1970–9999. An omitted day means the next
 strictly future occurrence; for `move_reminder` it means the date the reminder
@@ -1307,7 +1315,7 @@ the 4,080-byte result. Its description adds `LIST_SAID`: asked what was set
 earlier, use both lists, "I reminded you at 10:49"; what is older than their
 seven days is in neither, and is `recall`'s (27 Dec: "Did I set a reminder
 about the rent last month?" was answered from the lists alone, "no"). Only Voice's `list_reminders` has it (`list_set`); the app's list
-has none. One said within the last two minutes (C68, above) also has its
+has none. One said less than ten minutes ago (C68, above) also has its
 `id`, and the result `said_note` (`JUST_SAID`): "snooze it" or "again in N minutes" is `snooze_reminder` with it,
 "cancel it" `cancel_reminder` (by id, or by its words, which also match it).
 `snooze_reminder` on a gone id reads the line's said record for its

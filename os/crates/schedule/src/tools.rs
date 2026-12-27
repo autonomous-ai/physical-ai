@@ -4,6 +4,7 @@
 //! own thread does a whole call at a time ([`crate::runtime`]), so nothing changes between its
 //! reads and its change. A change the store didn't confirm is unknown, and never asked again.
 use crate::{
+    engine::{text_error, valid_text},
     protocol::{Asker, Guard, Request, refusal},
     time::{
         Deadline, Fold, MAX_AFTER_SECONDS, MAX_EVERY_MINUTES, Repeat, Weekday, When, validate_zone,
@@ -1306,6 +1307,7 @@ fn set_in(work: &str, request_id: Option<&str>) -> bool {
 #[derive(Clone, Copy, Debug)]
 enum Failure {
     BadArguments,
+    BadText(&'static str),
     /// A timer whose asker gave no length.
     NoLength,
     /// A reminder whose asker gave no time.
@@ -1328,6 +1330,7 @@ enum Failure {
 
 fn failure(why: Failure) -> Value {
     let (code, text) = match why {
+        Failure::BadText(reason) => ("bad_text", reason),
         Failure::BadArguments => (
             "bad_arguments",
             "I need a valid reminder label, time and exact arguments before I can do that.",
@@ -1399,7 +1402,10 @@ fn refused(reply: &Value, mutation: bool) -> Failure {
         Some("stale_delivery") => Failure::NotPending,
         Some("bad_time") => Failure::BadTime,
         Some("full") => Failure::Full,
-        Some("bad_request" | "bad_text" | "too_long" | "incomplete" | "busy" | "unavailable") => {
+        Some("bad_text") => Failure::BadText(
+            "Nothing was scheduled. Use nonblank text up to 300 UTF-8 bytes without control characters.",
+        ),
+        Some("bad_request" | "too_long" | "incomplete" | "busy" | "unavailable") => {
             Failure::Unavailable
         }
         // In particular storage errors can occur after commit; timeout or an
@@ -1575,9 +1581,6 @@ fn by_text(item: &Value, words: &str) -> bool {
             .is_some_and(|text| text.to_lowercase().contains(&words))
 }
 
-fn valid_text(text: &str) -> bool {
-    !text.trim().is_empty() && text.len() <= 300 && !text.chars().any(char::is_control)
-}
 fn seconds(value: u64) -> Result<(), Failure> {
     (1..=MAX_AFTER_SECONDS)
         .contains(&value)
@@ -1817,8 +1820,10 @@ fn parse(name: &str, value: &Value) -> Result<Call, Failure> {
         }
         _ => return Err(Failure::BadArguments),
     };
-    if matches!(&call, Call::Set { text, .. } if !valid_text(text)) {
-        return Err(Failure::BadArguments);
+    if let Call::Set { text, .. } = &call
+        && let Some(reason) = text_error(text)
+    {
+        return Err(Failure::BadText(reason));
     }
     Ok(call)
 }

@@ -8,6 +8,10 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 
+/// How long the minds refer back to the lamp's own words and deeds, including
+/// an announcement that the person can still ask Schedule to repeat.
+pub const OWN_KEEPS: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// The kept list, oldest first. It holds what people said, so it stays on the lamp
 /// ([`crate::FIELDS_STAY_ON_THE_LAMP`]) and no skill is given it ([`crate::WorldView::for_skills`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
