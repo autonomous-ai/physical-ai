@@ -7662,7 +7662,8 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
     let told = tool["function"]["description"].as_str().unwrap();
     assert!(
         told.ends_with(
-            "What each does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
+            "What each does:\n- sip-of-water (what you say or do on your own): Offers a sip.\n\
+             - sit-back (what you say or do on your own): Asks them to sit back."
         ),
         "{told}"
     );
@@ -17111,6 +17112,7 @@ async fn a_written_call_counts_for_the_settings_and_schedule() {
         "[watching_desk on]",
         "[set_reminder tomorrow]",
         "[light green seconds=60]",
+        "[light to warmer]",
     ] {
         let stage = Stage {
             settings: acts::settings(),

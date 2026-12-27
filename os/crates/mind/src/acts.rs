@@ -601,15 +601,15 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
     (!skills.is_empty()).then(|| {
         let names: Vec<&str> = skills.iter().map(|(name, _)| name.as_str()).collect();
         let each: String = (skills.iter())
-            .map(|(name, does)| format!("\n- {name}: {does}"))
+            .map(|(name, does)| format!("\n- {name} (what you say or do on your own): {does}"))
             .collect();
         function(
             TURN_SKILLS,
             &format!(
-                "Turn a skill below off or on when asked to stop or start what you do on your own, \
-                 choosing by what it does for them even if another name sounds similar. A promise \
-                 alone changes nothing. To check whether it's on, leave `to` out. For a reminder they \
-                 set, use their list of reminders instead. What each does:{each}"
+                "Turn these skills off or on. People often name a skill by what they hear you say, \
+                 such as advice or a reminder you give on your own. Choose by what the skill does. \
+                 A promise alone changes nothing. To check whether it's on, leave `to` out. A reminder \
+                 they scheduled is in their list of reminders instead. What each does:{each}"
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
