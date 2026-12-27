@@ -463,8 +463,8 @@ impl Shut {
 /// The person's light as they set it: whether it is off, and else the one that is on, if they ever set any.
 type Theirs = (bool, Option<Lit>);
 
-/// The ring as `face` has it for the person's light, for as long as the lamp `hears` no more than now and their light is
-/// the same. `light` goes on taking and saying theirs meanwhile.
+/// The ring as `face` has it for the person's light, for as long as the lamp `hears` no more than now. Another light of
+/// theirs is taken over by that face, and it ends where there is none any more or none was. `light` goes on taking and saying theirs meanwhile.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn dim(
     bus: &Bus,
@@ -475,12 +475,17 @@ fn dim(
     face: impl FnOnce(Theirs) -> Option<ring_asleep::Asleep>,
 ) {
     told.look();
-    let was = told.theirs(bus);
+    let mut was = told.theirs(bus);
     let face = face(was);
-    while !stop.load(Ordering::Relaxed)
-        && told.hears(monotonic_us()) == hears
-        && told.theirs(bus) == was
-    {
+    while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == hears {
+        let now = told.theirs(bus);
+        if now != was {
+            let turns = face.as_ref().zip(now.1.filter(|_| !now.0));
+            if !turns.is_some_and(|(face, lit)| face.turns_to(lit)) {
+                break;
+            }
+            was = now;
+        }
         if let Some(light) = &mut light {
             light.tick(monotonic_us());
         }
