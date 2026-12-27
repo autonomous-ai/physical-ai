@@ -4447,7 +4447,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True):
+    def run(*lists, again=None, played=None, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False, of_one=True, talk=None):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -4464,6 +4464,9 @@ def happened_test():
         if more_heard is not None:
             r.add(24.3, "robot/outcome", {"ask": "a2", "cause": "l1", "who": "voice", "what": "say", "outcome": "did", "at_us": int(24.3 * S),
                                           "took_ms": 300, "heard": more_heard}, source="voice")
+        if talk is not None:
+            r.add(24.0, "mind/decision", {"id": "d1", "cause": "moment", "cause_id": "work-1", "says": talk}, source="mind")
+            r.outcome(24.6, "work-1", "work-1", who="voice", what="talk", outcome="did", heard=4)
         if act:
             r.add(24.0, "act/turns", {"id": "f1", "cause": "t1", "from": "thought", "kind": "act", "turn": "given"}, source="act")
             r.outcome(24.4, "f1-0", "f1", who="body", what="move.bow", outcome="did").outcome(24.5, "f1", "t1", who="body", what="act.bow_twice", outcome="did")
@@ -4478,6 +4481,8 @@ def happened_test():
         return int("FAIL happened-" in printed), printed
     expect("happened: a line, the answer and a nod, each once, passes", run([line, said, nod], [said, nod], [nod]), 0, "PASS happened-once")
     expect("happened: the same list inside `world/state` passes", run([line, said, nod], [nod], in_state=True), 0, "PASS happened-once")
+    expect("happened: a whole talk told by its line's words is no entry of its own", run([line, said, nod], [nod], talk=["a1"]), 0, "PASS happened-once")
+    expect("happened: a whole talk whose words are on no list fails", run([line, said, nod], [nod], talk=["a9"]), 1, "FAIL happened-once: voice talk did is there 0")
     expect("happened: an answer with no words is no entry", run([line, said, nod], [nod], more_heard=0), 0, "PASS happened-once")
     expect("happened: an answer with words that is on no list fails", run([line, said, nod], [nod], more_heard=5), 1, "FAIL happened-once: voice say did is there 0")
     ended = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut"}}

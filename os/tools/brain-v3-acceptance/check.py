@@ -669,6 +669,10 @@ def happened_once(messages, report):
     for m in on(messages, "act/turns"):
         if m.payload.get("from") == "skill" and m.payload.get("kind") == "talk":
             lines_of.setdefault(m.payload.get("cause"), set()).add(m.payload.get("id"))
+    # A whole talk of the mind's (`mind/decision` names its lines) is told by its lines' words: its end adds nothing.
+    talk_lines = {}
+    for m in on(messages, "mind/decision"):
+        talk_lines.setdefault(m.payload.get("cause_id"), set()).update(m.payload.get("says") or [])
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
         if ask.payload.get("cause") in acts:
             if went.count(ask.payload.get("ask")):
@@ -694,6 +698,8 @@ def happened_once(messages, report):
         if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and (
                 p.get("ask") in ended_later or not any(ref == p.get("ask") and s.get("ended") for ref, s in said)):
             continue
+        if not there and p.get("who") == "voice" and what == "talk" and p.get("outcome") == "did":
+            by_words = any(ref in talk_lines.get(p.get("ask"), ()) for ref, _ in said)
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
     for at in forgot:
