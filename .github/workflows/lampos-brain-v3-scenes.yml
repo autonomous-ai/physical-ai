@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: |
-          pip install -q -e . 2>&1 | tail -5
+          pip install -q uv ruamel.yaml; uv sync --frozen 2>&1 | tail -3; uv pip install -q ruamel.yaml
           cat > look.py <<'P'
           import os
           os.environ["HERMES_GATEWAY_SESSION"] = "1"
@@ -30,4 +30,4 @@ jobs:
               tools = [t["function"]["name"] for t in get_tool_definitions(enabled_toolsets=sets, quiet_mode=True)]
               print(name, len(sets), len(tools), "cron:", [t for t in tools if "cron" in t], tools)
           P
-          PYTHONPATH=. python look.py
+          PYTHONPATH=. .venv/bin/python look.py
