@@ -1124,6 +1124,7 @@ impl Owed {
     fn forget(&mut self, forgot_us: u64) {
         let judged = self.heard.iter().take(self.judged);
         self.judged = judged.filter(|of| of.written_us > forgot_us).count();
+        self.asked_at_end = self.asked_at_end.min(self.judged);
         self.heard.retain(|of| of.written_us > forgot_us);
         self.draft.take_if(|draft| draft.began_us <= forgot_us);
         if self.sent_us <= forgot_us {
