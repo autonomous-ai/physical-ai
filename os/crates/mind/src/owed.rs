@@ -199,6 +199,8 @@ enum Of {
     /// `pai-control`: whether a skill that wanted to start by itself may, of its owner.
     Skill {
         waits: pai_msgs::SkillWaits,
+        /// Last confirmed by both the view and the owner's page.
+        here: bool,
         needs: pai_msgs::SkillNeeds,
         /// Memory's id of them.
         who: String,
@@ -619,9 +621,12 @@ impl Of {
             // The question is for that very face: whoever stands there instead isn't in the photo.
             Self::Photo { face } => crate::photo::to_ask(world) == Some(*face),
             // A private room can't stand in for the owner who was there when we asked for the turn.
-            Self::Skill { who, .. } => world["people"]
-                .as_array()
-                .is_some_and(|people| people.iter().any(|one| one["person"] == who.as_str())),
+            Self::Skill { who, here, .. } => {
+                *here
+                    && world["people"].as_array().is_some_and(|people| {
+                        people.iter().any(|one| one["person"] == who.as_str())
+                    })
+            }
             _ => audience(self.person(), world, private).is_some(),
         }
     }
@@ -1409,7 +1414,9 @@ impl Mind {
                     Of::Waiting { person } | Of::Work { person, .. } | Of::Refused { person, .. },
                     To::One(asks),
                 ) => person.is_some() && person.as_deref() == asks,
-                (Of::Skill { who, .. }, To::One(asks)) => Some(who.as_str()) == asks,
+                (Of::Skill { who, .. }, To::One(asks)) => {
+                    Some(who.as_str()) == asks && one.there(&room, true)
+                }
             };
             if theirs {
                 notes.extend(one.note(&room));
@@ -1439,7 +1446,9 @@ impl Mind {
             owed.sent_us = owed.begun_us;
             let asked = match &owed.of {
                 Of::Photo { face } => Some(crate::photo::asked(*face, id)),
-                Of::Skill { waits, needs, who } => {
+                Of::Skill {
+                    waits, needs, who, ..
+                } => {
                     self.skill_files(&waits.skill, Some(waits.sha256.clone()));
                     Some(skill_yes::asked(&waits.skill, needs, who, id))
                 }
@@ -1700,7 +1709,10 @@ impl Mind {
     /// Somebody in view whose face came from a photo, and who hasn't been asked whether it may be kept: asks
     /// for the turn to ask them, or tells the eyes that they were. Blocking, and called twice a second.
     pub(crate) fn photo(&self) {
-        let world = self.senses.world().unwrap_or_default();
+        // No view says nothing about the face or what they already heard.
+        let Some(world) = self.senses.world().filter(|w| w["people"].is_array()) else {
+            return;
+        };
         let face = crate::photo::to_ask(&world);
         self.owe(
             |of| matches!(of, Of::Photo { face: of } if Some(*of) != face),
@@ -1815,22 +1827,48 @@ impl Mind {
     /// are there, or tells `pai-control` that they have heard it. Blocking, and called twice a second.
     pub(crate) fn skill_waits(&self, now: &pai_msgs::SkillsWaiting) {
         let world = self.senses.world().unwrap_or_default();
-        // Asked while they are there, of the first alone; the others wait their turn. With none that waits
-        // nobody's page is looked up: the talk needs the pages for its answer.
-        let next = now.skills.first().and_then(|first| {
-            let people = world["people"].as_array()?;
-            let mut known = people.iter().filter_map(|one| one["person"].as_str());
-            let owner = known.find(|id| {
-                let page = self.senses.remembered(Some(id)).person;
-                page.is_some_and(|page| page.owner)
-            })?;
-            Some((first, owner))
-        });
+        // A new order in the list is not a withdrawal. Keep the
+        // exact skill and file digest until control takes them off.
         self.owe(
-            |of| matches!(of, Of::Skill { waits, .. } if next.is_none_or(|(now, _)| now != waits)),
+            |of| matches!(of, Of::Skill { waits, .. } if !now.skills.contains(waits)),
             None,
         );
-        let Some((waits, who)) = next else { return };
+        let Some(first) = now.skills.first() else {
+            return;
+        };
+        let owner = world["people"].as_array().and_then(|people| {
+            people
+                .iter()
+                .filter_map(|one| one["person"].as_str())
+                .find(|id| {
+                    self.senses
+                        .remembered(Some(id))
+                        .person
+                        .is_some_and(|page| page.owner)
+                })
+        });
+        let retained = {
+            let Ok(mut owed) = self.owed.lock() else {
+                return;
+            };
+            owed.iter_mut().find_map(|one| {
+                if let Of::Skill {
+                    waits, who, here, ..
+                } = &mut one.of
+                {
+                    *here = owner == Some(who.as_str());
+                    Some((waits.clone(), *here))
+                } else {
+                    None
+                }
+            })
+        };
+        let Some(who) = owner else { return };
+        let waits = match &retained {
+            Some((_, false)) => return,
+            Some((same, true)) => same,
+            None => first,
+        };
         let begins = format!(
             "skill-{}-{}-",
             waits.skill,
@@ -1852,6 +1890,7 @@ impl Mind {
             let item = skill_yes::item(&waits.skill, &needs);
             let of = Of::Skill {
                 waits: waits.clone(),
+                here: true,
                 needs,
                 who: who.to_owned(),
             };
@@ -2057,7 +2096,9 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
         mind.photo();
         mind.refused_since();
         while let Ok(Some(message)) = waiting.recv(Duration::ZERO) {
-            skills = message.parse().unwrap_or_default();
+            if let Ok(current) = message.parse() {
+                skills = current;
+            }
         }
         mind.skill_waits(&skills);
         match dues.recv(READ_EVERY) {
@@ -2173,6 +2214,8 @@ mod tests {
         recent: Mutex<Vec<crate::Own>>,
         /// The voice's service can't be reached.
         away: AtomicBool,
+        no_owner_page: AtomicBool,
+        no_world: AtomicBool,
         /// The lamp's language, English when empty.
         language: Mutex<&'static str>,
         forgot_us: AtomicU64,
@@ -2214,7 +2257,7 @@ mod tests {
             self.0.recent.lock().unwrap().clone()
         }
         fn world(&self) -> Option<Value> {
-            Some(self.0.world.lock().unwrap().clone())
+            (!self.0.no_world.load(Ordering::SeqCst)).then(|| self.0.world.lock().unwrap().clone())
         }
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             Vec::new()
@@ -2237,7 +2280,9 @@ mod tests {
                 ..Default::default()
             };
             crate::remembered::Remembered {
-                person: person.map(page),
+                person: person
+                    .filter(|_| !self.0.no_owner_page.load(Ordering::SeqCst))
+                    .map(page),
                 ..Default::default()
             }
         }
@@ -2919,6 +2964,16 @@ mod tests {
         *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
         mind.photo();
         let next = newest().unwrap();
+        let heard = mind.owed.lock().unwrap()[0].heard.len();
+        assert!(heard > 0);
+        room.no_world.store(true, Ordering::SeqCst);
+        mind.photo();
+        assert_eq!(mind.owed.lock().unwrap()[0].heard.len(), heard);
+        assert!(mind.owed_note("gap", To::Room).is_none());
+        assert_eq!(told_the_eyes(), 0);
+        room.no_world.store(false, Ordering::SeqCst);
+        mind.photo();
+        assert_eq!(newest().unwrap().id, next.id);
         assert!(next.id != first.id && told_the_eyes() == 0);
         assert!(worded(&mind, &next).await.said);
         *room.end.lock().unwrap() = Some((Went::Did, None));
@@ -2984,6 +3039,43 @@ mod tests {
                 assert_eq!(told.contains("call Ana"), !photo, "{told}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn a_skill_keeps_its_question_through_a_gap_and_a_reordered_list() {
+        let (room, mind, _) = lamp(vec![]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let here = json!({"people":[{"track":"f4","person":ANA}]});
+        let first = json!({"skill":"photo-booth","sha256":"ab".repeat(32)});
+        let other = json!({"skill":"tide","sha256":"cd".repeat(32)});
+        let waiting = serde_json::from_value(json!({"skills":[first]})).unwrap();
+        let both = serde_json::from_value(json!({"skills":[other,first]})).unwrap();
+        *room.world.lock().unwrap() = here.clone();
+        mind.skill_waits(&waiting);
+        let original = room.asked.lock().unwrap()[0].id.clone();
+        for away in [
+            Value::Null,
+            json!({"people":[{"person":"p-00000000000000b2"}]}),
+        ] {
+            *room.world.lock().unwrap() = away;
+            mind.skill_waits(&both);
+            assert_eq!(mind.owed.lock().unwrap()[0].request.id, original);
+            assert!(mind.owed_note("away", To::Room).is_none());
+        }
+        *room.world.lock().unwrap() = here;
+        room.no_owner_page.store(true, Ordering::SeqCst);
+        mind.skill_waits(&both);
+        assert!(mind.owed_note("unknown", To::One(Some(ANA))).is_none());
+        room.no_owner_page.store(false, Ordering::SeqCst);
+        mind.skill_waits(&both);
+        assert_eq!(mind.owed.lock().unwrap()[0].request.id, original);
+        // The digest changed beyond the prefix used in the request ID.
+        let changed = serde_json::from_value(
+            json!({"skills":[{"skill":"photo-booth","sha256":format!("{}cd","ab".repeat(31))}]}),
+        )
+        .unwrap();
+        mind.skill_waits(&changed);
+        assert!(mind.owed.lock().unwrap().is_empty());
     }
 
     #[tokio::test]
