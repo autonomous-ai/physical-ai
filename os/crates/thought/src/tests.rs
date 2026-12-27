@@ -4742,7 +4742,7 @@ async fn a_forget_lets_the_question_of_the_skills_go() {
 #[tokio::test]
 async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
     use crate::stream::{Heard, Said};
-    let model = Scripted::new((0..8).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..10).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let line = |at_us: u64, id: &str, words: &str, to_lamp: Option<bool>| Fresh {
         lines: vec![format!("\"{words}\"")],
@@ -4821,6 +4821,22 @@ async fn both_sides_of_a_talk_are_told_with_how_long_ago() {
              - you said: \"Is it nearly done?\"\n\
              At 09:32 on Tuesday:\n  - heard in the room: \"pass the salt\"\n"
         ),
+        "{words}"
+    );
+    // A stop opens nothing, and was said to the lamp.
+    told(
+        12_500_000,
+        &awake(),
+        line(12_500_000, "l-3", "stop it now", None),
+    )
+    .await;
+    let stop = json!({"line": "l-3", "called": {"open": false}, "waited_ms": 300, "at_us": 1,
+        "settled": true, "kind": "stop"});
+    let mut fresh = Fresh::default();
+    fresh.judged(serde_json::from_value(stop).unwrap());
+    let words = told(12_600_000, &awake(), fresh).await;
+    assert!(
+        words.contains("- they said to you: \"stop it now\"\n"),
         "{words}"
     );
     // Asleep and awake again: what people said is gone, the lamp's own line stays.

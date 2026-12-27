@@ -4089,7 +4089,10 @@ impl Stream {
             if let What::Heard(heard) = &mut past.what
                 && let Some((_, called)) = self.called.iter().find(|(of, _)| *of == heard.line)
             {
-                heard.to_lamp = Some(called.open);
+                // A stop or a "wait" opens nothing, and was said to it.
+                let quiet = (self.answered.iter())
+                    .any(|(of, became)| *of == heard.line && *became == Became::Stop);
+                heard.to_lamp = Some(called.open || quiet);
                 // A name confirmed in the first words is none in others, whenever that word comes.
                 let named =
                     self.named.contains(&heard.line) && !self.reworded.contains(&heard.line);
