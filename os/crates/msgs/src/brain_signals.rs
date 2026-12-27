@@ -135,6 +135,9 @@ pub struct WorldSignals {
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
+    /// The answers the talk keeps the rest of ([`crate::TalkState::keeps`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keeps: Vec<String>,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice
@@ -375,6 +378,7 @@ impl WorldSignals {
         }
         self.looking.iter().try_for_each(crate::TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), crate::TalkWait::check)?;
+        (self.keeps.iter()).try_for_each(|of| check_id("signals.keeps", of))?;
         Ok(())
     }
 }

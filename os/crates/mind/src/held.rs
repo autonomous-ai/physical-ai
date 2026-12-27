@@ -1201,6 +1201,27 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         last.is_some_and(|last| !cut && last.says(paused) && !self.nobody_heard(&last.line))
     }
 
+    /// The decisions whose rest is kept, whoever speaks next, the newest last: from the cut on, and not only once a line
+    /// after it was told of it. Not one that is being said now. `cut` is the decision whose words the person cut, by the
+    /// voice's outcome.
+    pub fn keeps(&self, cut: Option<&str>, last: Option<&Judged>, stopped_us: u64) -> Vec<String> {
+        let (Ok(telling), Ok(paused)) = (self.telling.lock(), self.paused.lock()) else {
+            return Vec::new();
+        };
+        let was_cut = |told: &Telling| told.cut || cut == Some(told.decision.as_str());
+        let newest = telling.as_ref().filter(|told| {
+            let over = !waits(told, last) && ended_by_stop(told, last, stopped_us);
+            told.whole && was_cut(told) && !over
+        });
+        let says = |one: &Paused| telling.as_ref().is_some_and(|told| told.says(one));
+        let kept = (paused.iter())
+            .filter(|one| one.by.is_none() && stays(one, last, stopped_us) && !says(one))
+            .map(|one| &one.told);
+        kept.chain(newest)
+            .map(|told| told.decision.clone())
+            .collect()
+    }
+
     /// The decision whose words it keeps.
     pub fn decision(&self) -> Option<String> {
         let telling = self.telling.lock().ok()?;
@@ -2593,6 +2614,38 @@ moving too, which makes a sound of its own. "
         let stop = judged(CallKind::Stop);
         assert!(held.for_the_next(Some(&stop), 0, &somebody()).is_none());
         assert_eq!(kept(&held), None);
+    }
+
+    /// Whoever else thinks is told whose the rest is: from the cut on, before any line came after it, until it is said, or
+    /// let go of. Not of one still being written, nor of one they stopped.
+    #[test]
+    fn it_is_told_whose_the_rest_is_until_it_is_said() {
+        let held = Held::default();
+        held.telling("l-1", "d-1", "One two. Three four.");
+        let none = Vec::<String>::new();
+        assert_eq!(held.keeps(Some("d-1"), None, 0), none, "not whole");
+        held.whole("d-1");
+        assert_eq!(held.keeps(None, None, 0), none, "not cut");
+        assert_eq!(held.keeps(Some("d-1"), None, 0), ["d-1"]);
+        let stop = judged(CallKind::Stop);
+        assert_eq!(held.keeps(Some("d-1"), Some(&stop), 0), none, "stopped");
+        assert_eq!(held.keeps(Some("d-1"), None, u64::MAX), none, "pressed");
+        let pause = judged(CallKind::Pause);
+        assert_eq!(held.keeps(Some("d-1"), Some(&pause), 0), ["d-1"]);
+
+        // A line in between lets go of nothing. Being said, it isn't kept beside that.
+        let held = waited("One two. Three four.", 7);
+        assert_eq!(held.keeps(None, None, 0), ["d-1"]);
+        held.telling("l-2", "d-2", "It is ten.");
+        assert_eq!(held.keeps(None, None, 0), ["d-1"]);
+        held.whole("d-2");
+        assert_eq!(held.keeps(Some("d-2"), None, 0), ["d-1", "d-2"]);
+        held.telling("l-3", "d-3", "Three four.");
+        assert_eq!(held.keeps(None, None, 0), none, "being said");
+
+        let held = waited("One two. Three four.", 7);
+        held.forget(crate::clock::now_us());
+        assert_eq!(held.keeps(None, None, 0), none, "forgotten");
     }
 
     /// "Stop" after it, or a forget: that one is no longer gone on with. Of two, the newer goes on first.

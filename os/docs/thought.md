@@ -822,6 +822,10 @@ rows of such a step have no words (`withheld`: `care`).
 
 **A game is on, and whose turn it is** (`signals.waits_for`, contract 0.388): `You are waiting for their next guess, for 40 s now.` What is waited for is the talk's own word. It is a fact and holds nothing back: whether something can be said into it is the model's to decide.
 
+**Its voice keeps the rest of an answer** (`signals.keeps`, contract 0.480): `Your voice keeps the rest of what it was telling, and goes
+on with it if they want it.` Told in the newest moment alone, as it can end, and only of an answer the step knows was cut short. Whose the
+rest is, is the fact; the thinking goes on with none of it.
+
 ## Does a skill fit this moment
 
 Which skill runs by itself, and when, is one question (contract 0.326), a short one of its own beside the steps (`fits.rs`, `deploy/robots/lamp/thought/fits.md`), so no step waits for it.
