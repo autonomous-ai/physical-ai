@@ -9843,8 +9843,13 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
         let stream = pending.try_recv().expect("one withdrawal question");
         if forgotten {
             memory.0.store(1, Ordering::SeqCst);
+            // The periodic state update sees a forget from another device.
+            // No spoken line or separate notification closes this question.
+            mind.talk_again();
+            assert!(mind.let_off_open.lock().unwrap().is_empty());
+        } else {
+            mind.let_off_open.lock().unwrap().clear();
         }
-        mind.let_off_open.lock().unwrap().clear();
         tokio::time::timeout(Duration::from_secs(5), stream.closed())
             .await
             .unwrap();
