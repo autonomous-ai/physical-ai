@@ -155,6 +155,7 @@ place() {
 # Whether $1, a unit's file name, was off as A. What goes on only when asked for (the body) was so unless it ran: after a
 # fault it let go and is `failed`, and then it has to stay down most of all.
 was_off() {
+  among "$1" "${down_at_return:-}" && return 0
   grep -qxF "$1 inactive" "$MARK/found" 2>/dev/null && return 0
   among "${1%.service}" "$ASKED" && grep -qE "^$1 " "$MARK/found" 2>/dev/null && ! grep -qxF "$1 active" "$MARK/found"
 }
@@ -344,6 +345,13 @@ back)
   for n in $added; do case "$n" in *.socket) systemctl stop "$n" || true;; esac; done
   [ -z "$added" ] || systemctl stop $added || true
   changed=$(b_files | sed 's#\.d/zz-b-arm\.conf$##' | sort -u | tr '\n' ' ')
+  # A body that stopped under B must not be started by the reload or reset-failed on the way back.
+  down_at_return=""
+  for b in $ASKED; do
+    if on_a "$b.service" && among "$b.service" "$changed" && ! systemctl is-active "$b.service" >/dev/null; then
+      down_at_return="$down_at_return $b.service"
+    fi
+  done
   # What was off as A doesn't run on with a program of B's.
   for n in $changed; do
     if was_off "$n" && systemctl is-active "$n" >/dev/null; then systemctl stop "$n" || true; fi

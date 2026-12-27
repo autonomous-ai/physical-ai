@@ -536,6 +536,26 @@ class OnTheLamp(unittest.TestCase):
         self.good("back")
         self.good("on", take=("pai-body",))
         self.assertEqual(self.running()["pai-body"], "B pai-body")
+        self.good("check", take=("pai-body",))
+        self.good("back", take=("pai-body",))
+        self.assertEqual(self.running()["pai-body"], "opt/body/current/pai-body")
+        self.assertFalse(os.path.lexists(self.at("run/pai-body.service")))
+
+    def test_back_leaves_no_body_mask_when_only_the_trial_had_a_body(self):
+        self.good("on", take=("pai-body",))
+        self.good("back", take=("pai-body",))
+        self.assertNotIn("pai-body", self.running())
+        self.assertFalse(os.path.lexists(self.at("run/pai-body.service")))
+
+    def test_back_does_not_restart_a_body_that_failed_during_the_trial(self):
+        self.a_has("pai-body")
+        self.good("on", take=("pai-body",))
+        self.systemctl("stop", "pai-body")
+        self.put("failed-pai-body", "")
+        self.put("a-reload-starts-the-target", "")
+        self.good("back", take=("pai-body",))
+        self.assertNotIn("pai-body", self.running())
+        self.assertEqual(os.readlink(self.at("run/pai-body.service")), "/dev/null")
 
     def test_a_body_that_was_off_stays_off_whatever_starts_the_lamps_target(self):
         """`main`'s body stands up by itself, and pai-setup-done.path starts the target at every reload (Pipeline, 26 Dec)."""
