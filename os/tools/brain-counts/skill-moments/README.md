@@ -15,3 +15,6 @@ SHA-256 `133a5bceb02fadba5a37a5a52aaf0ba0c2fa48f17934ab4b349c117d3bbb80b6`, so t
 `asks.jsonl` has 300 lines for the fifteen skills a person asks for: ten ways to ask for each, and ten lines that only look so
 (`asks_for_it` false: anything else may come of it, but not that skill). Each is one whole line said to the lamp, with nothing said before
 it. They are for a count and not for a text: whoever words a skill anew after reading them needs fresh ones.
+
+`moments-more.jsonl` brings the same twelve skills to ten right and ten that only look so (numbers 73 to 240, six and eight of each). What
+is expected of them: SHA-256 `64c7dbec29a76aba2f2adee9216b460ebae69461a1af1d0cd2ed05b73eb7ef10`.
