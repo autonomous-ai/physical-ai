@@ -3245,6 +3245,34 @@ async fn words_before_an_act_that_did_not_do_it_are_followed_by_a_second_call() 
     }
 }
 
+/// "Make it green for a minute": the ring shines, and its end comes as it goes out. Told as if nobody knew whether it
+/// was lit, it would say so under a green light (Reviewer 5, 27 Dec). Not a word of it from the ring, nobody knows.
+#[tokio::test]
+async fn a_light_for_a_while_that_shines_has_begun() {
+    for shines in [true, false] {
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"ok": true}})));
+        if shines {
+            let (ask, sort) = (("d-0-a1", None), pai_msgs::ActSort::Light);
+            let begun = pai_msgs::ActProgress::started(ask, sort, "light.green".to_owned(), 5, 0);
+            stage.outcomes.goes(begun);
+        }
+        let green = json!({"to": "green", "seconds": 60});
+        let turns = vec![
+            Turn::says(&["Green for a minute."]).calling("light", green),
+            Turn::says(&["Hm."]),
+        ];
+        let (mind, model, _, _) = acting(turns, stage);
+        hear(&mind, line("l-26", "make it green for a minute")).await;
+        let told = told_of_acts(&model)[0].clone();
+        assert_eq!(told["state"] == "started", shines, "{told}");
+        assert_eq!(told["ok"] == "maybe", !shines, "{told}");
+    }
+}
+
 #[test]
 fn only_the_owner_is_offered_their_skills_words_beside_the_installed_functions() {
     let catalog = json!({

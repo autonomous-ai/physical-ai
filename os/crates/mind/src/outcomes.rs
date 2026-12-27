@@ -441,9 +441,9 @@ pub fn told(
     taken
 }
 
-/// What the model is told of an act that is done as it is taken, a setting or a timer, when no end came in
-/// [`OUTCOME_WAIT`]. As `started` it was told as done, 12 times of 12 ("There, a bit warmer."); so, "I asked for warmer,
-/// but I can't tell if it took" (27 Dec, #12992).
+/// What the model is told of an act that is done as it is taken, a setting or a timer, when neither its beginning nor
+/// its end came in [`OUTCOME_WAIT`]. As `started` it was told as done, 12 times of 12 ("There, a bit warmer."); so, "I
+/// asked for warmer, but I can't tell if it took" (27 Dec, #12992).
 pub fn not_known(mut taken: Value) -> Value {
     if let Some(told) = taken.as_object_mut() {
         told.remove("state");

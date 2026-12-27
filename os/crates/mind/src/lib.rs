@@ -3266,7 +3266,7 @@ impl Mind {
         let mut results = Vec::new();
         // Each act its actor took: where its result is, and its ask's id.
         let mut awaited = Vec::new();
-        // Those of them that are done as they are taken: a setting, a timer.
+        // Those of them that are done as they are taken, a setting or a timer, each with its ask's id.
         let mut at_once = Vec::new();
         let mut ask_them = Vec::new();
         let mut wishes_now = None;
@@ -3574,7 +3574,7 @@ impl Mind {
                         // is there to be worded, is not waited for: silence.
                         let goes_on = acts::goes_on(&calls[at].name) || !result["next"].is_null();
                         if !goes_on {
-                            at_once.push(results.len());
+                            at_once.push((results.len(), answer.ask_id(at)));
                         }
                         let most = if goes_on && !answer.heard {
                             outcomes::MOTION_WAIT
@@ -3618,8 +3618,9 @@ impl Mind {
         if changed {
             answer.view_us = pai_bus::monotonic_us();
         }
-        for at in at_once {
-            if results[at]["state"] == "started" {
+        for (at, ask) in at_once {
+            // A light for a while tells that it shines, and its end only as it goes out: that one has begun.
+            if results[at]["state"] == "started" && !self.actors.has_begun(&ask) {
                 results[at] = outcomes::not_known(results[at].take());
             }
         }
