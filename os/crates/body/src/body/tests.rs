@@ -33900,6 +33900,7 @@ fn a_move_begun_in_its_seat_leans_back_no_further_than_drawn() {
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
         let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mood_at = clock.time.clone();
         let (mut fates, mut seat, mut back) = (Vec::new(), 0u16, f64::MIN);
         let (mut quickest, mut before) = (0u16, None::<[u16; 2]>);
         let report = run_alive(
@@ -33912,7 +33913,11 @@ fn a_move_begun_in_its_seat_leans_back_no_further_than_drawn() {
             Some(HOME),
             Some(Standing::new([2_050, 2_047], up, 100, 6, 60, [950, 950]).unwrap()),
             None,
-            || Some((Mood::Resting, 60)),
+            // Woken, it stands up; then it has the time to settle into its seat.
+            move || {
+                let woken = mood_at.get() < ms(8_000);
+                Some((if woken { Mood::Reading } else { Mood::Resting }, 60))
+            },
             move || Asked {
                 gesture: (asked_at.get() >= ms(26_000) && asked_at.get() < ms(26_020))
                     .then_some(clip),
