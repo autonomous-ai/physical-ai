@@ -191,6 +191,13 @@ impl Lit {
         }
     }
 
+    /// The share of this light a breath up to it keeps, so that it goes no higher than a light at `level` does at rest.
+    fn breathes_under(&self, level: u8) -> f32 {
+        let of = |level: u8| LEVEL_GLOW[usize::from(level.clamp(1, LEVELS)) - 1];
+        let (glow, breathes) = of(level);
+        ((glow + breathes) / of(self.level).0).min(1.0)
+    }
+
     /// How bright, from 1 to [`LEVELS`].
     pub fn level(&self) -> u8 {
         self.level
@@ -404,6 +411,8 @@ pub struct Face {
     /// Whether the light shown is the feeling's own ([`Face::feeling`]), and its warmth and its shape as shown, easing:
     /// none, and the light is as asked.
     feeling: bool,
+    /// The level the lamp chose for the light that has this feeling in it ([`Face::chosen`]).
+    chosen: Option<u8>,
     warmth: f32,
     shape: Shape,
     /// The moving light shown now, as it came.
@@ -470,6 +479,7 @@ impl Face {
             felt: None,
             depth: 1.0,
             feeling: false,
+            chosen: None,
             warmth: 0.0,
             shape: Shape::BREATH,
             came: None,
@@ -713,6 +723,13 @@ impl Face {
         self.feeling = its;
     }
 
+    /// The level the lamp chose for its light, while what it feels breathes in it ([`crate::ring_light::RingLight::chosen`]).
+    /// The breath then stays under that light's own: a light turned down, beside somebody asleep perhaps, is no
+    /// brighter for a feeling.
+    pub fn chosen(&mut self, level: Option<u8>) {
+        self.chosen = level;
+    }
+
     /// How slowly the face rests into the lamp's own light, from `now_us`
     /// (#1677, [`crate::ring_light::RingLight::fade`]): over `fade_ms` while
     /// the light shown asks it, as something falling asleep, and its own
@@ -944,6 +961,7 @@ impl Face {
         } else {
             ease
         };
+        let under = self.chosen.map_or(1.0, |level| lit.breathes_under(level));
         let mut frame = [Rgb::BLACK; PIXEL_COUNT];
         for (pixel, (shown, out)) in self.shown.iter_mut().zip(&mut frame).enumerate() {
             let angle = TAU * pixel as f32 / PIXEL_COUNT as f32;
@@ -956,7 +974,7 @@ impl Face {
             };
             let wanted = match motion.filter(moves) {
                 Some(motion) => {
-                    let moves = moving(lit, motion, shape, pixel);
+                    let moves = moving(lit, motion, shape, pixel).map(|channel| channel * under);
                     faded.map_or(moves, |(share, from)| {
                         let mut mixed = moves;
                         for (mixed, from) in mixed.iter_mut().zip(from[pixel]) {
@@ -3213,6 +3231,43 @@ mod tests {
             swing(&faded[60..125]),
             swing(&plain[60..125])
         );
+    }
+
+    /// A light the lamp turned to its lowest breathes with a feeling, and at no moment is the ring brighter than that light
+    /// is at rest: also beside somebody asleep. One chosen at 2 or more needs no such care.
+    #[test]
+    fn a_feeling_makes_a_light_turned_down_no_brighter() {
+        let sum = |film: &[[Rgb; PIXEL_COUNT]]| -> Vec<u32> {
+            let light = |p: &Rgb| u32::from(p.red) + u32::from(p.green) + u32::from(p.blue);
+            film.iter().map(|f| f.iter().map(light).sum()).collect()
+        };
+        let film = |kind: FeltKind, feels: bool| -> Vec<[Rgb; PIXEL_COUNT]> {
+            let mut face = Face::new();
+            face.light(Lit::of(true, "warm", if feels { 2 } else { 1 }).unwrap());
+            if feels {
+                let pattern = LightPattern {
+                    kind: PatternKind::Breathe,
+                    period_ms: 5_200,
+                    low: 1,
+                };
+                face.pattern(Some((pattern, 1_000_000)));
+                face.feels(Some(kind.dials()));
+            }
+            face.feeling(feels);
+            face.chosen(feels.then_some(1));
+            (0..780_u64)
+                .map(|frame| face.render(Mood::Resting, 0, 1_000_000 + frame * 20_000, 30))
+                .skip(260)
+                .collect()
+        };
+        let rest = sum(&film(FeltKind::Happy, false));
+        let most = *rest.iter().max().unwrap();
+        for (kind, name) in FeltKind::NAMED {
+            let seen = sum(&film(kind, true));
+            assert!(*seen.iter().max().unwrap() <= most, "{name}");
+            assert!(seen.iter().min() < seen.iter().max(), "{name} is still");
+        }
+        assert!((Lit::of(true, "warm", 4).unwrap().breathes_under(4) - 1.0).abs() < 1e-6);
     }
 
     /// Whatever a feeling is made of, it beats at most twice a second, also in its quickest breath.

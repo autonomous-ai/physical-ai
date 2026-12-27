@@ -538,21 +538,11 @@ impl Requests {
     /// Keep the light itself untouched. Settle only the sign's colour here,
     /// so a new command or a mark during the line can change it, and the
     /// confirmation from the ring matches the light it was actually given.
-    /// `breathes`: a request's light where it is drawn otherwise than asked for, as what the lamp feels breathes in it.
-    pub(crate) fn answer_over(
-        &mut self,
-        now_us: u64,
-        person: Option<&Light>,
-        breathes: impl Fn(&LightRequest) -> Option<Light>,
-    ) {
+    pub(crate) fn answer_over(&mut self, now_us: u64, person: Option<&Light>) {
         let (base, Some(sign)) = self.layers(now_us) else {
             return;
         };
-        let asked = base.map(|i| &self.held[i].request);
-        let drawn = asked.and_then(breathes);
-        let standing = (drawn.as_ref())
-            .or(asked.map(|asked| &asked.light))
-            .or(person);
+        let standing = base.map(|i| &self.held[i].request.light).or(person);
         let held = &self.held[sign];
         let answer = standing.map(|light| light.answering_call(held.request.pattern.is_some()));
         if let Some(light) = answer.or_else(|| held.call.clone()) {
@@ -1227,11 +1217,11 @@ mod tests {
         let green = Light::new(true, "green", 1).unwrap();
         let blue = Light::new(true, "blue", 2).unwrap();
         requests.take(sign.clone(), S, false);
-        requests.answer_over(S, Some(&green), |_| None);
+        requests.answer_over(S, Some(&green));
         assert_eq!(requests.light(S), Some(&green.answering_call(false)));
         requests.person_asked(2 * S);
         requests.ends(2 * S, |_| panic!("the sign still holds"));
-        requests.answer_over(2 * S, Some(&blue), |_| None);
+        requests.answer_over(2 * S, Some(&blue));
         assert_eq!(requests.light(2 * S), Some(&blue.answering_call(false)));
         // A late acknowledgement of the previous drawing cannot begin this one.
         requests.reached(LightRequest::CALLED, &green.answering_call(false));
@@ -1239,7 +1229,7 @@ mod tests {
         requests.reached(LightRequest::CALLED, &blue.answering_call(false));
         assert_eq!(requests.begun().len(), 1);
         requests.take(sign, 3 * S, false);
-        requests.answer_over(3 * S, Some(&blue), |_| None);
+        requests.answer_over(3 * S, Some(&blue));
         assert_eq!(requests.light(3 * S), Some(&blue.answering_call(false)));
         let mut ends = Vec::new();
         requests.ends(5 * S, |end| ends.push(end));
