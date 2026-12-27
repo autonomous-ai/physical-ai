@@ -43,6 +43,8 @@ pub(crate) struct Open {
     pub face: Option<String>,
     pub voice: Option<u64>,
     pub said: Vec<(String, String)>,
+    /// The newest forget as what it asks was read: after a later one it is asked no more, and nobody's line takes it along.
+    pub forgot_us: u64,
     pub asking: AbortHandle,
 }
 
@@ -111,8 +113,14 @@ impl Mind {
     }
 
     /// Asks beside its answer what `line` lets the lamp off of `wishes`; none where nothing stands, for a program's note
-    /// and for a care turn.
-    pub(crate) fn ask_let_off(&self, turn: u64, line: &Line, wishes: &[Wish]) -> Option<Asking> {
+    /// and for a care turn, nor where something was forgotten since `forgot_us`, as the wishes were read.
+    pub(crate) fn ask_let_off(
+        &self,
+        turn: u64,
+        line: &Line,
+        wishes: &[Wish],
+        forgot_us: u64,
+    ) -> Option<Asking> {
         if wishes.is_empty() || line.is_note() || line.care {
             return None;
         }
@@ -127,6 +135,11 @@ impl Mind {
             })
             .collect();
         let mut open = self.let_off_open.lock().ok()?;
+        let newest_us = self.senses.forgot_us();
+        open.retain(|one| one.forgot_us >= newest_us);
+        if forgot_us < newest_us {
+            return None;
+        }
         let at = (open.iter()).position(|one| one_persons((&one.face, one.voice), by));
         let mut said = at.map_or_else(Vec::new, |at| std::mem::take(&mut open.remove(at).said));
         said.retain(|(id, _)| now.iter().all(|(line, _)| line != id));
@@ -143,6 +156,7 @@ impl Mind {
             face: line.face.clone(),
             voice: line.voice,
             said,
+            forgot_us,
             asking: asking.abort_handle(),
         });
         Some(asking)
@@ -151,8 +165,10 @@ impl Mind {
     /// Whether the answer to `turn`'s question counts: not once a newer one has its words, nor when they were taken back
     /// or forgotten meanwhile.
     fn let_off_counts(&self, turn: u64) -> bool {
+        let forgot_us = self.senses.forgot_us();
         let open = self.let_off_open.lock();
-        open.is_ok_and(|open| open.iter().any(|one| one.turn == turn)) && !self.taken_back(turn)
+        let counts = |one: &Open| one.turn == turn && one.forgot_us >= forgot_us;
+        open.is_ok_and(|open| open.iter().any(counts)) && !self.taken_back(turn)
     }
 
     /// The answer to `line` is over: what the line let the lamp off is taken back, once that is known.

@@ -21067,6 +21067,8 @@ struct Remembers {
     over: std::sync::atomic::AtomicBool,
     /// Something is forgotten once the model has been asked.
     forgets: bool,
+    /// The newest forget, from another device.
+    forgot: AtomicU64,
     /// The lamp's own last lines.
     own: Mutex<Vec<Own>>,
     /// What it brought up by itself, and what was heard right after.
@@ -21089,7 +21091,8 @@ impl Senses for Remembers {
         self.remarks.lock().unwrap().clone()
     }
     fn forgot_us(&self) -> u64 {
-        u64::from(self.forgets && self.left.load(Ordering::SeqCst))
+        let here = u64::from(self.forgets && self.left.load(Ordering::SeqCst));
+        here.max(self.forgot.load(Ordering::SeqCst))
     }
     fn world(&self) -> Option<Value> {
         let mut world = standing();
@@ -22013,6 +22016,56 @@ async fn a_let_off_that_counts_no_more_is_closed_at_the_model() {
     assert!(second[0].is_finished());
 }
 
+/// A forget from another device: what was said before it goes to the model with no later line, whether that comes after the
+/// state was said again, before it, or as the forget does. With none, it does (Rooms 16 and Reviewers 4 and 5 on #12992,
+/// 27 Dec).
+#[tokio::test]
+async fn words_forgotten_from_elsewhere_go_to_no_question() {
+    for (forgets, first_told) in [(false, true), (true, true), (true, false)] {
+        let (mind, _, senses, _) = remembering(vec![Turn::says(&["Sure!"]); 2], Stage::default());
+        let thinks = Scripted::new(vec![Turn::says(&[]).ending(End::Hang); 2]);
+        mind.thinks_first_with(thinks.clone());
+        hear(&mind, from("7", "You can talk to me again.")).await;
+        asked_times(&thinks, 1).await;
+        let first = mind.let_off_open.lock().unwrap()[0].asking.clone();
+        if forgets {
+            senses.forgot.store(clock::now_us(), Ordering::SeqCst);
+        }
+        if first_told {
+            mind.talk_again();
+            let open = mind.let_off_open.lock().unwrap().len();
+            assert_eq!(open, usize::from(!forgets));
+        }
+        let second = Line {
+            line: "l-2".into(),
+            ..from("7", "When Ben's gone.")
+        };
+        hear(&mind, second).await;
+        asked_times(&thinks, 2).await;
+        let words = thinks.asked()[1].words.clone();
+        assert!(words.contains("When Ben's gone."), "{words}");
+        let told = words.contains("You can talk to me again.");
+        assert_eq!(told, !forgets, "{first_told} {words}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(first.is_finished());
+    }
+    // Forgotten between what the line was told and its question: that is asked of nobody, and nothing older with it.
+    let (mind, _, senses, _) = remembering(vec![Turn::says(&["Sure!"])], Stage::default());
+    let thinks = Scripted::new(vec![Turn::says(&[]).ending(End::Hang); 2]);
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, from("7", "You can talk to me again.")).await;
+    senses.forgot.store(clock::now_us(), Ordering::SeqCst);
+    let wish = remembered::Wish {
+        text: "Speak only when asked.".into(),
+        back: pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1),
+        until_unix_ms: None,
+        secret: false,
+    };
+    let second = from("7", "When Ben's gone.");
+    assert!(mind.ask_let_off(u64::MAX, &second, &[wish], 0).is_none());
+    assert!(mind.let_off_open.lock().unwrap().is_empty());
+}
+
 /// One line in three pieces with a second person between them: the talk is told all three, and every question asked of
 /// whoever speaks gets both of theirs and not the other's.
 #[tokio::test]
@@ -22137,6 +22190,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             face: line.face.clone(),
             voice: line.voice,
             said: Vec::new(),
+            forgot_us: 0,
             asking: asking.abort_handle(),
         });
         mind.take_back_let_off(turn, &line, asking, vec![wish]);
