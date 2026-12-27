@@ -1882,37 +1882,46 @@ async fn what_memory_found_by_the_words_is_told_when_the_meaning_comes_too_late(
     assert!(model.asked()[0].system.contains("her sister is Eva"));
 }
 
-/// The second bus call below is an explicit look back. The answer beside
-/// the line can use meaning only if ready. Neither does a second search.
+/// On the bus: what the words found is handed over before the line's meaning
+/// is asked for, and stands when memory never answers that.
 #[test]
-fn one_bus_recall_per_question_only_a_deliberate_look_back_waits() {
+fn what_is_found_is_handed_over_before_the_meaning_is_asked_for() {
     use pai_bus::service::{Server, Writer};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let me = [Writer::same_user()];
     let (name, stem) = ("memory/recall", "pai_msgs/Recall");
     let mut memory = Server::bind_private(&bus, name, stem, "memory", &me).unwrap();
+    let handed = Arc::new(AtomicU64::new(0));
+    let had = Arc::clone(&handed);
     let serving = std::thread::spawn(move || {
         let kept = json!({"kind": "kept", "id": 4, "text": "her sister is Eva"});
-        for automatic in [true, false] {
-            let call = memory.recv(Duration::from_secs(10)).unwrap().unwrap();
-            assert_eq!(call.body["ready_only"] == true, automatic);
-            assert!(call.body.get("words_first").is_none());
-            assert_eq!(call.body["fused"], true);
-            memory
-                .reply(call, Ok(json!({"ok":true,"entries":[kept]})))
-                .unwrap();
-        }
+        let mut asks = Vec::new();
+        let call = memory.recv(Duration::from_secs(10)).unwrap().unwrap();
+        asks.push(call.body.clone());
+        let reply = json!({"ok": true, "entries": [kept]});
+        memory.reply(call, Ok(reply)).unwrap();
+        let call = memory.recv(Duration::from_secs(10)).unwrap().unwrap();
+        asks.push(call.body.clone());
+        (asks, had.load(Ordering::SeqCst))
     });
     let senses = bus_door::BusSenses::new(bus);
     let asked = crate::remembered::Asked {
         words: "Who is my sister?".into(),
         ..Default::default()
     };
-    let found = senses.find(&asked, &|_| panic!("no intermediate answer"));
+    let found = senses.find(&asked, &|found| {
+        assert_eq!(found.kept, [(4, "her sister is Eva".to_owned())]);
+        handed.fetch_add(1, Ordering::SeqCst);
+    });
+    let (asks, handed) = serving.join().unwrap();
+    assert_eq!(handed, 1, "before the second ask");
     assert_eq!(found.kept, [(4, "her sister is Eva".to_owned())]);
-    assert_eq!(senses.think_back(&asked).unwrap().kept, found.kept);
-    serving.join().unwrap();
+    let first = |ask: &Value| ask["words_first"].as_bool();
+    assert_eq!(
+        asks.iter().map(first).collect::<Vec<_>>(),
+        [Some(true), Some(false)]
+    );
 }
 
 #[tokio::test]
