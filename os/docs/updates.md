@@ -2382,15 +2382,14 @@ on lamp-e82d on 11 Nov.
    setup is owed: a round now, round N of 3`. One such round per file and
    process: a round never follows it back to back.
 3. That round is a round like any other: the lock, the signature checks,
-   the watch and the put-back all stay. Two things differ while the file is
-   owed: the setup walk's hold (step 4) is skipped, and the update is
-   forced: no quiet moment (step 7) is waited for, and someone heard as the
-   switch begins does not stop it (`Run::forced`; the product's call on
-   #6284, 12 Nov: the walk has not begun, and the lamp has said only its
-   update line). On lamp-e82d, the 45 s rule held a first update 3 min
-   while the owner talked to the lamp (11 Nov), and a 5 s wait ended
-   `not-quiet` on office noise ("heard 0 words"), so the walk ran on the
-   old build (12 Nov).
+   the watch and the put-back all stay. Before the walk begins, an owed
+   update fetches at once, regardless of Auto update. A silent factory
+   lamp can switch at once too. Once a fresh `world/state.self.ready`
+   says it can welcome someone, or either side begins a turn, the usual
+   45 seconds of quiet apply for this round, even if readiness drops.
+   Older builds need no new field. Speech still counts. The updater
+   listens again after reload and before restarting the voice. If the
+   switch is interrupted at reload it restores the old links and waits.
    Forced and not held only while the walk has not begun
    (`first_update::before_walk`: no step kept in its progress file). A
    first update still owed once the walk has begun, after a self-switch or

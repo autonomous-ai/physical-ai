@@ -1022,7 +1022,11 @@ impl Ears for BusEars {
             }
             for speech in &mut self.speech {
                 while let Ok(Some(message)) = speech.recv(Duration::ZERO) {
-                    if crate::quiet::is_speech(&message) {
+                    let (speech, ready) = crate::quiet::activity(&message);
+                    if ready {
+                        heard.push(Heard::Ready);
+                    }
+                    if speech {
                         heard.push(Heard::Speech);
                     }
                 }
@@ -1440,6 +1444,14 @@ mod tests {
                 let speaking = Heard::State(pai_msgs::Voice::Speaking);
                 assert!(heard.contains(&speaking), "{heard:?}");
             }
+        }
+        for ready in [true, false] {
+            let mut view = now(false, "ended");
+            view["self"] = serde_json::json!({"ready": ready});
+            world.publish_json(pai_bus::monotonic_us(), &view).unwrap();
+            let heard = ears.listen(Duration::from_millis(500));
+            assert_eq!(heard.contains(&Heard::Ready), ready, "{heard:?}");
+            assert!(!heard.contains(&Heard::Speech));
         }
         assert_eq!(ears.health(), None);
     }

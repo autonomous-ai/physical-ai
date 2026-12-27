@@ -913,14 +913,20 @@ impl Lamp {
     /// Observe the existing journal callback, including a logical stop at
     /// a persisted self-update prefix. Every call constructs a fresh World.
     fn round_observing(&mut self, observe: &mut dyn FnMut(&str)) -> Outcome {
-        let _rounding = rounding();
-        let clock = FakeClock(Rc::clone(&self.now));
         let talking = self.talking.take().unwrap_or_else(|| Box::new(|_| false));
         let mut ears = FakeEars {
             now: Rc::clone(&self.now),
             talking,
             root: self.root.clone(),
         };
+        let outcome = self.round_hearing(&mut ears, observe);
+        self.talking = Some(ears.talking);
+        outcome
+    }
+
+    fn round_hearing(&mut self, ears: &mut dyn Ears, observe: &mut dyn FnMut(&str)) -> Outcome {
+        let _rounding = rounding();
+        let clock = FakeClock(Rc::clone(&self.now));
         let disk = FakeDisk(self.free);
         let said = &mut self.said;
         let mut say = |line: &str| {
@@ -934,7 +940,7 @@ impl Lamp {
         let mut world = World {
             channel: &mut self.channel,
             systemd: &mut self.systemd,
-            ears: &mut ears,
+            ears,
             disk: &disk,
             clock: &clock,
             say: &mut say,
@@ -942,9 +948,7 @@ impl Lamp {
             target: &mut target,
             now: None,
         };
-        let outcome = round(&self.config, &mut world);
-        self.talking = Some(ears.talking);
-        outcome
+        round(&self.config, &mut world)
     }
 
     fn read(&self, path: &str) -> String {

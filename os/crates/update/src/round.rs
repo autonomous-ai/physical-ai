@@ -3215,8 +3215,11 @@ impl Run<'_, '_> {
         // a look, with the real reason (lamp-3e83 on 2026-10-28 logged
         // "says nothing" for 22 minutes of someone talking to the lamp).
         let mut looked = false;
+        if !unseen_is_quiet && self.forced() {
+            self.listen(Duration::ZERO);
+        }
         loop {
-            if !self.voice_running() || self.forced() {
+            if !self.needs_quiet(unseen_is_quiet) {
                 return Ok(());
             }
             if walk && crate::walk::holds(self.config) {
@@ -4019,17 +4022,21 @@ impl Run<'_, '_> {
     }
 
     /// How long the voice must have been quiet before it is switched: 45 s.
-    /// The first update after setup waits for none ([`Run::forced`]).
     fn quiet_needed(&self) -> Duration {
         QUIET
     }
 
-    /// The first update after setup is forced (#6284, the product's call on
-    /// 12 Nov): it switches as soon as it is fetched, with no quiet moment
-    /// and whoever is heard, since the walk has not begun and the lamp has
-    /// said only its update line. On lamp-e82d on 12 Nov, office noise
-    /// ("heard 0 words") ended the 5 s wait `not-quiet` and the walk ran
-    /// on the old build.
+    /// An unready factory lamp can take its first update in silence. As
+    /// soon as a welcome or a turn is possible, even during reload, give
+    /// it the same quiet window as a later round. Keep recovery separate.
+    fn needs_quiet(&mut self, restoring: bool) -> bool {
+        if self.forced() {
+            return !restoring && self.quiet.can_welcome();
+        }
+        self.voice_running()
+    }
+
+    /// The first update is still owed and the setup walk has not begun.
     fn forced(&self) -> bool {
         crate::first_update::before_walk(self.config, crate::records::unix_ms())
     }
@@ -4050,7 +4057,7 @@ impl Run<'_, '_> {
         let walk = !crate::walk::spent(self.records.folder());
         // The owner's Auto update (#8769): on, this round takes the switch as
         // Update now does; off, only Update now switches. Not the first
-        // update after setup, which waits for nothing either way. Without
+        // update after setup, which has its own quiet rule. Without
         // the switch, the quiet wait below as before.
         if self.config.auto_update && !self.forced() && !self.hear_now() {
             if crate::auto::on(&self.config.root) {
@@ -4308,8 +4315,7 @@ impl Run<'_, '_> {
         // started and the old units go back.
         self.listen(Duration::ZERO);
         let now = self.world.clock.now_ms();
-        if self.voice_running()
-            && !self.forced()
+        if self.needs_quiet(false)
             && !self.asked_now
             && !self.auto
             && let Err(why) = self.quiet.for_at_least(self.quiet_needed(), now)

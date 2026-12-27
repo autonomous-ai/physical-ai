@@ -270,28 +270,94 @@ fn the_first_update_owed_is_not_held_by_the_walk() {
     assert_eq!(stale.round(), held(1));
 }
 
-/// The first update after setup is forced (#6284, the product's call on
-/// 12 Nov): it switches with someone heard all the time, where any other
-/// round never finds its quiet moment.
-#[test]
-fn the_first_update_owed_switches_without_a_quiet_moment() {
-    let first = |at_unix_ms: u64| format!(r#"{{"at_unix_ms":{at_unix_ms}}}"#);
-    let now = pai_update::records::unix_ms();
-    let lamp = |on: bool| {
-        let mut lamp = Lamp::new();
-        build_two(&mut lamp);
-        set_up(&lamp);
-        lamp.config.first_update = on;
-        lamp.config.quiet_wait = std::time::Duration::from_secs(120);
-        lamp.talking = Some(Box::new(|_| true));
-        put(&lamp, pai_update::first_update::LEGACY_FILE, &first(now));
-        lamp
+fn owed() -> Lamp {
+    let mut lamp = Lamp::new();
+    build_two(&mut lamp);
+    set_up(&lamp);
+    lamp.config.first_update = true;
+    lamp.config.auto_update = true;
+    lamp.config.quiet_wait = Duration::from_secs(10);
+    let first = format!(r#"{{"at_unix_ms":{}}}"#, pai_update::records::unix_ms());
+    put(&lamp, pai_update::first_update::LEGACY_FILE, &first);
+    lamp
+}
+
+struct Welcome {
+    ears: FakeEars,
+    calls: Rc<RefCell<Vec<String>>>,
+    before: Option<Heard>,
+    after: Option<Heard>,
+}
+
+impl Ears for Welcome {
+    fn listen(&mut self, wait: Duration) -> Vec<Heard> {
+        let mut heard = self.ears.listen(wait);
+        if self.calls.borrow().iter().any(|call| call == "reload") {
+            heard.extend(self.after.take());
+        } else {
+            heard.extend(self.before.take());
+        }
+        heard
+    }
+
+    fn health(&mut self) -> Option<Health> {
+        self.ears.health()
+    }
+}
+
+fn welcome(lamp: &mut Lamp, before: Option<Heard>, after: Option<Heard>) -> Outcome {
+    let mut ears = Welcome {
+        ears: FakeEars {
+            now: Rc::clone(&lamp.now),
+            talking: Box::new(|_| false),
+            root: lamp.root.clone(),
+        },
+        calls: Rc::clone(&lamp.calls),
+        before,
+        after,
     };
-    let mut off = lamp(false);
-    let outcome = off.round();
-    assert!(matches!(outcome, Outcome::NotQuiet(_)), "{outcome:?}");
-    let mut on = lamp(true);
-    assert_eq!(on.round(), Outcome::Switched(2), "{:?}", on.said);
+    lamp.round_hearing(&mut ears, &mut |_| {})
+}
+
+#[test]
+fn a_silent_factory_lamp_still_takes_the_first_update() {
+    assert_eq!(owed().round(), Outcome::Switched(2));
+}
+
+#[test]
+fn the_first_update_waits_for_the_welcome_even_with_auto_on() {
+    for event in [Heard::Ready, Heard::Speech, Heard::State(Voice::Speaking)] {
+        let mut lamp = owed();
+        let outcome = welcome(&mut lamp, Some(event), None);
+        assert!(
+            matches!(outcome, Outcome::NotQuiet(_)),
+            "{event:?} {outcome:?}"
+        );
+        assert!(!lamp.calls.borrow().iter().any(|call| call == "reload"));
+    }
+    let mut lamp = owed();
+    lamp.config.quiet_wait = Duration::from_secs(60);
+    let start = lamp.now.get();
+    assert_eq!(
+        welcome(&mut lamp, Some(Heard::Ready), None),
+        Outcome::Switched(2)
+    );
+    assert!(lamp.now.get() >= start + 45_000);
+}
+
+#[test]
+fn a_welcome_or_first_line_at_reload_puts_the_old_links_back() {
+    for event in [Heard::Ready, Heard::Speech, Heard::State(Voice::Speaking)] {
+        let mut lamp = owed();
+        let outcome = welcome(&mut lamp, None, Some(event));
+        assert!(
+            matches!(&outcome, Outcome::NotQuiet(why) if why.contains("as the switch began")),
+            "{event:?} {outcome:?}"
+        );
+        let calls = lamp.calls.borrow();
+        assert_eq!(calls.iter().filter(|call| *call == "reload").count(), 2);
+        assert!(!calls.iter().any(|call| call.starts_with("restart ")));
+    }
 }
 
 /// V2's P2 on #6299: a first update still owed once the walk has begun (a

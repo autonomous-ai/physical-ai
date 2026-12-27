@@ -48,9 +48,17 @@ pub const SPEECH: [(&str, &str); 2] = [
 /// What is read of `world/state`: whether a talk is open, and the line somebody is saying.
 #[derive(Deserialize)]
 struct Talk {
+    #[serde(default, rename = "self")]
+    lamp: Option<Lamp>,
+    #[serde(default)]
     conversation_open: bool,
     #[serde(default)]
     signals: Option<Said>,
+}
+
+#[derive(Deserialize)]
+struct Lamp {
+    ready: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -67,22 +75,31 @@ struct Turn {
 /// Whether a message of [`SPEECH`] says that somebody talks now: the lamp's own words, or a line of a
 /// talk with it that isn't over.
 pub fn is_speech(message: &pai_bus::Message) -> bool {
+    activity(message).0
+}
+
+/// A ready lamp can welcome someone even with no open conversation.
+/// Older versions of World have no readiness field.
+pub(crate) fn activity(message: &pai_bus::Message) -> (bool, bool) {
     if message.header.topic != WorldState::TOPIC {
-        return true;
+        return (true, false);
     }
-    // The last word of a `pai-world` that stopped says nothing of now.
     if message.expired {
-        return false;
+        return (false, false);
     }
-    message.parse::<Talk>().is_ok_and(|now| {
-        let turn = now.signals.and_then(|signals| signals.turn);
-        now.conversation_open && turn.is_some_and(|turn| turn.state != TurnState::Ended)
-    })
+    let Ok(now) = message.parse::<Talk>() else {
+        return (false, false);
+    };
+    let turn = now.signals.and_then(|signals| signals.turn);
+    let speaking = now.conversation_open && turn.is_some_and(|turn| turn.state != TurnState::Ended);
+    (speaking, now.lamp.and_then(|lamp| lamp.ready) == Some(true))
 }
 
 /// Something the voice said on the bus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Heard {
+    /// World says the lamp can answer now.
+    Ready,
     /// Words said to the lamp (`world/state`) or by it (`voice/line`).
     Speech,
     /// Its state (`voice/state`).
@@ -98,6 +115,7 @@ pub enum Heard {
 pub struct Quiet {
     /// When watching began: quiet for 45 s needs 45 s of watching.
     since_ms: u64,
+    ready: bool,
     /// The last moment someone was in a turn.
     noise_ms: Option<u64>,
     /// The last state said, and when.
@@ -112,6 +130,7 @@ impl Quiet {
     pub fn new(now_ms: u64) -> Self {
         Self {
             since_ms: now_ms,
+            ready: false,
             noise_ms: None,
             state: None,
             mute: None,
@@ -121,6 +140,7 @@ impl Quiet {
 
     pub fn hear(&mut self, heard: Heard, at_ms: u64) {
         match heard {
+            Heard::Ready => self.ready = true,
             Heard::Speech => self.noise(at_ms),
             Heard::State(state) => {
                 if state != Voice::Resting {
@@ -131,6 +151,12 @@ impl Quiet {
             Heard::Mute(mute) => self.mute = Some((mute, at_ms)),
             Heard::Slide { closed } => self.slide = Some((closed, at_ms)),
         }
+    }
+
+    /// Once the lamp could welcome someone, or either side began a turn,
+    /// a missed heartbeat cannot reinstate the factory shortcut this round.
+    pub(crate) fn can_welcome(&self) -> bool {
+        self.ready || self.noise_ms.is_some()
     }
 
     fn noise(&mut self, at_ms: u64) {
