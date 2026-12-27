@@ -50,6 +50,7 @@ pub mod repair;
 pub mod route;
 pub mod rules;
 mod said;
+pub(crate) mod say_again;
 pub mod search;
 pub mod see;
 pub mod set_up;
@@ -653,6 +654,9 @@ pub struct Decision {
     /// Its words are over, and how (contract 0.359).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over: Option<AnswerOver>,
+    /// Of its own remark: the earlier one it is about (contract 0.456).
+    #[serde(skip)]
+    pub about: Option<asked_before::About>,
 }
 
 /// What one line came to: its decision, and how the answer ended ([`ended`]), which the doors
@@ -962,6 +966,10 @@ pub trait Senses: Send + Sync + 'static {
     /// `pai-tasks` doesn't answer. Blocking, on the way to every answer.
     fn places(&self) -> Vec<String> {
         Vec::new()
+    }
+    /// How the agents at work were found as `pai-tasks` last looked (`tasks/status`): none by default.
+    fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
+        None
     }
     /// The agent on the robot that its longer work goes to (`tasks/engines`): none by default, or
     /// before one was read.
@@ -1621,11 +1629,10 @@ pub fn set_note(set: &[(&str, bool)]) -> String {
     )
 }
 
-/// What the talker is told when the stream has said nothing of what it sees: it can't think, it was
-/// shown no picture yet, or memory forgot. None of them says that nothing was there. Told nothing, it made
-/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec). How to know
-/// what is there now [`see::TOLD`] says, where it is offered.
-pub const SIGHT_UNTOLD: &str = "What your eyes saw by themselves lately you haven't been told.";
+/// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
+/// a thing up when asked about it: a mug it had not seen was "a nice deep blue" (24 Dec).
+pub const SEES_NOTHING: &str =
+    "What you have noticed with your eyes by yourself in the last minute: nothing.";
 
 /// What the thinking is aware of, as `world/state` has it (`signals.mind`, contract 0.162), and what it
 /// saw: the camera's pictures go to the stream alone, so its words for them are the talker's eyes
@@ -1643,7 +1650,7 @@ pub fn awareness(mind: &pai_msgs::MindState, now_us: u64, forgot_us: u64) -> Opt
     if aware.is_none() && saw.is_none() && people.is_none() {
         return None;
     }
-    let sees = saw.map_or(SIGHT_UNTOLD.to_owned(), |saw| {
+    let sees = saw.map_or(SEES_NOTHING.to_owned(), |saw| {
         format!(
             "What you saw {}, and all you saw (the rest you haven't seen yet): {}",
             since(saw.at_us),
@@ -2302,6 +2309,7 @@ impl Mind {
             work_privacy: Default::default(),
             wish_changes: Default::default(),
             work_read: None,
+            places: Vec::new(),
             heard: false,
             stopped: None,
             text: String::new(),
@@ -2496,6 +2504,7 @@ impl Mind {
             quiet: quiet.map(str::to_owned),
             withheld: answer.telling.withheld(),
             over: over.filter(|_| answer.said),
+            about: None,
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Overtaken by a newer line with nothing said or done, it is answered with that one or right
@@ -2578,6 +2587,7 @@ impl Mind {
         answer.before = first.before;
         answer.context_forgot_us = first.forgot_us;
         answer.work_read = first.work_read;
+        answer.places = first.places;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
@@ -2679,6 +2689,29 @@ impl Mind {
                 answer.after_acts = true;
                 continue;
             }
+            // Its last words, said here as they were: an answer, after which nothing is left to say but what else was asked.
+            // Stopped, nothing more is said, and what else was called is asked still.
+            let (again, calls): (Vec<Call>, Vec<Call>) = calls
+                .into_iter()
+                .partition(|call| call.name == say_again::NAME);
+            let words =
+                (again.first()).and_then(|_| self.held.once_more(&line.line, line.said_us()));
+            let repeats = words.is_some();
+            let calls = match words {
+                Some(words) => {
+                    if answer.stopped.is_none() {
+                        self.whole_so_far(answer, told).await;
+                        if !self.send_bits(answer, vec![marks::Bit::Text(words)]).await {
+                            return quiet::CUT;
+                        }
+                    }
+                    if calls.is_empty() {
+                        return answer.stopped.unwrap_or(ended::WHOLE);
+                    }
+                    calls
+                }
+                None => again.into_iter().chain(calls).collect(),
+            };
             // As the model asked them, which it is told them back as, and as the acts they are.
             // All of them: with only four taken, "cancel all of them" left the fifth timer running, and
             // the words before the calls had said they were gone.
@@ -2744,7 +2777,10 @@ impl Mind {
                 Some(said) => said,
                 None => answer.text[told..].trim().to_owned(),
             };
-            let worded = !said.is_empty();
+            // Old words said again tell nothing of what was done beside them: an old promise is no new one. A move beside
+            // them is seen, and needs no word.
+            let seen = calls.iter().all(|call| acts::is_a_move(&call.name));
+            let worded = !said.is_empty() && (!repeats || seen);
             let (others, came): (Vec<Call>, Vec<Value>) = (calls.iter().cloned())
                 .zip(results.iter().cloned())
                 .filter(|(call, _)| call.name != app_phrases::START_APP)
@@ -2794,7 +2830,7 @@ impl Mind {
             // what it saw, in 8 of 12 answers (the test lamp, 26 Dec).
             ask.messages.push(serde_json::json!({
                 "role": "assistant",
-                "content": worded.then_some(said),
+                "content": (!said.is_empty()).then_some(said),
                 "tool_calls": asked.iter().map(|call| serde_json::json!({
                     "id": call.id, "type": "function",
                     "function": {"name": call.name, "arguments": call.args.to_string()},
@@ -2987,34 +3023,42 @@ impl Mind {
     }
 
     /// Whether whoever said `line` counts on it, by its words alone, that the lamp did or does something
-    /// ([`undone::counts_on`]): what a look back at them is for. None when nobody can tell: no answer in time, or the talk
-    /// has gone on, as in [`Self::left_undone`]. An answer without a word, and a mind with nobody to ask, look back as ever.
+    /// ([`undone::counts_on`]): what a look back at them is for. An answer without a word, and a mind with nobody to ask,
+    /// look back as ever.
+    ///
+    /// Who gives no answer has said neither yes nor no, so the talk's own model is asked the same then: it comes by another
+    /// way, and nobody waits. Taken for a no, "Okay, I'll keep that" was heard and nothing was kept (27 Dec). None when
+    /// neither can tell, or the talk has gone on, as in [`Self::left_undone`]: the next line is told what was done.
     async fn is_counted_on(&self, turn: u64, line: &Line, answer: &mut Answer) -> Option<bool> {
         let said = answer.text.trim();
-        let Some(model) = self.thinks_first.get().filter(|_| !said.is_empty()) else {
+        let Some(first) = self.thinks_first.get().filter(|_| !said.is_empty()) else {
             return Some(true);
         };
-        let turned = self.turned.notified();
-        if self.newest.load(Ordering::SeqCst) != turn {
-            return None;
-        }
         let ask = undone::counts_on(&line.all_words(), said);
-        let word = tokio::time::timeout(PROMISED_WITHIN, for_me::one_word(&**model, ask));
-        let word = tokio::select! {
-            biased;
-            () = answer.out.closed() => return None,
-            () = turned => return None,
-            word = word => word,
-        };
-        let why = match word {
-            Ok(Ok(word)) => return Some(word.eq_ignore_ascii_case("yes")),
-            Ok(Err(why)) => why.0,
-            Err(_) => "not in time".to_owned(),
-        };
-        eprintln!(
-            "pai-mind: line {}: whether they count on the answer isn't known: {why}",
-            line.line
-        );
+        for model in [first, &self.model] {
+            let turned = self.turned.notified();
+            if self.newest.load(Ordering::SeqCst) != turn {
+                return None;
+            }
+            let word = for_me::one_word(&**model, ask.clone());
+            let word = tokio::select! {
+                biased;
+                () = answer.out.closed() => return None,
+                () = turned => return None,
+                word = tokio::time::timeout(PROMISED_WITHIN, word) => word,
+            };
+            let why = match word {
+                Ok(Ok(word)) if word.eq_ignore_ascii_case("yes") => return Some(true),
+                Ok(Ok(word)) if word.eq_ignore_ascii_case("no") => return Some(false),
+                Ok(Ok(_)) => "another word".to_owned(),
+                Ok(Err(why)) => why.0,
+                Err(_) => "not in time".to_owned(),
+            };
+            eprintln!(
+                "pai-mind: line {}: whether they count on the answer isn't known: {why}",
+                line.line
+            );
+        }
         None
     }
 
@@ -3583,6 +3627,10 @@ impl Mind {
                 results.push(
                     read.unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
                 );
+                continue;
+            }
+            if call.name == say_again::NAME {
+                results.push(say_again::nothing());
                 continue;
             }
             if call.name == status::NAME {
@@ -4572,12 +4620,25 @@ impl Mind {
         }
         // A place that is none is said back, never left out: the work would go elsewhere.
         if let Some(on) = given("on").filter(|_| !is_skill) {
-            ask.on = pai_msgs::place_named(&on);
-            if ask.on.is_none() {
+            // By what it was offered, whatever computers there are by now.
+            let chose = tasks::choice_of(&on, &answer.places);
+            let why = match chose {
+                Some(tasks::ANOTHER) => Some(pai_msgs::NO_COMPUTER),
+                Some(tasks::ONE_OF_THEM) => Some(tasks::WHICH_COMPUTER),
+                _ => None,
+            };
+            if let Some(why) = why {
+                let told = serde_json::json!({"ok": false, "why": why,
+                    "computers": tasks::computers(&answer.places), "now": "Nothing was sent."});
+                return (Some(Act::new("tasks", "run", Some(why.to_owned()))), told);
+            }
+            ask.on = pai_msgs::place_named(&on).filter(|_| chose.is_none());
+            if chose.is_none() && ask.on.is_none() {
                 let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
                 return (None, told);
             }
         }
+        let on = ask.on.clone();
         if call.args[tasks::BESIDE] != true
             && let Some((going, why)) = self.under_way(&**tasks_of, skill.as_deref(), &ask, answer)
         {
@@ -4600,7 +4661,7 @@ impl Mind {
                     "already_queued":matches!(reservation, Reservation::Existing(_)),
                     "now":"The request is queued here. It has not been sent to the worker yet."});
                 if !is_skill {
-                    work::job_reply(&mut told, &call.args);
+                    work::job_reply(&mut told, &call.args, on.as_deref());
                 }
                 return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
             }
@@ -4676,7 +4737,7 @@ impl Mind {
             }
         };
         if !is_skill {
-            work::job_reply(&mut told, &call.args);
+            work::job_reply(&mut told, &call.args, on.as_deref());
             if theirs.is_none() {
                 told["wishes"] =
                     "No preferences were sent. Only the latest speaker's were checked.".into();
@@ -5304,6 +5365,8 @@ struct Answer {
     wish_changes: tasks::WishChanges,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    /// The places it was offered for work ([`tasks::choice_of`]).
+    places: Vec<String>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
@@ -5578,6 +5641,7 @@ impl Answer {
             quiet: None,
             withheld: self.telling.withheld(),
             over: None,
+            about: None,
         }
     }
 

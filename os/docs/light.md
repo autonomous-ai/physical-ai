@@ -138,6 +138,15 @@ and each one holds 3 s:
 | `person_at_ms` | when they asked for it, on the wall clock. It always goes with `person` |
 | `request` | the request shown over it while its `claim` holds. A call carries the colour and level to draw |
 | `taken_at_us` | when that request was last taken. A new time is a renewal. It always goes with `request` |
+| `chosen` | the light as the lamp chose it by itself, while `request` has what it feels breathing in it (contract 0.459) |
+
+**A light the lamp chose by itself is part of its mood.** The stream asks for one often, for 10 to 60 s, and
+it would cover the feeling's own light (`expression-feeling`, at `idle`). So while a feeling breathes at rest, it
+breathes in the chosen light: with the feeling's pace, depth and shape, down from the light's own level, or
+one up from level 1, where there is nothing under it. The colour stays as chosen. White goes a little cool with
+a cold feeling, as at rest. It stays as it is where a person, their computer, a skill or an agent asked for it, where the person works by a light of level 3 or more (a feeling only lifts
+that once), and where it is out or moves by itself. A light marked in an answer's words stays too: nobody
+knows of it whether the person asked. The ring dims the lamp's words by the level that was chosen.
 
 ## How an ask ends
 

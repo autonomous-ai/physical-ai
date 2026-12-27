@@ -60,9 +60,11 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 **The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for four pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
-to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and the newest earlier page (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
-what was asked and yesterday's events just before the record. No memory, no
+what was asked and the newest earlier page just before the record. The page names its actual
+weekday and date. Its age counts local calendar days, even across days with no pages. If the
+clock is unset or the date is no longer earlier, only the date is given. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
@@ -102,10 +104,10 @@ the last step saw counts as a change too, as it may be what they wait for. The d
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
-person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
+person's page or of the newest earlier page, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
 and once more when something asked for a time is over (the answer's `each`). So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
-and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next
+and the previous page is read again with the day's turn. An ask that failed, for any of the three, is made again at the next
 second's word. When the pages differ from the opening's, they take the opening's place, and the
 conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
 nothing, so a memory down for a moment never takes the pages out (`day::Told`).
@@ -799,6 +801,10 @@ reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time
 one due later than in an hour has its clock time too: beside "It is 7:29", "at 7:29" was taken for now. Without these it answered the question itself, and told a
 reminder as soon as it guessed that the time was over. From the moment one is due until it was heard (`signals.due`) it is told:
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
+
+**A timer somebody asks for is the talk's to set** (`answered`, `its_own`), as work is: a step's `timer` beside a line said to the lamp is left out, marked
+"(asked)" or not, and so is one in a step that says `for me` with no new line, as their words are of before. One of its own idea is set. A minute after "remind me in one
+minute to stretch" the step wrote the words down again and set it once more, and it rang twice (27 December).
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,

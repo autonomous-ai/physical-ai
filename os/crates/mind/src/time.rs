@@ -391,6 +391,16 @@ pub fn zone_now() -> Option<(LocalTime, u64)> {
     Some((LocalTime::zone("system").ok()?, crate::clock::wall_ms()?))
 }
 
+/// A local calendar day, counted from 1970-01-01, without inventing a time of day.
+pub fn named_day(day: i64) -> String {
+    let (year, month, date) = civil(day);
+    format!(
+        "{} {date} {} {year}",
+        DAYS[day.rem_euclid(7) as usize],
+        MONTHS[month - 1]
+    )
+}
+
 /// The day a line was said at `at_ms`, the day before it and the day after it, by date
 /// arithmetic in `zone`: "Thursday 17 December (the day before was Wednesday 16 December; the
 /// day after was Friday 18 December)", each with its year. So a time said in
@@ -400,23 +410,15 @@ pub fn zone_now() -> Option<(LocalTime, u64)> {
 pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
     let today = zone.day(now_ms);
     let day = zone.day(at_ms).min(today);
-    let named = |day: i64| {
-        let (year, month, date) = civil(day);
-        format!(
-            "{} {date} {} {year}",
-            DAYS[day.rem_euclid(7) as usize],
-            MONTHS[month - 1]
-        )
-    };
     let after = if day < today {
-        format!("; the day after was {}", named(day + 1))
+        format!("; the day after was {}", named_day(day + 1))
     } else {
         String::new()
     };
     format!(
         "{} (the day before was {}{after})",
-        named(day),
-        named(day - 1)
+        named_day(day),
+        named_day(day - 1)
     )
 }
 

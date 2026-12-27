@@ -3552,6 +3552,24 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     assert!(!skills.drawn);
     run.feed(Input::LightDrawn, "ring", begun + 4 * S, blue.clone());
     assert!(light(&mut run, begun + 4 * S).unwrap().drawn);
+    // What the lamp feels begins to breathe in a light it chose: the same light, since the same time, and the ring shows it.
+    let chose = |feels: bool| {
+        let mut show = over("pai-act", Some("t-1"), begun + 4 * S);
+        if feels {
+            show["chosen"] = blue.clone();
+            show["request"]["light"]["level"] = json!(4);
+            show["request"]["pattern"] = json!({"kind": "breathe", "period_ms": 5_200, "low": 3});
+        }
+        show
+    };
+    run.feed(Input::LightShow, "light", begun + 4 * S, chose(false));
+    let still = light(&mut run, begun + 4 * S).unwrap();
+    assert!(still.drawn);
+    let at = begun + 5 * S;
+    run.feed(Input::LightShow, "light", at, chose(true));
+    let four = json!({"on": true, "colour": "blue", "level": 4});
+    run.feed(Input::LightDrawn, "ring", at, four);
+    assert_eq!(light(&mut run, at).unwrap(), still);
     // Given back: the person's again, since they asked for it.
     run.feed(Input::LightShow, "light", begun + 5 * S, person.clone());
     let back = light(&mut run, begun + 5 * S).unwrap();
@@ -4630,6 +4648,16 @@ fn the_news_is_one_short_line_of_what_changed_lately() {
         Some("someone laughed 27 s ago")
     );
     assert_eq!(run.world.view(T0 + 36 * S, false).news, None);
+    // Told late, it is as old as it is, and one of more than half a minute ago is no news.
+    let at = T0 + 100 * S;
+    let grown = &mut run.world.grown;
+    grown.event(WorldEventKind::Laughed, at - 5 * S, None);
+    grown.event_since(WorldEventKind::FaceGone, at, None, at - 20 * S, None);
+    grown.event_since(WorldEventKind::Left, at, None, at - 80 * S, None);
+    assert_eq!(
+        run.world.view(at, false).news.as_deref(),
+        Some("a face went out of view 20 s ago, someone laughed 5 s ago")
+    );
 }
 
 /// The four longest changes there are fit the line's bound.

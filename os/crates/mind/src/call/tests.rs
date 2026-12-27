@@ -177,6 +177,25 @@ fn a_line_for_others_is_settled_as_soon_as_somebody_speaks() {
     assert!(!call.answered_again("l-1", Answer::ForTheLamp), "too late");
 }
 
+/// What the lamp was saying before somebody began can't be the answer to them, however long it goes on.
+#[test]
+fn words_begun_before_a_line_are_no_answer_to_it() {
+    let due = 102 * S + ANSWERED_WITHIN.as_micros() as u64;
+    let mut call = Call::looking_for_answers(Some(ANSWERED_WITHIN));
+    call.voice(Voice::Speaking, 98 * S);
+    begun(&mut call, "l-1", 100 * S);
+    words(&mut call, "l-1", "And what else?", 102 * S);
+    call.take(102 * S);
+    call.said_to_others("l-1", true);
+    call.answered("l-1", Answer::NotForIt);
+    call.take(due - MS);
+    assert!(call.nobody_answered().is_empty());
+    call.take(due);
+    assert_eq!(call.nobody_answered().len(), 1, "it still speaks");
+    assert!(call.answered_again("l-1", Answer::ForTheLamp));
+    assert!(settled_of(&mut call, due + S).called.open);
+}
+
 /// It is told once, as soon as the line is over and waits, unless it was told at a pause: an answer the lamp is giving goes
 /// on beside it (Reviewer 1 on #12992, 26 Dec). Of one that waits for nobody nothing is told.
 #[test]

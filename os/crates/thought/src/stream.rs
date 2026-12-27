@@ -486,15 +486,16 @@ pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
     }
 }
 
-/// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock
+/// The local minute, weekday (0 is Monday) and calendar day since 1970-01-01 at `unix_ms`; none before the clock
 /// was set ([`CLOCK_SET_MS`]).
-pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize)> {
+pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usize, i64)> {
     if unix_ms < CLOCK_SET_MS {
         return None;
     }
     // 1970-01-01 was a Thursday.
-    let weekday = (zone.day(unix_ms) + 3).rem_euclid(7) as usize;
-    Some((zone.minute_of_day(unix_ms), weekday))
+    let day = zone.day(unix_ms);
+    let weekday = (day + 3).rem_euclid(7) as usize;
+    Some((zone.minute_of_day(unix_ms), weekday, day))
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
@@ -3341,14 +3342,16 @@ impl Stream {
         });
     }
 
-    /// What was asked for once and somebody has heard, while it is on the list still: it is to be taken back.
-    pub fn heard_once(&self, view: &View) -> Option<pai_msgs::memory_asked::TakeBack> {
-        let heard = self
-            .once_said
-            .iter()
-            .filter(|(_, _, heard)| *heard == Some(true));
-        let mut listed = heard.filter(|(back, _, _)| view.once.iter().any(|one| one.back == *back));
-        listed.next().map(|(back, _, _)| back.clone())
+    /// What was asked for once and somebody has heard, while it is on the list still: it is to be taken back. Each in
+    /// its turn, so that one memory won't give up holds up no other.
+    pub fn heard_once(&mut self, view: &View) -> Option<pai_msgs::memory_asked::TakeBack> {
+        let at = self.once_said.iter().position(|(back, _, heard)| {
+            *heard == Some(true) && view.once.iter().any(|one| one.back == *back)
+        })?;
+        let heard = self.once_said.remove(at);
+        let back = heard.0.clone();
+        self.once_said.push(heard);
+        Some(back)
     }
 
     fn once_id(&self, n: u64) -> String {
@@ -4717,7 +4720,8 @@ fn answered(
     let started_by_a_line =
         about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
-        if action.kind == record::Kind::Task {
+        // A timer beside a line is that line's as much as work is, whether or not it says so.
+        if matches!(action.kind, record::Kind::Task | record::Kind::Timer) {
             action.answers = started_by_a_line.clone();
             continue;
         }
@@ -4779,7 +4783,11 @@ fn its_own(
     record.actions.retain_mut(|action| {
         let written = lines.next();
         let Some(line) = action.answers.take() else {
-            return true;
+            // Said to the lamp, and in no line this step was told: it is one of before, and the talk has done that.
+            // A minute after "remind me in one minute to stretch" it was set once more (27 Dec, #13006).
+            let set_before = for_me && action.kind == record::Kind::Timer;
+            theirs.extend(written.filter(|_| set_before));
+            return !set_before;
         };
         if !for_me && !called(&line) {
             // It may yet be judged the lamp's: whoever says this will know.

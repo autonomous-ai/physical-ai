@@ -144,7 +144,7 @@ fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day)
 /// Which day's parts the opening holds, in the journal: never their words.
 fn told_day(day: &pai_thought::day::Day) {
     eprintln!(
-        "pai-thought: the day has routines: {}; yesterday's page: {}",
+        "pai-thought: the day has routines: {}; most recent earlier page: {}",
         if day.routines.is_empty() { "no" } else { "yes" },
         day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
     );
@@ -915,7 +915,7 @@ fn run(args: Args) -> Result<(), String> {
         );
     }
     let stop = Arc::new(AtomicBool::new(false));
-    // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
+    // The day's parts (piece 13): the person's page and the latest earlier page, from memory, between the
     // manners and the record. None is an opening without them.
     let mut skills_told = skills;
     // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
@@ -997,6 +997,7 @@ fn run(args: Args) -> Result<(), String> {
     // Whether the talk's model answered a line: after failed steps, the way is open again (0.246).
     // And which of the lamp's words no record may have, told before they are heard (0.235).
     let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
+    let mut remarks = pai_thought::curious::Remarks::default();
     let mut secrets = std::collections::VecDeque::<String>::new();
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
@@ -1195,6 +1196,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(decision) = message.parse::<MindDecision>()
                     && decision.check().is_ok()
                 {
+                    if let Some(again) = remarks.decided(&decision) {
+                        eprintln!("pai-thought: {again}");
+                    }
                     // Told again as its words are over, the model gave it long before.
                     fresh.model_answered |= decision.model_answered() && decision.over.is_none();
                     if decision.cause == MindCause::Line {
@@ -1351,7 +1355,8 @@ fn run(args: Args) -> Result<(), String> {
             }
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
-                if let Ok(day) = finished.await {
+                if let Ok(mut day) = finished.await {
+                    day.today = newest_day.today;
                     if day.answered {
                         ready_for_jobs = true;
                         pages_had.has(mark);
@@ -1520,13 +1525,25 @@ fn run(args: Args) -> Result<(), String> {
             }
             let saw_now = view.awake;
             let mut clock = None;
+            let mut today = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
                 view.scheduled_call(zone);
                 view.timers = pai_thought::stream::timers_told(&view.world, private_room(), wall);
                 clock = Some((wall, zone));
-                if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
+                if let Some((minute, weekday, day)) = pai_thought::stream::clock(wall, zone) {
+                    today = Some(day);
                     view.due = pai_thought::day::due(&routines, minute, weekday);
+                }
+            }
+            // A page may remain the newest through several midnights, even while
+            // memory is unavailable. Use the moment's local date before any step.
+            if newest_day.today != today {
+                newest_day.today = today;
+                if newest_day.yesterday.is_some() {
+                    day_told = newest_day.told();
+                    told_now = pai_thought::day::Told::new(&newest_day);
+                    stream.set_opening(pai_thought::day::with_day(&base_opening, day_told.as_deref()));
                 }
             }
             let in_view = pai_thought::people::in_view(&view.world);
@@ -2257,6 +2274,13 @@ mod tests {
             let acts = fresh.did.len();
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.len(), acts);
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
+        }
+        // "…" comes to its end without a sound.
+        for (heard, over) in [(Some(0), false), (Some(12), true), (None, true)] {
+            let mut talk = ended("run-5-3", "voice", "talk", "did", None);
+            talk.heard = heard;
+            outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.

@@ -34,9 +34,9 @@
 use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
-    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LineBy, LineSource,
-    MindCause, MindDecision, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind, TalkingTo, VoiceNow,
-    VoiceState, WorldEvent, WorldState,
+    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightShow, LineBy,
+    LineSource, MindCause, MindDecision, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind,
+    TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -70,7 +70,7 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 15] = [
+const NOT_TOLD: [(&str, &str); 16] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
@@ -85,6 +85,8 @@ const NOT_TOLD: [(&str, &str); 15] = [
     ("schedule/due", "yours"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
     (WorldState::TOPIC, "self.light.asked_by"),
+    // The light as the lamp chose it stays on the lamp.
+    (LightShow::TOPIC, "chosen"),
     // Which models the lamp asks is its own matter.
     (MindDecision::TOPIC, "models"),
 ];
@@ -558,6 +560,10 @@ impl Marks {
             took = true;
         }
         took |= self.takes_out(&mut body);
+        // The time goes with the light it belongs to.
+        if topic == LightShow::TOPIC && body.get("request").is_none() {
+            took |= (body.as_object_mut()).is_some_and(|body| remove(body, "taken_at_us"));
+        }
         if took {
             message.payload = serde_json::to_vec(&body).ok()?;
         }
@@ -1130,6 +1136,66 @@ mod tests {
         }
         drop((reads, world, hearing, marks));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// What programs get of `light/show` after a line that is told and one that isn't.
+    fn shown(name: &str) -> [Value; 2] {
+        let root = std::env::temp_dir().join(format!("{name}{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut hearing = bus
+            .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "hear")
+            .unwrap();
+        let mut shows = bus
+            .publisher_declared(LightShow::TOPIC, &LightShow::declaration(), "light")
+            .unwrap();
+        let mut reads = bus.subscribe(LightShow::TOPIC, "test").unwrap();
+        let told = [("l1", json!({})), ("l2", json!({"words": null}))].map(|(id, more)| {
+            let mut of = line(more);
+            of["line"] = json!(id);
+            hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
+            let mut show = light_show(id);
+            show["chosen"] = json!({"on": true, "colour": "pink", "level": 1});
+            shows.publish_json(pai_bus::monotonic_us(), &show).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let mut marks = marks.lock().unwrap();
+            marks.read();
+            marks.for_programs(message).unwrap().json().unwrap()
+        });
+        drop((reads, shows, hearing, marks));
+        let _ = std::fs::remove_dir_all(root);
+        told
+    }
+
+    /// The person's own light with one over it that came of `line`.
+    fn light_show(line: &str) -> Value {
+        json!({
+            "person": {"on": true, "colour": "warm", "level": 2},
+            "person_at_ms": 7,
+            "request": {"id": "k1", "cause": line, "light": {"on": true, "colour": "pink", "level": 2}},
+            "taken_at_us": 5,
+        })
+    }
+
+    #[test]
+    fn light_shows_chosen_stays_on_the_lamp() {
+        for told in shown("lc") {
+            assert_eq!(told.get("chosen"), None, "{told}");
+        }
+    }
+
+    #[test]
+    fn a_lights_time_goes_with_the_light_it_belongs_to() {
+        let [mut with, mut without] = shown("lt");
+        for told in [&mut with, &mut without] {
+            told.as_object_mut().unwrap().remove("chosen");
+        }
+        assert_eq!(with, light_show("l1"));
+        let mut own = light_show("l2");
+        for gone in ["request", "taken_at_us"] {
+            own.as_object_mut().unwrap().remove(gone);
+        }
+        assert_eq!(without, own);
     }
 
     #[test]

@@ -306,13 +306,15 @@ pub(crate) struct Grown {
     person_lit: Option<(u64, u64)>,
     /// The light the ring last drew, and when.
     drawn: Option<(u64, Light)>,
+    /// The light the lamp chose as the ring is given it, with what it feels breathing in it (`light/show`'s `chosen`).
+    breathes: Option<Light>,
     /// When its name was last heard.
     called_at: Option<u64>,
     /// When a face was last in view, and where: the tallest's middle.
     face_at: Option<(u64, WorldPlace)>,
     /// When a hand on the lamp or its name last showed someone there.
     shown_at: Option<u64>,
-    /// The newest changes `news` tells, each kind once.
+    /// The newest changes `news` tells, each kind once, with when it happened.
     news: VecDeque<(WorldEventKind, u64)>,
 }
 
@@ -385,7 +387,10 @@ impl Grown {
         }
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
-            self.news.push_back((kind, at_us));
+            // Its age is since it happened: a face that went is told some seconds later, and that they have
+            // left a minute later, and read as just now it was one leaving with two ages.
+            self.news.push_back((kind, since_us.min(at_us)));
+            self.news.make_contiguous().sort_by_key(|(_, at)| *at);
             if self.news.len() > NEWS_KEPT {
                 self.news.pop_front();
             }
@@ -1489,9 +1494,12 @@ impl World {
         }
         let light = if let Some(request) = show.request.as_ref().filter(|_| !sign) {
             let source = request.claim.source.as_str();
+            // What it feels breathes in a light it chose. That is no other light, nor one it asked to move.
+            let chosen = show.chosen.as_ref();
+            let moves = request.pattern.filter(|_| chosen.is_none());
             let mut asked = WorldLight {
-                light: request.light.clone(),
-                pattern: request.pattern.map(|pattern| pattern.kind),
+                light: chosen.unwrap_or(&request.light).clone(),
+                pattern: moves.map(|pattern| pattern.kind),
                 whose: LightOwner::of(source),
                 skill: source.strip_prefix("skill:").and_then(to_code),
                 asked_by: (request.id.as_ref()).and_then(|id| self.grown.happened.asked_by(id)),
@@ -1532,6 +1540,9 @@ impl World {
         } else {
             None
         };
+        self.grown.breathes = (show.chosen.as_ref())
+            .and(show.request.as_ref())
+            .map(|request| request.light.clone());
         self.grown.light = Some((at_us, light));
     }
 
@@ -1920,10 +1931,10 @@ impl World {
                 })
             })
             .map(|light| WorldLight {
-                drawn: grown
-                    .drawn
-                    .as_ref()
-                    .is_some_and(|(at, drawn)| fresh(*at, LIGHT_US) && *drawn == light.light),
+                drawn: grown.drawn.as_ref().is_some_and(|(at, drawn)| {
+                    let shown = grown.breathes.as_ref().unwrap_or(&light.light);
+                    fresh(*at, LIGHT_US) && drawn == shown
+                }),
                 ..light
             });
         let touch = grown.touch.as_ref().map(|(at, _, touch)| WorldTouch {

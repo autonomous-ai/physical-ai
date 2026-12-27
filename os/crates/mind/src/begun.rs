@@ -14,7 +14,7 @@ use crate::model::{A_TALK, A_WORD, Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SIGHT_UNTOLD, all_said, app_tools, aware_note,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
     care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
     sign_in, status, tasks, timed, timers, who_note, work,
 };
@@ -62,6 +62,8 @@ pub(crate) struct First {
     pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
     pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    /// The places its work can go to, as they are offered.
+    pub places: Vec<String>,
     /// Who said the line ([`Answer::person`]).
     pub person: Option<String>,
     /// The lines it is to, where they may be of more than one ([`Answer::several`]).
@@ -1011,6 +1013,14 @@ impl Mind {
             // Match the store before hiding private questions. Offer a read
             // only for words the current speaker can see.
             let report = (!line.is_note()).then(|| self.report_for(&work)).flatten();
+            // A look tells of a number: only of this very store's.
+            let looks = report
+                .as_ref()
+                .zip(clock::wall_ms())
+                .and_then(|(report, wall_ms)| {
+                    let status = self.senses.work_looks()?;
+                    (status.store_id == report.store_id).then_some(work::Looks { status, wall_ms })
+                });
             let face = crate::number_of(line.face.as_deref(), Some(world));
             let mut unverified = false;
             for job in &mut work {
@@ -1040,6 +1050,7 @@ impl Mind {
                     left.answered.as_ref(),
                     work_read.is_some(),
                     listener,
+                    looks.as_ref(),
                 ));
             }
             if unverified {
@@ -1100,7 +1111,9 @@ impl Mind {
             true => self.as_talk(&own, &now, world),
             false => Vec::new(),
         };
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SIGHT_UNTOLD)));
+        let last = spoke.then(|| self.last_words(&own, &now, world));
+        (self.held).may_say_again(&line.line, last.flatten(), now_us);
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
@@ -1145,6 +1158,7 @@ impl Mind {
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             crate::yours::offer(&mut tools);
+            tools.push(crate::say_again::tool());
             tools.push(crate::forget_me::tool());
             if (read.remembered.person.as_ref()).is_some_and(|person| person.may_have_set_up) {
                 tools.push(crate::set_up::tool());
@@ -1259,6 +1273,7 @@ impl Mind {
             },
             world: read.world,
             work_read,
+            places: read.places,
             wishes: read.remembered.takes_back(person.as_deref()),
             person,
             several,

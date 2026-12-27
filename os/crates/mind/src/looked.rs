@@ -885,7 +885,9 @@ pub(crate) fn in_view(world: &Value) -> Vec<String> {
 /// or they had heard it from the lamp already. `pai-thought` goes by it.
 pub fn was_told(end: &RobotOutcome) -> bool {
     let already = end.why.as_deref() == Some(crate::moment::quiet::ALREADY_SAID);
-    end.outcome == Went::Did || end.stopped_by_a_person() || already
+    // Words with no sound in them come to their end, and nobody hears a thing.
+    let whole = end.outcome == Went::Did && end.heard != Some(0);
+    whole || end.stopped_by_a_person() || already
 }
 
 /// Whether a turn that tells a find and ended so was its last: somebody heard some of it, or it isn't to be said.

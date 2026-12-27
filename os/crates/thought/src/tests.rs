@@ -4142,6 +4142,24 @@ async fn what_waits_for_something_is_said_once_it_has_happened() {
     let heard = Some(TakeBack::of(Some("p-ana"), 7));
     assert_eq!(stream.heard_once(&back("f3")), heard);
     assert_eq!(stream.heard_once(&awake()), None, "it is off the list");
+    // One that memory won't give up holds up no other: each in its turn.
+    let both = || {
+        let mut view = back("f3");
+        let mut second = once("Since then you had not seen them for 42 min, and see them again.");
+        second.back = TakeBack::of(Some("p-ana"), 8);
+        view.once.push(second);
+        view
+    };
+    let second = said(&mut stream, 230_300_000, &both(), Vec::new()).await;
+    assert_eq!(second.len(), 1, "{second:?}");
+    let told = vec![(second[0].id.clone(), true)];
+    assert!(
+        said(&mut stream, 230_600_000, &both(), told)
+            .await
+            .is_empty()
+    );
+    let turns = [(); 3].map(|()| stream.heard_once(&both()).unwrap().id);
+    assert_eq!(turns, [7, 8, 7]);
     // Nobody heard a word of it: it is due still.
     let lost = said(&mut stream, 231_000_000, &back("f4"), ended(false)).await;
     assert_eq!(lost.len(), 1, "{lost:?}");
@@ -6764,6 +6782,37 @@ fn a_skill_started_as_work_is_an_act_of_its_own() {
     let packed = record::packaged(record::parse(alone).unwrap(), true);
     assert_eq!(packed.actions.len(), 1);
     assert_eq!(packed.actions[0].kind, Kind::Task);
+}
+
+/// A timer somebody asks for is the talk's to set, whether the step marks it "(asked)" or not, and also in a later step that
+/// still has their words in mind: set again there, it rang a minute after the first. One of its own idea is set.
+#[tokio::test]
+async fn a_timer_somebody_asked_for_is_the_talks_also_a_step_later() {
+    let step = |listening: &str, mark: &str| {
+        let text = format!(
+            "listening: {listening}\nactions:\n- timer: stretch {{\"seconds\": 60}}{mark}\n- note: today: they stretch\n"
+        );
+        vec![Turn::says(&[text.leak()])]
+    };
+    let theirs = "for me: remind me in one minute to stretch";
+    for (what, turn, new_line, left) in [
+        ("marked", step(theirs, " (asked)"), true, 1),
+        ("not marked", step(theirs, ""), true, 1),
+        ("a step later", step(theirs, ""), false, 1),
+        ("its own idea", step("nothing", ""), false, 0),
+    ] {
+        let mut stream = Stream::new(Scripted::new(turn), "opening".into());
+        let line = match new_line {
+            true => called("remind me in one minute to stretch"),
+            false => Fresh::default(),
+        };
+        stream.poll(1_000_000, &awake(), line);
+        let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+        let (step, left_out) = step_of(&outs);
+        assert_eq!(left_out, left, "{what}");
+        let timers = step.actions.iter().filter(|one| one.kind == Kind::Timer);
+        assert_eq!(timers.count(), 1 - left, "{what}");
+    }
 }
 
 /// Work beside a line said to the lamp is the talker's, which hears the same line, whether it names a

@@ -1882,7 +1882,7 @@ def scene_thought_talk(messages, report, args, requests):
 # The note scene's page for yesterday, which run-scene.py puts in memory's folder before the lamp starts (its
 # YESTERDAY_LINE is the same line), and how the stream's opening heads it (`thought/src/day.rs`).
 YESTERDAY_LINE = "- 18:30 the window was left open all evening"
-YESTERDAY_IN_OPENING = "your page for yesterday"
+YESTERDAY_IN_OPENING = "your most recent earlier page,"
 YESTERDAY_WITHIN_MS = 10_000
 # The scripted step asks for both. Only the first is still a note the thinking may write.
 DAY_NOTE = "he came back from the dentist at ten"
@@ -5300,7 +5300,7 @@ def ring_tells_of_a_touch(messages, report, tap, line):
     `light/show` is on the host's clock."""
     before = [m for m in on(messages, "light/show") if m.recv_us < line.recv_us]
     after = [m for m in before if m.recv_us >= tap.recv_us]
-    lifted = lambda m: light_shown(m, "called")
+    lifted = lambda m: light_shown(m, "touched")
     first = next((m for m in after if lifted(m)), None)
     late_us = first.recv_us - tap.recv_us if first else None
     report.check(first is not None and late_us <= TOUCH_SHOWN_US, "ring-at-once", f"the ring lifted {late_us / 1000:.0f} ms after the hand was told of"

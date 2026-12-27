@@ -648,7 +648,7 @@ def note_pages(folder, day_lines=("- 10:00 " + check.DAY_NOTE,)):
 
 
 def note_test():
-    opening = ask(5.6, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    opening = ask(5.6, "Your most recent earlier page, Tuesday 22 December 2026, 1 day ago:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
     plain = ask(5.6, "no day's parts here")
 
     def run(scene, pages=None, asked=(opening,)):
@@ -689,7 +689,7 @@ def note_test():
         expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
                                                                                asked=(plain,)), 1,
                "FAIL opening-yesterday")
-    late = lambda s: ask(5.6 + s, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    late = lambda s: ask(5.6 + s, "Your most recent earlier page, Tuesday 22 December 2026, 1 day ago:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: memory up a moment late, the page 7 s after the first request, passes",
                run(note_scene(), note_pages(folder), asked=(plain, late(7))), 0, "PASS opening-yesterday")
@@ -3037,7 +3037,7 @@ def tap_scene(edge_called=True, stop_calls=False, edge=True, ring=0.1, back=None
         r.add(t + 5.1, "call/verdict", {"line": f"l-{n}", "called": {"open": by_touch, "why": "touch" if by_touch else None}, "settled": True})
     r.add(80.0, "controls/touch", {"source": "head", "gesture": "tap", "began_us": int(79.8 * S), "released_us": 80 * S})
     if ring is not None:
-        r.add(80.0 + ring, "light/show", {"request": {"id": "called-b-80", "light": {"on": True, "colour": "warm", "level": 3}}})
+        r.add(80.0 + ring, "light/show", {"request": {"id": "touched-b-80", "light": {"on": True, "colour": "warm", "level": 3}}})
     if back is not None:
         r.add(80.0 + back, "light/show", {})
     r.add(85.0, "voice/heard", {"text": "And what is for lunch?"})

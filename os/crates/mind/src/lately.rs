@@ -254,6 +254,26 @@ impl Mind {
         note_with(own, &told, Some(self))
     }
 
+    /// The lamp's last words, for the one who heard them to hear once more ([`crate::say_again`]): said to their end, and none that
+    /// are told to nobody again ([`Mind::untold`]). Those that came from a picture too, as what was said then: with whether
+    /// they did.
+    pub(crate) fn last_words<'a>(
+        &self,
+        own: &'a [Own],
+        now: &Sayer,
+        world: Option<&Value>,
+    ) -> Option<(&'a str, bool)> {
+        let told = Told {
+            now: Some(now),
+            world,
+            spoke: true,
+            ..Told::default()
+        };
+        let (_, said) = just_said(own, &told, Some(self))?;
+        let words = (said.text.trim(), self.held.from_a_picture(&said.of));
+        self.untold(&said.of).is_none().then_some(words)
+    }
+
     /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a
     /// message of its own, before the line that is answered. With what it did then. In the list alone
     /// "No thanks, I'll watch it myself", right after "Four minutes, starting now", was no word on that timer:
@@ -802,6 +822,7 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
     let cause = act.cause.as_deref().filter(|_| act.who == Actor::Light)?;
     let sign = match cause {
         ActRequest::CALLED => "your ring got brighter, as somebody called you",
+        ActRequest::TOUCHED => "your ring got brighter, as somebody touched you",
         ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
         ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
         _ => return None,
@@ -1008,6 +1029,10 @@ mod tests {
             (
                 ActRequest::CALLED,
                 "your ring got brighter, as somebody called you",
+            ),
+            (
+                ActRequest::TOUCHED,
+                "your ring got brighter, as somebody touched you",
             ),
             (
                 ActRequest::NOTICED,

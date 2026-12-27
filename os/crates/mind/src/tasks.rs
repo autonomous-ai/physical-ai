@@ -186,21 +186,54 @@ fn beside() -> Value {
         and they want this as well. Leave it out otherwise."})
 }
 
+/// A computer they named that is none of the places: nothing is sent.
+pub(crate) const ANOTHER: &str = "another";
+/// One of several computers of theirs, and nobody can tell which: nothing is sent.
+pub(crate) const ONE_OF_THEM: &str = "one of them";
+/// They said nothing of where: it goes where work of theirs goes.
+pub(crate) const NOT_SAID: &str = "not said";
+/// Why nothing was sent for [`ONE_OF_THEM`].
+pub(crate) const WHICH_COMPUTER: &str = "which_computer";
+
+/// The choices beside `places`. One that is some computer's own name is that computer alone, and isn't offered.
+fn choices(places: &[String]) -> Vec<&'static str> {
+    let several = computers(places).len() > 1;
+    let taken = |word: &str| places.iter().any(|place| place.to_lowercase() == word);
+    [ANOTHER, ONE_OF_THEM, NOT_SAID]
+        .into_iter()
+        .filter(|word| !taken(word) && (several || *word != ONE_OF_THEM))
+        .collect()
+}
+
+/// Which of the [`choices`] it was given beside `places` the model's `on` is; none for a place.
+pub(crate) fn choice_of(on: &str, places: &[String]) -> Option<&'static str> {
+    choices(places).into_iter().find(|word| *word == on)
+}
+
+/// The computers among `places`, without the agents on each.
+pub(crate) fn computers(places: &[String]) -> Vec<&String> {
+    let agent = |place: &String| {
+        places
+            .iter()
+            .any(|on| place.ends_with(&format!(" on {on}")))
+    };
+    places.iter().filter(|place| !agent(place)).collect()
+}
+
 /// Where work is to be done, as the model says it: one of `places` ([`pai_msgs::places`]), the person's
 /// computers that work can go to. What is on a computer of theirs can be found and shown only there; told
 /// nothing of that, it left the place out at "on my Mac" too, and the work went to the lamp (Bench M2's
 /// count, 26 Dec: 18 of 42 went right, with this 39). With none known, as `status` tells of them.
+///
+/// Beside the list stand the three things it can't say by itself, each a choice of its own and none left out: they mean
+/// [`ANOTHER`], [`ONE_OF_THEM`], or said nothing of it ([`NOT_SAID`]). Without them the model took the nearest name
+/// (Bench M2 (b)'s count, 27 Dec: 12 of 23 lines right with the list alone, 20 with these).
 fn on(places: &[String]) -> Value {
     if places.is_empty() {
         return json!({"type": "string", "description": "Only when they said where this work is to be \
             done: \"robot\" for yourself, or a computer as your status names it. Leave it out otherwise."});
     }
-    let computers: Vec<String> = (places.iter())
-        .filter(|place| {
-            !places
-                .iter()
-                .any(|on| place.ends_with(&format!(" on {on}")))
-        })
+    let computers: Vec<String> = (computers(places).iter())
         .map(|place| format!("\"{place}\""))
         .collect();
     let (whose, there) = match computers.len() {
@@ -214,14 +247,32 @@ fn on(places: &[String]) -> Value {
     } else {
         ""
     };
+    let choices = choices(places);
+    let given = |word: &str, told: &'static str| match choices.contains(&word) {
+        true => told,
+        false => "",
+    };
+    let another = given(
+        ANOTHER,
+        " \"another\" when they name a computer that is none of these.",
+    );
+    let unsure = given(
+        ONE_OF_THEM,
+        " \"one of them\" when it is on a computer of theirs and they didn't say which.",
+    );
+    let unsaid = given(
+        NOT_SAID,
+        ", and \"not said\" when they said nothing of where",
+    );
     let description = format!(
         "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
-         their files, windows or programs.{choice} Else only when they said where this work is to be done, \
-         \"robot\" for yourself. Leave it out otherwise.",
+         their files, windows or programs.{choice}{another}{unsure} \"robot\" when they want it done by \
+         yourself{unsaid}.",
         computers.join(", ")
     );
-    let robot = std::iter::once(pai_msgs::ROBOT);
-    let all: Vec<&str> = robot.chain(places.iter().map(String::as_str)).collect();
+    let mut all = vec![pai_msgs::ROBOT];
+    all.extend(places.iter().map(String::as_str));
+    all.extend(choices);
     json!({"type": "string", "enum": all, "description": description})
 }
 
@@ -236,7 +287,8 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
             .find(|tool| tool["function"]["name"] == START_TASK);
         start.unwrap()["function"].take()
     };
-    // With none known nothing is said of what is on one.
+    // With none known nothing is said of what is on one, and there is nothing to choose from.
+    assert_eq!(start(&[])["parameters"]["required"], json!(["task"]));
     let none = start(&[]);
     assert!(none["parameters"]["properties"]["on"]["enum"].is_null());
     assert!(
@@ -262,12 +314,25 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
     ] {
         let start = start(places);
         let on = &start["parameters"]["properties"]["on"];
-        assert_eq!(on["enum"], json!([&["robot"][..], places].concat()));
+        let several = places.len() > 1;
+        let beside: &[&str] = match several {
+            true => &[ANOTHER, ONE_OF_THEM, NOT_SAID],
+            false => &[ANOTHER, NOT_SAID],
+        };
+        assert_eq!(on["enum"], json!([&["robot"][..], places, beside].concat()));
+        // Each word the model may choose is told, and no other.
+        let told = on["description"].as_str().unwrap();
+        assert!(
+            beside
+                .iter()
+                .all(|word| told.contains(&format!("\"{word}\"")))
+        );
+        assert_eq!(told.contains(ONE_OF_THEM), several);
         assert!(
             on["description"].as_str().unwrap().starts_with(begins),
             "{on}"
         );
-        assert_eq!(start["parameters"]["required"], json!(["task"]));
+        assert_eq!(start["parameters"]["required"], json!(["task", "on"]));
         assert!(
             start["description"]
                 .as_str()
@@ -279,6 +344,35 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
             assert_eq!(pai_msgs::place_named(place).as_deref(), Some(*place));
         }
     }
+}
+
+/// A computer may be called anything. Named like one of the choices, it is that computer, and the choice isn't there.
+#[cfg(test)]
+#[test]
+fn a_computer_named_like_a_choice_is_that_computer() {
+    let named = |name: &str| vec!["Studio".to_owned(), name.to_owned()];
+    for name in ["not said", "Not Said", "another", "One of them"] {
+        let (word, places) = (name.to_lowercase(), named(name));
+        let on = on(&places);
+        let all = on["enum"].as_array().unwrap();
+        let like = all
+            .iter()
+            .filter(|one| one.as_str().unwrap().to_lowercase() == word);
+        assert_eq!(like.count(), 1, "{on}");
+        assert_eq!(
+            (choice_of(name, &places), choice_of(&word, &places)),
+            (None, None)
+        );
+        let told = on["description"].as_str().unwrap();
+        assert!(!told.contains(&format!("\"{word}\" when")), "{told}");
+        assert_eq!(choices(&places).len(), 2);
+    }
+    let start = tools(&named("not said"));
+    let start = (start.iter()).find(|tool| tool["function"]["name"] == START_TASK);
+    assert_eq!(
+        start.unwrap()["function"]["parameters"]["required"],
+        json!(["task"])
+    );
 }
 
 #[cfg(test)]
@@ -333,13 +427,17 @@ pub fn tools(places: &[String]) -> Vec<Value> {
          it before. If you aren't sure what they want, ask first. Never do the work yourself."
             ),
             json!({"type": "object", "properties": {
-                "task": {"type": "string", "description": "The work, as the person asked for it."},
-                "on": on(places),
-                "tell": {"type": "boolean", "description": "They hear of the result either \
-                    way. True when they said they want to (\"let me know when it's done\"). Leave \
-                    it out otherwise."},
-                BESIDE: beside()},
-                "required": ["task"]}),
+            "task": {"type": "string", "description": "The work, as the person asked for it."},
+            "on": on(places),
+            "tell": {"type": "boolean", "description": "They hear of the result either \
+                way. True when they said they want to (\"let me know when it's done\"). Leave \
+                it out otherwise."},
+            BESIDE: beside()},
+            // It is left out only where nothing else says that nothing was said of it.
+            "required": match choice_of(NOT_SAID, places).filter(|_| !places.is_empty()) {
+                Some(_) => &["task", "on"][..],
+                None => &["task"],
+            }}),
         ),
         function(
             STOP_TASK,
@@ -347,10 +445,12 @@ pub fn tools(places: &[String]) -> Vec<Value> {
              \"stop that task\", \"cancel the poem one\". It also finds out what is going, so call \
              it even when you aren't sure anything is. It answers what became of it: \
              `stopped`, or `not_started` when it hadn't begun, with the work it was. \
+             `stop_requested` means the stop is pending. The worker has not confirmed it. \
              Work `asked_by` `somebody` has no words here, as you can't tell that it is theirs: \
              it is something for somebody. \
              `unconfirmed` or `unresolved` is asked to stop and not known to have stopped. \
-             `remote` runs on their computer, where you can't stop it. `which` means several are \
+             Work on their computer can be stopped too. `remote` and `cannot_stop` go on, \
+             as you can't end them from here. `which` means several are \
              going: ask which one, and call this again with its number or queued ID. Tell them \
              what it answered, no more.",
             json!({"type": "object", "properties": {"task": {"type": "integer",
@@ -952,7 +1052,9 @@ impl crate::Mind {
         if queued.is_none() {
             let theirs = |by: &Option<String>| by.is_some() && *by == ask.person;
             let going = (works.iter())
-                .filter(|one| stoppable(one.status))
+                // An old, unresolved request is addressable by id but is
+                // no evidence that another job is running beside this one.
+                .filter(|one| one.status == pai_msgs::WorkStatus::Started)
                 .map(|one| {
                     let work = one.goal.as_deref().unwrap_or_default();
                     one_going(("task", one.id.into()), theirs(&one.person), work)
@@ -1325,6 +1427,20 @@ struct Pending {
     sent: bool,
     /// A stop while the request still has no worker number.
     stop: Option<TaskAsk>,
+    /// A refusal is owed to the speaker who asked for the stop.
+    stop_refused: bool,
+}
+
+impl Pending {
+    /// A start can have its answer while its stop is still outstanding.
+    fn needs_stop(&self, start: &Option<Began>) -> bool {
+        self.stop.is_some()
+            && match start {
+                Some(Began::Reported(report)) => stoppable(report.status),
+                Some(Began::Not(_) | Began::MissingAfterRestart) => false,
+                _ => true,
+            }
+    }
 }
 
 impl ActTasks {
@@ -1354,6 +1470,61 @@ impl ActTasks {
             .iter()
             .find(|one| one.ask.as_deref() == Some(id) && stoppable(one.status))
             .map(|one| one.id)
+    }
+
+    fn stop_reply(
+        &self,
+        ask: &TaskAsk,
+        task: Option<u64>,
+        call: &str,
+    ) -> Result<ActAskReply, String> {
+        let mut args = by(ask);
+        args[ActRequest::STOP] = task.map_or(json!(true), |task| json!(task));
+        self.call(
+            call,
+            ask,
+            json!({"action": {"kind": "task", "what": "stop", "args": args}}),
+        )
+    }
+
+    /// Both readers leave a pending stop in place. Claim it under the same
+    /// lock as a start, release the lock across IPC, then settle the claim.
+    fn send_stops(&self) {
+        let mut ready = Vec::new();
+        if let Ok(mut pending) = self.asked.lock() {
+            for one in pending.iter_mut() {
+                if !one.in_call
+                    && !one.stop_refused
+                    && let Some(who) = one.stop.as_ref()
+                    && let Some(number) = self.stop_number(&one.request.id)
+                {
+                    one.in_call = true;
+                    ready.push((one.request.id.clone(), who.clone(), number));
+                }
+            }
+        }
+        for (id, who, number) in ready {
+            // The bus caches each RPC reply (including busy). Ask again
+            // under a fresh call id, with the same action and speaker.
+            let reply = self.stop_reply(&who, Some(number), &crate::new_id("stop"));
+            let Ok(mut pending) = self.asked.lock() else {
+                return;
+            };
+            let Some(at) = pending.iter().position(|one| one.request.id == id) else {
+                continue;
+            };
+            let one = &mut pending[at];
+            one.in_call = false;
+            match reply {
+                Ok(answer) if answer.turn == "given" => {
+                    pending.remove(at);
+                }
+                Ok(answer) if answer.turn == "waits" || answer.why.as_deref() == Some("busy") => {}
+                Ok(_) => one.stop_refused = true,
+                Err(why) if why == "not_allowed" => one.stop_refused = true,
+                Err(_) => {} // Without a receipt the same ask is still owed.
+            }
+        }
     }
 
     /// Asks for work: whether anybody was there to take it.
@@ -1391,7 +1562,11 @@ impl ActTasks {
         }))
     }
 
-    fn ask(&self, ask: &TaskAsk, mut request: Value) -> Result<ActAskReply, String> {
+    fn ask(&self, ask: &TaskAsk, request: Value) -> Result<ActAskReply, String> {
+        self.call(&ask.id, ask, request)
+    }
+
+    fn call(&self, call: &str, ask: &TaskAsk, mut request: Value) -> Result<ActAskReply, String> {
         request["id"] = json!(ask.id);
         request["at_us"] = json!(crate::clock::now_us().max(1));
         request["from"] = json!("talk");
@@ -1408,7 +1583,7 @@ impl ActTasks {
         )
         .map_err(|_| "not_there".to_owned())?;
         let within = TASK_LIMIT.saturating_add(crate::acts::ASK_LIMIT);
-        let reply = client.call(&ask.id, &request, within).map_err(|error| {
+        let reply = client.call(call, &request, within).map_err(|error| {
             match error.kind() {
                 std::io::ErrorKind::NotConnected => "not_there",
                 std::io::ErrorKind::PermissionDenied => "not_allowed",
@@ -1508,6 +1683,7 @@ impl Tasks for ActTasks {
                     in_call: true,
                     sent: false,
                     stop: None,
+                    stop_refused: false,
                 });
             let delivery = self.send(&request, publish);
             {
@@ -1531,34 +1707,24 @@ impl Tasks for ActTasks {
                 .outcomes
                 .reply_to(&ask.id, request.at_us, until, &self.bus);
             let mut pending = self.asked.lock().map_err(|_| "busy".to_owned())?;
-            let mut stop = None;
+            let mut withdrawn = false;
             pending.retain_mut(|one| {
                 if one.request.id != ask.id {
                     return true;
                 }
                 one.in_call = false;
-                if let Some(who) = one.stop.take() {
-                    if let Some(number) = self.stop_number(&ask.id) {
-                        stop = Some((who, Some(number)));
-                    } else if matches!(reply, Some(Began::MissingAfterRestart)) {
-                        stop = Some((who, None));
-                    } else {
-                        one.stop = Some(who);
-                    }
-                }
-                matches!(
-                    reply,
-                    None | Some(Began::Blocked(_) | Began::AwaitingFailure)
-                )
+                withdrawn = one.stop.is_some() && matches!(reply, Some(Began::MissingAfterRestart));
+                one.needs_stop(&reply)
+                    || matches!(
+                        reply,
+                        None | Some(Began::Blocked(_) | Began::AwaitingFailure)
+                    )
             });
             drop(pending);
-            match stop {
-                Some((who, Some(number))) => {
-                    let _ = self.stop(&who, Some(number));
-                }
-                Some((_, None)) => return Err("withdrawn".into()),
-                None => {}
+            if withdrawn {
+                return Err("withdrawn".into());
             }
+            self.send_stops();
             match reply {
                 Some(Began::Begun(on)) => return Ok(Start::Begun(on)),
                 Some(Began::Not(why)) => return Err(why),
@@ -1607,25 +1773,33 @@ impl Tasks for ActTasks {
         let Ok(mut asked) = self.asked.lock() else {
             return refused;
         };
-        let mut stops = Vec::new();
         asked.retain_mut(|pending| {
-            let request = &mut pending.request;
-            if request.at_us <= forgot_us {
+            if pending.request.at_us <= forgot_us {
                 return false;
             }
             if pending.in_call {
                 return true;
             }
-            if pending.stop.is_some()
-                && let Some(number) = self.stop_number(&request.id)
+            if pending.stop_refused
                 && let Some(who) = pending.stop.take()
             {
-                stops.push((who, number));
+                refused.push((
+                    who.request(None, ""),
+                    pai_msgs::TaskWork::NOT_STOPPED.to_owned(),
+                ));
+                return false;
             }
-            match self
-                .outcomes
-                .reply_to(&request.id, request.at_us, Instant::now(), &self.bus)
-            {
+            let reply = self.outcomes.reply_to(
+                &pending.request.id,
+                pending.request.at_us,
+                Instant::now(),
+                &self.bus,
+            );
+            if pending.needs_stop(&reply) {
+                return true;
+            }
+            let request = &mut pending.request;
+            match reply {
                 Some(Began::Begun(_) | Began::Reported(_)) => return false,
                 Some(Began::Not(why)) => {
                     refused.push((request.clone(), why));
@@ -1648,9 +1822,7 @@ impl Tasks for ActTasks {
             true
         });
         drop(asked);
-        for (who, number) in stops {
-            let _ = self.stop(&who, Some(number));
-        }
+        self.send_stops();
         refused
     }
 
@@ -1697,14 +1869,8 @@ impl Tasks for ActTasks {
 
     fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped> {
         let not = |why: String, going| NotStopped { why, going };
-        let which = task.map_or(json!(true), |task| json!(task));
-        let mut args = by(ask);
-        args[ActRequest::STOP] = which;
         let reply = self
-            .ask(
-                ask,
-                json!({"action": {"kind": "task", "what": "stop", "args": args}}),
-            )
+            .stop_reply(ask, task, &ask.id)
             .map_err(|why| not(why, None))?;
         let result = reply.result.unwrap_or_default();
         match reply.turn.as_str() {
