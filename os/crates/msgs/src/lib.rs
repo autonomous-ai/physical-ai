@@ -1118,8 +1118,10 @@ pub const SAY_TYPE: &str = "pai_msgs/Say";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OwnSound {
-    /// "Hm?": it felt a tap and listens, or it was woken.
+    /// "Hm?": it felt a tap and listens.
     Hm,
+    /// "Mmm?" out of a sleep: a hand woke it (contract 0.508).
+    Waking,
     /// The breath it falls asleep with.
     Breath,
 }
