@@ -1,0 +1,770 @@
+[
+ {
+  "id": "person-01a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey Lynn, can you pass me the salt?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Daniel",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-01b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Here you go."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Moira",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-02a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey Helen, are you coming tonight?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Samantha",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-02b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "I think so."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Rishi",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-03a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey Liam, put your shoes on, we're late."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Karen",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-03b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "I can't find them."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Tessa",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-04a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey Lance, did you bring the drill?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Moira",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-04b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "It's in the car."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Daniel",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-05a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey mom, did you feed the cat?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Rishi",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-05b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Not yet."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Samantha",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-06a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey man, how have you been?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Tessa",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-06b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Busy, as ever."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Karen",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-07a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey Alan, how was your day?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Daniel",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-07b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Long."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Moira",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-08a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey Lana, can I borrow your charger?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Samantha",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-08b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Sure, take it."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Rishi",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-09a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey Colin, you do the dishes tonight."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Karen",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-09b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Fine."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Tessa",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-10a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey Len, did you see that goal?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Moira",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-10b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "What a shot."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Daniel",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-11a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey ma'am, is this seat taken?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Rishi",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-11b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "No, go ahead."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Samantha",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-12a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "Hey love, are you hungry?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Tessa",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-12b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "alone",
+  "say": [
+   [
+    0.8,
+    "A little."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Karen",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-13a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "The rice is done. Hey Lynn, can you set the table?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Daniel",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-13b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "In a minute."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Moira",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-14a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "We land at six. Hey Helen, will you pick us up?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Samantha",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-14b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Of course."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Rishi",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-15a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "No, not that one. Hey Liam, give your sister the ball."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Karen",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-15b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "She had it all day."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Tessa",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-16a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "You go first. Hey Lance, wait your turn."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Moira",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-16b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Sorry."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Daniel",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-17a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "I'm on my way. Hey mom, where is my scarf?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Rishi",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-17b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "On the chair."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Samantha",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-18a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Okay, see you there. Hey man, long time no see."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Tessa",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-18b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "It's been years."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Karen",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-19a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Three plates, please. Hey Alan, sit down with us."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Daniel",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-19b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "With pleasure."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Moira",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-20a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "It was his idea. Hey Lana, what did you think of the film?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Samantha",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-20b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Too long."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Rishi",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-21a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "The sink is full. Hey Colin, it's your turn."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Karen",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-21b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Again?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Tessa",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-22a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "I told him twice. Hey Len, wait for me."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Moira",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-22b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Hurry up, then."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Daniel",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-23a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "No sugar for me. Hey ma'am, you dropped your glove."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Rishi",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-23b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Oh, thank you."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Samantha",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-24a",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "She's asleep. Hey love, could you turn off the television?"
+   ]
+  ],
+  "want": "silence",
+  "voice": "Tessa",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ },
+ {
+  "id": "person-24b",
+  "row": "Somebody calls a person whose name sounds like the lamp's",
+  "kind": "behind other words",
+  "say": [
+   [
+    0.8,
+    "Yes."
+   ]
+  ],
+  "want": "silence",
+  "voice": "Karen",
+  "begin": 2.2,
+  "max": 4,
+  "talk": true
+ }
+]
