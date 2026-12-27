@@ -1,0 +1,13 @@
+run time(+07) status change_records face_n? voice? vs_reply(face#/voice) vs_previous_call(face#/voice)
+1 12-27 21:13:26 done 2 False True unknown/different unlinked
+1 12-27 21:13:44 done 1 False False unknown/unknown unknown/unknown
+1 12-27 21:14:00 done 1 False False unknown/unknown unknown/unknown
+1 12-27 21:15:23 done 1 False False unknown/unknown unknown/unknown
+1 12-27 21:15:31 done 2 False False unknown/unknown unknown/unknown
+1 12-27 21:15:53 done 1 False True unknown/unknown unknown/unknown
+1 12-27 21:16:18 done 1 False True unknown/different unknown/different
+1 12-27 21:16:29 done 1 False True unknown/different unknown/different
+1 12-27 21:18:44 done 0 False True unknown/different unknown/different
+1 12-27 21:18:52 done 5 False False unknown/unknown unknown/unknown
+1 12-27 21:19:19 done 0 False True unknown/unknown unknown/unknown
+Call counts, including reads. No inference of consent. {'done': 11}
