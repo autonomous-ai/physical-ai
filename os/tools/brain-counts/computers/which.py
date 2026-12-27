@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "wishes"))
 from between_us import asked, said  # noqa: E402
 
 TASKS = "os/crates/mind/src/tasks.rs"
-USED = {"calls": 0, "tokens in, new": 0, "tokens in, known": 0, "tokens out": 0}
+USED = {"calls": 0, "tokens in, new": 0, "tokens in, known": 0, "tokens out": 0, "out of time": 0}
 
 
 def told(on, places):
@@ -53,12 +53,40 @@ def start(places):
     }
 
 
-def ask(body):
+def ready(words, function):
+    """The talk's whole question for `words`, with `function` for its start_agent_task."""
+    body = asked(words, True)
+    # As on the lamp, where an exchange always stands before a line. Without one Qwen writes its thoughts down.
+    body["messages"][-1:-1] = [{"role": "user", "content": "What day is it today?"},
+                               {"role": "assistant", "content": "It's Sunday, the twenty-seventh of December."}]
+    body["tools"] = [tool for tool in body["tools"] if tool["function"]["name"] != "start_agent_task"]
+    body["tools"].append({"type": "function", "function": function})
+    body["max_tokens"] = 400
+    body.update(json.loads(os.environ.get("EXTRA", "{}")))
+    return body
+
+
+def answered(body):
+    """Its answer, or None when it ran out of time. A second one in a row, or a refusal, ends the count."""
+    try:
+        message = ask(body, 20 if USED["calls"] else 60)
+    except OSError as error:
+        if not isinstance(getattr(error, "reason", error), TimeoutError):
+            raise
+        USED["out of time"] += 1
+        time.sleep(60)
+        ask({**body, "messages": [{"role": "user", "content": "Say yes."}], "tools": [], "max_tokens": 5}, 20)
+        return None
+    return message
+
+
+def ask(body, within):
+    body = {name: value for name, value in body.items() if value != []}
     request = urllib.request.Request(
         os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
         {"Content-Type": "application/json", "User-Agent": "computers-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
-    with urllib.request.urlopen(request, timeout=20) as reply:
+    with urllib.request.urlopen(request, timeout=within) as reply:
         answer = json.load(reply)
     usage = answer.get("usage") or {}
     known = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or usage.get("prompt_cache_hit_tokens") or 0
@@ -81,14 +109,12 @@ def main():
     rows, stopped = [], None
     for places in (["Studio", "Mac"], ["Mac", "Studio"]):
         for one in asks:
-            body = asked(one["words"], True)
-            body["tools"] = [tool for tool in body["tools"] if tool["function"]["name"] != "start_agent_task"]
-            body["tools"].append({"type": "function", "function": start(places)})
-            body["max_tokens"] = 400
-            body.update(json.loads(os.environ.get("EXTRA", "{}")))
+            body = ready(one["words"], start(places))
             began = time.monotonic()
             try:
-                message = ask(body)
+                message = answered(body)
+                if message is None:
+                    continue
                 row = {"first": places[0], **one, "went": went(message), "answer": (message.get("content") or "").strip(),
                        "calls": [call["function"]["name"] for call in message.get("tool_calls") or []]}
             except (OSError, ValueError, KeyError) as error:

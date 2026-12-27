@@ -4,7 +4,7 @@
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [EXTRA='{…}'] python3 -B forms.py
 
 - `list`: today's. `on` is one of the computers there are, and may be left out.
-- `as said`: 1447f149b3. No list, the name as they said it, and "" for none. pai-tasks takes only the very same name.
+- `as said`: 5e7d621ab3. No list, a name as they said it, the one there is for "my laptop", and "" for none. pai-tasks takes only the very same name.
 - `list, and two words`: today's list, with "another" for a computer that isn't on it and "not said" for none; never left out.
 
 Ten lines name one of two computers, two name one that isn't there, two mean one and don't say which. Four are said by
@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import which  # noqa: E402
 
-AS_SAID = "1447f149b37f12737ba02b56ac20857a2d4de25d"
+AS_SAID = "5e7d621ab35522ff81da4309127a726dd7b65bf5"
 TWO, ONE = ["Studio", "Mac"], ["Desk"]
 # Beside asks.jsonl's: whose computers, the words, and the computer it is to go to. "another" is one that isn't there.
 MORE = [
@@ -87,14 +87,12 @@ def main():
     rows, stopped = [], None
     for name, places, words, target in lines:
         for form in ("list", "as said", "list, and two words"):
-            body = which.asked(words, True)
-            body["tools"] = [tool for tool in body["tools"] if tool["function"]["name"] != "start_agent_task"]
-            body["tools"].append({"type": "function", "function": start(form, places)})
-            body["max_tokens"] = 400
-            body.update(json.loads(os.environ.get("EXTRA", "{}")))
+            body = which.ready(words, start(form, places))
             began = time.monotonic()
             try:
-                message = which.ask(body)
+                message = which.answered(body)
+                if message is None:
+                    continue
                 on = which.went(message)
             except (OSError, ValueError, KeyError) as error:
                 stopped = f"{name}, {form}: {type(error).__name__} {getattr(error, 'code', '')}".strip()
