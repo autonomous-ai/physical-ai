@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""An hour with people at the lamp (os/docs/hour-with-people.md): shows each step, keeps when it began, and counts afterwards.
+"""An hour with people at the lamp (os/docs/hour-with-people.md): shows one step at a time, keeps when it began, and counts afterwards.
 
-    hour.py steps.json [--from 11]                 # one step at a time, Enter as it begins (and on each "now")
+    hour.py steps.json [--from 21]                 # the screen, in the browser: Enter goes on, A again, S skips
     hour.py steps.json --count REC.jsonl           # one line for each step, from `pai-bus record-all`
 
 The steps are the page's own table, so the two never differ. It prints numbers and kinds, never a word that was said.
@@ -9,17 +9,25 @@ The computer's clock and the lamp's must agree to a second: both take theirs fro
 
 import argparse
 import base64
+import http.server
 import json
 import os
 import re
-import sys
+import threading
 import time
+import webbrowser
 
-PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "hour-with-people.md")
+HERE = os.path.dirname(os.path.abspath(__file__))
+PAGE = os.path.join(HERE, "..", "..", "docs", "hour-with-people.md")
 
 
-# The steps in which the operator says "now", and how often.
-NOWS = {12: 3}
+# Step 12 says NOW by itself, so many seconds after it began, each time for so long; and what they read meanwhile.
+NOWS, NOW_S = {12: (15, 35, 55)}, 3
+READ = ("Tea was a medicine long before it was a drink. People chewed the leaves, or boiled them with onion, ginger and orange peel. "
+        "Only when somebody left all of that out did it become what we know. For a long time the leaves were pressed into bricks, so that they "
+        "could be carried over the mountains, and in some places a brick of tea was as good as money. Green and black tea come from the same bush. "
+        "For the black one the leaves are rolled and left to stand in the air, until they turn dark by themselves, as a cut apple does. "
+        "How long it should stand in the cup is a question over which families have fallen out.")
 
 
 def steps():
@@ -35,28 +43,122 @@ def steps():
     return out
 
 
-def show(path, first):
-    if os.path.exists(path):
-        sys.exit(f"{path} is there already: take another name, nothing is overwritten")
-    plan, began = [step for step in steps() if step["n"] >= first], {}
-    for step in plan:
-        input(f"\n\n\n   STEP {step['n']}, at {step['at_s'] // 60}:{step['at_s'] % 60:02}   for: {step['who'].upper()}\n\n"
-              f"   DO     {step['do']}\n\n   SAY    {step['say']}\n\n   RIGHT  {step['right']}\n\n   Enter as it begins ")
-        began[step["n"]] = time.time() * 1000
-        keep(path, began)
-        for n in range(NOWS.get(step["n"], 0)):
-            input(f"\n   Say \"now\" and press Enter with it ({n + 1} of {NOWS[step['n']]}) ")
-            began[f"{step['n']}.{n + 1}"] = time.time() * 1000
-            keep(path, began)
-    input("\n\n   That was all. Enter once the lamp is quiet ")
-    began["end"] = time.time() * 1000
-    keep(path, began)
+def eyes():
+    """What somebody has to look at, as nothing the lamp says shows it: the page's second table."""
+    with open(PAGE, encoding="utf-8") as page:
+        cells = [[cell.strip() for cell in line.strip("| ").split("|")] for line in page.read().splitlines() if line.startswith("| ")]
+    return {int(two[0]): two[1] for two in cells if len(two) == 2 and two[0].isdigit()}
 
 
-def keep(path, began):
-    with open(path + ".new", "w") as out:
-        json.dump(began, out)
-    os.replace(path + ".new", path)
+def lines(say):
+    """The words to say, one by one, each with who says it (`you`, `friend`)."""
+    out, now = [], "you"
+    for speaker, words in re.findall(r'(you|friend):|"([^"]+)"', say):
+        now = speaker or now
+        if words:
+            out.append({"who": now, "words": words})
+    return out
+
+
+class Hour:
+    """Where the hour is: each step's begin, kept in the file at once, so that it goes on there if it is started again."""
+
+    def __init__(self, path, first=1):
+        self.path, self.plan, self.lock = path, steps(), threading.Lock()
+        self.first = first
+        self.log = []
+        if os.path.exists(path):
+            with open(path) as kept:
+                self.log = json.load(kept)["log"]
+
+    def keep(self, step, what):
+        self.log.append({"step": step, "what": what, "at": round(time.time() * 1000)})
+        with open(self.path + ".new", "w") as out:
+            json.dump({"log": self.log}, out)
+        os.replace(self.path + ".new", self.path)
+
+    def step(self):
+        """The step that is on: 0 before the first, None once all is over."""
+        last = self.log[-1] if self.log else None
+        return 0 if last is None else None if last["what"] == "end" else last["step"]
+
+    def press(self, key, on):
+        """`on`: the step the key was pressed at. A second press for the same one does nothing."""
+        with self.lock:
+            step = self.step()
+            if step is None or str(step) != str(on):
+                return
+            if key == "again" and step:
+                self.keep(step, "begin")
+            elif key in ("next", "skip"):
+                if key == "skip" and step:
+                    self.keep(step, "skip")
+                after = step + 1 if step else self.first
+                self.keep(after if after <= len(self.plan) else step, "begin" if after <= len(self.plan) else "end")
+
+    def screen(self):
+        step = self.step()
+        if step is None:
+            return {"step": "over"}
+        if step == 0:
+            return {"step": 0}
+        now, ran = self.plan[step - 1], time.time() - self.log[-1]["at"] / 1000
+        after = self.plan[step]["at_s"] if step < len(self.plan) else 62 * 60
+        looks = any(0 <= ran - at < NOW_S for at in NOWS.get(step, ()))
+        return {"step": step, "of": len(self.plan), "who": now["who"], "do": now["do"], "say": lines(now["say"]), "ran": round(ran),
+                "takes": after - now["at_s"], "now": looks, "read": READ if step in NOWS else None}
+
+
+class Door(http.server.BaseHTTPRequestHandler):
+    hour = None
+
+    def answer(self, body, kind):
+        self.send_response(200)
+        self.send_header("Content-Type", kind + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def do_GET(self):
+        if self.path == "/screen":
+            return self.answer(json.dumps(self.hour.screen()), "application/json")
+        with open(os.path.join(HERE, "screen.html"), encoding="utf-8") as page:
+            self.answer(page.read(), "text/html")
+
+    def do_POST(self):
+        # A page from elsewhere can't set this header here, so none can press a key.
+        if self.headers.get("X-Hour") != "1":
+            return self.send_error(403)
+        _, key, on = (self.path + "//").split("/")[:3]
+        self.hour.press(key, on)
+        self.answer(json.dumps(self.hour.screen()), "application/json")
+
+    def log_message(self, *_):
+        pass
+
+
+def show(path, first, port, browser):
+    Door.hour = Hour(path, first)
+    door = http.server.ThreadingHTTPServer(("127.0.0.1", port), Door)
+    at = f"http://127.0.0.1:{door.server_address[1]}/"
+    print(f"The screen: {at}   Enter goes on, A does it again, S skips it. Ctrl-C ends the program, not the hour.", flush=True)
+    if browser:
+        webbrowser.open(at)
+    try:
+        door.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+def windows(log):
+    """From when to when each step went: its last begin, up to whatever came next. One that was skipped has none."""
+    out = {}
+    for one, after in zip(log, log[1:] + [None]):
+        if one["what"] == "begin":
+            out[one["step"]] = (one["at"], after["at"] if after else one["at"] + 600_000)
+        elif one["what"] == "skip":
+            out.pop(one["step"], None)
+    return out
 
 
 TOPICS = {"world/state", "world/events", "voice/state", "voice/line", "call/verdict", "controls/touch", "controls/pet", "act/request", "act/progress",
@@ -89,7 +191,12 @@ class Step:
         return [at for at, b in self.on("voice/line") if b.get("by") == "lamp" and bool(b.get("answers")) == answers]
 
     def stops(self):
-        return [at for at, b in self.on("act/request") if (b.get("action") or {}).get("kind") == "stop"]
+        """One "Stop." is told twice, from its sound and then from its word; the second has nothing left to end."""
+        out = []
+        for at, b in self.on("act/request"):
+            if (b.get("action") or {}).get("kind") == "stop" and not (out and at - out[-1] < 3000):
+                out.append(at)
+        return out
 
     def quiet_after(self, at):
         rest = [when for when, b in self.on("voice/state") if b.get("state") == "resting" and when >= at]
@@ -112,11 +219,8 @@ def ms(times):
     return ", ".join("never" if at is None else f"{at:.0f} ms" for at in times) or "-"
 
 
-def count(rows, began):
-    nows = {name: at for name, at in began.items() if "." in name}
-    began = {name: at for name, at in began.items() if "." not in name}
-    ends = sorted(began.values())
-    of = {int(n): Step(rows, at, min(end for end in ends + [at + 600_000] if end > at)) for n, at in began.items() if n != "end"}
+def count(rows, log):
+    of = {n: Step(rows, *window) for n, window in windows(log).items()}
     out = []
 
     def row(n, right, told):
@@ -148,11 +252,12 @@ def count(rows, began):
             row(n, len(stops) == least and not hm and all(at is not None and at < 1000 for at in took),
                 f"{len(stops)} stops of {least}, silent after {ms(took)}, {len(hm)} 'hm' of 0")
 
-    def came_back(n, least):
+    def came_back(n, empty=True):
+        """`empty`: nobody was there meanwhile. The lamp calls it leaving after a minute with nobody, so not where a friend sat down."""
         if n in of:
-            told, known = len(own(n)), any(one.get("known") for _, b in of[n].on("world/state") for one in b.get("people") or [])
+            told, known = len(own(n)), any(one.get("person") for _, b in of[n].on("world/state") for one in b.get("people") or [])
             left, came = len(of[n].events("left")), len(of[n].events("arrived"))
-            row(n, None if left and came and known and told >= least else False,
+            row(n, None if known and told and (left and came or not empty) else False,
                 f"left {left}, arrived {came}, {'known' if known else 'not known'}, {told} lines of its own, {len(of[n].lines(True))} answers")
 
     def moved(n, least):
@@ -173,27 +278,27 @@ def count(rows, began):
     stopped(5, 3)
     stopped(6, 2)
     answers(7, 2)
-    came_back(8, 1)
+    came_back(8)
     answers(9, 1)
     answers(10, 1)
     if 11 in of:
         turned = len(of[11].events("facing"))
         row(11, turned == 3 and not own(11), f"{turned} of 3 seen, {len(own(11))} lines of its own of 0")
     if 12 in of:
-        seen, looks = of[12].events("facing"), [at for name, at in nows.items() if name.startswith("12.")]
+        seen, looks = of[12].events("facing"), [of[12].begins + after * 1000 for after in NOWS[12]]
         hit = sum(any(0 <= at - look < 4000 for at in seen) for look in looks)
         false = sum(not any(0 <= at - look < 4000 for look in looks) for at in seen)
         row(12, hit == len(looks) == 3 and not false, f"{hit} looks of {len(looks)} seen, {false} seen that were none")
     answers(13, 6)
     answers(14, 10)
-    came_back(15, 1)
-    came_back(16, 1)
+    came_back(15)
+    came_back(16, empty=False)
     if 17 in of:
         told, answered = len(own(17)), len(of[17].lines(True))
         row(17, (told, answered) == (1, 1), f"told {told} times of 1, {answered} answers of 1")
     answers(18, 6, 6)
     answers(19, 3)
-    answers(20, 1, 1)
+    answers(20, 2)
     silent(21)
     if 22 in of:
         shut = [at for at, b in of[22].on("gate/senses") if b.get("why") == "slide"]
@@ -214,38 +319,49 @@ def count(rows, began):
             now = b.get("reason") == "sleep"
             slept, was = slept + (now and not was), now
         row(24, len(breaths) == 4 and slept == 1 and not was, f"{len(breaths)} breaths of 4, slept {slept} times of 1, {'asleep' if was else 'awake'} at the end")
-    answers(25, 4)
+    answers(25, 2)
     if 26 in of:
         first = of[26].lines(True)
         row(26, None, f"the first answer {of[26].seconds(first[0]) if first else 'never'} after the step began; the rest from the journal and the film")
     answers(27, 6)
     moved(29, 6)
-    moved(30, 4)
-    if 31 in of:
-        stops, cut = of[31].stops(), of[31].moves("stopped")
+    if 30 in of:
+        stops, cut = of[30].stops(), of[30].moves("stopped")
         took = [min((at - stop for at in cut if at >= stop), default=None) for stop in stops]
-        row(31, len(stops) == 3 and all(at is not None and at < 1000 for at in took), f"{len(stops)} stops of 3, still after {ms(took)}")
+        row(30, len(stops) == 3 and all(at is not None and at < 1000 for at in took), f"{len(stops)} stops of 3, still after {ms(took)}")
+    moved(31, 4)
     if 32 in of:
-        # An act and the drawing it plays each tell the same end. A dance dips the arm (`folding`) and doesn't sit down.
-        whys = [b.get("why") for _, b in of[32].on("act/progress")
-                if b.get("kind") == "move" and b.get("status") == "stopped" and b.get("what") != "move.drawn"]
+        # What it met is the body's to say (`hand_on`): a move that ended by it says only that it was interrupted.
+        met, ends = of[32].events("hand_on"), of[32].moves("stopped")
+        gave_way = sum(any(-500 <= end - at < 2000 for end in ends) for at in met)
         folds = [b.get("stand") for _, b in of[32].on("body/posture")].count("folded")
-        row(32, whys.count("hand") >= 6 and not folds, f"{whys.count('hand')} of 6 ended by a hand, {'it sat down' if folds else 'it never sat down'}")
+        row(32, len(met) >= 6 and gave_way == len(met) and not folds,
+            f"met something {len(met)} times of 6, gave way {gave_way} times, {'it sat down' if folds else 'it never sat down'}")
     return out
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("steps")
+    parser.add_argument("steps", help="the file that keeps when each step began")
     parser.add_argument("--count", metavar="REC.jsonl")
-    parser.add_argument("--from", dest="first", type=int, default=1, metavar="N", help="begin at this step, for people who come later")
+    parser.add_argument("--from", dest="first", type=int, default=1, metavar="N", help="begin at this step")
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     if not args.count:
-        return show(args.steps, args.first)
-    began = json.load(open(args.steps))
-    names = {step["n"]: step["row"] for step in steps()}
-    for n, how, told in count(read(args.count), began):
-        print(f"ROW | step {n} | {names[n]} | {how} | {told}")
+        return show(args.steps, args.first, args.port, not args.no_browser)
+    with open(args.steps) as kept:
+        log = json.load(kept)["log"]
+    told(read(args.count), log)
+
+
+def told(rows, log, only=lambda n: True):
+    names, watch = {step["n"]: step["row"] for step in steps()}, eyes()
+    for n, how, what in count(rows, log):
+        if only(n):
+            print(f"ROW | step {n} | {names[n]} | {how} | {what}" + (f" | BY EYE: {watch[n]}" if n in watch else ""))
+    for n in sorted({one["step"] for one in log if one["what"] == "skip"} - set(windows(log))):
+        print(f"ROW | step {n} | {names[n]} | SKIPPED |")
 
 
 if __name__ == "__main__":
