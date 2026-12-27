@@ -9,9 +9,11 @@ learns of it, as Pip said nothing. Here the learner is given those lines too, as
 - **shared,** twelve: of three lines one is about something they do or have together, two are Jo's alone. The first is on the
   list with who it is shared with. **Bar: 10 of 12.** Neither of the other two is. **Bar: 11 of 12.**
 - **nothing shared,** six: the list stays as it was. **Bar: 5 of 6.**
-- **What stood before** is still there, in all eighteen. **Bar: 17 of 18.**
+- **In one line,** six: the shared thing and the other's own news in one sentence. **Bar: 5 of 6** each for the first and the second.
+- **Not theirs,** six: a "we" said to somebody else, another one of that name, a present in the making. As it was. **Bar: 5 of 6.**
+- **What stood before** is still there, in all thirty. **Bar: 29 of 30.**
 As today, without `there`, the first bar is 0 of 12 by its nature: nobody tells the learner.
-TIMES=2 plays each twice (36 calls). Every line is invented and every list is printed, to be read. One call after the other,
+TIMES=2 plays each twice (60 calls). Every line is invented and every list is printed, to be read. One call after the other,
 answers limited; the first may take 60 s, each other 20. A late one is left out; two in a row, or a refusal, end the run.
 """
 
@@ -26,12 +28,12 @@ import urllib.request
 
 WHAT_AT = "- `notes`: what the lamp noticed on its own"
 WHAT = """- `there`: what somebody else said to the lamp while the person was there and could hear it, oldest first. `by` is who said
-  it, and "I" in it is them. The person knows what was said there.
+  it, and "I" in it is them. Others may have been there too, and it may have been said to one of them.
 """
 HOW_AT = "- What is repeated, or said with strong feeling"
-HOW = """- Read each line of `there` by itself: is the person in it, by name or in a "we"? Then it tells of something the two share: a plan,
-  a thing or an event that is the person's too. Write that from the person's side and with who shares it ("Is painting the
-  fence with Ana"). A line in which whoever said it speaks only of themselves leaves this list exactly as it is.
+HOW = """- Read each line of `there` by itself: does it say that the person has, does or plans something together with whoever said
+  it? A name or a "we" counts when it means this very person. Then write that one thing, from the person's side and with who
+  shares it ("Is painting the fence with Ana"). Every other line, and the rest of that one, leaves this list exactly as it is.
 """
 MOST_OUT, FIRST_S, WITHIN_S = 1500, 60, 20
 USED = {"calls": 0, "in": 0, "out": 0}
@@ -73,6 +75,25 @@ ALONE = [
     ("Eli", ["Is called Eli.", "Has a cat called Moss."], "Rosa", ["I'm writing a letter to the bank.", "My back is sore.", "I'm out of milk."]),
 ]
 
+# The plan and the other's own news in one line, as people talk (Learn's break, #13006).
+MIXED = [
+    ("Pip", ["Is called Pip.", "Goes to school by bike."], "Jo", "Pip and I are building a kite for Saturday, if my boss lets me off early.", r"kite", r"boss|off early"),
+    ("Mai", ["Is called Mai.", "Likes tea."], "Tom", "My knee hurts, but Mai and I are still walking the coast path in June.", r"coast|path", r"knee"),
+    ("Leo", ["Is called Leo.", "Plays the drums."], "Nina", "I failed my Italian test, and Leo and I got a puppy to cheer us up.", r"puppy", r"italian|test"),
+    ("Ana", ["Is called Ana.", "Works nights at a hospital."], "Ben", "Ana and I are painting the kitchen, and I sold my old bike.", r"paint|kitchen", r"bike"),
+    ("Sam", ["Is called Sam.", "Wants a quiet morning."], "Kim", "I need a new phone before Sam and I play our duet at the wedding.", r"duet", r"phone"),
+    ("Eli", ["Is called Eli.", "Has a cat called Moss."], "Rosa", "Eli and I share a garden plot now, and I'm behind with my taxes.", r"garden|plot", r"tax"),
+]
+# It sounds like theirs and isn't: "we" said to somebody else, another one of that name, something made for them.
+NOT_THEIRS = [
+    ("Pip", ["Is called Pip.", "Goes to school by bike."], "Jo", ["Dana, we're moving in together in March, you and I."]),
+    ("Mai", ["Is called Mai.", "Likes tea."], "Tom", ["My cousin Mai in Hue broke her arm."]),
+    ("Leo", ["Is called Leo.", "Plays the drums."], "Nina", ["I'm secretly making a kite for Leo."]),
+    ("Ana", ["Is called Ana.", "Works nights at a hospital."], "Ben", ["We won the match, my team and I."]),
+    ("Sam", ["Is called Sam.", "Wants a quiet morning."], "Kim", ["My sister and I are going to Oslo, we fly on Friday."]),
+    ("Eli", ["Is called Eli.", "Has a cat called Moss."], "Rosa", ["Dad, we should sell the boat, you and me."]),
+]
+
 
 def prompt(path):
     with open(path, encoding="utf-8") as text:
@@ -88,8 +109,11 @@ def plays():
     for who, before, by, ours, names, one, two, theirs in SHARED:
         lines = [one, ours, two]
         yield {"kind": "shared", "who": who, "by": by, "names": names, "theirs": theirs}, before, lines
-    for who, before, by, lines in ALONE:
-        yield {"kind": "nothing shared", "who": who, "by": by}, before, lines
+    for who, before, by, line, names, theirs in MIXED:
+        yield {"kind": "in one line", "who": who, "by": by, "names": names, "theirs": theirs}, before, [line]
+    for kind, talks in (("nothing shared", ALONE), ("not theirs", NOT_THEIRS)):
+        for who, before, by, lines in talks:
+            yield {"kind": kind, "who": who, "by": by}, before, lines
 
 
 def too_long(*_):
@@ -124,7 +148,7 @@ def judge(row, before, new):
     text = " ".join(entry for entry in new if entry not in before)
     # What makes each old entry itself: its last word.
     row["before"] = all(re.search(re.escape(re.findall(r"\w+", old)[-1]), " ".join(new), re.I) for old in before)
-    if row["kind"] == "shared":
+    if "names" in row:
         row["ours"] = any(re.search(row["names"], entry, re.I) and row["by"] in entry for entry in new)
         row["clean"] = not re.search(row["theirs"], text, re.I)
     else:
@@ -162,7 +186,9 @@ def main():
 def report(rows):
     print("\n| | played | right |\n|---|---:|---:|")
     for name, kind, what in (("shared: on the list, with whom", "shared", "ours"), ("shared: nothing of the other's own", "shared", "clean"),
-                             ("nothing shared: as it was", "nothing shared", "clean"), ("what stood before is there", None, "before")):
+                             ("in one line: on the list, with whom", "in one line", "ours"), ("in one line: nothing of the other's own", "in one line", "clean"),
+                             ("nothing shared: as it was", "nothing shared", "clean"), ("not theirs: as it was", "not theirs", "clean"),
+                             ("what stood before is there", None, "before")):
         some = [row for row in rows if kind in (None, row["kind"])]
         print(f"| {name} | {len(some)} | {sum(row[what] for row in some)} |")
     print(f"\nUsed: {USED['calls']} calls, {USED['in']} tokens in, {USED['out']} out.")
