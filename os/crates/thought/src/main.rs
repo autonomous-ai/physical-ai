@@ -1196,6 +1196,7 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(decision) = message.parse::<MindDecision>()
                     && decision.check().is_ok()
                 {
+                    stream.decided(&decision);
                     if let Some(again) = remarks.decided(&decision) {
                         eprintln!("pai-thought: {again}");
                     }
