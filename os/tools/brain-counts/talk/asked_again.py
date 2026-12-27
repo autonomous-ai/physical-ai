@@ -62,7 +62,8 @@ def ask(system, talk, tools=None):
     for c in m.get("tool_calls") or []:
         if c["function"]["name"] == NAME:
             a = json.loads(c["function"]["arguments"] or "{}"); Q.append((str(a["once_more"]) if a.get("once_more") not in (None, "", "no") else str(a.get("query", "")).strip(), a.get("say") or ""))
-    return " ".join((m.get("content") or "").split()), Q
+    others = [c["function"]["name"] + " " + (c["function"]["arguments"] or "")[:90] for c in m.get("tool_calls") or [] if c["function"]["name"] != NAME]
+    return " ".join((m.get("content") or "").split()) + (f" [also called: {'; '.join(others)}]" if others else ""), Q
 X = []
 for kind, cases in (("again", AGAIN), ("new", NEW)):
     if kind not in E.get("KINDS", "again,new"): continue
