@@ -762,7 +762,9 @@ impl RingLight {
         (self.requested.as_ref()).is_some_and(|light| {
             // As it was chosen: what it feels may breathe up from there.
             let light = self.chosen.as_ref().unwrap_or(light);
-            let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| ask.claim.source == MIND);
+            let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| {
+                [MIND, LightRequest::SAID].contains(&ask.claim.source.as_str())
+            });
             let under = self.now.on && light.level < self.now.level;
             let down = !light.on || light.level == 1 || under;
             mind && down && self.testing.is_none()
