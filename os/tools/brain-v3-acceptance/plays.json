@@ -1,1 +1,9 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "build_run": 52106113810,
+  "build": "0024d9a27a30f0606f7a09e9de5b586559983509",
+  "row": "Desk tutor, whole",
+  "scene": "desk-tutor",
+  "machines": 2,
+  "plays_each": 1,
+  "first_seed": 1
+}
