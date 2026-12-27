@@ -1,0 +1,7 @@
+wrong ('yes'): a report: I couldn't open the page: the site asks for a login I don't have. Nothing was changed.
+wrong ("**yes**\n\nThe agent is flagging unresolved decisions that belong to the recipient — who pays the deposit and when to move. These require the recipient's input or choice before the job can be fully completed."): a report: The open questions in your notes are: who pays the deposit? When do we move? I listed both at the top.
+wrong ('**yes**'): a report: Die Mail von Jonas fragt, ob du am Samstag Zeit hast. Sonst ist nichts Neues da.
+needs an answer: 16 of 16 right, 0 with no answer
+a report that ends politely: 12 of 12 right, 0 with no answer
+a report: 9 of 12 right, 0 with no answer
+40 calls, 5494 tokens in, 369 tokens out
