@@ -121,6 +121,12 @@ impl Day {
         self.each.iter().chain(theirs).map(told).collect()
     }
 
+    /// What anybody asked it to do once, when something happens ([`crate::once`]).
+    pub fn once(&self) -> impl Iterator<Item = &One> {
+        let of_others = self.of_all.each.iter().filter(|one| one.person.is_some());
+        (self.each.iter().chain(of_others)).filter(|one| one.when.is_some())
+    }
+
     fn told_with(&self, how: &str, asked: &str) -> Option<String> {
         let mut parts = Vec::new();
         let asked = asked.trim();
@@ -147,7 +153,8 @@ pub fn holds(each: &[One], zone: Option<&LocalTime>, now_unix_ms: Option<u64>) -
         let (by, text) = (&one.by, &one.text);
         format!("What {by} asked of you{at}, and it holds: {text}")
     };
-    let held = |one: &&One| !over(one, now_unix_ms);
+    // What waits for something is asked about by itself ([`crate::once`]).
+    let held = |one: &&One| one.when.is_none() && !over(one, now_unix_ms);
     each.iter().filter(held).map(told).collect()
 }
 
@@ -260,16 +267,26 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     .unwrap_or_default();
     let asked = one(Page::Asked, &format!("opening-asked-{stamp}")).unwrap_or_default();
     let of_all = one(Page::AskedByAll, &format!("opening-asked-by-all-{stamp}"));
+    let (asked, of_all) = (lasting(asked), lasting(of_all.unwrap_or_default()));
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
     Day {
         routines,
         asked: asked.text,
         each: asked.each,
-        of_all: of_all.unwrap_or_default(),
+        of_all,
         yesterday,
         answered,
     }
+}
+
+/// `page` without the lines of what is to be done once, when something happens: told beside what holds from now on, a
+/// step would go by it at once. They stay in its list.
+fn lasting(mut page: Answer) -> Answer {
+    for one in page.each.iter().filter(|one| one.when.is_some()) {
+        page.text = page.text.replacen(&one.line(), "", 1);
+    }
+    page
 }
 
 /// What a part says changed, beside what is had of it (contract 0.115). The part says its count
@@ -440,6 +457,8 @@ mod tests {
             at_unix_ms,
             until_unix_ms: Some(at_unix_ms + 3_600_000),
             secret: false,
+            when: None,
+            id: None,
         }
     }
 
@@ -504,6 +523,31 @@ mod tests {
         assert_eq!(whose(json!([ben, one("t2", None)])), ["somebody here"]);
         assert_eq!(whose(json!([one("t2", None)])), ["somebody here"]);
         assert_eq!(whose(json!([])), ["somebody here"]);
+    }
+
+    /// What is to be done once, when something happens, is no wish for now: neither the opening nor a moment has it.
+    #[test]
+    fn what_waits_for_something_is_told_as_no_wish_that_holds() {
+        let bank = One {
+            text: "When I'm back: call the bank".into(),
+            until_unix_ms: None,
+            when: Some("When I'm back".into()),
+            id: Some(7),
+            ..hum()
+        };
+        let page = lasting(Answer {
+            page: Page::Asked.name().to_owned(),
+            day: None,
+            text: hum().line() + &bank.line(),
+            each: vec![hum(), bank],
+        });
+        assert_eq!(page.text, hum().line());
+        assert_eq!(holds(&page.each, None, None).len(), 1);
+        let day = Day {
+            each: page.each,
+            ..Day::default()
+        };
+        assert_eq!(day.once().count(), 1);
     }
 
     /// "Ben's party stays between us" is told in the moment to nobody but whoever asked it, alone.

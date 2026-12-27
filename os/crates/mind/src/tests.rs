@@ -3931,6 +3931,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
     for id in ["s-1-1", "s-2-1", "s-3-1"] {
         let talk = moment::Talk {
             looked_up: None,
+            asked: None,
             id: id.into(),
             what: "tell him a story".into(),
             answers: None,
@@ -3974,6 +3975,7 @@ async fn what_the_thinking_may_not_keep_the_talk_does_not_either() {
         assert_eq!(mind.withheld(), None);
         let talk = moment::Talk {
             looked_up: None,
+            asked: None,
             id: "s-1-1".into(),
             what: "say you are here".into(),
             answers: None,
@@ -4097,6 +4099,7 @@ async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
             Some(_) => {
                 let talk = moment::Talk {
                     looked_up: None,
+                    asked: None,
                     id: "s-1-1".into(),
                     what: "say you are here".into(),
                     answers: None,
@@ -12903,6 +12906,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
     );
     let talk = moment::Talk {
         looked_up: None,
+        asked: None,
         id: "s-7-1".into(),
         what: "tell him the package came".into(),
         answers: None,
@@ -13071,6 +13075,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
     );
     let talk = moment::Talk {
         looked_up: None,
+        asked: None,
         id: "s-9-2".into(),
         what: "tell her where the keys are".into(),
         answers: Some(moment::Answers {
@@ -13197,6 +13202,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
     for answers in [Some("h-1.2-4"), None] {
         let talk = moment::Talk {
             looked_up: None,
+            asked: None,
             id: format!("s-7-{}", answers.is_some()),
             what: "say something".into(),
             answers: answers.map(|line| moment::Answers {
@@ -16709,6 +16715,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
     assert_eq!(model.asked().len(), 1);
     let talk = moment::Talk {
         looked_up: None,
+        asked: None,
         id: "t-1.2-0".into(),
         what: "tell him the time".into(),
         answers: Some(moment::Answers {
@@ -16795,6 +16802,7 @@ async fn its_own_words_know_what_they_said_last() {
         let mind = Mind::new(model.clone(), senses, Arc::new(Kept::default()), stage);
         let talk = moment::Talk {
             looked_up: None,
+            asked: None,
             id: "t-1.2-0".into(),
             what: "say hello to Ana".into(),
             answers: answers.then(|| moment::Answers {
@@ -16826,6 +16834,7 @@ async fn its_own_words_know_what_they_said_last() {
 async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     let talk = || moment::Talk {
         looked_up: None,
+        asked: None,
         task: None,
         withheld: None,
         forgot_us: None,
@@ -16862,6 +16871,7 @@ async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
         // Answered now: another talk for the same line is no second answer.
         let more = moment::Talk {
             looked_up: None,
+            asked: None,
             id: "t-1.2-1".into(),
             ..talk()
         };
@@ -20102,6 +20112,7 @@ impl Senses for Remembers {
                 text: text.into(),
                 until_unix_ms: None,
                 secret: text == pai_msgs::memory_asked::TO_ITSELF,
+                when: None,
             }]
         };
         self.of.lock().unwrap().push(person.map(str::to_owned));
@@ -20981,6 +20992,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             back: pai_msgs::memory_asked::TakeBack::of(Some(ANA), 1),
             until_unix_ms: None,
             secret,
+            once: false,
         };
         let line = Line {
             line: format!("l-{secret}"),
@@ -20998,6 +21010,87 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
         let did = mind.held.did_for(std::slice::from_ref(&line.line));
         assert_eq!(did.len(), 1);
         assert_eq!(did[0].0.args[acts::BETWEEN_US] == true, secret);
+    }
+}
+
+/// "Remind me when I'm back" is kept by memory with its occasion, and by no clock; with a time it is the clock's as
+/// ever. Asked with both, the time stands.
+#[tokio::test]
+async fn a_reminder_for_when_something_happens_is_kept_as_a_wish_to_be_done_once() {
+    let bank = json!({"text": "call the bank", "when": "when I'm back"});
+    for (args, kept) in [
+        (bank, true),
+        (json!({"text": "call the bank", "time": "09:00"}), false),
+        (json!({"text": "call", "time": "09:00", "when": "x"}), false),
+        (json!({"text": "call the bank", "when": " "}), false),
+    ] {
+        let what = args.to_string();
+        let reply = json!({"ok": true, "id": 9, "existing": false});
+        let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
+        let turns = vec![
+            Turn::says(&[]).calling("set_reminder", args),
+            Turn::says(&["Okay."]),
+        ];
+        let (mind, _, _, stage) = remembering(turns, stage);
+        hear(&mind, from("7", "Remind me to call the bank.")).await;
+        let asked = stage.asked.lock().unwrap();
+        let mut wishes = asked
+            .iter()
+            .filter(|(service, _, _)| *service == "memory/remember");
+        let wish = wishes.next();
+        assert_eq!(wish.is_some(), kept, "{what}");
+        if let Some((_, _, body)) = wish {
+            let keep: pai_msgs::memory_asked::Keep = serde_json::from_value(body.clone()).unwrap();
+            keep.check().unwrap();
+            assert_eq!(keep.when.as_deref(), Some("when I'm back"));
+            assert_eq!(keep.text, "when I'm back: call the bank");
+        }
+    }
+    let settings = acts::settings();
+    let reminder = settings.iter().find(|one| one["name"] == "set_reminder");
+    let reminder = reminder.unwrap();
+    let described = reminder["description"].as_str().unwrap();
+    assert!(
+        described.contains("as soon as something happens"),
+        "{described}"
+    );
+    assert!(described.contains("neither a time nor"), "{described}");
+    assert!(reminder["parameters"]["properties"]["when"].is_object());
+}
+
+/// What was asked for once is taken back when the talk that does it was heard, or was said already, and stands if
+/// nobody heard it.
+#[tokio::test]
+async fn what_was_asked_for_once_goes_from_the_list_once_it_was_heard() {
+    let back = pai_msgs::memory_asked::TakeBack::of(Some(ANA), 7);
+    for (ends, taken) in [(Went::Did, true), (Went::Dropped, false)] {
+        let stage = Stage {
+            says_end: Some(ends),
+            ..Stage::default()
+        };
+        let stage = stage.answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+        let (mind, _, _, stage) = remembering(vec![Turn::says(&["Call the bank!"])], stage);
+        let talk = json!({"id": "s-2-once-0", "what": "what they asked you to do once",
+            "args": {(pai_msgs::MindTalk::ASKED): back}});
+        let talk = mind.talk_of(&serde_json::from_value(talk).unwrap());
+        assert_eq!(talk.asked.as_ref(), Some(&back));
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        assert!(mind.talk_by(talk, by, |_| {}).await.said);
+        stage.outcomes.keep(
+            &serde_json::from_value(json!({"ask": "s-2-once-0", "who": "voice",
+            "what": "say", "outcome": ends}))
+            .unwrap(),
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let asked = stage.asked.lock().unwrap();
+        let gone = asked
+            .iter()
+            .find(|(service, _, _)| *service == "memory/forget");
+        assert_eq!(
+            gone.map(|(_, _, body)| body.clone()),
+            taken.then(|| json!(back)),
+            "{ends:?}"
+        );
     }
 }
 

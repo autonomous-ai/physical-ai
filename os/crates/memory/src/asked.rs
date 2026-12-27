@@ -197,6 +197,11 @@ fn written(
             at_unix_ms,
             until_unix_ms: one.until_unix_ms,
             secret: one.secret,
+            id: one.when.as_ref().map(|_| one.id),
+            when: match (one.when, owner) {
+                (Some(when), Some(name)) => Some(without(&when, name)),
+                (when, _) => when,
+            },
         };
         text.push_str(&line.line());
         each.push(line);

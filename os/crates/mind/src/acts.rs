@@ -117,6 +117,12 @@ pub(crate) const BETWEEN_US: &str = "between_us";
 pub(crate) const CHANGES_WISH: &str = "asked_number";
 /// When the wish that a [`CORRECT`] changes ends: the mind writes it, null for one with no end.
 pub(crate) const OLD_ENDS: &str = "old_ends_unix_ms";
+/// `set_reminder`'s occasion in place of a time ("when I'm back"): kept as a wish to be done once, then.
+pub(crate) const WHEN: &str = "when";
+/// Whether the one a wish takes the place of waits for something, in the call as the mind hands it on.
+pub(crate) const OLD_WAITS: &str = "old_waits";
+/// The function for one reminder, which `pai-schedule` keeps by its time and memory by its occasion.
+const SET_REMINDER: &str = "set_reminder";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
@@ -708,7 +714,49 @@ pub(crate) fn as_a_wish(mut call: Call) -> Call {
         call.name = FROM_NOW_ON.to_owned();
         call.args["number"] = number;
     }
+    // A reminder for when something happens has no time, so no clock keeps it.
+    if call.name == SET_REMINDER
+        && let Some(args) = call.args.as_object_mut()
+    {
+        let when = args.remove(WHEN).filter(|when| {
+            let when = when.as_str().unwrap_or_default();
+            !when.trim().is_empty()
+        });
+        if let Some(when) = when.filter(|_| args.get("time").is_none_or(Value::is_null)) {
+            call.args = json!({"text": args.get("text"), WHEN: when});
+            call.name = FROM_NOW_ON.to_owned();
+        }
+    }
     call
+}
+
+/// `set_reminder` with a place for "when I'm back" beside the one for a time. Without it the talk asked what time
+/// that would be, made one up, or said it would and kept nothing: none of 40 were kept, and with it 51 of 60
+/// (Qwen, 27 Dec).
+fn or_for_an_occasion(mut reminder: Value) -> Value {
+    let described = reminder["description"].as_str().unwrap_or_default();
+    let described = described
+        .replace(
+            "Set one reminder at a requested local clock time, such as 'at nine tomorrow morning'.",
+            "Keep one thing that you are to remind them of, tell them or somebody else, or ask them, later: at a \
+             requested local clock time, such as 'at nine tomorrow morning', or as soon as something happens, such as \
+             'when I'm back', 'when Mum walks in', 'next time you see me'. Saying that you will keeps nothing: without \
+             this you have forgotten it.",
+        )
+        .replace(
+            "If the person's words give no time, never choose one:",
+            "If the person's words give neither a time nor something that has to happen, never choose one:",
+        );
+    reminder["description"] = described.into();
+    let given = &mut reminder["parameters"]["properties"];
+    given[WHEN] = json!({"type": "string", "description": "In place of a time: what has to happen first, whole, as \
+        they said it: 'when they are back', 'when Ben is here', 'when the music stops'. You see and hear the room \
+        all the time, so you will notice it and tell them then."});
+    given["time"]["description"] =
+        "The time they said, as local HH:MM, 00:00 through 23:59. Leave it out when they \
+        said none; with no `when` either nothing is set, and you ask them what time."
+            .into();
+    reminder
 }
 
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
@@ -1244,6 +1292,17 @@ pub fn act(
                 Ok(until) => until,
                 Err(why) => return refused(why),
             };
+            let when = call.args[WHEN].as_str();
+            // One that waited for something and was changed to hold from now on would never be said.
+            if when.is_none() && call.args[OLD_WAITS] == true {
+                let mut said = not_taken("when_is_missing");
+                said["next"] = format!(
+                    "it was to be done once, when something happens: take it back with {NOT_ANY_MORE}, and set it \
+                     as it is now with {SET_REMINDER}"
+                )
+                .into();
+                return (None, said);
+            }
             // One that had an end and was corrected with none named would hold for good.
             if until.is_none()
                 && let Some(ends) = call.args[OLD_ENDS].as_u64()
@@ -1262,8 +1321,11 @@ pub fn act(
             let person = call.args[SPEAKER].as_str();
             let line = |words: &str| {
                 let text = ends.map_or(words.to_owned(), |ends| format!("{words} (until {ends})"));
-                let keep = Keep::of(person, at_unix_ms, &text)?.until(until);
-                Ok(keep.secret(call.args[BETWEEN_US] == true))
+                let keep = match when {
+                    Some(when) => Keep::once(person, at_unix_ms, when, &text)?,
+                    None => Keep::of(person, at_unix_ms, &text)?,
+                };
+                Ok(keep.until(until).secret(call.args[BETWEEN_US] == true))
             };
             let keep = match line(words) {
                 Ok(keep) if keep.fits() => keep,
@@ -1893,6 +1955,12 @@ pub fn settings() -> Vec<Value> {
             .and_then(|catalog| catalog["tools"].as_array().cloned())
             .unwrap_or_default(),
     );
-    settings.extend(pai_schedule::tools::catalog().iter().map(|f| json!(f)));
+    settings.extend(pai_schedule::tools::catalog().iter().map(|function| {
+        let told = json!(function);
+        match function.name == SET_REMINDER {
+            true => or_for_an_occasion(told),
+            false => told,
+        }
+    }));
     settings
 }

@@ -3968,6 +3968,123 @@ async fn a_skill_that_fits_is_asked_for_once_and_told_with_what_became_of_it() {
     );
 }
 
+/// "Remind me when I'm back": whether they are is a question of its own, asked only while something waits and once the
+/// facts have changed. What is due is said once, by the talk that names it, and again only if nobody heard it.
+#[tokio::test]
+async fn what_waits_for_something_is_said_once_it_has_happened() {
+    use pai_msgs::memory_asked::TakeBack;
+    struct Sees(Mutex<Vec<String>>);
+    impl Model for Sees {
+        fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            let told = ask.messages[0]["content"].as_str().unwrap_or_default();
+            let answer = if told.contains("This is what you wait for") {
+                self.0.lock().unwrap().push(told.to_owned());
+                match told.contains("and are back.") {
+                    true => "1: them being back, they came in just now: yes",
+                    false => "1: them being back, nobody came: not yet",
+                }
+            } else {
+                RECORD
+            };
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            tokio::spawn(async move {
+                let _ = tx.send(Piece::Text(answer.to_owned())).await;
+                let _ = tx.send(Piece::Done).await;
+            });
+            rx
+        }
+    }
+    let model = std::sync::Arc::new(Sees(Mutex::default()));
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let once = |since: &str| crate::once::Once {
+        back: TakeBack::of(Some("p-ana"), 7),
+        what: "what they asked you to do once, and now is when: \"When I'm back: call\"".into(),
+        waits: format!("\"When I'm back\". Asked by them, 45 min ago. {since}"),
+    };
+    async fn said(
+        stream: &mut Stream,
+        now_us: u64,
+        view: &View,
+        did: Vec<crate::stream::Did>,
+    ) -> Vec<pai_msgs::ActRequest> {
+        let mut fresh = Some(Fresh {
+            did,
+            ..Fresh::default()
+        });
+        let mut said = Vec::new();
+        for _ in 0..20 {
+            for out in stream.poll(now_us, view, fresh.take().unwrap_or_default()) {
+                if let Out::Once(act) = out {
+                    said.push(*act);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        said
+    }
+    // Nothing waits: nothing is asked.
+    assert!(
+        said(&mut stream, 60_000_000, &awake(), Vec::new())
+            .await
+            .is_empty()
+    );
+    assert!(model.0.lock().unwrap().is_empty());
+    let away = View {
+        once: vec![once("You don't see them now.")],
+        world: json!({"people": []}),
+        ..awake()
+    };
+    for now_us in [70_000_000, 71_000_000] {
+        assert!(
+            said(&mut stream, now_us, &away, Vec::new())
+                .await
+                .is_empty()
+        );
+    }
+    assert_eq!(model.0.lock().unwrap().len(), 1, "nothing changed");
+    let back = |track: &str| View {
+        once: vec![once("They have been away since, for 42 min, and are back.")],
+        world: json!({"people": [{"track": track, "person": "p-ana"}]}),
+        ..awake()
+    };
+    let acts = said(&mut stream, 80_000_000, &back("f1"), Vec::new()).await;
+    assert_eq!(acts.len(), 1, "{acts:?}");
+    acts[0].check().unwrap();
+    assert_eq!(acts[0].action.kind, Kind::Talk);
+    assert!(acts[0].action.what.contains("When I'm back: call"));
+    let named = acts[0].action.args[pai_msgs::MindTalk::ASKED].clone();
+    assert_eq!(named, json!(TakeBack::of(Some("p-ana"), 7)));
+    // On its way, it isn't said again, whatever changes; nor once somebody heard it.
+    let ended = |went: &str| {
+        vec![crate::stream::Did {
+            at_us: 90_000_000,
+            ask: acts[0].id.clone(),
+            what: "say".into(),
+            went: went.into(),
+        }]
+    };
+    assert!(
+        said(&mut stream, 90_000_000, &back("f2"), Vec::new())
+            .await
+            .is_empty()
+    );
+    assert!(
+        said(&mut stream, 91_000_000, &back("f3"), ended("did, your ask"))
+            .await
+            .is_empty()
+    );
+    // Nobody heard a word of it: it is due still.
+    let lost = said(
+        &mut stream,
+        92_000_000,
+        &back("f4"),
+        ended("dropped, busy, your ask"),
+    )
+    .await;
+    assert_eq!(lost.len(), 1, "{lost:?}");
+    assert_ne!(lost[0].id, acts[0].id);
+}
+
 /// Somebody speaks while the question is out ("stop", "no more of that"): its answer, given without
 /// their words, starts nothing, and it is asked anew with them. A pick says when it was asked, so that a
 /// stop by a hand, which has no words, holds it too.

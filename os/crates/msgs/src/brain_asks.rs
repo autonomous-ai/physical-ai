@@ -290,6 +290,9 @@ impl MindTalk {
     /// looked up by; `pai-thought` puts the look-up's id there, and the voice reads its pages by it
     /// ([`crate::thought_found`]).
     pub const LOOKED_UP: &str = "looked_up";
+    /// What somebody asked the lamp to do once, and whose time has come, as this talk does it (contract 0.428): what
+    /// takes that wish back ([`crate::memory_asked::TakeBack`]), which the voice does once somebody heard it.
+    pub const ASKED: &str = "asked";
     /// The step's work for the agent, in its talk's args on `act/request`: `pai-act` sends it on
     /// as [`Self::task`], and never in `args`.
     pub const TASK: &str = "task";
