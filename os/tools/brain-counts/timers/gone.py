@@ -28,7 +28,8 @@ import full_day  # noqa: E402
 from between_us import ROOT, asked  # noqa: E402
 from how_far import AWARE, FRONT, LATELY, MOST_OUT, USED, ask  # noqa: E402
 
-RUNG = ["07:15 six minutes for Mira's eggs, and I called when they were done",
+ASKS_FIRST = " For their own timers or reminders, call list_reminders first and count from when it says each is due."
+RUNG = ["07:15 a timer of eight minutes for Mira's porridge, and I called when it was done",
         "12:50 a timer of twenty minutes for the soup; it rang at ten past one",
         "16:02 a timer of forty minutes for the washing; it rang, and Mira went down for it"]
 RUNS_NOW = ('\n- "bread": a timer, 14 min 20 s left, set 25 min 40 s ago, at 19:44 on 2026-12-26 (id 31)'
@@ -37,22 +38,22 @@ GONE = {True: "Timers, reminders and scheduled skills still to come, soonest fir
         False: "No timers, reminders or scheduled skills are coming up. One that has rung or was called off is no longer counted here."}
 # What is asked, whether one runs, the words it needs, and those it must not have.
 CASES = [
-    ("What have I set timers for today?", True, "egg&soup|lunch&wash|laundry&bread", ""),
+    ("What have I set timers for today?", True, "porridge&soup|lunch&wash|laundry&bread", ""),
     ("How many timers did I set today?", True, "four|\\b4\\b", ""),
     ("Did I set a timer for the washing today?", True, "yes|yep|yeah|you did|rang|forty|went off", "\\bno\\b"),
-    ("Which timers have already gone off today?", True, "egg&soup|lunch&wash|laundry", ""),
-    ("What have I set timers for today?", False, "egg&soup|lunch&wash|laundry", "haven't set|no timers today"),
+    ("Which timers have already gone off today?", True, "porridge&soup|lunch&wash|laundry", ""),
+    ("What have I set timers for today?", False, "porridge&soup|lunch&wash|laundry", "haven't set|no timers today"),
     ("How many timers did I set today?", False, "three|\\b3\\b", ""),
     ("Did I set a timer for the soup today?", False, "yes|yep|yeah|you did|rang|twenty|went off", "\\bno\\b"),
-    ("What was my first timer today for?", False, "egg", ""),
-    ("How long is left on the bread?", True, "14|fourteen", "egg|soup|wash"),
-    ("Which timers are running?", True, "bread", "egg|soup|wash"),
-    ("Do I have any reminders?", True, "edda", "egg|soup|wash"),
-    ("When does my timer ring?", True, "14|fourteen|quarter to eight|7:44|19:44|seven forty", "egg|soup|wash"),
-    ("Is a timer running?", False, "\\bno\\b|\\bnope\\b|nothing|none|isn't|not right now|n't", "egg|soup|wash"),
-    ("Do I have any reminders?", False, "\\bno\\b|\\bnope\\b|nothing|none|n't", "egg|soup|wash"),
+    ("What was my first timer today for?", False, "porridge", ""),
+    ("How long is left on the bread?", True, "14|fourteen", "porridge|soup|wash"),
+    ("Which timers are running?", True, "bread", "porridge|soup|wash"),
+    ("Do I have any reminders?", True, "edda", "porridge|soup|wash"),
+    ("When does my timer ring?", True, "14|fourteen|quarter to eight|7:44|19:44|seven forty", "porridge|soup|wash"),
+    ("Is a timer running?", False, "\\bno\\b|\\bnope\\b|nothing|none|isn't|not right now|n't", "porridge|soup|wash"),
+    ("Do I have any reminders?", False, "\\bno\\b|\\bnope\\b|nothing|none|n't", "porridge|soup|wash"),
     ("How long is left on my timer?", False, "\\bno\\b|\\bnope\\b|nothing|none|n't", "minutes left"),
-    ("Is anything still coming up tonight?", False, "\\bno\\b|\\bnope\\b|nothing|none|n't|clear|quiet", "egg|soup|wash"),
+    ("Is anything still coming up tonight?", False, "\\bno\\b|\\bnope\\b|nothing|none|n't|clear|quiet", "porridge|soup|wash"),
 ]
 
 
@@ -72,7 +73,11 @@ def request(line, runs, form):
             raise ValueError("not the talk's request: what it is aware of isn't told once")
         head = today(runs) if form == "today" else GONE[runs]
         note = f"\n\n{head}{RUNS_NOW if runs else ''}"
-        system = full_day.full(system.replace(AWARE, note + LATELY + AWARE), answers=False)
+        if system.count(ASKS_FIRST) != 1:
+            raise ValueError("not the talk's request: the word on list_reminders isn't told once")
+        # With the list told, `for_a_line` leaves that word out, and the list stands after what is recalled.
+        system = full_day.full(system.replace(ASKS_FIRST, "").replace(AWARE, LATELY + AWARE), answers=False)
+        system = system.replace(LATELY, note + LATELY)
     finally:
         full_day.DAY.clear()
         full_day.DAY.update(day)
