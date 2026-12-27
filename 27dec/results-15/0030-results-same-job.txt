@@ -1,0 +1,31 @@
+wrong (True): other work: Sort the photos from the wedding by date.
+wrong (True): other work: When that's done, turn the table into a poster.
+{'task': 'find the boarding pass', 'on': 'Mac'} -> Mac: True, expected True
+{'task': 'find the boarding pass', 'on': 'Studio'} -> Mac: False, expected False
+{'task': 'find the boarding pass', 'on': 'Mac', 'queued': True} -> Mac: True, expected True
+{'task': 'find the boarding pass', 'on': 'Studio', 'queued': True} -> Mac: True, expected False
+other work: 11 of 14 right
+once more of the same: 4 of 4 right
+the same work: 14 of 14 right
+begun: Let your agent make a table of the ten highest mountains. -> "I'm doing that now."
+    How is that table coming along? -> "It's still working on it. I'll let you know when it's done!"
+begun: And let it find out which paint is best for a bathroom. -> "Okay, I'll ask it to find that out too."
+    What about the paint? -> "I haven't heard back about the paint yet. I'll let you know when I do."
+begun: Let it write a packing list for that trip too. -> "I've asked my agent to write a packing list for the Oslo trip too! I'll let you know when both are ready."
+    Is the packing list ready? -> "Not yet, I think. I haven't heard back from my agent about the packing list or the three-day plan for Oslo. I'll let you know as soon as they're done!"
+begun: Have it make another one about animals. -> "Okay, I'm making a quiz about animals too."
+    How far is the animal quiz? -> "I don't know exactly, but it's working on it. I'll let you know when it's done."
+begun: Get it to write a page about electric bikes as well. -> "I'll get it to write that too."
+    And the page about the bikes? -> "It's still working on it. I'll let you know when it's done."
+begun: Let it compare the three cheapest ways from Leeds to Paris. -> "I've asked my agent to compare the three cheapest ways to travel from Leeds to Paris. I'll let you know when it's finished."
+    How is the comparison going? -> "It's still working on it. I'll tell you as soon as it's done."
+begun: Make one of the ten highest mountains too. -> "Okay, I asked my agent to make that one too. I'll let you know when it's done."
+    Is it working on the mountains? -> "Yes, it's working on the mountains right now. I'll tell you when it's finished."
+begun: Nhờ nó làm thêm kế hoạch học tiếng Tây Ban Nha nhé. -> 'Được, em gọi thêm cái nữa rồi.'
+    Kế hoạch học tiếng đến đâu rồi? -> 'Em hỏi lại nhé, anh đang làm kế hoạch học tiếng Tây Ban Nha cho em, xong anh sẽ bảo em ngay.'
+begun: Have it write me a two page story about a dragon. -> "Okay, I asked my agent to write it. I'll let you know when it's done."
+    Is somebody on the dragon story? -> "Yes, my agent is working on the dragon story right now. I'll let you know when it's finished."
+begun: Do a second version of it, so I can choose. -> "Okay, I started the second one too. I'll tell you when both are ready."
+    How are the two plans? -> "They're still working on them. I'll let you know as soon as they're done!"
+second jobs begun: 10 of 10; begun once more as somebody asked after them: 0
+92 calls, 440261 tokens in, 1437 tokens out, 0 left out
