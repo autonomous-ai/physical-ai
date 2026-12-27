@@ -22363,6 +22363,47 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             2,
             None,
         ),
+        // No answer is no leave to say it again. A warning may go out all the same.
+        (
+            "silence about which line",
+            time,
+            words(&["", "no"]),
+            false,
+            2,
+            unknown,
+        ),
+        (
+            "silence about taken up",
+            time,
+            words(&["name: 1", "no", "", "yes"]),
+            false,
+            4,
+            unknown,
+        ),
+        (
+            "silence about the thing",
+            time,
+            words(&["name: 1", "no", "no", ""]),
+            false,
+            4,
+            unknown,
+        ),
+        (
+            "silence about danger, and left open",
+            time,
+            words(&["name: 1", "", "no", "yes", "name: 1", "no"]),
+            false,
+            6,
+            repeat,
+        ),
+        (
+            "silence about danger and taken up",
+            time,
+            words(&["name: 1", "", "", "yes"]),
+            false,
+            4,
+            None,
+        ),
         ("it failed", time, failed(End::Failed), false, 2, None),
         ("it hangs", time, failed(End::Hang), false, 2, None),
         (
@@ -22422,6 +22463,9 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             | "a change alone is enough"
             | "the change check hangs"
             | "identical with nothing in between" => Some(Some(false)),
+            "silence about danger, and left open" => Some(Some(false)),
+            "silence about taken up" | "silence about danger and taken up" => Some(None),
+            "silence about which line" | "silence about the thing" => None,
             // Its words are about something else than the wish was, though that one was left open.
             "its words are about something else"
             | "a new subject alone is enough"
@@ -23626,6 +23670,72 @@ impl Senses for ToldOf {
     }
     fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         self.1.clone()
+    }
+}
+
+/// The name that memory has for whoever said the line stands by the line, and only by the line of a face it knows:
+/// far from it, "you told me that" was said to Ben of what Ana had told (#13006, 27 Dec).
+#[tokio::test]
+async fn the_talker_is_told_by_the_line_who_said_it() {
+    struct Named(Value, Option<&'static str>);
+    impl Senses for Named {
+        fn world(&self) -> Option<Value> {
+            Some(self.0.clone())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
+            crate::remembered::Remembered {
+                person: person.map(|_| pai_msgs::MemoryOfPerson {
+                    name: self.1.map(str::to_owned),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+        }
+    }
+    let ben = "\n\nYou saw who said this line: Ben.";
+    let known = "\n\nYou saw who said this line: somebody whose face you know.";
+    let person = Some("p-0123456789abcdef");
+    for (name, face, id, told) in [
+        (Some("Ben"), Some("f1"), person, ben),
+        // Memory hasn't said, as while the eyes are still starting.
+        (None, Some("f1"), person, known),
+        (
+            Some("Ben"),
+            Some("f1"),
+            None,
+            "\n\nYou saw who said this line, and you don't know whose face it is.",
+        ),
+        (
+            Some("Ben"),
+            None,
+            person,
+            "\n\nYou didn't see who this line is from, so you don't know who is speaking.",
+        ),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([{"track": "f1", "ids": ["f1"], "known": false, "person": id,
+            "face": {"n": 1, "ids": ["f1"]}}]);
+        let mut said = line("l-1", "where is the ladder?");
+        (said.who, said.face) = (face.map(|_| 0), face.map(str::to_owned));
+        let model = Scripted::new(vec![Turn::says(&["In the shed."])]);
+        let senses = Arc::new(Named(world, name));
+        let mind = Mind::new(
+            model.clone(),
+            senses,
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        hear(&mind, said).await;
+        let system = &model.asked()[0].system;
+        assert!(system.contains(told), "{name:?} {face:?} {id:?}: {system}");
+        assert_eq!(
+            system.contains(ben),
+            told == ben,
+            "{name:?} {face:?} {id:?}"
+        );
     }
 }
 

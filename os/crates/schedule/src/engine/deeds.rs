@@ -110,12 +110,14 @@ impl<P: Persistence> Engine<P> {
                 };
                 facts.push(format!("{verb} {at}"));
             }
-            let due = if item.snooze.is_some() {
-                "snoozed to"
-            } else {
-                "due"
+            // Of a timer its length and what is left of it say when, and the list of what is still to come has the time.
+            let due = match item.snooze {
+                Some(_) => Some("snoozed to"),
+                None => (!item.timer()).then_some("due"),
             };
-            facts.push(format!("{due} {}", civil(&Self::shown(item, now).local)));
+            if let Some(due) = due {
+                facts.push(format!("{due} {}", civil(&Self::shown(item, now).local)));
+            }
         }
         if !item.skipped.is_empty() {
             let days = item

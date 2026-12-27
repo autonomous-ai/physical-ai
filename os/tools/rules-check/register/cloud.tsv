@@ -1,5 +1,5 @@
 cloud/hermes_llm/search.rs ENGINES	plumbing	the names of the two search engines in the answer and the journal, in the order they are asked
-cloud/hermes_llm/search.rs SLOW	plumbing	when the network counts as not answering: of 272 real searches the slowest took 0.95 s; the first engine stays asked, and it decides nothing about what the lamp says or does
+cloud/hermes_llm/search.rs SLOW	plumbing	when the network counts as not answering: the slowest of 272 real searches took 0.95 s from a Mac and of ten on the lamp 1.7 s; the first engine stays asked, and it decides nothing about what the lamp says or does
 cloud/hermes_llm/search.rs WITHIN	plumbing	the 6 s each engine had before, now for both together: a network deadline
 cloud/lamp.rs ANSWERED_WITHIN	plumbing	how long the app's ask waits for its answer, in place of SHOWN_WITHIN; decides nothing about the light
 cloud/lamp.rs VOLUME_WAIT	plumbing	how long the app waits for the answer to a change of the volume

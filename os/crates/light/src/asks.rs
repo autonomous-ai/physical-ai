@@ -88,7 +88,8 @@ impl ForAWhile {
 
 /// A light the lamp chose by itself is part of its mood: what it feels breathes in it, as it would in the light at
 /// rest, and isn't covered by it. `request` so, one of those `held`: with the pace and depth of what it `feels`, down from
-/// its own level, or one up where there is nothing under it; its colour stays as chosen. None for one that a person,
+/// its own level. At the lowest there is nothing under it: it is said one up, and the ring keeps it under the light as
+/// chosen; its colour stays as chosen. None for one that a person,
 /// their computer, a skill or an agent asked for, one that is out and one that moves by itself: they stay as they are.
 fn breathing(
     held: &[ForAWhile],
@@ -477,12 +478,8 @@ impl Asks {
         self.requests.ends(now_us, |end| {
             *unsaid += u64::from(!tell(outcomes, end, now_us))
         });
-        let feels = self.requests.feels(now_us);
-        let person = self.person.as_ref().map(|(light, _)| light);
-        let held = &self.for_a_while;
-        (self.requests).answer_over(now_us, person, |request| {
-            breathing(held, feels.as_ref(), request).map(|felt| felt.light)
-        });
+        self.requests
+            .answer_over(now_us, self.person.as_ref().map(|(light, _)| light));
         let outranked = &mut self.outranked;
         self.requests.outranked(now_us, |source, by| {
             let told = LightOutranked {
@@ -1622,7 +1619,7 @@ mod tests {
             reached.publish_json(S, &drawn).unwrap();
             asks.look(2 * S);
             assert_eq!(asks.requests.goes_on("t-1"), Some(true), "{asked:?}");
-            // A call lifts the ring over the light as it breathes.
+            // A call lifts the ring over the light as chosen, under which it breathes.
             let mut call = request.clone();
             (call.claim.source, call.id) = (LightRequest::CALLED.into(), Some("c-1".into()));
             call.claim.priority = Priority::Conversation;
@@ -1633,7 +1630,7 @@ mod tests {
             // A computer keeps the ring to itself.
             let level = lifted.request.unwrap().light.level;
             let lifts = u8::from(asked.on && !source.starts_with(SDK));
-            assert_eq!(level, shown + lifts, "{source}");
+            assert_eq!(level, asked.level + lifts, "{source}");
             assert_eq!(lifted.chosen, None);
         }
         let _ = std::fs::remove_dir_all(&root);

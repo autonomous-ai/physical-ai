@@ -41,7 +41,7 @@ What it draws (`crates/light/src/ring.rs`):
 | is spoken to and can't reach the internet | the offline breath | `hearing/turn`, `robot/online` |
 | speaks | the speaking face, as loud as its voice sounds; not while its answer stands still because somebody speaks | `voice/state`, `voice/now`, `speaker/played` |
 | has its privacy slide closed | the red breath, or the look the person chose | `gate/senses`, `why: "slide"` |
-| was put to sleep | the person's light, else the asleep face | `gate/senses`, `why: "put_to_sleep"` |
+| was put to sleep | the person's light, else the asleep face. Their light keeps to the night's limit there too, also to one that begins or ends while it sleeps, and what they set it to meanwhile shows at once: "off" is dark | `gate/senses`, `why: "put_to_sleep"`; `output/caps`; `light/state` |
 | is muted another way, or the gate says nothing | dark; on a lamp without a slide the asleep face | `gate/senses` |
 
 - **The gate's word lasts as long as it says** (`GateSenses::LASTS`). Without a
@@ -142,8 +142,9 @@ and each one holds 3 s:
 
 **A light the lamp chose by itself is part of its mood.** The stream asks for one often, for 10 to 60 s, and
 it would cover the feeling's own light (`expression-feeling`, at `idle`). So while a feeling breathes at rest, it
-breathes in the chosen light: with the feeling's pace, depth and shape, down from the light's own level, or
-one up from level 1, where there is nothing under it. The colour stays as chosen. White goes a little cool with
+breathes in the chosen light: with the feeling's pace, depth and shape, down from the light's own level. A
+light at level 1 has nothing under it: `request` then says 2, and the ring keeps the breath under what a light at 1 does
+at rest, so one the lamp turned down gets no brighter for a feeling, beside somebody asleep perhaps. The colour stays as chosen. White goes a little cool with
 a cold feeling, as at rest. It stays as it is where a person, their computer, a skill or an agent asked for it, where the person works by a light of level 3 or more (a feeling only lifts
 that once), and where it is out or moves by itself. A light marked in an answer's words stays too: nobody
 knows of it whether the person asked. The ring dims the lamp's words by the level that was chosen.

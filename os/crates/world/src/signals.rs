@@ -485,14 +485,6 @@ impl Signals {
         }
     }
 
-    pub(crate) fn rang_since_us(&self) -> Option<u64> {
-        self.talk.rang_since_us
-    }
-
-    pub(crate) fn rang_for(&self) -> Option<&str> {
-        self.talk.rang_for.as_deref()
-    }
-
     pub fn talk(&mut self, said: TalkState, at_us: u64) {
         if said.check().is_ok() {
             if said.answers != self.talk.answers {
@@ -652,7 +644,7 @@ impl Signals {
                 }
             }
             now.waits_for.clone_from(&self.talk.waits_for);
-            now.rang = self.talk.rang.filter(|rang| rang.at_us > self.forgot_us);
+            now.rang = self.talk.rang;
         }
         // The talk's last word of it stands until it says another, or the time is over: a mind that begins
         // again goes on with it, and until then nobody has said that they are well.
