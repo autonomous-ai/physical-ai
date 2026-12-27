@@ -1248,6 +1248,26 @@ mod tests {
             assert_eq!(heard.turned, turned);
             assert!(!told(&heard).contains("turned away"));
         }
+        // "Can't tell", "turned away" and "facing you" are three things to the judge, and one put right into another while it
+        // still thinks is asked about anew.
+        let stands = |facing: bool, facing_unknown: bool| {
+            let mut world = world(look(1), serde_json::json!([]));
+            world.people[0].facing = facing;
+            world.people[0].facing_unknown = facing_unknown;
+            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+            (told(&heard), heard.room(&world))
+        };
+        let three = [
+            stands(false, true),
+            stands(false, false),
+            stands(true, false),
+        ];
+        for (at, (told, room)) in three.iter().enumerate() {
+            for (other, (as_told, now)) in three.iter().enumerate() {
+                assert_eq!(told == as_told, at == other);
+                assert_eq!(room.still_applies(now, true), at == other);
+            }
+        }
         // Known by the voice alone, it may be another's, much alike: nothing is told of how that
         // face stood.
         let heard = serde_json::json!({"kind": "heard", "at_us": 60 * S, "ref": "l-1",
