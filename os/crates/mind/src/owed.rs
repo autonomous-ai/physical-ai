@@ -36,7 +36,7 @@
 //!   kept. Heard to there and no further, they aren't begun again: the model's words tell the rest, when the
 //!   internet is back, knowing what they heard.
 use crate::acts::{Actors, SCHEDULE_CALL, WORK_TOLD, WORK_WORD};
-use crate::held::{self, RestIs, SaidTo, split};
+use crate::held::{RestIs, SaidTo, split};
 use crate::model::Ask;
 use crate::skill_yes;
 use crate::timers::To;
@@ -3720,7 +3720,7 @@ mod tests {
         assert!(worded(&mind, &ask).await.said);
         *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
         *room.heard.lock().unwrap() = Some(14);
-        let speaks = held::Speaks {
+        let speaks = crate::held::Speaks {
             by: crate::Sayer {
                 person: now.tasks[0].person.clone(),
                 ..crate::Sayer::default()
