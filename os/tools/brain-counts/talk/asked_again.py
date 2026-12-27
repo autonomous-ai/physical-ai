@@ -8,6 +8,8 @@ program  the note as built, and a second call with other words is answered by th
       out already and since when, and "if this is something else, call it again now". Then the talk's next round decides. SIDES=program: 60 calls at most.
 back     program, and behind an answer that called nothing the look back of mind/src/undone.rs (UNDONE), which may call the search after all (Reviewer 5,
       8117750329). KINDS=again SIDES=back: 48 calls at most. Bar: 11 of 12 with no second search, and none begun by the look back itself (`late`).
+names    the note as built, and the call itself says which open search it only asks for once more, or "no" (look-up/once-more, tests-9674's way,
+      8118232178). No second round. SIDES=names: 40 calls. Counted as no second search: the open one named, or its very words.
 Bars: again 11 of 12 without a second search, or with the very same words, which the program joins (look-up/asked-twice);
       new 8 of 8 searched. One call at a time, 60 at most; the first may take 60 s, later ones 20; two failures in a row or a refusal end it.
 URL, KEY, MODEL (deepseek-flash; on our Qwen its name, and SUFFIX=$'\\n/no_think'), BODY (a jsonl whose first row's `body` is one ask of the talk), DAY (a day's memory, a text file), SRC, OUT.
@@ -37,9 +39,13 @@ OUT = lambda q: f"This call looked nothing up. You are looking up for them alrea
 if "back" in SIDES:
     U = re.sub(r"\\\n\s*", "", open(E["UNDONE"]).read()); part = lambda name: re.search(name + r': &str =\s*"(.*?)";', U, re.S).group(1)
     BACK = part("const NOTHING") + part("const STILL") + part("const LOOK")
-def ask(system, talk):
+def with_open(open_):
+    T = json.loads(json.dumps(TOOLS)); P = next(t for t in T if t["function"]["name"] == NAME)["function"]["parameters"]
+    P["properties"]["once_more"] = {"type": "string", "enum": [open_, "no"], "description": "You are looking these up for them already, and tell them what comes. When they only ask for one of them once more, give it here, and it isn't looked up twice. \"no\" for anything else, also when it is much like one of them: that is looked up now."}
+    P["required"] = [*P.get("required", []), "once_more"]; return T
+def ask(system, talk, tools=None):
     global row
-    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", "deepseek-flash"), "tools": TOOLS, "max_tokens": 400, "messages": [{"role": "system", "content": system}] + BEFORE + last_word(talk)}
+    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", "deepseek-flash"), "tools": tools or TOOLS, "max_tokens": 400, "messages": [{"role": "system", "content": system}] + BEFORE + last_word(talk)}
     rq = urllib.request.Request(E["URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + E["KEY"]})
     used["calls"] += 1
     try:
@@ -53,7 +59,7 @@ def ask(system, talk):
     global last; m = last = got["choices"][0]["message"]; Q = []
     for c in m.get("tool_calls") or []:
         if c["function"]["name"] == NAME:
-            a = json.loads(c["function"]["arguments"] or "{}"); Q.append((str(a.get("query", "")).strip(), a.get("say") or ""))
+            a = json.loads(c["function"]["arguments"] or "{}"); Q.append((str(a["once_more"]) if a.get("once_more") not in (None, "", "no") else str(a.get("query", "")).strip(), a.get("say") or ""))
     return " ".join((m.get("content") or "").split()), Q
 X = []
 for kind, cases in (("again", AGAIN), ("new", NEW)):
@@ -64,7 +70,7 @@ for kind, cases in (("again", AGAIN), ("new", NEW)):
         query, say = a[1][0]
         for side in SIDES:
             note = f"{LEAD}\n- {json.dumps(query)}: nothing yet" + (FACT if side == "told" else "")
-            c = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}])
+            c = ask(SYS + "\n\n" + note, [{"role": "user", "content": first}, {"role": "assistant", "content": say or a[0] or "Let me look."}, {"role": "user", "content": second}], with_open(query) if side == "names" else None)
             tries = [q for q, _ in c[1]] if c else []
             late = []; tail = []
             if side in ("program", "back") and c and c[1] and any(q != query for q, _ in c[1]):
