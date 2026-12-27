@@ -691,10 +691,13 @@ async fn needed(mind: &crate::Mind, request: &str, job: &str, fact: String) -> O
         job = json!(job),
         fact = fact
     );
-    let pieces = model.ask(crate::model::Ask {
-        messages: vec![json!({"role":"user","content":text.trim_end()})],
-        tools: Vec::new(),
-    });
+    let pieces = model.ask(
+        crate::model::Ask {
+            messages: vec![json!({"role":"user","content":text.trim_end()})],
+            ..crate::model::Ask::default()
+        }
+        .of("whether a fact goes with a job", crate::model::A_WORD),
+    );
     choice(pieces).await
 }
 
