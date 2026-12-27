@@ -4904,12 +4904,10 @@ mod tests {
         act.hold_at = Some((now, Vec::new()));
         act.world_at = Some((now, Vec::new()));
         act.world_seen = Some(json!({}));
-        let (says_it, said_it) = std::sync::mpsc::channel();
         let speaks = thread::spawn(move || {
             let goal = voice.recv_goal(Duration::from_secs(9)).unwrap().unwrap();
             let heard = (goal.call_id.clone(), goal.body.clone());
             let says = voice.accept(goal).unwrap();
-            says_it.send(()).unwrap();
             let back = voice.recv_cancel(Duration::from_secs(9)).unwrap().unwrap();
             assert_eq!(back.goal_id, says);
             let cut = json!({"outcome": "cut"});
@@ -4935,19 +4933,15 @@ mod tests {
                     .unwrap();
             let back = json!({"id": "w1", "at_us": now, "from": from,
                 "action": {"kind": "withdraw", "what": "p1", "args": {"source": source}}});
-            let mut call = |id, ask| client.call(id, &ask, Duration::from_secs(5)).unwrap();
-            let asked = call("p1", body);
-            said_it.recv_timeout(Duration::from_secs(9)).unwrap();
-            [asked, call("w1", back)]
+            [("p1", body), ("w1", back)]
+                .map(|(id, ask)| client.call(id, &ask, Duration::from_secs(5)).unwrap())
         });
         while !asker.is_finished() {
             act.poll(pai_ipc::monotonic_us());
             thread::sleep(Duration::from_millis(1));
         }
-        // Whether a skill's line fits is asked first; no `pai-mind` is there to say, so it is said.
-        let first = if from == "skill" { "waits" } else { "given" };
-        for (answer, turn) in asker.join().unwrap().iter().zip([first, "given"]) {
-            assert_eq!(answer["turn"], json!(turn), "{from}: {answer}");
+        for answer in asker.join().unwrap() {
+            assert_eq!(answer["turn"], json!("given"), "{from}: {answer}");
         }
         let (id, said) = speaks.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);

@@ -167,7 +167,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
 
 ## The rank and the turns
 
-A skill's line that nobody asked for is said only if it fits: as its turn comes `pai-act` asks `pai-mind` whether others are talking with each other and whether the words can wait, and passes it over as `others_are_talking` ([0.394](contract/0.394.md)). A line a person asked for, one for safety, and a program's are asked of nobody.
+A skill's line that nobody asked for is said only if it fits: as its turn comes `pai-act` asks `pai-mind` whether others are talking with each other and whether the words can wait, and passes it over as `others_are_talking` ([0.394](contract/0.394.md)). A line a person asked for or may have asked for (a job's late answer names no run), one for safety, and a program's are asked of nobody; a note is weighed as `pai-mind` words it.
 
 One fixed order decides who goes first on a device (`pai_msgs::rank`):
 
