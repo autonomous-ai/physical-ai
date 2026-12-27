@@ -22,6 +22,8 @@ use std::time::Duration;
 
 /// The function's name, as the model calls it.
 pub const NAME: &str = "status";
+/// The current lamp's own inventory, assembled by the talk for a person's line.
+pub const ABILITIES: &str = "abilities";
 /// What it runs on itself, which the mind alone can tell: beside [`OF`].
 pub const YOURSELF: &str = "yourself";
 /// Read by the talk alone on a speaker's own line.
@@ -34,7 +36,9 @@ pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": "Read what is set up, and what you run on yourself, when someone asks about it. \"accounts\": which of their \
+        "description": "Read what is set up, and what you run on yourself, when someone asks about it. \"abilities\": what you can do here now. \
+            Give an example that is ready. An installed skill may be paused or lack a link. Name private links or computers only if asked. \
+            \"accounts\": which of their \
             accounts are linked to you, as mail, calendar or notes; they link one in the app. \"computer\": whether \
             Harness is signed in, the computers and agents work can go to, which are on, and where \
             new work goes now. \
@@ -44,7 +48,7 @@ pub fn tool() -> Value {
             \"visit_sharing\": whether the person asking lets you tell others they came by. Their own permission, read in private. \
             \"yourself\": which language model you think with, and which agent (Hermes, OpenClaw) does your longer jobs.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string",
-                "enum": ([&OF[..], &[YOURSELF, VISITS]].concat())}},
+                "enum": ([&OF[..], &[YOURSELF, VISITS, ABILITIES]].concat())}},
             "required": ["of"]},
     }})
 }

@@ -11,6 +11,7 @@
 //!
 //! The contract's mind types are not in `pai_msgs` yet, so [`Line`] and [`Decision`] are defined here,
 //! with the contract's names and shapes, until they are.
+mod abilities;
 pub mod acts;
 pub mod aloud;
 pub mod app_phrases;
@@ -5092,6 +5093,15 @@ impl Mind {
     /// A `status` the model called: what is set up, as the program that holds it says. A read, as a
     /// search is.
     async fn status(&self, line: &Line, call: &Call, answer: &mut Answer) -> Value {
+        if call.args["of"] == status::ABILITIES {
+            if line.is_note()
+                || answer.several.mixed()
+                || call.args.as_object().is_none_or(|a| a.len() != 1)
+            {
+                return status::none(status::why::NOT_THEIRS);
+            }
+            return self.abilities(line, answer.marks.acts()).await;
+        }
         if call.args["of"] == status::VISITS {
             if line.is_note()
                 || answer.several.mixed()

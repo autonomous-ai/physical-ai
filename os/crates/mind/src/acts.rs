@@ -690,6 +690,24 @@ pub struct Listed {
 }
 
 impl Listed {
+    /// The switches as they stand on this reading, with the same pauses as a switch lookup.
+    pub(crate) fn switches(&self, now_us: u64, here: Option<&PauseClock>) -> Value {
+        if self.turnable.is_empty() {
+            return crate::status::told(crate::status::none(crate::status::why::AWAY));
+        }
+        let mut switches = json!({});
+        for (name, _) in &self.turnable {
+            let state = self.states.iter().find(|state| &state.name == name);
+            switches[name] = json!(
+                state
+                    .and_then(|s| s.status(now_us, here))
+                    .as_deref()
+                    .unwrap_or("on")
+            );
+        }
+        switches
+    }
+
     /// Only active pauses need the local zone. Read it on the same blocking worker as the list.
     pub(crate) fn pause_clock(&self) -> Option<PauseClock> {
         if !self.states.iter().any(|state| state.rest.is_some()) {

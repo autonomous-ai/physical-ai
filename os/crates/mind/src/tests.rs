@@ -27893,3 +27893,173 @@ async fn the_first_question_and_the_switch_read_agree_about_a_short_pause() {
         assert!(!text.contains("off_until_tomorrow"), "{text}");
     }
 }
+
+/// What the talk actually receives, including the same question on differently set up lamps.
+/// The model is scripted to ask for the read. No spoken answer is used as evidence.
+#[tokio::test]
+async fn abilities_on_ten_lamps() {
+    struct Lamp(usize, Mutex<Vec<String>>);
+    impl Senses for Lamp {
+        fn world(&self) -> Option<Value> {
+            Some(match self.0 {
+                3 => {
+                    json!({"self":{"unwell":[{"part":"body","says":"offline","level":pai_msgs::Level::Error,"since_us":1}]}})
+                }
+                _ => standing(),
+            })
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+            let acts: pai_msgs::ActLibrary = serde_json::from_value(json!({"acts":[
+                {"name":"peek","digest":"a".repeat(64),"line":"Peek out."},
+                {"name":"dance_529","digest":"b".repeat(64),"line":"Dance."},
+                {"name":"blink","digest":"c".repeat(64),"line":"Blink.","reflex":true}
+            ]}))
+            .unwrap();
+            acts.check().unwrap();
+            Arc::new(acts)
+        }
+        fn accounts(&self, line: &str) -> Value {
+            self.1.lock().unwrap().push(line.to_owned());
+            match self.0 {
+                4 => status::accounts(json!({"linked":[{"name":"Gmail","cant_read":true}]})),
+                5 => status::accounts(json!({"linked":[{"name":"Google Calendar","ended":true}]})),
+                6 => status::none(status::why::NOT_THEIRS),
+                _ => status::accounts(json!({"linked":[]})),
+            }
+        }
+        fn skills_listed(&self) -> acts::Listed {
+            acts::Listed::of(&json!({"skills":[
+                {"skill":"sit-back","does":"Posture.","turned":if self.0==9 {"off"} else {"on"}},
+                {"skill":"stretch","does":"Stretch.","turned":"off_until_tomorrow"}
+            ]}))
+        }
+        fn status(&self, of: &str) -> Value {
+            match of {
+                status::SETTINGS => status::settings(
+                    None,
+                    None,
+                    None,
+                    true,
+                    Some(&pai_msgs::ConsentState::default()),
+                ),
+                status::COMPUTER if self.0 == 7 || self.0 == 8 => status::computer(&json!({
+                    "signed_in":"yes","remote_default":(self.0==8).then(||json!({"computer":"studio","agent":"codex"})),
+                    "targets":[{"alias":"studio","name":"Studio","engine":"codex","status":if self.0==7 {"online"}else{"offline"}}]})),
+                _ => status::computer(&json!({"signed_in":"no","targets":[]})),
+            }
+        }
+    }
+    for _ in 0..2 {
+        for (i, words) in [
+            "What can I try straight out of the box?",
+            "Which tricks do you know?",
+            "Could you dance now?",
+            "Can you read my new mail?",
+            "Can you see tomorrow's calendar?",
+            "Which accounts are linked?",
+            "Where will my first job run?",
+            "Can Codex run on Studio now?",
+            "Will you remind me to sit back?",
+            "With the camera open, can you read my expression?",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let model = Scripted::new(vec![
+                Turn::says(&[]).calling(status::NAME, json!({"of":status::ABILITIES})),
+                Turn::says(&["Okay."]),
+            ]);
+            let lamp = Arc::new(Lamp(i + 1, Mutex::default()));
+            let mind = Mind::new(
+                model.clone(),
+                lamp.clone(),
+                Arc::new(Kept::default()),
+                Stage::none(),
+            );
+            let (decision, _) = hear(&mind, line("l-first", words)).await;
+            assert!(decision.acts.is_empty());
+            let readings = told_of_acts(&model);
+            assert_eq!(readings.len(), 1);
+            let read = &readings[0];
+            assert_eq!(read["ok"], true, "{read}");
+            assert_eq!(*lamp.1.lock().unwrap(), ["l-first"]);
+            match i + 1 {
+                1 => {
+                    assert_eq!(read["accounts"]["linked"], json!([]));
+                    assert_eq!(read["computer"]["signed_in"], "no");
+                    assert_eq!(read["computer"]["computers"], json!([]));
+                }
+                2 => assert_eq!(read["moves"]["in_library"], json!(["peek", "dance_529"])),
+                3 => assert_eq!(read["moves"], status::none("body offline")),
+                4 => assert_eq!(read["accounts"]["you_cant_read"], json!(["Gmail"])),
+                5 => {
+                    assert_eq!(read["accounts"]["linked"], json!([]));
+                    assert_eq!(
+                        read["accounts"]["have_to_be_linked_again"],
+                        json!(["Google Calendar"])
+                    );
+                }
+                6 => assert_eq!(read["accounts"], status::none(status::why::NOT_THEIRS)),
+                7 => {
+                    assert_eq!(read["computer"]["computers"][0]["online"], true);
+                    assert_eq!(read["computer"]["work_goes_to"], "robot");
+                }
+                8 => {
+                    assert_eq!(read["computer"]["computers"][0]["online"], false);
+                    assert_eq!(read["computer"]["work_goes_to"], "codex on Studio");
+                }
+                9 => {
+                    assert_eq!(
+                        read["skill_switches"]["sit-back"],
+                        "off until turned back on"
+                    );
+                    assert_eq!(
+                        read["skill_switches"]["stretch"],
+                        "paused, exact end unknown"
+                    );
+                }
+                10 => {
+                    assert_eq!(read["seeing"]["camera"], "open");
+                    assert_eq!(read["seeing"]["may_read_faces"], false);
+                    assert_eq!(read["seeing"]["may_notice_what_people_do"], false);
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+}
+
+/// No outside line id can be used for the account check, and a program note has no speaker.
+#[tokio::test]
+async fn abilities_need_the_persons_own_line() {
+    for (note, args) in [
+        (true, json!({"of":"abilities"})),
+        (false, json!({"of":"abilities","line":"other"})),
+    ] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(status::NAME, args),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Given {
+                world: Some(standing()),
+                recalled: vec![],
+                recall_wait: Duration::ZERO,
+            }),
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        let mut asked = line("l-own", "What can you do?");
+        asked.note = note;
+        let (decision, _) = hear(&mind, asked).await;
+        assert!(decision.acts.is_empty());
+        assert_eq!(
+            told_of_acts(&model),
+            [status::none(status::why::NOT_THEIRS)]
+        );
+    }
+}
