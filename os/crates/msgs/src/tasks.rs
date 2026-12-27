@@ -388,7 +388,7 @@ pub struct TaskWork {
     pub note: Option<String>,
     /// Why it failed before its agent had it, as the tasks part names it
     /// (`folder_missing`, `busy`): then there is no `note`. Of work still under
-    /// way [`Self::NOT_STOPPED`], until whoever asked for its stop was told.
+    /// way [`Self::NOT_STOPPED`], even once its stop failure was heard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
     /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked

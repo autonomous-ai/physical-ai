@@ -456,9 +456,12 @@ struct Stop {
     /// Whoever asked was told `unconfirmed`, or nothing: that it stopped is news to them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     late: bool,
-    /// It couldn't be stopped and goes on: the number of that word, until they were told it.
+    /// The worker couldn't be stopped. It still has no permission to act.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     given_up: Option<u64>,
+    /// Acknowledging that news never cancels the person's stop.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    failure_told: bool,
 }
 
 /// Who asked for a task and when ([`TasksProgress`]), kept from its start.
@@ -2152,6 +2155,7 @@ impl<P: Persistence> Engine<P> {
                 // Whoever asked got no answer.
                 if let Some(stop) = &mut task.stop
                     && !stop.late
+                    && stop.given_up.is_none()
                 {
                     stop.late = true;
                     changed = true;
@@ -3243,8 +3247,13 @@ impl<P: Persistence> Engine<P> {
             return self.reply(json!({"id":id,"word":word,"told":true}));
         }
         let task = &mut next.tasks[find(&self.state, id)?];
-        let given_up = |stop: &mut Stop| stop.given_up == Some(word);
-        if task.stop.take_if(given_up).is_some() {
+        if let Some(stop) = &mut task.stop
+            && stop.given_up == Some(word)
+        {
+            if stop.failure_told {
+                return self.reply(json!({"id": id, "word": word, "told": true}));
+            }
+            stop.failure_told = true;
             task.updated = at;
             self.save(next)?;
             return self.reply(json!({"id": id, "word": word, "told": true}));
@@ -3571,6 +3580,7 @@ impl<P: Persistence> Engine<P> {
             asked: at.clone(),
             late: false,
             given_up: None,
+            failure_told: false,
         });
         task.updated = at;
         self.save(next)
@@ -4469,11 +4479,14 @@ impl<P: Persistence> Engine<P> {
         let theirs = kept && wants_news && !task.no_news;
         let late = task.stop.as_ref().is_some_and(|stop| stop.late);
         let untold = untold.filter(|_| theirs && (status != WorkStatus::Stopped || late));
-        // That it couldn't be stopped, while it goes on.
-        let given_up = (task.stop.as_ref())
-            .and_then(|stop| stop.given_up)
-            .filter(|_| theirs && status == WorkStatus::Started && untold.is_none());
-        let untold = untold.or(given_up);
+        // The failure remains true after it was heard. Only a late failure
+        // still due to the person adds a word to the work report.
+        let failed_stop = task
+            .stop
+            .as_ref()
+            .filter(|stop| status == WorkStatus::Started && stop.given_up.is_some());
+        let news = failed_stop.filter(|stop| theirs && stop.late && !stop.failure_told);
+        let untold = untold.or_else(|| news.and_then(|stop| stop.given_up));
         if before {
             let seen_now = task.observations.last().map(|seen| &seen.observed.boot_id);
             let owed = asked.owed || seen_now == Some(&now.boot_id);
@@ -4505,7 +4518,7 @@ impl<P: Persistence> Engine<P> {
             on: None,
             goal: words(&task.launch.prompt).filter(|_| kept),
             note: note.and_then(words).filter(|_| kept),
-            why: match given_up {
+            why: match failed_stop {
                 Some(_) => Some(TaskWork::NOT_STOPPED.into()),
                 None => (task.dispatch.code.clone())
                     .filter(|_| status == WorkStatus::Failed && end.is_none()),
@@ -4938,7 +4951,6 @@ impl<P: Persistence> Engine<P> {
                     if state != CloseState::Refused {
                         task.close = None;
                     }
-                    task.stop = task.stop.take().filter(|stop| stop.late);
                     if let Some(stop) = &mut task.stop {
                         stop.given_up = Some(word);
                     }
@@ -7916,6 +7928,57 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_refused_computer_stop_never_returns_permission_to_the_worker() {
+        for late in [false, true] {
+            let (mut engine, memory) = opened();
+            let id = accepted(&mut engine, 10);
+            engine.state.tasks[0].asked.as_mut().unwrap().cause = Some("line-1".into());
+            let check = |engine: &Engine<Memory>, at, pending: bool| {
+                let report = engine.progress(&clock(at), &BTreeSet::new(), None);
+                report.check().unwrap();
+                let work = &report.tasks[0];
+                assert!(work.stop_requested && !work.may_act());
+                assert_eq!(work.awaiting_stop(), pending);
+                assert_eq!(
+                    work.why.as_deref(),
+                    (!pending).then_some(TaskWork::NOT_STOPPED)
+                );
+                let mut questions = crate::person_asks::Asks::default();
+                assert_eq!(
+                    questions.ask(&report, id, ("Which station?", &[]), 100),
+                    Err("not_running")
+                );
+                work.untold
+            };
+            stop(&mut engine, id, 20).unwrap();
+            let job = engine.begin_stop(&clock(21)).unwrap().unwrap();
+            assert_eq!(check(&engine, 21, true), None);
+            if late {
+                engine.stop_is_late(id, &clock(22)).unwrap();
+            }
+            engine
+                .finish_close(&job, Ok(Closed::Refused), &clock(23))
+                .unwrap();
+            assert_eq!(engine.stop_outcome(id), Some("cannot_stop"));
+            if late {
+                let word = check(&engine, 25, false).unwrap();
+                engine.work_told(STORE, id, word, &clock(26)).unwrap();
+                engine.work_told(STORE, id, word, &clock(27)).unwrap();
+            }
+            assert_eq!(check(&engine, 27, false), None);
+            engine = Engine::open(memory, targets(), STORE, RESTART, &clock(28)).unwrap();
+            assert_eq!(check(&engine, 29, false), None);
+            observe(&mut engine, id, "Finished.", 30);
+            let done = engine.progress(&clock(31), &BTreeSet::new(), None);
+            done.check().unwrap();
+            let work = &done.tasks[0];
+            assert_eq!(work.status, WorkStatus::Done);
+            assert!(!work.stop_requested && work.why.is_none());
+            assert!(work.untold.is_some());
+        }
+    }
+
     /// It couldn't be stopped after whoever asked was answered: that it goes on is news to them, told
     /// once. A later stop is news of its own, and work that ends meanwhile is told as ended.
     #[test]
@@ -7960,7 +8023,9 @@ mod tests {
                     .progress(&clock(at), &BTreeSet::new(), None)
                     .tasks
                     .remove(0);
-                assert_eq!((work.untold, work.why), (None, None));
+                assert_eq!(work.untold, None);
+                assert_eq!(work.why.as_deref(), Some(TaskWork::NOT_STOPPED));
+                assert!(!work.may_act() && !work.awaiting_stop());
             }
         }
         assert_ne!(words[0], words[1]);
