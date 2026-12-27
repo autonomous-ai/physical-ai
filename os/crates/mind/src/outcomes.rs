@@ -80,8 +80,8 @@ pub enum Began {
     Reported(Report),
     /// A failure arrived ahead of the work report that will tell it.
     AwaitingFailure,
-    /// The `pai-tasks` that had the ask is gone, and the one there now knows of no such work.
-    Lost,
+    /// A new publisher has no row for the ask. Its end can still be on the bus.
+    MissingAfterRestart,
 }
 
 /// What each ask came to, and a wake for whoever waits on one.
@@ -215,7 +215,7 @@ impl Kept {
                 }
                 Some(work) => Some(Began::Begun(work.on.clone())),
                 None => (said.works.as_ref().and_then(|report| report.since_us) > Some(at_us))
-                    .then_some(Began::Lost),
+                    .then_some(Began::MissingAfterRestart),
             }
         })
     }
@@ -237,16 +237,21 @@ impl Kept {
         until: Instant,
         bus: &Bus,
     ) -> Option<Began> {
-        let reply = self.began(ask, at_us, until).or_else(|| {
-            // A refusal before dispatch can have no task row. Its end was
-            // saved before publication, even when this listener missed it.
+        let reply = self.began(ask, at_us, until);
+        // A refusal may never have had a row. A restarted publisher's
+        // snapshot may also omit an end already saved on the bus.
+        let saved = || {
             let list = pai_ipc::act_ends::held(bus, "tasks").ok()??;
             let act = list.end_of(ask)?;
             act.check().ok()?;
             let end = act.end().filter(|end| end.who == pai_msgs::Actor::Tasks)?;
             self.keep_for(end, act.task);
             self.began(ask, at_us, Instant::now())
-        })?;
+        };
+        let reply = match reply {
+            None | Some(Began::MissingAfterRestart) => saved().or(reply),
+            _ => reply,
+        }?;
         if !matches!(reply, Began::AwaitingFailure | Began::Not(_)) {
             return Some(reply);
         }
@@ -665,7 +670,22 @@ mod tests {
             let until = Instant::now() + Duration::from_secs(2);
             assert_eq!(live.began(ask, 1, until), Some(expected.clone()));
             let late = Kept::default();
-            assert_eq!(late.reply_to(ask, 1, Instant::now(), &bus), Some(expected));
+            assert_eq!(
+                late.reply_to(ask, 1, Instant::now(), &bus),
+                Some(expected.clone())
+            );
+            // An empty report from a new publisher must not hide a saved end.
+            let restarted = Kept::default();
+            restarted.works(
+                serde_json::from_value(json!({
+                    "store_id":"a".repeat(32),"since_us":2,"tasks":[]
+                }))
+                .unwrap(),
+            );
+            assert_eq!(
+                restarted.reply_to(ask, 1, Instant::now(), &bus),
+                Some(expected)
+            );
         }
     }
 

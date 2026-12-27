@@ -9793,7 +9793,7 @@ fn work_is_asked_for_once_and_known_to_have_begun_or_not() {
     };
     assert_eq!((&asked.id, why.as_str()), (&refused.id, "folder_missing"));
     assert_eq!((late(0).len(), unanswered()), (0, 1));
-    // Lost with the pai-tasks that had it, it is asked again under its number, once for each time.
+    // The new publisher has no row or saved end. Retry under the same number.
     works(lost.at_us + 1, json!([]));
     assert!(late(0).is_empty() && late(0).is_empty());
     let again = seen();

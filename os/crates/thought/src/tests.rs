@@ -1944,12 +1944,11 @@ async fn a_skill_it_asked_for_is_told_until_it_is_over() {
     }
 }
 
-/// One that `pai-tasks` took and lost as it restarted is told as lost: the new one, which began
-/// after the ask, names no work for it. The one that was there at the ask may still begin it.
+/// A new publisher that names no work for the ask cannot say how it ended.
 #[tokio::test]
-async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
+async fn a_skill_missing_after_a_restart_has_an_unknown_outcome() {
     let own = "seeing: a desk\nlistening: nothing\nactions:\n- task: be a storm {\"skill\": \"act-it-out\"}";
-    for (since_us, waits, lost) in [
+    for (since_us, waits, missing) in [
         (1_500_000, false, false),
         (2_500_000, false, true),
         // Its work waits its turn there: neither lost nor begun.
@@ -1978,11 +1977,11 @@ async fn a_skill_lost_in_a_restart_of_the_tasks_part_is_told_as_lost() {
         tokio::time::sleep(Duration::from_millis(20)).await;
         let asked = model.asked();
         // Still to be answered: the clock's next step waits for it.
-        assert_eq!(asked.len(), if lost { 3 } else { 2 });
-        if lost {
+        assert_eq!(asked.len(), if missing { 3 } else { 2 });
+        if missing {
             let told = &asked[2].words;
-            let dropped = "your act: task be a storm (dropped, lost in a restart, your ask)";
-            assert!(told.contains(dropped), "{told}");
+            let unknown = "your act: task be a storm (outcome unknown after a restart, your ask)";
+            assert!(told.contains(unknown), "{told}");
             assert!(!told.contains("not begun yet"), "{told}");
         }
     }

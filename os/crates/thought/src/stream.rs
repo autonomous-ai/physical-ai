@@ -2253,8 +2253,8 @@ impl Stream {
         self.happens(came_us, at_us, What::Act(act));
     }
 
-    /// The skills its own steps asked for that have begun since the last look, each told once, and
-    /// those lost as `pai-tasks` ended: one that began after the ask never had it.
+    /// What became of its skill requests, once each. A new publisher may
+    /// have no row for one, which leaves its outcome unknown.
     fn begun(&mut self, view: &View, now_us: u64) -> Vec<Did> {
         let Some(works) = &view.works else {
             return Vec::new();
@@ -2283,7 +2283,7 @@ impl Stream {
                 }
                 Some(_) => format!("began, {}, your ask", start.skill),
                 None if works.since_us > Some(start.at_us) => {
-                    "dropped, lost in a restart, your ask".to_owned()
+                    "outcome unknown after a restart, your ask".to_owned()
                 }
                 None => return true,
             };
