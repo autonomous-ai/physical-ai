@@ -2190,6 +2190,54 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));
 }
 
+/// At the pause the reader had no times yet, and the judge took "Hey, Lynn" for somebody else. With the end of the line comes the
+/// word at which the name's sound was: that is another question of the same words, and its answer counts. Known at the pause
+/// already, it is asked once.
+#[tokio::test]
+async fn the_word_a_sound_was_at_is_asked_about_though_the_words_are_the_same() {
+    for (name, at_the_pause, asked) in [("word-late", None, 2), ("word-known", Some(1), 1)] {
+        let to_whom = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
+        let model = Arc::new(AtAPause {
+            to_whom: to_whom.clone(),
+            finished: Scripted::new((0..4).map(|_| Turn::says(&["done"])).collect()),
+        });
+        let mut lamp = Lamp::new(name, Some(model));
+        lamp.room();
+        let (topic, of) = (
+            pai_msgs::NameHeard::TOPIC,
+            pai_msgs::NameHeard::declaration(),
+        );
+        let mut nears = lamp.bus.publisher_declared(topic, &of, "name").unwrap();
+        let start_us = monotonic_us();
+        nears
+            .publish_json(start_us, &json!({"score": 0.87, "ago_ms": 0}))
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        for (word, r#final) in [(at_the_pause, false), (Some(1), true)] {
+            let mut line = json!({"line": "l-1", "final": r#final, "called": {"open": false, "why": null}, "who": null,
+                "start_us": start_us, "words": "Hey, Lynn. What's new?", "sound": {"for_ms": 900, "heard_by": "nova"}});
+            if let Some(word) = word {
+                line["name_in_line"] = json!({"word": word});
+            }
+            if !r#final {
+                line["until_us"] = (start_us + 900_000).into();
+            }
+            lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+        let called = lamp.settled("l-1").await.called.open;
+        let marked: Vec<bool> = (to_whom.asked().iter())
+            .map(|ask| {
+                ask.words.contains(
+                    "Lynn [the reader's word; the sound here was like your name, 87 of 100]",
+                )
+            })
+            .collect();
+        assert_eq!(marked.len(), asked, "{name}: {marked:?}");
+        assert_eq!((marked.last(), called), (Some(&true), asked == 2), "{name}");
+    }
+}
+
 /// Somebody calls it by name while an alarm is due, and the message with their words is lost on the way. The judge and the
 /// voice's own desk together: nothing is said as long as those words may still come, and then the call is settled as one
 /// nobody could read. So the alarm is heard, with no other line in between (the laptop team and Reviewer 6 on #13006, 27 Dec).

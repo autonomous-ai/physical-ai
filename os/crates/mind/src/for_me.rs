@@ -142,6 +142,8 @@ pub(crate) struct Room {
     turned: Option<Turned>,
     view: View,
     sounds: Sounds,
+    /// At which of the words the name's sound is told, if it is.
+    name_at: Option<u16>,
     before: Vec<(u64, Who)>,
     words: String,
     saying: Option<String>,
@@ -178,6 +180,7 @@ impl Room {
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
             && self.sounds.name_heard() == now.sounds.name_heard()
+            && self.name_at == now.name_at
             && self.same_speakers(gone, now, same_source)
     }
 
@@ -243,6 +246,7 @@ impl Heard {
             turned: self.turned,
             view: self.view,
             sounds: self.sounds,
+            name_at: self.name_at.filter(|_| self.at_its_word().is_some()),
             before: self
                 .before
                 .iter()
