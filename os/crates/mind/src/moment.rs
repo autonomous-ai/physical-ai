@@ -1979,7 +1979,7 @@ fn serve_with(
         runtime.spawn(async move {
             let _held = held;
             let mut request = Some(request);
-            let answer = move |taken: Taken| {
+            let mut answer = move |taken: Taken| {
                 if let Some(request) = request.take() {
                     let body = json!(pai_msgs::MindMomentReply {
                         taken: taken.taken,
