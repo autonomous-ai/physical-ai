@@ -687,6 +687,9 @@ pub(crate) fn paused(states: &[SkillState], now_us: u64) -> Vec<SkillState> {
         .collect()
 }
 
+/// What `Listed::by_itself` says beside one that is part of the lamp: no switch of it stands anywhere.
+const PART_OF_YOU: &str = "Part of you: nobody turns it off by asking.";
+
 /// What the lamp does by itself and how that stands, and which of its other skills aren't simply on. With only the
 /// switches told, "Do you remind me to drink water?" got "No, there's no water reminder set", and "Why do you ask me
 /// whether I've eaten?" "Did I ask you that?", with both skills on (the real lamp, 27 Dec).
@@ -704,11 +707,12 @@ pub(crate) fn skill_note(
     if !by_itself.is_empty() {
         text.push_str(
             "\n\nWhat you do by yourself when its moment comes: nobody has to have asked you for it, and none of it \
-             stands in their list of reminders. Each is on unless it says otherwise, and theirs to turn off and on \
-             again (turn_skills). After a pause you do it again, with no fixed time.",
+             stands in their list of reminders. \"The lamp\" is you. Each is on unless it says otherwise, and theirs \
+             to turn off and on again (turn_skills) unless it is part of you. After a pause you do it again, with no \
+             fixed time.",
         );
-        for (name, when) in by_itself {
-            text.push_str(&format!("\n- {name}: {when}"));
+        for (name, does) in by_itself {
+            text.push_str(&format!("\n- {name}: {does}"));
             if let Some(status) = status(name) {
                 text.push_str(&format!(" Now: {status}."));
             }
@@ -732,7 +736,9 @@ pub struct Listed {
     pub paged: Vec<crate::tasks::Paged>,
     /// Those a person can turn off or on, each with what it does: never one that is part of the robot itself.
     pub turnable: Vec<(String, String)>,
-    /// Those of them that the lamp does by itself when their moment comes, each with what it is and for whom.
+    /// All that the lamp does unasked, whoever starts it, each in the words a person would use for it. Picked out by
+    /// `when`, the sentence the thinking goes by, this left out what another program starts, and a person's own words
+    /// were nowhere in it: "for bed" was "that the day is ending".
     pub by_itself: Vec<(String, String)>,
     pub(crate) states: Vec<SkillState>,
 }
@@ -783,6 +789,33 @@ impl Listed {
         }
     }
 
+    /// What the list of reminders leaves out, said in its own answer: that list is `pai-schedule`'s and knows only
+    /// what somebody set. "Do you remind me to drink water?" read it, found none, and got "No, nothing's set for
+    /// water"; "Not today with the water" read it too, and nothing was switched (the real lamp, 28 Dec). None where
+    /// the lamp does nothing by itself, or its skills couldn't be read.
+    pub(crate) fn beside_reminders(
+        &self,
+        now_us: u64,
+        here: Option<&PauseClock>,
+    ) -> Option<String> {
+        let each: Vec<String> = (self.by_itself.iter())
+            .map(|(name, _)| {
+                let state = self.states.iter().find(|state| &state.name == name);
+                match state.and_then(|state| state.status(now_us, here)) {
+                    Some(status) => format!("{name} ({status})"),
+                    None => format!("{name} (on)"),
+                }
+            })
+            .collect();
+        (!each.is_empty()).then(|| {
+            format!(
+                "These are only what somebody set. What you do by yourself stands apart, and goes on whatever is set \
+                 here: {}. Those are switched by turn_skills.",
+                each.join(", ")
+            )
+        })
+    }
+
     pub fn of(reply: &Value) -> Self {
         let listed: Vec<pai_msgs::SkillListed> =
             serde_json::from_value(reply["skills"].clone()).unwrap_or_default();
@@ -802,8 +835,14 @@ impl Listed {
                 })
                 .collect(),
             by_itself: (listed.iter())
-                .filter(|row| row.turned.is_some())
-                .filter_map(|row| Some((row.skill.clone(), row.when.clone()?)))
+                .filter_map(|row| {
+                    let does = row.by_itself.clone()?;
+                    let does = match row.turned {
+                        Some(_) => does,
+                        None => format!("{does} {PART_OF_YOU}"),
+                    };
+                    Some((row.skill.clone(), does))
+                })
                 .collect(),
             turnable: (listed.into_iter().filter(|listed| listed.turned.is_some()))
                 .map(|listed| (listed.skill, listed.does))

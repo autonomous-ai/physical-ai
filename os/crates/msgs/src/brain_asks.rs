@@ -881,6 +881,11 @@ pub struct SkillListed {
     /// word or at its set time, and a small act of the robot's own is its thinking's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+    /// What it does unasked, in the words a person would use for it, whoever starts it: the thinking, the
+    /// skill itself, its set time or another program (contract 0.512). One line of at most
+    /// [`SkillListed::WHEN_MOST`] bytes. Absent for one that waits to be asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_itself: Option<String>,
     /// A person can request it through its own function. The moment
     /// picker uses `when` independently. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -968,6 +973,13 @@ impl SkillListed {
         if (self.when.as_deref()).is_some_and(|when| !one_line(when, Self::WHEN_MOST)) {
             return invalid(format!(
                 "{}: when a skill is for is 1 to {} bytes, one line",
+                self.skill,
+                Self::WHEN_MOST
+            ));
+        }
+        if (self.by_itself.as_deref()).is_some_and(|does| !one_line(does, Self::WHEN_MOST)) {
+            return invalid(format!(
+                "{}: what a skill does by itself is 1 to {} bytes, one line",
                 self.skill,
                 Self::WHEN_MOST
             ));

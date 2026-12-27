@@ -3057,7 +3057,10 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
-        let when = pai_skills::moment::told(skill).and_then(|when| match when {
+        let told = pai_skills::moment::told(skill);
+        // Its author's `when` is for whoever picks its moment. What it does, a person would say as `does` has it.
+        let by_does = matches!(told, None | Some(pai_skills::moment::Told::Authors(_)));
+        let when = told.and_then(|when| match when {
             pai_skills::moment::Told::Authors(when) => one_line(&when),
             // What its author says it does stands first and whole: cut off behind the triggers' words,
             // nothing said what it was for.
@@ -3070,6 +3073,10 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
                 Some(format!("{does}{end} {}", one_line(&when)?))
             }
         });
+        let by_itself = skill.starts_unasked().then(|| match &when {
+            Some(when) if !by_does => when.clone(),
+            _ => does.clone(),
+        });
         // One trigger, one run: there is nothing to choose.
         let on = match skill.triggers.len() {
             1 => Vec::new(),
@@ -3079,6 +3086,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             skill: skill.name.clone(),
             does,
             when,
+            by_itself,
             asked: skill.tool.is_some(),
             page: skill.page,
             rest: engine.skill_rest(skill, now_us),
@@ -15095,6 +15103,35 @@ mod tests {
         // thinking's own small act.
         assert!(of("posture").when.is_some());
         assert_eq!(of("company-lean").when, None);
+        // What each does by itself is said in the words of `does`, or with its triggers for a file that says its
+        // moment nowhere else.
+        assert_eq!(
+            of("morning-mail").by_itself.as_ref(),
+            Some(&of("morning-mail").does)
+        );
+        assert_eq!(of("back-at-desk").by_itself, of("back-at-desk").when);
+        assert!(of("company-lean").by_itself.is_some());
+    }
+
+    /// Whatever the lamp does unasked says so, whoever starts it; what waits for a person's word doesn't.
+    #[test]
+    fn the_list_says_what_each_skill_does_by_itself() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let own = [
+            "light-out",
+            "bedtime-morning",
+            "startle",
+            "smoky-air",
+            "wind-down",
+        ];
+        let asked = ["pose", "mail", "look-for-things", "faq", "prepare-unplug"];
+        let engine = Engine::new(own.iter().chain(&asked).map(|name| load(name)).collect());
+        let list = listed(&engine);
+        for name in own.iter().chain(&asked) {
+            let one = list.iter().find(|one| one.skill == *name).unwrap();
+            assert_eq!(one.by_itself.is_some(), own.contains(name), "{name}");
+        }
     }
 
     /// Every skill that ships and may be put on by itself says when it is for in one sentence, so none

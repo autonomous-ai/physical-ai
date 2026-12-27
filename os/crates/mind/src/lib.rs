@@ -3861,6 +3861,12 @@ impl Mind {
                             here.as_ref(),
                         );
                     }
+                    if name == pai_schedule::tools::LIST && result["result"].is_object() {
+                        let (list, here) = self.skills_listed().await;
+                        if let Some(own) = list.beside_reminders(clock::now_us(), here.as_ref()) {
+                            result["result"]["not_in_this_list"] = own.into();
+                        }
+                    }
                     if name == remembered::CORRECT && result["ok"] == true {
                         result[acts::WAS] = put_aside(&result, &answer.kept);
                     }
