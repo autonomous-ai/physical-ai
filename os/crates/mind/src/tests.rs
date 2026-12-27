@@ -11287,6 +11287,122 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     assert_eq!(asked.join().unwrap(), (Ok(id), Ok(due)));
 }
 
+/// What came of a long job was put into one piece, which the voice refuses over 900 bytes: it was asked for again and
+/// again, and nobody heard a word of it (the test lamp, 27 Dec). It goes in pieces, every word once, its end with the
+/// last, and each mark with its words.
+#[test]
+fn a_long_result_goes_to_the_voice_in_pieces() {
+    use pai_bus::{action::Server, caller::Caller, service::Writer};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut voice = Server::bind_private_for_test(
+        &bus,
+        pai_msgs::SAY_ACTION,
+        pai_msgs::SAY_TYPE,
+        "voice",
+        &[Writer::new("pai-mind.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let words = |letters| "Chuyến tàu đêm rẻ nhất. ".chars().cycle().take(letters);
+    let results: Vec<String> = [300, 900, 901, 2_000, 4_000]
+        .into_iter()
+        .map(|letters| words(letters).collect())
+        .collect();
+    let told = results.clone();
+    let actors = acts::BusActors::with_outcomes(bus, Default::default());
+    let asked = std::thread::spawn(move || {
+        let say = |(nth, text): (usize, &String)| {
+            let at = u32::try_from(text.chars().count() - 1).unwrap();
+            let marks = [word_mark("m1", 3), word_mark("m2", at)];
+            let (id, due) = (format!("d-{nth}-s1"), acts::SaidFor::Due { rings: false });
+            actors.say(&id, "d-1", text, &marks, due, Duration::from_secs(3))
+        };
+        told.iter().enumerate().map(say).collect::<Vec<_>>()
+    });
+    for (nth, text) in results.iter().enumerate() {
+        let (mut said, mut marks, mut n) = (String::new(), Vec::new(), 0);
+        loop {
+            let goal = loop {
+                if let Some(goal) = voice.recv_goal(Duration::from_millis(100)).unwrap() {
+                    break goal;
+                }
+                assert!(!asked.is_finished(), "{nth}: {n} pieces came");
+            };
+            let piece: pai_msgs::TalkPiece = serde_json::from_value(goal.body.clone()).unwrap();
+            piece.check().unwrap();
+            n += 1;
+            assert_eq!((piece.talk, piece.n), (format!("d-{nth}-s1"), n));
+            let from = said.chars().count();
+            said.push_str(&piece.text);
+            for mark in &piece.marks {
+                let at = mark.at as usize;
+                assert!(from <= at && at < said.chars().count(), "{nth}: {at}");
+            }
+            marks.extend(piece.marks);
+            voice.accept(goal).unwrap();
+            if piece.ended.is_some() {
+                assert_eq!(piece.ended, Some(pai_msgs::AnswerEnd::Whole));
+                break;
+            }
+        }
+        assert_eq!(&said, text);
+        assert_eq!(marks.len(), 2, "{nth}");
+    }
+    assert!(asked.join().unwrap().iter().all(Result::is_ok));
+}
+
+/// A talk whose last piece never came has no end, and an alarm would wait behind it: with no answer to a later piece it
+/// is taken back, though the client that asked is gone.
+#[test]
+fn a_long_result_whose_next_piece_gets_no_answer_is_taken_back() {
+    use pai_bus::{action::Outcome, action::Server, caller::Caller, service::Writer};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut voice = Server::bind_private_for_test(
+        &bus,
+        pai_msgs::SAY_ACTION,
+        pai_msgs::SAY_TYPE,
+        "voice",
+        &[Writer::new("pai-mind.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let actors = acts::BusActors::with_outcomes(bus, Default::default());
+    let asked = std::thread::spawn(move || {
+        let (text, due) = ("A train. ".repeat(300), acts::SaidFor::Due { rings: false });
+        actors.say("d-1-s1", "d-1", &text, &[], due, Duration::from_secs(1))
+    });
+    let (mut taken, mut unanswered) = (None, Vec::new());
+    let back = loop {
+        if let Some(goal) = voice.recv_goal(Duration::from_millis(20)).unwrap() {
+            match taken {
+                None => taken = Some(voice.accept(goal).unwrap()),
+                Some(_) => unanswered.push(goal),
+            }
+        }
+        if let Some(back) = voice.recv_cancel(Duration::from_millis(20)).unwrap() {
+            break back;
+        }
+        assert!(!asked.is_finished(), "nothing was taken back");
+    };
+    assert_eq!(Some(&back.goal_id), taken.as_ref());
+    assert_eq!(unanswered.len(), 1, "no more of it comes");
+    let ended = json!({"outcome": "cancelled"});
+    voice
+        .finish(&back.goal_id, Outcome::Cancelled, &ended)
+        .unwrap();
+    assert_eq!(asked.join().unwrap().ok(), taken);
+}
+
 /// An answer goes to the action layer a piece at a time: the first is the whole talk's ask, with the
 /// line it answers and when it must have begun; what isn't said yet is taken back under its id. Off
 /// Linux only: there the client sends only to a socket `pai-act`'s user owns, which a test's server
