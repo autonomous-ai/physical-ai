@@ -389,13 +389,15 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// One piece of a talk, asked of the action layer as it is written (`act/ask`, contract 0.160).
     /// The first piece's ask is the whole talk's, caused by `cause`: `answers` is the line it
-    /// answers. Refused, by a short code: nobody hears it, nor any more of the talk.
+    /// answers, and `may_tell` names what its model was told of as due. Refused, by a short code: nobody
+    /// hears it, nor any more of the talk.
     fn say_piece(
         &self,
         _call_id: &str,
         _cause: &str,
         _piece: &pai_msgs::TalkPiece,
         _answers: &str,
+        _may_tell: &[String],
     ) -> Result<(), String> {
         Err("not_there".to_owned())
     }
@@ -1236,6 +1238,14 @@ fn closed(args: &Value) -> Option<String> {
 /// with this. Told as not known, where no answer came, it said so more often still (contract 0.226).
 pub fn not_taken(why: &str) -> Value {
     json!({"ok": false, "state": "not_done", "why": why})
+}
+
+/// What the model is told of a call whose arguments nobody can read. Taken as none, "ten minutes" was whatever the
+/// function does by itself.
+pub(crate) fn unreadable() -> Value {
+    let mut told = not_taken("arguments_unreadable");
+    told["next"] = "Nothing was done: what you wrote for it was cut off or no object. Call it once more, whole.".into();
+    told
 }
 
 /// What `call` did to a wish that is between the two of them is told without its words: the last deeds are
@@ -2106,6 +2116,7 @@ impl Actors for BusActors {
         cause: &str,
         piece: &pai_msgs::TalkPiece,
         answers: &str,
+        may_tell: &[String],
     ) -> Result<(), String> {
         let mut asked = talk_request(call_id, ActionKind::Talk, "answer");
         asked.cause = Some(cause.to_owned());
@@ -2115,6 +2126,13 @@ impl Actors for BusActors {
             let by = pai_bus::monotonic_us().saturating_add(ANSWER_START_WITHIN_US);
             asked.action.answers = Some(answers.to_owned());
             (asked.action.args).insert(ActRequest::BEGINS_BY.to_owned(), json!(by));
+            if !may_tell.is_empty() {
+                (asked.action.args).insert(ActRequest::MAY_TELL.to_owned(), json!(may_tell));
+                // More names than an ask may carry: it goes without them.
+                if asked.action.check().is_err() {
+                    asked.action.args.remove(ActRequest::MAY_TELL);
+                }
+            }
         }
         asked.piece = Some(piece.clone());
         let reply = self.ask_talk(&asked)?;

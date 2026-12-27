@@ -59,6 +59,8 @@ use std::time::{Duration, Instant};
 pub const FRAMES: u32 = 8;
 /// Between two frames asked of the camera in a burst.
 pub const SPACING_US: u64 = 1_200_000;
+/// For how long its eyes are on them in one burst.
+pub const WATCHED_US: u64 = (FRAMES as u64 - 1) * SPACING_US;
 /// From one burst's start to the next's, by default. A burst under way
 /// holds the next back until it ends, so two never overlap and none is
 /// queued.

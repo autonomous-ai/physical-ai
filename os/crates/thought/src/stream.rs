@@ -20,11 +20,12 @@
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
-//! frame, and never starts a step. Never while offline or with no world ([`awake`]). A step
+//! frame, and never starts a step. None begins while offline or with no world ([`awake`]), and nothing
+//! is forgotten by that: the first one after is told for how long it was so. A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
-//! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
-//! asleep or a forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
+//! it, and an event that came meanwhile starts that step as soon as this one ends. Only a
+//! forget lets a running step go, and [`STEP_WITHIN`] lets a stuck one go (the PM's
 //! design change, 23 Dec 06:50, #12464 c7972389981: in an office a line came every 1 to 3 s, and
 //! every step was cut before it ended).
 //!
@@ -123,10 +124,6 @@ pub fn failed_wait(failures: u32) -> Duration {
         .saturating_mul(1 << failures.saturating_sub(1).min(4))
         .min(FAILED_WAIT_MOST)
 }
-
-/// How long the world's events said while the lamp isn't awake are kept for its wake: what woke
-/// it is told in the first step, even when it came just before the rule said so.
-pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
 
 /// What the thinking is told, after how long ago, while somebody is in need ([`View::in_need_us`]).
 const IN_NEED: &str = "they said words that may mean they might harm themselves. Your body keeps \
@@ -402,6 +399,8 @@ pub struct View {
     pub awake: bool,
     /// Its eyes and ears are shut, by the slide or the mute.
     pub closed: bool,
+    /// Somebody sent it to sleep, and it sleeps ([`Stream::rests`]).
+    pub sent_to_sleep: bool,
     /// The wall clock, which `pai-skills` says by when a skill was last done.
     pub wall_ms: Option<u64>,
     pub people: u8,
@@ -525,6 +524,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     };
     View {
         closed: false,
+        sent_to_sleep: false,
         wall_ms: None,
         awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
@@ -595,6 +595,8 @@ pub struct Fresh {
     pub named: Vec<String>,
     /// What became of lines said to the lamp, as `mind/decision` and `call/verdict` tell it.
     pub answered: Vec<(String, Became)>,
+    /// The lines that got one answer together, by `mind/decision`: a question said in two pieces is one.
+    pub together: Vec<Vec<String>>,
     /// Whether any of those lines had words: a sound that brought none answers nobody.
     pub worded: bool,
     /// The words of those that had any, each with when it was heard: told in every moment for
@@ -1050,6 +1052,28 @@ impl Frame {
     }
 }
 
+/// A picture and what it said it saw in it, from the step that first said so. While it says the same again it stays: with the
+/// picture of the step before it compared a thing that had come meanwhile with itself. A red box stood on the desk for 39
+/// minutes, and in none of 351 steps it named it: it wrote its own last words again. With such a picture beside the newest it
+/// named the box in 12 of 12, without in none (our Qwen, 27 Dec, #13006; `os/tools/brain-counts/hour/anew.py`).
+struct Described {
+    at_us: u64,
+    what: String,
+    /// Small: large it was 185 KB more for each step to send.
+    url: String,
+    who: Vec<Value>,
+}
+
+/// Who is in view, each by memory's id or else by the number of their face.
+fn in_view(world: &Value) -> Vec<Value> {
+    let people = world["people"].as_array().into_iter().flatten();
+    let who = people.map(|one| match &one["person"] {
+        Value::Null => one["face"]["n"].clone(),
+        person => person.clone(),
+    });
+    who.filter(|who| !who.is_null()).collect()
+}
+
 /// The bytes' size only: a picture is never printed.
 impl std::fmt::Debug for Frame {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1110,8 +1134,8 @@ pub enum Out {
     Failed(u64, String),
     /// Falling asleep or a forget let the step go; its half answer is dropped.
     Cut(u64),
-    /// The step left out this many actions, a move the body doesn't have or a timer without its
-    /// seconds; the step itself goes on, and the next moment says so to the model.
+    /// The step left out this many actions, a move the body doesn't have or a light with no such name;
+    /// the step itself goes on, and the next moment says so to the model.
     Dropped(u64, usize),
     /// The day so far was swapped in for this many older exchanges.
     Summarised(usize),
@@ -1536,6 +1560,9 @@ struct Running {
     seen_at_us: Option<u64>,
     /// That picture as it was sent, to ask where a thing it names is ([`Stream::find`]).
     newest: Option<(u64, String)>,
+    /// The same picture small, and who was in view: what is kept of it once it is described ([`Described`]).
+    small: Option<(u64, String)>,
+    who: Vec<Value>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
     /// The newest forget that all it was told from knows of.
@@ -1654,9 +1681,15 @@ pub struct Stream {
     saying: Vec<Saying>,
     /// What its steps asked to look up that hasn't come back, with when ([`Stream::not_found_yet`]).
     looking: Vec<(u64, crate::lookup::Ask)>,
+    /// The lines the talk looked something up for (`signals.looking`), the newest last.
+    looked_for: Vec<String>,
+    /// The lines that got one answer together ([`Fresh::together`]).
+    together: Vec<Vec<String>>,
     /// What it keeps to say until somebody turns to it: the ask as its voice will have it. One, the
     /// newest: it is told it at every step, so a step that says another means that one.
     to_say: Option<pai_msgs::ActRequest>,
+    /// Who was in view as it chose that: it is theirs.
+    to_say_to: Vec<Value>,
     /// The newest thing that ends it ([`Fresh::over`]).
     over: Option<Over>,
     /// The `note`s its own published steps wrote, with when, oldest first.
@@ -1667,6 +1700,8 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<pai_msgs::MindNotice>,
+    /// The picture its newest words on what it sees were first said of ([`Described`]).
+    described: Option<Described>,
     /// The newest step's awareness that said anything, and when that step began.
     last_aware: Option<pai_msgs::MindNotice>,
     /// How the people in the last picture it was shown seemed to it: a step's `people` answer.
@@ -1725,11 +1760,8 @@ pub struct Stream {
     /// When a line with words was last heard, so the stream knows whether it spoke last. Whether one of them
     /// answered it is another thing ([`Stream::no_answer_since`]).
     heard_us: Option<u64>,
-    /// The world's events said while not awake, with when: the newest [`WAKE_KEEPS`] of them
-    /// are told at the wake. A fresh conversation keeps them.
-    before_waking: Vec<(u64, String)>,
-    /// The newest of those events' ref, with when, for the first step's `cause_id`.
-    before_waking_cause: Option<(u64, String)>,
+    /// Since when it can't think, and whether for want of the world: else it can't reach its model.
+    gap: Option<(u64, bool)>,
     /// The history's length when a summary last failed: tried again only once it grows.
     summary_failed_at: Option<usize>,
     /// Since the last whole step, each with when it came.
@@ -1889,6 +1921,7 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            described: None,
             last_aware: None,
             last_people: None,
             chose: Default::default(),
@@ -1920,10 +1953,12 @@ impl Stream {
             starting: Vec::new(),
             saying: Vec::new(),
             looking: Vec::new(),
+            looked_for: Vec::new(),
+            together: Vec::new(),
             to_say: None,
+            to_say_to: Vec::new(),
             over: None,
-            before_waking: Vec::new(),
-            before_waking_cause: None,
+            gap: None,
             summary_failed_at: None,
             events: Vec::new(),
             lines: Vec::new(),
@@ -2084,22 +2119,6 @@ impl Stream {
         .collect()
     }
 
-    /// Lets go of everything waiting for the next moment.
-    fn forget(&mut self) {
-        self.past
-            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_) | What::Found(_)));
-        self.events.clear();
-        self.lines.clear();
-        self.line_ids.clear();
-        self.said_to.clear();
-        self.again.clear();
-        self.recent.clear();
-        self.to_say = None;
-        self.let_go = 0;
-        self.cause_id = None;
-        self.pending = false;
-    }
-
     /// Marks every step's id with `run` (this start's time), so ids stay unique across restarts.
     pub fn marked(mut self, run: &str) -> Self {
         self.run = run.to_owned();
@@ -2155,6 +2174,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
+        self.described = None;
         self.last_aware = None;
         self.last_people = None;
         self.chose.clear();
@@ -2280,6 +2300,7 @@ impl Stream {
         // Every picture kept for the next moment, so a step that fails doesn't send one again
         // either (Reviewer 1's HOLD on #12676). None is kept with a step or in the history.
         self.recent.clear();
+        self.described = None;
         // The question of where a thing is carries one too.
         self.finding = None;
     }
@@ -2537,6 +2558,13 @@ impl Stream {
         self.to_say.is_some()
     }
 
+    /// Whether whoever is in view is none of those it chose to say that to.
+    fn is_anothers(&self, view: &View) -> bool {
+        let there = in_view(&view.world);
+        let to = &self.to_say_to;
+        !there.is_empty() && !to.is_empty() && !there.iter().any(|who| to.contains(who))
+    }
+
     /// What it keeps to say until somebody turns to it, once that is settled. They `turned`, and its voice
     /// is asked, which weighs it as any talk of the stream's, knowing when it was chosen. Or it is let go
     /// and told why: since it was chosen a word went between them, or a person stopped or muted the lamp,
@@ -2548,7 +2576,8 @@ impl Stream {
         let why = over
             .map(|over| over.why)
             .or(spoke.then_some("you have spoken since"))
-            .or((view.nobody_here).then_some("they went without turning to you"));
+            .or((view.nobody_here).then_some("they went without turning to you"))
+            .or((turned && self.is_anothers(view)).then_some("somebody else is there"));
         if turned && why.is_none() {
             let mut say = self.to_say.take()?;
             say.at_us = now_us;
@@ -2845,7 +2874,19 @@ impl Stream {
             // of it is what differs (the PM's 21:18 on #12464, item 1: pictures held up to it
             // went unremarked).
             let newest_ago = ago(now_us.saturating_sub(newest.at_us));
-            text.push_str(&if shown == 1 {
+            let before = self.beside_the_newest(shown);
+            let of = before.map(|before| ago(now_us.saturating_sub(before.at_us)));
+            text.push_str(&if let Some(of) = of.as_ref().filter(|_| shown == 1) {
+                format!(
+                    "Two pictures from your camera are attached: the one of {of}, then the newest ({newest_ago}).\n"
+                )
+            } else if let Some(of) = &of {
+                format!(
+                    "{} pictures from your camera are attached: the one of {of}, then the last {shown}, oldest first, about \
+                     a third of a second apart; the last is the newest ({newest_ago}).\n",
+                    shown + 1
+                )
+            } else if shown == 1 {
                 format!("Your camera's newest picture is attached ({newest_ago}).\n")
             } else {
                 format!(
@@ -2855,9 +2896,12 @@ impl Stream {
             });
             if let Some(seeing) = &self.last_seeing {
                 let words: String = seeing.what.chars().take(SAID_CHARS).collect();
+                let when = match before {
+                    Some(_) => "in the first".to_owned(),
+                    None => format!("before, {}", ago(now_us.saturating_sub(seeing.at_us))),
+                };
                 text.push_str(&format!(
-                    "What you saw before, {}: \"{}\"\n",
-                    ago(now_us.saturating_sub(seeing.at_us)),
+                    "What you saw {when}: \"{}\"\n",
                     words.replace('"', "'").replace(['\n', '\r'], " ")
                 ));
             }
@@ -2999,6 +3043,42 @@ impl Stream {
         }
     }
 
+    /// What goes before a moment's own pictures: the one it described last, if it isn't one of them. Also where something
+    /// moves in them: a hand that puts a thing down is all that the ten tell, and the thing would be in the next one described.
+    fn beside_the_newest(&self, shown: usize) -> Option<&Described> {
+        let first = self.recent.iter().rev().take(shown).next_back()?;
+        let described = self.described.as_ref();
+        described.filter(|described| described.at_us < first.at_us)
+    }
+
+    /// It can think again. How long it couldn't is told as that: without a word on it the time read as one in which nothing
+    /// happened. No start tells of itself, and no gap too short to have a length.
+    fn knows_again(&mut self, now_us: u64) {
+        let Some((since_us, blind)) = self.gap.take() else {
+            return;
+        };
+        self.due_us = None;
+        let long = for_how_long(now_us.saturating_sub(since_us));
+        if self.last_whole_us.is_some() && long != "0 s" {
+            let told = match blind {
+                true => format!("for {long} you couldn't tell who or what was around you"),
+                false => format!("for {long} you couldn't think, as your connection was gone"),
+            };
+            self.events.push((now_us, told));
+        }
+    }
+
+    /// Lets the described picture go once somebody in it has gone and somebody else is there, or nobody is: a picture of who
+    /// isn't there any more would go out with every step. Whoever only joins them ends nothing.
+    fn keep_no_picture_of_who_has_gone(&mut self, view: &View) {
+        let there = in_view(&view.world);
+        self.described.take_if(|described| {
+            let gone = described.who.iter().any(|who| !there.contains(who));
+            let another = there.iter().any(|who| !described.who.contains(who));
+            !described.who.is_empty() && (view.nobody_here || gone && another)
+        });
+    }
+
     /// Asks where the thing it attends to is in `newest`, a step's own picture and when it was
     /// taken ([`crate::find`]). Nothing for a person or nothing, without a picture, or while it is
     /// being asked already. No step waits for it.
@@ -3136,6 +3216,10 @@ impl Stream {
             desk.posture = None;
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
                 (work.last_us, work.for_s) = (now_us, 0);
+            }
+            // It goes up with every look.
+            if let Some(seen) = &mut desk.last_seen {
+                seen.watched_s = None;
             }
             desk
         });
@@ -3683,6 +3767,7 @@ impl Stream {
                 .is_some_and(|until| now_us < until)
         {
             self.recent.clear();
+            self.described = None;
         }
         let keeps = PICTURE_KEEPS.as_micros() as u64;
         // Counted from the newest, so the run of pictures before it is whole.
@@ -3692,6 +3777,7 @@ impl Stream {
         }
         self.recent
             .retain(|frame| newest.saturating_sub(frame.at_us) <= keeps);
+        self.keep_no_picture_of_who_has_gone(view);
         let shown = self.to_show(cause);
         let mut urls: Vec<String> = self
             .recent
@@ -3703,6 +3789,11 @@ impl Stream {
                 false => frame.data_url(),
             })
             .collect();
+        let before = self.beside_the_newest(shown);
+        let before_us = before.map(|described| described.at_us);
+        if let Some(described) = before {
+            urls.insert(0, described.url.clone());
+        }
         let images: Vec<&str> = urls.iter().map(String::as_str).collect();
         let mut moment = self.moment(cause, view, now_us, shown);
         let seen = crate::handover::Seen::at(view);
@@ -3753,8 +3844,11 @@ impl Stream {
             let given = crate::day_rows::Given {
                 cause: cause_name(cause),
                 cause_id: cause_id.as_deref(),
-                pictures: (self.recent.iter().skip(self.recent.len() - shown))
-                    .map(|frame| frame.at_us)
+                pictures: (before_us.into_iter())
+                    .chain(
+                        (self.recent.iter().skip(self.recent.len() - shown))
+                            .map(|frame| frame.at_us),
+                    )
                     .collect(),
                 model,
                 world: &view.world,
@@ -3778,6 +3872,8 @@ impl Stream {
             seeing,
             seen_at_us,
             newest: seen_at_us.zip(urls.pop()),
+            small: seen_at_us.zip(self.recent.back().map(Frame::data_url)),
+            who: in_view(&view.world),
             withheld: self.withheld,
             forgot_us,
             about,
@@ -3922,9 +4018,32 @@ impl Stream {
             self.saying.retain(|say| say.ask != did.ask);
             self.keep_act(now_us, did);
         }
+        let looks = Vec::<pai_msgs::TalkLook>::deserialize(&view.world["signals"]["looking"]);
+        let looks = looks.unwrap_or_default().into_iter().map(|look| look.line);
+        self.together.append(&mut fresh.together);
+        keep_newest(&mut self.together, MOST_KEPT);
+        let mut lines: Vec<String> = looks.collect();
+        // It looks for one of them and answers them all.
+        for of in &self.together {
+            if (of.iter()).any(|line| lines.contains(line) || self.looked_for.contains(line)) {
+                lines.extend(of.iter().cloned());
+            }
+        }
+        for line in lines {
+            if !self.looked_for.contains(&line) {
+                self.looking
+                    .retain(|(_, ask)| ask.line.as_ref() != Some(&line));
+                self.looked_for.push(line);
+            }
+        }
+        keep_newest(&mut self.looked_for, MOST_KEPT);
         for found in std::mem::take(&mut fresh.found) {
             self.looking.retain(|(_, ask)| ask.id != found.ask.id);
-            self.happens(now_us, found.at_us, What::Found(found));
+            // The talk looked something up for that line too, and tells them.
+            let line = found.ask.line.as_ref();
+            if !line.is_some_and(|line| self.looked_for.contains(line)) {
+                self.happens(now_us, found.at_us, What::Found(found));
+            }
         }
         self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
@@ -3936,49 +4055,20 @@ impl Stream {
         }
         self.once.append(&mut fresh.once);
         keep_newest(&mut self.once, MOST_KEPT);
-        if !view.awake {
-            // Asleep or offline: no step, and what arrives now is never told, not even later.
-            if let Some(running) = self.running.take() {
-                out.push(running.cut("asleep"));
-            }
+        if view.awake {
+            self.knows_again(now_us);
+        } else {
+            // It can't tell what is around it, or can't ask its model. That is no sleep: nobody has taken back what they said.
+            self.gap.get_or_insert((now_us, view.world.is_null()));
+            // Asked anew once it knows more, on the facts of then.
             self.finding = None;
-            self.let_fitting_go("asleep");
+            self.let_fitting_go("nothing known now");
             self.waiting = None;
-            // Falling asleep (the rule's, or offline) forgets what was waiting too: nothing
-            // said before it is told once the lamp wakes.
-            self.forget();
-            self.due_us = None;
-            // The world's events, never a line or a frame, are kept a moment for the wake.
-            let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
-            self.before_waking.retain(|(at, _)| *at >= keep_from);
-            if !fresh.events.is_empty()
-                && let Some(cause) = fresh.cause_id
-            {
-                self.before_waking_cause = Some((now_us, cause));
-            }
-            self.before_waking
-                .extend(fresh.events.into_iter().map(|event| (now_us, event)));
-            let over = self.before_waking.len().saturating_sub(MOST_PER_MOMENT);
-            self.before_waking.drain(..over);
-            return out;
         }
-        // Awake: what the world said in the moment before is told now, and starts the step.
-        let keep_from = now_us.saturating_sub(WAKE_KEEPS.as_micros() as u64);
-        let mut before: Vec<(u64, String)> = std::mem::take(&mut self.before_waking)
-            .into_iter()
-            .filter(|(at, _)| *at >= keep_from)
-            .collect();
-        if let Some((at, cause)) = self.before_waking_cause.take()
-            && at >= keep_from
-            && fresh.cause_id.is_none()
-        {
-            fresh.cause_id = Some(cause);
-        }
-        let changed = fresh.changed() || !before.is_empty();
+        let changed = fresh.changed();
         if changed && fresh.cause_id.is_some() {
             self.cause_id = fresh.cause_id;
         }
-        self.events.append(&mut before);
         self.events
             .extend(fresh.events.into_iter().map(|event| (now_us, event)));
         self.events
@@ -4049,6 +4139,7 @@ impl Stream {
             && let Some(said) = running.call.taken()
         {
             let running = self.running.take().expect("a step is running");
+            let who = running.who.clone();
             let took = running.began.elapsed();
             match &said {
                 Ok(text) => {
@@ -4086,7 +4177,13 @@ impl Stream {
                             let mut lines = self.called.iter();
                             lines.any(|(id, called)| id == line && called.open)
                         };
-                        let (mut record, left_out, talks) = its_own(record, said.as_ref(), called);
+                        let looked_for = |line: &str| self.looked_for.iter().any(|of| of == line);
+                        // The line a step with no new one still means.
+                        let before = self
+                            .heard_last(running.at_us)
+                            .filter(|_| running.line_ids.is_empty());
+                        let (mut record, left_out, talks) =
+                            its_own(record, said.as_ref(), called, looked_for, before);
                         // Still about a line that an earlier moment told: the talk knows what became of it.
                         if matches!(said, Some(Listened::ForMe(_)))
                             && running.line_ids.is_empty()
@@ -4258,7 +4355,19 @@ impl Stream {
                             if let Some(at_us) = step.seen_at_us
                                 && !step.answers.seeing.trim().is_empty()
                             {
-                                self.last_seeing = Some(notice(at_us, step.answers.seeing.trim()));
+                                let seeing = step.answers.seeing.trim();
+                                if let Some((at_us, url)) = running.small
+                                    && (self.described.as_ref())
+                                        .is_none_or(|described| described.what != seeing)
+                                {
+                                    self.described = Some(Described {
+                                        at_us,
+                                        what: seeing.to_owned(),
+                                        url,
+                                        who: running.who,
+                                    });
+                                }
+                                self.last_seeing = Some(notice(at_us, seeing));
                             }
                             // The newest picture decides, also when it says nothing of anybody: how
                             // somebody looked goes with them.
@@ -4318,6 +4427,7 @@ impl Stream {
                                 }
                                 if action.waits_for_a_turn() && step.check().is_ok() {
                                     self.to_say = Some(request(&step, n, action, step.at_us));
+                                    self.to_say_to.clone_from(&who);
                                 } else if action.kind == ActionKind::Talk && step.check().is_ok() {
                                     self.saying.push(Saying {
                                         ask: ask.clone(),
@@ -4360,6 +4470,7 @@ impl Stream {
                 Err(why) if refused(&why) && running.seeing => {
                     self.images_refused += 1;
                     self.recent.clear();
+                    self.described = None;
                     self.pictures_off_until_us = Some(now_us + PICTURES_PAUSE.as_micros() as u64);
                     self.pending = true;
                     out.push(Out::ImagesRefused(running.id, self.images_refused));
@@ -4395,6 +4506,11 @@ impl Stream {
         }
         // One turned to the lamp as the step ends has what it keeps at once.
         let turned = turned || !kept_before && view.faced;
+        if !view.awake {
+            // Nothing new is begun without facts, or without a model. What came is told with the first step after.
+            self.pending |= changed;
+            return out;
+        }
         out.extend(self.kept_until_turned(view, turned, now_us));
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
@@ -4403,11 +4519,21 @@ impl Stream {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             if changed || self.pending {
                 self.begin(Cause::Change, view, now_us);
-            } else if due && !self.awaits_a_start(view) {
+            } else if due && !self.awaits_a_start(view) && !self.rests(view, now_us) {
                 self.begin(Cause::Clock, view, now_us);
             }
         }
         out
+    }
+
+    /// Whether no step begins by the clock alone: somebody sent the lamp to sleep, and nothing in the room is
+    /// new to a lamp whose eyes and ears are shut. Whatever happens still begins one, and is told until a step
+    /// took it. So does a wake-up call that nobody has answered: there the silence is the news.
+    fn rests(&self, view: &View, now_us: u64) -> bool {
+        view.sent_to_sleep
+            && self.events.is_empty()
+            && self.lines.is_empty()
+            && self.unanswered(view, now_us).is_none()
     }
 
     /// Lets go of what a moment took (`took`: its events, lines and frames), once it was
@@ -4694,8 +4820,8 @@ fn answered(
     let started_by_a_line =
         about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
-        // A timer beside a line is that line's as much as work is, whether or not it says so.
-        if matches!(action.kind, record::Kind::Task | record::Kind::Timer) {
+        // Work beside a line is that line's, whether or not it says so, and so is a look-up.
+        if matches!(action.kind, record::Kind::Task | record::Kind::Search) {
             action.answers = started_by_a_line.clone();
             continue;
         }
@@ -4750,18 +4876,37 @@ fn its_own(
     mut record: record::Record,
     said: Option<&Listened>,
     called: impl Fn(&str) -> bool,
+    looked_for: impl Fn(&str) -> bool,
+    before: Option<&str>,
 ) -> (record::Record, Vec<usize>, Vec<What>) {
     let for_me = matches!(said, Some(Listened::ForMe(_)));
     let (mut theirs, mut talks) = (Vec::new(), Vec::new());
     let mut lines = std::mem::take(&mut record.lines).into_iter();
     record.actions.retain_mut(|action| {
         let written = lines.next();
+        // A timer rings for a person, so it is never the lamp's own idea: the talk sets it, as they ask for it. A minute
+        // after "remind me in one minute to stretch" one set here rang once more (27 Dec, #13006).
+        if action.kind == record::Kind::Timer {
+            theirs.extend(written);
+            return false;
+        }
+        // What the talk looks up for a line isn't looked up here too. Beside something they told it, it wonders by
+        // itself: a comet is coming, so what is it made of?
+        if action.kind == record::Kind::Search {
+            let of = action
+                .answers
+                .take()
+                .or_else(|| before.filter(|_| for_me).map(str::to_owned));
+            let of = of.filter(|line| for_me || called(line));
+            let talks = of.as_deref().is_some_and(&looked_for);
+            theirs.extend(written.filter(|_| talks));
+            action.answers = of;
+            return !talks;
+        }
         let Some(line) = action.answers.take() else {
-            // Said to the lamp, and in no line this step was told: it is one of before, and the talk has done that.
-            // A minute after "remind me in one minute to stretch" it was set once more (27 Dec, #13006).
-            // So is work: handed over again, a person had their job done twice.
-            let of_before =
-                for_me && matches!(action.kind, record::Kind::Task | record::Kind::Timer);
+            // Work said to the lamp, and in no line this step was told: it is of one before, and the talk has done
+            // that. Handed over again, a person had their job done twice.
+            let of_before = for_me && action.kind == record::Kind::Task;
             theirs.extend(written.filter(|_| of_before));
             return !of_before;
         };

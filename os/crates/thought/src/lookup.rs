@@ -25,6 +25,8 @@ pub struct Ask {
     /// `<step>-<n>`, as an act's.
     pub id: String,
     pub words: String,
+    /// The line said to the lamp that it goes with. The talk may look something up for that one too.
+    pub line: Option<String>,
     /// Whether the step's words may be kept nowhere.
     pub withheld: bool,
 }
@@ -43,6 +45,7 @@ pub fn asked(step: &ThoughtStep) -> Vec<Ask> {
         .map(|(n, action)| Ask {
             id: format!("{}-{n}", step.id),
             words: action.what.clone(),
+            line: action.answers.clone(),
             withheld: step.withheld.is_some(),
         })
         .collect()
@@ -365,6 +368,7 @@ mod tests {
         Ask {
             id: "1-0".into(),
             words: words.into(),
+            line: None,
             withheld: false,
         }
     }

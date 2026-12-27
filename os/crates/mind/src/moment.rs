@@ -805,8 +805,9 @@ impl Mind {
                 person.clone(),
                 self.recall(&id, &words, person.clone(), false)
             ),
-            self.learned(person)
+            self.learned(person.clone())
         );
+        let names = self.names_of(world.as_ref(), person.as_deref()).await;
         let cause = json!({"cause": "moment", "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false, knows_us);
         let none = [world.is_none(), time.is_none(), recalled.lines.is_empty()];
@@ -823,7 +824,7 @@ impl Mind {
         system.push_str(&self.lately(
             &own,
             &crate::Sayer::alone(world.as_ref()),
-            world.as_ref(),
+            (world.as_ref(), &names),
             &[],
             false,
         ));
@@ -1127,7 +1128,13 @@ impl Mind {
             };
             let alone = Sayer::alone(world.as_ref());
             let since = self.said_since(&own, talk.chosen_us, &alone, world.as_ref());
-            let lately = self.lately(&own, &here, world.as_ref(), &[], false);
+            let lately = self.lately(
+                &own,
+                &here,
+                (world.as_ref(), &crate::stays::Names::new()),
+                &[],
+                false,
+            );
             // Never give the account of a sign-in to another question.
             let before = if known {
                 let (remarks, together) = self.remarks().await;
@@ -1153,7 +1160,7 @@ impl Mind {
             let mut judged = Box::pin(async move {
                 let until = by.checked_sub(MARGIN).unwrap_or(by);
                 let verdict = match before {
-                    Some(before) => self.left_open(before, &wish, until).await.map(Some),
+                    Some(before) => Ok(Some(self.left_open(before, &wish, until).await)),
                     None => self
                         .may_be_hurt(first.as_deref().unwrap_or_default(), &wish, until)
                         .await
@@ -1623,15 +1630,17 @@ impl Mind {
             let are = self.words_are(&open, &own_words, deadline).await;
             // Judged of the wish: words about something else aren't about that earlier one.
             if are != Words::Another
-                && let Some(earlier) = open.about
+                && let Some(earlier) = open.about(&own_words)
             {
                 let _ = about.set(earlier);
             }
-            Ok(match are {
-                Words::Again => Some(quiet::ASKED_BEFORE),
-                Words::Unknown => Some(quiet::MODEL),
-                Words::New | Words::Another => None,
-            })
+            match are {
+                Words::Again => Ok(Some(quiet::ASKED_BEFORE)),
+                Words::Unknown => Ok(Some(quiet::MODEL)),
+                // It isn't what it said already: a warning waits for no other question.
+                Words::New | Words::Another if open.danger => Err(Warning),
+                Words::New | Words::Another => Ok(None),
+            }
         };
         let unfit = if to != SaidFor::Own {
             None

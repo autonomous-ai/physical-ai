@@ -1014,7 +1014,7 @@ impl Turns {
 
     /// Whether `request` was asked before the newest stop: by its line's end, or, when that isn't
     /// known, by when the request was made and the stop taken.
-    fn stopped_before(&self, request: &ActRequest) -> bool {
+    pub fn stopped_before(&self, request: &ActRequest) -> bool {
         self.stopped
             .is_some_and(|stopped| match self.line_us(request) {
                 Some(asked) => asked < stopped.said_us,
