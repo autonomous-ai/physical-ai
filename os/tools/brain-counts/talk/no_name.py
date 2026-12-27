@@ -24,8 +24,10 @@ assert [len(CASES[k]) for k in ("begun", "same", "other")] == [40, 40, 10] and S
 if not E.get("URL"): print("the cases are right"); print(SAME); sys.exit()
 ARMS = [a for a in E.get("ARMS", "begun,same,other").split(",") if a]
 B = json.loads(open(E["BODY"]).readline())["body"] if "begun" in ARMS else None
+# Our Qwen takes no function of the name web_search, and with functions it thinks unless told not to (Bench M2 (b)).
+TOOLS = json.loads(json.dumps(B["tools"]).replace("web_search", "look_up_web")) if B else []
 def body(arm, first, then):
-    if arm == "begun": return {"tools": B["tools"], "messages": [B["messages"][0], *BEFORE, {"role": "user", "content": first}], "max_tokens": 120}
+    if arm == "begun": return {"tools": TOOLS, "messages": [B["messages"][0], *BEFORE, {"role": "user", "content": first + "\n/no_think"}], "max_tokens": 120}
     return {"messages": [{"role": "system", "content": SAME}, {"role": "user", "content": f'First: "{first}"\nThen: "{then}"'}], "max_tokens": 100}
 used = {"calls": 0, "in": 0, "known": 0, "out": 0}; late = 0
 def ask(asked):
