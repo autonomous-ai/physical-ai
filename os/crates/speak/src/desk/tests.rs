@@ -1795,3 +1795,63 @@ fn a_remark_never_begins_into_a_talk_between_others() {
         assert_eq!(told[0], first, "{own} {warns} {rings}");
     }
 }
+
+/// Prints: the lamp's own words, asked as the mind asks them, beside what sounds already.
+#[test]
+fn try_own_words_beside_what_sounds() {
+    for (what, state, words, others) in [
+        (
+            "two people, in a pause",
+            TurnState::Pausing,
+            Some(true),
+            Some(true),
+        ),
+        ("a radio that goes on", TurnState::GoesOn, Some(true), None),
+        ("a noise that goes on", TurnState::GoesOn, Some(false), None),
+        ("a noise, no word", TurnState::Speaking, Some(false), None),
+        ("nobody", TurnState::Ended, None, None),
+    ] {
+        for before in [true, false] {
+            let mut room = Room::new();
+            let comes = |room: &mut Room| {
+                if state != TurnState::Ended {
+                    room.desk.talks(of_line("l-1", TurnState::Speaking, None));
+                    if others.is_some() {
+                        room.desk.so_far(&CallPause {
+                            line: "l-1".to_owned(),
+                            until_us: S,
+                            finished: Finished::NotKnown,
+                            theirs: None,
+                            to_others: others,
+                            others_follow: false,
+                            at_us: S,
+                        });
+                    }
+                    room.desk.talks(of_line("l-1", state, words));
+                }
+            };
+            if before {
+                comes(&mut room);
+            }
+            let ask = Ask {
+                own: true,
+                whose: ActFor::Owed,
+                ..waits("r")
+            };
+            room.desk.ask(ask, line("t-r")).unwrap();
+            if !before {
+                room.steps(5);
+                comes(&mut room);
+            }
+            let told = room.steps(400);
+            println!(
+                "TRY {what} | {} | {told:?}",
+                if before {
+                    "there before"
+                } else {
+                    "comes in the middle"
+                }
+            );
+        }
+    }
+}
