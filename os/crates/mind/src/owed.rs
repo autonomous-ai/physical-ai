@@ -47,7 +47,7 @@ use crate::{Mind, clock};
 use pai_bus::Bus;
 use pai_msgs::word_for_word::in_language;
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, RobotOutcome, ScheduleDue, ScheduleNotice, StepAction,
+    ActFrom, ActRequest, ActionKind, Ring, RobotOutcome, ScheduleDue, ScheduleNotice, StepAction,
     TaskWords, TaskWork, TasksProgress, TasksRequest, WaitsFor, Went, WorkStatus,
 };
 use serde_json::{Value, json};
@@ -1309,6 +1309,8 @@ impl Mind {
                     || other.said
                     || other.asks
                     || other.theirs
+                    // It has its own turn now, and goes on in it once this was said between two of its sentences.
+                    || other.offered && other.begun_us != 0
                     // An alarm rings on a lamp put to sleep. The news that waits with it isn't told in its turn.
                     || !may.lets(other.of.rings())
                     || !other.there(&world, private)
@@ -1642,6 +1644,23 @@ impl Mind {
     pub(crate) fn owed_rings(&self, id: &str) -> bool {
         (self.owed.lock())
             .is_ok_and(|owed| (owed.iter()).any(|one| one.request.id == id && one.of.rings()))
+    }
+
+    /// Whether the talk `id` asks them something.
+    pub(crate) fn owed_asks(&self, id: &str) -> bool {
+        (self.owed.lock()).is_ok_and(|owed| owed.iter().any(|one| one.request.id == id && one.asks))
+    }
+
+    /// What sounds before the words of the talk `id`: only for what a person set, and once. Of what they have heard some
+    /// of already they need no more than the rest.
+    pub(crate) fn owed_ring(&self, id: &str) -> Option<Ring> {
+        let owed = self.owed.lock().ok()?;
+        let one = owed.iter().find(|one| one.request.id == id)?;
+        let first = one.of.rings() && one.cut == 0 && one.heard.is_empty();
+        first.then(|| match one.item["wake"] == true {
+            true => Ring::WakeUp,
+            false => Ring::Timer,
+        })
     }
 
     /// The answer to `line` is over, and they heard these `words` of it, begun at `written_us`.
@@ -2809,7 +2828,7 @@ mod tests {
             to: acts::SaidFor,
             _: Duration,
         ) -> Result<String, String> {
-            let due = matches!(to, acts::SaidFor::Due { .. } | acts::SaidFor::Ring);
+            let due = matches!(to, acts::SaidFor::Due { .. } | acts::SaidFor::Ring(_));
             assert!(due, "what a person asked to be told of");
             if self.0.no_rest.load(Ordering::SeqCst) && !self.0.said.lock().unwrap().is_empty() {
                 return Err("held".into());
@@ -2915,6 +2934,48 @@ mod tests {
             serde_json::from_value(json!({"id": request.id, "what": request.action.what})).unwrap();
         let by = Instant::now() + Duration::from_secs(3);
         mind.talk_by(mind.talk_of(&talk), by, |_| {}).await
+    }
+
+    /// What a person set rings once, before the first words of it they hear; nothing else does.
+    #[tokio::test]
+    async fn only_what_they_set_rings_and_only_the_first_time() {
+        for (wake, ring) in [(false, Ring::Timer), (true, Ring::WakeUp)] {
+            let (room, mind, _) = lamp(Vec::new());
+            room.wake.store(wake, Ordering::SeqCst);
+            mind.due(&one(1));
+            let id = owed_id(&mind);
+            assert_eq!(mind.owed_ring(&id), Some(ring));
+            mind.owed.lock().unwrap()[0].cut = 1;
+            assert_eq!(mind.owed_ring(&id), None, "they heard some of it");
+        }
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        mind.work(&works(Some(1)));
+        assert_eq!(mind.owed_ring(&owed_id(&mind)), None, "ended work");
+    }
+
+    /// It rang and no word followed, as nobody could make them: it is still due, rings again, and nobody was called.
+    /// Stopped by a hand while it rang, it is over.
+    #[tokio::test]
+    async fn a_ring_alone_tells_nothing() {
+        for (went, why, acked) in [
+            (Went::Failed, "unavailable", 0),
+            (Went::Cut, RobotOutcome::TOUCHED, 1),
+        ] {
+            let (room, mind, _) = lamp(vec![Turn::says(&["Time to wake up."])]);
+            room.wake.store(true, Ordering::SeqCst);
+            mind.due(&one(1));
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            *room.heard.lock().unwrap() = Some(0);
+            *room.end.lock().unwrap() = Some((went, Some(why)));
+            mind.due(&one(1));
+            assert_eq!(acks(&room), acked, "{why}");
+            assert!(mind.talk.lock().unwrap().rang.is_none(), "{why}");
+            if acked == 0 {
+                assert_eq!(mind.owed_ring(&owed_id(&mind)), Some(Ring::WakeUp));
+            }
+        }
     }
 
     /// Asked for as the person's, with none of their words; worded by the model, though they are on
@@ -3400,6 +3461,7 @@ mod tests {
         mind.photo();
         let first = newest().unwrap();
         assert!(first.id.starts_with("photo-4-") && !first.action.what.contains("Lan"));
+        assert!(mind.owed_asks(&first.id));
         assert!(worded(&mind, &first).await.said);
         let asked = model.asked()[0].words.clone();
         assert!(
@@ -4253,6 +4315,42 @@ mod tests {
         mind.due(&one(1));
         assert_eq!(acks(&room), 1);
         assert_eq!(room.said.lock().unwrap()[..], [words]);
+    }
+
+    /// What somebody set comes between two sentences of the news that is being said: it tells itself alone, as the news
+    /// goes on. If its own turn passed with nobody hearing a word, it is told with the timer as ever.
+    #[tokio::test]
+    async fn news_that_is_being_said_is_not_told_again_in_the_timers_turn() {
+        for (passed, together) in [(false, false), (true, true)] {
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&["The night train is the cheapest."]),
+                Turn::says(&["Time to call Ana."]),
+            ]);
+            ana_there(&room);
+            mind.work(&works(Some(3)));
+            let job = room.asked.lock().unwrap()[0].clone();
+            *room.voice_asks.lock().unwrap() = vec![job.id.clone()];
+            assert!(worded(&mind, &job).await.said);
+            mind.due(&one(1));
+            let timer = room.asked.lock().unwrap().last().unwrap().clone();
+            assert_ne!(timer.id, job.id, "it asks for its own turn meanwhile");
+            if passed {
+                *room.end_for.lock().unwrap() = Some(job.id.clone());
+                *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+                *room.heard.lock().unwrap() = Some(0);
+            }
+            worded(&mind, &timer).await;
+            let asked = model
+                .asked()
+                .last()
+                .unwrap()
+                .messages
+                .last()
+                .unwrap()
+                .to_string();
+            assert_eq!(asked.contains("night train"), together, "{asked}");
+            assert!(together || asked.contains("call Ana"), "{asked}");
+        }
     }
 
     #[tokio::test]

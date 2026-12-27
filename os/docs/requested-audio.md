@@ -79,7 +79,7 @@ parsed by the loader.
 | Encoding | WAV, signed 16-bit integer PCM, mono, 24,000 Hz |
 | Duration | 1 to 1,440,000 frames, at most 60 seconds |
 | File bytes | At most 2,884,140, including bounded header/chunk overhead |
-| Amplitude | Existing cue limits: no sample above -12 dBFS; no checked 10 ms window above -30 dBFS RMS |
+| Amplitude | Existing cue limits: no sample above -12 dBFS; no checked 10 ms window above -20 dBFS RMS |
 | Identity | SHA-256 of the exact immutable WAV bytes, plus decoded frame count |
 
 Voice reads the file on its preparation worker, checks these same bounds,

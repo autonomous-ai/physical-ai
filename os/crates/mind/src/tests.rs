@@ -265,6 +265,8 @@ struct Stage {
     /// Each say's cause, in the order asked.
     said_causes: Mutex<Vec<String>>,
     said_answers: Mutex<Vec<Option<String>>>,
+    /// Whether each was asked as a warning.
+    said_warns: Mutex<Vec<bool>>,
     said_marks: Mutex<Vec<Vec<pai_msgs::WordMark>>>,
     /// Each move or light asked of `pai-act`.
     requests: Mutex<Vec<pai_msgs::ActRequest>>,
@@ -481,6 +483,7 @@ impl acts::Actors for Stage {
         self.said_marks.lock().unwrap().push(marks.to_vec());
         let answers = to.line().map(str::to_owned);
         self.said_answers.lock().unwrap().push(answers);
+        (self.said_warns.lock().unwrap()).push(to == acts::SaidFor::Danger);
         self.say_ends(call_id, cause);
         Ok(format!("goal-{call_id}"))
     }
@@ -13735,7 +13738,11 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
                 "d-1.ab-2-s1",
                 "d-1.ab-2",
                 &[],
-                acts::SaidFor::Due { rings: true },
+                acts::SaidFor::Due {
+                    rings: true,
+                    ring: Some(pai_msgs::Ring::Timer),
+                    asks: false,
+                },
             ),
         )
     });
@@ -13778,6 +13785,7 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
         }
     };
     assert_eq!(due.body["claim"]["priority"], "person");
+    assert_eq!(due.body["ring"], "timer");
     // As a talk of one piece, so that its end tells how much was heard (0.209).
     let piece: pai_msgs::TalkPiece = serde_json::from_value(due.body.clone()).unwrap();
     piece.check().unwrap();
@@ -13823,7 +13831,14 @@ fn a_long_result_goes_to_the_voice_in_pieces() {
         let say = |(nth, text): (usize, &String)| {
             let at = u32::try_from(text.chars().count() - 1).unwrap();
             let marks = [word_mark("m1", 3), word_mark("m2", at)];
-            let (id, due) = (format!("d-{nth}-s1"), acts::SaidFor::Due { rings: false });
+            let (id, due) = (
+                format!("d-{nth}-s1"),
+                acts::SaidFor::Due {
+                    rings: false,
+                    ring: None,
+                    asks: nth % 2 == 1,
+                },
+            );
             actors.say(&id, "d-1", text, &marks, due, Duration::from_secs(3))
         };
         told.iter().enumerate().map(say).collect::<Vec<_>>()
@@ -13840,6 +13855,8 @@ fn a_long_result_goes_to_the_voice_in_pieces() {
             let piece: pai_msgs::TalkPiece = serde_json::from_value(goal.body.clone()).unwrap();
             piece.check().unwrap();
             n += 1;
+            // A question stays whole. News lets in what somebody set.
+            assert_eq!(piece.unbroken, nth % 2 == 1);
             assert_eq!((piece.talk, piece.n), (format!("d-{nth}-s1"), n));
             let from = said.chars().count();
             said.push_str(&piece.text);
@@ -13882,7 +13899,14 @@ fn a_long_result_whose_next_piece_gets_no_answer_is_taken_back() {
     .unwrap();
     let actors = acts::BusActors::with_outcomes(bus, Default::default());
     let asked = std::thread::spawn(move || {
-        let (text, due) = ("A train. ".repeat(300), acts::SaidFor::Due { rings: false });
+        let (text, due) = (
+            "A train. ".repeat(300),
+            acts::SaidFor::Due {
+                rings: false,
+                ring: None,
+                asks: false,
+            },
+        );
         actors.say("d-1-s1", "d-1", &text, &[], due, Duration::from_secs(1))
     });
     let (mut taken, mut unanswered) = (None, Vec::new());
@@ -13997,7 +14021,11 @@ fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
     const { assert!(acts::REST_START_WITHIN_US < acts::CLAIM_US) };
     for to in [
         acts::SaidFor::Line("h-1.2-3"),
-        acts::SaidFor::Due { rings: false },
+        acts::SaidFor::Due {
+            rings: false,
+            ring: None,
+            asks: false,
+        },
     ] {
         let within = acts::start_within_us("d-1.ab-1-s1", to);
         assert_eq!(within, acts::ANSWER_START_WITHIN_US, "{to:?}");
@@ -22444,6 +22472,11 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
         assert_eq!(decision.said, said, "{what}");
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
         assert_eq!(asked_of_act(&stage).len(), usize::from(said), "{what}");
+        // The voice hears that it is a warning, which goes on when somebody talks into it, and of no other that it is one.
+        let warns = what.contains("somebody may be hurt") || what.contains("with danger");
+        let told = stage.said_warns.lock().unwrap();
+        assert!(told.iter().all(|told| *told == warns), "{what}: {told:?}");
+        drop(told);
         // Said or not, whoever hears of the decision hears which remark it is about, and what became of that.
         let about = match what {
             "they took it up" | "somebody quotes the lamp" => Some(Some(true)),

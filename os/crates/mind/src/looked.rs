@@ -1068,7 +1068,11 @@ mod tests {
             _: Duration,
         ) -> Result<String, String> {
             if text != REMARK {
-                let due = acts::SaidFor::Due { rings: false };
+                let due = acts::SaidFor::Due {
+                    rings: false,
+                    ring: None,
+                    asks: false,
+                };
                 assert_eq!(to, due, "a person asked for it, and set no time for it");
             }
             self.0.said.lock().unwrap().push(text.to_owned());

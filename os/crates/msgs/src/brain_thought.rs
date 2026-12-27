@@ -1056,6 +1056,9 @@ impl ActRequest {
     /// mind says it of what a person set to sound at its time, an alarm, a timer or a reminder;
     /// `pai-skills` of a warning, that the air reads like smoke. No model and no skill says it itself.
     pub const RINGS: &str = "rings";
+    /// On an ask of the voice: words of the lamp's own that are a warning and no remark. They aren't over when somebody
+    /// talks into them (contract 0.476).
+    pub const WARNS: &str = "warns";
     /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
     /// ([`Self::source`]). Its program says it, never a model.
