@@ -115,6 +115,8 @@ pub struct Desk {
     talks: Option<HearingTurn>,
     /// The line that was begun last.
     newest: Option<String>,
+    /// The one begun before it.
+    before: Option<String>,
     /// The line of a voice that was speaking already before somebody asked. An answer doesn't wait for it.
     goes_on: Option<String>,
     /// The line whose words so far are said to somebody else, or by a radio, as the mind has it: nor for that.
@@ -329,6 +331,7 @@ impl Desk {
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
         let Some(turn) = turn else {
             (self.talks, self.newest, self.goes_on) = (None, None, None);
+            self.before = None;
             (self.to_others, self.wordless) = (None, None);
             self.unsettled.clear();
             // Nobody will say of a line only half heard whom it was for.
@@ -345,7 +348,7 @@ impl Desk {
         }
         if turn.state != TurnState::Ended {
             if self.newest.as_ref() != Some(&turn.line) {
-                self.newest = Some(turn.line.clone());
+                self.before = self.newest.replace(turn.line.clone());
                 self.unsettled.push(turn.line.clone());
             }
             if turn.state == TurnState::GoesOn {
@@ -486,7 +489,11 @@ impl Desk {
             let pauses = saying.answers(&turn.line) && turn.state == TurnState::Pausing;
             !pauses && !there_already(&turn.line)
         });
-        let unsettled = (self.newest.as_ref()).is_some_and(|line| {
+        // A call cut out of a longer line is over before the rest of that line begins, a voice that was there already. It is
+        // the call that is waited for then.
+        let rest = self.newest.is_some() && self.newest == self.goes_on;
+        let last = if rest { &self.before } else { &self.newest };
+        let unsettled = last.as_ref().is_some_and(|line| {
             !saying.answers(line) && !there_already(line) && self.unsettled.contains(line)
         });
         talks || unsettled
