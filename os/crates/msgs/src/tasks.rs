@@ -451,6 +451,15 @@ impl TaskWork {
             && self.why.as_deref() != Some(Self::NOT_STOPPED)
     }
 
+    /// A live step belongs to the person who asked for this work. Room access to
+    /// finished answers cannot stand in for a requester, nor can a skill's listener.
+    pub fn step_for(&self, person: &str) -> bool {
+        self.person.as_deref() == Some(person)
+            && self.for_person.is_none()
+            && self.may_act()
+            && self.waits_for.is_none()
+    }
+
     /// The question its agent waits with at its work: none of work that ended, whose last word is told
     /// as any and may be answered all the same.
     pub fn waits_with(&self) -> Option<u64> {
@@ -462,6 +471,16 @@ impl TaskWork {
         let note = self.note.as_deref().unwrap_or_default();
         note.ends_with('…') && note.chars().count() == TASK_WORK_MOST_CHARS
     }
+}
+
+/// A private `tasks/read` reply with `step_for`. Never carried on either shared topic.
+/// The time is when the agent was read, not when it took the step.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskStep {
+    pub store_id: String,
+    pub id: u64,
+    pub about: String,
+    pub read_unix_ms: u64,
 }
 
 /// The words of one piece of work, uncut: what `tasks/read` answers to `{store_id, id}`. They are
