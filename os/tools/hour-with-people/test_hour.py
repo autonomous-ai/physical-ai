@@ -109,8 +109,13 @@ class AnHour(unittest.TestCase):
     def test_a_waking_without_the_button_is_not_the_buttons(self):
         rows, log = good()
         self.assertEqual(self.told(rows, log)[24], "SHOW")
-        mine = [row for row in rows if not (row[1] == "controls/touch" and row[2].get("source") == "primary")]
-        self.assertEqual(self.told(mine, log)[24], "WRONG")
+        other = [row for row in rows if not (row[1] == "controls/touch" and row[2].get("source") == "primary")]
+        self.assertEqual(self.told(other, log)[24], "WRONG", "no press at all")
+        # It was awake 40 s into the step: a press well before that didn't do it, and one after it didn't either.
+        for seconds, how in ((30, "WRONG"), (39.7, "SHOW"), (40.4, "WRONG"), (45.9, "WRONG")):
+            press = (24 * MIN + 1000 + seconds * 1000, "controls/touch", {"source": "primary", "gesture": "tap"})
+            mine = sorted([*other, press], key=lambda row: row[0])
+            self.assertEqual(self.told(mine, log)[24], how, seconds)
 
     def test_again_counts_the_last_time_alone_and_skip_not_at_all(self):
         at = lambda *all_of: [{"step": step, "what": what, "at": at} for step, what, at in all_of]

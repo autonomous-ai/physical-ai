@@ -345,10 +345,11 @@ def count(rows, log):
         for _, b in of[24].on("gate/muted"):
             now = b.get("reason") == "sleep"
             slept, was = slept + (now and not was), now
-        asleep = max((at for at, b in of[24].on("gate/muted") if b.get("reason") == "sleep"), default=None)
+        muted = [(at, b.get("reason") == "sleep") for at, b in of[24].on("gate/muted")]
+        woke = [at for (_, slept_on), (at, sleeps) in zip(muted, muted[1:]) if slept_on and not sleeps]
         pressed = [at for at, b in of[24].on("controls/touch") if b.get("source") == "primary"]
-        # The button is what woke it: no sleep is said after the press, and one was right before it.
-        by_button = bool(pressed) and asleep is not None and asleep < pressed[-1] + 1000 and not was
+        # The button is what woke it: a press right before the moment the sleep ended, once.
+        by_button = len(woke) == 1 and any(0 <= woke[0] - at < 1000 for at in pressed)
         fits = len(breaths) == 4 and slept == 1 and by_button
         row(24, None if fits else False, f"{len(breaths)} breaths of 4, slept {slept} times of 1, "
             f"{'the button woke it' if by_button else 'no button that woke it'}, {'asleep' if was else 'awake'} at the end")
