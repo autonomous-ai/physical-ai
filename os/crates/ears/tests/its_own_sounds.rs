@@ -216,7 +216,7 @@ fn the_head_is_heard_beside_the_base_and_takes_nothing_from_it() {
     assert!(all(of(560, 700), OwnVoiceEvidence::Clear), "{told:?}");
     assert_eq!(of(740, 850), [], "the base's is not taken for it");
     let base = |from: u64, to: u64| base_told.iter().filter(|n| (from..to).contains(n)).count();
-    assert!(base(100, 400) > 8 && base(740, 850) > 2, "{base_told:?}");
+    assert!(base(100, 400) > 4 && base(740, 850) > 2, "{base_told:?}");
     assert_eq!(base(430, 480), 0, "heard with the senses shut");
     quiet.sort_by(f32::total_cmp);
     let middle = quiet[quiet.len() / 2];

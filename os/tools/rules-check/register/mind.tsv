@@ -49,7 +49,7 @@ mind/model.rs THOUGHT_ABOUT	plumbing	how much a model may think before any answe
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/moment.rs ITS_END_WITHIN	plumbing	how long the program listens for the end of a talk before it lets the wait go; what was asked for then stays asked for
 mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
-mind/now.rs Whether there were any since, you don't know.\n	plumbing	the rest of the sentence that says it couldn't make out sounds (0.486); it tells a fact and decides nothing
+mind/now.rs Whether there were any since, you don't know.\n	plumbing	the rest of the sentence that says it couldn't make out sounds (0.497); it tells a fact and decides nothing
 mind/now.rs You don't yet know why or how someone can help.	signal	a fact, in place of a guess: the body waits for help and hasn't said yet what is wrong (0.355)
 mind/old_monitor.rs KEPT_MS	plumbing	seven days, what the retired pai-peek promised for each turn it kept (#9211; the PM on #12964, 26 Dec): how long a file is kept, nothing the lamp does or says
 mind/old_monitor.rs LOOKS	plumbing	how often that file is looked at, hourly as pai-peek did

@@ -1,4 +1,4 @@
-//! Whether the ears can make out sounds in the room (contract 0.486): `ears/classes` says a window, or why there is none. That
+//! Whether the ears can make out sounds in the room (contract 0.497): `ears/classes` says a window, or why there is none. That
 //! none was heard and that none could be are two answers.
 use crate::view::SOUND_US;
 use pai_msgs::{CannotListen, Listening, SoundUnavailable};
@@ -27,10 +27,15 @@ impl Ears {
     /// longer began with the last window.
     pub(crate) fn cannot(&mut self, why: SoundUnavailable, at_us: u64) {
         self.word_us = at_us;
-        let Some(why) = CannotListen::of(why) else {
-            return;
-        };
-        let brief = matches!(why, CannotListen::Busy | CannotListen::NoSound)
+        if let Some(why) = CannotListen::of(why) {
+            self.doesnt(why, at_us);
+        }
+    }
+
+    pub(crate) fn doesnt(&mut self, why: CannotListen, at_us: u64) {
+        self.word_us = at_us;
+        use CannotListen::{Busy, NoSound, Whose};
+        let brief = matches!(why, Busy | NoSound | Whose)
             && at_us.saturating_sub(self.window_us) <= SOUND_US;
         let since_us = match self.now {
             Some(now) if now.cannot.is_some() => now.since_us,

@@ -146,6 +146,67 @@ enum Output {
     },
 }
 
+/// The microphone in the head, heard beside the one in the base. Whatever is wrong with it is its own: the base goes on.
+struct Head {
+    bus: Bus,
+    room: Option<RoomInput>,
+    offers: pai_ears::classes::Handoff,
+    retry_at: u64,
+    faults: u64,
+}
+
+impl Head {
+    /// What came since, while the senses are open (`permit`); else it is let go unheard.
+    fn hear(&mut self, permit: Option<pai_ears::privacy::Permit>, fence: u64, shared: &Shared) {
+        let now_us = pai_ipc::monotonic_us();
+        if now_us < self.retry_at {
+            return;
+        }
+        if let Err(error) = self.heard(permit, fence, shared, now_us) {
+            self.room = None;
+            self.retry_at = now_us.saturating_add(RETRY_US);
+            self.faults += 1;
+            if self.faults == 1 {
+                log(&format!(
+                    "the microphone in the head isn't heard, the one in the base is: {error}; tried again, and not said again"
+                ));
+            }
+        }
+    }
+
+    fn heard(
+        &mut self,
+        permit: Option<pai_ears::privacy::Permit>,
+        fence: u64,
+        shared: &Shared,
+        now_us: u64,
+    ) -> io::Result<()> {
+        let room = match &mut self.room {
+            Some(room) => room,
+            none => none.insert(RoomInput::on(&self.bus)?),
+        };
+        let Some(permit) = permit else {
+            return room.shut();
+        };
+        room.blocks(now_us, |block| {
+            // Where `pai-sound` can't say whose it is: by what leaves for the loudspeaker.
+            let own = match block.own {
+                OwnVoiceEvidence::Unknown if shared.own(block.at_us) => OwnVoiceEvidence::Present,
+                own => own,
+            };
+            let stamp = pai_ears::pcm::CaptureStamp {
+                permit,
+                fence,
+                sequence: block.sequence,
+                captured_at_us: block.at_us,
+            };
+            let now_us = pai_ipc::monotonic_us();
+            self.offers
+                .offer(&block.samples, &shared.publication, stamp, own, now_us);
+        })
+    }
+}
+
 /// The topic a microphone's scores go out on, and where they come from.
 type Said = (&'static str, Receiver<Classified>);
 
@@ -826,9 +887,13 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
             &shared,
         )?;
         said.extend(receiver.map(|receiver| (SoundClasses::HEAD_TOPIC, receiver)));
-        head = offers
-            .map(|offers| Ok::<_, io::Error>((RoomInput::on(&bus)?, offers)))
-            .transpose()?;
+        head = offers.map(|offers| Head {
+            bus: bus.clone(),
+            room: None,
+            offers,
+            retry_at: 0,
+            faults: 0,
+        });
     }
     if classes.is_some()
         && let Err(error) = start_somebody(&bus, model, shared.clone())
@@ -960,28 +1025,10 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                     }
                 }
             }
-            if let Some((room, offers)) = &mut head {
+            if let Some(head) = &mut head {
                 let permit = owner.maintain(pai_ipc::monotonic_us())?;
-                match permit.filter(|_| seen_fence == shared.publication.generation()) {
-                    Some(permit) => room.blocks(pai_ipc::monotonic_us(), |block| {
-                        // Where `pai-sound` can't say whose it is: by what leaves for the loudspeaker.
-                        let own = match block.own {
-                            OwnVoiceEvidence::Unknown if shared.own(block.at_us) => {
-                                OwnVoiceEvidence::Present
-                            }
-                            own => own,
-                        };
-                        let stamp = pai_ears::pcm::CaptureStamp {
-                            permit,
-                            fence: seen_fence,
-                            sequence: block.sequence,
-                            captured_at_us: block.at_us,
-                        };
-                        let now_us = pai_ipc::monotonic_us();
-                        offers.offer(&block.samples, &shared.publication, stamp, own, now_us);
-                    })?,
-                    None => room.shut()?,
-                }
+                let permit = permit.filter(|_| seen_fence == shared.publication.generation());
+                head.hear(permit, seen_fence, &shared);
             }
             if pai_ipc::monotonic_us().saturating_sub(reported) >= 950_000 {
                 reported = pai_ipc::monotonic_us();

@@ -8342,7 +8342,7 @@ fn a_visit_has_a_name_and_says_whether_the_lamp_has_spoken_in_it() {
 }
 
 /// That it couldn't make out sounds is told, with since when and why; that it can, too; and that nobody says is neither
-/// (contract 0.486). A gap no longer than the ears' own silence is none; a longer one began with the last window it read.
+/// (contract 0.497). A gap no longer than the ears' own silence is none; a longer one began with the last window it read.
 #[test]
 fn whether_it_could_make_out_sounds_is_told_and_since_when() {
     use pai_msgs::{CannotListen, Listening};
@@ -8412,7 +8412,7 @@ fn what_the_head_heard_by_name_is_kept_for_whoever_asks() {
     let mut run = Replay::new();
     let window = |at: u64, own: &str, speech: f32, kinds: Value| {
         json!({"status": "scored", "model_id": "yamnet",
-            "window": {"start_us": at - 1_055_000, "end_us": at - 80_000, "completed_us": at, "capture_epoch": 1},
+            "window": {"start_us": at - 975_000, "end_us": at, "completed_us": at + 80_000, "capture_epoch": 1},
             "scores": {"speech": speech, "music": 0.0, "laughter": 0.0}, "own_voice": own, "kinds": kinds})
     };
     let one = |name: &str, score: f32| json!([{"name": name, "score": score}]);
@@ -8446,7 +8446,7 @@ fn what_the_head_heard_by_name_is_kept_for_whoever_asks() {
     assert_eq!(names, [("Telephone", 94), ("Alarm", 60)]);
     assert_eq!(
         (told[0].since_us, told[0].until_us),
-        (T0 + 2 * S - 1_055_000, T0 + 5 * S - 80_000)
+        (T0 + 2 * S - 975_000, T0 + 5 * S)
     );
     // The lamp's own, one of which nobody knows whose it is, talk, and one it isn't sure of.
     for (n, (own, speech, score)) in [
@@ -8527,4 +8527,82 @@ fn the_sounds_kept_have_an_end() {
         .map(|sound| sound.sounded_like[0].name.as_str())
         .collect();
     assert_eq!(names, ["s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11"]);
+}
+
+/// That nothing sounded and that it couldn't tell are two answers: while the lamp itself sounds, and while nobody can say
+/// whose a sound is (World's and Bus's plays on #13006, 27 Dec).
+#[test]
+fn what_sounds_under_its_own_voice_is_not_heard_as_silence() {
+    use pai_msgs::{CannotListen, Listening};
+    let mut run = Replay::new();
+    let hears = |run: &mut Replay, at: u64, own: &str| {
+        let window = json!({"start_us": at - S, "end_us": at, "completed_us": at + 80_000, "capture_epoch": 1});
+        run.feed(
+            Input::SoundAtHead,
+            "ears",
+            at,
+            json!({"status": "scored", "model_id": "yamnet", "window": window,
+            "scores": {"speech": 0.0, "music": 0.0, "laughter": 0.0}, "own_voice": own,
+            "kinds": [{"name": "Telephone", "score": 0.9}]}),
+        );
+        run.world.view(at, false).signals.unwrap().sounds.unwrap()
+    };
+    let listens = Listening {
+        since_us: T0,
+        cannot: None,
+    };
+    let first = hears(&mut run, T0, "present");
+    assert_eq!(
+        (first.listening, first.own_voice_until_us, first.heard.len()),
+        (listens, Some(T0), 0)
+    );
+    for n in 1..100 {
+        hears(&mut run, T0 + n * S, "present");
+    }
+    let then = hears(&mut run, T0 + 101 * S, "clear");
+    assert_eq!(
+        (then.listening, then.own_voice_until_us, then.heard.len()),
+        (listens, Some(T0 + 99 * S), 1)
+    );
+    // Whose it is isn't known: for a moment, and then for good.
+    let moment = hears(&mut run, T0 + 103 * S, "unknown");
+    assert_eq!((moment.listening, moment.heard.len()), (listens, 1));
+    let mut told = moment;
+    for n in 104..110 {
+        told = hears(&mut run, T0 + n * S, "unknown");
+    }
+    let whose = Listening {
+        since_us: T0 + 101 * S,
+        cannot: Some(CannotListen::Whose),
+    };
+    assert_eq!((told.listening, told.heard.len()), (whose, 1));
+    assert_eq!(
+        hears(&mut run, T0 + 111 * S, "clear").listening,
+        Listening {
+            since_us: T0 + 111 * S,
+            cannot: None
+        }
+    );
+}
+
+/// One sound that goes on is no news each half second: the world is told as often as without it (Bus's count, 121 for 61).
+#[test]
+fn a_sound_that_goes_on_makes_the_world_speak_no_more_often() {
+    let said = |own: &str, kinds: Value| {
+        let (mut run, mut cadence) = (Replay::new(), ViewCadence::default());
+        (0..120u64)
+            .filter(|n| {
+                let at = T0 + n * 500 * MS;
+                let window = json!({"start_us": at - S, "end_us": at, "completed_us": at + 80_000, "capture_epoch": 1});
+                run.feed(Input::SoundAtHead, "ears", at, json!({"status": "scored", "model_id": "yamnet", "window": window,
+                    "scores": {"speech": 0.0, "music": 0.0, "laughter": 0.0}, "own_voice": own, "kinds": kinds.clone()}));
+                cadence.take(run.world.view(at, false), at, false).is_some()
+            })
+            .count()
+    };
+    let nothing = said("clear", json!([]));
+    let fan = json!([{"name": "Mechanical fan", "score": 0.9}]);
+    // The one that says it is there.
+    assert!(said("clear", fan.clone()) <= nothing + 1, "{nothing}");
+    assert!(said("present", fan) <= nothing + 1, "{nothing}");
 }

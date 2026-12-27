@@ -2362,6 +2362,11 @@ fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
         }
+        // A sound that goes on is no news each half second, nor is the lamp's own voice.
+        if let Some(sounds) = signals.as_mut().and_then(|signals| signals.sounds.as_mut()) {
+            sounds.own_voice_until_us = sounds.own_voice_until_us.map(|_| 0);
+            sounds.heard.iter_mut().for_each(|sound| sound.until_us = 0);
+        }
         signals
     };
     a == b || without(a) == without(b)

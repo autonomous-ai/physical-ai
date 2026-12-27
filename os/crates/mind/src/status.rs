@@ -109,6 +109,12 @@ pub fn sounds(world: Option<&Value>, now_us: u64) -> Value {
     };
     let mut told = json!({"ok": true, "newest_first": sounds.heard.iter().rev().map(one).collect::<Vec<_>>(),
         "these_are": "guesses by the sound alone, and often wrong; a sound with no name isn't among them"});
+    if let Some(until_us) = sounds.own_voice_until_us {
+        told["your_own_voice"] = json!(format!(
+            "you were sounding yourself until {} ago, and can't tell what else sounded meanwhile",
+            ago(until_us)
+        ));
+    }
     match crate::now::no_ear_for_sounds(&sounds.listening, now_us) {
         Some(why) => told["but"] = json!(why.trim_end()),
         None => told["listening_for"] = json!(ago(sounds.listening.since_us)),
@@ -184,6 +190,12 @@ mod tests {
         assert_eq!(
             (&none_heard["newest_first"], &none_heard["ok"]),
             (&json!([]), &json!(true))
+        );
+        assert!(none_heard.get("your_own_voice").is_none());
+        let spoke = of(json!({"listening": {"since_us": 400 * S}, "own_voice_until_us": 996 * S}));
+        assert_eq!(
+            spoke["your_own_voice"],
+            "you were sounding yourself until 4 s ago, and can't tell what else sounded meanwhile"
         );
         let shut = of(json!({"listening": {"since_us": 820 * S, "cannot": "shut"}}));
         assert!(

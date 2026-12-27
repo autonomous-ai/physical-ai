@@ -35,15 +35,12 @@ impl Drop for RoomBlock {
 
 pub struct RoomInput {
     sound: Subscriber,
-    /// When a block last came.
-    came_us: Option<u64>,
 }
 
 impl RoomInput {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             sound: bus.subscribe_typed(TOPIC, NAME, Audio::TYPE)?,
-            came_us: None,
         })
     }
 
@@ -69,7 +66,6 @@ impl RoomInput {
             for (sample, pair) in samples.iter_mut().zip(bytes.chunks_exact(2)) {
                 *sample = i16::from_le_bytes([pair[0], pair[1]]);
             }
-            self.came_us = Some(now_us);
             take(RoomBlock {
                 samples,
                 sequence: audio.sequence,
@@ -88,13 +84,6 @@ impl RoomInput {
     /// The senses are shut: what came is let go unheard.
     pub fn shut(&mut self) -> io::Result<()> {
         while self.sound.recv(Duration::ZERO)?.is_some() {}
-        self.came_us = None;
         Ok(())
-    }
-
-    /// Whether sound comes: a second without any is a microphone that is gone.
-    pub fn comes(&self, now_us: u64) -> bool {
-        self.came_us
-            .is_some_and(|at| now_us.saturating_sub(at) < 1_000_000)
     }
 }

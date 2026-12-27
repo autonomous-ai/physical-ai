@@ -32,7 +32,7 @@ pub struct EyesShut {
     pub since_us: Option<u64>,
 }
 
-/// Whether the lamp could make out sounds in the room (contract 0.486), as `ears/classes` says it. That it heard
+/// Whether the lamp could make out sounds in the room (contract 0.497), as `ears/classes` says it. That it heard
 /// none is one thing and that it couldn't tell another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listening {
@@ -56,6 +56,8 @@ pub enum CannotListen {
     NoSound,
     /// What tells sounds apart doesn't work.
     Broken,
+    /// Nobody can say which sound is the lamp's own (contract 0.494).
+    Whose,
 }
 
 impl CannotListen {
@@ -100,6 +102,9 @@ pub struct SoundHeard {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SoundsHeard {
     pub listening: Listening,
+    /// Until when its own voice was in what it heard, so that nobody knows what sounded meanwhile. Absent if it never was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub own_voice_until_us: Option<u64>,
     /// Oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub heard: Vec<SoundHeard>,

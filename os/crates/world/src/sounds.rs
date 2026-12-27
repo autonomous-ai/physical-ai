@@ -2,13 +2,16 @@
 //! them by the microphone in the head. Nobody is told of them by themselves, as a name is a guess and is taken for a fact.
 use crate::{listening::Ears, view::SUDDEN_APART_US};
 use pai_msgs::{
-    OwnVoiceEvidence, SoundClasses, SoundGuess, SoundHeard, SoundKind, SoundScores, SoundsHeard,
+    CannotListen, OwnVoiceEvidence, SoundClasses, SoundGuess, SoundHeard, SoundKind, SoundScores,
+    SoundsHeard,
 };
 use std::collections::VecDeque;
 
 #[derive(Debug, Default)]
 pub(crate) struct Sounds {
     ears: Ears,
+    /// When its own voice was last in what it heard.
+    own_us: Option<u64>,
     /// Oldest first.
     heard: VecDeque<SoundHeard>,
 }
@@ -65,16 +68,20 @@ impl Sounds {
                 ..
             } => (window, scores, kinds, own_voice),
         };
+        // It couldn't tell what else sounded then, which isn't that nothing did.
+        match own {
+            OwnVoiceEvidence::Unknown => return self.ears.doesnt(CannotListen::Whose, at_us),
+            OwnVoiceEvidence::Present => self.own_us = Some(at_us),
+            OwnVoiceEvidence::Clear => {}
+        }
         self.ears.heard(at_us);
         let names = names(kinds, scores);
-        // Where nobody knows whose it is, it may be the lamp's own.
-        if *own != OwnVoiceEvidence::Clear || names.is_empty() {
+        if *own == OwnVoiceEvidence::Present || names.is_empty() {
             return;
         }
-        // The window's own clock needn't be the bus's: it is taken as it lies before the moment it was scored.
-        let on_the_bus =
-            |own_us: u64| at_us.saturating_sub(window.completed_us.saturating_sub(own_us));
-        let (since_us, until_us) = (on_the_bus(window.start_us), on_the_bus(window.end_us));
+        // It is stamped with the end of its sound; the window's own clock needn't be the bus's.
+        let long_us = window.end_us.saturating_sub(window.start_us);
+        let (since_us, until_us) = (at_us.saturating_sub(long_us), at_us);
         let goes_on = |known: &&mut SoundHeard| {
             since_us <= known.until_us.saturating_add(SUDDEN_APART_US)
                 && alike(&known.sounded_like, &names)
@@ -103,6 +110,7 @@ impl Sounds {
     pub(crate) fn at(&self, now_us: u64) -> Option<SoundsHeard> {
         Some(SoundsHeard {
             listening: self.ears.at(now_us)?,
+            own_voice_until_us: self.own_us,
             heard: self.heard.iter().cloned().collect(),
         })
     }
