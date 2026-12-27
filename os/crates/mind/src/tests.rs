@@ -21085,7 +21085,7 @@ async fn what_was_asked_for_once_goes_from_the_list_once_it_was_heard() {
         assert!(mind.talk_by(talk, by, |_| {}).await.said);
         stage.outcomes.keep(
             serde_json::from_value(json!({"ask": "s-2-once-0", "who": "voice",
-            "what": "say", "outcome": ends}))
+            "what": "say", "outcome": ends, "at_us": 1, "took_ms": 1}))
             .unwrap(),
         );
         tokio::time::sleep(Duration::from_millis(100)).await;

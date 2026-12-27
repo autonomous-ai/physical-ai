@@ -1,5 +1,7 @@
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
+mind/acts.rs If the person's words give neither, never choose a time:	plumbing	the reminder's own sentence: what isn't said is asked for, as before
 mind/acts.rs If the person's words give no time, never choose one:	plumbing	the words of pai-schedule's description that the one above stands in for
+mind/acts.rs never ask when that will be.	plumbing	what the function takes: an occasion and no time, so a time asked for has no place in it
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
 mind/aloud.rs ONLINE_EVERY	plumbing	how often the wait for the internet to be back looks, as robot/online itself is said once a second; what ends the wait is that word, not a time
