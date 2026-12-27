@@ -516,14 +516,18 @@ impl Mind {
 
     /// Returns once the model gives something of the talk begun for `line`. Never where none is, or it gives nothing.
     pub(crate) async fn begun_comes(&self, line: &str) {
-        let there = self.begun.lock().ok().and_then(|begun| {
+        let newest = || {
+            let begun = self.begun.lock().ok()?;
             let of = begun.iter().find(|begun| begun.line.line == line);
             of.map(|begun| begun.there.clone())
-        });
-        if let Some(mut there) = there
-            && there.wait_for(|there| *there).await.is_ok()
-        {
-            return;
+        };
+        let mut now = newest();
+        while let Some(there) = &mut now {
+            if there.wait_for(|there| *there).await.is_ok() {
+                return;
+            }
+            // That one is over without anything. Begun anew meanwhile, the newer one is waited for.
+            now = newest().filter(|newer| !newer.same_channel(there));
         }
         std::future::pending().await
     }

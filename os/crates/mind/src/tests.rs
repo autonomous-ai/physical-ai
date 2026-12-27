@@ -13092,7 +13092,12 @@ async fn a_cut_answer_asks_no_act_after_it() {
 /// A plain no, and corrections that are more than one (Reviewer 1's P2).
 #[tokio::test]
 async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
-    for correction in ["no, stop", "No, not that.", "Wait, no.", "Not now."] {
+    // Nobody can tell what it does: nothing is done over it either.
+    for (correction, does) in [
+        ("no, stop", "changes"),
+        ("Leave it.", "changes"),
+        ("Hm?", ""),
+    ] {
         let (mind, _, _, stage) = acting(
             vec![
                 Turn::says(&["Sure, a nod. ", " "])
@@ -13102,6 +13107,8 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
             ],
             Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
         );
+        let small = Scripted::new(vec![Turn::says(&[does])]);
+        mind.asks_what_more_does(small.clone());
         let (tx, mut rx) = mpsc::channel(16);
         let older = tokio::spawn({
             let mind = mind.clone();
@@ -13116,6 +13123,8 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
         assert_eq!(older.ended, quiet::SUPERSEDED, "{correction}");
         assert!(older.decision.acts.is_empty(), "{correction}");
         assert!(stage.asked().is_empty(), "{correction}");
+        let question = small.asked().pop().unwrap().words;
+        assert!(question.contains("Sure, a nod."), "{question}");
     }
 }
 
@@ -17922,6 +17931,60 @@ async fn a_silent_question_keeps_no_newer_line_waiting() {
     let said = stage.said.lock().unwrap();
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].1.contains("Set for five."), "{said:?}");
+}
+
+/// "Shall I set it for four minutes?" "Yes, please." Once there are words of the answer, whoever says what the newer line
+/// does is told them: "they have had no answer yet" was no longer so, and a yes to nothing changes nothing (Mirror PM's
+/// reader on #12992, 27 Dec).
+#[tokio::test]
+async fn what_a_newer_line_does_is_asked_with_the_words_there_are_of_the_answer() {
+    let turns = vec![
+        Turn::says(&["Shall I set it ", "for four minutes?"]).every(Duration::from_millis(300)),
+        Turn::says(&["It's set."]),
+    ];
+    let (mind, _, _, _, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let small = Scripted::new(vec![Turn::says(&["more"])]);
+    mind.asks_what_more_does(small.clone());
+    let newer = async {
+        while mind
+            .held
+            .words_of("h-1.2-3")
+            .is_none_or(|(_, words)| words.is_empty())
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        mind.hear_aloud(said_ago("h-1.2-4", "yes, please", 0)).await
+    };
+    let first = mind.hear_aloud(said_ago("h-1.2-3", "a tea timer", 3));
+    let (_, newer) = tokio::join!(first, newer);
+    assert!(newer.is_some());
+    let question = small.asked().pop().unwrap().words;
+    assert!(
+        question.contains("You are answering: \"Shall I set it"),
+        "{question}"
+    );
+    assert!(!question.contains("no answer yet"), "{question}");
+}
+
+/// The answer to both is begun anew, as its line was read better: the newer one is waited for, not the one that is gone.
+#[tokio::test]
+async fn an_answer_begun_anew_is_the_one_waited_for() {
+    let turns = vec![
+        Turn::says(&[]).ending(End::Hang),
+        Turn::says(&["Set for five."]).every(Duration::from_millis(100)),
+    ];
+    let (mind, model, _, _, _) = in_a_room(Room::default(), None, turns);
+    let on = tokio::runtime::Handle::current();
+    mind.begin_now(said_ago("h-1.2-4", "make it", 0), &on);
+    asked_times(&model, 1).await;
+    let anew = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        mind.begin_now(said_ago("h-1.2-4", "make it five", 0), &on);
+    };
+    let both = async { tokio::join!(mind.begun_comes("h-1.2-4"), anew) };
+    tokio::time::timeout(Duration::from_secs(2), both)
+        .await
+        .expect("the newer one came");
 }
 
 /// The question is over as soon as waiting for its word costs somebody something: the answer before was heard to its end, or
@@ -22759,10 +22822,16 @@ async fn a_stop_goes_before_what_is_asked_beside_it() {
 
 /// "Be quiet." and, a second later, "Okay.": the newer line ends the first answer before a word of
 /// it was heard, and its stop is asked all the same, at its own line's time. Nothing else of it is.
-/// A newer line that takes it back ("No, go on.") keeps it from being asked.
+/// A newer line that takes it back ("No, go on.") keeps it from being asked, and no word alone does: "I can't hear the film."
 #[tokio::test]
 async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
-    for (newer, stops) in [("Okay.", true), ("No, go on.", false)] {
+    for (newer, does, stops) in [
+        ("Okay.", "nothing", true),
+        ("I can't hear the film.", "nothing", true),
+        ("No, go on.", "changes", false),
+        // Nobody can tell: to be quiet harms nobody.
+        ("Hm?", "", true),
+    ] {
         let (mind, _, _, stage) = acting(
             vec![
                 Turn::says(&[" "])
@@ -22773,6 +22842,7 @@ async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
             ],
             Stage::default().answering(acts::GATE_ASK_STOP, Ok(json!({"said": true}))),
         );
+        mind.asks_what_more_does(Scripted::new(vec![Turn::says(&[does])]));
         let (tx, _rx) = mpsc::channel(16);
         let older = tokio::spawn({
             let mind = mind.clone();
@@ -22801,7 +22871,11 @@ async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
 /// ended its answer already.
 #[tokio::test]
 async fn a_stop_still_read_for_is_taken_back_by_any_later_line() {
-    for (last, stops) in [("No, go on.", false), ("What time is it?", true)] {
+    for (last, does, stops) in [
+        ("No, go on.", "changes", false),
+        ("What time is it?", "more", true),
+        ("I can't hear the film.", "nothing", true),
+    ] {
         let (mind, model, _, stage) = acting(
             vec![
                 Turn::says(&[" "])
@@ -22812,6 +22886,8 @@ async fn a_stop_still_read_for_is_taken_back_by_any_later_line() {
             ],
             Stage::default().answering(acts::GATE_ASK_STOP, Ok(json!({"said": true}))),
         );
+        let small = vec![Turn::says(&["nothing"]), Turn::says(&[does])];
+        mind.asks_what_more_does(Scripted::new(small));
         let (tx, _rx) = mpsc::channel(16);
         let older = tokio::spawn({
             let mind = mind.clone();
@@ -24580,13 +24656,14 @@ async fn what_a_line_lets_the_lamp_off_goes_by_the_list_it_was_told() {
 async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
     use pai_msgs::memory_asked::TakeBack;
     let first = "You can talk to me again.";
-    for (face, more, now, back) in [
-        ("7", "No, wait, not yet.", "1 stands", 0),
-        ("7", "When Ben's gone.", "1 stands", 0),
-        ("7", "And turn the light down.", "1 over", 1),
-        // Somebody else's line is asked by itself, and the first one's answer counts.
-        ("8", "Turn the light down.", "1 stands", 1),
-        ("8", "No, wait, not yet.", "1 stands", 0),
+    for (face, more, now, does, back) in [
+        ("7", "No, wait, not yet.", "1 stands", "changes", 0),
+        ("7", "When Ben's gone.", "1 stands", "changes", 0),
+        ("7", "And turn the light down.", "1 over", "more", 1),
+        // Somebody else's line is asked by itself, and the first one's answer counts unless it takes that one back.
+        ("8", "Turn the light down.", "1 stands", "more", 1),
+        ("8", "I can't hear you.", "1 stands", "nothing", 1),
+        ("8", "Leave them be.", "1 stands", "changes", 0),
     ] {
         let (mind, _, _, stage) = remembering(
             vec![Turn::says(&["Sure!"]), Turn::says(&["Okay."])],
@@ -24597,6 +24674,7 @@ async fn a_line_that_goes_on_is_asked_with_the_one_before_it() {
             Turn::says(&[now]),
         ]);
         mind.thinks_first_with(thinks.clone());
+        mind.asks_what_more_does(Scripted::new(vec![Turn::says(&[does])]));
         hear(&mind, from("7", first)).await;
         let second = Line {
             line: "l-2".into(),

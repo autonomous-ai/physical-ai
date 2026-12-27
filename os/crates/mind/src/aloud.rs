@@ -620,7 +620,6 @@ impl Mind {
             return None;
         }
         let (id, start_us, note) = (line.line.clone(), line.start_us, line.is_note());
-        let takes_back = crate::repair::takes_back(&line.words);
         if line.care {
             self.care_turn(&line);
         }
@@ -649,7 +648,7 @@ impl Mind {
             // Begun as if that one had ended.
             self.drop_begun(&id, "went_on");
         } else if newer() {
-            self.supersede(takes_back);
+            self.supersede();
         }
         // Only now: what waits for the word finds the answer ended, or left to go on.
         drop(beside);
@@ -762,7 +761,7 @@ impl Mind {
     }
 
     /// Every line that waits, the oldest first.
-    fn all_waiting(&self) -> Vec<Line> {
+    pub(crate) fn all_waiting(&self) -> Vec<Line> {
         let waiting = self.waiting.lock();
         let mut lines: Vec<Line> = waiting.map_or_else(
             |_| Vec::new(),

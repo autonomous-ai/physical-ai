@@ -1228,10 +1228,6 @@ pub struct Mind {
     turned: tokio::sync::Notify,
     /// The newest moment: an older one still running says nothing more.
     moments: AtomicU64,
-    /// The newest line's turn whose words took back the answer before it ([`repair::takes_back`]:
-    /// a no, a stop, "not", "wait", "actually"): an older answer it superseded asks none of the
-    /// acts its words promised.
-    said_no: AtomicU64,
     /// Whose lines are still asked what they let the lamp off, one for each person ([`let_off`]).
     let_off_open: std::sync::Mutex<Vec<let_off::Open>>,
     /// The newest forget that let go of what was open ([`Mind::let_go_of_the_forgotten`]).
@@ -1841,7 +1837,6 @@ impl Mind {
             to_sleep: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
-            said_no: AtomicU64::new(0),
             let_off_open: std::sync::Mutex::default(),
             let_go_us: AtomicU64::new(0),
             in_care: AtomicU64::new(0),
@@ -2144,17 +2139,13 @@ impl Mind {
     pub async fn hear(&self, line: Line, out: mpsc::Sender<String>) -> Heard {
         // Before this line supersedes the answer it tells of.
         self.held.told_unheard(line.cut.as_ref());
-        let turn = self.supersede(repair::takes_back(&line.words));
+        let turn = self.supersede();
         self.hear_as(turn, new_id("d"), line, out, None, None).await
     }
 
-    /// Publish a retraction before waking an earlier answer. The spoken
-    /// line may still be waiting for the earlier one to leave the floor.
-    fn supersede(&self, takes_back: bool) -> u64 {
+    /// The answer before is over: what it still has to do is done only if nobody took it back ([`Self::is_taken_back`]).
+    fn supersede(&self) -> u64 {
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
-        if takes_back {
-            self.said_no.fetch_max(turn, Ordering::SeqCst);
-        }
         self.turned.notify_waiters();
         turn
     }
@@ -2257,11 +2248,6 @@ impl Mind {
             self.line_is(&earlier.line, moment::LineEnd::Answering);
         }
         self.line_is(&line.line, moment::LineEnd::Answering);
-        if repair::takes_back(&line.words) {
-            self.said_no.fetch_max(turn, Ordering::SeqCst);
-            // What is still read of an older answer for its stop ends with it ([`stop_found_late`]).
-            self.turned.notify_waiters();
-        }
         if line.care {
             self.in_care.fetch_max(turn, Ordering::SeqCst);
         }
@@ -3094,11 +3080,6 @@ impl Mind {
         }
     }
 
-    /// Whether a line after `turn`'s took back what was asked before it ([`repair::takes_back`]).
-    fn taken_back(&self, turn: u64) -> bool {
-        self.said_no.load(Ordering::SeqCst) > turn
-    }
-
     /// What a round said, from the byte `told` of the answer, is whole, and the next words come only after
     /// what it called and another round. The voice begins a sentence at the space after it, so without one
     /// "Let me look." was heard with what it saw, 1.3 s late (the test lamp, 26 Dec). With the talk cut
@@ -3433,10 +3414,13 @@ impl Mind {
         let stopped = match calls.iter().position(|call| call.name == acts::STOP) {
             None => Value::Null,
             Some(_) if line.is_note() => acts::not_taken("not_asked"),
-            Some(_) if self.taken_back(turn) => acts::not_taken(rules::why::SUPERSEDED),
             Some(at) => {
                 let asked = (line.line.clone(), line.said_us());
-                stop(self.actors.clone(), asked, answer.ask_id(at)).await
+                // Nobody can tell: it is asked. To be quiet harms nobody.
+                match self.is_taken_back(turn, &asked, None).await {
+                    Some(true) => acts::not_taken(rules::why::SUPERSEDED),
+                    _ => stop(self.actors.clone(), asked, answer.ask_id(at)).await,
+                }
             }
         };
         if calls
@@ -3455,6 +3439,8 @@ impl Mind {
         // A forget or privacy mark can come after the job in the same round.
         answer.work_privacy.observe(calls);
         answer.wish_changes.observe(calls);
+        // Whether a newer line took back what the words promised, as known for the newest turn.
+        let mut taken_back = None;
         for (at, call) in calls.iter().enumerate() {
             answer.asking = at;
             if call.name == acts::STOP {
@@ -3494,10 +3480,15 @@ impl Mind {
                 }
             }
             // A superseded answer's acts were promised by its words heard: asked, unless a newer
-            // line took them back.
-            let promised = answer.stopped.is_some()
-                && !self.taken_back(turn)
-                && !self.held.nobody_heard(cause);
+            // line took them back, or nobody can tell.
+            let heard = answer.stopped.is_some() && !self.held.nobody_heard(cause);
+            let newest = self.newest.load(Ordering::SeqCst);
+            if heard && taken_back.is_none_or(|(of, _)| of != newest) {
+                let asked = (line.line.clone(), line.said_us());
+                let said = self.is_taken_back(turn, &asked, Some(&answer.text)).await;
+                taken_back = Some((newest, said.unwrap_or(true)));
+            }
+            let promised = heard && taken_back.is_some_and(|(_, over)| !over);
             let persons = acts::is_a_persons(&call.name);
             let of_a_program = call.name == app_phrases::START_APP
                 || apps.iter().any(|app| app.function == call.name);
@@ -5292,7 +5283,7 @@ struct Answer {
     heard: bool,
     /// Superseded once its words were heard: it reads the model's round to its end and asks the
     /// acts it called, which its words promised ([`PROMISED_WITHIN`]), unless a newer line took
-    /// it back ([`repair::takes_back`]); and it says no more.
+    /// it back ([`Mind::is_taken_back`]); and it says no more.
     stopped: Option<&'static str>,
     /// [`Heard::back_at`].
     back_at: Option<i64>,
@@ -5377,8 +5368,8 @@ async fn stop(actors: Arc<dyn acts::Actors>, asked: (String, u64), ask: String) 
 
 /// An answer a newer line ended before a word of it was heard: what is left of its model's round is
 /// read for a stop alone, beside the newer line's answer, and `calls` are those already read. "Be
-/// quiet." stays asked when somebody says "Okay." a second later. A line that takes it back ends the reading, whichever
-/// comes after it: "Be quiet." "Okay." "No, go on."
+/// quiet." stays asked when somebody says "Okay." a second later, or "I can't hear the film.". It isn't once a line takes it
+/// back, whichever comes after it: "Be quiet." "Okay." "No, go on."
 async fn stop_found_late(
     (mind, turn): (Arc<Mind>, u64),
     mut pieces: mpsc::Receiver<Piece>,
@@ -5386,23 +5377,15 @@ async fn stop_found_late(
     asked: (String, u64),
     ask: String,
 ) {
-    loop {
-        let turned = mind.turned.notified();
-        if mind.taken_back(turn) {
-            return;
-        }
-        if calls.iter().any(|call| call.name == acts::STOP) {
-            break;
-        }
-        let piece = tokio::select! {
-            () = turned => continue,
-            piece = pieces.recv() => piece,
-        };
-        match piece {
+    while !calls.iter().any(|call| call.name == acts::STOP) {
+        match pieces.recv().await {
             Some(Piece::Text(_)) => {}
             Some(Piece::Calls(more)) => calls.extend(more),
             Some(Piece::Done | Piece::Failed(_) | Piece::UsageLimit(_)) | None => return,
         }
+    }
+    if mind.is_taken_back(turn, &asked, None).await == Some(true) {
+        return;
     }
     let line = asked.0.clone();
     let told = stop(mind.actors.clone(), asked, ask).await;
