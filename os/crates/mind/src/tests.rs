@@ -8483,6 +8483,18 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
             Vec::new()
         }
+        fn own_lines(&self) -> Vec<Own> {
+            vec![Own {
+                ago: Duration::from_secs(20),
+                theirs: false,
+                by: Sayer::default(),
+                text: "How about a sip of water?".into(),
+                cut: false,
+                as_is: false,
+                of: Vec::new(),
+                unheard: String::new(),
+            }]
+        }
         fn skills_listed(&self) -> acts::Listed {
             acts::Listed::of(&json!({"skills": [
                 {"skill": "sip-of-water", "does": "Offers a sip.", "turned": "on"},
@@ -8497,6 +8509,8 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
     // A name alone may say nothing: what each does is told beside it, whether it is on or off.
     let tool = acts::turn_skills(&turnable).unwrap();
     let told = tool["function"]["description"].as_str().unwrap();
+    assert!(told.contains("even one they ask for"));
+    assert!(told.contains("Stopping just this once"));
     assert!(
         told.ends_with(
             "What each does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
@@ -8505,10 +8519,24 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
     );
     assert!(!told.contains("startle"));
     let asked = [
-        json!({"skills": ["sip-of-water"], "to": "off"}),
-        json!({"skills": ["sip-of-water"]}),
+        (
+            "Not today, thanks.",
+            json!({"skills":["sip-of-water"], "to":"off_until_tomorrow"}),
+        ),
+        (
+            "Stop that, please, I don't want it any more.",
+            json!({"skills":["sip-of-water"], "to":"off"}),
+        ),
+        (
+            "Ask me to sit back again.",
+            json!({"skills":["sit-back"], "to":"on"}),
+        ),
+        (
+            "Did I turn off the water reminders?",
+            json!({"skills":["sip-of-water"]}),
+        ),
     ];
-    for args in asked {
+    for (words, args) in asked {
         let model = Scripted::new(vec![
             Turn::says(&[]).calling(acts::TURN_SKILLS, args.clone()),
             Turn::says(&["Okay."]),
@@ -8520,7 +8548,8 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
             Arc::new(Kept::default()),
             stage.clone(),
         );
-        hear(&mind, line("line-1", "Stop reminding me to drink water.")).await;
+        hear(&mind, line("line-1", words)).await;
+        assert!(model.asked()[0].system.contains(crate::lately::ASKED));
         assert!(
             model.asked()[0]
                 .tools
@@ -8537,6 +8566,16 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
         assert_eq!(ask.asked_by.as_deref(), Some("line-1"));
         assert_eq!(ask.check(), Ok(()));
     }
+    // A reply need not change anything. No switch is inferred from their words.
+    let stage = Stage::none();
+    let mind = Mind::new(
+        Scripted::new(vec![Turn::says(&["Okay."])]),
+        Arc::new(Skilled),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    hear(&mind, line("line-1", "I just had some.")).await;
+    assert!(stage.asked().is_empty());
     let model = Scripted::new(vec![Turn::says(&["Your tea is ready!"])]);
     let mind = Mind::new(
         model.clone(),

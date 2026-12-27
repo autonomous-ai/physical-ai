@@ -685,7 +685,7 @@ pub(crate) fn skill_note(states: &[SkillState], now_us: u64, here: Option<&Pause
             continue;
         };
         if text.is_empty() {
-            text.push_str("\n\nSkills for automatic suggestions (separate from scheduled reminders). After a pause the skill can suggest again, with no fixed time to speak.");
+            text.push_str("\n\nSkills that are off or resting (separate from scheduled reminders). After a pause the skill can run again, with no fixed time to speak.");
         }
         text.push_str(&format!("\n- {}: {status}", state.name));
     }
@@ -783,10 +783,11 @@ pub fn turn_skills(skills: &[(String, String)]) -> Option<Value> {
         function(
             TURN_SKILLS,
             &format!(
-                "Turn a skill below off or on when asked to stop or start what you do on your own, \
-                 choosing by what it does for them even if another name sounds similar. A promise \
-                 alone changes nothing. To check whether it's on, leave `to` out. For a reminder they \
-                 set, use their list of reminders instead. What each does:{each}"
+                "Change whether a skill can run in future, even one they ask for. \
+                 They may mean the one behind what just happened. Choose by what it does. \
+                 Pause for today with off_until_tomorrow, disable with off, allow again with on. \
+                 Stopping just this once leaves the skill on. To check, omit `to`. \
+                 For a reminder they set, use their list of reminders instead. What each does:{each}"
             ),
             json!({"type": "object", "properties": {
                 "skills": {"type": "array", "items": {"type": "string", "enum": names},
