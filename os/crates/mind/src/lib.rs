@@ -2310,6 +2310,7 @@ impl Mind {
             marks: marks::Marks::of(self.senses.acts(), line.care),
             waiting: Vec::new(),
             goes_on: false,
+            repeated: false,
             feeling: None,
             held: None,
             feels: 0,
@@ -2688,6 +2689,7 @@ impl Mind {
             let words =
                 (again.first()).and_then(|_| self.held.once_more(&line.line, line.said_us()));
             let repeats = words.is_some();
+            answer.repeated |= repeats;
             let calls = match words {
                 Some(words) => {
                     if answer.stopped.is_none() {
@@ -2807,11 +2809,7 @@ impl Mind {
                     self.held.looked_back(&line.line);
                 }
             } else if worded && written.is_empty() && acts::said_already(&calls, &results) {
-                // Old words promise nothing anew: with a nod beside "I'll set it for ten minutes" the timer could be set again.
-                looks = !repeats
-                    && !looked
-                    && looks_back(line, &ask, answer)
-                    && self.model.looks_back(&by);
+                looks = !looked && looks_back(line, &ask, answer) && self.model.looks_back(&by);
                 if !looks {
                     return ended::WHOLE;
                 }
@@ -5355,6 +5353,8 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// It has said the rest of what a "wait" cut.
     goes_on: bool,
+    /// It said old words once more ([`say_again`]).
+    repeated: bool,
     /// One feeling for the whole line. Its movement depends on what the line already asked.
     feeling: Option<marks::Marked>,
     /// The feeling the lamp holds: by the world as this line came, then by this answer's own marks.
@@ -5547,10 +5547,12 @@ pub const MOST_ROUNDS: usize = 8;
 /// Whether an answer is shown what it has done once its words are out ([`Mind::left_undone`]): one to a person's line,
 /// with functions to call. Not beside a question that waits for their yes ([`asked_first`]), before this line or from
 /// this answer, nor in a care turn, where nothing is to be done but stay with them. Nor one whose words aren't kept
-/// (`private_words`): [`undone::counts_on`] sends them to another model.
+/// (`private_words`): [`undone::counts_on`] sends them to another model. Nor one that said old words once more: "I'll set it
+/// for ten minutes" promises nothing anew, and the timer could be set again.
 fn looks_back(line: &Line, ask: &Ask, answer: &Answer) -> bool {
     answer.stopped.is_none()
         && !answer.goes_on
+        && !answer.repeated
         && answer.was_asked.is_none()
         && answer.asks_first.is_none()
         && !answer.private_words

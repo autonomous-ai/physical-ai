@@ -5866,6 +5866,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks: marks::Marks::default(),
         waiting: Vec::new(),
         goes_on: false,
+        repeated: false,
         marked: 0,
         begun: Vec::new(),
         sent_chars: 0,
@@ -9847,6 +9848,10 @@ async fn what_was_done_beside_the_old_words_is_told_and_they_are_said_once() {
                 .calling("set_timer", timer),
             Turn::says(&[]).calling(say_again::NAME, json!({})),
             Turn::says(&["Five minutes, starting now."]),
+            // Nobody asks for this: the old promise in this answer is no new one.
+            Turn::says(&[])
+                .calling("set_timer", json!({"label": "tea", "seconds": 600}))
+                .undone(),
         ],
     );
     let (decision, said) = hear(&mind, line("l-1", "say that again, and five minutes")).await;
