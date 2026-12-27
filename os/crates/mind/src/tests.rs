@@ -9975,6 +9975,47 @@ async fn the_next_exchange_reads_the_job_change_by_ask() {
     }
 }
 
+/// Nobody answered for a job, and the list of work has it under way by now: both accounts of it say so (Rooms 16, 28 Dec).
+/// A refusal stays one, whatever an older row says.
+#[tokio::test]
+async fn a_job_nobody_answered_for_stands_the_same_in_both_accounts() {
+    for (why, state, stands) in [
+        ("no_answer", "started", "under way"),
+        ("away", "failed", "not done (away)"),
+    ] {
+        let handed = Handed::answering(Err(why.into()));
+        let turns = vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"write a plan"})),
+            Turn::says(&["Hm."]),
+        ];
+        let (mind, _, _) = tasked(turns, &handed);
+        hear(&mind, said_by("l-21", "Write a plan", Some(1))).await;
+        let id = handed.asks()[0].1.id.clone();
+        let own = [Own {
+            ago: Duration::ZERO,
+            theirs: false,
+            by: Sayer::default(),
+            text: "Hm.".into(),
+            cut: false,
+            as_is: false,
+            of: vec!["l-21".into()],
+            unheard: String::new(),
+        }];
+        let world = json!({"self":{"tasks":[
+            {"id":7, "ask":id, "status":"started", "line_us":7, "person":BEN}]}});
+        let ben = Sayer {
+            person: Some(BEN.into()),
+            ..Sayer::default()
+        };
+        let talk = mind.as_talk(&own, &ben, Some(&world), "l-9", &mut Vec::new());
+        let told: Value = serde_json::from_str(talk[1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(told["now"]["state"], state, "{told}");
+        assert_eq!(told["now"]["why"].is_null(), why == "no_answer", "{told}");
+        let deeds = mind.deeds(&ben, Some(&world));
+        assert!(deeds.contains(stands), "{why}: {deeds}");
+    }
+}
+
 #[test]
 fn a_light_cut_after_it_started_has_one_end_in_both_accounts() {
     let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
