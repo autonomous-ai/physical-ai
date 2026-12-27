@@ -15,7 +15,7 @@ jobs:
       matrix:
         build:
           - {name: mended, run: 52033720431, ref: 16a33686a753d87165e8799d4e673d49e188cbb1}
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [1, 2, 3, 4]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -46,6 +46,12 @@ jobs:
                   q = json.loads(l); last = ' '.join(check.texts(q, newest=True))
                   for name, words in check.ASKED_STOPS:
                       if words in last and q['body'].get('tools'): n.setdefault(name, []).append((q.get('scene_us'), q.get('turn')))
+              for name, at in n.items():
+                  if len(at) < 2: continue
+                  for m in rows:
+                      if not at[0][0] - 1500000 <= m.at_us <= at[1][0] + 300000: continue
+                      if m.topic == 'body/posture': print('LOOK P', (m.at_us - at[0][0]) // 1000, 'body', json.dumps(m.payload))
+                      if m.topic == 'world/state': print('LOOK P', (m.at_us - at[0][0]) // 1000, 'world', json.dumps((m.payload.get('self') or {}).get('posture')))
               if n: print('LOOK asked', os.path.basename(f), json.dumps(n))
           P
           for k in 1 2 3 4; do
