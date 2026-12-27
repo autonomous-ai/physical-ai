@@ -1,4 +1,4 @@
-//! What the ring shows over the light, why and since when (`light/sign`, `docs/contract/light-sign.md`). It is said after
+//! What the ring shows over the light, why and since when (`light/sign`, `docs/contract/0.487.md`). It is said after
 //! the ring took the frame, and each reason comes from the place that chose the frame, never from its colour.
 use crate::{ring_light::RingLight, ring_update::Look};
 use pai_bus::{Bus, Publisher};

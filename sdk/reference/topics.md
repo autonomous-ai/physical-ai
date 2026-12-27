@@ -4078,7 +4078,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/LightSign` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-What the ring shows over the light, told by the program that draws once the ring took the frame: `what`, the reason, by whoever chose to show it; `since_us`; `looks`, how it was drawn; and `of`, the ask it came of. All absent: the ring shows the light itself (contract/light-sign.md). `arbitration_topics()` lists it
+What the ring shows over the light, told by the program that draws once the ring took the frame: `what`, the reason, by whoever chose to show it; `since_us`; `looks`, how it was drawn; and `of`, the ask it came of. All absent: the ring shows the light itself (contract/0.487.md). `arbitration_topics()` lists it
 
 Fields of `LightSign` (`crates/msgs/src/arbitration.rs`):
 
