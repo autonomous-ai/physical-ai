@@ -156,17 +156,13 @@ jobs:
         run: |
           cargo test --release --locked -p pai-act --lib --no-run
           it=$(ls -t target/release/deps/pai_act-* | grep -v '\.d$' | head -1)
-          for n in $(seq $((2 * $(nproc)))); do (while :; do :; done) & done
           one() {
-            if "$1" what_is_marked_in_the_words_goes_as_the_voice_says_them --nocapture > "run-$2.txt" 2>&1; then
-              echo "$2 green: $(grep -c 'TRY' "run-$2.txt") lines, again $(grep -c 'TRY again' "run-$2.txt")"
+            if TRY_AT=$2 TRY_FOR=$3 "$1" what_is_marked_in_the_words_goes_as_the_voice_says_them --nocapture > "run-$2-$3-$4.txt" 2>&1; then
+              echo "RESULT at $2 for $3: green"
             else
-              { echo "::group::$2 RED"; grep -E 'TRY|never|panicked|pai-speak|error' "run-$2.txt" | tail -60; echo "::endgroup::"; } > "red-$2.txt"
-              echo "$2 red"
+              echo "RESULT at $2 for $3: red, $(grep -o 'never: .*' "run-$2-$3-$4.txt" | head -1), again $(grep -c 'TRY again' "run-$2-$3-$4.txt")"
             fi
           }
           export -f one
-          seq 240 | xargs -P 12 -I{} bash -c "one $it {}"
-          cat red-*.txt || true
-          echo "RED $(ls red-*.txt 2>/dev/null | wc -l) of 240"
-          kill $(jobs -p)
+          for at in 3700 6900; do for long in 1 300 400 500 700; do for n in $(seq 8); do echo "$at $long $n"; done; done; done \
+            | xargs -P 4 -L 1 bash -c "one $it \$0 \$1 \$2" | sort | uniq -c

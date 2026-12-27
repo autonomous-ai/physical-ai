@@ -2112,7 +2112,15 @@ mod tests {
             let doors = Doors::for_a_test(&of, goals).unwrap();
             let mut serve = Serve::on(&of, doors, move || voices.clone()).unwrap();
             ready.send(()).unwrap();
+            let of = |name: &str| std::env::var(name).ok().and_then(|ms| ms.parse().ok());
+            let mut stands = of("TRY_AT").zip(of("TRY_FOR"));
+            let begun = Instant::now();
             while root.exists() {
+                if let Some((_, long)) =
+                    stands.take_if(|(at, _)| begun.elapsed() > Duration::from_millis(*at))
+                {
+                    std::thread::sleep(Duration::from_millis(long));
+                }
                 if let Err(error) = serve.step() {
                     eprintln!("pai-speak ended: {error}");
                     return;
