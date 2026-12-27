@@ -353,7 +353,6 @@ jobs:
       - name: "a tap calls the next line, but for one that the gate asked a stop for"
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-tap-stop --root "$HOME/.p" --no-build
-        continue-on-error: true
       - name: "one mind: somebody comes in while the lamp answers"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py mind-arrives --root "$HOME/.p" --no-build
@@ -478,6 +477,21 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-stop --root "$HOME/.p" --no-build
         continue-on-error: true
+      - name: "a job for their agent: it begins once, ends once, and what came of it is told once"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task --root "$HOME/.p" --no-build
+      - name: "two jobs at once: each is known by its own words, the one named is stopped, the other is told"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-two --root "$HOME/.p" --no-build
+      - name: "a job their agent can't do: told once, and as not done"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-fails --root "$HOME/.p" --no-build
+      - name: "a job with a long result: told knowing all of it, and read out whole when they ask"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-long --root "$HOME/.p" --no-build
+      - name: "eleven lines without its name, four of them for it: each judged once, those answered, the others left alone"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py made-unnamed --root "$HOME/.p" --no-build
       - name: "work whose agent confirms the stop late is never told as stopped before it is"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py task-stop-late --root "$HOME/.p" --no-build
@@ -708,6 +722,10 @@ jobs:
       - name: "what the lamp is to do itself at a time it does then, and tells what came of it"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py yours-later --root "$HOME/.p" --no-build
+        continue-on-error: true
+      - name: "three timers fall due while no model answers: each is told once, soon and with what it was for (fails until a wish isn't called a timer)"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py due-no-model --root "$HOME/.p" --no-build
         continue-on-error: true
       - name: "a reminder asked of as it falls due is told once, by the answer"
         if: matrix.part == 1 && (success() || failure())

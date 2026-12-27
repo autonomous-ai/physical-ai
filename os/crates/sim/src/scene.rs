@@ -51,7 +51,8 @@
 //!   for someone talking, its `someone_talking`).
 //! - `speak UNTIL TEXT`: they say `TEXT` over that span: their face speaks from now on, and the line has begun
 //!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
-//!   come at the scene time `UNTIL`, as a `say` does. A `say` is a line whose beginning and words are one moment.
+//!   come at the scene time `UNTIL`, as a `say` does, but the lamp's name at its beginning is heard as soon as it is
+//!   said. A `say` is a line whose beginning and words are one moment.
 //! - `sound UNTIL`: a voice from now until then of which no word can be made out: their face speaks, and a line
 //!   begins, as a `speak`'s does, and is over with no words. Over the lamp's words it cuts them.
 //! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
@@ -376,6 +377,8 @@ pub enum Act {
     Talk(Duration),
     /// Saying a line from now until this scene time, when its words are heard.
     Speak(Duration, String),
+    /// The lamp's name is heard in a line that is still being said ([`spoken_out`]): the line's words.
+    Name(String),
     /// A voice until this scene time of which no word can be made out.
     Sound(Duration),
     /// That voice is over ([`spoken_out`]).
@@ -449,22 +452,43 @@ pub struct Event {
     pub act: Act,
 }
 
-/// Each `speak`'s words, as the `say` they are at its end, and each `sound`'s end, put among the events there.
+/// How long after the name is said its sound is told, as `name/heard` says it (`ago_ms`).
+const NAME_TOLD_AFTER_MS: u32 = 400;
+
+/// When the name is told in a line said from `at` until `until`: as soon as it is said, which is as far into the line as it stands in
+/// its letters, and not with the words at the line's end.
+fn name_told(at: Duration, until: Duration, text: &str) -> Duration {
+    let said = text.to_lowercase();
+    let through = said.find("lamp").map_or(said.len(), |begins| begins + 4);
+    let name_over = at + (until - at).mul_f64(through as f64 / said.len().max(1) as f64);
+    (name_over + Duration::from_millis(NAME_TOLD_AFTER_MS.into())).min(until)
+}
+
+/// Each `speak`'s words, as the `say` they are at its end, the lamp's name in it as it is said, and each `sound`'s end, put among the
+/// events there.
 fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
-    let spoken: Vec<Event> = events
-        .iter()
-        .filter_map(|event| match &event.act {
-            Act::Speak(until, text) => Some(Event {
-                at: *until,
-                act: Act::Say(text.clone()),
-            }),
-            Act::Sound(until) => Some(Event {
+    let mut spoken = Vec::new();
+    for event in &events {
+        match &event.act {
+            Act::Speak(until, text) => {
+                if calls_the_lamp(text) {
+                    spoken.push(Event {
+                        at: name_told(event.at, *until, text),
+                        act: Act::Name(text.clone()),
+                    });
+                }
+                spoken.push(Event {
+                    at: *until,
+                    act: Act::Say(text.clone()),
+                });
+            }
+            Act::Sound(until) => spoken.push(Event {
                 at: *until,
                 act: Act::SoundOver,
             }),
-            _ => None,
-        })
-        .collect();
+            _ => {}
+        }
+    }
     for words in spoken {
         let place = events.partition_point(|event| event.at <= words.at);
         if events[..place].iter().any(|event| event.act == Act::End) {
@@ -647,6 +671,16 @@ fn time_of(word: &str) -> Option<Duration> {
         None => word.parse::<f64>().ok()?,
     };
     (seconds.is_finite() && seconds >= 0.0).then(|| Duration::from_secs_f64(seconds))
+}
+
+/// The sound of the lamp's name, as the name's own model tells it.
+fn name_heard() -> NameHeard {
+    NameHeard {
+        hearing: 0,
+        score: 0.95,
+        ago_ms: NAME_TOLD_AFTER_MS,
+        rising: false,
+    }
 }
 
 /// Whether a line calls the lamp by its name at its start, as `pai-name`
@@ -1591,6 +1625,8 @@ fn play_paced(
     let mut touches = 0;
     // The hand that strokes the head, its contact and since when, until when.
     let mut patting: Option<(u64, u64, u64)> = None;
+    // The words of the line whose name was told while it was said.
+    let mut named: Option<String> = None;
     let mut music_until_us = 0;
     // When what they were seen doing was last told.
     let mut doing_said: Option<u64> = None;
@@ -1622,6 +1658,7 @@ fn play_paced(
                 }
                 // A muted lamp hears no line.
                 Act::Say(_)
+                | Act::Name(_)
                 | Act::StopSound(_)
                 | Act::Speak(..)
                 | Act::Sound(_)
@@ -1673,15 +1710,15 @@ fn play_paced(
                         stop.publish_json(now_us, &heard)?;
                     }
                 }
+                Act::Name(text) => {
+                    out.name.publish_json(now_us, &name_heard())?;
+                    played.names += 1;
+                    named = Some(text.clone());
+                }
                 Act::Say(text) => {
-                    if calls_the_lamp(text) {
-                        let heard = NameHeard {
-                            hearing: 0,
-                            score: 0.95,
-                            ago_ms: 400,
-                            rising: false,
-                        };
-                        out.name.publish_json(now_us, &heard)?;
+                    // Of a line with a length the name was heard while it was said.
+                    if calls_the_lamp(text) && named.take().as_ref() != Some(text) {
+                        out.name.publish_json(now_us, &name_heard())?;
                         played.names += 1;
                     }
                     let line = Speech {
@@ -2841,6 +2878,15 @@ mod tests {
                 act: Act::Say(words)
             }
         );
+        // Its name is heard while the line is still being said, and once; in a line hardly longer than the name, with its words.
+        let events = parse("5 speak 9 Hey Lamp, what do bees make?\n10 end\n").unwrap();
+        let line = "Hey Lamp, what do bees make?".to_owned();
+        assert_eq!(events[1].act, Act::Name(line.clone()));
+        assert!(events[1].at > Duration::from_secs(6) && events[1].at < Duration::from_secs(7));
+        assert_eq!(events[2].act, Act::Say(line));
+        let events = parse("5 speak 5.2 Hey Lamp\n10 end\n").unwrap();
+        assert_eq!(events[1].at, events[2].at);
+        assert_eq!(events[1].act, Act::Name("Hey Lamp".to_owned()));
         assert!(parse("5 speak 4 too early").unwrap_err().contains("line 1"));
         let events = parse("5 sound 5.8\n10 end\n").unwrap();
         assert_eq!(events[0].act, Act::Sound(Duration::from_millis(5_800)));
