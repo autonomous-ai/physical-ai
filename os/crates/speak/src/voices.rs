@@ -363,6 +363,44 @@ mod tests {
         (Service::new(setting).unwrap(), asked, refused)
     }
 
+    fn try_narrow(
+        after: &'static str,
+        takes: u64,
+    ) -> (Service, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let (one, asked) = service(Some(200));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let (refused, busy) = (Arc::<AtomicUsize>::default(), Arc::new(Mutex::new(())));
+        let (counted, no) = (asked.clone(), refused.clone());
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let (busy, counted, no) = (busy.clone(), counted.clone(), no.clone());
+                thread::spawn(move || {
+                    let mut got = Vec::new();
+                    while !got.ends_with(b"}}") {
+                        let mut some = [0; 1_024];
+                        let n = stream.read(&mut some).unwrap();
+                        got.extend(&some[..n]);
+                    }
+                    counted.fetch_add(1, Ordering::Relaxed);
+                    let end = "content-length: 2\r\nconnection: close\r\n\r\n";
+                    let Ok(_makes) = busy.try_lock() else {
+                        no.fetch_add(1, Ordering::Relaxed);
+                        return write!(stream, "HTTP/1.1 429 x\r\n{after}{end}no").unwrap();
+                    };
+                    thread::sleep(Duration::from_millis(takes));
+                    write!(stream, "HTTP/1.1 200 x\r\n{end}").unwrap();
+                    stream.write_all(&[7, 0]).unwrap();
+                });
+            }
+        });
+        let setting = Setting {
+            base_url,
+            ..one.setting().clone()
+        };
+        (Service::new(setting).unwrap(), asked, refused)
+    }
+
     /// Two sentences are made at the same time. The one that is too much for the service waits, until the other is made or
     /// as long as it is told to, and both are said in the same voice.
     #[test]
@@ -685,5 +723,47 @@ mod tests {
         );
         assert_eq!(asked.load(Ordering::Relaxed), 1);
         assert_eq!(behind.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn try_a_due_timer_beside_a_busy_answer() {
+        for (after, takes) in [
+            ("", 1_000),
+            ("", 2_000),
+            ("", 3_500),
+            ("retry-after: 4\r\n", 3_500),
+        ] {
+            let (narrow, _, refused) = try_narrow(after, takes);
+            let (next, stood_in) = service(Some(200));
+            let (news, told) = mpsc::channel();
+            let voices = Arc::new(vec![Arc::new(narrow), Arc::new(next)]);
+            let on = runtime().unwrap();
+            let mut story = Making::new("story", voices.clone(), news.clone(), on.clone());
+            let began = std::time::Instant::now();
+            story.make(0, "One. ".to_owned());
+            story.make(1, "Two.".to_owned());
+            thread::sleep(Duration::from_millis(300));
+            let mut timer = Making::new("timer", voices, news, on);
+            timer.make(0, "Your tea is ready.".to_owned());
+            let (mut first, mut whole) = (std::collections::BTreeMap::new(), 0);
+            while whole < 3 {
+                let one = told.recv_timeout(Duration::from_secs(30)).unwrap();
+                match one.made {
+                    Made::Sound(_) => {
+                        first
+                            .entry(format!("{} {}", one.ask, one.nth))
+                            .or_insert(began.elapsed().as_millis());
+                    }
+                    Made::Whole | Made::Lost(_) => whole += 1,
+                    Made::Passed(..) => {}
+                }
+            }
+            let asked = first.get("timer 0").map(|ms| ms - 300);
+            eprintln!(
+                "TRY {after:?} a sentence takes {takes} ms: the timer's first sound {asked:?} ms after it was due | {first:?} | refused {} | by the next voice {}",
+                refused.load(Ordering::Relaxed),
+                stood_in.load(Ordering::Relaxed)
+            );
+        }
     }
 }
