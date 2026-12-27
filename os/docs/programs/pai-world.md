@@ -109,7 +109,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/full_log.rs`, `os/crates/world/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-world`
-- **Scenes that check a topic it writes:** `act-dance-wait`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-dance-wait`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`
 
 <!-- /facts -->
 

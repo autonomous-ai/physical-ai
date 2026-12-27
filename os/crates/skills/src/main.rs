@@ -14625,7 +14625,7 @@ mod tests {
             mail.clone(),
             back,
             load("skills/posture"),
-            load("skills/company-lean"),
+            load("skills/light-scenes"),
         ]));
         let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
         assert_eq!(of("morning-mail").when, when);
@@ -14642,7 +14642,7 @@ mod tests {
         // One of the lamp's own that says when it is for is picked by it, and one that doesn't is the
         // thinking's own small act.
         assert!(of("posture").when.is_some());
-        assert_eq!(of("company-lean").when, None);
+        assert_eq!(of("light-scenes").when, None);
     }
 
     /// Every skill that ships and may be put on by itself says when it is for in one sentence, so none

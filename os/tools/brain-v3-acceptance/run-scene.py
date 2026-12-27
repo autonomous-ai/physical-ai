@@ -233,8 +233,6 @@ SCENES = {
                                 run=("--brain", "--mind-script", LIGHT_AT_ITS_LOWEST)),
     "asked-while-writing": dict(file="asked-while-writing.scene", at="10:00", speed=1,
                                 run=LOOP + ("--mind-script", ASKED_WHILE_WRITING)),
-    "company-unanswered": dict(file="company-unanswered.scene", at="10:00", speed=10, run=LOOP),
-    "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
     "task-write": dict(file="task-write.scene", at="10:00", speed=1,
