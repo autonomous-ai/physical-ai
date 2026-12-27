@@ -2762,6 +2762,8 @@ async fn whose_the_rest_of_a_cut_answer_is_is_told_while_its_voice_keeps_it() {
     ] {
         stream.poll(at, &keeps(kept), std::mem::take(&mut fresh));
         until_said(&mut stream, at, &keeps(kept)).await;
+        // As a step lands the next one begins, and a task of its own asks it.
+        tokio::time::sleep(Duration::from_millis(20)).await;
         let newest = model.asked().last().unwrap().words.clone();
         assert_eq!(newest.contains(KEEPS), told, "{kept:?}: {newest}");
         let before = stream.history();
