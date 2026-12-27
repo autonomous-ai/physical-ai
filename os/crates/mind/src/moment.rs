@@ -1627,7 +1627,11 @@ impl Mind {
             {
                 let _ = about.set(earlier);
             }
-            Ok((are == Words::Again).then_some(quiet::ASKED_BEFORE))
+            Ok(match are {
+                Words::Again => Some(quiet::ASKED_BEFORE),
+                Words::Unknown => Some(quiet::MODEL),
+                Words::New | Words::Another => None,
+            })
         };
         let unfit = if to != SaidFor::Own {
             None

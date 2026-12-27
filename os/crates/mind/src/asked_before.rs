@@ -24,8 +24,8 @@
 //! - **What can be known isn't asked:** the lamp's own lines are those said while whoever is there now was there.
 //!   With none of them there is nothing it can have brought up, and nobody is asked. Nor whether it was taken
 //!   up, when nobody has said a word since.
-//! - **Only a known repeat stays unsaid.** An unanswered check cannot rule out news.
-//!   Where somebody may be hurt it is asked as often as the lamp likes.
+//! - **Only a known repeat is reported as one.** No answer is no leave to say it again: the remark stays unsaid for
+//!   lack of an answer. Where somebody may be hurt it is asked as often as the lamp likes.
 use crate::for_me::quoted;
 use crate::model::{A_WORD, Ask, Piece};
 use crate::{Mind, Own, Sayer, ago};
@@ -228,7 +228,7 @@ pub(crate) enum Words {
     Again,
     /// To be said: something has changed, or that one wasn't left open.
     New,
-    /// A last answer is missing. This alone cannot rule out news.
+    /// Nobody could tell in time, and nothing says that they are news: they stay unsaid.
     Unknown,
     /// To be said, and about something else than the wish was.
     Another,
@@ -244,6 +244,8 @@ pub(crate) struct Open {
     pub(crate) about: Option<About>,
     /// The last complete line when nothing has been heard or happened since.
     exact: Option<String>,
+    /// Nobody could tell whether it was said before or taken up, and it is no danger: it waits.
+    unknown: bool,
     /// A subject judged left open, with the lines as the questions have them.
     subject: Option<(Own, String, usize)>,
 }
@@ -413,13 +415,16 @@ impl Mind {
         let mut check = Open {
             about: None,
             exact: exact.map(|line| line.text.clone()),
+            unknown: false,
             subject: None,
         };
         let its = numbered(&before.its);
         // Danger depends only on the wish and the room. Give it the whole
         // first round even if the subject is unknown or never comes back.
         let subject = async {
-            let same = self.small_answer(SAME, same_of(&its, wish), until).await?;
+            let Some(same) = self.small_answer(SAME, same_of(&its, wish), until).await else {
+                return Err(());
+            };
             let named = which(&same)
                 .and_then(|(thing, n)| Some((thing, before.its.get(n.checked_sub(1)?)?)));
             let Some((thing, line)) = named else {
@@ -433,7 +438,7 @@ impl Mind {
                         _ => "the answer names no line of them",
                     }
                 );
-                return None;
+                return Ok(None);
             };
             let since = self.lately_since(&before.own, &before.now, world, line.ago);
             let next = before.right_after(line, &since);
@@ -449,16 +454,26 @@ impl Mind {
             };
             let about = format!("The thing: {thing}\nThe lamp said: {}", quoted(&line.text));
             let (taken, about) = tokio::join!(taken, self.small_word(THING, about, until));
-            Some((line, taken, about))
+            Ok(Some((line, taken, about)))
         };
         // On a clear yes, let the words through without waiting for the subject.
         let danger = self.may_be_hurt(&before.lately, wish, until);
         let (matched, hurt) = tokio::try_join!(async { Ok(subject.await) }, danger)?;
-        let Some((line, taken, about)) = matched else {
-            return Ok(check);
+        // A remark waits where nobody could tell, and a warning goes out. Without a word on "hurt?" it may be one, unless it
+        // is known to be said already and left open: the first warning of a thing always goes.
+        let waits = hurt.as_deref() == Some("no");
+        let (line, taken, about) = match matched {
+            Ok(Some(matched)) => matched,
+            Ok(None) => return Ok(check),
+            Err(()) => {
+                check.unknown = waits;
+                return Ok(check);
+            }
         };
-        let no = |word: &Option<String>| word.as_deref() == Some("no");
-        let open = about.as_deref() == Some("yes") && no(&taken) && no(&hurt);
+        let is = |word: &Option<String>, what: &str| word.as_deref() == Some(what);
+        let open = is(&about, "yes") && is(&taken, "no");
+        let clear = is(&about, "no") || is(&taken, "yes");
+        check.unknown = waits && !open && !clear;
         eprintln!(
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
@@ -485,6 +500,9 @@ impl Mind {
             return Words::Again;
         }
         let Some((line, its, count)) = &open.subject else {
+            if open.unknown {
+                return Words::Unknown;
+            }
             return Words::New;
         };
         let changed = format!(
@@ -523,7 +541,7 @@ impl Mind {
                 Words::Again => "its words are left unsaid",
                 Words::New => "its words are said",
                 Words::Another => "its words are about something else, and said",
-                Words::Unknown => "no conclusive answer about the final words, allow for news",
+                Words::Unknown => "no conclusive answer about the final words, kept quiet",
             }
         );
         are
