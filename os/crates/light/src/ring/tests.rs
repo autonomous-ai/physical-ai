@@ -463,6 +463,12 @@ fn a_sleeping_lamp_keeps_to_the_night_and_to_what_they_do_with_the_light() {
     let bright = peaks(begun);
     let most = bright.iter().max().unwrap();
     assert!((20..=24).contains(most), "{bright:?}");
+    // Turned down in the app it goes down, and is never dark on the way.
+    let lower = sets(true, 3);
+    sleeps(1_000);
+    let lower = peaks(lower);
+    assert!(lower.iter().all(|peak| *peak > 0), "{lower:?}");
+    assert!(lower.last().unwrap() < most, "{lower:?}");
     let off = sets(false, 5);
     sleeps(1_000);
     let dark = peaks(off + Duration::from_millis(300));
