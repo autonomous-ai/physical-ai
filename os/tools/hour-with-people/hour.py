@@ -200,13 +200,19 @@ def read(path):
     return sorted(rows, key=lambda row: row[0])
 
 
-def answered(rows):
-    """Each answer of the lamp's: when its question was first heard, when the answer was told, and the question's line. A long answer
-    is told when it is over, and somebody may have gone on to the next step by then."""
+def first_heard(rows):
+    """When each line was first heard, by the line. That says in which step it was said, for whatever is told of it later."""
     asked = {}
     for at, topic, body in rows:
         if topic in ("hearing/line", "call/verdict") and body.get("line"):
             asked.setdefault(body["line"], at)
+    return asked
+
+
+def answered(rows):
+    """Each answer of the lamp's: when its question was first heard, when the answer was told, and the question's line. A long answer
+    is told when it is over, and somebody may have gone on to the next step by then."""
+    asked = first_heard(rows)
     return [(asked.get(b["answers"], at), at, b["answers"]) for at, topic, b in rows
             if topic == "voice/line" and b.get("by") not in (None, "person") and b.get("answers")]
 

@@ -39,13 +39,13 @@ def beside(steps, you):
 
 
 def lines_heard(rows):
-    """Each line that was over: when it was first told, and its entry as it was told last, as who said it may come later."""
-    first, last = {}, {}
+    """Each line that was over: when it was first heard, and its entry as it was told last, as who said it may come later."""
+    first, last, asked = {}, {}, hour.first_heard(rows)
     for at, topic, body in rows:
         if topic == "world/state":
             for entry in (body.get("happened") or {}).get("entries") or []:
                 if "heard" in entry:
-                    first.setdefault(entry["n"], at)
+                    first.setdefault(entry["n"], asked.get(entry.get("ref"), at))
                     last[entry["n"]] = entry
     return [(first[n], last[n]) for n in sorted(first)]
 
