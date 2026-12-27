@@ -99,7 +99,7 @@ fn answered(they: &str, lamp: &str) -> Fresh {
     fresh
 }
 
-fn printed(what: &str, n: usize, step: usize, ask: &pai_mind::model::Ask) {
+fn printed(what: &str, n: usize, step: usize, ask: &pai_mind::model::Asked) {
     assert_eq!(ask.messages[0]["content"], DEFAULT_OPENING);
     println!(
         "TURN {}",
