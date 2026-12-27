@@ -14,6 +14,22 @@ pub struct Guard {
     pub request_id: String,
 }
 
+/// Either a number on the present work list, or the first job of a
+/// scheduled comparison. Never let a partial link fall through to a number.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Reading {
+    Listed {
+        store_id: String,
+        id: u64,
+    },
+    First {
+        store_id: String,
+        ask: String,
+        person: String,
+    },
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
@@ -261,10 +277,7 @@ pub enum Request {
     },
     /// The whole words of work `id`, for whoever tells them: `tasks/progress` has their beginning
     /// ([`pai_msgs::TaskWords`]).
-    Read {
-        store_id: String,
-        id: u64,
-    },
+    Read(Reading),
     /// Start Harness's sign-in by a spoken code, or give back the one open
     /// (`serve --sign-in-by-code`, [`crate::sign_in`]): on the trusted
     /// route only, since the code it gives is said aloud by the voice.
@@ -399,7 +412,7 @@ impl Request {
                 | Self::AskPerson { .. }
                 | Self::Asked { .. }
                 | Self::AnswerAsk { .. }
-                | Self::Read { .. }
+                | Self::Read(_)
                 | Self::SignInStart {}
                 | Self::SignInState {}
                 | Self::SignInTakeCode { .. }
@@ -465,7 +478,7 @@ impl Request {
             Self::AskPerson { .. } => "ask_person",
             Self::Asked { .. } => "asked",
             Self::AnswerAsk { .. } => "answer_ask",
-            Self::Read { .. } => "read",
+            Self::Read(_) => "read",
             Self::SignInStart {} => "sign_in_start",
             Self::SignInState {} => "sign_in_state",
             Self::SignInTakeCode { .. } => "sign_in_take_code",

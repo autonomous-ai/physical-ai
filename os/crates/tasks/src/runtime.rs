@@ -3580,17 +3580,11 @@ fn owner<C: Clock>(
                     };
                     requests = requests.saturating_add(1);
                     let _ = work.response.try_send(answer);
-                } else if let Request::Read { store_id, id } = &work.request {
+                } else if let Request::Read(reading) = &work.request {
                     // What a person had forgotten and what they stopped are known here.
                     let answer = if work.route == Route::Voice {
                         engine
-                            .read(
-                                store_id,
-                                *id,
-                                &clock.sample()?,
-                                &stop_asked,
-                                forgotten.as_ref(),
-                            )
+                            .read_words(reading, &clock.sample()?, &stop_asked, forgotten.as_ref())
                             .and_then(|words| engine.identified(json!(words)))
                     } else {
                         Err(EngineError {

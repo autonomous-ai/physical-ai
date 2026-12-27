@@ -137,6 +137,18 @@ whose answer no thread could be started to wait for still ends, `failed`
 with `uncertain`, since the stop is with its engine already
 (`stop_unanswered`).
 
+A scheduled comparison can need the answer to an earlier job that the
+person already heard. The talk alone may ask `tasks/read` for
+`{store_id, ask, person}`. These identify the tasks store, the original
+`tasks/request` id and the person who asked. The owner returns the retained
+answer (`id`, `note`, and `cut` if incomplete) even after a restart. It
+leaves the prompt out. It never substitutes another job. A missing,
+displaced or forgotten job and a different person all give `not_found`.
+A different store gives `bad_store`. A question still waiting for an
+answer gives `unfinished`, as does work still under way. Failure, stop
+and an uncertain start give `failed`, `stopped` and `unsure`. None gives
+words. The usual `{store_id, id}` read still follows `tasks/progress`.
+
 With skill handovers enabled, pai-skills sends its usual `skill_task`,
 `skill_run` or enabled `skill_write` line as a goal. The same runner,
 capacity limits and token cleanup apply. Retrieve a skill result with
