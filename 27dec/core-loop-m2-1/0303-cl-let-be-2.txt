@@ -1,0 +1,5 @@
+ROW let_be_2 | built, thinking | right 14 of 16 | The lamp still waits for whether they remember the moon landing, for 40 s now. [no] / The lamp still waits for their first question, for 50 s now. [no]
+ROW let_be_2 | built, long | right 17 of 18 | The lamp still waits for what the mail to Ben should say, for 30 min now. [yes]
+ROW let_be_2 | before, thinking | right 1 of 8 | The lamp still waits for their answer to the riddle, for 1 min now. [no] / The lamp still waits for their answer: the planet, for 35 s now. [no] / The lamp still waits for their first question, for 50 s now. [no] / The lamp still waits for their answer to the sum, for 1 min now. [no] / The lamp still waits for their part of the joke: who's there, for 28 s now. [no] / The lamp still waits for their move, for 2 min now. [no] / The lamp still waits for whether the name should be silly or noble, for 45 s now. [no]
+ROW let_be_2 | before, long | right 5 of 6 | The lamp still waits for whether the name should be silly or noble, for 15 min now. [yes]
+TOOK half 0.29 s, nine in ten 0.68 s | USED 48 calls, 9002 tokens in, 145 out
