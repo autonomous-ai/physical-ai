@@ -15356,6 +15356,7 @@ async fn a_care_turn_keeps_its_table_and_tells_the_model_of_the_rest() {
         "the_calendar",
         "remember",
         acts::FROM_NOW_ON,
+        acts::REMIND_WHEN,
         "read_work",
         acts::ACT,
         "run_skill",
