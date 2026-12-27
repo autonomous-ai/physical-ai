@@ -98,6 +98,12 @@ def same(a, b):
     return bare(a) == bare(b)
 
 
+def has_most(text, other):
+    """Whether `text` tells most of `other`, in its words."""
+    words = [word for word in words_of(other) if len(word) > 3]
+    return 3 * sum(any(same(word, one) for one in words_of(text)) for word in words) >= 2 * len(words)
+
+
 class Memory:
     """The list's entries, and what was forgotten since: a base's own lines go by that too."""
 
