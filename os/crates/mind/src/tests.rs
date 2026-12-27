@@ -9472,6 +9472,57 @@ async fn the_next_exchange_reads_the_job_change_by_ask() {
 }
 
 #[test]
+fn a_light_cut_after_it_started_has_one_end_in_both_accounts() {
+    let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
+    let by = Sayer {
+        person: Some(BEN.into()),
+        ..Sayer::default()
+    };
+    let call = Call {
+        id: "v".into(),
+        name: "light".into(),
+        args: json!({"colour":"green"}),
+    };
+    mind.held.did(
+        "l-1",
+        1,
+        vec![("d-1-a1".into(), call, json!({"ok":true,"state":"started"}))],
+    );
+    let line = |theirs, text: &str| Own {
+        ago: Duration::from_secs(u64::from(theirs)),
+        theirs,
+        by: by.clone(),
+        text: text.into(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-1".into()],
+        unheard: String::new(),
+    };
+    let own = [line(true, "Green for a minute."), line(false, "There.")];
+    let world = json!({"happened":{"n":2,"entries":[
+        {"n":1,"kind":"outcome","at_us":2,"since_us":2,"ref":"d-1-a1",
+         "went":{"who":"light","what":"light.green","outcome":"cut","why":"user_interrupted"}},
+        {"n":2,"kind":"outcome","at_us":3,"since_us":3,"ref":"other",
+         "went":{"who":"light","what":"light.green","outcome":"did"}}
+    ]}});
+    for lines in [&own[..], &own[1..]] {
+        let read = |world| {
+            let talk = mind.as_talk(lines, &by, world);
+            let reply = talk.iter().find(|m| m["role"] == "tool").unwrap();
+            serde_json::from_str::<Value>(reply["content"].as_str().unwrap()).unwrap()
+        };
+        let end = read(Some(&world));
+        assert_eq!(end["state"], "cut", "{end}");
+        assert_eq!(end["why"], "user_interrupted");
+        assert_eq!(end["ok"], false);
+        assert_eq!(end["earlier_state"], "started");
+        assert_eq!(read(None)["state"], "started");
+    }
+    let list = mind.deeds(&by, Some(&world));
+    assert!(list.contains("cut short (user_interrupted)"), "{list}");
+}
+
+#[test]
 fn the_last_exchange_keeps_only_the_public_measurements_for_an_unnamed_speaker() {
     let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
     let call = Call {

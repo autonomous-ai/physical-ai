@@ -203,10 +203,7 @@ impl Mind {
             if deed.call.name == pai_msgs::TURN_SKILLS && deed.call.args["to"].is_null() {
                 continue;
             }
-            let mut ends = list.iter().flat_map(|list| &list.entries);
-            let mut end = ends
-                .find(|entry| entry.went.is_some() && entry.r#ref.as_ref() == Some(&deed.ask))
-                .and_then(|entry| entry.went.clone());
+            let mut end = last_end(list.as_ref(), &deed.ask).cloned();
             let theirs = is_now(&deed.by, &told) == Some(true);
             // To somebody who isn't known to have asked, another's wish, or what they had it keep or handed over, is
             // told as done, and not what it was. The light and the voice are everybody's.
@@ -288,10 +285,9 @@ impl Mind {
         // of it as its words are.
         let mut did = match self.untold(&said.of) {
             Some(_) => Vec::new(),
-            None if theirs => self.held.did_for(&said.of),
             None => {
-                // Keep private replies out. Public measurements for this
-                // exact ask still belong to its tool answer.
+                // The same ask can end after the reply. Keep private
+                // measurements out when the speaker is unknown.
                 let mut deeds = self.held.deeds_for(&said.of).peekable();
                 let list = world
                     .filter(|_| deeds.peek().is_some())
@@ -302,13 +298,11 @@ impl Mind {
                         let mut result = deed.result;
                         // A job has its own check by ask and requester below.
                         if deed.call.name != crate::tasks::START_TASK {
-                            crate::acts::unworded(&mut result);
-                            let mut entries = list.iter().flat_map(|list| &list.entries);
-                            if let Some(end) = entries
-                                .find(|e| e.went.is_some() && e.r#ref.as_ref() == Some(&deed.ask))
-                                .and_then(|e| e.went.as_ref())
-                            {
-                                crate::outcomes::measurements(&mut result, &end.changes);
+                            if !theirs {
+                                crate::acts::unworded(&mut result);
+                            }
+                            if let Some(end) = last_end(list.as_ref(), &deed.ask) {
+                                result = crate::outcomes::since(result, end);
                             }
                         }
                         (deed.call, result)
@@ -758,6 +752,16 @@ fn of_entry(entry: &Happened, id: Option<&str>, world: Option<&Value>) -> Sayer 
     }
 }
 
+/// The list is oldest first. Both accounts use the last end of this exact ask.
+fn last_end<'a>(list: Option<&'a WorldHappened>, ask: &str) -> Option<&'a HappenedAct> {
+    list?
+        .entries
+        .iter()
+        .rev()
+        .filter(|entry| entry.r#ref.as_deref() == Some(ask))
+        .find_map(|entry| entry.went.as_ref())
+}
+
 /// How an act of the lamp's went, and whether a person had asked for it.
 /// Nothing for its words, which are told as said.
 fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
@@ -793,7 +797,7 @@ fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
 
 /// A sign the ring gave over its light, and what it was for. None of any other act.
 fn sign_in_words(act: &HappenedAct) -> Option<String> {
-    use pai_msgs::ActRequest;
+    use pai_msgs::{ActRequest, Actor};
     let cause = act.cause.as_deref().filter(|_| act.who == Actor::Light)?;
     let sign = match cause {
         ActRequest::CALLED => "your ring got brighter, as somebody called you",

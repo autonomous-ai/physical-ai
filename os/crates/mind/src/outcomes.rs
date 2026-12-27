@@ -439,8 +439,34 @@ pub(crate) fn volume(what: &str) -> bool {
 /// What each thing was and is (contract 0.420) its actor says in its reply or on its end: from the end
 /// it goes beside the rest here, of one that failed too, as the list of what happened lately has it.
 pub fn told(
-    mut taken: Value,
+    taken: Value,
     outcome: Option<&RobotOutcome>,
+    begun: bool,
+    ahead: Option<String>,
+) -> Value {
+    let end = outcome.map(pai_msgs::HappenedAct::from);
+    tell(taken, end.as_ref(), begun, ahead)
+}
+
+/// What was known at the time and how the same ask ended. Leave replies
+/// already settled alone except for their public measurements.
+pub(crate) fn since(mut reply: Value, end: &pai_msgs::HappenedAct) -> Value {
+    if !matches!(reply["state"].as_str(), Some("started" | NOT_BEGUN)) && reply["ok"] != "maybe" {
+        measurements(&mut reply, &end.changes);
+        return reply;
+    }
+    reply["earlier_state"] = reply["state"].as_str().unwrap_or("unknown").into();
+    reply["ok"] = true.into();
+    if let Some(fields) = reply.as_object_mut() {
+        fields.remove("why");
+    }
+    tell(reply, Some(end), true, None)
+}
+
+/// The actor's end means the same thing before and after the spoken answer.
+fn tell(
+    mut taken: Value,
+    outcome: Option<&pai_msgs::HappenedAct>,
     begun: bool,
     ahead: Option<String>,
 ) -> Value {
@@ -669,6 +695,27 @@ mod tests {
             took_ms: 900,
             undone: Vec::new(),
             heard: None,
+        }
+    }
+
+    #[test]
+    fn a_late_end_replaces_uncertainty_and_a_wait_without_losing_the_effect() {
+        let mut end = outcome("a", Went::Did, None);
+        end.effect = Some(Effect::Already);
+        let end = pai_msgs::HappenedAct::from(&end);
+        for (reply, earlier) in [
+            (not_known(json!({"ok":true})), "unknown"),
+            (
+                json!({"ok":true,"state":NOT_BEGUN,"waits_for":"a turn"}),
+                NOT_BEGUN,
+            ),
+        ] {
+            let refreshed = since(reply, &end);
+            assert_eq!(
+                refreshed,
+                json!({"ok":true,"state":"done","earlier_state":earlier,
+                "effect":"already","changed":false})
+            );
         }
     }
 
