@@ -60,10 +60,8 @@ pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
     if reply["result"]["already"] == true || before.is_some_and(|was| *now == was) {
         result["already"] = json!(true);
     }
-    if let Some(before) = before {
-        if let Some(now) = now.as_u64() {
-            change(before, now as u8).beside(&mut result);
-        }
+    if let (Some(before), Some(now)) = (before, now.as_u64()) {
+        change(before, now as u8).beside(&mut result);
     }
     json!({"ok": true, "result": result})
 }
