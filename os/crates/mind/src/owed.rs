@@ -374,13 +374,13 @@ fn begins(due: &ScheduleDue) -> Option<String> {
 }
 
 /// A restart finds the same question by its prefix. The name alone can fill
-/// an entire id. Keep 128 bits of the name and file digest together, leaving
+/// an entire id. Bind its prefix to the name, file digest and owner, leaving
 /// room for both the time and the acknowledgement. Consent uses the full pair.
-fn skill_begins(waits: &pai_msgs::SkillWaits) -> String {
+fn skill_begins(waits: &pai_msgs::SkillWaits, owner: &str) -> String {
     use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
     use sha2::{Digest, Sha256};
 
-    let digest = Sha256::digest(format!("{}\0{}", waits.skill, waits.sha256));
+    let digest = Sha256::digest(format!("{}\0{}\0{owner}", waits.skill, waits.sha256));
     format!("skill-{}-", URL_SAFE_NO_PAD.encode(&digest[..16]))
 }
 
@@ -2123,6 +2123,20 @@ impl Mind {
                         .is_some_and(|page| page.owner)
                 })
         });
+        // A missing view or owner page says nothing. A different confirmed
+        // owner needs their own question and cannot inherit an earlier answer.
+        if let Some(owner) = owner {
+            self.owe(
+                |of| matches!(of, Of::Skill { who, .. } if who != owner),
+                None,
+            );
+            if let Ok(mut open) = self.asked_first.lock() {
+                open.retain(|one| {
+                    !matches!(one.call(), Some(call) if call.name == skill_yes::LET_SKILL)
+                        || matches!(&one.whose, crate::asked_first::Whose::Person(id) if id == owner)
+                });
+            }
+        }
         let retained = {
             let Ok(mut owed) = self.owed.lock() else {
                 return;
@@ -2145,7 +2159,7 @@ impl Mind {
             Some((same, true)) => same,
             None => first,
         };
-        let begins = skill_begins(waits);
+        let begins = skill_begins(waits, who);
         let another = |open: &crate::asked_first::Asked| !matches!(open.call(), Some(call) if call.name == skill_yes::LET_SKILL);
         let not_now = (self.asked_first.lock()).is_ok_and(|open| open.iter().any(another))
             || crate::moment::on_a_call(&*self.senses)
@@ -2541,6 +2555,7 @@ mod tests {
         /// The voice's service can't be reached.
         away: AtomicBool,
         no_owner_page: AtomicBool,
+        new_owner: Mutex<Option<&'static str>>,
         no_world: AtomicBool,
         /// The lamp's language, English when empty.
         language: Mutex<&'static str>,
@@ -2606,7 +2621,7 @@ mod tests {
         }
         fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
             let page = |id| pai_msgs::MemoryOfPerson {
-                owner: id == ANA,
+                owner: id == self.0.new_owner.lock().unwrap().unwrap_or(ANA),
                 ..Default::default()
             };
             crate::remembered::Remembered {
@@ -3479,6 +3494,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_new_confirmed_owner_gets_a_fresh_question_even_for_the_same_skill() {
+        const OTHER: &str = "p-00000000000000b2";
+        let (room, mind, _) = lamp(vec![Turn::says(&["May it run?"])]);
+        room.no_call.store(true, Ordering::SeqCst);
+        let waiting: pai_msgs::SkillsWaiting = serde_json::from_value(
+            json!({"skills":[{"skill":"photo-booth","sha256":"ab".repeat(32)}]}),
+        )
+        .unwrap();
+        let here = |person| {
+            *room.world.lock().unwrap() = json!({"people":[{"track":"f4","person":person}]})
+        };
+        here(ANA);
+        mind.skill_waits(&waiting);
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        assert_eq!(mind.asked_first.lock().unwrap().len(), 1);
+        here(OTHER);
+        mind.skill_waits(&waiting);
+        assert_eq!(mind.owed.lock().unwrap()[0].request.id, first.id);
+        assert_eq!(mind.asked_first.lock().unwrap().len(), 1);
+        *room.new_owner.lock().unwrap() = Some(OTHER);
+        mind.skill_waits(&waiting);
+        assert!(mind.asked_first.lock().unwrap().is_empty());
+        let owed = mind.owed.lock().unwrap();
+        assert_eq!(owed.len(), 1);
+        assert!(matches!(&owed[0].of,Of::Skill{who,here:true,..} if who==OTHER));
+        assert!(
+            owed[0]
+                .request
+                .id
+                .starts_with(&skill_begins(&waiting.skills[0], OTHER))
+        );
+        assert!(!first.id.starts_with(&owed[0].begins));
+        assert_eq!(
+            room.asked.lock().unwrap().last().unwrap().id,
+            owed[0].request.id
+        );
+    }
+
+    #[tokio::test]
     async fn a_skill_needs_its_owner_at_the_turn_and_a_question_of_its_own() {
         let waiting = serde_json::from_value(
             json!({"skills": [{"skill": "photo-booth", "sha256": "ab".repeat(32)}]}),
@@ -3545,7 +3600,7 @@ mod tests {
         assert!(newest().is_none(), "nothing waits");
         mind.skill_waits(&waiting);
         let first = newest().unwrap();
-        assert!(first.id.starts_with(&skill_begins(&waiting.skills[0])));
+        assert!(first.id.starts_with(&skill_begins(&waiting.skills[0], ANA)));
         assert!(!first.action.what.contains("photo"));
         // A different question for this owner was already heard. Preparing
         // the new one gives no evidence that the first was answered.
@@ -3590,15 +3645,15 @@ mod tests {
             skill: "a".repeat(64),
             sha256: "b".repeat(64),
         };
-        let prefix = skill_begins(&waits);
+        let prefix = skill_begins(&waits, ANA);
         let request = asked(&prefix, SKILL_WHAT, u64::MAX);
         request.check().unwrap();
         assert!(pai_msgs::is_id(&format!("{prefix}heard-{}", u64::MAX)));
         waits.skill.replace_range(63.., "c");
-        assert_ne!(skill_begins(&waits), prefix);
+        assert_ne!(skill_begins(&waits, ANA), prefix);
         waits.skill.replace_range(63.., "a");
         waits.sha256.replace_range(63.., "c");
-        assert_ne!(skill_begins(&waits), prefix);
+        assert_ne!(skill_begins(&waits, ANA), prefix);
     }
 
     #[tokio::test]
