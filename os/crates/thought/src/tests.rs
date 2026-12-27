@@ -6028,6 +6028,39 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     assert_eq!(Now::of(&let_go).words(now), "");
 }
 
+/// Only the deed has a place in Thought's history. The bread is a separate countdown.
+#[test]
+fn the_voice_has_the_unnamed_timer_while_bread_is_still_running() {
+    let words = json!({"kind":"timer","text":"Timer"});
+    let mut world = json!({
+        "signals":{"due":{"id":1,"delivery":1,"due_unix_ms":10_000,"words":words}},
+        "self":{"timers":{"items":[{"id":2,"kind":"timer","text":"bread",
+            "set_unix_ms":0,"due_unix_ms":27_000,"due_local":"2026-12-27T08:00"}],"more":0}}
+    });
+    for (at, left) in [(10_000, 17), (14_000, 13)] {
+        let moment = crate::stream::timers_told(&world, true, at);
+        assert!(
+            moment.contains(&format!(
+                "Your voice keeps the time for \"bread\" and says it by itself, in {left} s."
+            )),
+            "{moment}"
+        );
+        let mut ahead_only = world.clone();
+        ahead_only["signals"] = json!({});
+        assert_eq!(moment, crate::stream::timers_told(&ahead_only, true, at));
+        assert_eq!(moment.matches("bread").count(), 1);
+        assert!(!moment.contains("already announced"));
+    }
+    world["signals"] = json!({"told":[{"id":1,"delivery":1,"said_unix_ms":15_000,"words":words}]});
+    let heard = crate::stream::timers_told(&world, true, 16_000);
+    assert!(
+        heard.contains("1 s ago, you already announced the timer without a name"),
+        "{heard}"
+    );
+    assert!(!heard.contains("queued"));
+    assert!(heard.contains("in 11 s."), "{heard}");
+}
+
 /// What its voice still owes somebody is told, with their words, until it has told them, also once the
 /// answer that said "let me look" is over (contract 0.315); and each timer, with who says it and when.
 #[tokio::test]
@@ -6060,10 +6093,11 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let (words, withheld) = told(world(looks("l-1"), false), true).await;
     let answering = "Your voice is answering \"will it rain in London tomorrow?\": it has";
     let web = "been looking it up for 3 s, and tells them itself what it finds.\n";
+    let stretch = "Your voice keeps the time for \"stretch\" and says it by itself, in 42 s.\n";
     // Only that is the voice's: whatever else happens is still the thinking's to say.
     let rest = "Anything else you see or think of is yours to say, now as ever.\n";
     assert!(
-        words.contains(&format!("{answering} {web}{rest}")),
+        words.contains(&format!("{answering} {web}{stretch}{rest}")),
         "{words}"
     );
     // Two questions in one line are two look-ups: it is told what each is for (contract 0.417).
@@ -6072,8 +6106,7 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let (both, _) = told(world(both, false), true).await;
     let looks_up = "looking \"rain London 27 December\" and \"gold price\" up for 3 s, and tells";
     assert!(both.contains(looks_up), "{both}");
-    let stretch = "Your voice keeps the time for \"stretch\" and says it by itself, in 42 s.\n";
-    assert!(words.contains(stretch), "{words}");
+
     assert_eq!(withheld, None);
     let (words, withheld) = told(world(looks("l-1"), true), false).await;
     assert!(words.contains(&format!("{answering} {web}")), "{words}");
@@ -6084,23 +6117,53 @@ async fn the_moment_says_what_its_voice_looks_up_and_what_it_says_at_its_time() 
     let their_turn = "You are waiting for their next guess, for 3 s now.\n";
     assert!(game.contains(their_turn), "{game}");
     assert!(!words.contains("You are waiting for"), "{words}");
-    // Due, it is to come no more, and its voice still has to say it.
-    let due = json!({"due": {"id": 1, "delivery": 1, "due_unix_ms": 60_000, "late": false}});
-    let (due, _) = told(world(due, false), true).await;
-    assert!(
-        due.contains("due now. Your voice tells them by itself, as soon as it can. If they are back, it says hello with it.\n"),
-        "{due}"
-    );
-    assert!(!words.contains("due now"), "{words}");
-    // Whose reminder it is isn't told where not everybody may hear it.
+    // A pending delivery, named or not, adds no instruction to Thought.
+    // The voice still knows which one to deliver.
     assert!(!words.contains("stretch"), "{words}");
-    // One that is due, and that nobody has heard.
-    let due = json!({"due": {"id": 1, "delivery": 1, "kind": "reminder"}});
-    let (words, _) = told(world(due, false), true).await;
+    let (ahead, _) = told(world(json!({}), false), true).await;
+    for pending in [
+        json!({"id":1,"delivery":1,"due_unix_ms":60_000,"late":false}),
+        json!({"id":1,"delivery":1,"kind":"reminder"}),
+        json!({"id":1,"delivery":1,"words":{"kind":"timer","text":"eggs"}}),
+    ] {
+        let (due, _) = told(world(json!({"due":pending}), false), true).await;
+        assert_eq!(due, ahead);
+    }
+    // Three distinct deliveries. Only the first left the queue and was announced.
+    let deliveries = json!({
+        "due":{"id":2,"delivery":1,"due_unix_ms":14_000,"words":{"kind":"timer","text":"eggs"}},
+        "told":[{"id":3,"delivery":1,"said_unix_ms":3_000,
+                 "words":{"kind":"reminder","text":"call Jo","person":"p-0123456789abcdef"}}]
+    });
+    let (words, _) = told(world(deliveries.clone(), false), true).await;
     assert!(
-        words.contains("A timer or a reminder is due now. Your voice tells"),
+        words.contains(stretch) && !words.contains("eggs"),
         "{words}"
     );
+    assert!(
+        words.contains("15 s ago, you already announced the reminder \"call Jo\""),
+        "{words}"
+    );
+    let mut snapshot = world(deliveries.clone(), false);
+    for from_world in [false, true] {
+        let forget = 6 * S;
+        if from_world {
+            snapshot["happened"]["forgot_us"] = json!(forget);
+        }
+        let words = crate::stream::timers_told_since(
+            &snapshot,
+            true,
+            18_000,
+            20 * S,
+            if from_world { 0 } else { forget },
+        );
+        assert!(
+            !words.contains("eggs") && !words.contains("call Jo"),
+            "{words}"
+        );
+    }
+    let (words, _) = told(world(deliveries, false), false).await;
+    assert!(!words.contains("eggs") && !words.contains("call Jo") && !words.contains("stretch"));
     // The agent works on it for them, and then has something: the same is told, until they had it.
     let work = |more: serde_json::Value| {
         let mut one = json!({"id": 1, "status": "started", "line_us": 6 * S, "cause": "l-1"});
