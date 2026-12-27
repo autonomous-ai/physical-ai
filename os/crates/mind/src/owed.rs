@@ -13,8 +13,8 @@
 //!   and then lets it go. Cut or never begun, it is still due, and is asked under a new id.
 //! - Begun and cut, whether they have had it is the model's to judge: from the words that were heard,
 //!   by a question before the next telling ([`HAD`] or [`HAD_RESULT`]). So it is of an answer that was
-//!   made knowing it, once that is over, and of a paraphrased work result even after
-//!   playback completed. Where nobody told which were
+//!   made knowing it, once that is over. Of a work result told whole in the lamp's own words it is
+//!   asked as they end ([`Mind::had_them`]), so that nobody hears it called untold. Where nobody told which were
 //!   heard, it is told that it was cut and how often, and keeps quiet if they have had it.
 //! - Whatever else is due is told with it, in one telling: `schedule/due` names the oldest alone, so
 //!   the rest are read from `pai-schedule` ([`Owed::also`]). Words said of several are kept for
@@ -160,6 +160,8 @@ pub(crate) struct Owed {
     heard: Vec<HeardOf>,
     /// How many of those the model has judged, by a clear yes or no.
     judged: usize,
+    /// How many there were as the model was asked at their end.
+    asked_at_end: usize,
     /// The model judged that they have had it.
     had: bool,
     /// The last line whose answer was made knowing it, until that answer is over.
@@ -874,6 +876,7 @@ impl Owed {
             plain_begun: false,
             heard: Vec::new(),
             judged: 0,
+            asked_at_end: 0,
             had: false,
             told_in: None,
             told_with: Vec::new(),
@@ -1546,10 +1549,44 @@ impl Mind {
         )))
     }
 
+    /// Whether they have had each work result whose telling just ended whole, asked once for each telling. One they
+    /// have had is no longer owed: its keeper hears so at the next heartbeat, whoever's turn to talk is next.
+    pub(crate) async fn had_them(&self) {
+        let ended = self.owed.lock().map(|mut owed| {
+            let ended = owed.iter_mut().filter(|one| {
+                matches!(one.of, Of::Work { .. })
+                    && !(one.said || one.asks)
+                    && one.heard.len() > one.judged.max(one.asked_at_end)
+                    && one.heard.last().is_some_and(|last| !last.cut)
+            });
+            let ended = ended.map(|one| {
+                one.asked_at_end = one.heard.len();
+                one.request.id.clone()
+            });
+            ended.collect::<Vec<_>>()
+        });
+        for id in ended.unwrap_or_default() {
+            if self.had_it(&id).await
+                && let Ok(mut owed) = self.owed.lock()
+                && let Some(one) = owed.iter_mut().find(|one| one.request.id == id)
+            {
+                one.said = true;
+            }
+        }
+    }
+
     /// Whether they have had what the talk `id` is to tell, by the words they heard while it was due
     /// ([`HAD`] or [`HAD_RESULT`]) after a cut, an answer made knowing it, or a job result in the lamp's own words.
     /// With no clear yes it is told: better once more than never.
     pub(crate) async fn had_it(&self, id: &str) -> bool {
+        // As words end and before the next telling, it may be asked at once: the second hears of the first's answer.
+        let _one = self.having.lock().await;
+        if (self.owed.lock()).is_ok_and(|owed| {
+            let owed = owed.iter().find(|owed| owed.request.id == id);
+            owed.is_some_and(|owed| owed.had && !owed.plain && owed.judged == owed.heard.len())
+        }) {
+            return true;
+        }
         let asked = self.owed.lock().ok().and_then(|mut owed| {
             let owed = owed.iter_mut().find(|owed| owed.request.id == id)?;
             // A refusal may have arrived after the talk was told what was due.
@@ -2057,6 +2094,20 @@ impl Mind {
                     || (self.somebody_in_need()
                         && !self.since_need(work.line_us, work.cause.as_deref())))
         };
+        let receipt = |ask: &str, work: &TaskWork, word: u64| {
+            let told = json!({"store_id": now.store_id, "id": work.id, "word": word});
+            let call = work_call("told", work.id, word, clock::now_us());
+            if let Err(why) = self.actors.ask(WORK_TOLD, &call, &told) {
+                eprintln!("pai-mind: {ask}: said, and pai-tasks isn't told yet: {why}");
+            }
+        };
+        // What they have had is told its keeper, whatever stands before it.
+        self.settle_told(Some(&world));
+        let (had, untold): (Vec<_>, Vec<_>) =
+            (untold.into_iter()).partition(|(begins, ..)| self.had_whole(begins));
+        for (begins, work, word) in had {
+            receipt(&begins, work, word);
+        }
         let Some((begins, work, word)) = untold.iter().find(|(begins, work, _)| {
             !self.rest_is_kept(begins, &world)
                 && (told_to(work, &world, private).is_some() || self.had_whole(begins))
@@ -2065,11 +2116,7 @@ impl Mind {
             return;
         };
         if let Some(ask) = self.press(begins, &world, &at_act) {
-            let told = json!({"store_id": now.store_id, "id": work.id, "word": word});
-            let call = work_call("told", work.id, *word, clock::now_us());
-            if let Err(why) = self.actors.ask(WORK_TOLD, &call, &told) {
-                eprintln!("pai-mind: {ask}: said, and pai-tasks isn't told yet: {why}");
-            }
+            receipt(&ask, work, *word);
         }
     }
 
@@ -2613,8 +2660,13 @@ pub fn serve(bus: &Bus, mind: &Arc<Mind>, on: &Handle, stop: &AtomicBool) -> io:
     Ok(())
 }
 
-/// Reads `tasks/progress` until `stop`.
-pub fn serve_work(bus: &pai_bus::Bus, mind: &Arc<Mind>, stop: &AtomicBool) -> std::io::Result<()> {
+/// Reads `tasks/progress` until `stop`. `on`: where the model is asked whether they have had it.
+pub fn serve_work(
+    bus: &pai_bus::Bus,
+    mind: &Arc<Mind>,
+    on: &tokio::runtime::Handle,
+    stop: &AtomicBool,
+) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut works = subscribe_work(bus)?;
     while !stop.load(Ordering::SeqCst) {
@@ -2623,6 +2675,8 @@ pub fn serve_work(bus: &pai_bus::Bus, mind: &Arc<Mind>, stop: &AtomicBool) -> st
                 let now = message.parse::<TasksProgress>().ok();
                 if let Some(now) = now.filter(|now| now.check().is_ok()) {
                     mind.work(&now);
+                    let mind = mind.clone();
+                    on.spawn(async move { mind.had_them().await });
                 }
             }
             Ok(None) => {}
@@ -4934,6 +4988,41 @@ mod tests {
         mind.work(&works(None));
         assert!(mind.owed.lock().unwrap().is_empty());
         assert_eq!(room.asked.lock().unwrap().len(), before);
+    }
+
+    /// Told whole in the lamp's own words, it stayed untold until its next turn to talk came, a minute later behind
+    /// other work (the test lamp, 27 Dec), and every answer meanwhile was told that they don't know it yet.
+    #[tokio::test]
+    async fn what_they_heard_is_known_as_it_ends_whatever_stands_before_it() {
+        for had in [true, false] {
+            let (room, mind, model) = lamp(vec![
+                Turn::says(&["Your trains: take the night one."]),
+                Turn::says(&[if had { "yes" } else { "no" }]),
+            ]);
+            ana_there(&room);
+            mind.work(&works(Some(3)));
+            let ask = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &ask).await.said);
+            mind.had_them().await;
+            assert_eq!(model.asked().len(), 1, "still being said");
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            let mut now = works(Some(3));
+            let mut older = works(Some(2)).tasks.remove(0);
+            older.id = 11;
+            now.tasks.insert(0, older);
+            mind.work(&now);
+            *room.end.lock().unwrap() = None;
+            assert!(room.told.lock().unwrap().is_empty());
+            mind.had_them().await;
+            mind.had_them().await;
+            assert_eq!(model.asked().len(), 2, "asked once");
+            assert_eq!(model.asked()[1].system, HAD_RESULT);
+            mind.work(&now);
+            let told = room.told.lock().unwrap().clone();
+            let word = json!({"store_id": "0a1b2c3d".repeat(4), "id": 12, "word": 3});
+            assert_eq!(told, if had { vec![word] } else { vec![] });
+            assert_eq!(room.said.lock().unwrap().len(), 1);
+        }
     }
 
     /// A story their agent wrote, cut by a request, was begun anew after each one, and always from its beginning (the
