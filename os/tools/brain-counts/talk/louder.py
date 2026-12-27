@@ -30,7 +30,7 @@ def body_of(whole, form, level):
     """The ask with the volume's line as this lamp would write it."""
     system, times = re.subn(r"Your speaking volume now: \d+ of 100\.", lambda _: "Your speaking volume now: " + FORMS[form][level], whole["messages"][0]["content"])
     assert times == 1, "the volume's line isn't in the letter once"
-    system, times = re.subn(r"It is 10:00 in the morning, (.*?)\. Said aloud: ten o'clock in the morning\.", r"It is 22:04, \1. Said aloud: four past ten in the evening.", system)
+    system, times = re.subn(r"It is 10:00 in the morning, (.*?)\. Said aloud: ten o'clock in the morning\.", r"It is 10:00 at night, \1. Said aloud: ten o'clock at night.", system)
     assert times == 1, "the clock isn't in the letter once"
     tools = json.loads(json.dumps(whole["tools"]).replace('"web_search"', '"look_up_on_the_web"'))  # The Qwen server keeps that name for itself.
     kept = {key: value for key, value in whole.items() if key not in ("stream", "stream_options", "messages", "tools")}
