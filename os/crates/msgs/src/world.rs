@@ -15,10 +15,11 @@ use std::time::Duration;
 pub enum TalkingTo {
     /// The newest line was answered: said to the lamp.
     Lamp,
-    /// The newest line was held back while two or more people were in view
-    /// or another voice was heard: people talking with each other.
+    /// The newest line a person said was for another person, with two or
+    /// more in view: people talking with each other (contract 0.458).
     EachOther,
-    /// No line lately, or one held back with nothing to say whose it was.
+    /// No line lately, or one for the phone, a pet or themselves, or one of
+    /// which nobody could tell for whom it was.
     Unknown,
 }
 

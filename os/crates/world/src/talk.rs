@@ -2,10 +2,10 @@
 //!
 //! In a busy room people talk to each other, and a lamp that answers whatever seems meant for it
 //! answers them. That is told from two things alone: a line somebody said (`hearing/line`), and
-//! whether it was for the lamp (`call/verdict`). It was the old voice's own to say (`room/state`, from
+//! for whom it was (`call/verdict`). It was the old voice's own to say (`room/state`, from
 //! its `room_told.rs`, where each of these numbers was measured); now it doesn't matter which program
 //! hears.
-use pai_msgs::Room;
+use pai_msgs::{Room, SaidTo};
 use std::collections::VecDeque;
 
 /// With no talk between people for this long the room is quiet, whatever one person says to the lamp.
@@ -17,6 +17,34 @@ const QUIET_ENDS_RUN: usize = 2;
 /// A run falls within it, and busy ends this long after the last of the talk, or after the first line
 /// for the lamp since.
 const MINUTE_US: u64 = 60_000_000;
+
+/// For whom a line was that a person said, as far as the room goes by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum For {
+    TheLamp,
+    APerson,
+    ThePhone,
+    /// Themselves, or a pet: a person spoke, and it is no talk between people.
+    NoTalk,
+    /// Nobody could tell. That is neither a talk nor none.
+    NotKnown,
+}
+
+impl For {
+    /// None of what no person in the room said: a radio, the lamp's own voice, a sound taken for words.
+    pub fn of(to_the_lamp: bool, said_to: Option<SaidTo>) -> Option<Self> {
+        if to_the_lamp {
+            return Some(Self::TheLamp);
+        }
+        match said_to.unwrap_or(SaidTo::NotKnown) {
+            SaidTo::Person => Some(Self::APerson),
+            SaidTo::Phone => Some(Self::ThePhone),
+            SaidTo::Themselves | SaidTo::Pet => Some(Self::NoTalk),
+            SaidTo::NotKnown => Some(Self::NotKnown),
+            SaidTo::Radio | SaidTo::Own | SaidTo::Nobody => None,
+        }
+    }
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct Talk {
@@ -36,8 +64,8 @@ impl Talk {
         self.called_us = self.called_us.or(Some(at_us));
     }
 
-    /// One wasn't. Said `over` the lamp's own words it goes on with the talk of a busy room, and makes
-    /// none: somebody may have cut in.
+    /// One was for another person. Said `over` the lamp's own words it goes on with the talk of a busy
+    /// room, and makes none: somebody may have cut in. So does one of which nobody could tell.
     pub fn for_somebody_else(&mut self, at_us: u64, over: bool) {
         self.last_us = Some(at_us);
         self.called_us = None;

@@ -49,9 +49,20 @@ fn judged(id: u64, open: bool) -> pai_msgs::CallVerdict {
     } else {
         serde_json::json!({"open": false})
     };
-    let verdict = serde_json::json!({"line": format!("l-{id}"), "called": called, "waited_ms": 0,
+    let mut verdict = serde_json::json!({"line": format!("l-{id}"), "called": called, "waited_ms": 0,
         "at_us": T0, "settled": true});
+    if !open {
+        verdict["said_to"] = "person".into();
+    }
     serde_json::from_value(verdict).unwrap()
+}
+
+/// It wasn't for the lamp, and this is what the mind has of whom it was for.
+fn judged_for(id: u64, whom: Option<pai_msgs::SaidTo>) -> pai_msgs::CallVerdict {
+    pai_msgs::CallVerdict {
+        said_to: whom,
+        ..judged(id, false)
+    }
 }
 
 fn state(voice: Voice) -> VoiceState {
@@ -451,6 +462,67 @@ fn a_line_whose_words_only_the_second_reading_found_is_judged() {
     world.judged(&judged(2, false), T0 + 6 * S);
     let now = world.snapshot(T0 + 6 * S, false);
     assert_eq!(now.talking_to, TalkingTo::Lamp);
+}
+
+/// Two people sit beside something that talks. What it is, that nobody could tell, and that they do talk
+/// with each other are three different things to say of the room.
+#[test]
+fn only_a_line_for_a_person_says_that_people_talk_with_each_other() {
+    use pai_msgs::SaidTo;
+    let after = |lines: &[Option<SaidTo>]| {
+        let mut world = World::new();
+        world.snapshot(T0, false);
+        let mut at = T0;
+        for (id, whom) in (3..).zip(lines) {
+            at += 3 * S;
+            world.faces(&faces(vec![face("f1", false), face("f2", false)]), at);
+            world.heard(&heard("I did", true, id), at);
+            world.judged(&judged_for(id, *whom), at + S);
+        }
+        let now = world.snapshot(at + 2 * S, false);
+        // Five minutes after it began, and not yet that long after the last line.
+        let later = world.snapshot(T0 + 302 * S, false);
+        (now.talking_to, now.room, later.room)
+    };
+    let (person, radio) = (Some(SaidTo::Person), Some(SaidTo::Radio));
+    let talk = (TalkingTo::EachOther, Room::Busy, Room::Quiet);
+    assert_eq!(after(&[person; 4]), talk);
+    // No person here said it, or it was no talk between two.
+    for whom in [
+        SaidTo::Radio,
+        SaidTo::Own,
+        SaidTo::Nobody,
+        SaidTo::Themselves,
+        SaidTo::Pet,
+    ] {
+        let none = (TalkingTo::Unknown, Room::Unknown, Room::Quiet);
+        assert_eq!(after(&[Some(whom); 4]), none, "{whom:?}");
+    }
+    // Nobody could tell: neither busy, nor quiet until the last of them is five minutes ago.
+    for whom in [None, Some(SaidTo::NotKnown)] {
+        let unknown = (TalkingTo::Unknown, Room::Unknown, Room::Unknown);
+        assert_eq!(after(&[whom; 4]), unknown, "{whom:?}");
+    }
+    // On the phone somebody talks with a person, and not with the other one here.
+    let phone = (TalkingTo::Unknown, Room::Busy, Room::Quiet);
+    assert_eq!(after(&[Some(SaidTo::Phone); 4]), phone);
+    // Their talk is still theirs with a radio's line between, and one of them turning to a pet ends it.
+    assert_eq!(after(&[person, person, person, radio]), talk);
+    let pet = after(&[person, person, person, Some(SaidTo::Pet)]);
+    assert_eq!(pet, (TalkingTo::Unknown, Room::Busy, Room::Quiet));
+}
+
+/// What a radio says after a call leaves the talk with the lamp as it is.
+#[test]
+fn a_radio_says_nothing_of_whom_they_talk_to() {
+    let mut world = World::new();
+    world.faces(&faces(vec![face("f1", true), face("f2", false)]), T0);
+    world.heard(&heard("Hey Lamp, hello", true, 3), T0 + S);
+    world.judged(&judged(3, true), T0 + 2 * S);
+    world.heard(&heard("and now the weather", true, 4), T0 + 3 * S);
+    world.judged(&judged_for(4, Some(pai_msgs::SaidTo::Radio)), T0 + 4 * S);
+    let now = world.snapshot(T0 + 4 * S, false);
+    assert_eq!((now.people_in_view, now.talking_to), (2, TalkingTo::Lamp));
 }
 
 #[test]

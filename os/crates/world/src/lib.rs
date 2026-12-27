@@ -141,8 +141,8 @@ pub struct World {
     mouths: speaker::Mouths,
     /// Which start of the hearing said the newest turn.
     hearing_boot: String,
-    /// Whether the newest judged one was for the lamp, and when that was said.
-    verdict: Option<(u64, bool)>,
+    /// For whom the newest judged one was, of those a person said, and when that was said.
+    verdict: Option<(u64, talk::For)>,
     speech_score_at: Option<u64>,
     slide: Option<(u64, SlideState)>,
     /// The voice's mute, and when it said it.
@@ -444,17 +444,25 @@ impl World {
         {
             self.somebody_heard(at_us);
         }
-        self.verdict = Some((at_us, to_it));
+        let whom = talk::For::of(to_it, verdict.said_to);
+        // What a radio says, or the lamp itself, tells nothing of whom the people here talk to.
+        if let Some(whom) = whom {
+            self.verdict = Some((at_us, whom));
+        }
         // Its own line's no ends a call: the first words can have its name and the whole ones another's,
         // and people say it to each other too. Any other line's no says nothing of it.
         if !to_it && self.called_line.as_ref() == Some(&verdict.line) {
             self.called_at = None;
         }
-        if to_it {
-            self.talk.for_the_lamp(at_us);
-        } else {
-            let over = verdict.over.contains(&OverWhat::Words);
-            self.talk.for_somebody_else(at_us, over);
+        let over = verdict.over.contains(&OverWhat::Words);
+        match whom {
+            Some(talk::For::TheLamp) => self.talk.for_the_lamp(at_us),
+            Some(talk::For::APerson | talk::For::ThePhone) => {
+                self.talk.for_somebody_else(at_us, over);
+            }
+            // It may have been talk: no room is quiet by it, and none busy.
+            Some(talk::For::NotKnown) => self.talk.for_somebody_else(at_us, true),
+            Some(talk::For::NoTalk) | None => {}
         }
     }
 
@@ -617,10 +625,10 @@ impl World {
             _ => false,
         };
         let talking_to = match self.verdict {
-            Some((at, to_it)) if fresh(at, VERDICT_US) && !nobody_long => match to_it {
-                true => TalkingTo::Lamp,
-                false if people_in_view >= 2 => TalkingTo::EachOther,
-                false => TalkingTo::Unknown,
+            Some((at, whom)) if fresh(at, VERDICT_US) && !nobody_long => match whom {
+                talk::For::TheLamp => TalkingTo::Lamp,
+                talk::For::APerson if people_in_view >= 2 => TalkingTo::EachOther,
+                _ => TalkingTo::Unknown,
             },
             _ => TalkingTo::Unknown,
         };

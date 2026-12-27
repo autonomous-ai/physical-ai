@@ -4589,7 +4589,12 @@ fn verdict(line: &str, open: bool, settled: bool, at: u64) -> Value {
     } else {
         json!({"open": false})
     };
-    json!({"line": line, "called": called, "waited_ms": 20, "at_us": at, "settled": settled})
+    let mut verdict =
+        json!({"line": line, "called": called, "waited_ms": 20, "at_us": at, "settled": settled});
+    if settled && !open {
+        verdict["said_to"] = json!("person");
+    }
+    verdict
 }
 fn spoke(text: &str, answers: Option<&str>, ask: &str, cut: bool) -> Value {
     json!({"text": text, "by": "lamp", "source": "reply", "answers": answers, "ask": ask,
