@@ -3884,6 +3884,43 @@ fn only_acts_that_all_did_and_changed_something_leave_nothing_to_word() {
     }
 }
 
+/// The words before a switch cannot say whether the settings file could be written.
+#[tokio::test]
+async fn a_switch_that_only_holds_until_restart_still_has_something_to_say() {
+    let change = json!({"thing":"sit-back skill","was":"on","now":"off","kept":false});
+    for result in [
+        json!({"skills":{"sit-back":"off"},"until_restart":true}),
+        change.clone(),
+        json!({"changes":[{"thing":"tea skill","was":"off","now":"off","kept":true},change]}),
+    ] {
+        let stage = Stage::default()
+            .answering(ACT_CALL, Ok(json!({"ok":true,"result":result})))
+            .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None)
+            .having_changed(Some(Effect::Changed));
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&["Done."])
+                    .calling(acts::TURN_SKILLS, json!({"skills":["sit-back"],"to":"off"})),
+                Turn::says(&["Only until I restart."]),
+            ],
+            stage,
+        );
+        let (_, out) = hear(&mind, line("l-off", "Turn off posture reminders.")).await;
+        assert_eq!(out, ["Done.", " ", "Only until I restart.", " "]);
+        let asks = model.asked();
+        assert_eq!(asks.len(), 2);
+        let reply: Value = serde_json::from_str(
+            asks[1].messages.last().unwrap()["content"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(reply["state"], "done");
+        assert_eq!(reply["result"], result);
+        assert!(reply["next"].as_str().unwrap().contains("restart"));
+    }
+}
+
 /// A lamp whose stream is aware of something: the talker is told it, after the moment.
 struct Aware(Option<&'static str>);
 
