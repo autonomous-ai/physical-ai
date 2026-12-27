@@ -388,10 +388,10 @@ fn event_told(event: &WorldEvent) -> String {
         None => kind,
     }
 }
-/// Keeps which line a decision answers, and its asks, when no record may have its words: the line the
-/// lamp says then names one of them.
+/// Only a sign-in needs the code placeholder in the thinking. For other private replies
+/// the thinking hears the words and the talk's withholding mark protects its record.
 fn secret_told(decision: MindDecision, secrets: &mut std::collections::VecDeque<String>) {
-    if decision.withheld.is_some() {
+    if decision.withheld == Some(pai_msgs::memory_record::Withheld::SignIn) {
         secrets.extend(std::iter::once(decision.cause_id).chain(decision.says));
         while secrets.len() > MOST_AT_ONCE {
             secrets.pop_front();
@@ -1626,10 +1626,10 @@ mod tests {
         assert!(told("answered", "done").unwrap().contains("connected"));
     }
 
-    /// The lamp's line is known for one no record may have by the line it answers, or by its own ask,
-    /// as the decision told them; any other answer's isn't.
+    /// A sign-in can be matched by its question or its own ask. A private talk about
+    /// something else must never tell the thinking that it gave someone a code.
     #[test]
-    fn a_withheld_line_is_known_by_its_decision() {
+    fn only_a_sign_in_gets_the_code_placeholder() {
         let decision = |id: &str, withheld: Option<&str>| -> MindDecision {
             let told = serde_json::json!({"id": id, "cause": "line", "cause_id": format!("{id}-line"),
                 "said": true, "says": [format!("{id}-say")], "withheld": withheld});
@@ -1644,8 +1644,9 @@ mod tests {
             let mut secrets = std::collections::VecDeque::new();
             secret_told(decision("d-1", None), &mut secrets);
             secret_told(decision("d-2", Some(why)), &mut secrets);
-            assert!(is_secret(&line("answers", "d-2-line"), &secrets));
-            assert!(is_secret(&line("ask", "d-2-say"), &secrets));
+            let code = why == "sign_in";
+            assert_eq!(is_secret(&line("answers", "d-2-line"), &secrets), code);
+            assert_eq!(is_secret(&line("ask", "d-2-say"), &secrets), code);
             assert!(!is_secret(&line("answers", "d-1-line"), &secrets));
         }
     }
