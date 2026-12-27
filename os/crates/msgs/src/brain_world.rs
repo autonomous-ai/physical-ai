@@ -621,6 +621,10 @@ pub struct WorldHeard {
     /// [`WorldHeard::MUSIC_HELD_S`]. Never the lamp's own sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music_playing_s: Option<u64>,
+    /// How long ago the music that was told last was heard for the last time (contract 0.471): only once it
+    /// is known to have stopped, and until other music is told or the room's sound isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_stopped_ms_ago: Option<u64>,
     /// Which styles that music sounds most like, likeliest first
     /// (`ears/classes`' `styles`): an order, not a sureness, and there is one
     /// for music that is none of the four too. Its name says so, since a model

@@ -199,6 +199,13 @@ struct MusicSeen {
     styles: Vec<MusicStyle>,
 }
 
+impl MusicSeen {
+    /// Whether it has played long enough to be told.
+    fn is_told(&self) -> bool {
+        self.last.saturating_sub(self.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
+    }
+}
+
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
@@ -282,6 +289,8 @@ pub(crate) struct Grown {
     laughed_at: Option<u64>,
     /// The music playing, however short yet.
     music: Option<MusicSeen>,
+    /// When music that was long enough to be told was last heard, once it has stopped.
+    music_stopped_at: Option<u64>,
     /// When the ears' newest scores came, the lamp's own voice in them or not.
     scored_at: Option<u64>,
     /// When the eyes last said a raised hand.
@@ -1091,6 +1100,7 @@ impl World {
         let before = self.grown.scored_at.replace(at_us);
         if before.is_none_or(|at| at_us.saturating_sub(at) > SOUND_US) {
             self.grown.music = None;
+            self.grown.music_stopped_at = None;
         }
         let playing = &mut self.grown.music;
         if playing
@@ -1117,9 +1127,16 @@ impl World {
             if !styles.is_empty() {
                 music.styles = styles.to_vec();
             }
+            if music.is_told() {
+                self.grown.music_stopped_at = None;
+            }
         } else if let Some(music) = playing {
             let missed = *music.missed.get_or_insert(at_us);
             if at_us.saturating_sub(missed) >= MUSIC_GAP_US {
+                // Here alone it is known to have stopped: let go above, nobody knows whether it plays on.
+                if music.is_told() {
+                    self.grown.music_stopped_at = Some(music.last);
+                }
                 *playing = None;
             }
         }
@@ -2043,13 +2060,8 @@ impl World {
                 })
             });
         let ago = |at: u64| now_us.saturating_sub(at) / 1_000;
-        let music = grown
-            .music
-            .as_ref()
-            .filter(|_| grown.scored_at.is_some_and(|at| fresh(at, SOUND_US)))
-            .filter(|music| {
-                music.last.saturating_sub(music.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
-            });
+        let sound_known = grown.scored_at.is_some_and(|at| fresh(at, SOUND_US));
+        let music = (grown.music.as_ref()).filter(|music| sound_known && music.is_told());
         let heard = WorldHeard {
             laughed_ms_ago: grown
                 .laughed_at
@@ -2058,6 +2070,7 @@ impl World {
             spoke_ms_ago: grown.spoke_at.map(ago),
             called_ms_ago: grown.called_at.map(ago),
             music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
+            music_stopped_ms_ago: grown.music_stopped_at.filter(|_| sound_known).map(ago),
             music_style_guess_best_first: music
                 .map(|music| music.styles.clone())
                 .unwrap_or_default(),
@@ -2293,12 +2306,13 @@ fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
 /// what order the music's styles come.
 fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
     let kinds = |heard: Option<&WorldHeard>| {
-        heard.map_or((false, false, false, false), |heard| {
+        heard.map_or((false, false, false, false, false), |heard| {
             (
                 heard.laughed_ms_ago.is_some(),
                 heard.spoke_ms_ago.is_some(),
                 heard.called_ms_ago.is_some(),
                 heard.music_playing_s.is_some(),
+                heard.music_stopped_ms_ago.is_some(),
             )
         })
     };
