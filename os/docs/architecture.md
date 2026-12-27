@@ -942,7 +942,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `room/presence` | eyes | lamp_seen, world | kept value |
 | `room/state` | voice | expression, policy, world | kept value |
 | `room/stood_up` | — | control, lamp_seen, skills | events |
-| `schedule/due` | schedule | expression, mind, skills, thought, voice, world | kept value |
+| `schedule/due` | schedule | act, expression, mind, skills, thought, voice, world | kept value |
 | `seen/opt_in` | lamp_seen | eyes_visits | kept value |
 | `selftest/speaker` | — | — | kept value |
 | `selftest/speaker/request` | — | voice | — |

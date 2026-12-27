@@ -199,6 +199,119 @@ fn absent_voice_neither_consumes_due_nor_rewrites_the_store_on_every_tick() {
     assert_eq!(disk.0.lock().unwrap().writes, writes);
 }
 #[test]
+fn a_ring_cannot_settle_a_wake_call_or_a_snoozed_occurrence() {
+    for wake in [false, true] {
+        let mut e = open(Disk::default(), &now(0));
+        e.answer(
+            Request::Set {
+                wake,
+                person: None,
+                guard: guard(&e),
+                text: "Train".into(),
+                when: When::At {
+                    time: "00:01".into(),
+                    day: None,
+                    zone: None,
+                    fold: None,
+                },
+            },
+            &now(0),
+        )
+        .unwrap();
+        let deadline = get(&mut e, &now(0), 1)["due_unix_ms"].as_i64().unwrap();
+        let at = now((deadline - WALL) as u64);
+        e.tick(&at).unwrap();
+        let heard = Request::Rung {
+            guard: guard(&e),
+            id: 1,
+            delivery: 1,
+        };
+        assert_eq!(e.answer(heard.clone(), &at).is_err(), wake);
+        assert_eq!(due(&e, &at).pending, 1);
+        e.answer(
+            Request::Snooze {
+                asker: None,
+                guard: guard(&e),
+                id: 1,
+                delivery: 1,
+                seconds: 300,
+            },
+            &at,
+        )
+        .unwrap();
+        assert!(e.answer(heard, &at).is_err());
+        let later = now(at.boot_ms + 300_000);
+        e.tick(&later).unwrap();
+        assert_eq!(due(&e, &later).oldest.unwrap().delivery, 2);
+        e.answer(
+            Request::Cancel {
+                asker: None,
+                guard: guard(&e),
+                id: 1,
+            },
+            &later,
+        )
+        .unwrap();
+        assert_eq!(due(&e, &later).pending, 0);
+        assert!(due(&e, &later).told.is_empty());
+    }
+}
+
+#[test]
+fn a_phone_call_does_not_hide_the_next_alert_or_consume_a_reminders_words() {
+    let disk = Disk::default();
+    let mut e = open(disk.clone(), &now(0));
+    create(
+        &mut e,
+        &now(0),
+        When::At {
+            time: "00:01".into(),
+            day: None,
+            zone: None,
+            fold: None,
+        },
+    );
+    let deadline = get(&mut e, &now(0), 1)["due_unix_ms"].as_i64().unwrap();
+    let at = now((deadline - WALL) as u64);
+    e.tick(&at).unwrap();
+    let heard = Request::Rung {
+        guard: guard(&e),
+        id: 1,
+        delivery: 1,
+    };
+    let receipt = e.answer(heard.clone(), &at).unwrap();
+    assert_eq!(receipt["rung"], true);
+    let mut e = open(disk.clone(), &at);
+    assert_eq!(e.answer(heard, &at).unwrap(), receipt);
+    assert!(due(&e, &at).told.is_empty());
+    set(&mut e, &at, 1);
+    // Whoever reads the notice alone knows that its words are held, after a restart too.
+    let held = due(&e, &at).oldest.unwrap();
+    assert!(held.rang && held.words.is_some());
+    let later = now(at.boot_ms + 1000);
+    e.tick(&later).unwrap();
+    let fresh = due(&e, &later).oldest.unwrap();
+    assert_eq!((fresh.id, fresh.rang), (2, false));
+    let timer = Request::Rung {
+        guard: guard(&e),
+        id: 2,
+        delivery: 1,
+    };
+    e.answer(timer.clone(), &later).unwrap();
+    let mut e = open(disk, &later);
+    assert_eq!(e.answer(timer, &later).unwrap()["rung"], true);
+    let state = due(&e, &later);
+    assert_eq!(state.oldest.unwrap().id, 1);
+    assert_eq!(state.told.len(), 1);
+    assert!(state.told[0].ring_only);
+    ack(&mut e, &later, 1, 1);
+    let state = due(&e, &later);
+    assert_eq!(state.pending, 0);
+    assert_eq!(state.told.len(), 2);
+    assert!(!state.told[1].ring_only);
+}
+
+#[test]
 fn due_items_are_oldest_first_and_ack_does_not_consume_its_neighbours() {
     let mut e = open(Disk::default(), &now(0));
     set(&mut e, &now(0), 3);

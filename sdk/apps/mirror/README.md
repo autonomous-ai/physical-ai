@@ -1,4 +1,4 @@
-# Mirror
+# Robot viewer
 
 `sdk/apps/mirror/` contains the browser interface served by the
 [developer bridge](../../bridge/). Follow the [Live view tutorial](../../guide/tutorials/cli/08-live-view.md)
@@ -12,12 +12,12 @@ its title and use Alt with an arrow key. Click the title to fold it. Use the men
 Hover over the robot's name to see its address, or edit it under **Switch robot** in the menu.
 **Change room** opens a gallery. In the simulator, click the robot's head to pat it.
 
-The three top-right icons control camera, mic and speaker in Mirror.
+The three top-right icons control camera, mic and speaker in the viewer.
 They start enabled and remember your choices in this browser. They leave
 robot-wide privacy settings alone. To monitor a robot audio topic, select
 it in the menu. Muting the speaker stops playback.
 
-When a local simulator serves Mirror, the browser asks permission to use
+When a local simulator serves the viewer, the browser asks permission to use
 your devices. Webcam frames appear on the simulator's shared camera topic.
 Other programs and tabs connected to that simulator can see them. Hiding
 panes does not mute devices. Use the icons to stop capture. With a voice
@@ -50,7 +50,7 @@ button. The simulator's colour-bar test card is left out of clips.
 Use localhost or HTTPS in a browser that supports WebCodecs H.264. Clips are
 720p. They record at 60 fps when the room runs at high quality at 60 Hz, as on
 Apple silicon, and at 30 fps otherwise, as on an Intel Mac. While recording,
-the room draws every refresh. When drawing or encoding falls behind, Mirror
+the room draws every refresh. When drawing or encoding falls behind, the viewer
 steps down to 30, 24, 20, 15 or 10 fps and recovers when the room runs
 smoothly. One long stall does not lower the rate, and the previous picture
 stays during it so the sound stays in sync. The H.264 encoder is started once
@@ -71,7 +71,7 @@ When no sound falls inside the selected part, the panel says so before it is sha
 so trimming away the only sound warns too. Leaving the page, hiding the tab or
 losing the connection ends a Record and opens what was captured.
 
-The picture comes from camera/jpeg. Mirror mixes the first declared microphone and speaker
+The picture comes from camera/jpeg. The viewer mixes the first declared microphone and speaker
 playback streams (for example, mic1/audio and speaker1/play). On a simulator, the browser relay supplies the local
 microphone and voice through the replay audio tap. Without the relay, the
 simulator supplies its test picture and no live sound. If AAC encoding is
@@ -109,7 +109,7 @@ Run `npm test` for the unit tests. For the browser suite, run `npm run fake:setu
 ## Local environments
 
 Open the simulator's URL with `?environment=photo-booth` after loading the matching
-scene. Mirror connects to the same host and port. The simulated camera follows
+scene. The viewer connects to the same host and port. The simulated camera follows
 the lamp. Use **Panes** to inspect its picture, speech, body, touch and topics.
 **Sound** controls playback. **Record** captures a clip locally and opens the
 editor when you stop. A URL without `environment` keeps the regular robot page.

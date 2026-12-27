@@ -180,12 +180,36 @@ pub struct WorldSignals {
     /// going, nearer or further, turning to the lamp or away. Never by ear: a radio says words too. Absent until then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stirred_us: Option<u64>,
+    /// Whose face has gone out of view, the newest first, four at most (contract 0.484). Nobody still in view under another
+    /// id. Absent while the eyes don't look.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gone: Vec<WorldGone>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
     /// The answers the talk keeps the rest of ([`crate::TalkState::keeps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keeps: Vec<String>,
+}
+
+/// A face that has gone out of view, as it was last seen: looking aside and walking out are told apart by this, not by a time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorldGone {
+    /// Its number, as `people[].face.n` had it and a line heard has it.
+    pub n: u64,
+    /// The numbers it had before, as `people[].face.was`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub was: Vec<u64>,
+    /// Whose it was, by memory's id, where the eyes knew them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    /// When it was last in a look, on this boot's clock.
+    pub last_us: u64,
+    /// Its middle in the picture then, how wide it was, and how far it had moved across in the last second it was in view:
+    /// below 0 to the left, which is the lamp's own left too. All as shares of the picture.
+    pub at: crate::WorldPlace,
+    pub wide: f64,
+    pub moved: f64,
 }
 
 /// The talk under way (contract 0.162): the line the talk is at (`talk/state`), else the one the voice

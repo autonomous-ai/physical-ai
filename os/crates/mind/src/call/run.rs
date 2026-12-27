@@ -370,6 +370,8 @@ fn as_said(word: &HearingWord) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us: word.from_us,
         words: word.words.clone(),
@@ -386,6 +388,23 @@ fn as_said(word: &HearingWord) -> HearingLine {
         cut_answer: false,
         words_unknown: false,
         again: None,
+    }
+}
+
+/// The line `id`, begun at `start_us`, whose last message was lost: over, and nobody can say with which words. As one that
+/// speech to text couldn't read.
+fn never_read(id: String, start_us: u64) -> HearingLine {
+    let nothing = HearingWord {
+        word_us: start_us,
+        from_us: start_us,
+        until_us: start_us,
+        words: None,
+        words_unknown: true,
+    };
+    HearingLine {
+        line: id,
+        words_unknown: true,
+        ..as_said(&nothing)
     }
 }
 
@@ -418,6 +437,8 @@ struct Beside<'a> {
     sounds: Sounds,
     /// What the lamp itself was saying meanwhile.
     saying: Option<String>,
+    /// Whether that was a question.
+    asking: bool,
     /// All it has said of late, for what the room's list doesn't have yet.
     own: &'a Saying,
     /// Nobody has answered it, for so long: it is asked about once more.
@@ -444,6 +465,7 @@ impl Asking {
         let heard = Heard {
             sounds: beside.sounds,
             saying: beside.saying,
+            asking: beside.asking,
             so_far: beside
                 .own
                 .so_far(world.happened.as_ref(), now_us, line.start_us),
@@ -488,12 +510,20 @@ impl Asking {
                     let to = if by_sound {
                         for_me::To::Lamp
                     } else {
-                        match for_me::ask_in(question, &*judge, &heard).await {
-                            Err(why) if by_talks && !why.in_reach() => {
-                                eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
-                                for_me::ask(&*model, &heard).await?
+                        let whom = async {
+                            match for_me::ask_in(question, &*judge, &heard).await {
+                                Err(why) if by_talks && !why.in_reach() => {
+                                    eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
+                                    for_me::ask(&*model, &heard).await
+                                }
+                                said => said,
                             }
-                            said => said?,
+                        };
+                        // Beside it, whether it heard its own voice. A stop's question has that in it already.
+                        let own = async { !heard.sounds.stop && for_me::own_words(&*judge, &heard).await };
+                        match for_me::whom_or_own(whom, own).await? {
+                            (_, true) => for_me::To::Own,
+                            (to, false) => to,
                         }
                     };
                     let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
@@ -756,6 +786,25 @@ fn tell_pause(pauses: &mut Publisher, asking: Option<&Asking>, said: &CallPause,
     let _ = pauses.publish_json(now_us, said);
 }
 
+/// Tells the voice whose answer `line`, which is over, leaves alone, if one is under way ([`crate::behind`]).
+fn tell_what_it_leaves(
+    pauses: &mut Publisher,
+    answering: Option<&Answering>,
+    line: &HearingLine,
+    now_us: u64,
+) {
+    let Some((mind, _)) = answering else { return };
+    let Some(leaves) = aloud::leaves(mind, line.clone()) else {
+        return;
+    };
+    let nobody = Err(NoAnswer("not asked".into()));
+    let said = CallPause {
+        leaves: Some(leaves),
+        ..whose(line.line.clone(), line.start_us.max(1), nobody, now_us)
+    };
+    let _ = pauses.publish_json(now_us, &said);
+}
+
 /// What the voice is told of a line with others in it.
 fn whose(
     line: String,
@@ -774,6 +823,7 @@ fn whose(
         theirs: said.unwrap_or_default(),
         to_others: None,
         others_follow: false,
+        leaves: None,
         at_us: now_us,
     }
 }
@@ -844,6 +894,8 @@ pub fn serve(
     let mut voice_until: Option<Instant> = None;
     // `pai-hear` was there at the last look.
     let mut listens = false;
+    // When the oldest line began that it hasn't told whole, and up to when it has listened, as it said last.
+    let mut heard_to: Option<(Option<u64>, u64)> = None;
     let mut trouble_said = 0;
     eprintln!("pai-call: started, call/verdict said once for each line");
     while !stop.load(Ordering::Relaxed) {
@@ -1203,13 +1255,24 @@ pub fn serve(
                         call.turn(&line.id, TurnState::Speaking, line.start_us);
                     }
                     call.listened(heard.until_us);
+                    heard_to = Some((heard.line.map(|line| line.start_us), heard.until_us));
                     listens = true;
                     true
                 }
                 _ => false,
             }
         });
+        for (id, start_us) in heard_to.map_or_else(Vec::new, |(line, at)| call.never_told(line, at))
+        {
+            eprintln!(
+                "pai-call: line {id} was told whole and its end didn't come: taken as one nobody could read"
+            );
+            let line = never_read(id, start_us);
+            call.words_in(&line, now_us, |_| None);
+            over.push(line);
+        }
         if heard.source_gone() {
+            heard_to = None;
             call.nobody_listens(None, now_us);
             if std::mem::take(&mut listens) {
                 call.lines_lost(None, now_us);
@@ -1266,6 +1329,7 @@ pub fn serve(
                     let beside = Beside {
                         sounds,
                         saying,
+                        asking: own.asks_between(from_us, to_us),
                         own: &own,
                         unanswered: None,
                     };
@@ -1345,6 +1409,7 @@ pub fn serve(
                 let beside = Beside {
                     sounds,
                     saying: own.between(from_us, until_us),
+                    asking: own.asks_between(from_us, until_us),
                     own: &own,
                     unanswered: None,
                 };
@@ -1378,6 +1443,7 @@ pub fn serve(
             let beside = Beside {
                 sounds: call.sounds(&id),
                 saying: own.between(line.start_us, until_us),
+                asking: own.asks_between(line.start_us, until_us),
                 own: &own,
                 unanswered: Some(Duration::from_micros(now_us.saturating_sub(until_us))),
             };
@@ -1394,9 +1460,13 @@ pub fn serve(
                 mind.begin(talk, &asking.runtime);
             }
         }
-        over.clear();
+        // Before anybody has judged whom it was for: an answer owed to somebody else waits for that no longer.
+        for line in over.iter().filter(|line| line.r#final) {
+            tell_what_it_leaves(&mut pauses, answering, line, now_us);
+        }
         settled.coming.retain(|(line, _)| call.knows(&line.line));
         settled.writers_gone(bus, answering);
+        over.clear();
         for had in settled.had.drain(..) {
             let _ = out.publish_json(now_us, &had);
         }
@@ -1453,6 +1523,14 @@ pub fn serve(
                     .any(|line| line.id == verdict.line && line.answer == Some(Answer::ByName))
             {
                 mind.called_by_name(&verdict.line);
+            }
+            // Once more, as another answer may be under way by now: read before the verdict, which would end that one.
+            if verdict.settled
+                && verdict.called.open
+                && let Some((mind, _)) = answering
+                && let Some(line) = mind.line_heard(&verdict.line)
+            {
+                tell_what_it_leaves(&mut pauses, answering, &line, now_us);
             }
             let _ = out.publish_json(now_us, &verdict);
         }

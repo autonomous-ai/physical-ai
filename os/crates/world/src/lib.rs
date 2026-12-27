@@ -175,6 +175,10 @@ impl World {
         for (id, was) in &look.again {
             self.grown.here_before(id, was);
         }
+        for face in &look.faces.faces {
+            let others = look.unlike.get(&face.id).map_or(&[][..], Vec::as_slice);
+            self.grown.somebody_else(&face.id, others);
+        }
         self.signals.faces(look, at_us);
     }
 
@@ -440,7 +444,7 @@ impl World {
         if to_it
             && matches!(
                 by,
-                Some(speaker::SaidBy::Unseen | speaker::SaidBy::NotLooked)
+                Some(speaker::SaidBy::Unseen(_) | speaker::SaidBy::NotLooked)
             )
         {
             self.somebody_heard(at_us);
@@ -464,7 +468,7 @@ impl World {
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.happened.said(line, at_us);
         if let Some(ask) = &line.ask
-            && !line.text.trim().is_empty()
+            && (line.private_read || !line.text.trim().is_empty())
         {
             let playback = self.playback_of(ask);
             playback.words = true;
