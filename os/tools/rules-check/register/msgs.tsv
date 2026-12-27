@@ -81,6 +81,7 @@ msgs/memory_told.rs LAST_BYTES	plumbing	The size of a message: each side of a li
 msgs/memory_told.rs LAST_LINES	plumbing	The size of a message: the newest lines on a person's topic; memory/recall has the rest. Nothing the lamp does turns on it
 msgs/memory_told.rs WEEK_BYTES	plumbing	a bound on the message's size: past it the older days give way
 msgs/memory_told.rs WEEK_DAYS	plumbing	what the topic is: the days before today it holds
+msgs/mood.rs Dials::LIVELY	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): from which energy on a feeling beats wholly
 msgs/mood.rs MOOD_LASTS_US	plumbing	how long the mood is good for once its writer is gone, as mood/state had it
 msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lists

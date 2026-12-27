@@ -1233,7 +1233,7 @@ struct Shape {
     away: f32,
     /// It goes around: a wide bright side goes round, once a breath.
     around: f32,
-    /// It beats in the breath's place, the more the livelier it is, and wholly from [`LIVELY`] on.
+    /// It beats in the breath's place, the more the livelier it is ([`Dials::beats`]).
     beats: f32,
     /// The beats come in bursts: over half a breath, and then it rests.
     bursts: f32,
@@ -1258,18 +1258,17 @@ impl Shape {
         Self {
             away: (-felt.direction).max(0.0),
             around: share(felt.comes == Comes::Around),
-            beats: ((felt.energy - 0.5) / (LIVELY - 0.5)).clamp(bursts, 1.0),
+            beats: felt.beats(),
             bursts,
             // A burst has them in half the time already.
             many: (BEATS * (1.0 + quicker * (1.0 - bursts))).round(),
         }
     }
 
-    /// The same with an act that the head makes meanwhile: it beats as the body does, `many` times a breath, and doesn't rest
-    /// while that goes on.
+    /// The same with an act that the head makes meanwhile: where it beats at all, it does so as the body, `many` times a breath,
+    /// and doesn't rest while that goes on. How much it beats stays the feeling's: a sad light with a shaken head only breathes.
     fn with_an_act(self, many: f32) -> Self {
         Self {
-            beats: 1.0,
             bursts: 0.0,
             many: many.round(),
             ..self
@@ -1298,9 +1297,7 @@ impl Shape {
     }
 }
 
-/// From this energy on a feeling beats wholly.
-const LIVELY: f32 = 0.8;
-/// And from this on quicker, up to twice as quick with all the energy there is: joy stays apart from excitement.
+/// From this energy on a feeling beats quicker, up to twice as quick with all the energy there is: joy stays apart from excitement.
 const QUICKER: f32 = 0.9;
 /// The beats in one breath of a lively feeling: about one a second, as a body bounces with joy. With all the energy
 /// there is they are two a second: under the three from which flashes trouble some people's eyes ([`Face::flash_safe`]).
@@ -1933,6 +1930,34 @@ mod tests {
                     "{kind:?} {ups:?}"
                 );
             }
+        }
+    }
+
+    /// A feeling that only breathes does so with a head that goes to and fro as well: a sad light with "no", shaken, is no joy.
+    #[test]
+    fn a_quiet_feeling_keeps_its_breath_under_an_act() {
+        for kind in [
+            FeltKind::Sad,
+            FeltKind::Sleepy,
+            FeltKind::Shy,
+            FeltKind::Confused,
+            FeltKind::Curious,
+        ] {
+            let lit = |beat_ms| {
+                let mut face = Face::new();
+                face.light(Lit::of(true, "warm", 3).unwrap());
+                face.feels(Some(kind.dials()));
+                face.feeling(true);
+                let pattern = LightPattern {
+                    kind: PatternKind::Breathe,
+                    period_ms: 10_000,
+                    low: 1,
+                    beat_ms,
+                };
+                face.pattern(Some((pattern, 0)));
+                play(&mut face, Mood::Resting, 0, 0, 650)
+            };
+            assert!(lit(None) == lit(Some(1_760)), "{kind:?}");
         }
     }
 

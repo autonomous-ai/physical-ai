@@ -1970,6 +1970,13 @@ mod feeling_light {
             );
             assert!(asked(&after).is_empty());
         }
+        // A sadness only breathes, at its own pace, and stays with the act all the same.
+        let mut lamp = Lamp::new(NOON);
+        lamp.turns = act(Some(1_760));
+        lamp.feel(json!({"id": "t-1", "kind": "sad"}));
+        let steps = lamp.run(12);
+        assert!(beats(&steps).iter().all(Value::is_null));
+        assert!(steps.last().unwrap().felt.is_some());
         // One without a beat changes nothing.
         let mut lamp = Lamp::new(NOON);
         lamp.turns = act(None);

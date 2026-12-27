@@ -80,9 +80,10 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
 }
 
 /// `pattern` with an act that the head makes: its beats are the act's, as many whole ones in a breath as make it long enough
-/// to be one. A quick act has two of its own to each beat. With no act, or one too slow for it, the feeling's own.
+/// to be one. A quick act has two of its own to each beat. With no act, or one too slow for it, the feeling's own; and one
+/// that only breathes, as a sadness, keeps its breath.
 fn in_time(pattern: LightPattern, felt: Dials, beat: Option<ActBeat>) -> LightPattern {
-    let every_ms = beat.map(|beat| {
+    let every_ms = beat.filter(|_| felt.beats() > 0.0).map(|beat| {
         let quick = beat.every_ms.max(1);
         let twos = LightPattern::BEAT_MS.start().div_ceil(quick);
         quick * twos

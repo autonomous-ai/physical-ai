@@ -280,6 +280,9 @@ impl Act {
             playing.did_some = true;
             let name = plays.as_deref().map(|id| playing.name_of(id));
             playing.script.begins(&name.unwrap_or_default());
+            let since = self.plays_since.as_ref();
+            let since = since.filter(|(id, _)| plays.as_ref() == Some(id));
+            let begun_us = since.map_or(now_us, |(_, begun_us)| *begun_us);
             let beat = playing
                 .beats
                 .iter()
@@ -289,7 +292,7 @@ impl Act {
                 .filter(|_| !playing.lit)
                 .map(|(_, every_ms)| pai_msgs::ActBeat {
                     every_ms: *every_ms,
-                    since_us: now_us,
+                    since_us: begun_us,
                 });
             self.turns.beats(&id, beat);
             playing.begun = plays;
@@ -935,14 +938,16 @@ mod tests {
             lamp.until("its move", |lamp| lamp.moves() == 1);
             lamp.turn();
             assert_eq!(beat(&lamp), None, "the body hasn't begun it");
+            // The body said so a moment before this program read it.
             let begun_us = pai_ipc::monotonic_us();
-            lamp.act.plays_at = Some((begun_us, Some(lamp.move_id(0))));
+            lamp.act.plays_since = Some((lamp.move_id(0), begun_us));
+            lamp.act.plays_at = Some((begun_us + 40_000, Some(lamp.move_id(0))));
             for _ in 0..5 {
                 lamp.turn();
             }
             let told = beat(&lamp);
             assert_eq!(told.map(|beat| beat.every_ms), (!lights).then_some(800));
-            assert!(told.is_none_or(|beat| beat.since_us >= begun_us));
+            assert!(told.is_none_or(|beat| beat.since_us == begun_us));
             lamp.act.plays_at = Some((pai_ipc::monotonic_us(), None));
             lamp.turn();
             assert_eq!(beat(&lamp), None, "it plays no more");

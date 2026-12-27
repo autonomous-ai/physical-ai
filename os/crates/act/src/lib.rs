@@ -433,6 +433,8 @@ pub struct Act {
     other_plays: bool,
     /// `body/now`, when last read: the ask whose move plays.
     plays_at: Option<(u64, Option<String>)>,
+    /// When the body first said of the ask it plays now that it does, by the body's own stamp.
+    plays_since: Option<(String, u64)>,
     /// The last person's stop read: each is acted on once. None until the
     /// first is read.
     stopped: Option<String>,
@@ -611,6 +613,7 @@ impl Act {
             reflex_at: None,
             other_plays: false,
             plays_at: None,
+            plays_since: None,
             stopped: None,
             lit: Vec::new(),
             talks: talks::Talks::default(),
@@ -1790,6 +1793,12 @@ impl Act {
                     if let Some(ask) = &plays.ask {
                         self.turns.began(ask, now_us);
                     }
+                    let since = self.plays_since.take();
+                    self.plays_since = (plays.ask.clone()).map(|ask| {
+                        since
+                            .filter(|(before, _)| *before == ask)
+                            .unwrap_or((ask, message.header.at_us.min(now_us)))
+                    });
                     self.plays_at = Some((now_us, plays.ask));
                 }
                 Err(error) => (self.note)(format!("body/now not read: {error}")),
