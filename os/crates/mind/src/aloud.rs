@@ -105,7 +105,7 @@ pub fn serve(
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut verdicts = crate::bus_door::subscribe_calls(bus, "mind_answers")?;
-    let mut settled: VecDeque<String> = VecDeque::new();
+    let mut settled: VecDeque<(String, bool)> = VecDeque::new();
     let began_us = clock::now_us();
     while !stop.load(Ordering::SeqCst) {
         let verdict = match verdicts.recv(READ_EVERY) {
@@ -122,11 +122,17 @@ pub fn serve(
         };
         // Said again for the line's second reading (contract 0.265): it is taken by the first read here,
         // which may be that one, if this began since.
+        // One that was somebody else's can still be found to be for the lamp, once.
         if verdict.settled {
-            if settled.contains(&verdict.line) {
+            let open = verdict.called.open;
+            let before = settled.iter().position(|(line, _)| *line == verdict.line);
+            if before.is_some_and(|n| settled[n].1 || !open) {
                 continue;
             }
-            settled.push_back(verdict.line.clone());
+            if let Some(n) = before {
+                settled.remove(n);
+            }
+            settled.push_back((verdict.line.clone(), open));
             while settled.len() > crate::LINES_KEPT {
                 settled.pop_front();
             }

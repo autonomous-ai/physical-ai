@@ -2055,3 +2055,47 @@ async fn how_near_its_name_was_heard_is_told_at_a_pause_too() {
     };
     assert_eq!((told(&to_whom), told(&finished)), (vec![true], vec![false]));
 }
+
+/// Let go as somebody else's, a line the thinking says was for the lamp is settled anew, once, and answered as any other.
+/// It says nothing of a line that was the lamp's already, nor of one nobody judged.
+#[tokio::test]
+async fn a_line_let_go_that_was_for_the_lamp_after_all_is_answered() {
+    let model = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["person"])]);
+    let talker = Scripted::new(vec![Turn::says(&["Both timers are off."])]);
+    let mut lamp = Lamp::with_talker("after-all", Some(model.clone()), Some(talker.clone()));
+    let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+    let answering = lamp.answering();
+    lamp.room();
+    lamp.says("l-1", "Hey ma'am, cancel all the timers.");
+    assert!(!lamp.settled("l-1").await.called.open);
+    lamp.says("l-2", "Did you feed the cat?");
+    assert!(!lamp.settled("l-2").await.called.open);
+    let begun = talker.asked().len();
+    let mind = lamp.mind.clone().unwrap();
+    mind.was_for_it(Some("l-1"));
+    mind.was_for_it(Some("l-9"));
+    let anew = lamp.settled("l-1").await;
+    assert_eq!(anew.called.why, Some(CalledWhy::ForMe));
+    assert!(anew.said_to.is_none() && anew.check().is_ok(), "{anew:?}");
+    let by = Instant::now() + Duration::from_secs(10);
+    let decision = loop {
+        assert!(Instant::now() < by, "never answered");
+        if let Some(message) = decisions.recv(Duration::from_millis(1)).unwrap() {
+            break message.parse::<Decision>().unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    };
+    assert_eq!(decision.cause_id, "l-1");
+    let asked = talker.asked();
+    assert_eq!(asked.len(), begun + 1);
+    assert!(asked[begun].words.contains("cancel all the timers"));
+    // It is the lamp's now.
+    mind.was_for_it(Some("l-1"));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(lamp.verdicts.recv(Duration::ZERO).unwrap().is_none());
+    assert_eq!(talker.asked().len(), begun + 1);
+    // Whom the judge asks: about each line, and nothing more.
+    assert_eq!(model.asked().len(), 2);
+    lamp.stop.store(true, Ordering::Relaxed);
+    answering.join().unwrap().unwrap();
+}

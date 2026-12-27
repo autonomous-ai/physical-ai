@@ -8152,3 +8152,68 @@ async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_worl
         );
     }
 }
+
+/// `- answer:` names a line by its words, as it was told them. It goes on with the line's id, where that was let go as
+/// somebody else's. Of any other, and of words nobody said, the next moment is told why it went nowhere.
+#[tokio::test]
+async fn it_can_ask_for_the_answer_to_a_line_that_was_let_go() {
+    let judged = |line: &str, open: bool| Fresh {
+        called: vec![(
+            line.into(),
+            pai_msgs::Called {
+                open,
+                why: open.then_some(pai_msgs::CalledWhy::ForMe),
+            },
+        )],
+        ..Fresh::default()
+    };
+    for (words, open, goes) in [
+        ("\"Cancel all the timers.\"", Some(false), true),
+        ("cancel all the timers", Some(false), true),
+        ("cancel all the timers", Some(true), false),
+        ("cancel all the timers", None, false),
+        ("turn off the light", Some(false), false),
+    ] {
+        let says =
+            format!("listening: for me: he wants the timers gone\nactions:\n- answer: {words}\n");
+        let mut turns = vec![Turn::says(&[NOTED]), Turn::says(&[NOTED])];
+        turns.push(Turn::says(&[says.as_str()]));
+        turns.extend(vec![Turn::says(&[NOTED]); 3]);
+        let model = Scripted::new(turns);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let line = heard_words("l-1", "Cancel all the timers.");
+        stream.poll(1_000_000, &awake(), line);
+        asks_until(&mut stream, &model, 1).await;
+        if let Some(open) = open {
+            stream.poll(80_000_000, &awake(), judged("l-1", open));
+        }
+        let (began, mut at) = (Instant::now(), 80_000_000);
+        let mut went = Vec::new();
+        while model.asked().len() < 5 {
+            assert!(began.elapsed() < Duration::from_secs(3), "no more steps");
+            at += 30_000_000;
+            for out in stream.poll(at, &awake(), Fresh::default()) {
+                if let Out::Step(step, _) = out {
+                    went.extend(step.actions);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let of: Vec<_> = went
+            .iter()
+            .filter(|action| action.what == pai_msgs::MindTalk::ANSWER_AFTER_ALL)
+            .collect();
+        assert_eq!(of.len(), usize::from(goes), "{words} {open:?}: {went:?}");
+        if goes {
+            assert_eq!((of[0].kind, &of[0].answers), (Kind::Talk, &None));
+            let heard = of[0].args.get(pai_msgs::MindTalk::HEARD);
+            assert_eq!(heard, Some(&json!("l-1")));
+        }
+        let told = model.asked()[4].messages.iter().any(|one| {
+            one["content"]
+                .as_str()
+                .is_some_and(|text| text.contains("no line with these words was let go"))
+        });
+        assert_eq!(told, !goes, "{words} {open:?}");
+    }
+}

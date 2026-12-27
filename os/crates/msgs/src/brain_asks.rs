@@ -286,6 +286,10 @@ impl MindTalk {
     /// in an earlier moment. Judged said to the lamp, the talk answers it, and this isn't said beside that, unless the
     /// talk came to nothing with it.
     pub const HEARD: &str = "heard";
+    /// The `what` of a talk that is no words: the line it [heard](Self::HEARD) was let go as somebody else's, and was said
+    /// to the lamp. The judge settles it so, and the talk answers it as any other. In a record it is
+    /// `- answer: <their words>`; `pai-thought` puts the line's id in their place.
+    pub const ANSWER_AFTER_ALL: &str = "answer them after all";
     /// The look-up of the thinking's own that this tells of (contract 0.423). In a record it is the words it was
     /// looked up by; `pai-thought` puts the look-up's id there, and the voice reads its pages by it
     /// ([`crate::thought_found`]).

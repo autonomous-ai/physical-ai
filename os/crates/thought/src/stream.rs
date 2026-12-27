@@ -2536,6 +2536,23 @@ impl Stream {
         self.past.retain(|past| past.came_us > until_us);
     }
 
+    /// The newest line with these words that was settled as not said to the lamp, by its `hearing/line` id.
+    fn let_go_line(&self, words: &str) -> Option<String> {
+        let words =
+            words.trim_matches(|c: char| c.is_whitespace() || "\"'`\u{201c}\u{201d}".contains(c));
+        self.past.iter().rev().find_map(|past| match &past.what {
+            What::Heard(heard) => {
+                let same = |text: &str| pai_mind::aloud::same_words(text, words);
+                let mut called = self.called.iter();
+                let let_go = called.any(|(line, called)| *line == heard.line && !called.open);
+                let answered = self.answered.iter().any(|(line, _)| *line == heard.line);
+                (let_go && !answered && (same(&heard.text) || same(&heard.read)))
+                    .then(|| heard.line.clone())
+            }
+            _ => None,
+        })
+    }
+
     /// The newest line it had been told by `at_us`, by its `hearing/line` id: the one a step means that
     /// answers somebody in a moment with no new line.
     fn heard_last(&self, at_us: u64) -> Option<&str> {
@@ -3624,11 +3641,25 @@ impl Stream {
                         let mut still = running
                             .rang_us
                             .filter(|at| self.unanswered(view, now_us) == Some(*at));
+                        let mut none_let_go = false;
                         record.actions.retain_mut(|action| {
                             if action.kind != ActionKind::Talk {
                                 return true;
                             }
                             action.args.remove(pai_msgs::MindTalk::RANG_US);
+                            if after_all(action) {
+                                let heard = pai_msgs::MindTalk::HEARD;
+                                let words = action.args.remove(heard);
+                                let words = words.as_ref().and_then(Value::as_str);
+                                let line = words.and_then(|words| self.let_go_line(words));
+                                action.args.clear();
+                                let Some(line) = line else {
+                                    none_let_go = true;
+                                    return false;
+                                };
+                                action.args.insert(heard.into(), json!(line));
+                                return true;
+                            }
                             // By its words the model names a look-up, by its id the voice finds it. One
                             // that found nothing, or that nobody made, has no pages to tell.
                             let looked_up = pai_msgs::MindTalk::LOOKED_UP;
@@ -3654,6 +3685,10 @@ impl Stream {
                                 .insert(pai_msgs::MindTalk::RANG_US.into(), json!(at));
                             true
                         });
+                        if none_let_go {
+                            let ask = pai_msgs::MindTalk::ANSWER_AFTER_ALL.to_owned();
+                            record.dropped.push((ask, NONE_LET_GO));
+                        }
                         record
                     });
                     // Its history shows none of them either, or it writes them again.
@@ -4179,6 +4214,9 @@ fn answered(
             action.answers = started_by_a_line.clone();
             continue;
         }
+        if after_all(action) {
+            continue;
+        }
         if action.kind != record::Kind::Talk {
             // Asked for by a person, in the line the step is about; with no line told, nobody
             // asked, and it is the lamp's own.
@@ -4258,6 +4296,14 @@ fn its_own(
     record.asked.clear();
     (record, theirs, talks)
 }
+
+/// Whether `action` asks for the answer to a line that was let go.
+fn after_all(action: &record::Action) -> bool {
+    action.kind == ActionKind::Talk && action.what == pai_msgs::MindTalk::ANSWER_AFTER_ALL
+}
+
+/// Why such an ask goes nowhere.
+const NONE_LET_GO: &str = "as no line with these words was let go";
 
 /// `line` in each thing `record` would say that names none yet ([`pai_msgs::MindTalk::HEARD`]).
 fn name_the_line(record: &mut record::Record, line: &str) {

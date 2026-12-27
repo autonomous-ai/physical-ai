@@ -255,7 +255,9 @@ impl List {
             return;
         }
         let known = self.line(&verdict.line);
-        let told = known.called.replace(verdict.called).is_some();
+        let before = known.called.replace(verdict.called);
+        // Said again for its second reading it is no news. For the lamp after all, it is.
+        let told = before.is_some_and(|before| before.open || !verdict.called.open);
         known.said_to = verdict.said_to;
         if told || known.heard_us.is_none() {
             return;

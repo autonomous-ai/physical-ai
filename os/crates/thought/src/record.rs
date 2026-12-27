@@ -83,7 +83,7 @@ pub fn kind(name: &str) -> Option<Kind> {
         "move" => Some(Kind::Act),
         "look" => Some(Kind::Body),
         "web search" => Some(Kind::Search),
-        name if WHEN_THEY_TURN.contains(&name) => Some(Kind::Talk),
+        name if WHEN_THEY_TURN.contains(&name) || name == ANSWER => Some(Kind::Talk),
         _ => serde_json::from_value(Value::String(name.to_owned())).ok(),
     }
 }
@@ -91,6 +91,10 @@ pub fn kind(name: &str) -> Option<Kind> {
 /// How the opening asks for a talk that waits until somebody turns to the lamp
 /// (`- when they turn to me: say hello`), and the short of it.
 const WHEN_THEY_TURN: [&str; 2] = ["when they turn to me", "when they turn"];
+
+/// How it asks for the answer to a line the voice let go as somebody else's (`- answer: what time is it?`):
+/// [`pai_msgs::MindTalk::ANSWER_AFTER_ALL`].
+const ANSWER: &str = "answer";
 
 /// A kind by the name the model writes.
 pub fn name(kind: Kind) -> String {
@@ -187,6 +191,13 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     if what.is_empty() {
         return Err(Refused("an action with nothing to do"));
     }
+    let what = if label == ANSWER {
+        // Their words until the stream has found the line.
+        args = [(pai_msgs::MindTalk::HEARD.to_owned(), Value::from(what))].into();
+        pai_msgs::MindTalk::ANSWER_AFTER_ALL.to_owned()
+    } else {
+        what
+    };
     let what = match kind {
         Kind::Body if label == "look" => look(&what).ok_or(Refused(NOT_A_MOVE))?.to_owned(),
         Kind::Light => light(&what, &mut args)?,

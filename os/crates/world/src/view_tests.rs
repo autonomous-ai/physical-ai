@@ -2722,6 +2722,38 @@ fn a_verdict_said_again_for_a_second_reading_is_not_the_newest() {
     assert_eq!(signals.verdict.unwrap().line, "l-2");
 }
 
+/// A line told as somebody else's was for the lamp after all: that is news, once.
+#[test]
+fn a_line_found_to_be_for_the_lamp_after_all_is_told_so() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let line = json!({"line": "l-1", "final": true, "called": {"open": false}, "start_us": T0,
+        "words": "cancel all the timers", "opened": "person"});
+    run.feed(Input::HearingLine, "voice", T0, line);
+    run.feed(
+        Input::Verdict,
+        "mind",
+        T0 + S,
+        verdict("l-1", false, true, T0 + S),
+    );
+    let entries = |run: &mut Replay, at: u64| {
+        let told = run.world.view(at, false).happened.unwrap().entries;
+        let of = told
+            .iter()
+            .filter(|one| one.r#ref.as_deref() == Some("l-1"));
+        of.map(|one| (one.kind, one.judged.map(|judged| judged.open)))
+            .collect::<Vec<_>>()
+    };
+    let before = entries(&mut run, T0 + S);
+    for at in [10, 11] {
+        let anew = verdict("l-1", true, true, T0 + at * S);
+        run.feed(Input::Verdict, "mind", T0 + at * S, anew);
+        let mut want = before.clone();
+        want.push((Kind::Judged, Some(true)));
+        assert_eq!(entries(&mut run, T0 + at * S), want);
+    }
+}
+
 /// Whether the room is quiet or busy comes from what is said in it and whom that was for, so it is
 /// known whichever program hears (it was `room/state`, the old voice's).
 #[test]

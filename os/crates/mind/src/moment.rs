@@ -1800,6 +1800,20 @@ impl Mind {
         .unwrap_or_default()
     }
 
+    /// The thinking says that `line`, settled as somebody else's, was said to the lamp.
+    pub(crate) fn was_for_it(&self, line: Option<&str>) {
+        if let Some(line) = line
+            && let Ok(mut lines) = self.for_it.lock()
+        {
+            lines.push(line.to_owned());
+        }
+    }
+
+    /// Those lines, once.
+    pub(crate) fn lines_for_it(&self) -> Vec<String> {
+        (self.for_it.lock()).map_or_else(|_| Vec::new(), |mut lines| std::mem::take(&mut *lines))
+    }
+
     /// Whether an earlier moment said this impulse, or is saying it now.
     fn said_before(&self, impulse: &str) -> bool {
         self.said_impulses
@@ -1976,8 +1990,20 @@ fn serve_with(
                     let _ = done.send((request, Ok(body)));
                 }
             };
+            let talk = asked.talk.as_ref().map(|talk| mind.talk_of(talk));
+            // No words of its own: the judge settles that line anew, and it is answered as any other.
+            if let Some(talk) = &talk
+                && talk.what == pai_msgs::MindTalk::ANSWER_AFTER_ALL
+            {
+                mind.was_for_it(talk.heard.as_deref());
+                answer(Taken {
+                    taken: vec![talk.id.clone()],
+                    ..Taken::default()
+                });
+                return;
+            }
             // The stream's talk (contract 0.33): worded by the talker, as every line.
-            match asked.talk.as_ref().map(|talk| mind.talk_of(talk)) {
+            match talk {
                 Some(talk) => mind.talk_by(talk, by, answer).await,
                 None => mind.moment_by(asked, by, answer).await,
             };

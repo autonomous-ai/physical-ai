@@ -244,6 +244,12 @@ before the ask is out, so without this it asked the same question in three steps
 record, #12831 c8066171459). Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2,
 c8066931281). While `act/now` isn't heard nothing is told of it. Its own words to say are left out of what waits, above, so they are told once.
 
+**A line its voice let go, though it was said to it** (`Stream::let_go_line`): the judge can take a line for somebody
+else's, and nobody answers it. The thinking is told whom it was taken for, and may know better, by the picture and by what
+came before. `- answer: cancel all the timers` names the line by its words. It goes out as a `talk` with the line's id in
+`args.heard` and no words of its own. The judge settles that line anew ([call.md](call.md)), and the talk answers it as any
+other, with its own functions. Of a line that wasn't let go, or is answered, the next moment says that there is none.
+
 **What it keeps to say until they turn to it** ([0.288](contract/0.288.md), `Stream::kept_until_turned`):
 `- when they turn to me: say hello` is a `talk` with `when: "turned"`. It isn't asked with the step. Each moment tells it
 (`You keep this to say when they turn to you: "say hello".`) until the world tells that somebody turned to the lamp: then

@@ -164,6 +164,9 @@ pub type Answering = (Arc<Mind>, tokio::runtime::Handle);
 /// (contract 0.265).
 #[derive(Default)]
 struct Settled {
+    /// The newest lines settled as somebody else's, for the thinking may know better
+    /// ([`Mind::was_for_it`]).
+    let_go: std::collections::VecDeque<CallVerdict>,
     /// With each, whether how its second reading went was handed on.
     verdicts: Vec<(CallVerdict, bool)>,
     /// To be said now: the mind has how the reading went.
@@ -206,6 +209,34 @@ impl Settled {
                 self.read_again(read, answering);
             }
         }
+    }
+
+    /// `verdict`, settled now: kept while it says that the line was somebody else's.
+    fn keep(&mut self, verdict: &CallVerdict) {
+        self.let_go.retain(|kept| kept.line != verdict.line);
+        if verdict.to_the_lamp() == Some(false) {
+            self.let_go.push_back(verdict.clone());
+            while self.let_go.len() > crate::LINES_KEPT {
+                self.let_go.pop_front();
+            }
+        }
+    }
+
+    /// `line`, settled as somebody else's, was said to the lamp after all: settled so, as of `now_us`. None for any other
+    /// line, so each is taken up once.
+    fn for_it_after_all(&self, line: &str, now_us: u64) -> Option<CallVerdict> {
+        let was = self.let_go.iter().find(|kept| kept.line == line)?;
+        let since_ms = now_us.saturating_sub(was.at_us) / 1_000;
+        Some(CallVerdict {
+            called: Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::ForMe),
+            },
+            waited_ms: (was.waited_ms).saturating_add(u32::try_from(since_ms).unwrap_or(u32::MAX)),
+            at_us: now_us,
+            said_to: None,
+            ..was.clone()
+        })
     }
 
     /// How a line's second reading went, said until it is had. One that isn't settled yet is said again, and
@@ -1285,7 +1316,11 @@ pub fn serve(
         for had in settled.had.drain(..) {
             let _ = out.publish_json(now_us, &had);
         }
-        for verdict in verdicts {
+        let said = (asking.and_then(|asking| asking.talk.as_ref())).map(|mind| mind.lines_for_it());
+        let after_all: Vec<CallVerdict> = (said.unwrap_or_default().iter())
+            .filter_map(|line| settled.for_it_after_all(line, now_us))
+            .collect();
+        for verdict in verdicts.into_iter().chain(after_all) {
             if verdict.check().is_err() {
                 continue;
             }
@@ -1297,7 +1332,12 @@ pub fn serve(
             }
             if verdict.settled {
                 settled.verdicts.retain(|(of, _)| call.knows(&of.line));
-                settled.verdicts.push((verdict.clone(), false));
+                let mut known = settled.verdicts.iter_mut();
+                match known.find(|(of, _)| of.line == verdict.line) {
+                    Some((of, _)) => of.clone_from(&verdict),
+                    None => settled.verdicts.push((verdict.clone(), false)),
+                }
+                settled.keep(&verdict);
             }
             // Each line once, by its settled verdict.
             if verdict.settled && verdict.called.open {

@@ -118,6 +118,9 @@ fact more: "Nobody has answered it, for 3 s." The model's word on that is the la
 somebody else doesn't wait for such a line: the voice and the talk are told on `call/pause` that it was for others, also when
 that is known only after its end. A line whose sound was like "stop" isn't looked at so: the lamp stands still until it is
 settled. The lamp's own remarks wait, and so does its look at whoever spoke, up to 3.4 s and one more question. The journal says "nobody had answered it: asked again".
+   **A settled "not called" can change once:** the thinking, which sees the room, says that the line was for the lamp
+   (`mind/moment`'s talk "answer them after all"). It is said once more, `settled` and called by `for_me`, and is answered from there
+   as any other line. A settled call never changes.
 
 **No answer is not a no.** With no key, no network, an error or a word it wasn't offered, nobody knows
 whom the line was said to: it isn't called, and the journal says so ("no answer", or "nobody could be asked"). The
