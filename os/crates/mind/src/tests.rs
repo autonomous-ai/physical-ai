@@ -17432,6 +17432,32 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
     }
 }
 
+/// "Remember where the key hangs, and turn your voice down": it kept the one with its words and not the other. What was
+/// kept says it is done, so nothing is said twice, and the look back does the rest.
+#[tokio::test]
+async fn what_was_kept_with_its_words_leaves_the_rest_to_the_look_back() {
+    let stage = Stage {
+        settings: vec![volume_down()],
+        ..Stage::default()
+    }
+    .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})))
+    .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
+    .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
+    let key = json!({"text": "The key hangs there."});
+    let turns = vec![
+        Turn::says(&["Got it."]).calling("remember", key),
+        (Turn::says(&["nothing"]).undone()).calling("set_setting", quieter_asked()),
+        Turn::says(&["nothing"]).undone(),
+    ];
+    let (mind, model, _, stage) = acting(turns, stage);
+    let words = "Remember that the key hangs there, and turn your voice down.";
+    let (_, out) = hear(&mind, line("l-1", words)).await;
+    assert_eq!(out.concat().trim(), "Got it.");
+    let names: Vec<_> = stage.asked().iter().map(|ask| ask.0).collect();
+    assert_eq!(names, [acts::MEMORY_REMEMBER.name, ACT_CALL.name]);
+    assert_eq!(model.asked().len(), 3);
+}
+
 /// "Let me look.", and nothing was looked at (the lamp, 27 Dec): the picture its words promised is taken behind them, and
 /// what it shows is said, once.
 #[tokio::test]
