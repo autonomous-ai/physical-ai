@@ -24,6 +24,6 @@ Whom the lamp looks at, who said something, who turned to it: all our lists were
 
 `python3 -B -I os/tools/hour-with-people/two.py two.json --count hour.jsonl`, with the hour's own file (`pieces.py`) or any `pai-bus record-all`. It prints one line for each step, numbers only: whose the lines were for the lamp, how often it saw you turned to it, turned away or couldn't tell, and how many answers it gave. WRONG stands where a line was given to somebody who didn't say it, where it answered a question that was your friend's, or where it said nothing to yours.
 
-"Couldn't tell" needs contract 0.507 on the lamp. Before it, a look the eyes can't judge is told as turned away, so "away" in steps 9 and 10 says nothing.
+"Couldn't tell" needs contract 0.509 on the lamp. Before it, a look the eyes can't judge is told as turned away, so "away" in steps 9 and 10 says nothing.
 
 Nothing here says why. A WRONG is read in the recording, not mended by a number.
