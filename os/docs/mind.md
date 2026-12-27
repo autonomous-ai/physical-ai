@@ -250,8 +250,10 @@ When the judge settles a line for someone else, `call/verdict.said_to` carries i
    nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
    any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser
    than a task's plain no, so "No, not that." counts). A yes to work that waits for it (a mail that is to go) is brought only
-   once nobody is still saying something, and not with a word behind it that takes it back and may be theirs: "No, don't!"
-   keeps the mail back, whoever may have said it. The question stays open (`Whose::taken_back`).
+   once nobody is still saying something (15 s at most, so not behind a television that never stops), and not with a word
+   behind it that takes it back: "No, don't!" keeps the mail back, whoever says it and to whom, also to a friend beside them
+   (`Whose::no_behind`, over every line heard since the yes). The question stays open, and the talk is told that somebody said
+   no and asks again. The no of somebody known to be another does so once: the next yes counts whatever they say.
 2. The world view, memory's recall and the settings on offer are read together.
 3. The model is asked with the persona, the moment and what memory recalled, and the acts it may
    ask. The persona is who the lamp is, what it is made of, then how it speaks (`PERSONA`). Who it is comes from the

@@ -17600,6 +17600,9 @@ struct Room {
     silent: Mutex<Option<Option<u32>>>,
     /// What the voice has told of its own lines.
     told: Mutex<Vec<Own>>,
+    /// The lines the ears brought, and whom the newest was said to.
+    heard: Mutex<Vec<pai_msgs::HearingLine>>,
+    said_to: Mutex<Option<held::SaidTo>>,
     /// Something a person asked for has the voice's turn, or waits for it.
     beside: std::sync::atomic::AtomicBool,
     /// How many pictures were asked for.
@@ -17664,6 +17667,20 @@ impl Senses for Room {
     }
     fn voice_has(&self, line: &str) -> bool {
         !self.owed.load(Ordering::SeqCst) && self.answering_now().as_deref() == Some(line)
+    }
+    fn heard_line(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let heard = self.heard.lock().unwrap();
+        heard.iter().find(|one| one.line == line).cloned()
+    }
+    fn heard_since(&self, since_us: u64) -> Vec<pai_msgs::HearingLine> {
+        let heard = self.heard.lock().unwrap();
+        (heard.iter().filter(|one| one.start_us > since_us))
+            .cloned()
+            .collect()
+    }
+    fn said_to(&self, line: &str) -> Option<held::SaidTo> {
+        let newest = self.heard.lock().unwrap().last()?.line == line;
+        self.said_to.lock().unwrap().filter(|_| newest)
     }
     fn silent(&self) -> Option<(String, Option<u32>)> {
         self.answering_now().zip(*self.silent.lock().unwrap())
@@ -17922,20 +17939,26 @@ async fn a_no_that_may_be_theirs_stops_what_is_about_to_be_done() {
 }
 
 /// A mail is written and read out, they say yes, and as it is about to go somebody says something. While they speak it waits.
-/// "No, don't!" keeps it back whoever may have said it. One known to be another's, one that takes nothing back and a sound with
-/// no words in it don't.
+/// "No, don't!" keeps it back whoever says it, and also to her friend beside her or before anybody has judged whom it was for;
+/// then the talk is told so. A line that takes nothing back and a sound with no words in it don't.
 #[tokio::test]
 async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
     const TO: &str = "ben@example.test";
     let question = json!({"id": 7, "data": {"ask": "Shall I send it?", "say": [TO]}});
-    for (words, voice, goes) in [
-        (Some("No, don't!"), None, false),
-        (Some("No, don't!"), Some(7), false),
-        (Some("No, don't!"), Some(8), true),
-        (Some("The kettle is on."), None, true),
-        (None, None, true),
+    use held::SaidTo::{Others, TheLamp};
+    let (lamp, others) = (Some(TheLamp), Some(Others));
+    for (words, voice, to, goes) in [
+        (Some("No, don't!"), None, lamp, false),
+        (Some("No, don't!"), Some(7), lamp, false),
+        (Some("No, don't!"), Some(8), lamp, false),
+        (Some("No, don't!"), None, others, false),
+        (Some("No, don't!"), Some(8), others, false),
+        (Some("No, don't!"), Some(8), None, false),
+        (Some("The kettle is on."), None, lamp, true),
+        (Some("The kettle is on."), Some(8), others, true),
+        (None, None, None, true),
     ] {
-        let what = format!("{words:?} by {voice:?}");
+        let what = format!("{words:?} by {voice:?} to {to:?}");
         let room = Arc::new(Room::default());
         let one = |n: u64, person: Value| {
             json!({"person": person, "track": format!("f{n}"), "face": {"n": n, "ids": [format!("f{n}")]},
@@ -17974,8 +17997,9 @@ async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
             says_end: Some(Went::Did),
             ..Stage::default()
         };
+        let model = Scripted::new(turns);
         let mind = Mind::with_tasks(
-            Scripted::new(turns),
+            model.clone(),
             room.clone(),
             Arc::new(Kept::default()),
             Arc::new(stage.answering(acts::WORK_WORD, Ok(question.clone()))),
@@ -18006,11 +18030,21 @@ async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
             *room.turn.lock().unwrap() = turn(pai_msgs::TurnState::Speaking, None);
             tokio::time::sleep(Duration::from_millis(1_000)).await;
             assert!(!sent(), "{what}: sent while somebody was speaking");
+            if let Some(words) = words {
+                let mut heard = json!({"line": "h-1.2-4", "start_us": clock::now_us() - 900_000, "final": true,
+                    "called": {"open": false}, "words": words});
+                if let Some(voice) = voice {
+                    heard["sound"] = json!({"for_ms": 900, "voice": voice});
+                }
+                let heard = serde_json::from_value(heard).unwrap();
+                room.heard.lock().unwrap().push(heard);
+            }
+            *room.said_to.lock().unwrap() = to;
             *room.turn.lock().unwrap() = turn(
                 pai_msgs::TurnState::Ended,
                 words.map_or(Some(false), |_| None),
             );
-            if let Some(words) = words {
+            if let Some(words) = words.filter(|_| to == lamp) {
                 let second = Line {
                     voice,
                     ..said_ago("h-1.2-4", words, 0)
@@ -18020,6 +18054,14 @@ async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
         };
         tokio::join!(mind.hear_aloud(first), somebody);
         assert_eq!(sent(), goes, "{what}: {:?}", handed.asks());
+        // Said to the lamp, it takes the answer along, and the one to both has it in front of it.
+        if !goes && to != lamp {
+            let told = |asked: &crate::model::Asked| asked.system.contains(crate::tasks::HELD_BACK);
+            assert!(
+                model.asked().iter().any(told),
+                "{what}: the talk isn't told"
+            );
+        }
     }
 }
 

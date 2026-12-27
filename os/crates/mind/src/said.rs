@@ -60,7 +60,29 @@ impl EarlierLine {
     }
 }
 
+impl From<pai_msgs::HearingLine> for EarlierLine {
+    fn from(heard: pai_msgs::HearingLine) -> Self {
+        Self {
+            line: heard.line,
+            words: heard.words.unwrap_or_default(),
+            who: heard.who,
+            called: heard.called,
+            start_us: heard.start_us,
+            ended_us: None,
+            early: heard.sound.is_some_and(|sound| sound.early),
+            voice: heard.sound.and_then(|sound| sound.voice),
+            face: heard.face,
+        }
+    }
+}
+
 impl Line {
+    /// When the first of its pieces began.
+    pub(crate) fn oldest_us(&self) -> u64 {
+        let earlier = self.earlier.iter().map(|one| one.start_us);
+        earlier.fold(self.start_us, u64::min)
+    }
+
     /// Every piece an answer to this line is to.
     pub(crate) fn said(&self) -> Said {
         let mut pieces = self.earlier.clone();

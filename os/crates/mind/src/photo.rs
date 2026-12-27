@@ -106,7 +106,9 @@ impl Mind {
             Yes::Said => None,
             Yes::Already(told) => Some(told),
             Yes::Cut => Some(acts::not_taken(crate::rules::why::CUT)),
-            Yes::AskFirst | Yes::SaidNo | Yes::TooSoon => Some(asked_first::ask_first(WHETHER)),
+            Yes::AskFirst | Yes::SaidNo | Yes::TooSoon | Yes::HeldBack => {
+                Some(asked_first::ask_first(WHETHER))
+            }
         }
     }
 }
