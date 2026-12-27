@@ -721,6 +721,15 @@ pub(crate) fn skill_note(
     text
 }
 
+/// The function that folds the arm away before the power goes (`skills/prepare-unplug`).
+pub(crate) const PREPARE_UNPLUG: &str = "prepare_to_unplug";
+
+/// What the lamp knows of its own arm and its plug, on a lamp that can fold it away. Told "I'd like to switch you off
+/// at the wall", it said "I am ready for that. Please go ahead.", and had called nothing (our Qwen, 27 Dec).
+pub(crate) const UNPLUG_NOTE: &str = "\n\nYour arm stands by its motors: when your power goes, at the plug, at the \
+     wall or with a switch, it can fall. Only prepare_to_unplug folds it away first, and calling it is no yes yet: it is \
+     safe once you have said by yourself that you're folded. A \"go ahead\" of yours before that would let it fall.";
+
 /// The skills as one `skills/brief` answer with `all` lists them, for a line.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Listed {

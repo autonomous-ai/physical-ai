@@ -1155,6 +1155,11 @@ impl Mind {
                 now_us,
                 here,
             ));
+            if (read.skills.iter())
+                .any(|its| its.declared["function"]["name"] == acts::PREPARE_UNPLUG)
+            {
+                system.push_str(acts::UNPLUG_NOTE);
+            }
             if !read.speech.is_empty() {
                 system.push('\n');
                 system.push_str(&read.speech);

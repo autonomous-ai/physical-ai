@@ -29489,6 +29489,16 @@ async fn a_skill_that_didnt_begin_asks_them_nothing() {
     let told = json!(model.asked()[1].messages).to_string();
     assert!(!told.contains("ask them shortly"), "{told}");
     assert!(mind.asked_first.lock().unwrap().is_empty());
+    // A lamp with that function knows what it is for before it is asked: its arm can fall. One without is told nothing.
+    let opening = json!(model.asked()[0].messages[0]).to_string();
+    assert!(
+        opening.contains("Your arm stands by its motors"),
+        "{opening}"
+    );
+    let (other, model, _, _) = remembering(vec![Turn::says(&["Hm?"])], Stage::default());
+    hear(&other, from("7", "I'm unplugging you.")).await;
+    let opening = json!(model.asked()[0].messages[0]).to_string();
+    assert!(!opening.contains("Your arm stands"), "{opening}");
 }
 
 /// What was set up is changed by its helper alone: one line to it, and gone only once it says so.
