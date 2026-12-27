@@ -18,7 +18,7 @@ What a friend would do, and the bar for every change that is measured with this,
   sixty.py dry                    makes the pictures and the opening, sends nothing; the folder is printed
   HOUR_BIN=FILE sixty.py [OUT]    three hours, about 190 calls, one at a time, at most 500 tokens an answer, some 7,000 in.
                                   LOOK_READ_URL and LOOK_READ_KEY from the environment. HOURS for another number of them; HOUR_PHOTOS
-                                  for a folder that keeps the photo. HOUR_BIN is the example `hour`, built (README's words below).
+                                  for a folder that keeps the photo. HOUR_BIN is the example `hour`, already built.
   Without HOUR_BIN it is built here: cargo build --release --locked -p pai-thought --example hour.
 Two steps in a row without an answer end it."""
 import json, os, pathlib, re, subprocess, sys, tempfile
