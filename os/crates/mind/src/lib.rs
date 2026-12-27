@@ -2707,14 +2707,28 @@ impl Mind {
         let mut calls = Vec::new();
         let mut promised_by = None;
         loop {
+            let turned = self.turned.notified();
+            // Woken by a newer line alone: with a model that gives nothing at all, that line waited until this one
+            // gave up.
+            let mut woken = self.newest.load(Ordering::SeqCst) != turn;
             let piece = if answer.stopped.is_some() {
+                woken = false;
                 let by = *promised_by
                     .get_or_insert_with(|| tokio::time::Instant::now() + PROMISED_WITHIN);
                 tokio::time::timeout_at(by, pieces.recv())
                     .await
                     .unwrap_or(None)
+            } else if woken {
+                None
             } else {
-                pieces.recv().await
+                tokio::select! {
+                    biased;
+                    () = turned => {
+                        woken = true;
+                        None
+                    }
+                    piece = pieces.recv() => piece,
+                }
             };
             let now = answer.asked_at();
             if let Some(round) = answer.rounds.last_mut() {
@@ -2746,6 +2760,9 @@ impl Mind {
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
+            }
+            if woken {
+                continue;
             }
             match piece {
                 Some(Piece::Text(_)) if answer.stopped.is_some() => {}

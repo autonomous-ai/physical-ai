@@ -187,8 +187,8 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
 
 ## A line, step by step
 
-1. The line comes on either door. A newer line from either door stops an older answer at its next
-   piece. One whose words were already heard reads the rest of its model's round, at most 3 s
+1. The line comes on either door. A newer line from either door stops an older answer at once,
+   also while its model gives nothing. One whose words were already heard reads the rest of its model's round, at most 3 s
    (`PROMISED_WITHIN`), and asks the acts it called, since its words promised them. It says
    nothing more and asks no second round. A newer line that takes it back leaves those acts unasked:
    any no word, or "not", "wait", "actually", "instead" or "hold" (`repair::takes_back`, looser
