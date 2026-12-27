@@ -29,9 +29,9 @@ use pai_bus::{
     service::Writer,
 };
 use pai_msgs::{
-    ActRequest, Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, GateMaySay, HearingTurn,
-    OwnSound, Priority, RobotOutcome, SaidLine, Speech, TalkPiece, TurnState, VoiceNow,
-    VoicePhrase, Went,
+    ActRequest, Actor, AnswerEnd, CallKind, CallVerdict, CalledWhy, Claim, GateMaySay, GateStop,
+    HearingTurn, OwnSound, Priority, RobotOutcome, SaidLine, Speech, TalkPiece, TurnState,
+    VoiceNow, VoicePhrase, Went,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -820,6 +820,8 @@ impl Door {
 struct Now {
     bus: Bus,
     verdicts: pai_bus::Subscriber,
+    /// Where the gate asks a stop of everybody, a hand's too.
+    stops: pai_bus::Subscriber,
     out: Publisher,
     waits: Option<(String, Instant)>,
     /// The newest line settled as said to the lamp.
@@ -836,6 +838,7 @@ impl Now {
         Ok(Self {
             bus: bus.clone(),
             verdicts: bus.subscribe_typed(CallVerdict::TOPIC, "sim_say", CallVerdict::TYPE)?,
+            stops: bus.subscribe_typed(ActRequest::TOPIC, "sim_say", ActRequest::TYPE)?,
             out,
             waits: None,
             settled: None,
@@ -857,6 +860,12 @@ impl Now {
     /// Reads the verdicts. The line it gives was just settled as said to the lamp: as `pai-speak` does
     /// (`Desk::settled`), the mind's talks that answer another and haven't begun aren't said.
     fn lets_go(&mut self) -> Option<String> {
+        // `pai-act` takes a talk back for the same stop, which is here before that.
+        while let Ok(Some(message)) = self.stops.recv(Duration::ZERO) {
+            if let Some(stop) = GateStop::read(&message) {
+                self.quieted_us = Some(stop.said());
+            }
+        }
         let mut newest = None;
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             let Ok(verdict) = message.parse::<CallVerdict>() else {

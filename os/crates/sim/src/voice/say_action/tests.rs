@@ -798,7 +798,7 @@ fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// Words the mind takes back for a stop, a "wait" or a newer line said to the lamp are ended by whoever said that, begun or
+/// Words the mind takes back for a stop, a hand's too, a "wait" or a newer line said to the lamp are ended by whoever said that, begun or
 /// not, as `pai-speak` ends them; for a line that was for somebody else it is the mind's own.
 #[test]
 fn words_taken_back_for_what_a_person_said_end_by_the_person() {
@@ -808,10 +808,14 @@ fn words_taken_back_for_what_a_person_said_end_by_the_person() {
     let mut call = bus
         .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
         .unwrap();
+    let mut gate = bus
+        .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
+        .unwrap();
     let long = "One two three four five six seven eight nine ten. ".repeat(8);
     for (n, (kind, open, settled, end)) in [
         (Some("pause"), false, true, (INTERRUPTED, PERSON)),
         (Some("stop"), false, false, (INTERRUPTED, PERSON)),
+        (Some("touch"), false, false, (INTERRUPTED, PERSON)),
         (None, true, true, (INTERRUPTED, PERSON)),
         (None, false, true, ("cancelled", "pai-mind")),
     ]
@@ -831,7 +835,17 @@ fn words_taken_back_for_what_a_person_said_end_by_the_person() {
         let why = open.then_some("name");
         let verdict = json!({"line": format!("l-{n}"), "called": {"open": open, "why": why}, "waited_ms": 0,
             "at_us": now, "kind": kind, "settled": settled, "ended_us": settled.then_some(now)});
-        call.publish_json(now, &verdict).unwrap();
+        if kind == Some("touch") {
+            let stop = GateStop {
+                id: "touch-1".into(),
+                by: pai_msgs::StopBy::Touch,
+                at_us: now,
+                said_us: None,
+            };
+            gate.publish_json(now, &stop.asks()).unwrap();
+        } else {
+            call.publish_json(now, &verdict).unwrap();
+        }
         let _ = mind.cancel(&format!("{id}-stop"), &goal, wait);
         let told: RobotOutcome = acts.recv(wait).unwrap().unwrap().parse().unwrap();
         assert_eq!((told.ask.as_str(), told.outcome), (id.as_str(), Went::Cut));
