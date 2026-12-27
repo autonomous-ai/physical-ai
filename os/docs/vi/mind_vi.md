@@ -98,6 +98,10 @@ thúc là `cut`. Một lần cắt bởi một yêu cầu cao hơn ghi tên yêu
 Câu tiếp theo trong vòng 20 s được thêm một ghi chú, một lần: người đó có thể chưa nghe phần còn lại,
 điều họ nói bây giờ được ưu tiên, và phần bị cắt chỉ được nhắc lại khi họ hỏi, thật ngắn.
 
+**Nói lại lời vừa rồi** (`say_again`, `src/say_again.rs`). Khi người vừa nghe trọn câu trả lời muốn nghe lại, mô hình gọi hàm này và
+bộ óc nói lại đúng từng lời, không hỏi mô hình lần nữa. Nói ngắn hơn, đơn giản hơn, hay chỉ một từ họ nghe chưa rõ thì mô hình tự
+nói. Nếu không có lời nào như thế, mô hình được cho biết `nothing_to_repeat`. Khi ai đó đang cần giúp thì không có hàm này.
+
 **Lời bị cắt bởi một câu "chờ" được giữ lại** (`src/held.rs`). Câu tiếp theo được cho biết họ đã nghe gì và chưa nghe gì.
 Khi họ muốn đèn nói tiếp, mô hình viết `[go_on]`, một dấu chỉ được dạy trong ghi chú đó. Bộ óc nói phần còn lại đúng như đã
 viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ những gì mô hình viết sau dấu ấy. Trước lúc đó, câu nào cũng được
