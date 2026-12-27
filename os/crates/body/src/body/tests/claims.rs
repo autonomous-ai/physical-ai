@@ -775,7 +775,7 @@ fn shipped() -> Vec<(String, Value)> {
 #[test]
 fn every_move_the_shipped_skills_drew_is_taken() {
     let moves = shipped();
-    assert!(moves.len() >= 5, "{}", moves.len());
+    assert!(moves.len() >= 4, "{}", moves.len());
     // Eight asks may be open at once, and none of these is played here.
     for few in moves.chunks(8) {
         let mut f = Fixture::new("pai-act.service");

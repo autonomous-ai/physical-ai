@@ -507,7 +507,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "50f259e7bc67426ac2af5cef2606d6498b2d2203ac17c0d1b36b021682f3034d",
+            "4ba154a3de7c17d3afb95a4e01c28c3b434c378082f898c71404bd43f7efd31f",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

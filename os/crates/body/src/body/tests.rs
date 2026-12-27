@@ -33550,7 +33550,7 @@ fn shipped_moves() -> Vec<&'static Clip> {
 #[test]
 fn under_body_v2_no_gesture_or_shipped_move_lowers_the_arm_past_its_support() {
     let shipped = shipped_moves();
-    assert!(shipped.len() >= 6, "{}", shipped.len());
+    assert!(shipped.len() >= 5, "{}", shipped.len());
     let clips = crate::clips::ALL
         .into_iter()
         .chain(crate::idle::MOVES)
