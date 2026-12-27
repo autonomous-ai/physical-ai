@@ -96,9 +96,10 @@ impl Several {
             open.iter()
                 .filter(|one| !one.waits || !one.words.is_empty())
         };
-        let mut same = (open().map(Same::of_open))
-            .chain((line.earlier.iter()).map(|earlier| Same::of(earlier, line, world)));
-        let one = same.all(|same| matches!(same, Same::Seen(true) | Same::Heard(true)));
+        let same: Vec<Same> = (open().map(Same::of_open))
+            .chain((line.earlier.iter()).map(|earlier| Same::of(earlier, line, world)))
+            .collect();
+        let one = (same.iter()).all(|same| matches!(same, Same::Seen(true) | Same::Heard(true)));
         let said = line.said().pieces.into_iter().map(|piece| {
             let by = Sayer::seen(piece.face.as_deref(), world);
             (by, on_one_line(&piece.words))
@@ -108,6 +109,17 @@ impl Several {
         if one || line.is_note() || lines.iter().all(|(by, _)| by.person.is_none()) {
             return Self::default();
         }
+        // Two people may say the same words: each is then told with who said it, as before the line in the talk.
+        let who = (same.iter().map(|same| same.told())).chain(["the one speaking to you now"]);
+        let told = lines.iter().zip(who).map(|((by, words), who)| {
+            let anothers = |(other, said): &(Sayer, String)| said == words && other != by;
+            let told = match lines.iter().any(anothers) {
+                true => format!("{words} ({who})"),
+                false => words.clone(),
+            };
+            (by.clone(), told)
+        });
+        let lines = told.collect();
         Self { lines, forgot_us }
     }
 
@@ -276,6 +288,34 @@ mod tests {
         let told = asked_in["description"].as_str().unwrap();
         assert!(told.ends_with(&json!([first, then]).to_string()), "{told}");
         assert!(tools[1]["function"]["parameters"]["required"].is_null());
+    }
+
+    /// Two people ask for the same in the same words: each line is told with who said it, and each has its own.
+    #[test]
+    fn the_same_words_of_two_people_are_told_apart() {
+        let world = world();
+        let words = "Remember that I hate olives.";
+        let line = two((words, Some("f1"), None), (words, Some("f2"), None));
+        let several = Several::of(&line, &[], Some(&world), 7);
+        let by = |named: &str| {
+            let call = Call {
+                id: "c-1".into(),
+                name: "remember".into(),
+                args: json!({"text": "x", ASKED_IN: named}),
+            };
+            let asked = several.asked(&call).map(|by| by.map(|(by, _)| by.face_n));
+            asked.ok().flatten()
+        };
+        let mut tools = vec![json!({"function": {"name": "remember", "parameters": {}}})];
+        several.declared(&mut tools);
+        let asked_in = &tools[0]["function"]["parameters"]["properties"][ASKED_IN];
+        let told = asked_in["description"].as_str().unwrap();
+        let hers = format!("{words} (another person, not the one speaking to you now)");
+        let theirs = format!("{words} (the one speaking to you now)");
+        assert!(told.ends_with(&json!([hers, theirs]).to_string()), "{told}");
+        assert_eq!((by(&hers), by(&theirs)), (Some(Some(1)), Some(Some(2))));
+        // Which of the two isn't said.
+        assert_eq!(by(words), None);
     }
 
     /// One person's lines, a line alone, and lines of nobody who is known are asked nothing more of.
