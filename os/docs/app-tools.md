@@ -269,11 +269,25 @@ Eighth's part, beside app views piece 2.
   quoted frame. An answer for a call not sent to that app, a second answer
   or a late one is answered `{"ok": true, "taken": false}` and told to
   nobody, as `app.took` is.
-- When filtering drops a value, `pai-mind` adds an `incomplete` notice beside
-  `result` for the model. The call succeeded and the app may already have
-  acted. Even an empty object can be what remains of a longer answer.
-  A genuinely empty answer or a `tools` list consumed by the lamp needs no
-  notice. The app's wire format stays the same.
+- **Which fields reached the talk?** A successful call may have a partial
+  answer. Both the model and the answering app get a `left_out` map when
+  a field was removed. For example, with a 201-character `note`, a
+  121-character `next` and `sets` equal to 3, the model sees `{"sets":3}`
+  in `result`. Its `ok` stays true. The app receives this acknowledgment.
+
+  ```json
+  {"ok":true,"taken":true,"left_out":{"note":"over 200 characters","next":"over 120 characters"}}
+  ```
+
+  Python and JavaScript still return a boolean from `lamp.answer`. Check
+  the app's own log for `lampos: app.answer left_out`. The warning lists
+  field paths and reasons only. Array positions start at zero in the
+  original input, so `items[1].title` means the second item's title.
+  Shorten the text or flatten objects and arrays to four levels. Avoid
+  markup-only values and use valid field names. An invalid name is shown
+  by position to avoid copying arbitrary text. An empty note, an empty
+  object and the lamp's consumption of `tools` cause no warning. An app
+  may already have acted, so a missing field is no reason to repeat the call.
 - **A timeout of 5 s** (built: the voice waits 5 s; pai-control ends a call at 4.5 s as `timeout` and tells the app `app.call.stopped`), counted from the voice's publish. Past
   it the model is told "Gym Coach did not answer in time; it may or may not
   have done it", and a later answer is dropped. **The `call` id is an

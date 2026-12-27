@@ -181,6 +181,14 @@ fn a_successful_app_call_can_have_an_incomplete_answer() {
         assert_eq!(told["ok"], true);
         told
     };
+    let mixed = told(json!({"note": "", "n": 3, "next": "n".repeat(121),
+        "jobs": [{"name": "é".repeat(201)}], "deep": {"a": {"b": {"c": [5]}}}}));
+    assert_eq!(
+        mixed["left_out"],
+        json!({"jobs[0].name":"over 200 characters",
+        "next":"over 120 characters", "deep.a.b.c":"deeper than 4 levels"})
+    );
+    assert_eq!(mixed["result"]["n"], 3);
     for (sent, kept) in [
         (json!({"answer": "é".repeat(201)}), json!({})),
         (json!({"n": 3, "next": "n".repeat(121)}), json!({"n": 3})),
@@ -193,16 +201,17 @@ fn a_successful_app_call_can_have_an_incomplete_answer() {
     ] {
         let reply = told(sent);
         assert_eq!(reply["result"], kept);
-        assert!(reply["incomplete"].is_string(), "{reply}");
+        assert_eq!(reply["left_out"].as_object().unwrap().len(), 1, "{reply}");
     }
     for sent in [
         json!({}),
+        json!({"n": 3, "note": ""}),
         json!({"tools": ["get_progress"]}),
         json!({"answer": "é".repeat(200), "next": "n".repeat(120)}),
         json!({"a": [1, 2], "answer": "yes https://x.io"}),
     ] {
         let reply = told(sent);
-        assert!(reply.get("incomplete").is_none(), "{reply}");
+        assert!(reply.get("left_out").is_none(), "{reply}");
     }
 }
 
