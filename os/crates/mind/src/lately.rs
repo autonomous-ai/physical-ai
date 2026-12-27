@@ -753,13 +753,21 @@ fn deed_in_words(
     }
     let why = |why: Option<&str>| why.map_or_else(String::new, |why| format!(" ({why})"));
     let state = result["state"].as_str();
+    // A job that was handed over, or whose report came first, is answered by its state alone, with no `ok`.
+    let refused = result["ok"] != true && (!result["ok"].is_null() || state.is_none());
     let ended = match end.map(|end| (end.outcome, end.why.as_deref())) {
-        _ if result["ok"] != true => format!("not done{}", why(result["why"].as_str())),
+        _ if refused => format!("not done{}", why(result["why"].as_str())),
         _ if stands.is_some() => stands.unwrap_or_default().to_owned(),
         Some((Went::Cut, code)) => format!("cut short{}", why(code)),
         Some((Went::Failed, code)) => format!("it didn't work{}", why(code)),
         Some((Went::Dropped, code)) => format!("it didn't start{}", why(code)),
-        None if state.is_some_and(|state| state != "done") => state.unwrap_or_default().to_owned(),
+        None if state.is_some_and(|state| state != "done") => {
+            format!(
+                "{}{}",
+                state.unwrap_or_default(),
+                why(result["why"].as_str())
+            )
+        }
         // Taken, and something is still wanted of them: which of two, or when.
         None if field("next").is_some() => "not done yet".to_owned(),
         Some((Went::Did, _)) | None => {
@@ -900,6 +908,42 @@ mod tests {
         let begun = json!({"ok": true, "state": "started"});
         let work = deed_in_words(&red(begun), false, None, Some("failed"));
         assert!(work.ends_with(", failed"), "{work}");
+        // A job's answer without `ok` is no refusal: it is told as the job stands, or by its own state until then.
+        for (answer, stands, told) in [
+            (
+                json!({"state": "taken", "begun": null}),
+                Some("done"),
+                "done",
+            ),
+            (json!({"state": "taken", "begun": null}), None, "taken"),
+            (
+                json!({"state": "asked", "begun": null}),
+                Some("under way"),
+                "under way",
+            ),
+            (
+                json!({"state": "done", "reported_separately": true}),
+                None,
+                "done",
+            ),
+            (
+                json!({"state": "failed", "begun": false, "why": "folder_missing"}),
+                None,
+                "failed (folder_missing)",
+            ),
+            (
+                json!({"ok": false, "state": "failed", "why": "away"}),
+                None,
+                "not done (away)",
+            ),
+            (json!({}), None, "not done"),
+        ] {
+            let job = deed(crate::tasks::START_TASK, json!({}), answer);
+            assert_eq!(
+                deed_in_words(&job, false, None, stands),
+                format!("as somebody asked: start_agent_task {{}}, {told}")
+            );
+        }
         let set = json!({"ok": true, "state": "done", "result": {"id": 12, "was": 60, "now": 50}});
         let told = deed_in_words(
             &deed("set_timer", json!({}), set.clone()),
