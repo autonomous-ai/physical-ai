@@ -4713,9 +4713,11 @@ fn its_own(
         let Some(line) = action.answers.take() else {
             // Said to the lamp, and in no line this step was told: it is one of before, and the talk has done that.
             // A minute after "remind me in one minute to stretch" it was set once more (27 Dec, #13006).
-            let set_before = for_me && action.kind == record::Kind::Timer;
-            theirs.extend(written.filter(|_| set_before));
-            return !set_before;
+            // So is work: handed over again, a person had their job done twice.
+            let of_before =
+                for_me && matches!(action.kind, record::Kind::Task | record::Kind::Timer);
+            theirs.extend(written.filter(|_| of_before));
+            return !of_before;
         };
         if !for_me && !called(&line) {
             // It may yet be judged the lamp's: whoever says this will know.

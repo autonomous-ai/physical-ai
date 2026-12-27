@@ -803,7 +803,7 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
 
 **A timer somebody asks for is the talk's to set** (`answered`, `its_own`), as work is: a step's `timer` beside a line said to the lamp is left out, marked
-"(asked)" or not, and so is one in a step that says `for me` with no new line, as their words are of before. One of its own idea is set. A minute after "remind me in one
+"(asked)" or not, and so is one in a step that says `for me` with no new line, as their words are of before; a job too. One of its own idea is set. A minute after "remind me in one
 minute to stretch" the step wrote the words down again and set it once more, and it rang twice (27 December).
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you

@@ -1877,6 +1877,7 @@ async fn work_a_person_asked_for_is_left_to_the_talker() {
     let out = talk_step(task, heard("find me a pancake recipe")).await;
     let (step, left) = step_of(&out);
     assert_eq!((step.actions.len(), left), (0, 1));
+    let task = "listening: nothing\nactions:\n- task: find a pancake recipe\n";
     let out = talk_step(task, Fresh::default()).await;
     let (step, left) = step_of(&out);
     assert_eq!((step.actions.len(), left), (1, 0));
@@ -6812,6 +6813,31 @@ async fn a_timer_somebody_asked_for_is_the_talks_also_a_step_later() {
         assert_eq!(left_out, left, "{what}");
         let timers = step.actions.iter().filter(|one| one.kind == Kind::Timer);
         assert_eq!(timers.count(), 1 - left, "{what}");
+    }
+}
+
+/// The same for a job: with no new line, "for me" is of words the talk has had. One of its own idea goes out.
+#[tokio::test]
+async fn a_job_somebody_asked_for_is_not_handed_over_again_a_step_later() {
+    let theirs = "for me: find a recipe for bread";
+    for (listening, new_line, left) in
+        [(theirs, true, 1), (theirs, false, 1), ("nothing", false, 0)]
+    {
+        let text = format!(
+            "listening: {listening}\nactions:\n- task: be a dog {{\"skill\": \"act-it-out\"}}\n- note: today: bread\n"
+        );
+        let turn = Turn::says(&[text.leak()]);
+        let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
+        let line = match new_line {
+            true => called("find a recipe for bread"),
+            false => Fresh::default(),
+        };
+        stream.poll(1_000_000, &awake(), line);
+        let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+        let (step, left_out) = step_of(&outs);
+        assert_eq!(left_out, left, "{listening} {new_line}");
+        let jobs = step.actions.iter().filter(|one| one.kind == Kind::Task);
+        assert_eq!(jobs.count(), 1 - left, "{listening} {new_line}");
     }
 }
 
