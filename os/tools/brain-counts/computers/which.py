@@ -15,6 +15,7 @@ EXTRA goes into each request as it is: Qwen wants {"chat_template_kwargs": {"ena
 
 import json
 import os
+import re  # noqa: F401  (forms.py)
 import sys
 import time
 import urllib.request
@@ -27,13 +28,19 @@ TASKS = "os/crates/mind/src/tasks.rs"
 USED = {"calls": 0, "tokens in, new": 0, "tokens in, known": 0, "tokens out": 0}
 
 
+def told(on, places):
+    """The words of `on` with these computers in them, as `tasks::on` puts them there."""
+    several = len(places) > 1
+    on = on.replace("{there}", "one of them" if several else "it")
+    on = on.replace("{whose}", "their computers" if several else "their computer")
+    on = on.replace("{choice}", said(TASKS, r"let choice = if computers\.len\(\) > 1 \{\s*") if several else "")
+    return on.replace("{}", ", ".join(f'"{place}"' for place in places))
+
+
 def start(places):
     """`start_agent_task` as `tasks::tools` makes it for these computers."""
     there = said(TASKS, r"\[\] => \"\",\s*_ => ")
-    on = said(TASKS, r"let description = format!\(\s*")
-    on = on.replace("{there}", "one of them").replace("{whose}", "their computers")
-    on = on.replace("{choice}", said(TASKS, r"let choice = if computers\.len\(\) > 1 \{\s*"))
-    on = on.replace("{}", ", ".join(f'"{place}"' for place in places))
+    on = told(said(TASKS, r"let description = format!\(\s*"), places)
     return {
         "name": "start_agent_task",
         "description": said(TASKS, r"START_TASK,\s*&format!\(\s*").replace("{there}", there),
