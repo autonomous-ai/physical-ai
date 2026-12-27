@@ -264,7 +264,12 @@ def talk(way, kind, said, line):
     status = function("status", words(STATUS, r'"description":'), {"of": {"type": "string", "enum": [
         "accounts", "computer", "usage_reports", "settings", "yourself"]}}, ["of"])
     body["tools"] += [status, *task_functions(way)]
-    body["messages"].append({"role": "user", "content": line})
+    # As on the lamp, the talk has the last exchange before this request (#12992).
+    body["messages"].extend([
+        {"role": "user", "content": "What day is it today?"},
+        {"role": "assistant", "content": "It's Sunday, the twenty-seventh of December."},
+        {"role": "user", "content": line},
+    ])
     calls, words_said = rounds("TALK", body, lambda name, args: programs(way, name, args), 5)
     begun = [("skill " + args.get("skill", ""), args) for name, args in calls if name in ("start_skill", "run_skill")]
     replies = [(programs(way, name, args), args) for name, args in calls if name == "start_agent_task"]
