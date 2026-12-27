@@ -156,6 +156,8 @@ struct Ear {
     whose_asked: bool,
     /// The calls in the open line whose words haven't been cut out, oldest first.
     calls: Vec<called_beside::Called>,
+    /// Something in the open line that sounded like the name, and not surely.
+    maybe: called_beside::Maybe,
     /// The lamp was called in the open line while somebody else spoke, and whose words the mind is asked about.
     called: bool,
     asked_whose: Option<called_beside::Asked>,
@@ -226,6 +228,7 @@ impl Ear {
     fn over(&mut self) {
         (self.sound, self.called, self.asked_whose) = (None, false, None);
         self.calls.clear();
+        self.maybe = called_beside::Maybe::default();
     }
 
     fn say_turn(&mut self, turn: &HearingTurn) {
@@ -504,6 +507,7 @@ impl Ear {
         (self.called, self.asked_whose) = (false, None);
         // Of a line that was cut, what others said since may hold a call too.
         self.calls.retain(|call| call.began_us > spoke_us);
+        self.maybe.line_begins(spoke_us);
         let (by, service) = self.reader();
         let (line, turn) = self.lines.began(spoke_us, by, opened);
         self.say_turn(&turn);
@@ -717,9 +721,12 @@ impl Ear {
             let begun = begun.map(|at| self.ahead.swap_remove(at).1);
             self.read_again(coming, begun.unwrap_or_default());
         }
-        if verdict.called.open && self.lines.open() == Some(verdict.line.as_str()) {
-            self.begins_better();
-            self.tells_better();
+        if self.lines.open() == Some(verdict.line.as_str()) {
+            if verdict.called.open {
+                self.begins_better();
+                self.tells_better();
+            }
+            self.seems_for_it(verdict.seems_for_it);
         }
         let again = &self.again;
         self.ahead.retain(|(line, _)| again.keeps(line));
@@ -880,6 +887,7 @@ pub fn serve(
         whose,
         whose_asked: false,
         calls: Vec::new(),
+        maybe: called_beside::Maybe::default(),
         called: false,
         asked_whose: None,
         voices: called_beside::Voices::default(),
@@ -1035,6 +1043,8 @@ pub fn serve(
                 ear.begins_better();
                 if heard.score >= NameHeard::ITS_NAME {
                     ear.named(heard, message.header.at_us);
+                } else {
+                    ear.maybe_named(heard, message.header.at_us);
                 }
             }
         }

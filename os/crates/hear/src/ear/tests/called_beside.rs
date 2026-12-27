@@ -493,6 +493,86 @@ impl WithRadio {
     }
 }
 
+impl WithRadio {
+    /// As [`Self::calls`], and the name sounded like it, no more.
+    fn calls_unsurely(&mut self, ms: u64) {
+        self.speaks(CALLER, 1_000);
+        let now_us = self.room.clock.unwrap();
+        let name = NameHeard {
+            hearing: now_us - 500_000,
+            score: 0.87,
+            ago_ms: 500,
+            rising: true,
+        };
+        self.names.publish_json(now_us, &name).unwrap();
+        self.speaks(CALLER, ms - 1_000);
+    }
+
+    /// The mind says of the open line whether its words so far seem to be for the lamp.
+    fn seems(&mut self, seems: bool) {
+        let line = self.turn().line;
+        let verdict: CallVerdict = serde_json::from_value(serde_json::json!({
+            "line": line, "called": {"open": false}, "seems_for_it": seems, "waited_ms": 9,
+            "at_us": self.room.clock.unwrap(),
+        }))
+        .unwrap();
+        verdict.check().unwrap();
+        (self.room.verdicts.publish_json(monotonic_us(), &verdict)).unwrap();
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    /// Whether anybody is asked whose the words are, while the radio talks on for a while.
+    fn is_asked(&mut self) -> bool {
+        self.speaks(RADIO, 3_000);
+        while let Some(message) = self.room.lines.recv(Duration::from_millis(100)).unwrap() {
+            if message.parse::<HearingLine>().unwrap().since_name {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// A name that isn't sure, in words that seem to be for the lamp, is a call: theirs are cut out though the radio talks on.
+/// Whichever of the two is known first.
+#[test]
+fn an_unsure_name_in_words_for_the_lamp_is_a_call() {
+    for name_first in [true, false] {
+        let mut with = WithRadio::new(&format!("beside-unsure-{name_first}"));
+        with.speaks(RADIO, 4_000);
+        if !name_first {
+            with.seems(true);
+        }
+        with.calls_unsurely(3_000);
+        if name_first {
+            with.seems(true);
+        }
+        let asked = loop {
+            let asked = with.asked();
+            if with.reads(&asked) == Finished::Yes {
+                break asked;
+            }
+        };
+        let theirs = with.told(|line| line.r#final && line.line != asked.line);
+        assert_eq!(count(&theirs), "call 6", "the name first: {name_first}");
+    }
+}
+
+/// Neither is a call alone: a radio says what sounds like the name, and people's words may seem to be for the lamp for a while.
+#[test]
+fn an_unsure_name_or_words_for_the_lamp_alone_are_no_call() {
+    let mut with = WithRadio::new("beside-unsure-alone");
+    with.speaks(RADIO, 4_000);
+    with.calls_unsurely(3_000);
+    assert!(!with.is_asked(), "the name alone");
+    with.seems(false);
+    assert!(!with.is_asked(), "for somebody else");
+    let mut with = WithRadio::new("beside-seems-alone");
+    with.speaks(RADIO, 4_000);
+    with.seems(true);
+    assert!(!with.is_asked(), "the words alone");
+}
+
 /// They call in a quiet room, and only then a radio begins, which never leaves the line quiet for long. By the words at one of
 /// its pauses others have spoken on: theirs are cut out, and the radio's line goes on beside them.
 #[test]
