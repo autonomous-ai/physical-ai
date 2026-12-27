@@ -1489,7 +1489,9 @@ mod feeling_light {
                 ask.check().unwrap();
                 if matches!(ask.action.kind, ActionKind::Act | ActionKind::Body) {
                     self.acts.push(ask);
-                } else if ask.cause.as_deref() == Some(notice::CAUSE) {
+                } else if [Some(notice::CAUSE), Some(ActRequest::WAITS)]
+                    .contains(&ask.cause.as_deref())
+                {
                     lifts += 1;
                 } else {
                     asks.push(ask);

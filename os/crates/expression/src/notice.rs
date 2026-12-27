@@ -363,8 +363,9 @@ fn arc(person: &Light, clock_id: &str, now_us: u64) -> Option<ActRequest> {
         level: person.level.max(LightPattern::PULSE_LEAST_LEVEL),
         ..person.clone()
     };
-    let id = glow::ask_id(CAUSE, clock_id, now_us);
-    let ask = glow::ask(id, CAUSE, now_us, &light, Some(pattern), None, ARC_US);
+    let cause = ActRequest::WAITS;
+    let id = glow::ask_id("waits", clock_id, now_us);
+    let ask = glow::ask(id, cause, now_us, &light, Some(pattern), None, ARC_US);
     person.on.then_some(ask)
 }
 
@@ -904,6 +905,7 @@ mod tests {
         );
         assert_eq!(ask.action.args["level"], 2);
         assert_eq!(ask.action.args["pattern"]["kind"], "pulse");
+        assert_eq!(ask.cause.as_deref(), Some(ActRequest::WAITS));
         ask.check().unwrap();
         // They look up from their page, and get it for an answer; and as they come back.
         let here = |someone, joined| Presence {
@@ -948,6 +950,7 @@ mod tests {
         assert!(step(80 * S, &Said::default(), here(false, false), false).is_none());
         let (_, ask) = step(90 * S, &Said::default(), here(true, false), false).unwrap();
         assert!(!ask.action.args.contains_key("pattern"));
+        assert_eq!(ask.cause.as_deref(), Some(CAUSE));
     }
 
     /// Nothing of it over a light they put out, under a hold, or in an empty room; it is seen once that is over.

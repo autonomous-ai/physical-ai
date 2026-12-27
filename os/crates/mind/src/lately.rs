@@ -860,6 +860,9 @@ fn sign_in_words(act: &HappenedAct) -> Option<String> {
         ActRequest::TOUCHED => "your ring got brighter, as somebody touched you",
         ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
         ActRequest::STARTLED => "your ring flinched, as you started at a sudden sound",
+        ActRequest::WAITS => {
+            "an arc of light went round your ring, as work you do for somebody waits for their answer"
+        }
         ActRequest::THINKS => "a point of light went round your ring, as you were thinking",
         _ => return None,
     };
@@ -1078,6 +1081,10 @@ mod tests {
             (
                 ActRequest::STARTLED,
                 "your ring flinched, as you started at a sudden sound",
+            ),
+            (
+                ActRequest::WAITS,
+                "an arc of light went round your ring, as work you do for somebody waits for their answer",
             ),
             (
                 ActRequest::THINKS,
