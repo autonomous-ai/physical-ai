@@ -8210,6 +8210,12 @@ used only to say it.
   `tasks/progress`. The latter is the number of the job with the open
   question. The talk sees the number in the reply to its request and
   in later reports. The question stays with the job that asked it.
+- **What an agent on a computer asks by ending its turn** ("May I delete the
+  two?", contract [0.485](contract/0.485.md)). The turn's end alone doesn't
+  say whether its last word asks anything. `pai-mind` reads that and says it
+  (`tasks/work_asks`, kept with that word). If it asks, the work waits for
+  the person as above until they answer or stop it, and its agent is kept
+  open for that. If not, it is done.
   An agent that can start the next job alongside it reports no such link.
   The direct session counts the answer as progress. It checks for stalls on
   all other runs while this one waits. The robot's Hermes entry leaves that

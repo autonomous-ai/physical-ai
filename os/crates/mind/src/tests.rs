@@ -28740,6 +28740,7 @@ fn each_private_ask_is_answered_by_the_program_that_serves_it() {
         GATE_ASK_STOP,
         GATE_MUTE,
         WORK_TOLD,
+        WORK_ASKS,
         WORK_WORD,
         WORK_READ,
         FORGET_SESSIONS,

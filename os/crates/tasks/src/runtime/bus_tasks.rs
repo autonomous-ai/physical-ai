@@ -46,8 +46,8 @@ const ACT_OPS: &[&str] = &[
 const MIND: &str = "pai-mind.service";
 const MIND_READS: &[&str] = &["targets", "get_observation"];
 /// And that somebody was told what came of their work, from the one who tells it; and, to tell it,
-/// the whole of its words.
-const MIND_TELLS: &[&str] = &["work_told", "read"];
+/// the whole of its words, and whether they ask something (contract 0.485).
+const MIND_TELLS: &[&str] = &["work_told", "read", "work_asks"];
 /// What an agent asks the person whose work it does, from the door its calls come by
 /// ([`crate::person_asks`]), and what they answered, from the action layer.
 const PERSON_ASK: &[&str] = &["ask_person", "asked"];
@@ -1164,6 +1164,14 @@ mod tests {
             assert!(route(&told, Some(unit)).is_err(), "{unit}");
         }
         assert_eq!(writers("work_told"), [Writer::new(MIND, "pai")]);
+        // And whether it asks them something.
+        let asks = json!({"store_id": "s", "id": 1, "word": 2, "asks": true});
+        let asks = parse("work_asks", &asks).unwrap();
+        assert_eq!(route(&asks, Some(MIND)), Ok(Route::Voice));
+        for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT] {
+            assert!(route(&asks, Some(unit)).is_err(), "{unit}");
+        }
+        assert_eq!(writers("work_asks"), [Writer::new(MIND, "pai")]);
         // So are the whole words of work, which are whose it is.
         let read = parse("read", &json!({"store_id": "s", "id": 1})).unwrap();
         assert_eq!(route(&read, Some(MIND)), Ok(Route::Voice));
