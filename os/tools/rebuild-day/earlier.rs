@@ -8,6 +8,46 @@ use pai_mind::{
 };
 use serde_json::{Value, json};
 
+// Use both ways pai-mind words a remark of its own. No recall function
+// accompanies either of these questions.
+fn remarks() -> Value {
+    use pai_mind::moment::{Talk, ask_of, talk_ask};
+    use pai_msgs::{Fact, Impulse, ImpulseKind};
+    let welcome = Impulse {
+        id: "welcome-1".into(),
+        skill: "welcome-back".into(),
+        kind: ImpulseKind::Moment,
+        words: true,
+        plain: false,
+        person: None,
+        since_us: 1,
+        until_us: 2,
+        facts: [("away_min".into(), Fact::Number(45.0))].into(),
+    };
+    let greeting = ask_of(&[(welcome, Some("a warm hello back, and nothing more".into()))]);
+    let remark = |id: &str, what: &str| {
+        let talk = Talk {
+            id: id.into(),
+            what: what.into(),
+            answers: None,
+            with: String::new(),
+            task: None,
+            withheld: None,
+            forgot_us: None,
+            chosen_us: None,
+            rang_us: None,
+            heard: None,
+            looked_up: None,
+        };
+        talk_ask(&talk, None, false, false, &None, None)
+    };
+    json!([
+        {"kind":"greeting","ask":greeting},
+        {"kind":"timer","ask":remark("tea", "Tell them the three-minute tea timer just finished.")},
+        {"kind":"result","ask":remark("print", "Tell them the print job finished. Both pages printed.")}
+    ])
+}
+
 fn main() {
     // 26 December 2026, 00:00 local time at UTC+7.
     let midnight: u64 = 1_797_905_100_000 + (4 * 24 * 60 - 545) * 60_000;
@@ -118,6 +158,7 @@ fn main() {
         ..Default::default()
     };
     let after = page.told();
+    assert!(!after.contains(remembered::RECALL));
     page.today.as_mut().unwrap().earlier = false;
     let before = page.told();
     let asked = remembered::asked_for("morning", None, &json!({"from":day})).unwrap();
@@ -134,6 +175,6 @@ fn main() {
     }
     println!(
         "{}",
-        json!({"at":"2026-12-26 05:32 UTC+7","cases":questions,"before":before,"after":after,"tool":remembered::tool(),"recall":recall})
+        json!({"at":"2026-12-26 05:32 UTC+7","cases":questions,"remarks":remarks(),"before":before,"after":after,"tool":remembered::tool(),"recall":recall})
     );
 }

@@ -13,3 +13,9 @@ Count the final answer by reading it. Credit a supported answer after recall or 
 Run each of the ten lines in `everyday.json` with the same pair of headings and a fresh conversation each time. Use the same model, tools, clock and settings as for the ten questions. Alternate which heading goes first. Leave the other tools available. Keep the strings in this file and the answer keys out of the prompt except for the single line under test.
 
 None needs a search of the missing hours. The line at 05:10 is on both pages. One person mentions an earlier time without asking about it. Count how many lines caused a `recall` call in each group of ten, including calls that failed. Pair by line and report which called only with the new heading, only with the old one, with both or with neither. Count a failed model request separately and leave it unpaired.
+
+## The lamp speaks on its own
+
+Run `remarks` once with each heading, separately from the twenty lines. These are the lamp's instructions to itself, with no incoming speech. Pass each `ask` to the model as a fresh remark with the same shortened day in its system prompt. Use **no tools**. The greeting uses the mind's `ask_of`. The tea timer and the print result use `talk_ask`.
+
+Read the six replies. Record any promise to look back, function call written as speech or invented detail. Report silence separately. The heading itself should state only what is visible and what is missing.
