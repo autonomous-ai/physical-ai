@@ -556,7 +556,7 @@ impl Mind {
 
     /// Whether whoever said `line` is still without an answer: the talker came to nothing with it, and so did what
     /// made up for that, if nobody heard a word of it. One on its way counts as said.
-    async fn has_no_answer(&self, line: &str) -> bool {
+    async fn still_without_answer(&self, line: &str) -> bool {
         if self.left_unanswered(line) {
             return true;
         }
@@ -996,7 +996,7 @@ impl Mind {
             && let Some(line) = &talk.heard
             && self.is_the_talks(line, by).await
         {
-            if !self.has_no_answer(line).await {
+            if !self.still_without_answer(line).await {
                 let kept = Taken {
                     taken: vec![talk.id.clone()],
                     ..Taken::default()
