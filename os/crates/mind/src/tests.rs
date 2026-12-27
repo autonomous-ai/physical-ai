@@ -4952,7 +4952,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
     }
     let tools = acts::tools(&library::todays(), &[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
-    assert!(told.contains("someone asks you for one"), "{told}");
+    assert!(told.contains("the one they ask for"), "{told}");
     for name in ["nod", "headshake"] {
         assert!(
             told.contains(name) && library::todays().acts.iter().any(|act| act.name == name),
@@ -5300,14 +5300,13 @@ fn a_reminder_without_a_time_is_what_its_function_ends_on() {
         .find(|one| one.name == "set_reminder")
         .unwrap();
     let [before, after] = told
-        .split("What is for when something happens")
+        .split("When something happens is remind_when. ")
         .collect::<Vec<_>>()[..]
     else {
         panic!("{told}");
     };
-    let after = after.split_once("never this. ").unwrap().1;
     assert!(
-        after.starts_with("If the person's words give no time"),
+        after.starts_with("They gave no time: never choose one"),
         "{told}"
     );
     assert_eq!(format!("{before}{after}"), own.description);
@@ -5361,17 +5360,16 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "set_setting"
         ]
     );
-    assert_eq!(
-        acts::tools(&library::todays(), &[], &[])[0]["function"]["parameters"]["properties"]["name"]
-            ["enum"],
-        json!(
-            library::todays()
-                .acts
-                .iter()
-                .map(|act| &act.name)
-                .collect::<Vec<_>>()
-        )
-    );
+    // Each act is named once, with what it shows, in what stands before the talk.
+    let told = marks::note(&library::todays());
+    for act in &library::todays().acts {
+        assert_eq!(
+            told.matches(&format!("\n{}: ", act.name)).count(),
+            1,
+            "{}",
+            act.name
+        );
+    }
     // Before `pai-act` has said its list there is no act to offer.
     assert!(!names(acts::tools(&Default::default(), &[], &[])).contains(&"act".to_owned()));
 }
@@ -7835,16 +7833,6 @@ async fn a_timer_is_the_schedules_act_never_a_skill() {
     assert_eq!(decision.acts[0].actor, "schedule");
     assert_eq!(decision.acts[0].verb, "set_timer");
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
-    let skill = acts::tools(&library::todays(), &[], &[])
-        .into_iter()
-        .find(|t| t["function"]["name"] == "run_skill")
-        .unwrap();
-    assert!(
-        skill["function"]["description"]
-            .as_str()
-            .unwrap()
-            .contains("Not for timers")
-    );
 }
 
 /// A key file that isn't there is named, by its path and the setting that
@@ -8499,7 +8487,7 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
     let told = tool["function"]["description"].as_str().unwrap();
     assert!(
         told.ends_with(
-            "What each does:\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
+            "when asked.\n- sip-of-water: Offers a sip.\n- sit-back: Asks them to sit back."
         ),
         "{told}"
     );

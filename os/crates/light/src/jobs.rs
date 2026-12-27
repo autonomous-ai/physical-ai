@@ -396,13 +396,13 @@ pub fn catalog() -> Vec<Function> {
         .collect();
     vec![Function {
         name: LIGHT,
-        description: "Change your own light, when somebody asks for it. Without seconds it holds until you put your light out yourself, as you do when nobody is there; what they want of it for then, however they say it, is from_now_on. seconds only when they say for how long, and then it goes back to what it was: \"your light on for ten minutes\" is on with seconds 600, and no timer. For \"a moment\", 5. pattern, with seconds, is how it moves, beside to: \"be a candle\" is to warm, pattern candle. A colour by its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" is warm, \"make it white\" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: \"as bright as you can\" is 5, \"as low as you can\" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for \"a little warm\" or \"a bit cooler\". on and off keep its colour. \"Turn yourself up\" or \"down\" is your voice, not your light.",
+        description: "Your own light, when asked. For when nobody is here, from_now_on. brighter, dimmer, warmer, cooler are one step, 1 to 5 a level, white and warm colours.",
         parameters: Some(json!({
             "type": "object",
             "properties": {
                 "to": {"type": "string", "enum": to},
-                "seconds": {"type": "integer", "minimum": 1, "maximum": MOST_SECONDS},
-                "pattern": {"type": "string", "enum": PATTERNS}
+                "seconds": {"type": "integer", "minimum": 1, "maximum": MOST_SECONDS, "description": "if they say how long; it ends by itself"},
+                "pattern": {"type": "string", "enum": PATTERNS, "description": "how it moves, with seconds: a candle is to warm, pattern candle"}
             },
             "required": ["to"]
         })),

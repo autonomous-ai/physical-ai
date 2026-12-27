@@ -1519,7 +1519,7 @@ impl Mind {
             Some(words) => written_already(words),
             None => {
                 let tools = match again {
-                    Some(_) => vec![self.search_tool(false).await],
+                    Some(_) => vec![crate::search::tool(false)],
                     None => Vec::new(),
                 };
                 directions.offered(&tools);

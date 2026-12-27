@@ -1335,15 +1335,11 @@ mod tests {
             }
             assert_eq!(*room.queries.lock().unwrap(), ["rain in Hue"]);
         }
-        // Whether the request means here is independent of whether the area is known.
-        for placed in [false, true] {
-            let needs =
-                |says| search::tool(placed, says)["function"]["parameters"]["required"].clone();
-            assert_eq!(
-                (needs(true), needs(false)),
-                (json!(["query", "here", "say"]), json!(["query", "here"]))
-            );
-        }
+        let needs = |says| search::tool(says)["function"]["parameters"]["required"].clone();
+        assert_eq!(
+            (needs(true), needs(false)),
+            (json!(["query", "here", "say"]), json!(["query", "here"]))
+        );
     }
 
     /// What came is worded while "let me look" is still being said, and only said once that is over: the
@@ -1752,20 +1748,6 @@ mod tests {
             question.face = Some("t-1".into());
             (question.start_us, question.was) = (1_000, None);
             hear(&mind, question).await;
-            for says in [true, false] {
-                let tool = mind.search_tool(says).await;
-                assert_eq!(
-                    tool["function"]["parameters"]["properties"]["here"]["type"],
-                    "boolean"
-                );
-                if !set {
-                    let mut old = search::DESCRIPTION.to_owned();
-                    if says {
-                        old.push_str(search::SAYS);
-                    }
-                    assert_eq!(tool["function"]["description"], old);
-                }
-            }
             worded(&mind, &turn_asked(&room, 1).await).await;
             let asked = model.asked();
             for early in &asked[..2] {

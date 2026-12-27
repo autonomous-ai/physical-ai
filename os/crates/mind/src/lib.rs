@@ -4878,13 +4878,6 @@ impl Mind {
             .unwrap_or_default()
     }
 
-    /// `web_search` as the model may call it now ([`search::tool`]).
-    async fn search_tool(&self, says: bool) -> Value {
-        let senses = self.senses.clone();
-        let placed = tokio::task::spawn_blocking(move || senses.area().is_some()).await;
-        search::tool(placed.unwrap_or_default(), says)
-    }
-
     /// The running apps' tools, as pai-control lists them.
     async fn apps_running(&self) -> Vec<pai_msgs::AppsTools> {
         let actors = self.actors.clone();
@@ -5229,7 +5222,7 @@ impl Mind {
             return reply;
         }
         let Some(of) = (status::OF.into_iter())
-            .chain([status::YOURSELF])
+            .chain([status::YOURSELF, status::VOICES])
             .find(|of| call.args["of"].as_str() == Some(of))
         else {
             return status::none(status::why::UNKNOWN);
@@ -5244,6 +5237,7 @@ impl Mind {
             status::YOURSELF => {
                 status::runs_on(&model.name(), model.by_their_key(), senses.agent())
             }
+            status::VOICES => status::voices(),
             status::COMPUTER => status::with_agent(senses.status(of), senses.agent()),
             _ => senses.status(of),
         });
