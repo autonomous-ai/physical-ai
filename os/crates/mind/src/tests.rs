@@ -21243,6 +21243,47 @@ async fn a_look_back_goes_on_until_nothing_is_left() {
     }
 }
 
+/// "2", its own "two minutes" heard as a line, got the reminder's sentence again and no call. The look back at it asked for
+/// the reminder that the answer "2" cut had set: it asks as the first line does, and there it is known.
+#[tokio::test]
+async fn a_look_back_that_asks_for_what_the_answer_it_cut_had_done_asks_as_that() {
+    let args = || json!({"text": "Call their mother", "seconds": 120});
+    let (mind, _, _, stage) = acting(
+        vec![
+            Turn::says(&[]).calling("set_timer", args()),
+            Turn::says(&["Two minutes, then I'll tell you."]),
+            Turn::says(&["Two minutes, then I'll tell you."]),
+            Turn::says(&["nothing"])
+                .calling("set_timer", args())
+                .undone(),
+            Turn::says(&["nothing"]).undone(),
+        ],
+        Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"id": 1}}))),
+    );
+    hear(
+        &mind,
+        line("l-1", "remind me in two minutes to call my mother"),
+    )
+    .await;
+    let over = Line {
+        cut: Some(CutHeard {
+            line: "l-1".into(),
+            heard: 3,
+            unheard: false,
+        }),
+        ..line("l-2", "2")
+    };
+    hear(&mind, over).await;
+    let whose: Vec<_> = (stage.asked().iter())
+        .map(|asked| asked.2["asked_by"].clone())
+        .collect();
+    assert_eq!(whose, ["l-1", "l-1"]);
+}
+
 /// "Remember where the key hangs, and turn your voice down": it kept the one with its words and not the other. What was
 /// kept says it is done, so nothing is said twice, and the look back does the rest.
 #[tokio::test]
