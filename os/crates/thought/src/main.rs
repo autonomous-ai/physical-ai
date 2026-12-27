@@ -1292,9 +1292,9 @@ fn run(args: Args) -> Result<(), String> {
             let notices = one
                 .iter()
                 .map(|msg| {
-                    msg.parse::<pai_msgs::thought_forget::Notice>()
+                    msg.parse::<pai_msgs::MemoryForgotOne>()
                         .ok()
-                        .map(|m| m.forgot)
+                        .and_then(|m| m.forgot)
                 })
                 .filter(|m| !m.as_ref().is_some_and(|m| earlier_marks.contains(m)))
                 .collect::<Vec<_>>();

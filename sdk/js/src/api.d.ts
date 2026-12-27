@@ -1044,7 +1044,7 @@ export type MemoryAhead = { line?: string | null; known: boolean; state: AheadSt
 export type MemoryForgot = { person?: string | null };
 
 /** Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps what it saw checks it… */
-export type MemoryForgotOne = {};
+export type MemoryForgotOne = { forgot?: string | null };
 
 /** Which of memory's pages changed (`memory/pages`). */
 export type MemoryPages = { run: string; pages: PageCounts; forgot: string; at_us: number };

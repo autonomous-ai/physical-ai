@@ -210,6 +210,7 @@ mod tests {
                 .is_err()
         );
         assert!(rx.try_recv().is_err());
-        serde_json::from_value::<pai_msgs::MemoryForgotOne>(receipt).unwrap();
+        let event = serde_json::from_value::<pai_msgs::MemoryForgotOne>(receipt).unwrap();
+        assert_eq!(event.forgot.as_deref(), Some("b"));
     }
 }

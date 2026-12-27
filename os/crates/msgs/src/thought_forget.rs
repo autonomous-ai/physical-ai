@@ -9,13 +9,6 @@ pub const TYPE: &str = "pai_msgs/ThoughtForget";
 pub const CALLERS: &[Writer] = &[Writer::new("pai-memory.service", "pai-memory")];
 pub const SERVER: &[Writer] = &[Writer::new("pai-thought.service", "root")];
 
-/// Revision on memory/forgot_one when the private handoff was acknowledged.
-/// The original empty MemoryForgotOne still decodes this, ignoring the revision.
-#[derive(Serialize, Deserialize)]
-pub struct Notice {
-    pub forgot: String,
-}
-
 /// Only the two opaque revisions and the folded subjects of the successful ask.
 /// No Debug: this contains a person's words.
 #[derive(Serialize, Deserialize)]

@@ -793,7 +793,7 @@ impl Server {
         &self,
         forgot: Option<protocol::Forgot>,
         one: bool,
-        notice: Option<pai_msgs::thought_forget::Notice>,
+        notice: Option<pai_msgs::MemoryForgotOne>,
         log: &mut dyn FnMut(&str),
     ) {
         let mut out = self.forgot.as_ref().and_then(|out| out.lock().ok());

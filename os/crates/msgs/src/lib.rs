@@ -2016,10 +2016,13 @@ impl MemoryForgot {
 
 /// Memory was asked to forget one thing (`forget_about`, contract 0.105) and is done
 /// (`memory/forgot_one`, contract 0.108), whether or not it held any of it, so a part that keeps
-/// what it saw checks it too. A reader that needs the optional opaque mark
-/// uses [`thought_forget::Notice`] (0.493). Never what it was about.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct MemoryForgotOne {}
+/// what it saw checks it too. Never what it was about.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryForgotOne {
+    /// Opaque revision from memory/pages when the thinking acknowledged the change (0.493).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot: Option<String>,
+}
 
 impl MemoryForgotOne {
     pub const TYPE: &str = "pai_msgs/MemoryForgotOne";
@@ -5075,7 +5078,13 @@ mod tests {
             "{\"person\":\"p-0123456789abcdef\"}",
         );
         round_trip(&MemoryForgot { person: None }, "{}");
-        round_trip(&MemoryForgotOne {}, "{}");
+        round_trip(&MemoryForgotOne::default(), "{}");
+        round_trip(
+            &MemoryForgotOne {
+                forgot: Some("b".into()),
+            },
+            r#"{"forgot":"b"}"#,
+        );
         assert_eq!(
             declaration_of(MemoryForgotOne::TOPIC),
             Some(MemoryForgotOne::declaration())

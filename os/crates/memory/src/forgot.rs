@@ -57,7 +57,7 @@ impl ForgotOut {
         &self,
         change: thought_forget::ForgetChange,
         deadline: std::time::Instant,
-    ) -> Option<thought_forget::Notice> {
+    ) -> Option<MemoryForgotOne> {
         use pai_bus::service::{Client, call_id};
         if !change.valid() || deadline <= std::time::Instant::now() {
             return None;
@@ -77,8 +77,8 @@ impl ForgotOut {
                 deadline.saturating_duration_since(std::time::Instant::now()),
             )
             .ok()?;
-        (answer["forgot"].as_str() == Some(&change.after)).then_some(thought_forget::Notice {
-            forgot: change.after,
+        (answer["forgot"].as_str() == Some(&change.after)).then_some(MemoryForgotOne {
+            forgot: Some(change.after),
         })
     }
 
@@ -91,7 +91,7 @@ impl ForgotOut {
     pub(crate) fn tell_revision(
         &mut self,
         at_us: u64,
-        notice: Option<thought_forget::Notice>,
+        notice: Option<MemoryForgotOne>,
     ) -> io::Result<()> {
         if self.one.is_none() {
             self.one = Some(self.bus.publisher_declared(
@@ -101,11 +101,9 @@ impl ForgotOut {
             )?);
         }
         let publisher = self.one.as_mut().expect("just made");
-        let result = match notice {
-            Some(notice) => publisher.publish_json(at_us, &notice),
-            None => publisher.publish_json(at_us, &MemoryForgotOne {}),
-        }
-        .map(|_| ());
+        let result = publisher
+            .publish_json(at_us, &notice.unwrap_or_default())
+            .map(|_| ());
         if result.is_err() {
             self.one = None;
         }

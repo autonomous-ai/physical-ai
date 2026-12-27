@@ -4853,12 +4853,16 @@ Memory was asked to forget one thing (`forget_about`) and is done, found or not 
 
 Fields of `MemoryForgotOne` (`crates/msgs/src/lib.rs`):
 
-No fields: the message is `{}`.
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `forgot` | string (may be absent) | — | Opaque revision from memory/pages when the thinking acknowledged the change (0.493). |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
-{}
+{
+  "forgot": "example"
+}
 ```
 
 <a id="topic-memory-pages"></a>
