@@ -3696,3 +3696,17 @@ fn what_the_lamp_was_saying_is_told_from_where_the_lines_sound_begins() {
     let from_before = run::said_from(&line(Some(2_500)), 200 * S);
     assert_eq!(from_before, (97 * S + 500_000, 101 * S));
 }
+
+#[test]
+fn try_a_name_long_before() {
+    for (name_s, before_ms) in [(82, None), (82, Some(19_000)), (80, Some(19_000)), (70, Some(19_000))] {
+        let mut call = Call::new();
+        call.heard(0.97, name_s * S, 0);
+        begun(&mut call, "radio", 100 * S);
+        let mut line = final_line("radio", "and now the weather for the coast", 100 * S);
+        line.sound = Some(HeardSound { for_ms: 1_500, over_room_db: None, heard_by: None, early: false, voice: None, before_ms });
+        call.words(&line, 102 * S);
+        let named = take(&mut call, 102 * S).iter().any(|v| v.called.why == Some(CalledWhy::Name));
+        eprintln!("TRY mind: name {} s before it was noticed, before_ms {before_ms:?}: called by name {named}", 100 - name_s);
+    }
+}

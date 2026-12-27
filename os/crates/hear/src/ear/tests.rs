@@ -1472,3 +1472,104 @@ fn the_sound_around_a_stop_word_is_read_for_that_word_alone() {
     stop(gone_us + 1_000, true);
     assert!(word(300).is_none(), "its senses are shut");
 }
+
+/// Hear 2's tries. `heard` in `mic2/audio`, `kept` in `mic2/over_voice`; as fast as the ears follow.
+fn plays(room: &mut Room, ms: u64, heard: bool, kept: bool) {
+    room.kept_is_quiet = !kept;
+    for _ in 0..ms / 100 {
+        room.hears(100, heard);
+        thread::sleep(Duration::from_millis(15));
+    }
+}
+
+fn over_its_voice(name: &str) -> (Room, Bus) {
+    let mut room = Room::new(name);
+    let bus = Bus::new(&room.root).unwrap();
+    let declared = Audio::declaration();
+    let kept = bus.publisher_declared(Audio::OVER_VOICE_TOPIC, &declared, "test");
+    room.over_voice = Some((kept.unwrap(), 0));
+    room.clock = Some(monotonic_us());
+    room.senses(true);
+    plays(&mut room, 1_000, false, false);
+    (room, bus)
+}
+
+#[test]
+fn try_name_before_the_line() {
+    for early in [false, true] {
+        let (mut room, bus) = over_its_voice(if early { "n-early" } else { "n-late" });
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        let mut name = |room: &Room, ago: u64| {
+            let heard = serde_json::json!({"hearing": 1, "score": 0.97, "ago_ms": ago});
+            names.publish_json(room.clock.unwrap(), &heard).unwrap();
+            thread::sleep(Duration::from_millis(60));
+        };
+        plays(&mut room, 800, false, true);
+        if early { name(&room, 400); }
+        plays(&mut room, 700, false, true);
+        plays(&mut room, 500, true, true);
+        if !early { name(&room, 1_600); }
+        plays(&mut room, 500, true, true);
+        plays(&mut room, 300, false, false);
+        let next = async { tokio::time::timeout(Duration::from_secs(2), room.asked.recv()).await };
+        let ahead = room.runtime.block_on(next).is_ok();
+        plays(&mut room, 700, false, false);
+        let over = room.over();
+        eprintln!("TRY name early={early}: read ahead at the pause {ahead}; before_ms {:?} {:?} since_name {} before_name {} words {:?}", over.sound.unwrap().before_ms, over.name_in_line, over.since_name, over.words_before_name, over.words);
+    }
+}
+
+#[test]
+fn try_radio_under_its_story() {
+    let (mut room, bus) = over_its_voice("radio");
+    let mut says = (bus.subscribe_typed(HearingHeard::TOPIC, "test", HearingHeard::TYPE)).unwrap();
+    let mut most = 0;
+    for _ in 0..40 {
+        plays(&mut room, 500, false, true);
+        while let Some(message) = says.recv(Duration::ZERO).unwrap() {
+            let heard: HearingHeard = message.parse().unwrap();
+            most = most.max(room.clock.unwrap().saturating_sub(heard.until_us) / 1_000);
+        }
+    }
+    plays(&mut room, 1_500, true, true);
+    let sent = Instant::now();
+    plays(&mut room, 1_000, false, false);
+    let over = room.over();
+    eprintln!("TRY radio: hearing/heard up to {most} ms behind; before_ms {:?} for_ms {}; over after {:?}",
+        over.sound.unwrap().before_ms, over.sound.unwrap().for_ms, sent.elapsed());
+}
+
+#[test]
+fn try_a_hole_that_ends_the_line() {
+    let (mut room, _bus) = over_its_voice("hole");
+    plays(&mut room, 500, true, true);
+    // They speak on over the lamp's voice, and are taken out with it.
+    plays(&mut room, 1_500, false, true);
+    plays(&mut room, 800, true, true);
+    plays(&mut room, 900, false, false);
+    let (one, two) = (room.over(), room.over());
+    let until = one.start_us + u64::from(one.sound.unwrap().for_ms) * 1_000;
+    eprintln!("TRY hole: the first line's last speech; the second is noticed {} ms after it, its sound begins {} ms after it, before_ms {:?}",
+        (two.start_us - until) / 1_000, two.sounds_from_us().saturating_sub(until) / 1_000, two.sound.unwrap().before_ms);
+}
+
+#[test]
+fn try_stop_under_a_radio() {
+    let (mut room, bus) = over_its_voice("stopradio");
+    let mut stops = bus.publisher_declared(StopHeard::TOPIC, &StopHeard::declaration(), "stop").unwrap();
+    let mut says = (bus.subscribe_typed(HearingHeard::TOPIC, "test", HearingHeard::TYPE)).unwrap();
+    plays(&mut room, 6_000, false, true);
+    let word_us = room.clock.unwrap() - 100_000;
+    let _ = &mut stops;
+    // The lamp holds; the radio is in both sounds, or as soft as it was in the kept one alone.
+    for (what, heard, ms) in [("held, soft radio in the kept sound alone", false, 6_000), ("in both", true, 1_000)] {
+        let (mut past, mut at) = (None, 0);
+        while at < ms { plays(&mut room, 100, heard, true); at += 100;
+            while let Some(message) = says.recv(Duration::ZERO).unwrap() {
+                if past.is_none() && message.parse::<HearingHeard>().unwrap().until_us >= word_us { past = Some(at); }
+            } }
+        eprintln!("TRY stop: {what}: the ears are past the word after {past:?} ms");
+    }
+}
