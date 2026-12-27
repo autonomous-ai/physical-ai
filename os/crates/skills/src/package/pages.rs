@@ -12,9 +12,25 @@ pub(super) const WAITING: &str = ".waiting-for-key";
 pub(super) const WHY: &str =
     "This skill is saved but off. It needs a private key before it can run.";
 
-/// The writer distinguishes a recurring time, an occasion and a spoken cue.
-/// Never turn a missing or broken answer into an untimed installation.
-fn made_time(page: &str) -> Result<Option<pai_msgs::SkillTime>, String> {
+struct Page {
+    name: String,
+    description: String,
+    time: Option<pai_msgs::SkillTime>,
+    only_when_asked: bool,
+}
+
+/// Read the writer's fields together. The manifest and receipt use this same answer.
+fn read_page(page: &str, uploaded: bool) -> Result<Page, String> {
+    // Direct uploads keep the ordinary SKILL.md format and cannot set an alarm.
+    if uploaded {
+        let (name, description, _) = crate::front_matter(page)?;
+        return Ok(Page {
+            name,
+            description,
+            time: None,
+            only_when_asked: false,
+        });
+    }
     const WHY: &str = "I couldn't save the skill's time. Please clarify when it should run.";
     // A loose reading can lose a condition and leave an unconditional alarm.
     // Check the writer's whole header, with the same exact keys the loader reads.
@@ -49,7 +65,18 @@ fn made_time(page: &str) -> Result<Option<pai_msgs::SkillTime>, String> {
     if let Some(time) = &time {
         pai_schedule::time::skill_when(time).map_err(|_| WHY)?;
     }
-    Ok(time)
+    Ok(Page {
+        name: fields
+            .get("name")
+            .ok_or("SKILL.md's front matter has no name")?
+            .to_string(),
+        description: fields
+            .get("description")
+            .ok_or("SKILL.md's front matter has no description")?
+            .to_string(),
+        only_when_asked: time.is_none() && !fields.contains_key("when"),
+        time,
+    })
 }
 
 pub(super) fn change(
@@ -87,7 +114,12 @@ pub(super) fn change(
     let page = card
         .filter(|s| s.len() <= PAGE_BYTES && !s.contains('\0'))
         .ok_or(NOT_A_REQUEST)?;
-    let (name, description, when) = crate::front_matter(page)?;
+    let Page {
+        name,
+        description,
+        time,
+        only_when_asked,
+    } = read_page(page, uploaded)?;
     if pai_services::skill_secrets::carries_secret(page) {
         return Err("Remove the key or token from the skill file before installing it.".into());
     }
@@ -119,8 +151,6 @@ pub(super) fn change(
     } else {
         "page = true\n"
     };
-    // An uploaded page has no authority to add a recurring alarm.
-    let time = if uploaded { None } else { made_time(page)? };
     let mut manifest = manifest.to_owned();
     if let Some(time) = &time {
         manifest.push_str("[schedule]\n");
@@ -151,7 +181,7 @@ pub(super) fn change(
     let mut receipt = json!({"name":name,"description":description,"sha256":hash,"state":"on"});
     if let Some(time) = time {
         receipt["schedule"] = json!(time);
-    } else if !uploaded && when.is_none() {
+    } else if only_when_asked {
         receipt["only_when_asked"] = json!(true);
     }
     if waiting {
@@ -253,7 +283,9 @@ mod tests {
             r#"schedule: {"kind":"weekly","time":"22:00","weekday":"noday"}"#,
             r#"schedule: {"kind":"days","time":"22:00","days":["monday","monday"]}"#,
             r#"schedule: {"kind":"daily","time":"22:00","camera":true}"#,
-            "schedule: null\nwhen: \n",
+            "schedule: null\nwhen:",
+            "schedule: null\n  when: The room gets dark",
+            "schedule: null\nwhen : The room gets dark",
             "schedule: null\nwhen: Day\nwhen: Night",
             "schedule: null\n---broken\nwhen: Only when someone is there",
             "schedule: {\"kind\":\"daily\",\"time\":\"22:00\"}\n  when: Only when someone is there",
