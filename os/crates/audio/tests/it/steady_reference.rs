@@ -754,6 +754,44 @@ impl Runs {
     }
 }
 
+/// Asked of what most of the microphone is, a person 10 dB under the lamp's voice is the lamp. Asked of what is left where a
+/// person is kept, they are found, and its own voice alone is still its own.
+#[test]
+fn a_person_under_its_voice_is_found_by_what_is_left() {
+    let scene = Scene {
+        seconds: 55.0,
+        person_db: -10.0,
+        ..scene(moving_delay, Reference::Steady)
+    };
+    let sound = Sound::new(&scene);
+    let mut echo = EchoProcessor::with_reference(false, Reference::Steady).with_over_voice();
+    let mut voice = VoiceSide::new();
+    // Blocks with the person and without, and of each those said to be somebody's: by most of it, and by what is left.
+    let mut blocks = [[0usize; 3]; 2];
+    for block in 0..sound.blocks() {
+        let (render, end) = voice.next(&sound.lamp_pcm, block);
+        echo.render(&render).unwrap();
+        echo.capture(&sound.capture(block), 5).unwrap();
+        // Its own first jumps come at 10 s, before their beat is known.
+        if end < 20.0 || !sound.lamp_talks(end) {
+            continue;
+        }
+        let near = &sound.near[(block * CAPTURE_SAMPLES).saturating_sub(1_920)..][..1_920];
+        let speaks = (near.iter().map(|x| x * x).sum::<f64>() / 1_920.0).sqrt() > 300.0;
+        let silent = (0..5).all(|before| !sound.person_talks(end - f64::from(before) * 0.1));
+        if speaks || silent {
+            let of = &mut blocks[usize::from(silent)];
+            of[0] += 1;
+            of[1] += usize::from(echo.whose() == Some(false));
+            of[2] += usize::from(echo.whose_kept() == Some(false));
+        }
+    }
+    eprintln!("[blocks, by most of it, by what is left], a person and none: {blocks:?}");
+    let [[person, by_most, by_left], [none, _, falsely]] = blocks;
+    assert!(by_left * 10 > person * 6 && by_left > by_most * 2);
+    assert!(falsely * 100 < none * 15, "{blocks:?}");
+}
+
 /// What the steady reference costs per 10 ms block on this machine: its
 /// render and capture calls together, over a moving scene.
 fn cost_per_block_us(scene: Scene) -> (f64, f64, f64) {

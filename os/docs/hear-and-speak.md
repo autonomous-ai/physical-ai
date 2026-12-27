@@ -160,7 +160,7 @@ one clock. The crate `pai-audio` holds that already. Microphone 1 stays with `pa
 | It reads | It says |
 |---|---|
 | `speaker/play` | `mic2/audio`, as today, and in its header `own`: whether the sound was the lamp's own (`EchoProcessor::whose`). "Not its own" is said only once the newest 60 ms have been looked for in what the speaker was given, at every delay: where the echo has just jumped, its own voice fits neither the old place nor the new one |
-| `gate/senses`: while it is shut the microphone is closed, not only silent | `mic2/over_voice`: the same sound with a person who talks over the lamp kept in it, for `pai-stop` and `pai-name` alone. Only if the lamp's recordings agree |
+| `gate/senses`: while it is shut the microphone is closed, not only silent | `mic2/over_voice`: the same sound with a person who talks over the lamp kept in it, for `pai-stop` and `pai-name` alone. Only if the lamp's recordings agree. Its `own` is asked of what is left in it, beside how loud the echo is at that moment; `mic2/audio`'s of what most of the microphone is. So a line is opened by the second alone: by the first the lamp's own voice would open 126 in 20 minutes instead of 4 |
 | | `speaker/played` |
 | `volume/call` (it serves it: the volume is the hardware's) | |
 

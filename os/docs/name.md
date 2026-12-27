@@ -114,11 +114,22 @@ that was not there, and it is why it has a switch of its own.
 ## Over the lamp's own voice
 
 In `mic2/audio` a person who speaks while the lamp does is taken out with the lamp's voice: of 42 calls over it (26 and 27
-December) the model heard 16. `mic2/over_voice` is the same moment, block for block, with the person kept, and `own` says of each
-block whether what is left in it is the lamp's own voice. Where `own` is no, `pai-name` listens to that block of
+December) the model heard 16. `mic2/over_voice` is the same moment, block for block, with the person kept, and its own `own` says of each
+block whether what is left in it is the lamp's voice alone. Where that is no, `pai-name` listens to that block of
 `mic2/over_voice`; where it is yes or not known, to `mic2/audio` (`src/kept.rs`). While the lamp is silent `own` is no and the two
-are the same, sample for sample (114,041 of 114,042 blocks, 27 December). So it hears 22 of the 42. In 62 minutes of the lamp speaking, nobody calling, it hears a name 59 times instead of 53 (110 times from
-`mic2/over_voice` alone), counted before its own words are taken out as below. The minute line counts the blocks:
+are the same, sample for sample (114,041 of 114,042 blocks, 27 December).
+
+480 calls of ten computer voices, 3 to 12 dB under the lamp, laid over its own raw voice, and 15.6 minutes of that voice alone; 33
+real calls (27 December; there without raw sound, so by the level of what is left):
+
+| Listened to | of 480, at 0.5 / 0.9 | falsely, at 0.5 / 0.9 | of 33 real ones |
+|---|---:|---:|---:|
+| `mic2/audio` alone | 146 / 68 | 2 / 0 | 14 |
+| block by block, by `mic2/audio`'s `own` | 157 / 62 | 3 / 0 | 18 |
+| **block by block, by `mic2/over_voice`'s own `own`** | 237 / 102 | 12 / 1 | 23 to 24 |
+| `mic2/over_voice` alone | 230 / 93 | 23 / 1 | 22 |
+
+The false ones are counted before its own words are taken out as below. The minute line counts the blocks:
 `over_voice=` taken from there, `over_voice_missed=` not there when they were to be.
 
 ## Sleep

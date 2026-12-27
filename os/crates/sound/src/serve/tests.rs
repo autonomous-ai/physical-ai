@@ -218,7 +218,7 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     let mut handed = 0;
     let mut heard_from = 0;
     let (mut blocks, mut kept, mut told) = (0, 0, Vec::new());
-    let mut whose = Vec::new();
+    let (mut whose, mut whose_kept) = (Vec::new(), Vec::new());
     let mut gated = Instant::now();
     let began = Instant::now();
     let mut fed = 0;
@@ -268,7 +268,8 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
                 "told first"
             );
             let (of, _) = MicrophoneSound::split(&beside.payload).unwrap();
-            assert_eq!((of.audio, of.own), (header.audio, header.own));
+            assert_eq!(of.audio, header.audio);
+            whose_kept.push(of.own);
             kept += 1;
         }
         told.extend(lamp.played());
@@ -292,6 +293,11 @@ fn it_plays_what_it_is_given_and_hears_meanwhile() {
     let took = told.last().unwrap().end_us - told[0].start_us;
     assert!(took > 4_960_000, "{took} us for five seconds");
     assert!(blocks > 100 && kept >= blocks - 1, "{blocks} and {kept}");
+    // Nobody spoke over it, and each sound says so of itself.
+    for whose in [&whose, &whose_kept] {
+        let own = whose[100..].iter().filter(|own| **own == Some(true));
+        assert!(own.count() * 2 > whose.len() - 100, "{whose:?}");
+    }
     // The end of what it said is over once the speaker was silent for 0.64 s.
     drop(out);
     until("the microphone has heard the silence", || {

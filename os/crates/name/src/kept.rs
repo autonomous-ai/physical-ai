@@ -1,8 +1,8 @@
 //! The sound the name is listened for in, while the lamp speaks.
 //!
 //! Microphone 2 is told twice (`docs/msgs.md`). In `mic2/audio` a person who speaks over the lamp's voice is taken out with it, and
-//! "Hey Lamp" goes too, half of it or more. `mic2/over_voice` is the same moment with the person kept. Each block says whether
-//! what is left in it is the lamp's own voice: where it isn't, the person is heard where they were kept.
+//! "Hey Lamp" goes too, half of it or more. `mic2/over_voice` is the same moment with the person kept. Its blocks say whether
+//! what is left in them is the lamp's own voice: where it isn't, the person is heard where they were kept.
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{Audio, MicrophoneSound};
 use std::{io, mem::take, time::Duration};
@@ -27,29 +27,27 @@ impl Kept {
     }
 
     /// The samples to listen to at the moment of `heard`, a message of `mic2/audio` with `samples`: the ones that kept the person if
-    /// it isn't the lamp's own voice that is left there, or else `samples` as they are.
+    /// it isn't the lamp's own voice that is left in them, or else `samples` as they are. `mic2/audio` says that of itself: there a
+    /// person under the lamp's voice is gone, and what is left is the lamp's.
     pub fn or<'a>(&'a mut self, heard: &Message, samples: &'a [u8]) -> io::Result<&'a [u8]> {
         // Always read on, so that what waits there is of now.
         let there = self.same_moment(heard)?;
-        let not_its_own = MicrophoneSound::split(&heard.payload)
-            .is_ok_and(|(header, _)| header.own == Some(false));
-        if !not_its_own {
-            return Ok(samples);
-        }
         let kept = (self.next.as_ref())
             .filter(|_| there)
-            .and_then(|message| Audio::split(&message.payload).ok())
-            .map(|(_, kept)| kept)
-            .filter(|kept| kept.len() == samples.len());
-        if kept.is_some() {
-            self.taken += 1;
-        } else {
+            .and_then(|message| MicrophoneSound::split(&message.payload).ok())
+            .filter(|(_, kept)| kept.len() == samples.len());
+        let Some((header, kept)) = kept else {
             self.missed += 1;
+            return Ok(samples);
+        };
+        if header.own != Some(false) {
+            return Ok(samples);
         }
-        Ok(kept.unwrap_or(samples))
+        self.taken += 1;
+        Ok(kept)
     }
 
-    /// How many blocks were taken from it since this was last asked, and how many were to be and weren't there.
+    /// How many blocks were taken from it since this was last asked, and of how many moments it wasn't there.
     pub fn counted(&mut self) -> (u64, u64) {
         (take(&mut self.taken), take(&mut self.missed))
     }
@@ -98,7 +96,7 @@ mod tests {
 
         fn hears(&mut self, own: Option<bool>, keeps: bool) {
             self.sequence += 1;
-            let header = MicrophoneSound {
+            let header = |own| MicrophoneSound {
                 audio: Audio {
                     sample_rate: 16_000,
                     channels: 1,
@@ -110,7 +108,9 @@ mod tests {
             let at_us = self.sequence * 20_000;
             for (one, publisher) in [(1, &mut self.kept), (2, &mut self.sound)] {
                 if one == 2 || keeps {
-                    let block = header.block(&[one; 640]).unwrap();
+                    // `mic2/audio` takes it for the lamp's all the same.
+                    let own = if one == 1 { own } else { Some(true) };
+                    let block = header(own).block(&[one; 640]).unwrap();
                     (publisher.publish_bytes(at_us, Audio::ENCODING, &block)).unwrap();
                 }
             }
