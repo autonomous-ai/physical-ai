@@ -1,91 +1,178 @@
 #!/usr/bin/env python3
-"""The rest of a cut answer, some minutes and some other talk later: do they want it now?
+"""Which rest of the answers it was cut off in do they want now, if any? The one question of `mind/src/rest.md`.
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… [THINKS='{…}'] python3 -B since_then.py
 
 On the lamp (27 Dec, 23:26) "Hey Lamp, can you hear me?" was answered with the rest of a story from two and a half minutes
-before, with a timer asked for in between. The question (`mind/src/rest.md`) says neither how long ago it was cut nor what
-was said since, so each kept rest is asked of as if it had been cut just now, and three were kept at once.
-As it stood, 33 of forty other lines and 10 of twelve that came back to it were right (`old_rest.py`, 27 Dec). Two forms:
-- **Told both,** of one rest, as `Mind::since` now tells it.
-- **One question of all that are kept,** newest first, with what was said since: which one, or none? In 47 minutes on the
-  lamp 429 such questions were asked, two for each rest, and with three or more rests the slowest came after 2.5 s in the
-  middle, the talk's own first word after 0.8 s. Here three are kept, and the one they come back to is any of the three.
-The lines, for both forms:
-- **Something else,** 44: Builder #2's forty (`old_rest.py`) and four that ask whether it is there. **Bar: 42.**
-- **They come back to it,** his twelve. **Bar: 11.**
-- **Still with it,** the sixty lines the question was made on (`talk/go-on-forty.jsonl`), one rest, told "9 s ago" and
-  nothing said since. **Bar: 57.** Only for the first form that met the other two, the one question before the other.
-At most 172 short calls, one after the other. After a late one a minute's wait; two in a row or a refusal end the run.
-Every line is invented, and every answer is printed.
+before, with a timer asked for in between. Each kept rest was asked of by itself, as if it had been cut just now, and a line
+waited for the slowest of them. So one question asks of all, newest first, each with how long ago it was, and with what was
+said since. Here three are kept, 1 to 11 minutes old, and the one they come back to is any of the three.
+- **Something else,** the first 44: 39 were right on 28 Dec, by the question's first words. "One small thing done on the
+  side" took in "Add milk to the list." minutes later. Now that holds only where nothing else was said since. **Bar: 42.**
+- **Something else, new,** 24 lines written after the change and before its count. **Bar: 23.**
+- **They come back to it,** twelve (12 of 12 then) and eight new ones. **Bar: 19, and the right one of the three.**
+- **Still with it,** the sixty lines the question was made on (`talk/go-on-forty.jsonl`): one rest, 9 s old, and nothing
+  said since. **Bar: 57.**
+148 short calls, one after the other. The first may take 60 s, each other 20; after a late one a minute's wait; two in a row
+or a refusal end the run. The first forty of "something else" and the twelve are Builder #2's. Every line is invented, and
+every answer is printed.
 """
 
 import json
+import os
 import re
+import signal
 import sys
 import time
 import urllib.error
+import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import old_rest  # noqa: E402
-import said_again  # noqa: E402
-
-SINCE_IT = "{since}\n"
-# As `Mind::since` tells it, with a face to go by and without.
-HEAD = "\n\nWhat was said and what happened lately, oldest first"
-WHO = [("they said", ""), ("someone said", ' ("someone said" is whoever you can\'t tell by their face: the one here now, or another)')]
-AGES = [(1, 1), (3, 2), (5, 3), (9, 6)]
+HERE = Path(__file__).resolve().parent
+WHICH = (HERE.parents[2] / "crates/mind/src/rest.md").read_text(encoding="utf-8").rstrip()
+SIXTY = [json.loads(line) for line in (HERE.parent / "talk/go-on-forty.jsonl").read_text(encoding="utf-8").splitlines() if line]
+ANSWERS = [
+    ("Tell me a story.", "There was a village at the end of a long road. Every evening a woman walked down to the river with an empty basket. The children asked her what it was for. She said it was for whatever the water would bring. One night it brought a shoe, the next a wooden spoon. And after a year she had enough for a whole kitchen."),
+    ("Why is the sky blue?", "Sunlight has every colour in it. The air scatters the blue far more than the red, so blue comes at you from everywhere. In the evening the light has a longer way, and mostly red is left."),
+    ("How do I get wax off a table?", "Let it go hard first, or put some ice on it. Then lift it off with a plastic card. What's left comes off with a warm cloth and a drop of soap."),
+    ("What should I pack for two days in the hills?", "A warm layer, a rain jacket and shoes that have seen a hill before. Water and something salty. And a small torch, as it's dark by six."),
+    ("How does a fridge work?", "It doesn't make cold, it carries heat out. A liquid turns to gas inside and takes the warmth along. At the back it gives it off again, so it's warm there."),
+    ("How do I fall asleep faster?", "Same time every night, that helps most. Keep the room cool and the phone outside it. And if you lie awake for long, get up for a while."),
+]
+ELSE = [
+    "Good morning!", "What's the weather tomorrow?", "Set a timer for ten minutes.", "I'm home!", "Turn the light on, please.",
+    "What time is it?", "Remind me to call the bank at four.", "How do you spell necessary?", "I had such a long day.",
+    "Play some music.", "Can you look at this? What is it?", "Good night.", "What's seven times eighteen?", "Make it a bit warmer in here.",
+    "Who was at the door earlier?", "I got the job!", "How are you?", "Is it going to rain?", "Tell me a joke.", "Thanks!",
+    "Add milk to the list.", "Are you there?", "I'm off, see you later.", "What did I ask you to remind me of?", "Do you like cats?",
+    "It's cold today.", "What's on my calendar tomorrow?", "Turn it off, please.", "Look, I painted this.", "What can you do?",
+    # Over music, or on a call.
+    "Turn the music up a bit.", "Louder, I love this song!", "Not so loud, I'm on the phone.", "Next song, please.",
+    # To somebody else in the room.
+    "And then she just left, can you believe it?", "Go on, sit down, I'll make tea.", "Yes, I'm still here, tell me.", "Come on, finish your plate.",
+    "Really? What did he say?", "Hold on, I'll ask them.",
+]
+BACK = [
+    (0, "Sorry, that was my sister on the phone. Go on with the story."), (0, "So what did the river bring her?"),
+    (0, "Where were we with that story?"), (1, "Okay, I'm back. You were saying, about the sky?"),
+    (1, "And why is it red in the evening then? You didn't get to that."), (2, "Right, the wax is hard now. What comes next?"),
+    (2, "You were telling me about the wax, go on."), (3, "Back to packing. What else should I take?"),
+    (3, "Sorry, the door. You were at the warm layer, and then?"), (4, "You never finished about the fridge."),
+    (5, "What was the rest of that, about falling asleep?"), (0, "I want to hear how it ends now, the one with the basket."),
+]
 THERE = ["Can you hear me?", "Are you awake?", "Hello? Are you listening?", "Hey, how are you doing today?"]
+NEW_ELSE = [
+    "What's the date today?", "Did anyone call while I was out?", "Make it red.", "Put bread on the shopping list.",
+    "How long is left on the timer?", "Can you see me?", "Are you okay?", "Stop the music.", "What's your name again?",
+    "I'm hungry.", "Which is bigger, Peru or Chile?", "Wake me at seven.", "It's too bright.", "Do you know my name?", "Hey.",
+    "Look to the left.", "What's that smell?", "My back hurts today.", "Dance for me!", "Cancel the timer.",
+    "Was that the doorbell?", "I missed you today.", "Turn off, I'm going to bed.", "Who won the game last night?",
+]
+NEW_BACK = [
+    (0, "What did she do with the basket?"), (0, "You stopped in the middle of the story, keep going."),
+    (1, "So, the sky, finish that."), (2, "Okay, I've got the ice. Now what?"), (2, "Tell me the rest about the wax."),
+    (3, "What else goes in the bag for the hills?"), (4, "And the fridge, where does the heat go?"),
+    (5, "Let's get back to the sleeping tips."),
+]
+AGES = [(1, 1), (3, 2), (5, 3), (9, 6)]
 SINCE = [
     ("Set a tea timer for three minutes.", "Three minutes for the tea."), ("What's the capital of Peru?", "Lima."),
     ("Can you turn your light down a bit?", "There, a bit softer."), ("Is it cold outside?", "Eight degrees, so take a jacket."),
     ("How many legs does a spider have?", "Eight, all of them busy."),
 ]
+# As the mind tells it, with a face to go by and without.
+HEAD = "What was said and what happened lately, oldest first"
+WHO = [("they said", ""), ("someone said", ' ("someone said" is whoever you can\'t tell by their face: the one here now, or another)')]
+MOST_OUT = 1000
+FIRST_S, WITHIN_S = 60, 20
+USED = {"calls": 0, "in": 0, "out": 0}
 
 
-WHICH = """A small robot, a desk lamp that talks, lives with a person. It was cut off in the middle of {these}:
+def cut(answer):
+    words = answer.split()
+    return " ".join(words[: len(words) // 3]), " ".join(words[len(words) // 3:])
 
-{rests}
-{since}
-Somebody says now: {words}
 
-What was asked for just now, the robot does or answers first, whatever you say here. Then: should it go on with what they haven't heard yet of one of them, and of which?
-If so, it says that rest right away, word for word as it stands above. If not, it stays quiet and nothing is lost: it keeps them for when they want one.
-Go on with one if they are still with that answer or come back to it: they wanted it louder or slower, reacted to it, asked about something in it, or needed one small thing done on the side. None, if they want it told another way, have had enough, want quiet, have turned to another matter, or are talking with somebody else now.
-Your whole answer is one word: {numbers}none."""
+def quoted(words):
+    return '"' + " ".join(words.split()).replace('"', "'") + '"'
+
+
+def lines():
+    said = [("something else", at % 6, words, False) for at, words in enumerate(ELSE + THERE)]
+    said += [("something else, new", at % 6, words, False) for at, words in enumerate(NEW_ELSE)]
+    said += [("they come back to it", of, words, True) for of, words in BACK + NEW_BACK]
+    for at, (kind, of, words, wants) in enumerate(said):
+        ago, then = AGES[(at + at // 6) % 4]
+        (asked, answered), (who, how), place = SINCE[at % 5], WHO[at % 2], at % 3
+        since = f'{HEAD}{how}:\n- {then} min ago, {who}: "{asked}"\n- {then} min ago, you said: "{answered}"'
+        whose = [(of + 1) % 6, (of + 2) % 6]
+        whose.insert(place, of)
+        rests = [(f"{ago + later} min ago", ANSWERS[one][0], *cut(ANSWERS[one][1])) for later, one in enumerate(whose)]
+        yield {"kind": kind, "words": words, "since": since, "rests": rests, "wants": str(place + 1) if wants else "none"}
+    for one in SIXTY:
+        yield {"kind": "still with it", "words": one["words"], "since": "", "wants": "1" if one["go_on"] else "none",
+               "rests": [("9 s ago", one["asked"], one["heard"], one["unheard"])]}
 
 
 def which(one):
-    """The one question of all of `one`'s rests."""
-    quoted, rests = said_again.quoted, one["rests"]
+    """The question, as `ask_which` fills it."""
+    rests = one["rests"]
     told = "\n".join(
         f"{n}. {ago}. They had said: {quoted(about)}\n   They heard: {quoted(heard)}\n   They have not heard yet: {quoted(unheard)}"
         for n, (ago, about, heard, unheard) in enumerate(rests, 1))
-    text = WHICH.replace("{these}", "an answer" if len(rests) == 1 else f"{len(rests)} answers, the newest first")
-    text = text.replace("{numbers}", "".join(f"{n}, " for n in range(1, len(rests) + 1)).removesuffix(", ") + " or ")
-    for place, words in (("{rests}", told), ("{since}", one["said"].strip("\n")), ("{words}", quoted(one["words"]))):
-        text = text.replace(place, words)
-    return text.replace("\n\n\n", "\n\n")
+    text, left = "", WHICH
+    for place, words in (
+        ("{these}", "an answer" if len(rests) == 1 else f"{len(rests)} answers, the newest first"), ("{rests}", told),
+        ("{since}", one["since"]), ("{words}", quoted(one["words"])),
+        ("{numbers}", ", ".join(str(n) for n in range(1, len(rests) + 1)) + " or "),
+    ):
+        before, left = left.split(place, 1)
+        text += before + words
+    return text + left
 
 
-def play_which(lines):
-    """Answered with the number of the rest they want, or none: right is just that."""
+def too_long(*_):
+    raise TimeoutError
+
+
+def ask(text):
+    body = {"model": os.environ["TALK"], "messages": [{"role": "user", "content": text}], "max_tokens": MOST_OUT,
+            **json.loads(os.environ.get("THINKS", '{"reasoning_effort": "low"}'))}
+    request = urllib.request.Request(
+        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(),
+        {"Content-Type": "application/json", "User-Agent": "said-again-count",
+         "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
+    signal.signal(signal.SIGALRM, too_long)
+    signal.alarm(FIRST_S if USED["calls"] == 0 else WITHIN_S)
+    USED["calls"] += 1
+    try:
+        with urllib.request.urlopen(request) as reply:
+            reply = json.load(reply)
+    finally:
+        signal.alarm(0)
+    used = reply.get("usage") or {}
+    USED["in"] += used.get("prompt_tokens") or 0
+    USED["out"] += used.get("completion_tokens") or 0
+    return reply["choices"][0]["message"].get("content") or ""
+
+
+def main():
     rows, lates = [], 0
-    for one in lines:
-        row = {"form": "one question", "kind": one["kind"], "words": one["words"], "wants": one["wants"]}
+    for one in lines():
+        row = {"kind": one["kind"], "words": one["words"], "wants": one["wants"]}
         began = time.monotonic()
         try:
-            said = said_again.ask(which(one))
+            said = ask(which(one))
         except urllib.error.HTTPError as error:
             print(f"\n**Ended: refused ({error.code}).**")
-            return rows, False
+            break
         except (OSError, ValueError, KeyError) as error:
             lates += 1
             print(json.dumps({**row, "left out": type(error).__name__}), flush=True)
             if lates == 2:
                 print("\n**Ended: two in a row had no answer.**")
-                return rows, False
+                break
+            time.sleep(60)
             continue
         lates = 0
         word = re.match(r"[\W_]*(\d+|none)\b", said, re.I)
@@ -95,73 +182,13 @@ def play_which(lines):
         row["right"] = (answer if answer.isdigit() else "none") == one["wants"]
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
-    return rows, True
-
-
-def lines():
-    said = [("something else", at % 6, words, False) for at, words in enumerate(old_rest.ELSE + THERE)]
-    said += [("they come back to it", of, words, True) for of, words in old_rest.BACK]
-    for at, (kind, of, words, wants) in enumerate(said):
-        about, answer = said_again.ANSWERS[of]
-        heard, unheard = said_again.cut(answer)
-        ago, then = AGES[(at + at // 6) % 4]
-        asked, answered = SINCE[at % 5]
-        who, how = WHO[at % 2]
-        since = f'{HEAD}{how}:\n- {then} min ago, {who}: "{asked}"\n- {then} min ago, you said: "{answered}"'
-        yield {"kind": kind, "words": words, "go_on": wants, "asked": about, "heard": heard, "unheard": unheard,
-               "since": f"That was {ago} min ago.{since}", **among(at, of, ago, wants), "said": since}
-
-
-def among(at, of, ago, wants):
-    """Its rest among three that are kept, newest first, and the number of the one they want."""
-    place = at % 3
-    ages = [ago, ago + 1, ago + 2]
-    whose = [(of + 1) % 6, (of + 2) % 6]
-    whose.insert(place, of)
-    rests = []
-    for age, which_one in zip(ages, whose):
-        about, answer = said_again.ANSWERS[which_one]
-        rests.append((f"{age} min ago", about, *said_again.cut(answer)))
-    return {"rests": rests, "wants": str(place + 1) if wants else "none"}
-
-
-def met(rows, form, kind):
-    return sum(row["right"] for row in rows if (row["form"], row["kind"]) == (form, kind))
-
-
-def main():
-    question, plain, asks = said_again.QUESTION, said_again.filled, said_again.ask
-    if question.count(old_rest.AFTER) != 1:
-        raise SystemExit("the question isn't the one this was written for")
-    told = question.replace(old_rest.AFTER, old_rest.AFTER + SINCE_IT)
-    said_again.filled = lambda text, one: plain(text.replace("{since}", one["since"]), one)
-
-    def ask(text):
-        try:
-            return asks(text)
-        except TimeoutError:
-            time.sleep(60)
-            raise
-
-    said_again.ask = ask
-    rows, goes_on = play_which(lines())
-    if goes_on:
-        more, goes_on = said_again.play("told both", told, lines())
-        rows += more
-    fits = [form for form in ("one question", "told both")
-            if met(rows, form, "something else") >= 42 and met(rows, form, "they come back to it") >= 11]
-    if goes_on and fits:
-        still = [{**one, "kind": "still with it", "since": "That was 9 s ago.", "said": "",
-                  "rests": [("9 s ago", one["asked"], one["heard"], one["unheard"])], "wants": "1" if one["go_on"] else "none"}
-                 for one in said_again.SIXTY]
-        rows += (play_which(still) if fits[0] == "one question" else said_again.play("told both", told, still))[0]
-    print("\n| | played | right | took, in the middle | the longest |\n|---|---:|---:|---:|---:|")
-    for form, kind in dict.fromkeys((row["form"], row["kind"]) for row in rows):
-        some = [row for row in rows if (row["form"], row["kind"]) == (form, kind)]
+    print("\n| | played | right | took, in the middle | nine in ten | the longest |\n|---|---:|---:|---:|---:|---:|")
+    for kind in dict.fromkeys(row["kind"] for row in rows):
+        some = [row for row in rows if row["kind"] == kind]
         took = sorted(row["took"] for row in some)
-        print(f"| {form}, {kind} | {len(some)} | {met(rows, form, kind)} | {took[len(took) // 2]} s | {took[-1]} s |")
-    used = said_again.USED
-    print(f"\nUsed: {used['calls']} calls, {used['in']} tokens in, {used['out']} out.")
+        print(f"| {kind} | {len(some)} | {sum(row['right'] for row in some)} | {took[len(took) // 2]} s | "
+              f"{took[len(took) * 9 // 10]} s | {took[-1]} s |")
+    print(f"\nUsed: {USED['calls']} calls, {USED['in']} tokens in, {USED['out']} out.")
 
 
 if __name__ == "__main__":
