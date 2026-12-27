@@ -4648,6 +4648,16 @@ fn the_news_is_one_short_line_of_what_changed_lately() {
         Some("someone laughed 27 s ago")
     );
     assert_eq!(run.world.view(T0 + 36 * S, false).news, None);
+    // Told late, it is as old as it is, and one of more than half a minute ago is no news.
+    let at = T0 + 100 * S;
+    let grown = &mut run.world.grown;
+    grown.event(WorldEventKind::Laughed, at - 5 * S, None);
+    grown.event_since(WorldEventKind::FaceGone, at, None, at - 20 * S, None);
+    grown.event_since(WorldEventKind::Left, at, None, at - 80 * S, None);
+    assert_eq!(
+        run.world.view(at, false).news.as_deref(),
+        Some("a face went out of view 20 s ago, someone laughed 5 s ago")
+    );
 }
 
 /// The four longest changes there are fit the line's bound.
