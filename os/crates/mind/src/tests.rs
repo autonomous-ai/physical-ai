@@ -29252,3 +29252,34 @@ async fn one_yes_answers_both_questions_about_a_skill() {
         "answered, and still open"
     );
 }
+
+/// Somebody who asks one thing after another over its answers: how long is each line's first word away?
+#[tokio::test]
+async fn read_every_cut_answer_makes_the_next_line_wait_longer() {
+    const LINES: usize = 7;
+    let mut turns = Vec::new();
+    for n in 0..LINES + 1 {
+        let words: &'static str = Box::leak(format!("Answer {n} begins. And number {n} ends.").into_boxed_str());
+        turns.push(Turn::says(&[words]));
+    }
+    let (mind, model, _, _) = acting(turns, Stage::default());
+    let thinks = Scripted::new(
+        (0..200)
+            .map(|_| Turn::says(&["", "no"]).every(Duration::from_millis(200)))
+            .collect(),
+    );
+    mind.thinks_first_with(thinks.clone());
+    hear(&mind, line("l-0", "question 0")).await;
+    for n in 1..=LINES {
+        let before = thinks.asked().len();
+        let over = Line {
+            cut: Some(CutHeard { line: format!("l-{}", n - 1), heard: 14, unheard: false }),
+            ..line(&format!("l-{n}"), &format!("question {n}"))
+        };
+        let began = std::time::Instant::now();
+        let (_, said) = hear(&mind, over).await;
+        eprintln!("READ line {n}: {} rests, {} small questions, {} ms, said {:?}", mind.held.rests().len(),
+            thinks.asked().len() - before, began.elapsed().as_millis(), said.concat());
+    }
+    let _ = model;
+}
