@@ -1,0 +1,72 @@
+[
+  {
+    "id": "fix-0",
+    "new": "Her sister is Hannah.",
+    "number": 4,
+    "old": "Her sister is Eva.",
+    "recalled": "{\"found\":[\"kept (number 4): Her sister is Eva.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-1",
+    "new": "His bike is red.",
+    "number": 17,
+    "old": "His bike is green.",
+    "recalled": "{\"found\":[\"kept (number 17): His bike is green.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-2",
+    "new": "Their cat is Comet.",
+    "number": 30,
+    "old": "Their cat is Rocket.",
+    "recalled": "{\"found\":[\"kept (number 30): Their cat is Rocket.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-3",
+    "new": "She lives in Bordeaux.",
+    "number": 43,
+    "old": "She lives in Lyon.",
+    "recalled": "{\"found\":[\"kept (number 43): She lives in Lyon.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-4",
+    "new": "He plays the cello.",
+    "number": 56,
+    "old": "He plays the flute.",
+    "recalled": "{\"found\":[\"kept (number 56): He plays the flute.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-5",
+    "new": "The allotment is plot 61.",
+    "number": 69,
+    "old": "The allotment is plot 16.",
+    "recalled": "{\"found\":[\"kept (number 69): The allotment is plot 16.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-6",
+    "new": "The book club meets on Friday.",
+    "number": 82,
+    "old": "The book club meets on Monday.",
+    "recalled": "{\"found\":[\"kept (number 82): The book club meets on Monday.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-7",
+    "new": "Their favourite fruit is papaya.",
+    "number": 95,
+    "old": "Their favourite fruit is mango.",
+    "recalled": "{\"found\":[\"kept (number 95): Their favourite fruit is mango.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-8",
+    "new": "She was born in July.",
+    "number": 108,
+    "old": "She was born in June.",
+    "recalled": "{\"found\":[\"kept (number 108): She was born in June.\"],\"ok\":true}"
+  },
+  {
+    "id": "fix-9",
+    "new": "The spare key is in the attic.",
+    "number": 121,
+    "old": "The spare key is in the kitchen.",
+    "recalled": "{\"found\":[\"kept (number 121): The spare key is in the kitchen.\"],\"ok\":true}"
+  }
+]
