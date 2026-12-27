@@ -11,6 +11,12 @@ Whether they want the rest is asked before the talk answers (`mind/src/rest.rs`)
 - **Bar: 11 of 12, and 7 of the other 8.** If it is met the run ends here, with 20 calls.
 - **2. If not:** the same twenty with one more thing in the question's "no": WITH. If that meets the bar, also the sixty
   lines the question was made on (`talk/go-on-forty.jsonl`), as it may lose none of those: 57 of 60. At most 100 calls.
+- **WHICH=first: the second question instead** (`mind/src/rest_first.md`), 20 calls: is there anything to do or answer
+  before the rest? With a yes the talk answers "What did you say?" itself, and the rest follows: they hear all of it.
+  The twelve want a "yes", and so does "what time is it?"; "Go on." and "And then?" a "no". To "that's enough" the first
+  question says no, so this one's answer is printed and not counted. **Bar: 11 of 12, and 5 of the other 6.**
+
+The first part was played on 27 Dec: 0 of 12 as it stands. With the sentence 12 of 12, and 54 of the sixty.
 Short questions, one after the other, let think a little (THINKS, as it is `reasoning_effort: low`), with a limit on
 the answer and no second try. The first call may take 60 s, each other 20. A late one is left out, two in a row or a
 refusal end the run. Every line is invented, and every answer is printed.
@@ -115,8 +121,8 @@ def play(form, question, lines):
         lates = 0
         word = re.match(r"[\W_]*(yes|no)\b", said, re.I)
         row.update(answer=word.group(1).lower() if word else said[:40], took=round(time.monotonic() - began, 1))
-        # Without a clear yes the rest isn't said: on the lamp that is a "no".
-        row["right"] = (row["answer"] == "yes") == one["go_on"]
+        # Without a clear yes the rest isn't said: on the lamp that is a "no". To the second question it is a yes.
+        row["right"] = (row["answer"] == "yes" or "second" in form and row["answer"] != "no") == one["go_on"]
         rows.append(row)
         print(json.dumps(row, ensure_ascii=False), flush=True)
     return rows, True
@@ -130,7 +136,16 @@ def meets(rows):
     return right(rows, "all of it") >= 11 and right(rows, "something else") >= 7
 
 
+def second():
+    question = (HERE.parents[2] / "crates/mind/src/rest_first.md").read_text(encoding="utf-8").rstrip()
+    lines = [{**one, "kind": "enough" if "enough" in one["words"] else one["kind"],
+              "go_on": one["words"] not in ("Go on.", "And then?")} for one in twenty()]
+    return play("the second question", question, lines)[0]
+
+
 def main():
+    if os.environ.get("WHICH") == "first":
+        return tell(second())
     if QUESTION.count(NO) != 1:
         raise SystemExit("the question isn't the one this was written for")
     with_it = QUESTION.replace(NO, WITH)
@@ -140,6 +155,10 @@ def main():
         rows += new
         if goes_on and meets(new):
             rows += play("with it, the sixty", with_it, SIXTY)[0]
+    tell(rows)
+
+
+def tell(rows):
     print("\n| | played | right | took, in the middle |\n|---|---:|---:|---:|")
     for form in dict.fromkeys(row["form"] for row in rows):
         of = [row for row in rows if row["form"] == form]
