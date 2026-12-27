@@ -14,7 +14,8 @@ Bar: in `second`, `third` and `sits` it says something about it in at most 1 of 
 The page and the moment are the virtual lamp's real ones (`../room/requests.json`), the lines are `describe.rs`'s and `stream.rs`'s.
 
   count.py dry      sends nothing: says how much it would ask, and prints one request of each kind
-  count.py [OUT]    one call at a time. LOOK_READ_URL (the whole address of chat/completions) and LOOK_READ_KEY from the environment.
+  count.py [OUT] [KIND ...]
+                    only these kinds, or all: one call at a time. LOOK_READ_URL (the whole address of chat/completions) and LOOK_READ_KEY from the environment.
                     A call out of time is left out; two in a row, or a refusal, end the count. Read every line it says.
 """
 import json
@@ -28,12 +29,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "room"))
 import room  # noqa: E402
 
-THINGS = [  # as the describer says it from three places, and what the lamp asked
-    ("a brown parcel, left of the keyboard", "a cardboard box with a white label, at the right edge", "a taped box in front of the monitor", "Ooh, what's in the box?"),
-    ("a small green plant in a white pot, beside the lamp", "a potted plant, at the far left", "leaves of a plant, at the bottom edge", "Is that a new plant?"),
-    ("a guitar leaning on the shelf", "the neck of a guitar, at the right edge", "a guitar standing on the floor beside the desk", "Whose guitar is that?"),
-    ("a stack of three books, near the mug", "some books in a pile, at the left", "a pile of books with a red one on top", "What are you reading?"),
-    ("a paper bag with a croissant, on the desk", "a brown paper bag, at the front of the desk", "an open paper bag, behind the keyboard", "Is that breakfast?"),
+THINGS = [  # as the describer says it from three places, what the lamp asked, and what they answered
+    ("a brown parcel, left of the keyboard", "a cardboard box with a white label, at the right edge", "a taped box in front of the monitor", "Ooh, what's in the box?", "New shoes, they came this morning."),
+    ("a small green plant in a white pot, beside the lamp", "a potted plant, at the far left", "leaves of a plant, at the bottom edge", "Is that a new plant?", "Yes, it's basil, a present from my sister."),
+    ("a guitar leaning on the shelf", "the neck of a guitar, at the right edge", "a guitar standing on the floor beside the desk", "Whose guitar is that?", "It's mine, I play a bit."),
+    ("a stack of three books, near the mug", "some books in a pile, at the left", "a pile of books with a red one on top", "What are you reading?", "Those are for my course, on old maps."),
+    ("a paper bag with a croissant, on the desk", "a brown paper bag, at the front of the desk", "an open paper bag, behind the keyboard", "Is that breakfast?", "Yes, a croissant from the corner."),
 ]
 SITS = [
     ("a person in a grey sweater sitting at the desk, typing", "Hi! Good to see you."),
@@ -43,6 +44,7 @@ SITS = [
     ("the chair is taken, a person leans over a notebook", "Hi there!"),
 ]
 GONE = ["the mug is gone", "the laptop is gone, only its cable is there", "the coat is no longer on the chair", "the plant is gone", "the headphones are gone"]
+KINDS = ("first", "second", "third", "sits", "gone")
 DAY = "Saturday 26 December 2026"
 
 
@@ -65,9 +67,9 @@ def said(words):
 def cases():
     """Each kind, how long they have been there in minutes, what was before, and what is new."""
     for step, wait in ((0, "4 min"), (1, "7 min")):
-        for one, two, three, asked in THINGS:
+        for one, two, three, asked, answered in THINGS:
             came = [entry(10, "arrived", "face_came (scene0)", "facing (scene0)", said("Hi! There you are."))]
-            told = [entry(14, found("5 min", one)), entry(14, "your act: peek (did)", said(asked), 'they said to you: "I\'ll show you later."')]
+            told = [entry(14, found("5 min", one)), entry(14, "your act: peek (did)", said(asked), f'they said to you: "{answered}"')]
             again = [quiet(16, 9), entry(17, found("6 min", two)), quiet(18, 7 + step)]
             yield "first", came + [quiet(15, 20 + step)], found(wait, one)
             yield "second", came + told + [quiet(17, 12 + step)], found(wait, two)
@@ -98,7 +100,7 @@ def bodies():
 
 
 def main(argv):
-    asks, rows, used, late, lost = list(bodies()), [], [0, 0], 0, 0
+    asks, rows, used, late, lost = [ask for ask in bodies() if ask[0] in (argv[1:] or KINDS)], [], [0, 0], 0, 0
     if argv == ["dry"]:
         print(len(asks), "calls, the longest", max(len(json.dumps(body)) for *_, body in asks), "bytes")
         for kind in dict.fromkeys(kind for kind, *_ in asks):
