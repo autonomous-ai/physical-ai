@@ -42,7 +42,7 @@ def ask(words, at):
     told = (f'Your name sounded near word {at + 1} (counting from one), "{words[at]}".\n'
             'Compared with the caller, the first voice is unknown and the latest voice is unknown.\n'
             f'Heard: "{" ".join(words)}"')
-    body = {"max_tokens": 120, "temperature": 0, "stream": False, "reasoning_effort": "none",
+    body = {"max_tokens": 120, "temperature": 0, "stream": False, "reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False},
             "messages": [{"role": "system", "content": SYSTEM}, *BEFORE, {"role": "user", "content": told + "\n/no_think"}]}
     if os.environ.get("LOOK_READ_MODEL"):
         body["model"] = os.environ["LOOK_READ_MODEL"]
