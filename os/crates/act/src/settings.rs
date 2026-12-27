@@ -38,7 +38,10 @@ const LOOK_EVERY: Duration = Duration::from_millis(20);
 pub(crate) fn is_asked_here(name: &str, args: &Value) -> bool {
     let setting =
         || Setting::asked(args).is_some_and(|(setting, _)| setting.owner != SettingOwner::Volume);
-    pai_msgs::is_their_face(name)
+    (name == pai_msgs::PUT_BACK
+        && pai_msgs::PutBack::read(args)
+            .is_some_and(|r| r.setting.owner() == pai_msgs::Actor::Actions))
+        || pai_msgs::is_their_face(name)
         || name == pai_msgs::TURN_SKILLS
         || (name == pai_msgs::SET_SETTING && setting())
 }
@@ -259,6 +262,45 @@ fn of_the_voice(
     id: &str,
     ask: &VoiceSetRequest,
 ) -> io::Result<Value> {
+    voice_call(bus, voice, id, &ask.name, &json!(ask))
+}
+
+pub(crate) fn put_back(
+    bus: &Bus,
+    voice: &mut Option<Client>,
+    id: &str,
+    back: &pai_msgs::PutBack,
+) -> Replied {
+    match voice_call(
+        bus,
+        voice,
+        id,
+        back.setting.name(),
+        &json!({"put_back": back}),
+    ) {
+        Ok(result) => Replied {
+            result: Some(result),
+            ends: Some(Went::Did),
+            ..Replied::taken()
+        }
+        .telling(),
+        Err(error) => {
+            *voice = None;
+            Replied {
+                ends: Some(Went::Failed),
+                ..Replied::failed(&error)
+            }
+        }
+    }
+}
+
+fn voice_call(
+    bus: &Bus,
+    voice: &mut Option<Client>,
+    id: &str,
+    name: &str,
+    body: &Value,
+) -> io::Result<Value> {
     let client = crate::held(voice, || {
         pai_ipc::private_call::client(
             bus,
@@ -268,13 +310,13 @@ fn of_the_voice(
             ConsentState::WRITERS,
         )
     })?;
-    let kept: VoiceSetReply = serde_json::from_value(client.call(id, &json!(ask), KEPT_WITHIN)?)?;
-    let mut result = json!({"name": ask.name, "value": kept.value});
+    let kept: VoiceSetReply = serde_json::from_value(client.call(id, body, KEPT_WITHIN)?)?;
+    let mut result = json!({"name": name, "value": kept.value});
     if !kept.changed {
         result["already"] = json!(true);
     }
     let was = kept.was.as_deref();
-    if let Some(change) = was.and_then(|was| Setting::change(&ask.name, was, &kept.value)) {
+    if let Some(change) = was.and_then(|was| Setting::change(name, was, &kept.value)) {
         change.beside(&mut result);
     }
     if let Some(note) = kept.note {
@@ -399,6 +441,23 @@ mod tests {
         assert_eq!(together.result, Some(mixed));
         skills.join().unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn put_back_reaches_only_the_original_owner() {
+        for (name, who) in [
+            ("volume", pai_msgs::Actor::Voice),
+            ("light", pai_msgs::Actor::Light),
+            ("voice", pai_msgs::Actor::Actions),
+            ("pace", pai_msgs::Actor::Actions),
+        ] {
+            let args = json!({"setting":name,"original":"first"});
+            assert_eq!(pai_msgs::Actor::of_ask(pai_msgs::PUT_BACK, &args), who);
+            assert_eq!(
+                is_asked_here(pai_msgs::PUT_BACK, &args),
+                who == pai_msgs::Actor::Actions
+            );
+        }
     }
 
     #[test]

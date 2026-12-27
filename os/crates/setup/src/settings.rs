@@ -52,10 +52,22 @@ pub fn run(bus: &Bus, config: &Config, by_default: bool) -> io::Result<()> {
     };
     // `pai-health` misses it: without the yeses the lamp looks at nobody.
     let mut well = pai_ipc::well::Well::on(bus, SOURCE)?;
+    let mut previous = PreviousVoice::default();
     while !yeses.over() {
         well.turn();
         if let Some(call) = asks.recv(WAIT)? {
-            let answer = answered(&call.body, &keep);
+            let current = |name: &str| {
+                let voice =
+                    crate::voice_topic::read(&config.language, Path::new(crate::keys::FOLDER));
+                match name {
+                    pai_msgs::VOICE if voice.own.is_none() => voice.voice,
+                    pai_msgs::SPEECH_SPEED => {
+                        Some(crate::voice_topic::speed(&config.language).to_owned())
+                    }
+                    _ => None,
+                }
+            };
+            let answer = previous.answer(&call.call_id, &call.body, current, &keep);
             if let Err(error) = asks.reply(call, answer) {
                 eprintln!("pai-setup: settings: voice/set not answered: {error}");
             }
@@ -74,6 +86,68 @@ fn callers() -> Vec<Writer> {
         callers.push(Writer::same_user());
     }
     callers
+}
+
+/// One private, confirmed write per independent setting. A fresh service
+/// starts empty. Reuse the normal validation, provider checks and persistence.
+#[derive(Default)]
+struct PreviousVoice {
+    pace: Option<pai_msgs::Previous<String>>,
+    voice: Option<pai_msgs::Previous<String>>,
+}
+
+impl PreviousVoice {
+    fn answer(
+        &mut self,
+        id: &str,
+        body: &Value,
+        current: impl Fn(&str) -> Option<String>,
+        keep: &impl Fn(&str, &str) -> Kept,
+    ) -> Result<Value, String> {
+        let restore = body
+            .get("put_back")
+            .map(|v| pai_msgs::PutBack::read(v).ok_or("bad_request"))
+            .transpose()?;
+        let name = match &restore {
+            Some(r) => r.setting.name(),
+            None => body["name"].as_str().unwrap_or_default(),
+        };
+        let slot = match name {
+            pai_msgs::VOICE => &mut self.voice,
+            pai_msgs::SPEECH_SPEED => &mut self.pace,
+            _ if restore.is_some() => return Err("bad_request".into()),
+            _ => return answered(body, keep),
+        };
+        let request;
+        let body = if let Some(back) = restore {
+            let now = current(name).ok_or("not_confirmed")?;
+            let before = slot
+                .as_ref()
+                .and_then(|p| p.target(&back.original, &now))
+                .ok_or("changed_since")?;
+            request = json!({"name":name,"value":before,"line":id});
+            &request
+        } else {
+            body
+        };
+        *slot = None;
+        let result = answered(body, keep)?;
+        let kept: VoiceSetReply =
+            serde_json::from_value(result.clone()).map_err(|_| "not_confirmed")?;
+        if current(name).as_ref() != Some(&kept.value) {
+            return Err("not_confirmed".into());
+        }
+        if kept.changed
+            && let Some(before) = kept.was
+        {
+            *slot = Some(pai_msgs::Previous {
+                ask: id.into(),
+                before,
+                after: kept.value,
+            });
+        }
+        Ok(result)
+    }
 }
 
 fn answered(body: &Value, keep: &impl Fn(&str, &str) -> Kept) -> Result<Value, String> {

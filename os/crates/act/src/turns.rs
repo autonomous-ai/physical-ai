@@ -2891,6 +2891,17 @@ fn own_remark(request: &ActRequest) -> bool {
         && !a_line(request)
 }
 
+fn calls_light(request: &ActRequest) -> bool {
+    let action = &request.action;
+    pai_msgs::Actor::of_call(&action.what) == pai_msgs::Actor::Light
+        || (action.what == pai_msgs::PUT_BACK
+            && action
+                .args
+                .get("setting")
+                .and_then(serde_json::Value::as_str)
+                == Some("light"))
+}
+
 /// What the lamp, a skill, an agent or a computer's program shows or says with nobody having asked for it: a
 /// remark, a greeting, a skill's words or its light. Not an answer or what goes with its phrases, nor what a
 /// person asked for or set for a time, an app's tap, the light that is owed, or a warning of a part's. A
@@ -2900,9 +2911,7 @@ fn own_remark(request: &ActRequest) -> bool {
 fn unasked(request: &ActRequest) -> bool {
     let lights = match request.action.kind {
         ActionKind::Light => true,
-        ActionKind::Call => {
-            pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light
-        }
+        ActionKind::Call => calls_light(request),
         _ => false,
     };
     let shows = lights
@@ -2976,7 +2985,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     };
     if not_theirs
         && request.action.kind == ActionKind::Call
-        && pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light
+        && calls_light(request)
         && !request.action.args.contains_key("seconds")
     {
         return Some("not_theirs");
@@ -2996,11 +3005,7 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     };
     let output = match request.action.kind {
         ActionKind::Light => Output::Light,
-        ActionKind::Call
-            if pai_msgs::Actor::of_call(&request.action.what) == pai_msgs::Actor::Light =>
-        {
-            Output::Light
-        }
+        ActionKind::Call if calls_light(request) => Output::Light,
         ActionKind::Talk => Output::Speak,
         _ => Output::Move,
     };
@@ -3095,6 +3100,31 @@ mod tests {
         serde_json::from_value(json!({"id": id, "at_us": 1, "cause": cause, "from": from,
             "action": {"kind": kind, "what": what}}))
         .unwrap()
+    }
+
+    #[test]
+    fn put_back_is_the_persons_call_and_carries_only_the_earlier_ask() {
+        for name in ["light", "volume", "pace", "voice"] {
+            let mut act = req("new", "line-7", "talk", "call", pai_msgs::PUT_BACK);
+            act.asked_by = Some("line-7".into());
+            let passed = json!({"setting":name,"original":"old"});
+            act.action.args = serde_json::from_value(passed.clone()).unwrap();
+            act.check().unwrap();
+            assert_eq!(calls_light(&act), name == "light");
+            let taken = Turns::new().request(&act, &open(), &judged, 1);
+            let Taken::Given(Ask::Call {
+                name: tool,
+                id,
+                args,
+                ..
+            }) = taken
+            else {
+                panic!("{taken:?}");
+            };
+            assert_eq!(tool, pai_msgs::PUT_BACK);
+            assert_eq!(id, "new");
+            assert_eq!(json!(args), passed);
+        }
     }
 
     /// "I'm updating now" is for whoever is there: with nobody there it isn't said at all.

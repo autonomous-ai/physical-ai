@@ -56,9 +56,21 @@ pub(crate) struct Observation {
     pub sequence: Option<u64>,
 }
 
+/// What a raw mixer reading meant at that moment. A percentage alone
+/// cannot distinguish a mute or a ceiling held down for the night.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Position {
+    pub raw: u8,
+    limit: Option<u8>,
+    muted_from: Option<u8>,
+    lowered: Option<(u8, u8)>,
+}
+
 /// The rules, over whatever control there is.
 pub struct Volume<M> {
     mixer: M,
+    previous: Option<pai_msgs::Previous<Position>>,
+    baseline: Option<u8>,
     evidence: Reporter,
     pending_effect: Option<RawEffect>,
     /// Both endpoints of the last operation, in the user's scale. Never filled from heard_raw.
@@ -132,6 +144,8 @@ impl<M: Mixer> Volume<M> {
     pub fn new(mixer: M, ceiling: u8) -> Self {
         Self {
             mixer,
+            previous: None,
+            baseline: None,
             evidence: Reporter::default(),
             pending_effect: None,
             measured: None,
@@ -171,12 +185,27 @@ impl<M: Mixer> Volume<M> {
             self.evidence.source_known(before.is_some());
             raw.read(before);
         }
+        let prior = self.position(0);
+        let baseline = self.baseline.take();
         self.pending_effect = Some(raw);
         let result = action(self);
         let raw = self
             .pending_effect
             .take()
             .expect("volume observation is scoped");
+        self.previous = raw
+            .before
+            .or(baseline)
+            .zip(raw.after)
+            .and_then(|(was, now)| {
+                (was != now && was <= self.ceiling() && now <= self.ceiling()).then(|| {
+                    pai_msgs::Previous {
+                        ask: String::new(),
+                        before: Position { raw: was, ..prior },
+                        after: self.position(now),
+                    }
+                })
+            });
         self.measured = raw
             .before
             .zip(raw.after)
@@ -185,6 +214,57 @@ impl<M: Mixer> Volume<M> {
             ticket.finish(raw.effect(origin));
         }
         result
+    }
+
+    fn position(&self, raw: u8) -> Position {
+        Position {
+            raw,
+            limit: self.limit,
+            muted_from: self.before_mute,
+            lowered: self.lowered,
+        }
+    }
+
+    pub(crate) fn baseline(&mut self, raw: Option<u8>) {
+        self.baseline = raw;
+    }
+
+    pub(crate) fn confirm(&mut self, id: Option<&str>) {
+        if let (Some(id), Some(previous)) = (id, self.previous.as_mut()) {
+            previous.ask = id.into();
+        } else {
+            self.previous = None;
+        }
+    }
+
+    pub(crate) fn earlier(&mut self, id: &str) -> Option<Position> {
+        let actual = self.read().ok()?;
+        self.previous
+            .as_ref()?
+            .target(id, &self.position(actual))
+            .copied()
+    }
+
+    pub(crate) fn put_back(&mut self, id: &str, to: Position) -> Result<Level, String> {
+        self.observing(ActionOrigin::Unknown, false, |owner| {
+            if owner.earlier(id) != Some(to) || to.raw > owner.ceiling() {
+                return Err(UNCHANGED.into());
+            }
+            let now = owner.write(to.raw)?;
+            if now != to.raw {
+                owner.record_observation(None);
+                return Err(UNCONFIRMED.into());
+            }
+            owner.before_mute = to.muted_from;
+            owner.lowered = to.lowered;
+            if now == 0 {
+                owner.muted();
+            } else {
+                owner.kept(to.lowered.map_or(now, |(own, _)| own));
+                owner.not_muted();
+            }
+            Ok(owner.level_at(now))
+        })
     }
 
     pub(crate) fn measured(&self) -> Option<(u8, u8)> {
@@ -333,6 +413,13 @@ impl<M: Mixer> Volume<M> {
             .observation_sequence
             .and_then(|sequence| sequence.checked_add(1));
         self.last_observed = raw;
+        if self
+            .previous
+            .as_ref()
+            .is_some_and(|previous| Some(previous.after.raw) != raw)
+        {
+            self.previous = None;
+        }
         self.observed = self
             .observation_revocation
             .and(self.observation_sequence)

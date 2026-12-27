@@ -494,6 +494,11 @@ impl Actor {
     /// [`Self::of_call`], with the arguments: the volume asked as one of the lamp's settings is the
     /// voice's too.
     pub fn of_ask(name: &str, args: &serde_json::Value) -> Self {
+        if name == crate::PUT_BACK
+            && let Some(back) = crate::PutBack::read(args)
+        {
+            return back.setting.owner();
+        }
         let volume = name == crate::SET_SETTING
             && crate::Setting::asked(args)
                 .is_some_and(|(setting, _)| setting.owner == crate::SettingOwner::Volume);

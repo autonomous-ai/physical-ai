@@ -329,7 +329,7 @@ impl<M: Mixer> Speaker<M> {
         let (ask, cause) = (id("id"), id("cause"));
         let op = request.body["op"].as_str().unwrap_or_default();
         let name = request.body["name"].as_str().unwrap_or_default();
-        let act = op == "call" && changes(name);
+        let act = op == "call" && (changes(name) || name == pai_msgs::PUT_BACK);
         let kit = request.caller.unit.as_deref() == Some(BRIDGE);
         let told_as = crate::told_as(name, &request.body["args"]);
         let (id, why) = (ask.as_deref(), cause.as_deref());
@@ -344,7 +344,14 @@ impl<M: Mixer> Speaker<M> {
         } else if caps_service::is_operation(op) {
             self.limit(&request.body)
         } else if op == "call" {
-            let reply = self.call(name, &request.body["args"], now);
+            let reply = if name == pai_msgs::PUT_BACK {
+                self.put_back(&request.body["args"], now)
+            } else {
+                self.call(name, &request.body["args"], now)
+            };
+            if act && let Some(sound) = self.sound.as_mut() {
+                sound.confirm(ask.as_deref().filter(|_| reply["ok"] == true));
+            }
             if act && reply["ok"] == true {
                 // The person's own newer word: what they left before is not owed.
                 self.owed = None;
@@ -392,6 +399,9 @@ impl<M: Mixer> Speaker<M> {
         } else {
             None
         };
+        if let Some(volume) = self.sound.as_mut() {
+            volume.baseline(baseline.as_ref().map(|level| level.raw));
+        }
         let reply = self.named(name, &args, now);
         let before = self
             .sound
@@ -403,13 +413,47 @@ impl<M: Mixer> Speaker<M> {
     }
 
     fn named(&mut self, name: &str, args: &Value, now: &dyn Fn() -> Instant) -> Value {
+        self.apply(name, args, now, |sound| crate::call(sound, name, args))
+    }
+
+    fn put_back(&mut self, args: &Value, now: &dyn Fn() -> Instant) -> Value {
+        let target = pai_msgs::PutBack::read(args)
+            .filter(|back| back.setting == pai_msgs::Back::Volume)
+            .and_then(|back| Some((self.sound.as_mut()?.earlier(&back.original)?, back.original)));
+        let Some((to, id)) = target else {
+            return json!({"ok":false,"code":"changed_since","error":"I can't confirm the earlier volume under the current limit."});
+        };
+        // Mute publication and output permissions use the usual slider path.
+        let reply = self.apply("volume_to", &json!({"volume":to.raw}), now, |sound| {
+            crate::numbers(
+                sound
+                    .as_mut()
+                    .ok_or_else(|| crate::NONE_HERE.to_owned())
+                    .and_then(|v| v.put_back(&id, to)),
+            )
+        });
+        let was = self
+            .sound
+            .as_ref()
+            .and_then(Volume::measured)
+            .map(|pair| pair.0);
+        crate::as_setting(reply, was)
+    }
+
+    fn apply(
+        &mut self,
+        name: &str,
+        args: &Value,
+        now: &dyn Fn() -> Instant,
+        apply: impl FnOnce(&mut Option<Volume<M>>) -> Value,
+    ) -> Value {
         let seen = |sound: &Option<Volume<M>>| sound.as_ref().map(Volume::observation);
         let intent = speaker_state::intent(name, args);
         let before = seen(&self.sound).map(|seen| seen.sequence);
         if let (Some(state), Some(intent)) = (self.state.as_mut(), intent) {
             state.before_call(intent);
         }
-        let reply = crate::call(&mut self.sound, name, args);
+        let reply = apply(&mut self.sound);
         let after = seen(&self.sound);
         // A refused argument touched nothing, so it can't end a confirmed limit.
         let touched = after.map(|seen| seen.sequence) != before
@@ -517,5 +561,76 @@ mod measured_tests {
             let pair = sound.as_ref().and_then(Volume::measured);
             assert_eq!(measured_end(&reply, pair).0, expected);
         }
+    }
+}
+
+#[cfg(test)]
+mod put_back_tests {
+    use super::*;
+    struct Raw(u8);
+    impl Mixer for Raw {
+        fn get(&mut self) -> io::Result<u8> {
+            Ok(self.0)
+        }
+        fn set(&mut self, level: u8) -> io::Result<()> {
+            self.0 = level;
+            Ok(())
+        }
+    }
+
+    fn desk() -> Speaker<Raw> {
+        Speaker {
+            sound: Some(Volume::new(Raw(37), 90)),
+            owed: None,
+            caps: None,
+            state: None,
+            said: None,
+            health: None,
+        }
+    }
+
+    fn set(desk: &mut Speaker<Raw>, id: &str, value: Value) {
+        let answer = desk.call(
+            pai_msgs::SET_SETTING,
+            &json!({"name":"volume","value":value}),
+            &Instant::now,
+        );
+        assert_eq!(answer["ok"], true, "{answer}");
+        desk.sound.as_mut().unwrap().confirm(Some(id));
+    }
+
+    fn back(desk: &mut Speaker<Raw>, id: &str) -> Value {
+        desk.put_back(&json!({"setting":"volume","original":id}), &Instant::now)
+    }
+
+    #[test]
+    fn put_back_measures_the_mixer_and_preserves_the_unmute_level() {
+        for value in [json!(74), json!("louder"), json!("mute")] {
+            let mut d = desk();
+            set(&mut d, "one", value);
+            assert_eq!(back(&mut d, "one")["ok"], true);
+            assert_eq!(d.sound.as_mut().unwrap().level().unwrap().raw, 37);
+            assert_eq!(back(&mut d, "one")["ok"], false);
+        }
+        let mut d = desk();
+        set(&mut d, "one", json!("mute"));
+        set(&mut d, "two", json!(77));
+        assert_eq!(back(&mut d, "two")["ok"], true);
+        assert_eq!(d.sound.as_mut().unwrap().level().unwrap().raw, 0);
+        set(&mut d, "three", json!("unmute"));
+        assert_eq!(d.sound.as_mut().unwrap().level().unwrap().raw, 37);
+    }
+
+    #[test]
+    fn put_back_cannot_override_a_new_limit_or_a_later_mute() {
+        let mut d = desk();
+        set(&mut d, "one", json!(22));
+        d.sound.as_mut().unwrap().set_limit(Some(25)).unwrap();
+        assert_eq!(back(&mut d, "one")["ok"], false);
+        assert_eq!(d.sound.as_mut().unwrap().set_limit(None).unwrap().raw, 20);
+        set(&mut d, "two", json!("louder"));
+        set(&mut d, "three", json!("mute"));
+        assert_eq!(back(&mut d, "two")["ok"], false);
+        assert_eq!(d.sound.as_mut().unwrap().level().unwrap().raw, 0);
     }
 }

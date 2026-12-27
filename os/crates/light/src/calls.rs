@@ -62,6 +62,7 @@ pub struct Lit {
 struct Waiting {
     request: Request,
     began_us: u64,
+    before: Option<Light>,
     wanted: Light,
     then: Outcome,
     /// The light before it, in words.
@@ -102,6 +103,7 @@ pub struct Calls {
     wanted: Publisher,
     outcomes: Outcomes,
     waiting: Option<Waiting>,
+    previous: Option<pai_msgs::Previous<Light>>,
     /// The newest light asked for a while, until it is taken.
     lit: Option<Lit>,
     /// An asker that takes its light for a while back, until it is answered.
@@ -139,6 +141,7 @@ impl Calls {
                 None => Outcomes::on(bus)?,
             },
             waiting: None,
+            previous: None,
             lit: None,
             back: None,
             next: 0,
@@ -193,6 +196,13 @@ impl Calls {
             light: over,
         } = above;
         while let Ok(Some(said)) = self.state.recv(Duration::ZERO) {
+            if self
+                .previous
+                .as_ref()
+                .is_some_and(|p| light_in(&said).as_ref() != Some(&p.after))
+            {
+                self.previous = None;
+            }
             self.newest = Some(said);
         }
         if let Some(waiting) = self.waiting.take() {
@@ -204,6 +214,15 @@ impl Calls {
                 self.waiting = Some(waiting);
                 return false;
             };
+            if matches!(outcome, Outcome::Done(_))
+                && let Some(before) = waiting.before
+            {
+                self.previous = Some(pai_msgs::Previous {
+                    ask: waiting.request.call_id.clone(),
+                    before,
+                    after: waiting.wanted.clone(),
+                });
+            }
             let now = waiting.wanted.in_words();
             let change = waiting.was.map(|was| Change::of(YOURS, &was, &now));
             self.answer(waiting.request, &outcome, change, waiting.began_us, now_us);
@@ -225,7 +244,8 @@ impl Calls {
             self.answer(request, &failed, None, now_us, now_us);
             return false;
         }
-        if request.body["name"] != jobs::LIGHT {
+        let restoring = request.body["name"] == pai_msgs::PUT_BACK;
+        if !restoring && request.body["name"] != jobs::LIGHT {
             let failed = Outcome::Failed("I can't do that.".into());
             self.answer(request, &failed, None, now_us, now_us);
             return false;
@@ -237,16 +257,42 @@ impl Calls {
             return false;
         }
         let shown = self.shown();
+        let before = shown.clone();
         let covered = lives_by.is_some() || self.covered();
         let from = lives_by.filter(|_| shown.is_some() && jobs::goes_from_what_shows(args));
         let base = from.or(shown);
         let was = base.as_ref().map(|base| as_it_shows(base, over.as_ref()));
-        let job = jobs::job(args, base, covered);
+        let job = if restoring {
+            // Only the owner can supply a whole light, including the colour and
+            // level kept while off. A temporary overlay is never the baseline.
+            let wanted = pai_msgs::PutBack::read(args)
+                .filter(|back| back.setting == pai_msgs::Back::Light)
+                .and_then(|back| {
+                    self.previous
+                        .as_ref()?
+                        .target(&back.original, before.as_ref()?)
+                });
+            match wanted {
+                Some(light) => Job::Ask {
+                    light: light.clone(),
+                    said: "The previous light is back.".into(),
+                },
+                None => Job::Over(Outcome::Failed(
+                    "I can't confirm that earlier light.".into(),
+                )),
+            }
+        } else {
+            jobs::job(args, base, covered)
+        };
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && asked.ends()
         {
             self.begin(request, light.clone(), &asked, now_us);
             return false;
+        }
+        // Even a same-value request supersedes the previous choice.
+        if !matches!(&job, Job::Over(Outcome::Failed(_))) {
+            self.previous = None;
         }
         match job {
             Job::Ask { light, said } => {
@@ -264,6 +310,7 @@ impl Calls {
                     } else {
                         Outcome::Done(said)
                     },
+                    before,
                     wanted: light,
                     was,
                 });
@@ -327,7 +374,12 @@ impl Calls {
             id,
             cause: field("cause"),
             who: Actor::Light,
-            what: jobs::LIGHT.to_owned(),
+            what: if request.body["name"] == pai_msgs::PUT_BACK {
+                pai_msgs::PUT_BACK
+            } else {
+                jobs::LIGHT
+            }
+            .to_owned(),
             at_us: now_us,
         };
         self.outcomes.takes(ask, request.deadline)
@@ -377,9 +429,10 @@ impl Calls {
             .then(|| jobs::asked(&request.body["args"]))
             .flatten()
             .map(|asked| asked.to);
+        let restoring = request.body["name"] == pai_msgs::PUT_BACK;
         let (id, cause) = self.names(&request, began_us);
         let (went, why, effect) = match (&to, outcome) {
-            (None, _) => (Went::Dropped, Some("unknown_operation"), None),
+            (None, _) if !restoring => (Went::Dropped, Some("unknown_operation"), None),
             (_, Outcome::Failed(_)) => (Went::Failed, Some("uncertain"), None),
             _ => (Went::Did, None, Effect::of(change.as_slice())),
         };
@@ -388,8 +441,12 @@ impl Calls {
             ask: id,
             cause,
             who: Actor::Light,
-            what: RobotOutcome::act(jobs::LIGHT, to.as_deref())
-                .unwrap_or_else(|| jobs::LIGHT.to_owned()),
+            what: if restoring {
+                pai_msgs::PUT_BACK.into()
+            } else {
+                RobotOutcome::act(jobs::LIGHT, to.as_deref())
+                    .unwrap_or_else(|| jobs::LIGHT.to_owned())
+            },
             outcome: went,
             effect,
             changes: change.clone().into_iter().collect(),

@@ -339,3 +339,70 @@ fn an_ask_is_kept_as_asked_and_answered_with_what_came_of_it() {
         Err("not_kept".into())
     );
 }
+
+#[test]
+fn put_back_keeps_the_two_slots_separate_and_rejects_stale_values() {
+    let files = Files::new("put-back");
+    let language = files.0.join("language");
+    let voice = RefCell::new("Brian".to_string());
+    let current = |name: &str| {
+        Some(if name == pai_msgs::VOICE {
+            voice.borrow().clone()
+        } else {
+            crate::voice_topic::speed(&language).into()
+        })
+    };
+    let keep = |name: &str, value: &str| {
+        if name == pai_msgs::SPEECH_SPEED {
+            return pace(&language, None, value);
+        }
+        let was = voice.replace(value.to_string());
+        Ok(VoiceSetReply {
+            value: value.into(),
+            changed: was != value,
+            was: Some(was),
+            note: None,
+        })
+    };
+    let mut previous = PreviousVoice::default();
+    let pace_ask = json!({"name":"speech_speed","value":"fast","line":"a"});
+    let voice_ask = json!({"name":"voice","value":"Brianna","line":"b"});
+    let undo_speed = json!({"put_back":{"setting":"pace","original":"one"}});
+    let undo_voice = json!({"put_back":{"setting":"voice","original":"two"}});
+    previous.answer("one", &pace_ask, current, &keep).unwrap();
+    previous.answer("two", &voice_ask, current, &keep).unwrap();
+    assert_eq!(
+        previous
+            .answer("three", &undo_speed, current, &keep)
+            .unwrap()["value"],
+        "normal"
+    );
+    assert_eq!(voice.borrow().as_str(), "Brianna");
+    assert!(
+        previous
+            .answer("four", &undo_speed, current, &keep)
+            .is_err()
+    );
+    assert_eq!(
+        previous
+            .answer("five", &undo_voice, current, &keep)
+            .unwrap()["value"],
+        "Brian"
+    );
+    voice.replace("Brianna".into());
+    assert!(
+        previous
+            .answer(
+                "six",
+                &json!({"put_back":{"setting":"voice","original":"five"}}),
+                current,
+                &keep
+            )
+            .is_err()
+    );
+    assert!(
+        PreviousVoice::default()
+            .answer("seven", &undo_voice, current, &keep)
+            .is_err()
+    );
+}

@@ -2994,6 +2994,11 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let given = json!(args);
             if settings::is_asked_here(&name, &given) {
+                if name == pai_msgs::PUT_BACK
+                    && let Some(back) = pai_msgs::PutBack::read(&given)
+                {
+                    return settings::put_back(bus, &mut clients.kept.voice, &id, &back);
+                }
                 let (person, face) = (by.person.as_deref(), by.face.as_ref());
                 if pai_msgs::is_their_face(&name) {
                     return own_face::call(

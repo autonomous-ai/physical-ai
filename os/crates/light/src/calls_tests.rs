@@ -484,3 +484,30 @@ fn a_light_taken_back_is_answered_by_whether_there_was_one() {
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
 }
+
+#[test]
+fn put_back_waits_for_the_whole_previous_light_even_when_off() {
+    for was in [light("warm", 2), Light::new(false, "blue", 3).unwrap()] {
+        let mut rig = Rig::new();
+        rig.ring.publish_json(1, &was).unwrap();
+        let answer = rig.ask("first", "4");
+        rig.until(|_, asked| asked.then_some(()));
+        let after = rig.wanted();
+        rig.ring.publish_json(2, &after).unwrap();
+        assert_eq!(rig.until(|_, _| answer.try_recv().ok())["ok"], true);
+        rig.end();
+        let args = json!({"setting":"light","original":"first"});
+        let result = rig.call("second", pai_msgs::PUT_BACK, args.clone());
+        rig.until(|_, asked| asked.then_some(()));
+        assert_eq!(rig.wanted(), was);
+        assert!(result.try_recv().is_err());
+        rig.ring.publish_json(3, &was).unwrap();
+        assert_eq!(rig.until(|_, _| result.try_recv().ok())["ok"], true);
+        let end = rig.end();
+        assert_eq!(end.outcome, Went::Did);
+        assert_eq!(end.effect, Some(Effect::Changed));
+        let stale = rig.call("stale", pai_msgs::PUT_BACK, args);
+        assert_eq!(rig.until(|_, _| stale.try_recv().ok())["ok"], false);
+        assert_eq!(rig.wanted(), was);
+    }
+}
