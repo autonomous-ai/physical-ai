@@ -73,9 +73,9 @@ jobs:
           # For this branch alone: hands on the pads, in the computer's own time.
           set -o pipefail
           mkdir -p "$HOME/.m" && sudo mount -t tmpfs -o "mode=700,uid=$(id -u),gid=$(id -g),size=2g" tmpfs "$HOME/.m"
-          for n in $(seq "$MACHINE" 8 19); do
-            python3 -B -I os/tools/touch-plays/first_hand.py "$HOME/.m/p$n" "$n" os/target/release "$HOME/.p/p$n" | tee -a "$HOME/.p/first.txt"
-          done
+          part=$([ $((MACHINE % 2)) = 0 ] && echo short || echo stays)
+          python3 -B os/tools/touch-plays/night.py play "$HOME/.m/n$MACHINE" --bin os/target/release --part "$part" --seed "$MACHINE" | tee "$HOME/.p/night$MACHINE.txt"
+          mv "$HOME/.m/n$MACHINE" "$HOME/.p/"
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4
