@@ -1740,6 +1740,45 @@ async fn beside_a_radio_the_voice_is_told_which_words_are_the_callers() {
     assert!(asked.iter().all(|ask| ask.words.contains(words)));
 }
 
+/// The last reading of a line has another name than the first had, or no reading had the lamp's and others spoke before it was
+/// heard: whom it was said to is asked with that told, and once.
+#[tokio::test]
+async fn what_an_earlier_reading_had_and_where_the_name_was_are_told_as_whom_is_asked() {
+    let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]);
+    let mut lamp = Lamp::new("two-facts", Some(model.clone()));
+    let mut names = lamp
+        .bus
+        .publisher_declared(
+            pai_msgs::NameHeard::TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    lamp.room();
+    let start_us = monotonic_us();
+    for (last, words) in [
+        (false, "Hey Lamp. How long do eggs take?"),
+        (true, "Helen, how long do eggs take?"),
+    ] {
+        let line = json!({"line": "l-1", "final": last, "called": {"open": false}, "start_us": start_us, "words": words});
+        lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert!(lamp.settled("l-1").await.called.open);
+    heard_the_name(&mut names).await;
+    let line = json!({"line": "l-2", "final": true, "called": {"open": false}, "start_us": monotonic_us(),
+        "words": "Seven minutes for the rice. Hey ma'am, make your light green.",
+        "words_before_name": true, "name_in_line": {"word": 6}});
+    lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    assert!(lamp.settled("l-2").await.called.open);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 2);
+    let was = "the same sound was written: \"Hey Lamp. How long do eggs take?\"";
+    let near = "near the word \"ma'am,\" of this line";
+    assert!(asked[0].words.contains(was) && !asked[0].words.contains(near));
+    assert!(asked[1].words.contains(near) && !asked[1].words.contains("the same sound"));
+}
+
 /// The radio stays on after the first answer. No voice can be identified
 /// on the next call. Both requests have exactly the same words.
 #[tokio::test]

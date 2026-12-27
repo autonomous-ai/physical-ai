@@ -132,6 +132,10 @@ pub struct Heard {
     /// Nobody has said anything since, for so long: told only as the model is asked once more of a line that it took for
     /// somebody else's.
     pub unanswered: Option<Duration>,
+    /// The word the name was heard near, where others stand before it: they can be somebody else's.
+    pub name_near: Option<String>,
+    /// What an earlier reading of the same sound wrote, with the lamp's name in it, where the last one hasn't it.
+    pub read_before: Option<String>,
 }
 
 /// Room evidence for a provisional verdict. Keep neither the words of earlier
@@ -149,6 +153,8 @@ pub(crate) struct Room {
     noise: Option<u8>,
     oldest: Option<u64>,
     forgot_us: Option<u64>,
+    name_near: Option<String>,
+    read_before: Option<String>,
 }
 
 impl Sounds {
@@ -173,6 +179,8 @@ impl Room {
             && self.asked_with(&now.words)
             && self.noise == now.noise
             && self.overlap == now.overlap
+            && self.name_near == now.name_near
+            && self.read_before == now.read_before
             && self.saying == now.saying
             && self.turned == now.turned
             && self.view == now.view
@@ -239,6 +247,8 @@ impl Heard {
             words: self.words.clone(),
             saying: self.saying.clone(),
             overlap: self.overlap(),
+            name_near: self.name_near.clone(),
+            read_before: self.read_before.clone(),
             noise: noise_likelier(self.person_sure),
             turned: self.turned,
             view: self.view,
@@ -333,6 +343,14 @@ impl Heard {
             saying: None,
             so_far: None,
             unanswered: None,
+            name_near: (line.name_in_line)
+                .filter(|_| line.words_before_name)
+                .and_then(|name| {
+                    let words = line.words.as_deref()?;
+                    let near = words.split_whitespace().nth(usize::from(name.word))?;
+                    Some(near.to_owned())
+                }),
+            read_before: None,
         })
     }
 }
@@ -527,6 +545,20 @@ pub fn told(heard: &Heard) -> String {
             text,
             "{} ms {when} the start of this line you heard something much like your name: {score} of 100, and from {sure} you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.",
             at.unsigned_abs()
+        );
+        if let Some(near) = &heard.name_near {
+            let _ = writeln!(
+                text,
+                "It was near the word {} of this line. What stands before that was said first, and can be somebody else's.",
+                quoted(near)
+            );
+        }
+    }
+    if let Some(before) = &heard.read_before {
+        let _ = writeln!(
+            text,
+            "Heard as it was said, the same sound was written: {}",
+            quoted(before)
         );
     }
     if heard.sounds.stop {
@@ -911,6 +943,8 @@ mod tests {
             saying: None,
             so_far: None,
             unanswered: None,
+            name_near: None,
+            read_before: None,
         }
     }
 
@@ -1349,6 +1383,8 @@ mod tests {
             saying: None,
             so_far: None,
             unanswered: None,
+            name_near: None,
+            read_before: None,
         };
         assert_eq!(
             told(&heard),
@@ -1365,6 +1401,26 @@ mod tests {
         assert!(
             told(&first).starts_with("In view: nobody.\nSaid before, oldest first:\n- nothing\n")
         );
+    }
+
+    /// Where in the line the name was, and what an earlier reading had in its place, stand beside the sound of it.
+    #[test]
+    fn where_the_name_was_and_how_it_was_read_before_are_told() {
+        let line = |near: Option<&str>, before: Option<&str>| Heard {
+            sounds: Sounds {
+                name: Some((2_032, 0.98)),
+                ..Sounds::default()
+            },
+            name_near: near.map(str::to_owned),
+            read_before: before.map(str::to_owned),
+            ..logo()
+        };
+        let without = told(&line(None, None));
+        let with = told(&line(Some("mom."), Some("The rice is done. Hey Lamp, what's next?")));
+        let facts = "It was near the word \"mom.\" of this line. What stands before that was said first, and can be somebody else's.\n\
+             Heard as it was said, the same sound was written: \"The rice is done. Hey Lamp, what's next?\"\n";
+        assert_eq!(with.replace(facts, ""), without);
+        assert_ne!(with, without);
     }
 
     /// "Calen, what's the population of India now?" on the test lamp, 25 Dec: the name's sound was

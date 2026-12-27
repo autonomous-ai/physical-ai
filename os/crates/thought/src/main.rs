@@ -592,6 +592,7 @@ fn line_told(message: &Message, world: Option<&Value>, now_us: u64) -> Option<To
         "again",
         "person_sure",
         "words_before_name",
+        "name_in_line",
     ] {
         fields.remove(not_told);
     }
@@ -1941,6 +1942,7 @@ mod tests {
         line["again"] = "coming".into();
         line["person_sure"] = 5.into();
         line["words_before_name"] = true.into();
+        line["name_in_line"] = serde_json::json!({"word": 1});
         says.publish_json(2, &line).unwrap();
         let mut told = || {
             let message = lines.recv(Duration::from_secs(5)).unwrap().unwrap();

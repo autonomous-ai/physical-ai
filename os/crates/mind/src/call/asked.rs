@@ -124,6 +124,12 @@ pub(super) fn opening_at(text: &str, words_before_name: bool) -> Opening {
     }
 }
 
+/// Whether somebody calls the lamp by its name in `text`, wherever.
+pub(super) fn has_the_name(text: &str) -> bool {
+    (plain(text).windows(2))
+        .any(|pair| GREETINGS.contains(&pair[0].as_str()) && NAMES.contains(&pair[1].as_str()))
+}
+
 /// Where a greeting stands among the current words. Use the same address
 /// as the opening check. A mention alone locates nothing, nor do two possible calls.
 /// Only the greeting and name can go in the system note, never the surrounding speech.

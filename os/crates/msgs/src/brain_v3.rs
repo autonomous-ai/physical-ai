@@ -1257,7 +1257,8 @@ pub struct HearingLine {
     /// words they were.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub words_before_name: bool,
-    /// With `since_name`, a timed reading from the beginning of speech (0.412).
+    /// With `since_name`, a timed reading from the beginning of speech (0.412). With `words_before_name`, the same of the
+    /// whole line, when its words have their times: whom it was said to is asked with that.
     /// Older senders gave only the words from the name on, without this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name_in_line: Option<NameInLine>,
@@ -1437,14 +1438,14 @@ impl HearingLine {
             return invalid("until_us is a moment, of an open line's words".into());
         }
         if let Some(name) = self.name_in_line
-            && (!self.since_name
+            && (!(self.since_name || self.words_before_name)
                 || self
                     .words
                     .as_deref()
                     .and_then(|words| words.split_whitespace().nth(usize::from(name.word)))
                     .is_none())
         {
-            return invalid("name_in_line needs a word in the caller reading".into());
+            return invalid("name_in_line needs a word in a reading with words before the name".into());
         }
         if let Some((from, to)) = self.name_in_line.and_then(|name| name.after_words) {
             let words = self.words.as_deref().unwrap_or_default();

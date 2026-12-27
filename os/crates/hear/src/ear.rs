@@ -20,8 +20,8 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy, HearingHeard,
-    HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, OpenLine, OpenedBy,
-    RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice, WorldState,
+    HearingLine, HearingTurn, HearingWord, Level, MicrophoneSound, NameHeard, NameInLine, OpenLine,
+    OpenedBy, RoomSound, SetupLanguage, SpeakerPlayed, StopHeard, WhoseVoice, WorldState,
 };
 use std::{
     collections::VecDeque,
@@ -243,10 +243,18 @@ impl Ear {
     fn say_line(&mut self, line: &HearingLine) {
         let mut line = line.clone();
         if !line.since_name
-            && line.words.is_some()
+            && let Some(words) = &line.words
             && let Some((_, address)) = self.addresses.iter().find(|(id, _)| id == &line.line)
         {
-            line.words_before_name = address.words_before_name();
+            line.words_before_name = address.words_before_name_in(words);
+            // The mind is told where in these words it was called.
+            line.name_in_line = (address.word(words).filter(|_| line.words_before_name)).map(|word| {
+                NameInLine {
+                    word,
+                    before_other: None,
+                    after_other: None,
+                }
+            });
         }
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {

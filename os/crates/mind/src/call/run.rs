@@ -441,6 +441,8 @@ struct Beside<'a> {
     own: &'a Saying,
     /// Nobody has answered it, for so long: it is asked about once more.
     unanswered: Option<Duration>,
+    /// What an earlier reading of it wrote, with the lamp's name in it.
+    read_before: Option<String>,
 }
 
 impl Asking {
@@ -467,6 +469,7 @@ impl Asking {
                 .own
                 .so_far(world.happened.as_ref(), now_us, line.start_us),
             unanswered: beside.unanswered,
+            read_before: beside.read_before,
             ..heard
         };
         let room = heard.room(&world);
@@ -1031,6 +1034,8 @@ pub fn serve(
                     {
                         keep_begun.push(line.line.clone());
                     }
+                    let read_before =
+                        call.read_before(&line.line, line.words.as_deref().unwrap_or_default());
                     call.words_in(&line, now_us, |sounds| {
                         let seen = as_seen(bus, line.clone());
                         let world = room_now(bus)?;
@@ -1038,6 +1043,7 @@ pub fn serve(
                         let (from, to) = said_from(&seen, now_us);
                         heard.saying = own.between(from, to);
                         heard.sounds = sounds;
+                        heard.read_before = read_before;
                         Some(heard.room(&world))
                     });
                     // Why a near hearing called or didn't: how its words open, by
@@ -1293,6 +1299,7 @@ pub fn serve(
             let talk = (call.if_for_me(&line.line, now_us))
                 .filter(|_| pause.first)
                 .and_then(|yes| aloud::line_of(line.clone(), &yes));
+            let read_before = call.read_before(&line.line, line.words.as_deref().unwrap_or_default());
             let asked_whom = !pause.to_whom
                 || asking.is_some_and(|asking| {
                     let beside = Beside {
@@ -1300,6 +1307,7 @@ pub fn serve(
                         saying,
                         own: &own,
                         unanswered: None,
+                        read_before,
                     };
                     let Some(room) =
                         asking.ask(bus, line, now_us, &questions, talk.clone(), beside)
@@ -1372,6 +1380,7 @@ pub fn serve(
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
             let sounds = call.sounds(&id);
+            let read_before = line.and_then(|line| call.read_before(&id, line.words.as_deref()?));
             let asked = asking.zip(line).filter(|(asking, line)| {
                 let (from_us, until_us) = said_from(line, now_us);
                 let beside = Beside {
@@ -1379,6 +1388,7 @@ pub fn serve(
                     saying: own.between(from_us, until_us),
                     own: &own,
                     unanswered: None,
+                    read_before,
                 };
                 asking
                     .ask(bus, line, now_us, &questions, talk.clone(), beside)
@@ -1412,6 +1422,7 @@ pub fn serve(
                 saying: own.between(line.start_us, until_us),
                 own: &own,
                 unanswered: Some(Duration::from_micros(now_us.saturating_sub(until_us))),
+                read_before: call.read_before(&id, line.words.as_deref().unwrap_or_default()),
             };
             let asked = asking.filter(|asking| {
                 asking

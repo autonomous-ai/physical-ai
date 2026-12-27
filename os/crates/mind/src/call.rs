@@ -373,6 +373,8 @@ struct Line {
     words_known_us: u64,
     /// The line with the newest words of it, while they speak on, that nobody was asked about yet.
     so_far: Option<HearingLine>,
+    /// The last reading of its sound that had the lamp's name.
+    named_in: Option<String>,
     /// The model is asked about words before those ([`Call::so_far_to_ask`]).
     so_far_asked: bool,
     /// Its words so far sounded as if they were for the lamp.
@@ -527,6 +529,7 @@ impl Call {
             word_said: None,
             words_known_us: 0,
             so_far: None,
+            named_in: None,
             so_far_asked: false,
             seems: false,
             missed: false,
@@ -647,10 +650,12 @@ impl Call {
         // They open with the name, but the line is whoever's was speaking before it.
         if heard.since_name {
             self.turn(&heard.line, TurnState::Speaking, heard.start_us);
+            self.keeps_the_name(heard);
             self.beside.push(heard.clone());
             return;
         }
         self.opens_so_far(heard);
+        self.keeps_the_name(heard);
         let Some(until_us) = heard.until_us else {
             self.goes_on(heard);
             return;
@@ -1465,6 +1470,7 @@ impl Call {
             return;
         };
         let speaks = self.speaks();
+        self.keeps_the_name(heard);
         let line = &mut self.lines[index];
         if line.settled {
             return;
@@ -1888,6 +1894,21 @@ impl Call {
         self.best_hearing(line)
             .map(|(_, score)| score)
             .filter(|&score| score < LEAST_SCORE)
+    }
+
+    /// A later reading can lose the name, or everything from it on: what this one wrote stays a fact of the line.
+    fn keeps_the_name(&mut self, heard: &HearingLine) {
+        let words = (heard.words.as_deref()).filter(|words| asked::has_the_name(words));
+        let line = self.lines.iter_mut().find(|line| line.id == heard.line);
+        if let Some((line, words)) = line.zip(words) {
+            line.named_in = Some(words.to_owned());
+        }
+    }
+
+    /// What an earlier reading of `line` wrote, with the lamp's name in it. None if the name is in its `words` too.
+    pub fn read_before(&self, line: &str, words: &str) -> Option<String> {
+        let line = self.lines.iter().find(|known| known.id == line)?;
+        (line.named_in.clone()).filter(|_| !asked::has_the_name(words))
     }
 
     /// What was heard in `line`'s sound beside its words, for the model that is asked about it.

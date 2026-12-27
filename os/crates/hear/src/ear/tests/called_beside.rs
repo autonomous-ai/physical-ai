@@ -392,6 +392,7 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
     }
     let over = over.unwrap();
     assert!(over.words_before_name);
+    assert!(over.name_in_line.is_some(), "the mind can ask whose they are");
     assert!(over.line.ends_with("-line-1"), "{}", over.line);
     assert!(u64::from(over.sound.unwrap().for_ms) >= 6_000);
 }
