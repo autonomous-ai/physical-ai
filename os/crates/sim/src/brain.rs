@@ -1904,7 +1904,7 @@ mod tests {
         heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
         let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
         let told: HearingLine = told.parse().unwrap();
-        assert_eq!((told.line, told.start_us), (open.line, open.since_us));
+        assert_eq!((&told.line, told.start_us), (&open.line, open.since_us));
         // With the privacy slide closed nothing is heard: the line is on no topic of the stream's.
         let mut privacy = bus
             .publisher_declared(
