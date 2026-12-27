@@ -29402,7 +29402,15 @@ impl Senses for OverThePage {
 async fn a_skill_that_looks_answers_with_the_picture() {
     const CHECK: &str = "check_my_work";
     const NOTE: &str = "Say what is right, then point to the first line that goes wrong.";
-    let turning = vec![Some(false), Some(true), Some(true), Some(false)];
+    // Its glance at who called ends just before the pose begins: a picture between the two shows no page.
+    let (moves, still) = (Some(true), Some(false));
+    let turning = [
+        vec![moves; 5],
+        vec![still; 10],
+        vec![moves; 30],
+        vec![still],
+    ]
+    .concat();
     for (what, picture, moves) in [
         ("seen", Ok(&b"the page"[..]), turning.clone()),
         ("there already", Ok(&b"the page"[..]), vec![Some(false)]),
@@ -29460,6 +29468,7 @@ async fn a_skill_that_looks_answers_with_the_picture() {
                 text.contains(NOTE) && !text.contains("was moving"),
                 "{what}: {text}"
             );
+            assert_eq!(senses.1.lock().unwrap().len(), 1, "{what}: before its rest");
             // The newest from before the head came to rest isn't it.
             assert!(senses.0.2.load(Ordering::SeqCst) > 0);
         } else {

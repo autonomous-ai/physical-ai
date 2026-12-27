@@ -5190,14 +5190,14 @@ impl Mind {
         let senses = self.senses.clone();
         let rests = tokio::task::spawn_blocking(move || {
             let began = std::time::Instant::now();
-            let mut turned = false;
             while began.elapsed() < see::ARRIVED {
                 match senses.body_moves() {
                     // Nobody says how it stands: the picture tells whether the head moved.
                     None => return None,
-                    Some(true) => turned = true,
-                    Some(false) if turned || began.elapsed() >= see::BEGINS => return Some(true),
-                    Some(false) => {}
+                    // Before a pose can have begun, what moved was its glance at who called, and a
+                    // head that is still again has not gone down yet.
+                    Some(false) if began.elapsed() >= see::BEGINS => return Some(true),
+                    Some(_) => {}
                 }
                 std::thread::sleep(see::FRAME);
             }
