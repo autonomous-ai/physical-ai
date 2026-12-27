@@ -3850,3 +3850,21 @@ fn said_to_is_optional_and_only_for_settled_lines_not_addressed_to_the_lamp() {
     v["called"] = json!({"open":true,"why":"name"});
     assert!(check(&v).is_err());
 }
+
+/// Whether a skill's line fits is asked in one form (contract 0.394), and anything else in its place is refused.
+#[test]
+fn whether_a_line_fits_is_asked_in_one_form() {
+    use pai_msgs::LineFits;
+    let of = |body: serde_json::Value| LineFits::of(&body);
+    let line = of(serde_json::json!({"fits": {"id": "a-1", "words": "Time for a break."}}));
+    assert_eq!(line.unwrap().unwrap().id, "a-1");
+    assert!(of(serde_json::json!({"impulses": []})).is_none());
+    for bad in [
+        serde_json::json!({"fits": {"id": "a 1", "words": ""}}),
+        serde_json::json!({"fits": {"id": "a-1"}}),
+        serde_json::json!({"fits": {"id": "a-1", "words": "x", "who": "p"}}),
+        serde_json::json!({"fits": {"id": "a-1", "words": "x".repeat(100_000)}}),
+    ] {
+        assert!(of(bad).unwrap().is_err());
+    }
+}
