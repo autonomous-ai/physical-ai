@@ -9332,6 +9332,44 @@ async fn the_next_exchange_reads_the_job_change_by_ask() {
 }
 
 #[test]
+fn the_last_exchange_keeps_only_the_public_measurements_for_an_unnamed_speaker() {
+    let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
+    let call = Call {
+        id: "v".into(),
+        name: "set_setting".into(),
+        args: quieter_asked(),
+    };
+    let answer = json!({"ok":true,"state":"done","thing":"your volume","was":60,"now":40});
+    mind.held
+        .did("l-1", 1, vec![("d-1-a1".into(), call, answer)]);
+    let own = [Own {
+        ago: Duration::ZERO,
+        theirs: false,
+        by: Sayer::default(),
+        text: "Okay.".into(),
+        cut: false,
+        as_is: false,
+        of: vec!["l-1".into()],
+        unheard: String::new(),
+    }];
+    for (reference, public) in [("d-1-a1", true), ("other", false)] {
+        let world = json!({"happened":{"n":1,"entries":[{
+            "n":1,"kind":"outcome","at_us":2,"since_us":2,"ref":reference,
+            "went":{"who":"voice","what":"set_setting.volume","outcome":"did","effect":"changed",
+                    "changes":[{"thing":"your volume","was":60,"now":40}]}
+        }]}});
+        let talk = mind.as_talk(&own, &Sayer::default(), Some(&world));
+        let result: Value = serde_json::from_str(talk[1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(result["was"] == 60, public, "{result}");
+        assert_eq!(result["now"] == 40, public, "{result}");
+        let list = mind.deeds(&Sayer::default(), Some(&world));
+        if public {
+            assert_eq!(list.matches("your volume: 60 -> 40").count(), 1, "{list}");
+        }
+    }
+}
+
+#[test]
 fn a_job_refused_before_dispatch_still_has_a_call() {
     let (mind, _, _) = tasked(vec![], &Handed::answering(Ok(())));
     let call = Call {

@@ -4574,7 +4574,7 @@ fn a_talk_is_told_once_in_order_with_its_words() {
     .ended(
         "voice",
         T0 + 3 * S,
-        act("a-1", "say.mind", "did", T0 + 3 * S),
+        voice_end("a-1", "say.mind", "did", T0 + 3 * S),
     )
     .feed(
         Input::Line,
@@ -4992,9 +4992,35 @@ fn a_cut_answers_end_gives_way_to_its_words_when_they_come() {
     assert_cut_by_a_person(&run.world.happened().entries[0]);
 }
 
-fn cut_end(ask: &str, at: u64) -> Value {
-    let mut end = act(ask, "say.mind", "cut", at);
+fn voice_end(ask: &str, what: &str, went: &str, at: u64) -> Value {
+    let mut end = act(ask, what, went, at);
     end["who"] = json!("voice");
+    end
+}
+
+#[test]
+fn a_spoken_talk_gives_way_to_its_words_but_a_missed_talk_and_a_volume_change_stay() {
+    let mut run = Replay::new();
+    run.ended("act", T0, voice_end("a-1", "talk", "did", T0));
+    run.ended("act", T0 + S, voice_end("a-2", "talk", "dropped", T0 + S));
+    run.ended(
+        "voice",
+        T0 + 2 * S,
+        voice_end("a-3", "volume_down", "did", T0 + 2 * S),
+    );
+    let list = run.world.happened();
+    let ends: Vec<_> = list
+        .entries
+        .iter()
+        .filter_map(|e| e.went.as_ref())
+        .map(|w| w.what.as_str())
+        .collect();
+    assert_eq!(ends, ["talk", "volume_down"]);
+    assert_eq!(list.entries[0].r#ref.as_deref(), Some("a-2"));
+}
+
+fn cut_end(ask: &str, at: u64) -> Value {
+    let mut end = voice_end(ask, "say.mind", "cut", at);
     end["by"] = json!("person");
     end["heard"] = json!(12);
     end
@@ -5058,7 +5084,7 @@ fn a_say_that_was_not_said_is_an_outcome() {
     let mut at = T0;
     let mut end = |run: &mut Replay, ask: &str, went: &str| {
         at += S;
-        run.ended("voice", at, act(ask, "say", went, at));
+        run.ended("voice", at, voice_end(ask, "say", went, at));
     };
     end(&mut run, "a-1", "dropped");
     end(&mut run, "a-2", "cut");
