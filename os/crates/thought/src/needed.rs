@@ -263,7 +263,7 @@ impl Facts<'_> {
             (None, false) if began.is_some_and(|began| did < began) => {
                 (format!("you did it {ago} ago, since that began"), false)
             }
-            (None, false) => (format!("you did it {ago} ago"), true),
+            (None, false) => (format!("you did it {ago} ago, before that began"), true),
         };
         all.push(Held {
             text,
