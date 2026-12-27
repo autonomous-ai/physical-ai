@@ -4019,6 +4019,32 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
     assert_eq!(picks[0].act_request().unwrap().at_us, 60_000_000);
 }
 
+/// A pat while an older question is still thought about: that one goes, and it is asked anew with the pat. A
+/// skill for a pat waited until the model had thought to its end, up to half a minute.
+#[tokio::test]
+async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
+    let pats = skill("purr", "Purrs, for somebody who pats its head.", &[], false);
+    let (model, mut stream) = Picks::stream(&["none", "purr"], &[pats]);
+    // The pat goes to a step, and the question is asked beside it, without the pat.
+    let pat = Fresh {
+        events: vec!["petted (head)".into()],
+        ..Fresh::default()
+    };
+    let _ = stream.poll(60_000_000, &awake(), pat);
+    let asked = model.asked();
+    assert!(
+        asked.len() == 1 && !asked[0].contains("petted"),
+        "{asked:?}"
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    // The step has taken it, and the question's answer, "none", knew nothing of it.
+    let picks = picked(&mut stream, 61_000_000, &awake(), Fresh::default()).await;
+    let asked = model.asked();
+    assert_eq!(picks.len(), 1, "{asked:?}");
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[1].contains("petted (head)"), "{asked:?}");
+}
+
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
 /// minutes that pass change nothing, somebody who comes does.
 #[tokio::test]
