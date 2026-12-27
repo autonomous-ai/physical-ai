@@ -154,6 +154,7 @@ jobs:
           name: brain-v3-scenes-build
           path: |
             /home/runner/.p/**/check.log
+            /home/runner/.p/**/drops.txt
             /home/runner/.p/**/chain.log
             /home/runner/.p/**/chain.json
             /home/runner/.p/**/sim.log
@@ -760,6 +761,7 @@ jobs:
           name: brain-v3-scenes-${{ matrix.part }}
           path: |
             /home/runner/.p/**/check.log
+            /home/runner/.p/**/drops.txt
             /home/runner/.p/**/chain.log
             /home/runner/.p/**/chain.json
             /home/runner/.p/**/sim.log

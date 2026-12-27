@@ -12,7 +12,7 @@
 //! - `pai-schedule` is told it was said once it was heard to its end, or ended by the person's stop,
 //!   and then lets it go. Cut or never begun, it is still due, and is asked under a new id.
 //! - Begun and cut, whether they have had it is the model's to judge: from the words that were heard,
-//!   by one question of its own before the next telling ([`HAD`]). So it is of an answer that was
+//!   by a question before the next telling ([`HAD`] or [`HAD_RESULT`]). So it is of an answer that was
 //!   made knowing it, once that is over, and of a paraphrased work result even after
 //!   playback completed. Where nobody told which were
 //!   heard, it is told that it was cut and how often, and keeps quiet if they have had it.
@@ -114,6 +114,15 @@ maybe cut short, and maybe about other things too. Would someone who heard only 
 that this one is due? Words that tell only of another one, however like it, don't tell this one. \
 The end of the sentence may be missing; what counts is whether the thing itself came across. Answer \
 with one word: yes or no.";
+
+/// A report may be much more than the person asked for. Judge the words
+/// against their request, including when only the short answer was heard.
+const HAD_RESULT: &str = "A small lamp on a desk gave a person's request to an agent, and the agent \
+has answered. You are given what they asked for, the agent's whole answer, and the lamp's words that \
+they heard: often only the short of it, maybe cut short, maybe in another language. Does somebody \
+who heard only those words know what they had asked for? They needn't have heard the rest of the \
+answer. Words that only say that it is done, or that the lamp looked, don't tell it. Answer with \
+one word: yes or no.";
 
 /// The one that is due, as it is asked and said.
 pub(crate) struct Owed {
@@ -465,6 +474,7 @@ fn quoted(item: &Value) -> String {
 
 /// How work stands that waits for the person.
 const WAITS: &str = "waits for your answer";
+const DONE: &str = "is done";
 
 /// Who does it: a skill or other work.
 fn by(skill: bool) -> &'static str {
@@ -483,7 +493,7 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
         (WorkStatus::Failed, _) => "failed",
         (WorkStatus::Unsure, _) => crate::work::UNSURE,
         (WorkStatus::Stopped, _) => crate::work::STOPPED,
-        _ => "is done",
+        _ => DONE,
     };
     let words = |words: &Option<String>| words.clone().filter(|_| theirs);
     let mut by = by(work.skill.is_some()).to_owned();
@@ -873,7 +883,9 @@ impl Owed {
 
     /// An ask ended. A person can stop it, and the hearing check can settle it
     /// when the result was paraphrased or its delivery cut short.
-    fn ended(&mut self, end: &RobotOutcome) {
+    /// Returns whether the whole utterance played, even when a shorter
+    /// delivery could settle what the lamp owed.
+    fn ended(&mut self, end: &RobotOutcome) -> bool {
         use crate::moment::quiet::{ALREADY_SAID, LATE, MODEL, NO_WORDS, UNSAID};
         let why = end.why.as_deref().unwrap_or_default();
         // Its words had no sound in them, "…": the voice came to their end, and nobody heard a thing.
@@ -942,6 +954,7 @@ impl Owed {
         if !self.said {
             self.anew();
         }
+        complete
     }
 
     /// Asked under a new id from now on.
@@ -1056,9 +1069,31 @@ fn begun(times: u32) -> String {
     )
 }
 
-/// What [`HAD`] is asked of: `item`, what else the words were to tell, and the words `heard`.
-fn had_of(item: &Value, heard: &[HeardOf]) -> String {
+/// For a finished job, ask whether the person got their answer. For reminders
+/// and other news, keep the question about the occurrence and its companions.
+fn had_of(item: &Value, heard: &[HeardOf]) -> (&'static str, String) {
     let quoted = |words: &str| format!("\"{}\"", words.replace('"', "'"));
+    let words = heard.iter().map(|of| {
+        let cut = if of.cut { " (cut short)" } else { "" };
+        format!("{}{cut}", quoted(&of.words))
+    });
+    let words = words.collect::<Vec<_>>().join(", then ");
+    if item["kind"] == WORK
+        && item["stands"] == DONE
+        && let Some(asked) = item["asked"].as_str().filter(|s| !s.trim().is_empty())
+        && let Some(answer) = item["text"].as_str().filter(|s| !s.trim().is_empty())
+    {
+        let asked = quoted(asked);
+        let answer = quoted(answer);
+        return (
+            HAD_RESULT,
+            format!(
+                "What they asked for: {asked}\nThe agent's whole answer: {answer}\n\
+                 All that they heard from the lamp: {words}\n\
+                 They wanted this: {asked}\nDid what they heard give them that?"
+            ),
+        );
+    }
     let named = |item: &Value| {
         let kind = item["kind"].as_str().unwrap_or("reminder");
         match item["text"].as_str().unwrap_or_default().trim() {
@@ -1105,13 +1140,11 @@ fn had_of(item: &Value, heard: &[HeardOf]) -> String {
     } else {
         format!("\nDue as well, each a thing of its own: {others}")
     };
-    let heard = heard.iter().map(|of| {
-        let cut = if of.cut { " (cut short)" } else { "" };
-        format!("{}{cut}", quoted(&of.words))
-    });
-    let heard = heard.collect::<Vec<_>>().join(", then ");
     let what = named(item);
-    format!("What is due: {what}{beside}\nHeard of the lamp's words: {heard}")
+    (
+        HAD,
+        format!("What is due: {what}{beside}\nHeard of the lamp's words: {words}"),
+    )
 }
 
 /// How the world view's `self` says the asks that begin with `begins` went, the oldest first: what
@@ -1424,7 +1457,7 @@ impl Mind {
     }
 
     /// Whether they have had what the talk `id` is to tell, by the words they heard while it was due
-    /// ([`HAD`]) after a cut, an answer made knowing it, or a job result in the lamp's own words.
+    /// ([`HAD`] or [`HAD_RESULT`]) after a cut, an answer made knowing it, or a job result in the lamp's own words.
     /// With no clear yes it is told: better once more than never.
     pub(crate) async fn had_it(&self, id: &str) -> bool {
         let asked = self.owed.lock().ok().and_then(|mut owed| {
@@ -1455,10 +1488,10 @@ impl Mind {
             // progress preview would make the full result look like a second job.
             to_ask.then(|| (had_of(&owed.uncut(), &owed.heard), owed.heard.len()))
         });
-        let Some((asked, of)) = asked.filter(|_| !self.senses.voice_away()) else {
+        let Some(((system, asked), of)) = asked.filter(|_| !self.senses.voice_away()) else {
             return false;
         };
-        let ask = Ask::line(HAD, &asked, Vec::new()).of("whether they have had it", A_WORD);
+        let ask = Ask::line(system, &asked, Vec::new()).of("whether they have had it", A_WORD);
         let had = match crate::for_me::one_word(&*self.model, ask).await {
             Ok(word) => word.eq_ignore_ascii_case("yes"),
             Err(why) => {
@@ -2180,13 +2213,12 @@ impl Mind {
             };
             let before = one.heard.len();
             let companions = std::mem::take(&mut one.companions);
-            one.ended(&end);
-            // Delivery, not settlement: a cut, a person's stop, or an answer that included
-            // the reminder may also settle it. None of those is an unanswered call.
-            if one.of.rings()
+            let complete = one.ended(&end);
+            // A stop can settle the reminder. Only a complete wake-up call
+            // gives the thinking a chance to ask for another one.
+            if complete
+                && one.of.rings()
                 && one.item["wake"] == true
-                && end.outcome == Went::Did
-                && end.heard != Some(0)
                 && end.at_us > forgot
                 && !one.sent.is_empty()
                 && let Some(due_unix_ms) = one.item["due_unix_ms"].as_i64()
@@ -2851,6 +2883,43 @@ mod tests {
         assert_eq!(room.said.lock().unwrap().len(), 2);
         assert_eq!(model.asked().len(), 2);
         assert_eq!(acks(&room), 1);
+    }
+
+    #[tokio::test]
+    async fn the_first_two_words_of_a_wake_call_are_not_the_whole_call() {
+        for refused in [false, true] {
+            let (room, mind, _) = lamp(vec![
+                Turn::says(&["Good morning. ", "Time to wake up for your train."])
+                    .every(Duration::from_millis(700)),
+                Turn::says(&["no"]),
+                Turn::says(&["Time to wake up for your train."]),
+            ]);
+            room.wake.store(true, Ordering::SeqCst);
+            room.no_rest.store(refused, Ordering::SeqCst);
+            mind.due(&one(1));
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            assert_eq!(room.said.lock().unwrap().len(), if refused { 1 } else { 2 });
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.due(&one(1));
+            assert_eq!(acks(&room), usize::from(!refused));
+            assert_eq!(mind.talk.lock().unwrap().rang.is_some(), !refused);
+            if refused {
+                room.no_rest.store(false, Ordering::SeqCst);
+                let next = room.asked.lock().unwrap().last().unwrap().clone();
+                assert_ne!(first.id, next.id);
+                assert!(worded(&mind, &next).await.said);
+                assert_eq!(
+                    room.said.lock().unwrap().last().unwrap(),
+                    "Time to wake up for your train."
+                );
+                assert!(mind.talk.lock().unwrap().rang.is_none());
+                *room.end.lock().unwrap() = Some((Went::Did, None));
+                mind.due(&one(1));
+                assert_eq!(acks(&room), 1);
+                assert!(mind.talk.lock().unwrap().rang.is_some());
+            }
+        }
     }
 
     #[tokio::test]
@@ -3586,6 +3655,39 @@ mod tests {
 
     const ANA: &str = "p-0123456789abcdef";
 
+    #[test]
+    fn only_an_answer_to_a_known_request_uses_the_job_question() {
+        let heard = [
+            HeardOf {
+                written_us: 5,
+                words: "I checked".into(),
+                cut: true,
+                with: vec![],
+            },
+            HeardOf {
+                written_us: 9,
+                words: "Nine tomorrow.".into(),
+                cut: false,
+                with: vec![],
+            },
+        ];
+        let mut item =
+            json!({"kind": WORK, "stands": DONE, "asked": "When?", "text": "Nine tomorrow."});
+        let (system, prompt) = had_of(&item, &heard);
+        assert_eq!(system, HAD_RESULT);
+        assert!(prompt.contains(r#""I checked" (cut short), then "Nine tomorrow.""#));
+        for stands in [WAITS, "failed", crate::work::STOPPED] {
+            item["stands"] = stands.into();
+            assert_eq!(had_of(&item, &heard).0, HAD);
+        }
+        item["stands"] = DONE.into();
+        for field in ["asked", "text"] {
+            let mut missing = item.clone();
+            missing[field] = Value::Null;
+            assert_eq!(had_of(&missing, &heard).0, HAD);
+        }
+    }
+
     /// One piece of work Ana asked for, its word `untold`.
     fn works(untold: Option<u64>) -> TasksProgress {
         let now: TasksProgress = serde_json::from_value(json!({"store_id": "0a1b2c3d".repeat(4),
@@ -4248,7 +4350,14 @@ mod tests {
             mind.work(&now);
             assert_eq!(room.asked.lock().unwrap().len(), 2);
             assert_eq!(room.said.lock().unwrap().len(), 2);
-            assert_eq!(model.asked().iter().filter(|a| a.system == HAD).count(), 1);
+            assert_eq!(
+                model
+                    .asked()
+                    .iter()
+                    .filter(|a| a.system == HAD_RESULT)
+                    .count(),
+                1
+            );
             assert_eq!(room.told.lock().unwrap().len(), 1);
         }
     }
@@ -4354,7 +4463,15 @@ mod tests {
         assert!(room.told.lock().unwrap().is_empty());
         let review = room.asked.lock().unwrap().last().unwrap().clone();
         assert!(!worded(&mind, &review).await.said);
-        assert_eq!(model.asked()[1].system, HAD);
+        let calls = model.asked();
+        assert_eq!(calls[1].system, HAD_RESULT);
+        assert_eq!(
+            calls[1].messages.last().unwrap()["content"],
+            "What they asked for: \"trains to Hanoi\"\n\
+             The agent's whole answer: \"The night train is the cheapest.\"\n\
+             All that they heard from the lamp: \"Your trains: take the night one.\"\n\
+             They wanted this: \"trains to Hanoi\"\nDid what they heard give them that?"
+        );
         *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::ALREADY_SAID)));
         mind.work(&works(Some(3)));
         assert_eq!(room.said.lock().unwrap().len(), 1);
@@ -4515,11 +4632,12 @@ mod tests {
         let next = room.asked.lock().unwrap().last().unwrap().clone();
         assert!(worded(&mind, &next).await.said);
         let asked = model.asked();
-        assert_eq!(asked[1].system, HAD);
+        assert_eq!(asked[1].system, HAD_RESULT);
         let question = asked[1].messages.last().unwrap()["content"]
             .as_str()
             .unwrap();
         assert!(question.contains("last train leaves at nine"), "{question}");
+        assert!(question.contains("(cut short)"), "{question}");
         assert!(!question.contains("Due as well"), "{question}");
         assert!(room.told.lock().unwrap().is_empty());
     }

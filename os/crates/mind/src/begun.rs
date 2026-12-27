@@ -21,7 +21,7 @@ use crate::{
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 /// What the talker reads before its first ask of the model.
@@ -192,7 +192,8 @@ impl Room {
             light: light.map(|light| pai_msgs::WorldLight {
                 since_us: None,
                 ask: None,
-                asked_by: None,
+                // Whether somebody asked for it is told, who it was not.
+                asked_by: light.asked_by.map(|_| String::new()),
                 drawn: true,
                 ..light
             }),
@@ -264,6 +265,11 @@ struct Around {
     calls: u64,
     whose: Whose,
     room: Room,
+    /// The jobs handed over that the room doesn't show yet: being prepared, or not answered by the task service. One that
+    /// comes to nothing there leaves the room as it was.
+    jobs: Vec<String>,
+    /// The skills that are off or paused.
+    paused: Vec<crate::acts::SkillState>,
 }
 
 impl Around {
@@ -277,6 +283,10 @@ impl Around {
             // The answer before did something behind its words since ([`crate::undone`]): told without it, this one would do
             // it again.
             Some("something_done")
+        } else if self.jobs != now.jobs {
+            Some("a_job")
+        } else if self.paused != now.paused {
+            Some("a_skill")
         } else {
             self.room.told_otherwise(&now.room)
         }
@@ -296,6 +306,27 @@ fn after(came: Option<Piece>, mut rest: mpsc::Receiver<Piece>) -> mpsc::Receiver
                 piece = rest.recv() => piece,
                 () = out.closed() => return,
             };
+        }
+    });
+    pieces
+}
+
+/// What `rest` brings, and `there` once any of it is an answer.
+fn telling(mut rest: mpsc::Receiver<Piece>, there: watch::Sender<bool>) -> mpsc::Receiver<Piece> {
+    let (out, pieces) = mpsc::channel(rest.max_capacity());
+    tokio::spawn(async move {
+        loop {
+            let next = tokio::select! {
+                piece = rest.recv() => piece,
+                () = out.closed() => return,
+            };
+            let Some(piece) = next else { return };
+            if matches!(piece, Piece::Text(_) | Piece::Calls(_)) {
+                there.send_replace(true);
+            }
+            if out.send(piece).await.is_err() {
+                return;
+            }
         }
     });
     pieces
@@ -322,6 +353,8 @@ pub(crate) struct Beginning {
     at: Instant,
     around: Around,
     task: JoinHandle<Begun>,
+    /// Whether the model has given anything of it ([`Mind::begun_comes`]).
+    there: watch::Receiver<bool>,
 }
 
 impl Beginning {
@@ -366,11 +399,15 @@ impl Mind {
                 _ => {}
             }
         }
-        let around = self.around(
-            &line,
-            self.senses.world().as_ref(),
-            self.senses.speech_settings(),
-        );
+        self.begin_now(line, runtime);
+    }
+
+    /// [`Self::begin`], for a line that is known to be for the lamp, whomever it called.
+    pub(crate) fn begin_now(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
+        let now = self.senses.speech_settings();
+        // Which skills are paused may have to be asked for, and nobody waits here: it is held against once the answer is
+        // taken up.
+        let around = self.around(&line, self.senses.world().as_ref(), now, &[]);
         if let Ok(mut begun) = self.begun.lock() {
             if let Some(at) = begun.iter().position(|begun| begun.line.line == line.line) {
                 // More was said since it was begun at a pause: that one answers half a line.
@@ -382,12 +419,14 @@ impl Mind {
                 begun.remove(at);
             }
             let (mind, of) = (Arc::clone(self), line.clone());
-            let task = runtime.spawn(async move { mind.begun(of).await });
+            let (tells, there) = watch::channel(false);
+            let task = runtime.spawn(async move { mind.begun(of, tells).await });
             begun.push_back(Beginning {
                 line,
                 at: Instant::now(),
                 around,
                 task,
+                there,
             });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
@@ -397,8 +436,24 @@ impl Mind {
     }
 
     /// What is around `line` now, as `world` tells it.
-    fn around(&self, line: &Line, world: Option<&Value>, speech: String) -> Around {
+    fn around(
+        &self,
+        line: &Line,
+        world: Option<&Value>,
+        speech: String,
+        skills: &[crate::acts::SkillState],
+    ) -> Around {
+        let shown = world.and_then(work::of).unwrap_or_default();
+        let unanswered = self.tasks.iter().flat_map(|tasks| tasks.unanswered());
+        let mut jobs: Vec<String> = (self.preparing().into_iter().chain(unanswered))
+            .map(|ask| ask.id)
+            .filter(|id| !shown.iter().any(|job| job.ask.as_ref() == Some(id)))
+            .collect();
+        jobs.sort();
+        jobs.dedup();
         Around {
+            jobs,
+            paused: crate::acts::paused(skills, clock::now_us()),
             forgot_us: self.senses.forgot_us(),
             calls: self.held.calls(),
             whose: whose(line, world),
@@ -406,7 +461,7 @@ impl Mind {
         }
     }
 
-    async fn begun(&self, line: Line) -> Begun {
+    async fn begun(&self, line: Line, there: watch::Sender<bool>) -> Begun {
         let (at, forgot_us) = (Instant::now(), self.senses.forgot_us());
         let calls = self.held.calls();
         // The answer before may stand still under these very words. Its end tells how much of it was heard, and comes
@@ -421,14 +476,22 @@ impl Mind {
         let around = Around {
             forgot_us,
             calls,
-            ..self.around(&line, read.world.as_ref(), read.speech.clone())
+            ..self.around(
+                &line,
+                read.world.as_ref(),
+                read.speech.clone(),
+                &read.skill_states,
+            )
         };
         let left = self.look_at_left(&line, read.world.as_ref(), stands.as_ref());
         // Begun before anybody knows who says the answer: taken to be the mind's own to say.
         let care = self.care_for(&line);
         let first = self.first(&line, read, &left, &care);
         let by = By::default();
-        let pieces = (self.model).ask_telling(first.ask.clone(), by.taken());
+        let pieces = telling(
+            (self.model).ask_telling(first.ask.clone(), by.taken()),
+            there,
+        );
         let judging = match left.questions.first() {
             Some(asked) => {
                 let person = first.person.as_deref();
@@ -481,6 +544,20 @@ impl Mind {
         begun.remove(at)
     }
 
+    /// Returns once the model gives something of the talk begun for `line`. Never where none is, or it gives nothing.
+    pub(crate) async fn begun_comes(&self, line: &str) {
+        let there = self.begun.lock().ok().and_then(|begun| {
+            let of = begun.iter().find(|begun| begun.line.line == line);
+            of.map(|begun| begun.there.clone())
+        });
+        if let Some(mut there) = there
+            && there.wait_for(|there| *there).await.is_ok()
+        {
+            return;
+        }
+        std::future::pending().await
+    }
+
     /// Whether a talk begun for `line` still waits for its verdict.
     pub(crate) fn has_a_talk_begun(&self, line: &str) -> bool {
         self.begun
@@ -522,7 +599,11 @@ impl Mind {
         // Read again before what is left is taken: a forget read with them empties it.
         // The eyes may have known who it is only since: a pause can last.
         let answering = of(line);
-        let (mut own, world) = tokio::join!(self.last_lines(&answering), self.world());
+        let (mut own, world, (skills, _)) = tokio::join!(
+            self.last_lines(&answering),
+            self.world(),
+            self.skills_listed()
+        );
         let left = self.take_left(line, world.as_ref(), answer);
         let care = self.care_for(line);
         // How the answer before ended is compared by itself ([`Line::cut`]): what was heard of it is no news besides.
@@ -545,7 +626,12 @@ impl Mind {
         } else if begun.care != care {
             Some("the_care_line")
         } else {
-            let now = self.around(line, world.as_ref(), self.senses.speech_settings());
+            let now = self.around(
+                line,
+                world.as_ref(),
+                self.senses.speech_settings(),
+                &skills.states,
+            );
             (begun.around).told_otherwise(&now)
         };
         if let Some(why) = changed {
@@ -1280,6 +1366,8 @@ mod begun_again {
             calls,
             whose: (None, ""),
             room: Room::of(None, Vec::new(), String::new()),
+            jobs: Vec::new(),
+            paused: Vec::new(),
         };
         for (now, then, why) in [
             ("where are my keys?", around(0, 0), None),
@@ -1299,6 +1387,7 @@ mod begun_again {
                 at: Instant::now(),
                 around: around(0, 0),
                 task: tokio::spawn(std::future::pending()),
+                there: watch::channel(false).1,
             };
             assert_eq!(begun.gives_way_to(&line(now), &then), why, "{now}");
         }

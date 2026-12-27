@@ -733,10 +733,11 @@ fn shut_for(shut: WorldEventKind, entry: &Happened, list: &WorldHappened) -> Str
     format!(", after {long} in which you heard and saw nothing")
 }
 
-/// How long whoever it recognised had been out of view before this stay.
+/// How long whoever it recognised had been out of view before this stay. Not "away": they may have sat there behind
+/// the shut slide.
 fn away_for(entry: &Happened) -> Option<String> {
     let long = for_how_long(u64::from(entry.face?.away_s?) * 1_000_000);
-    Some(format!(", back after {long} away"))
+    Some(format!(", whom you had not seen for {long} before that"))
 }
 
 /// Whose face `entry` is about: by the number `pai-world` wrote with it, since its `id` may be the
@@ -1576,7 +1577,7 @@ mod tests {
                 "- 8 min ago, someone, whose face has gone out of view since, said, not to you: \
                  \"Is nobody here?\"",
                 "- 8 min ago, a face went out of view",
-                "- 1 min ago, you recognised someone, back after 25 min away: the one speaking to you now",
+                "- 1 min ago, you recognised someone, whom you had not seen for 25 min before that: the one speaking to you now",
                 "- 50 s ago, you recognised someone: not the one speaking to you now",
             ]
         );
@@ -1661,7 +1662,7 @@ mod tests {
         );
         assert!(
             known[1].contains(
-                "you recognised someone, back after 25 min away: the one speaking to you now"
+                "you recognised someone, whom you had not seen for 25 min before that: the one speaking to you now"
             ),
             "{note}"
         );

@@ -3,13 +3,21 @@
 //! said. The better reader hears the line from its start ([`crate::since_name`]), and its words are told to the mind as they come.
 //! The mind reads which of them are the caller's (`call/pause`), and the line is cut where they were said: what came before is a
 //! line of its own, the caller's is over, and the rest belongs to a voice that goes on beside them (contract 0.331).
+//! A voice that begins only after the call is known by the words: the mind's answer at a pause says so (contract 0.450).
 use super::{Ear, monotonic_us};
 use crate::{
     reading::Sound,
     somebody::{self, Of},
     words::Word,
 };
-use pai_msgs::{CallPause, NameHeard, NameInLine, WhoseVoice};
+use pai_msgs::{CallPause, Finished, NameHeard, NameInLine, WhoseVoice};
+
+/// One time the lamp's name was heard in the open line.
+pub(super) struct Called {
+    /// Which hearing: a report of the same one is no other call ([`NameHeard::hearing`]).
+    hearing: u64,
+    pub(super) began_us: u64,
+}
 
 /// Whose voice called the lamp and whose speaks since, as passing numbers (`voices/whose`): that two are plainly another's
 /// is told to the mind beside the words, and decides nothing here.
@@ -19,10 +27,6 @@ pub(super) struct Voices {
     from: usize,
     /// Detector time, relative to the beginning of the whole recording.
     name_us: u64,
-    /// Further reports of this hearing belong to this call. A different hearing may be in
-    /// the sound that remains after the mind finds the end of the caller's words.
-    hearing: u64,
-    later: Vec<(u64, u64)>,
     asked: bool,
     caller: Option<u64>,
     now: Option<u64>,
@@ -59,19 +63,19 @@ fn said(words: &[Word]) -> String {
 }
 
 impl Ear {
-    /// The lamp's name was heard to begin at `began_us`.
+    /// The lamp's name was heard to begin at `began_us`, in this `hearing` of it.
     pub(super) fn named(&mut self, hearing: u64, began_us: u64) {
+        // One said before this line began called in the line before it: a hearing is told again as it is over (contract
+        // 0.342), and theirs may be cut out by then.
         if self.lines.start_us().is_none_or(|start| began_us <= start) {
             return;
         }
+        match (self.calls.iter_mut()).find(|call| hearing != 0 && call.hearing == hearing) {
+            Some(call) => call.began_us = began_us,
+            None => self.calls.push(Called { hearing, began_us }),
+        }
+        // Each call is cut out in its turn, the first one first.
         if self.called {
-            // One report per hearing, in sound time. Older writers (id zero) report just once.
-            let voices = &mut self.voices;
-            if hearing == 0
-                || (hearing != voices.hearing && !voices.later.iter().any(|&(id, _)| id == hearing))
-            {
-                voices.later.push((hearing, began_us));
-            }
             return;
         }
         let beside = self.lines.is_beside();
@@ -87,8 +91,9 @@ impl Ear {
             .filter(|(id, _)| self.lines.open() == Some(id.as_str()))
             .map(|(_, address)| address);
         let first = address.is_some_and(|a| a.heard(began_us.saturating_sub(self.began_us)));
-        if beside || address.is_some_and(|a| a.words_before_name()) {
-            self.hears_whole(hearing, began_us);
+        // Said once more, others may have spoken since: what the first call asked for is cut out before it.
+        if beside || self.calls.len() > 1 || address.is_some_and(|a| a.words_before_name()) {
+            self.hears_whole(self.calls[0].began_us);
         } else if first
             && self.lines.open_by() == Some(pai_msgs::HeardBy::Parakeet)
             && let Some(service) = self.services.talk.clone()
@@ -99,18 +104,30 @@ impl Ear {
         }
     }
 
-    /// Read the full line. Only the sample for comparing voices starts near the name.
-    fn hears_whole(&mut self, hearing: u64, name_us: u64) {
+    /// By the words at a pause, somebody else has spoken on after whoever called the lamp in this line (contract 0.450).
+    pub(super) fn others_follow(&mut self) {
+        if !self.called
+            && let Some(name_us) = self.calls.first().map(|call| call.began_us)
+        {
+            self.hears_whole(name_us);
+        }
+    }
+
+    /// The call the mind is asked about: the one at `name_us`.
+    fn asks_of(&mut self, name_us: u64) {
         let from_us = name_us.saturating_sub(NameHeard::SAID_BEFORE_US);
-        (self.called, self.asked_whose) = (true, None);
         let samples = from_us.saturating_sub(self.began_us) * 16 / 1_000;
-        let from = usize::try_from(samples).unwrap_or(usize::MAX);
         self.voices = Voices {
-            from,
-            hearing,
+            from: usize::try_from(samples).unwrap_or(usize::MAX),
             name_us: name_us.saturating_sub(self.began_us),
             ..Voices::default()
         };
+    }
+
+    /// Read the full line. Only the sample for comparing voices starts near the name.
+    fn hears_whole(&mut self, name_us: u64) {
+        (self.called, self.asked_whose) = (true, None);
+        self.asks_of(name_us);
         self.give(Sound::Beside {
             from: 0,
             service: (self.services.talk.as_ref())
@@ -205,6 +222,13 @@ impl Ear {
             if from < to && to <= asked.words.len() {
                 self.cut(&asked.words, from, to);
             }
+        } else if answer.finished == Finished::No
+            && let Some(next_us) = self.calls.get(1).map(|call| call.began_us)
+            && next_us < asked.until_us
+        {
+            // They called again, and by all those words the call before it asked for nothing whole.
+            self.calls.remove(0);
+            self.asks_of(next_us);
         }
         true
     }
@@ -227,19 +251,15 @@ impl Ear {
             if let Some(turn) = self.lines.beside(true, monotonic_us()) {
                 self.say_turn(&turn);
             }
-            // Only the remaining sound can start another call. A repeated name within the
-            // caller's words went with them, even if it was a separate hearing.
-            for (id, at) in std::mem::take(&mut self.voices.later) {
-                if at > self.began_us {
-                    self.begins_better();
-                    self.named(id, at);
-                }
+            // The next call was heard before this one was cut out. A name repeated within the caller's words went with them,
+            // even if it was a hearing of its own.
+            if let Some(next_us) = self.calls.first().map(|call| call.began_us) {
+                self.begins_better();
+                self.hears_whole(next_us);
             }
         } else if first {
-            // Only the prefix was cut. Keep later names until the caller's end is known.
-            let later = std::mem::take(&mut self.voices.later);
-            self.hears_whole(self.voices.hearing, self.began_us);
-            self.voices.later = later;
+            // Only the prefix was cut: still theirs alone, from its beginning on.
+            self.hears_whole(self.began_us);
         }
     }
 
