@@ -149,6 +149,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
         return Err("not_allowed");
     }
     // Its two askers say it: the mind of what is due, `pai-act` of a warning.
+    let warns = body.get(ActRequest::WARNS).and_then(Value::as_bool) == Some(true);
     let rings = body.get(ActRequest::RINGS).and_then(Value::as_bool) == Some(true);
     let gives_way = of_an_act || sound.is_some();
     // Nothing is made ahead here yet.
@@ -210,6 +211,7 @@ pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Re
         line,
         gives_way,
         rings,
+        warns,
         between: (unit == ACT && body.get("between").and_then(Value::as_bool) == Some(true))
             || (answers_nobody && whose == ActFor::Person),
         speech: sound.is_none(),

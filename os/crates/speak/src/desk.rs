@@ -37,6 +37,8 @@ pub struct Ask {
     pub gives_way: bool,
     /// Heard on a sleeping lamp too: what a person set to sound at its time, or a warning.
     pub rings: bool,
+    /// The lamp's own words, and a warning: they aren't over when somebody talks into them, as a remark is.
+    pub warns: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
@@ -338,9 +340,9 @@ impl Desk {
             && let Some(first) = self.asks.first_mut()
         {
             first.spoken_over = true;
-            // Nobody waits for the rest of the lamp's own remark, and its moment is over. An answer, news somebody waits for
-            // and what rings go on.
-            if first.ask.own && !first.ask.rings && first.begun.is_some() {
+            // Nobody waits for the rest of the lamp's own remark, and its moment is over. An answer, news somebody waits for,
+            // a warning and what rings go on.
+            if first.ask.own && !first.ask.rings && !first.ask.warns && first.begun.is_some() {
                 first.end("user_interrupted", Some(PERSON.to_owned()));
             }
         }

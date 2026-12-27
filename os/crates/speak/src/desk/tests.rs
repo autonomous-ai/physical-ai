@@ -13,6 +13,7 @@ fn ask(id: &str) -> Ask {
         whose: ActFor::Own,
         asked_us: S,
         rings: false,
+        warns: false,
         between: false,
         by_us: 5 * S,
         waits: false,
@@ -601,22 +602,27 @@ fn whoever_talks_over_it_is_let_talk_and_only_the_lamps_line_ends_it() {
 }
 
 /// Nobody waits for the rest of a remark of the lamp's own: with somebody's words its moment is over, whoever they were for.
-/// After a noise it goes on, and so does news somebody waits for, and what rings. Each as `pai-mind` asks for it.
+/// After a noise it goes on, and so does news somebody waits for, a warning, and what rings. Each as `pai-mind` asks for it.
 #[test]
 fn a_remark_that_somebody_talks_into_is_over() {
     let remark = json!({"priority": "skill"});
     let news = json!({"priority": "person"});
-    for (claim, rings, words, over) in [
-        (&remark, false, true, true),
-        (&remark, false, false, false),
-        (&news, false, true, false),
-        (&remark, true, true, false),
+    for (claim, more, words, over) in [
+        (&remark, "", true, true),
+        (&remark, "", false, false),
+        (&news, "", true, false),
+        (&remark, "rings", true, false),
+        // "Careful, the cup!"
+        (&remark, "warns", true, false),
     ] {
         let mut claim = claim.clone();
         (claim["source"], claim["until_us"]) = (json!("pai-mind"), json!(10 * S));
         claim["clock_id"] = json!(pai_bus::kernel_boot_id().unwrap_or("here"));
-        let body = json!({"skill": "mind", "text": "Oh, rain.", "exact": true, "answers": false,
-            "expires_in_ms": 60_000, "start_before_us": 5 * S, "cause": "d-1", "claim": claim, "rings": rings});
+        let mut body = json!({"skill": "mind", "text": "Oh, rain.", "exact": true, "answers": false,
+            "expires_in_ms": 60_000, "start_before_us": 5 * S, "cause": "d-1", "claim": claim});
+        if !more.is_empty() {
+            body[more] = json!(true);
+        }
         let read = crate::door::of(&body, "pai-mind.service", "r", 2 * S);
         let Ok(crate::door::Read::First(asked, _)) = read else {
             panic!("not taken: {read:?}");
