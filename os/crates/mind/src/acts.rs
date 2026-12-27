@@ -662,7 +662,15 @@ pub(crate) fn paused(states: &[SkillState], now_us: u64) -> Vec<SkillState> {
         .collect()
 }
 
-pub(crate) fn skill_note(states: &[SkillState], now_us: u64, here: Option<&PauseClock>) -> String {
+/// How each skill in `turnable` stands: what is off or paused by name, and that all the others are on. With nothing
+/// said of those, "why don't you remind me to drink any more?" got "I never had a standing one", with the skill for
+/// it on (twenty questions about itself, 27 Dec).
+pub(crate) fn skill_note(
+    states: &[SkillState],
+    turnable: &[(String, String)],
+    now_us: u64,
+    here: Option<&PauseClock>,
+) -> String {
     let mut text = String::new();
     for state in states {
         let Some(status) = state.status(now_us, here) else {
@@ -672,6 +680,21 @@ pub(crate) fn skill_note(states: &[SkillState], now_us: u64, here: Option<&Pause
             text.push_str("\n\nSkills for automatic suggestions (separate from scheduled reminders). After a pause the skill can suggest again, with no fixed time to speak.");
         }
         text.push_str(&format!("\n- {}: {status}", state.name));
+    }
+    let stands_off = |name: &String| {
+        (states.iter()).any(|state| state.name == *name && state.status(now_us, None).is_some())
+    };
+    if turnable.iter().any(|(name, _)| !stands_off(name)) {
+        let which = if text.is_empty() {
+            "\n\nEvery skill"
+        } else {
+            "\nEvery other skill"
+        };
+        text.push_str(which);
+        text.push_str(
+            " of yours that can be turned off is on. One that does something by itself does it when its moment \
+             comes, and nobody has to have asked you for it.",
+        );
     }
     text
 }

@@ -1070,10 +1070,13 @@ impl Mind {
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
-            if !read.skill_states.is_empty() {
-                let here = read.pause_clock.as_ref().filter(|_| clock_set);
-                system.push_str(&acts::skill_note(&read.skill_states, now_us, here));
-            }
+            let here = read.pause_clock.as_ref().filter(|_| clock_set);
+            system.push_str(&acts::skill_note(
+                &read.skill_states,
+                &read.turnable,
+                now_us,
+                here,
+            ));
             if !read.speech.is_empty() {
                 system.push('\n');
                 system.push_str(&read.speech);
