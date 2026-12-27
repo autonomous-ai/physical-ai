@@ -481,9 +481,9 @@ fn tell(
         measurements(&mut taken, &end.changes);
         return not_known(taken);
     }
-    // Nobody knew whether it was taken: only its end tells.
+    // Nobody knew whether it was taken: its end tells, or that it has begun, as of a light for a while that shines.
     if is_open(&taken) {
-        if outcome.is_none() {
+        if outcome.is_none() && !begun {
             return taken;
         }
         settles(&mut taken);
@@ -619,6 +619,11 @@ mod tests {
         assert!(is_open(&open) && is_open(&not_known(serde_json::json!({}))));
         assert!(!is_open(&crate::acts::not_taken("held")));
         assert_eq!(tell(open.clone(), None, false, None), open, "nothing came");
+        let begun = tell(open.clone(), None, true, None);
+        assert_eq!(
+            (&begun["ok"], &begun["state"]),
+            (&true.into(), &"started".into())
+        );
         let done = since(open.clone(), &act(Went::Did, None));
         assert_eq!(
             (&done["ok"], &done["state"]),

@@ -592,6 +592,15 @@ impl Held {
         }
     }
 
+    /// Why each act of the answer to `line` is kept as not done.
+    #[cfg(test)]
+    pub(crate) fn not_done_of(&self, line: &str) -> Vec<String> {
+        let asked = self.asked.lock().unwrap();
+        let its = asked.iter().filter(|asked| asked.line == line);
+        its.flat_map(|asked| asked.acts.iter().filter_map(|act| act.not_done.clone()))
+            .collect()
+    }
+
     /// What was told as not done yet ([`Held::not_done`]) is done now.
     pub fn done(&self, line: &str, id: &str) {
         if let Ok(mut asked) = self.asked.lock() {
