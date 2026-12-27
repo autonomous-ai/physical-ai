@@ -393,7 +393,7 @@ def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=Fal
 
 
 def task_long_company_scene(asked_at=(23, 65), came=60.0):
-    r = task_long_talk_scene().world(came, people_in_view=2)
+    r = task_long_talk_scene().add(came, "world/state", {"people_in_view": 2})
     telling = [{"role": "user", "content": 'There is news of a job. {"text":"the trains"}'}]
     r.files = {"asked.jsonl": "\n".join(json.dumps({"scene_us": at * S, "body": {"messages": telling}}) for at in asked_at)}
     return r
