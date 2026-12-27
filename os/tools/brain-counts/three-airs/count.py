@@ -36,6 +36,9 @@ def keep(log):
 
 def asked():
     kept = json.loads((HERE / "asks.json").read_text(encoding="utf-8"))
+    # Quiet's sentence that names whose line it was missed its bar and is in no build: asked without it.
+    whose = re.compile(r"^What you said .* was one of your skills, by itself: ")
+    kept["once"] = [[line for line in whole if not (isinstance(line, str) and whose.match(line))] for whole in kept["once"]]
     for ask in kept["asks"]:
         ask["messages"] = [{"role": "system", "content": "\n".join(kept["once"][ask["system"]])}, *ask["messages"]]
         ask["tools"] = kept["once"][ask["tools"]]
