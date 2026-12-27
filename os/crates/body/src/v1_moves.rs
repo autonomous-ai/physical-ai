@@ -129,8 +129,19 @@ mod tests {
     }
 
     /// The names whose files `tools/as_drawn.py` makes from the designer's recordings, frame by frame, at
-    /// the size and pace they have there (the product owner, 26 Dec): not what `body/move` plays by the name.
-    const AS_DRAWN: [&str; 4] = ["nod", "headshake", "confused", "laugh"];
+    /// the size and pace they have there (the product owner, 26 Dec; the last five the PM, 27 Dec, as they were read as what
+    /// they are only so): not what `body/move` plays by the name.
+    const AS_DRAWN: [&str; 9] = [
+        "nod",
+        "headshake",
+        "confused",
+        "laugh",
+        "stretching",
+        "listening",
+        "playful",
+        "music_jazz",
+        "music_chill",
+    ];
 
     /// The names an act plays as recorded.
     fn kept() -> Vec<&'static str> {
@@ -202,7 +213,7 @@ mod tests {
     }
 
     /// What the lamp plays by a name today it also takes as positions, from the recording's file, and
-    /// the mood socket's stricter check takes five of them.
+    /// the mood socket's stricter check, which slows nothing, takes each [`AS_DRAWN`] that is no longer than it allows.
     #[test]
     fn the_body_takes_every_recording_sent_to_it_as_positions() {
         let as_sent = |name: &str| {
@@ -217,14 +228,16 @@ mod tests {
         };
         let straight = pai_msgs::DrawnPath::Straight;
         let mut sent = crate::moves::Sent::within(250);
-        let mut strict = 0;
         for name in kept() {
             let clip = sent.keep_positions(as_sent(name), straight, false).unwrap();
             assert_eq!(clip.path(), straight, "{name}");
             assert_eq!(clip.frames, recording(name).unwrap().frames, "{name}");
-            strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
+            let strict = crate::moves::check(&as_sent(name));
+            let too_long = |why: &String| why.starts_with("it lasts ");
+            if AS_DRAWN.contains(&name) && !strict.as_ref().is_err_and(too_long) {
+                assert_eq!(strict, Ok(()), "{name}");
+            }
         }
-        assert_eq!(strict, 5);
         // Too far is still refused, and so is one the servos could not play in 20 s.
         let mut far = as_sent("nod");
         far.frames[10][3] = 361;
@@ -277,7 +290,7 @@ mod tests {
     }
 
     /// v1's eight dances are all here, and from the stand no frame of any, at any level, is a pose
-    /// where the CAD sweep has the head meet the lamp or the desk.
+    /// where the CAD sweep has the head meet the lamp or the desk; nor is one of an [`AS_DRAWN`] file.
     #[test]
     fn the_eight_dances_stay_clear_of_the_lamp_and_the_desk() {
         const SLOT: [usize; 5] = [2, 3, 4, 1, 0];
@@ -290,18 +303,22 @@ mod tests {
             .collect();
         assert_eq!(dances.len(), 8, "{dances:?}");
         let mut met = Vec::new();
-        for name in dances {
-            for level in 1..=5 {
-                let clip = played(name, Some(level)).unwrap();
-                for (index, frame) in clip.frames.iter().enumerate() {
-                    let at =
-                        std::array::from_fn(|joint| STAND[joint] + f32::from(frame[SLOT[joint]]));
-                    let judged = crate::collide::judge(at);
-                    if judged != crate::collide::Sweep::Clear {
-                        met.push((name, level, index, judged));
-                    }
+        let mut sweep = |name, level, frames: &[[i16; 5]]| {
+            for (index, frame) in frames.iter().enumerate() {
+                let at = std::array::from_fn(|joint| STAND[joint] + f32::from(frame[SLOT[joint]]));
+                let judged = crate::collide::judge(at);
+                if judged != crate::collide::Sweep::Clear {
+                    met.push((name, level, index, judged));
                 }
             }
+        };
+        for name in dances {
+            for level in 1..=5 {
+                sweep(name, Some(level), played(name, Some(level)).unwrap().frames);
+            }
+        }
+        for name in AS_DRAWN {
+            sweep(name, None, &recording(name).unwrap().frames);
         }
         assert!(
             met.is_empty(),
