@@ -34,6 +34,8 @@ rustix = { version = "1.1", features = ["event", "fs", "net", "process"] }
 signal-hook = "0.4"
 serde.workspace = true
 serde_json.workspace = true
+# Stable permission question IDs across restarts, as in pai-msgs.
+sha2.workspace = true
 # The versions, features and TLS setup (ring, webpki roots) pai-voice and pai-cloud build, so no new
 # package.
 # A picture in the chat wire's own form: the version pai-control builds.

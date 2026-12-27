@@ -298,6 +298,17 @@ fn begins(due: &ScheduleDue) -> Option<String> {
     Some(format!("due-{store}-{}-{}-", notice.id, notice.delivery))
 }
 
+/// A restart finds the same question by its prefix. The name alone can fill
+/// an entire id. Keep 128 bits of the name and file digest together, leaving
+/// room for both the time and the acknowledgement. Consent uses the full pair.
+fn skill_begins(waits: &pai_msgs::SkillWaits) -> String {
+    use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+    use sha2::{Digest, Sha256};
+
+    let digest = Sha256::digest(format!("{}\0{}", waits.skill, waits.sha256));
+    format!("skill-{}-", URL_SAFE_NO_PAD.encode(&digest[..16]))
+}
+
 /// The ask for a turn to say what a person asked for: `what`, and never the words. Its id begins
 /// with `begins`.
 pub(crate) fn request_for(begins: &str, what: &str) -> ActRequest {
@@ -1888,11 +1899,7 @@ impl Mind {
             None,
         );
         let Some((waits, who)) = next else { return };
-        let begins = format!(
-            "skill-{}-{}-",
-            waits.skill,
-            waits.sha256.get(..8).unwrap_or("")
-        );
+        let begins = skill_begins(waits);
         let another = |open: &crate::asked_first::Asked| !matches!(open.call(), Some(call) if call.name == skill_yes::LET_SKILL);
         let not_now = (self.asked_first.lock()).is_ok_and(|open| open.iter().any(another))
             || crate::moment::on_a_call(&*self.senses)
@@ -3154,11 +3161,7 @@ mod tests {
         assert!(newest().is_none(), "nothing waits");
         mind.skill_waits(&waiting);
         let first = newest().unwrap();
-        assert!(
-            first.id.starts_with("skill-photo-booth-abababab-"),
-            "{}",
-            first.id
-        );
+        assert!(first.id.starts_with(&skill_begins(&waiting.skills[0])));
         assert!(!first.action.what.contains("photo"));
         assert!(worded(&mind, &first).await.said);
         let asked = model.asked()[0].words.clone();
@@ -3181,6 +3184,61 @@ mod tests {
         assert_eq!((told("heard"), newest().unwrap().id), (1, first.id));
         assert!(mind.owed.lock().unwrap().is_empty());
         assert_eq!(told("needs"), 1, "asked for once");
+    }
+
+    #[test]
+    fn skill_questions_fit_and_distinguish_the_full_name_and_files() {
+        let mut waits = pai_msgs::SkillWaits {
+            skill: "a".repeat(64),
+            sha256: "b".repeat(64),
+        };
+        let prefix = skill_begins(&waits);
+        let request = asked(&prefix, SKILL_WHAT, u64::MAX);
+        request.check().unwrap();
+        assert!(pai_msgs::is_id(&format!("{prefix}heard-{}", u64::MAX)));
+        waits.skill.replace_range(63.., "c");
+        assert_ne!(skill_begins(&waits), prefix);
+        waits.skill.replace_range(63.., "a");
+        waits.sha256.replace_range(63.., "c");
+        assert_ne!(skill_begins(&waits), prefix);
+    }
+
+    #[tokio::test]
+    async fn a_long_skill_name_reaches_the_owner_and_control_whole() {
+        for size in [64, 33, 32] {
+            let skill = "a".repeat(size);
+            let files = "ab".repeat(32);
+            let waiting = pai_msgs::SkillsWaiting {
+                skills: vec![pai_msgs::SkillWaits {
+                    skill: skill.clone(),
+                    sha256: files.clone(),
+                }],
+            };
+            let (room, mind, model) = lamp(vec![Turn::says(&["May this skill use the camera?"])]);
+            room.no_call.store(true, Ordering::SeqCst);
+            *room.world.lock().unwrap() = json!({"people":[{"track":"f4","person":ANA}]});
+            mind.skill_waits(&waiting);
+            let first = room.asked.lock().unwrap().last().cloned().unwrap();
+            // After a restart the same question is still in flight. Wait for it.
+            let (other, restarted, _) = lamp(vec![]);
+            other.no_call.store(true, Ordering::SeqCst);
+            *other.world.lock().unwrap() = room.world.lock().unwrap().clone();
+            *other.voice_asks.lock().unwrap() = vec![first.id.clone()];
+            restarted.skill_waits(&waiting);
+            assert!(other.asked.lock().unwrap().is_empty());
+            assert!(worded(&mind, &first).await.said);
+            assert!(model.asked()[0].words.contains(&skill));
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.skill_waits(&waiting);
+            assert_eq!(
+                *room.skills.lock().unwrap(),
+                vec![
+                    json!({"op":"needs","skill":skill}),
+                    json!({"op":"heard","skill":skill,"sha256":files}),
+                ]
+            );
+            assert_eq!(mind.skill_files(&skill, None), Some(files));
+        }
     }
 
     /// Answered over, the model is told it was begun and cut: quiet then means they have had it,
