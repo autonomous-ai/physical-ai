@@ -16,7 +16,7 @@ jobs:
         build:
           - {name: before, run: 52033720431, ref: 8b43bfc5ba97b1a94f37bd4eb07ba3c7f8dfb2cc}
           - {name: mended, run: 52033720431, ref: 16a33686a753d87165e8799d4e673d49e188cbb1}
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -41,16 +41,15 @@ jobs:
           rows = check.read(sys.argv[1]); rows = rows[0] if isinstance(rows, tuple) else rows
           import glob, os
           d = os.path.dirname(sys.argv[1])
-          for f in glob.glob(d + '/*asked*.jsonl'):
+          for f in glob.glob(d + '/**/*asked.jsonl', recursive=True):
               n = {}
               for l in open(f):
+                  q = json.loads(l); last = ' '.join(check.texts(q, newest=True))
                   for name, words in check.ASKED_STOPS:
-                      q = json.loads(l); ms = q.get('messages') or (q.get('body') or {}).get('messages') or []
-                      last = str(ms[-1])[-400:].lower() if ms else ''
-                      if words in last: n.setdefault(name, []).append((q.get('scene_us'), q.get('turn')))
+                      if words in last and q['body'].get('tools'): n.setdefault(name, []).append((q.get('scene_us'), q.get('turn')))
               if n: print('LOOK asked', os.path.basename(f), json.dumps(n))
           P
-          for k in 1 2 3; do
+          for k in 1 2 3 4; do
             python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-asked-stop --root "$HOME/.p" --no-build 2>&1 | grep -E "^FAIL" | cut -c1-200 | sed "s/^/LOOK $k /" || true
             d=$(ls -dt "$HOME"/.p/rs-* | head -1); echo "LOOK PLAY $k"; python3 -B "$RUNNER_TEMP/a.py" $d/rec.jsonl os/tools/brain-v3-acceptance
           done
