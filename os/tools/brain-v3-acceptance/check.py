@@ -2436,15 +2436,17 @@ def scene_first_minute(messages, report, args, requests):
         return
     came = next((m for m in events(messages, "arrived")), hears[0])
     since = max(hears[0].at_us, came.at_us)
-    own = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and not m.payload.get("answers") and not m.payload.get("cut")]
+    own = [m for m in on(messages, "voice/line") if (m.payload.get("by") == "lamp" or m.payload.get("app") == "mind") and not m.payload.get("answers") and not m.payload.get("cut")]
     report.check(len(own) == 1, "one-hello", f"{len(own)} lines of its own: {[m.payload.get('text') for m in own]}")
     if not own:
         return
-    began = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us <= own[0].at_us]
-    after_s = (began[-1].at_us - since) / 1e6 if began else None
-    report.check(after_s is not None and 0 <= after_s <= 10, "within-ten-seconds", f"its hello began {after_s} s after it heard and somebody was there")
+    # Told as its words begin: a remark of its own.
+    after_s = (own[0].at_us - since) / 1e6
+    report.check(0 <= after_s <= 10, "within-ten-seconds", f"its hello began {after_s} s after it heard and somebody was there")
     kept = [m for m in on(messages, "setup/meeting") if m.payload.get("greeted_ms")]
-    report.check(bool(kept) and kept[0].at_us < lines[0].at_us, "kept", "that they heard it is kept before they say a word" if kept else "it was never kept")
+    over = next((m for m in on(messages, "voice/state") if m.payload.get("state") == "resting" and m.at_us > own[0].at_us), None)
+    right = bool(kept and over) and over.at_us <= kept[0].at_us < lines[0].at_us
+    report.check(right, "kept", "that they heard it is kept once its words are over" if right else "kept before its words were over" if kept else "it was never kept")
     cue = "is waiting to know whether they can talk to you"
     told = [any(cue in t for t in texts(r)) for r in args.thought_requests or []]
     report.check(any(told) and not told[-1], "told-and-then-no-more", f"told in {sum(told)} of {len(told)} steps, and in the last {'still' if told and told[-1] else 'not'}")

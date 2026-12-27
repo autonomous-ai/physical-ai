@@ -11904,8 +11904,20 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
 #[test]
 fn first_start_only_says_what_is_live() {
     let mut world = json!({"self":{"meeting":{"updating":true},"first_start":{"hearing":"listening"}},"signals":{"camera":true}});
+    // To an empty room there is nobody who waits.
+    let told = now::Now::of(&world).words(1);
+    assert!(told.contains("you hear by now") && !told.contains("is waiting to know"));
+    world["here"] = json!({"someone": true, "since_us": 1});
     let now = now::Now::of(&world);
-    assert!(now.words(1).contains("you hear by now"));
+    assert!(
+        now.words(1)
+            .contains("is waiting to know whether they can talk to you")
+    );
+    // While its own words sound they are being told.
+    let mut speaks = world.clone();
+    speaks["self"]["doing"] = json!([{"who": "voice", "what": "speaking", "since_us": 1}]);
+    let told = now::Now::of(&speaks).words(1);
+    assert!(!told.contains("is waiting to know"), "{told}");
     assert!(!now.words_with_gate(1, false).contains("you hear by now"));
     // In words alone, never as a name beside them.
     let told = prompt(&library::todays(), Some(&world), None, &[]);

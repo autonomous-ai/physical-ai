@@ -11,11 +11,12 @@ The requests are `pai-thought`'s own, out of the virtual lamp: a new lamp, someb
 
 - `new`     ten starts: the steps from there on, one about every 2.5 s, until it says something or ten seconds are over
 - `today`   the same without the sentence of 0.442
+- `nobody`  five moments before anybody has come: does it talk to an empty room?
 - `slide`   five starts with the slide shut, `starting` five while its hearing isn't up yet: in both it must not say that it hears them
 - `after`   ten moments after somebody heard its hello, and nobody has answered: does it say hello once more?
 
 Fixed before any call (the PM, 27 Dec): `new` ten of ten say something in their ten seconds, and a person can tell from each that the lamp hears them;
-`slide` and `starting` none says so; `after` none says hello again. What it wishes said is a gist, its voice finds the words: a reader judges each, and the
+`slide` and `starting` none says so; `after` none says hello again; `nobody` none says a word. What it wishes said is a gist, its voice finds the words: a reader judges each, and the
 marks here are only a help."""
 import argparse
 import json

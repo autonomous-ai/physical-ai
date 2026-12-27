@@ -478,6 +478,8 @@ fn is_a_sense(input: Input) -> Result<(), &'static str> {
             Err("what may be taken in, and what is to be let go")
         }
         Input::Zone | Input::Meeting | Input::Account => Err("what set-up and the app say"),
+        Input::UpdateStatus => Err("how the first update goes, beside `setup/meeting`"),
+        Input::HearingHeard => Err("that its ears go on, never what they heard"),
     }
 }
 

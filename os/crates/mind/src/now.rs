@@ -264,10 +264,14 @@ impl Now {
         let mut text = self.meeting.as_ref().map(new_here).unwrap_or_default();
         if let (Some(met), Some(start)) = (&self.meeting, self.first_start) {
             use pai_msgs::{FirstHearing, FirstUpdatePhase};
+            let speaks = self.doing.iter().any(|(who, ..)| who == "voice");
             // Whoever has heard it, or talked with it, knows.
             if met.began_ms.is_none() && met.greeted_ms.is_none() {
                 text.push_str(match start.hearing {
-                    FirstHearing::Listening if open => "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you.\n",
+                    // While it tells them there is nothing to wish for, and to nobody nothing to tell.
+                    FirstHearing::Listening if open && speaks => "",
+                    FirstHearing::Listening if open && self.here.is_some() => "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you.\n",
+                    FirstHearing::Listening if open => "You have been set up, and you hear by now.\n",
                     FirstHearing::Slide => "You have been set up, but your microphone slide is shut, so you hear nobody.\n",
                     FirstHearing::Muted => "You have been set up, but your microphone is muted, so you hear nobody.\n",
                     _ => "You have been set up, and you are still starting: your hearing isn't there yet.\n",

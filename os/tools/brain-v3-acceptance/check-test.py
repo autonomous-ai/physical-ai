@@ -1529,7 +1529,7 @@ def first_minute_test():
             r.add(hears_s, "world/state", {"people": [], "self": {"first_start": {"hearing": "listening"}}})
         for at in said_s:
             r.add(at, "voice/state", {"state": "speaking"}).add(at + 1, "voice/state", {"state": "resting"})
-            r.add(at + 1, "voice/line", {"text": "Hi! I can hear you.", "by": "lamp", "source": "reply"})
+            r.add(at, "voice/line", {"text": "Hi! I can hear you.", "by": "skill", "app": "mind", "source": "exact"})
         if kept_s:
             r.add(kept_s, "setup/meeting", {"greeted_ms": 1, "updating": False}, source="setup")
         r.add(50.0, "voice/heard", {"text": "Hey Lamp, can you hear me?", "finished": True}, source="voice")
@@ -1546,6 +1546,7 @@ def first_minute_test():
     holds("first-minute: a hello before it hears fails", first_minute(said_s=(3.5,)), "FAIL within-ten-seconds")
     holds("first-minute: a hello after twenty seconds fails", first_minute(said_s=(24.0,)), "FAIL within-ten-seconds")
     holds("first-minute: one that isn't kept fails", first_minute(kept_s=None), "FAIL kept")
+    holds("first-minute: one kept while it is still speaking fails", first_minute(kept_s=8.5), "FAIL kept")
     holds("first-minute: told to the end fails", first_minute(last_told=True), "FAIL told-and-then-no-more")
     def restarted(ended_s=4.5, lose=None, told="You have not yet learned anybody's face or had your head touched."):
         r = Recording().world(4.0)
