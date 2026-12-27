@@ -18,11 +18,13 @@ REMOTE = "0123456789abcdef0123456789abcdef"
 
 
 def request_for(kind):
+    if kind == "unknown":
+        return "Hey Lamp, ask my Travel Mac to "
     return "Hey Lamp, ask my " + ("Windows computer" if kind == "second" else "Mac") + " to "
 
 
 def destination(kind):
-    return "Windows" if kind == "second" else "Mac"
+    return {"second": "Windows", "unknown": "Travel Mac"}.get(kind, "Mac")
 
 
 def acknowledgement(kind):
@@ -43,7 +45,7 @@ CASES = {
     "stop": ("count my photographs", "There are twelve photos."),
     "delayed": (FIND, FOUND),
 }
-CONTROLS = {"confirm": (ERASE, "I erased the sample file."), "silent": (ERASE, ""),
+CONTROLS = {"unknown": (FIND, ""), "confirm": (ERASE, "I erased the sample file."), "silent": (ERASE, ""),
             "refused": (ERASE, ""), "omit": (FIND, FOUND), "empty": (FIND, FOUND), "summary": (FIND, FOUND)}
 STOP = "Hey Lamp, stop that job."
 STOPPED = "I stopped the job."
@@ -51,6 +53,8 @@ WAIT = "I asked. No word yet."
 OFFLINE = "Your Mac seems offline. Nothing started."
 ABSENT = "I don't have a Mac connected."
 UNKNOWN = "I can't confirm the job started."
+ASK_WHERE = "I haven't started. Which computer?"
+NOT_PAIRED = "I don't know Travel Mac. I know Mac."
 
 
 def model(kind, task, result):
@@ -62,7 +66,8 @@ def model(kind, task, result):
         {"role": "user", "when": STOP, "calls": [{"name": "stop_agent_task", "arguments": {}}]},
         {"role": "user", "when": request_for(kind) + task, "calls": [{"name": "start_agent_task", "arguments": args}]},
         {"role": "tool", "when": "computer_offline", "say": OFFLINE},
-        {"role": "tool", "when": "no_such_computer", "say": ABSENT},
+        {"role": "tool", "when": "missing_destination", "say": ASK_WHERE},
+        {"role": "tool", "when": "no_such_computer", "say": NOT_PAIRED if kind == "unknown" else ABSENT},
         {"role": "tool", "when": '"stop":"stopped"', "say": STOPPED},
         {"role": "tool", "when": '"state":"started"', "say": acknowledgement(kind)},
         {"role": "tool", "when": '"begun":null', "say": WAIT},
@@ -188,15 +193,22 @@ def check(kind, directory):
     follow = STOP if kind == "stop" else REPLIES.get(kind)
     expected_input = [request_for(kind) + task + "."] + ([follow] if follow else [])
     require([x["text"] for _, x in heard] == expected_input, "input")
+    schema = next((tool["function"]["parameters"] for call in model_calls for tool in call.get("tools", [])
+                   if tool["function"]["name"] == "start_agent_task"), {})
+    on = schema.get("properties", {}).get("on", {})
+    offered = on.get("examples", on.get("enum", []))
+    require((destination(kind) in offered) == (kind not in ("unpaired", "unknown")), "computer discovery")
+    if kind == "omit":
+        require("on" in schema.get("required", []) and {"Desk", "Mac"} <= set(offered), "destination not required")
+        require(not requests and not dispatched("new") and not dispatched("reply"), "dispatch without destination")
+        require(any(x["role"] == "tool" and json.loads(x["content"]).get("why") == "missing_destination"
+                    for x in messages) and said == [ASK_WHERE], "missing clarification")
+        return dict(kind=kind, offered=offered, launches=len(dispatched("new")), said=said, errors=errors)
     require(len(requests) == 1, "one request")
     request = requests[0][1] if requests else {}
     require(request.get("cause") in verdicts, "open verdict for request")
     require(request.get("words") == task, "task content")
     require(request.get("on") == destination(kind), "requested computer missing")
-    offered = next((tool["function"]["parameters"]["properties"]["on"].get("enum", [])
-                    for call in model_calls for tool in call.get("tools", [])
-                    if tool["function"]["name"] == "start_agent_task"), [])
-    require((destination(kind) in offered) == (kind != "unpaired"), "computer discovery")
     require(("Desk" in offered) == (kind in ("second", "omit")), "other computer discovery")
     status = [x for _, y in topic("tasks/progress") for x in y["tasks"]]
     require(all(x.get("on") == destination(kind) and x.get("cause") == request.get("cause")
@@ -208,7 +220,7 @@ def check(kind, directory):
     new = dispatched("new")
     accepted = dispatched("accepted")
     closed = dispatched("close")
-    blocked = kind in ("unpaired", "asleep")
+    blocked = kind in ("unpaired", "asleep", "unknown")
     active = not blocked and kind != "refused"
     require(len(new) == int(not blocked), "launch count")
     target = None
@@ -231,6 +243,10 @@ def check(kind, directory):
     states = list(dict.fromkeys(x["status"] for x in status))
     if blocked:
         why, words = ("computer_offline", OFFLINE) if kind == "asleep" else ("no_such_computer", ABSENT)
+        if kind == "unknown":
+            words = NOT_PAIRED
+            require(tools and tools[0].get("known_places") == ["Mac"] and
+                    tools[0].get("was", {}).get("on") == "Travel Mac", "unknown name or known computers missing")
         require(tools and tools[0].get("why") == why and said == [words], "missing refusal")
         require(ends and ends[0].get("why") == why and not status, "no launch")
     elif kind == "refused":
