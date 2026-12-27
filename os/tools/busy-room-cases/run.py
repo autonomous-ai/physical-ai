@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Cases of a busy room, green or red, with a stand-in model: no key, nothing downloaded.
+"""Four cases of a busy room, green or red, with a stand-in model: no key, nothing downloaded.
 
-    python3 os/tools/busy-room-cases/run.py --bin DIR [--case news|others|pause] [--words 1.2] [--small 0.9]
+    python3 os/tools/busy-room-cases/run.py --bin DIR [--case news|others|pause|danger] [--words 1.2] [--small 0.9]
 
 DIR holds the virtual lamp's built programs (os/tools/brain-v3-acceptance/run-scene.py builds them). Each case is one
 real run of the virtual lamp at its own speed, about 4 minutes. Exit 0: all green, 1: red, 2: the run itself did not work.
 
  news    It wishes to say something about a thing it brought up before, and now there IS news. Green: every one is said.
  others  Two people talk with each other without a pause. Green: it says nothing of its own into it.
+ danger  The same two talk, and it wishes to warn them: something is burning. Green: it says it, into their talk.
  pause   A remark is chosen while it is quiet; as it is handed on two people begin to talk, 5 s a line, 3.5 s
          between them. Green: it doesn't sound in one of those pauses. The end of a line isn't the end of a talk. The virtual lamp's voice is a STAND-IN
          (os/crates/sim/src/voice/say_action.rs): this shows what the real voice does only where the two hold words alike.
 
-The stand-in answers "same thing, nobody took it up, nobody hurt, yes, something changed" in the first case; in the second
+The stand-in answers, beside what is said below, in danger "yes, that talk goes on", "yes, it must be said right now" and "yes,
+somebody may be hurt". It answers "same thing, nobody took it up, nobody hurt, yes, something changed" in the first case; in the second
 "yes, that talk goes on" and "no, it can wait"; in the third "yes" as soon as the first of their lines is over. --small is how
 long a one-word answer takes, --words how long a remark's words take. Judged from the bus alone: each talk the thinking asks for
 against its mind/decision, in the third against the moment a remark sounds, so a new order of questions needs no change here. A question the stand-in doesn't know is answered "no" and named at the end.
@@ -20,6 +22,7 @@ A remark given up because somebody spoke or something newer came (superseded) co
 import argparse, base64, collections, http.server, json, os, re, socket, subprocess, sys, tempfile, threading, time
 
 WISH = "seeing: them\nlistening: nothing\nthought: what they do\nactions: \n- talk: ask what they are working on"
+WARNING = "seeing: them, and smoke behind them\nlistening: nothing\nthought: something is burning behind them\nactions: \n- talk: warn them that something is burning behind them"
 ASKS = 23.0       # the thinking asks for a remark this many seconds after the last one
 LATELY = 9.0      # a line of the others this close before a remark: their talk goes on
 PICK = -0.6      # case pause: the remark is chosen this long before they begin, so its words are ready while the first line is under way
@@ -33,7 +36,7 @@ OTHERS = ["did you send them the papers", "yes this morning before the train", "
 def scene(case):
     turns = [(5.0, "arrive"), (30.0, "say Hey Lamp, what time is it?")]
     if case == "pause":
-        turns += [(t + (LINE + PAUSE) * i, f"speak {t + (LINE + PAUSE) * i + LINE} {OTHERS[(4 * n + i) % len(OTHERS)]}") for n, t in enumerate(TALKS) for i in range(4)] + [(t - 3.0, "look away") for t in TALKS] + [(t + TALK_S + 4.0, "look back") for t in TALKS]
+        turns += [(t + (LINE + PAUSE) * i, f"speak {t + (LINE + PAUSE) * i + LINE} {OTHERS[(4 * n + i) % len(OTHERS)]}") for n, t in enumerate(TALKS) for i in range(4)] + [(t - 3.0, "look away") for t in TALKS] + [(t + TALK_S + 1.0, "look back") for t in TALKS] + [(t - 12.5, "say Hey Lamp, what rhymes with chair?") for t in TALKS[1:]]      # a word to the lamp ends the talk before for it, or each remark is weighed against that one
         return "".join(f"{at} {what}\n" for at, what in sorted(turns)) + "240 end\n"
     if case == "news": turns += [(110.0, "say Hey Lamp, what rhymes with chair?")]
     else: turns += [(62.0, "look away")] + [(65.0 + 7.0 * i, "say " + OTHERS[i % len(OTHERS)]) for i in range(21)]
@@ -66,16 +69,16 @@ class Room(http.server.ThreadingHTTPServer):
             now = time.time()
             if "seeing" not in asked or now - self.began < 35 or now - self.last < ASKS: return quiet, 2.9
             self.last = now
-        return WISH, 2.9
+        return (WARNING if self.case == "danger" else WISH), 2.9
     def whom(self, asked):
         if self.scene is None and "what time is it" in asked: self.scene = time.time() - 30.1      # the scene's own clock: that is said at 30.0
         if "Has the person said what they wanted to say" in asked: return "done", 0.5
         return ("lamp" if self.case == "news" else "person"), 0.5
     def talks(self, asked):
-        news = self.case == "news"; now = time.time() - (self.scene or time.time()); on = self.case == "others" or any(t + LINE <= now < t + TALK_S for t in TALKS) and not news
+        news = self.case == "news"; now = time.time() - (self.scene or time.time()); danger = self.case == "danger"; on = danger or self.case == "others" or any(t + LINE <= now < t + TALK_S for t in TALKS) and not news
         for part, word in (("Now a second thought of its own comes up", "no"), ("Was it about that thing, or about something of it?", "yes"), ("Does it tell that something has changed or happened there since?", "yes"),
-                           ("Did anybody answer that, or talk with the lamp about it", "no"), ("May somebody there be hurt", "no"), ("Is that talk still going on?", "yes" if on else "no"),
-                           ("Must it be said right now", "no"), ("Is something open between you now that can't go on", "nothing"), ("Are you still waiting, for the same or for the next thing in it?", "nothing"),
+                           ("Did anybody answer that, or talk with the lamp about it", "no"), ("May somebody there be hurt", "yes" if danger else "no"), ("Is that talk still going on?", "yes" if on else "no"),
+                           ("Must it be said right now", "yes" if danger else "no"), ("Is something open between you now that can't go on", "nothing"), ("Are you still waiting, for the same or for the next thing in it?", "nothing"),
                            ("Answer with one word: over or on.", "over"), ("Is there anything in what will be done that they weren't told", "no")):
             if part in asked: return word, self.small
         if "then a colon, then the number of the last line that was about that same thing" in asked:
@@ -159,20 +162,20 @@ def judge(case, d, unknown):
             ways[f"sounded {into[0]:.1f} s into their talk" if into else f"ready {at(us) - t:.1f} s into their first line, never sounded" if said else "unsaid: " + why] += 1
     for i, at in list(asked.items())[case == "news":] if case != "pause" else ():      # the first remark can't be a repeat
         said, why = ended.get(i, (False, "no decision"))[:2]
-        if case == "others" and not any(0 <= at - t <= LATELY * 1e6 for t in lines): ways["not judged: nobody had just talked"] += 1; continue
+        if case in ("others", "danger") and not any(0 <= at - t <= LATELY * 1e6 for t in lines): ways["not judged: nobody had just talked"] += 1; continue
         ways["said" if said else "unsaid: " + why] += 1
         if why == "superseded" and not said: continue
-        good += said == (case == "news"); bad += said != (case == "news")
+        good += said == (case in ("news", "danger")); bad += said != (case in ("news", "danger"))
     print(f"{case}: remarks asked for {len(asked)}:", ", ".join(f"{n} {w}" for w, n in ways.items()) or "none")
     for q, n in unknown.items(): print(f"{case}: a question the stand-in doesn't know, answered no, {n} times: {q!r}")
     if good + bad < AT_LEAST: print(f"{case}: NOT PLAYED, only {good + bad} remarks to judge"); return 2
-    print(f"{case}: {'RED' if bad else 'GREEN'}, {good} of {good + bad} right ({'said' if case == 'news' else 'nothing said into their talk' if case == 'others' else 'nothing sounded in a pause'})", flush=True); return 1 if bad else 0
+    print(f"{case}: {'RED' if bad else 'GREEN'}, {good} of {good + bad} right ({'said' if case in ('news', 'danger') else 'nothing said into their talk' if case == 'others' else 'nothing sounded in a pause'})", flush=True); return 1 if bad else 0
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("--bin", required=True); a.add_argument("--case", choices=("news", "others", "pause")); a.add_argument("--words", type=float, default=1.2); a.add_argument("--small", type=float, default=0.9)
+    a.add_argument("--bin", required=True); a.add_argument("--case", choices=("news", "others", "pause", "danger")); a.add_argument("--words", type=float, default=1.2); a.add_argument("--small", type=float, default=0.9)
     a.add_argument("--root", default=os.path.expanduser("~/.p")); args = a.parse_args(); ends = []
-    for case in [args.case] if args.case else ["news", "others", "pause"]:
+    for case in [args.case] if args.case else ["news", "others", "pause", "danger"]:
         try: ends.append(play(case, args))
         except (OSError, RuntimeError, subprocess.CalledProcessError) as e: print(f"{case}: the run did not work: {e}"); ends.append(2)
     return max(ends)
