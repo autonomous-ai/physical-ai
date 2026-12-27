@@ -3618,13 +3618,18 @@ fn the_wake_setter_belongs_only_to_the_private_call() {
         json!({"at_us":10, "due_unix_ms":1000})
     );
     let mut invalid = state.clone();
+    invalid.rang_since_us = Some(11);
+    assert!(invalid.check().is_err());
+    state.rang_since_us = Some(5);
+    state.check().unwrap();
+    invalid = state.clone();
     invalid.rang_for = Some("Ana".into());
     assert!(invalid.check().is_err());
     invalid = state.clone();
     invalid.rang = None;
     assert!(invalid.check().is_err());
     state.forget();
-    assert!(state.rang_for.is_none() && state.rang.is_none());
+    assert!(state.rang_for.is_none() && state.rang.is_none() && state.rang_since_us.is_none());
 }
 
 /// What the talk says back to the world, and what the world makes of it (0.162).

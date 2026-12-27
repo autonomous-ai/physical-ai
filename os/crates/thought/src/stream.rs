@@ -1488,6 +1488,8 @@ struct Running {
     seen: crate::handover::Seen,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
+    /// Which unidentified reply this step had when it chose.
+    rang_reply: Option<String>,
     id: u64,
     cause: Cause,
     cause_id: Option<String>,
@@ -2769,6 +2771,12 @@ impl Stream {
     /// say what they were for. The room can change while the model is answering.
     fn unanswered(&self, view: &View, now_us: u64) -> Option<u64> {
         let (at, _) = view.rang.as_ref()?;
+        if let Some(id) = view.world["signals"]["rang_reply"].as_str() {
+            let (words, care) = heard_as(&view.world, id);
+            if care || words.is_empty() {
+                return None;
+            }
+        }
         (*at > self.closed_call_us
             && *at <= now_us
             && self
@@ -3658,14 +3666,24 @@ impl Stream {
             } else {
                 format!(" at {when}")
             };
-            let response = if view.now.eyes_shut.is_some() {
-                "You have no confirmed answer from them. You can't see whether anyone has stirred."
+            let movement = if view.now.eyes_shut.is_some() {
+                "You can't see whether anyone has stirred."
             } else {
-                "In all that time you haven't seen anyone stir. You have no confirmed answer from them."
+                "In all that time you haven't seen anyone stir."
+            };
+            let response = match view.world["signals"]["rang_reply"].as_str() {
+                Some(id) => {
+                    let (words, _) = heard_as(&view.world, id);
+                    format!(
+                        "Somebody answered you, but you couldn't tell who. They said {}",
+                        json!(words)
+                    )
+                }
+                None => "You have no confirmed answer from them.".to_owned(),
             };
             moment.push_str(&format!(
                 "\nThey asked you to wake them{when}. Their wake-up call has sounded once, {}. You haven't called again. \
-                {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
+                {movement} {response} If they still need waking, you can call again with this action:\n- talk: wake_again\n",
                 ago(now_us - at)
             ));
         }
@@ -3708,6 +3726,9 @@ impl Stream {
         self.running = Some(Running {
             seen,
             rang_us,
+            rang_reply: view.world["signals"]["rang_reply"]
+                .as_str()
+                .map(str::to_owned),
             id,
             cause,
             cause_id,
@@ -4043,9 +4064,11 @@ impl Stream {
                         let mut record = record::packaged(record, running.id % 2 == 1);
                         // Only the receipt this step saw may travel back. A second copy
                         // of the action or a receipt written by the model counts for nothing.
-                        let mut still = running
-                            .rang_us
-                            .filter(|at| self.unanswered(view, now_us) == Some(*at));
+                        let mut still = running.rang_us.filter(|at| {
+                            self.unanswered(view, now_us) == Some(*at)
+                                && running.rang_reply.as_deref()
+                                    == view.world["signals"]["rang_reply"].as_str()
+                        });
                         record.actions.retain_mut(|action| {
                             if action.kind != ActionKind::Talk {
                                 return true;

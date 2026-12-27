@@ -129,6 +129,9 @@ pub struct WorldSignals {
     /// World leaves it out after movement or a reply to the lamp.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
+    /// A reply whose speaker wasn't identified, by its line in `happened` (0.452).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang_reply: Option<String>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
@@ -342,6 +345,12 @@ impl WorldSignals {
             .is_some_and(|seat| seat.since_us == 0 || seat.head_hold_us == 0)
         {
             return invalid("signals.arm_seat start or hold is 0".into());
+        }
+        if let Some(line) = &self.rang_reply {
+            if self.rang.is_none() {
+                return invalid("rang_reply needs a call".into());
+            }
+            check_id("signals.rang_reply", line)?;
         }
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;

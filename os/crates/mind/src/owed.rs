@@ -2183,7 +2183,14 @@ impl Mind {
                 && !one.sent.is_empty()
                 && let Some(due_unix_ms) = one.item["due_unix_ms"].as_i64()
             {
+                // took_ms includes the wait for the voice. act/progress
+                // tells when this call actually began to sound.
+                let start = self
+                    .actors
+                    .started_us(&one.request.id)
+                    .filter(|at| *at > forgot && *at <= end.at_us);
                 self.talk(|state| {
+                    state.rang_since_us = start;
                     state.rang_for = one.item["person"].as_str().map(str::to_owned);
                     state.rang = Some(pai_msgs::Rang {
                         at_us: end.at_us,
@@ -2613,6 +2620,15 @@ mod tests {
             request.check().unwrap();
             self.0.asked.lock().unwrap().push(request.clone());
         }
+        fn started_us(&self, ask: &str) -> Option<u64> {
+            self.0
+                .asked
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|a| a.id == ask)
+                .then_some(1)
+        }
         fn outcome(&self, ask: &str, _: Instant) -> Option<RobotOutcome> {
             // The mind waits for the end of a telling's words too ([`Mind::until_said`]): `end` is
             // the telling's own, by the id it was asked under, or the end of an answer's words.
@@ -2801,6 +2817,7 @@ mod tests {
         mind.talk_again();
         let state = mind.talk.lock().unwrap().clone();
         assert_eq!(state.rang_for.as_deref(), Some(ANA));
+        assert_eq!(state.rang_since_us, Some(1));
         assert_eq!(state.rang, Some(rang));
         state.check().unwrap();
         let again = |id: &str, at: u64| {

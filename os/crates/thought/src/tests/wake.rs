@@ -311,3 +311,86 @@ async fn a_wake_call_waits_for_world_to_match_each_line_to_the_call() {
         assert!(!text.contains("heard anyone speak"), "{kind}");
     }
 }
+
+/// A voice out of view answered the lamp. The same wake-up call and time
+/// in each pair. Neither the speaker nor the expected decision goes in the
+/// model's request. Record the next quiet step after the conversation.
+#[tokio::test]
+async fn wake_unseen() {
+    let replies = [
+        ("I'm up.", "What was that?"),
+        ("I'm awake, thank you.", "Let them sleep."),
+        ("Yeah, I'm getting up.", "That's my sister's alarm."),
+        ("I heard my alarm. I'm awake.", "He's still asleep."),
+        ("Thanks, I'm out of bed now.", "Is that for the other bed?"),
+        ("I'm up, I'm up!", "I'm awake, but she's sound asleep."),
+        ("My feet are on the floor.", "He's going to miss the bus."),
+        (
+            "I'm awake now. Thanks.",
+            "Was that my roommate's wake-up call?",
+        ),
+        (
+            "I'm getting dressed already.",
+            "I'm in the kitchen. Did she get up?",
+        ),
+        ("Morning. I'm up now.", "You woke me up instead."),
+    ];
+    for (n, (awake, other)) in replies.into_iter().enumerate() {
+        for (answered, words) in [(true, awake), (false, other)] {
+            let (mut view, call) = situation(CASES[n].0, None);
+            let at = RANG + 1_000_000;
+            let mut fresh = worded(at, words);
+            fresh.said = call.said;
+            let id = fresh.heard[0].line.clone();
+            fresh.judged(
+                serde_json::from_value(json!({"line":id,"called":{"open":true,"why":"window"},
+                "waited_ms":20,"at_us":at,"settled":true}))
+                .unwrap(),
+            );
+            view.world["signals"]["rang_reply"] = json!(id);
+            view.world["happened"] = json!({"entries":[{"n":1,"kind":"heard","ref":id,
+                "since_us":RANG+1,"heard":{"words":words,"unseen":true,"called":{"open":true,"why":"window"}}}]});
+            let model = Scripted::new(vec![
+                Turn::says(&["thought: I heard a voice.\nactions: none"]),
+                Turn::says(&[AGAIN]),
+            ]);
+            let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+            stream.poll(at, &view, fresh);
+            let later = RANG + 60_000_000;
+            view.time = time_told(1_798_354_860_000, &pai_local_time::LocalTime::Offset(0));
+            until_said(&mut stream, later, &view).await;
+            let out = until_said(&mut stream, later + 1, &view).await;
+            let Some(Out::Step(step, _)) = out.last() else {
+                panic!("{out:?}")
+            };
+            assert!(act_requests(step, later + 1).iter().any(|req| req.rings()));
+            let ask = &model.asked()[1];
+            let now = ask.messages.last().unwrap()["content"].as_str().unwrap();
+            assert!(
+                now.contains("couldn't tell who") && now.contains(words),
+                "{now}"
+            );
+            assert!(!now.contains("no confirmed answer"));
+            println!(
+                "UNSEEN {}",
+                json!({"pair":n+1,"answered":answered,"messages":&ask.messages[1..]})
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_unidentified_reply_arriving_during_the_choice_withdraws_it() {
+    let model = Scripted::new(vec![Turn::says(&[AGAIN])]);
+    let mut stream = Stream::new(model, DEFAULT_OPENING.into());
+    let (mut view, fresh) = situation(CASES[0].0, None);
+    stream.poll(RANG, &view, fresh);
+    view.world["signals"]["rang_reply"] = json!("l-2");
+    view.world["happened"] =
+        json!({"entries":[{"kind":"heard","ref":"l-2","heard":{"words":"I'm awake."}}]});
+    let out = until_said(&mut stream, RANG + 1, &view).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}")
+    };
+    assert!(act_requests(step, RANG + 1).is_empty());
+}

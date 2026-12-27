@@ -350,14 +350,9 @@ fn the_wake_call_survives_unrelated_speech_in_either_delivery_order() {
                 run.feed(Input::Verdict, "mind", at, said_to);
             }
             says(&mut run, at + MS);
-            seen.push(
-                run.world
-                    .view(at + MS, false)
-                    .signals
-                    .unwrap()
-                    .rang
-                    .is_some(),
-            );
+            let signals = run.world.view(at + MS, false).signals.unwrap();
+            assert!(signals.rang.is_some());
+            seen.push(signals.rang_reply.is_none());
         }
     }
     assert_eq!(seen, [true, true, true, true, true, true, false, false]);
@@ -369,11 +364,14 @@ fn only_the_right_speakers_settled_reply_answers_a_named_call() {
     let at = rang + 2 * S;
     let ana = "p-0123456789abcdef";
     let bo = "p-0000000000000013";
-    for (face, to_lamp, answered) in [
-        ("f1", true, true),
-        ("f2", true, false),
-        ("f3", true, false),
-        ("f1", false, false),
+    for (face, to_lamp, start, answered) in [
+        ("f1", true, rang + S, true),
+        ("f1", true, rang - 300 * MS, true),
+        ("f1", true, T0, false),
+        ("f2", true, rang + S, false),
+        ("f3", true, rang - 300 * MS, false),
+        ("f3", true, rang + S, false),
+        ("f1", false, rang + S, false),
     ] {
         let mut run = Replay::new();
         run.feed(
@@ -399,11 +397,12 @@ fn only_the_right_speakers_settled_reply_answers_a_named_call() {
                 "mind",
                 now,
                 json!({"at_us":now,
-                "rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64},"rang_for":ana}),
+                "rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64},"rang_for":ana,"rang_since_us":T0+MS}),
             );
         };
         says(&mut run, rang);
         let mut line = over("l-1", Some("I'm up."), at);
+        line["start_us"] = json!(start);
         line["face"] = json!(face);
         line["who"] = json!(1);
         run.feed(Input::HearingLine, "voice", at, line);
@@ -411,7 +410,7 @@ fn only_the_right_speakers_settled_reply_answers_a_named_call() {
         says(&mut run, at);
         let mut pending = run.world.view(at, false);
         let signals = pending.signals.take().unwrap();
-        assert!(signals.rang.is_some());
+        assert!(signals.rang.is_some() && signals.rang_reply.is_none());
         assert!(!serde_json::to_string(&signals).unwrap().contains(ana));
         // The verdict comes in a later view than the words.
         run.feed(
@@ -420,6 +419,8 @@ fn only_the_right_speakers_settled_reply_answers_a_named_call() {
             at + MS,
             verdict("l-1", to_lamp, true, at + MS),
         );
+        let reply = run.world.view(at + MS, false).signals.unwrap().rang_reply;
+        assert_eq!(reply.as_deref(), (face == "f3").then_some("l-1"));
         let closed =
             |run: &mut Replay, now| run.world.view(now, false).signals.unwrap().rang.is_none();
         assert_eq!(closed(&mut run, at + MS), answered, "{face} {to_lamp}");
@@ -453,8 +454,10 @@ fn a_scheduled_call_is_unanswered_until_somebody_moves_or_speaks() {
                 json!({"at_us":at,"rang":{"at_us":rang,"due_unix_ms":1_798_354_800_000_i64}}),
             );
         };
-        let unanswered =
-            |run: &mut Replay, at| run.world.view(at, false).signals.unwrap().rang.is_some();
+        let unanswered = |run: &mut Replay, at| {
+            let signals = run.world.view(at, false).signals.unwrap();
+            signals.rang.is_some() && signals.rang_reply.is_none()
+        };
         run.feed(
             Input::Hand,
             "body",

@@ -1628,15 +1628,6 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
-        if let Some(rang) = signals.rang
-            && self.grown.answered_call.is_none_or(|at| at < rang.at_us)
-            && self
-                .grown
-                .happened
-                .answered(rang.at_us, self.signals.rang_for())
-        {
-            self.grown.answered_call = Some(rang.at_us);
-        }
         let last = self
             .grown
             .stirred_at
@@ -1645,6 +1636,22 @@ impl World {
         signals.rang = signals
             .rang
             .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
+        if let Some(rang) = signals.rang {
+            use crate::happened::WakeReply;
+            let since = self.signals.rang_since_us().unwrap_or(rang.at_us);
+            match self
+                .grown
+                .happened
+                .wake_reply(since, self.signals.rang_for())
+            {
+                Some(WakeReply::Setter) => {
+                    self.grown.answered_call = Some(rang.at_us);
+                    signals.rang = None;
+                }
+                Some(WakeReply::Unidentified(id)) => signals.rang_reply = Some(id.to_owned()),
+                None => {}
+            }
+        }
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
         {

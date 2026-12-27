@@ -692,6 +692,9 @@ pub struct TalkState {
     /// It stays out of the wake record in `world/state`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang_for: Option<String>,
+    /// The call's first sound, on the same clock as its end, when reported.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rang_since_us: Option<u64>,
     /// What can't go on until somebody does their part: their guess, their answer to a riddle, what it
     /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -812,6 +815,12 @@ impl TalkState {
             .is_some_and(|id| self.rang.is_none() || !crate::known::is_person_id(id))
         {
             return invalid("rang_for needs a wake-up call and a person id".into());
+        }
+        if self
+            .rang_since_us
+            .is_some_and(|at| at == 0 || self.rang.is_none_or(|r| at > r.at_us))
+        {
+            return invalid("rang_since_us needs a call ending at or after it".into());
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;

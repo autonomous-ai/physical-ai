@@ -460,6 +460,10 @@ impl Signals {
         }
     }
 
+    pub(crate) fn rang_since_us(&self) -> Option<u64> {
+        self.talk.rang_since_us
+    }
+
     pub(crate) fn rang_for(&self) -> Option<&str> {
         self.talk.rang_for.as_deref()
     }

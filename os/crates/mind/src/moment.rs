@@ -1395,6 +1395,7 @@ impl Mind {
         let mut taken = false;
         self.talk(|state| {
             if valid(state) {
+                state.rang_since_us = None;
                 state.rang_for = None;
                 taken = state.rang.take().is_some();
             }
