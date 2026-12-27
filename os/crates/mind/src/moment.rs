@@ -644,8 +644,8 @@ impl Mind {
 /// What is asked of its own words while they are being worded ([`crate::asked_before`]).
 struct Checked {
     answer: oneshot::Receiver<Result<Option<Open>, Warning>>,
-    /// They wait for it: there is something they may repeat, or a talk they may break into. Else only what is known as the
-    /// words are there counts.
+    /// They wait for it: there is something they may repeat, or a talk they may break into. Else only for a moment, and
+    /// without it they are a remark.
     waits: bool,
 }
 
@@ -1165,7 +1165,7 @@ impl Mind {
                 let did = known && self.did_it(&talk, since.as_ref(), until).await;
                 return (own, since, lately, did, None);
             }
-            // With nothing it may repeat and no talk to break into, its words don't wait for that answer.
+            // With nothing it may repeat and no talk to break into, its words wait only a moment for that answer.
             let waits = before.is_some() || others;
             // The wish and its history are already known. Start checking them beside
             // "did it?", then carry the very same check on beside the wording.
@@ -1642,13 +1642,15 @@ impl Mind {
         let own_words = marks::split(&first, &library).0;
         // Its own words bring up nothing twice that somebody left open ([`crate::asked_before`]).
         let left_open = async {
-            let Some(mut check) = left_open else {
+            let Some(check) = left_open else {
                 return Ok(None);
             };
             let known = if check.waits {
                 check.answer.await.ok()
             } else {
-                check.answer.try_recv().ok()
+                // As long as for the rest of its words, and no hello waits for a model that hangs.
+                let soon = tokio::time::timeout(WHOLE_WITHIN, check.answer).await;
+                soon.ok().and_then(Result::ok)
             };
             let Some(open) = known.unwrap_or(Ok(None))? else {
                 return Ok(None);
