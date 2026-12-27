@@ -1,5 +1,6 @@
-# "Light out when you leave", whole: their light is blue. They go, and once nobody has been there for a while the thinking picks the
-# skill: the light goes out, with no word. They come back, and it is blue again. The models are scripted.
+# "Light out when you leave", whole: their light is blue. They go. A minute later the thinking picks the
+# skill, while they may still be there: the light stays, and the skill didn't do it. Picked again once they have left, the
+# light goes out, with no word. They come back, and it is blue again. The models are scripted.
 0:05 arrive
 0:08 sit
 0:12 say Hey Lamp, make your light blue.

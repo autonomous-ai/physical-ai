@@ -102,6 +102,22 @@ pub enum Until {
     Nobody,
 }
 
+impl Until {
+    /// Why such a light would be for no one, with `someone` there, nobody, or None while that isn't known. For while nobody is
+    /// there, it would be over in the first look; for whoever is there, it would stand until they come and go again. Its asker
+    /// is refused it: answered yes, light out was "done" a minute after they left, and their light burned on until they were back.
+    pub fn for_no_one(self, someone: Option<bool>) -> Option<&'static str> {
+        match (self, someone) {
+            (Self::Someone, Some(true)) => Some("Somebody may still be here, so my light stays."),
+            (Self::Someone, None) => {
+                Some("I can't tell whether anybody is here, so my light stays.")
+            }
+            (Self::Nobody, Some(false)) => Some("Nobody is here."),
+            (Self::Someone, Some(false)) | (Self::Nobody, _) => None,
+        }
+    }
+}
+
 /// The longest a light may be asked for to end by itself: a day. Longer is a light that stays.
 pub const MOST_SECONDS: u64 = 24 * 60 * 60;
 const PATTERNS: [&str; 3] = ["breathe", "candle", "pulse"];

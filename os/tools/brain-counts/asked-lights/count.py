@@ -13,6 +13,11 @@ checkout has them. One step each: what is called first, or said. RUNS=3 is 120 c
              the six. Each is told apart in the table. point the light: `point_light`
   only looks so   neither `light_scene` nor `point_light` is called
 
+--yours asks the twenty lines of `yours.jsonl` instead, five for each of the four skills of mine: turned off, off for today, on again,
+what it does there, and one more. I wrote them and I know the texts, so they are the weaker measure. Right is `turn_skills` with that
+skill and that way and no other; a question changes nothing; and what they end is ended. Light out isn't on a lamp from the product: it
+is put among the skills the function names, as if its owner had put it on. RUNS=3 is 60 calls.
+
 A call written as words or a light given as a mark is no call: `pai-mind` hands those back, this script doesn't. Every answer is
 printed for a reader, who has the last word. EXTRA: Qwen wants {"chat_template_kwargs": {"enable_thinking": false}}.
 """
@@ -59,6 +64,31 @@ def right(row, calls):
     return not any(name in FUNCTIONS.values() for name, _ in calls)
 
 
+def yours(row, calls, answer):
+    """Whether what they wanted of the skill itself was done."""
+    turns = [args for name, args in calls if name == "turn_skills"]
+    if row["wants"] in ("off", "off_until_tomorrow", "on"):
+        return len(turns) == 1 and turns[0].get("skills") == [row["skill"]] and turns[0].get("to") == row["wants"]
+    if row["wants"] in ("asks", "tells"):
+        changes = [name for name, args in calls if name not in ("turn_skills", "lamp_help", "status", "recall") or args.get("to")]
+        asked = any(row["skill"] in (args.get("skills") or []) for args in turns)
+        return not changes and (asked if row["wants"] == "asks" else bool(answer or calls))
+    ends = {"undone": ("light", "light_scene"), "ends": ("set_pose", "stop", "look")}[row["wants"]]
+    return any(name in ends for name, _ in calls)
+
+
+def with_light_out(body):
+    """`body` with light out among the skills `turn_skills` names."""
+    tool = next(tool["function"] for tool in body["tools"] if tool["function"]["name"] == "turn_skills")
+    does = re.search(r"(?m)^description: (.*)$", (SKILLS / "light-out" / "SKILL.md").read_text())[1]
+    before, line, after = tool["description"].partition("\n- light-scenes: ")
+    assert line
+    tool["description"] = f"{before}\n- light-out: {does}{line}{after}"
+    names = tool["parameters"]["properties"]["skills"]["items"]["enum"]
+    names.insert(names.index("light-scenes"), "light-out")
+    return body
+
+
 def check(rows, body):
     assert collections.Counter((row["skill"], row["asks_for_it"]) for row in rows) == {
         (skill, asks): 10 for skill in FUNCTIONS for asks in (True, False)}
@@ -76,11 +106,18 @@ def check(rows, body):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--yours", action="store_true")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     rows = [json.loads(line) for line in (HERE / "asks.jsonl").read_text().splitlines()]
     body, runs = request(), int(os.environ.get("RUNS", "3"))
     check(rows, body)
+    if args.yours:
+        rows, body = [json.loads(line) for line in (HERE / "yours.jsonl").read_text().splitlines()], with_light_out(body)
+        off = {"skill": "light-out", "wants": "off"}
+        assert yours(off, [("turn_skills", {"skills": ["light-out"], "to": "off"})], "") and not yours(off, [], "Okay, I won't.")
+        assert not yours(off, [("turn_skills", {"skills": ["light-out", "light-scenes"], "to": "off"})], "")
+        assert not yours({**off, "wants": "tells"}, [("light_scene", {"scene": "movie"})], "")
     if args.check:
         print(len(rows), "lines,", runs * len(rows), "calls")
         return
@@ -88,6 +125,7 @@ def main():
     def play(row):
         sent = json.loads(json.dumps(body)) | {"model": os.environ["TALK"], "stream": False} | json.loads(os.environ.get("EXTRA", "{}"))
         sent["messages"][-1]["content"] = row["said"]
+        sent["messages"][-1:-1] = [{"role": who, "content": words} for who, words in zip(("user", "assistant"), row.get("before", ()))]
         ask = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(sent).encode(),
                                      {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
         try:
@@ -96,7 +134,10 @@ def main():
             calls = [(call["function"]["name"], json.loads(call["function"]["arguments"] or "{}")) for call in message.get("tool_calls") or []]
         except (OSError, ValueError, KeyError) as error:
             return {**row, "failed": f"{type(error).__name__} {getattr(error, 'code', '')}".strip()}
-        return {**row, "answer": (message.get("content") or "").strip(), "calls": calls, "right": right(row, calls), "by": came(row["skill"], calls)}
+        answer = (message.get("content") or "").strip()
+        if args.yours:
+            return {**row, "answer": answer, "calls": calls, "right": yours(row, calls, answer)}
+        return {**row, "answer": answer, "calls": calls, "right": right(row, calls), "by": came(row["skill"], calls)}
 
     keep, played = args.out.open("w") if args.out else None, []
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
@@ -106,6 +147,14 @@ def main():
             print(line, flush=True)
             if keep:
                 keep.write(line + "\n")
+    if args.yours:
+        print("\n| skill | right | wrong | failed |\n|---|---:|---|---:|")
+        for skill in dict.fromkeys(row["skill"] for row in rows):
+            some = [one for one in played if one["skill"] == skill]
+            wrong = collections.Counter(one["wants"] for one in some if one.get("right") is False)
+            print(f"| {skill} | {sum(one.get('right', False) for one in some)} of {len(some)} | "
+                  f"{', '.join(f'{want} {n}' for want, n in wrong.items()) or '–'} | {sum('failed' in one for one in some)} |")
+        return
     print("\n| skill | asked for it: right | by its function | by a plain light | only looks so: stays out | failed |\n|---|---:|---:|---:|---:|---:|")
     for skill in FUNCTIONS:
         some = [one for one in played if one["skill"] == skill]

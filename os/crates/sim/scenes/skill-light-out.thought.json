@@ -8,6 +8,12 @@
       "say": "light-out: nobody has been here for a while, and my light is still on"
     },
     {
+      "first": "these are your skills, each with what it is for",
+      "when": "left: the last sign of anybody was",
+      "first_ms": 400,
+      "say": "light-out: nobody has been here for a while, and my light is still on"
+    },
+    {
       "first": "You are about to use one of your skills, light-out",
       "again": true,
       "first_ms": 300,

@@ -7382,6 +7382,9 @@ def scene_skill_light_out(messages, report, args, requests):
         return
     after = shown[theirs + 1:]
     out = next((light for light in after if light[3] is False), None)
+    early = [m.payload for m in on(messages, "act/progress") if m.payload.get("what") == "light.off" and (not out or m.recv_us < out[0])]
+    report.check(all(end.get("status") == "failed" for end in early), "not-while-they-may-be-there",
+                 f"asked before they had left: {[(end.get('status'), end.get('why')) for end in early]}")
     report.check(out is not None, "goes-out", f"what showed after it: {[light[1:] for light in after]}")
     if out:
         back = next((light for light in after if light[0] > out[0] and light[3]), None)
