@@ -1741,7 +1741,9 @@ pub struct Stream {
     /// newest: it is told it at every step, so a step that says another means that one.
     to_say: Option<pai_msgs::ActRequest>,
     /// Who was in view as it chose that: it is theirs.
-    to_say_to: Vec<Value>,
+    to_say_to: Vec<[Value; 2]>,
+    /// Somebody turned to it before it knew whether that is for them.
+    turned_first: bool,
     /// The newest thing that ends it ([`Fresh::over`]).
     over: Option<Over>,
     /// The `note`s its own published steps wrote, with when, oldest first.
@@ -2012,6 +2014,7 @@ impl Stream {
             together: Vec::new(),
             to_say: None,
             to_say_to: Vec::new(),
+            turned_first: false,
             over: None,
             gap: None,
             summary_failed_at: None,
@@ -2617,11 +2620,22 @@ impl Stream {
         self.to_say.is_some()
     }
 
-    /// Whether whoever is in view is none of those it chose to say that to.
-    fn is_anothers(&self, view: &View) -> bool {
-        let there = in_view(&view.world);
-        let to = &self.to_say_to;
-        !there.is_empty() && !to.is_empty() && !there.iter().any(|who| to.contains(who))
+    /// Whether what it keeps to say is for whoever is in view. None where that can't be told yet: it is for somebody it
+    /// knows, and the eyes haven't said who this is. A number is a face's for as long as the eyes hold it, so another
+    /// number is no other person: of somebody it doesn't know by name it is said to whoever turns, as nobody can tell.
+    fn is_theirs(&self, view: &View) -> Option<bool> {
+        let (to, there) = (&self.to_say_to, in_view(&view.world));
+        let known = |who: &[Value; 2]| !who[1].is_null();
+        if there
+            .iter()
+            .any(|who| to.iter().any(|one| the_same(one, who)))
+        {
+            return Some(true);
+        }
+        match to.iter().any(known) && !there.is_empty() {
+            false => Some(true),
+            true => there.iter().all(known).then_some(false),
+        }
     }
 
     /// What it keeps to say until somebody turns to it, once that is settled. They `turned`, and its voice
@@ -2630,14 +2644,18 @@ impl Stream {
     /// or nobody is here any more.
     fn kept_until_turned(&mut self, view: &View, turned: bool, now_us: u64) -> Option<Out> {
         let chosen_us = self.to_say.as_ref()?.at_us;
+        let turned = turned || self.turned_first && view.faced;
+        let theirs = self.is_theirs(view);
         let over = self.over.filter(|over| chosen_us < over.at_us);
         let spoke = self.spoke_us.is_some_and(|said| chosen_us < said);
         let why = over
             .map(|over| over.why)
             .or(spoke.then_some("you have spoken since"))
             .or((view.nobody_here).then_some("they went without turning to you"))
-            .or((turned && self.is_anothers(view)).then_some("somebody else is there"));
-        if turned && why.is_none() {
+            .or((turned && theirs == Some(false)).then_some("somebody else is there"));
+        // Turned to it before it knows who they are: it waits for that, and not for another turn.
+        self.turned_first = turned && theirs.is_none();
+        if turned && why.is_none() && theirs == Some(true) {
             let mut say = self.to_say.take()?;
             say.at_us = now_us;
             self.saying.push(Saying {

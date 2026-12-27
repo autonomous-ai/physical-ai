@@ -461,7 +461,8 @@ its own speech, as it already does. **A gap is no sleep and no new day:**
 offline, or with `pai-world` gone, it begins no step, and nothing is forgotten by that. The step under way ends, and what it wished goes out: whoever carries it out asks for the facts of then. What people said, what they
 did after, what it looked up and what it keeps to say stay, and what comes meanwhile waits for the first step after. That one is told the gap as a gap, once: `for 40 s you couldn't tell who or what was around you`, or `for 40 s you
 couldn't think, as your connection was gone`. Until 27 December one look without a world cleared all that, as for a night (#13006). What it keeps to say until somebody turns to it is for
-whoever was in view as it chose it: if only somebody else is there and turns, it is let go (`let go, somebody else is there`).
+whoever was in view as it chose it (`Stream::is_theirs`). Chosen for somebody it knows, it is let go when somebody else it knows turns (`let go, somebody else is there`), and waits while the eyes haven't said who
+this is. Of somebody it doesn't know by name nobody can tell, as another number is no other person: it is said to whoever turns.
 
 "Hey Lamp" and a tap stay `pai-mind`'s, so the lamp answers them meanwhile where it can. **A step in flight is never cut by a new
 moment** (the PM's design change, 23 Dec 06:50, #12464: on the main test lamp a line came every

@@ -89,39 +89,112 @@ async fn a_warning_under_way_goes_out_without_the_world() {
     assert_eq!(step.actions[0].what, "warn them that the pan is on fire");
 }
 
-/// What it keeps to say until they turn to it is theirs: a gap doesn't end it, and whoever else turns doesn't get it.
+/// What it keeps to say until they turn to it is theirs: a gap doesn't end it. Somebody else it knows doesn't get what is for
+/// somebody it knows, and who isn't known yet is waited for. Of a stranger nobody can tell: another number is no other person.
 #[tokio::test]
 async fn a_promise_outlasts_a_gap_and_stays_theirs() {
+    let with = |people: &[(u64, Option<&str>)]| {
+        let people = people
+            .iter()
+            .map(|(n, person)| json!({"face": {"n": n}, "person": person}));
+        View {
+            faced: true,
+            world: json!({"people": people.collect::<Vec<_>>()}),
+            ..awake()
+        }
+    };
     let turned = || Fresh {
         turned: true,
         ..Fresh::default()
     };
-    for (what, then, theirs) in [
-        ("the same one", vec![4], true),
-        ("one more is there", vec![4, 5], true),
-        ("no face to see", vec![], true),
-        ("somebody else", vec![5], false),
+    const ANA: Option<&str> = Some("p-00000000000000aa");
+    const BEN: Option<&str> = Some("p-00000000000000bb");
+    // Whom it was chosen for, who turns, and who that is a moment later. Said at once, a moment later, or let go.
+    for (what, chosen, turns, then, said_at) in [
+        ("the same one", (4, None), vec![(4, None)], None, Some(0)),
+        (
+            "known as they turn",
+            (4, None),
+            vec![(4, ANA)],
+            None,
+            Some(0),
+        ),
+        (
+            "one more is there",
+            (4, ANA),
+            vec![(4, ANA), (5, None)],
+            None,
+            Some(0),
+        ),
+        ("no face to see", (4, ANA), vec![], None, Some(0)),
+        (
+            "a stranger, seen anew",
+            (4, None),
+            vec![(5, None)],
+            None,
+            Some(0),
+        ),
+        (
+            "seen anew and known",
+            (4, ANA),
+            vec![(5, ANA)],
+            None,
+            Some(0),
+        ),
+        (
+            "known a moment later",
+            (4, ANA),
+            vec![(5, None)],
+            Some((5, ANA)),
+            Some(1),
+        ),
+        (
+            "another a moment later",
+            (4, ANA),
+            vec![(5, None)],
+            Some((5, BEN)),
+            None,
+        ),
+        ("somebody else", (4, ANA), vec![(5, BEN)], None, None),
     ] {
-        let mut turns = vec![Turn::says(&[
+        let mut turns_of = vec![Turn::says(&[
             "actions:\n- when they turn to me: say hello\n",
         ])];
-        turns.extend((0..4).map(|_| Turn::says(&["actions: none\n"])));
-        let model = Scripted::new(turns);
+        turns_of.extend((0..6).map(|_| Turn::says(&["actions: none\n"])));
+        let model = Scripted::new(turns_of);
         let mut stream = Stream::new(model.clone(), "opening".into());
-        stream.poll(1_000_000, &with(&[4]), Fresh::default());
-        until_said(&mut stream, 1_000_001, &with(&[4])).await;
+        let away = View {
+            faced: false,
+            ..with(&[chosen])
+        };
+        stream.poll(1_000_000, &away, Fresh::default());
+        until_said(&mut stream, 1_000_001, &away).await;
         assert!(stream.keeps_to_say(), "{what}");
+        let is_said = |out: &[Out]| out.iter().any(|out| matches!(out, Out::Say(_)));
         // Turned to it while it can't think: kept still.
         let out = stream.poll(2_000_000, &cannot_think(false), turned());
-        assert!(!out.iter().any(|out| matches!(out, Out::Say(_))) && stream.keeps_to_say());
-        let out = stream.poll(9_000_000, &with(&then), turned());
-        let said = out.iter().any(|out| matches!(out, Out::Say(_)));
-        assert_eq!((said, stream.keeps_to_say()), (theirs, false), "{what}");
-        until_said(&mut stream, 9_100_000, &with(&then)).await;
-        stream.poll(13_000_000, &with(&then), Fresh::default());
+        assert!(!is_said(&out) && stream.keeps_to_say(), "{what}");
+        let mut said = None;
+        if is_said(&stream.poll(9_000_000, &with(&turns), turned())) {
+            said = Some(0);
+        }
+        let last = then.map_or(turns.clone(), |then| vec![then]);
+        if then.is_some() {
+            assert!(
+                said.is_none() && stream.keeps_to_say(),
+                "{what}: waited for"
+            );
+            // No other turn: they are turned to it still.
+            if is_said(&stream.poll(9_500_000, &with(&last), Fresh::default())) {
+                said = Some(1);
+            }
+        }
+        assert_eq!((said, stream.keeps_to_say()), (said_at, false), "{what}");
+        until_said(&mut stream, 9_600_000, &with(&last)).await;
+        stream.poll(13_000_000, &with(&last), Fresh::default());
         tokio::time::sleep(Duration::from_millis(20)).await;
         let words = json!(model.asked().last().unwrap().messages).to_string();
         let let_go = words.contains("let go, somebody else is there");
-        assert_eq!(let_go, !theirs, "{what}: {words}");
+        assert_eq!(let_go, said_at.is_none(), "{what}: {words}");
     }
 }
