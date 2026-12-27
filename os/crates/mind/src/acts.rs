@@ -1489,6 +1489,34 @@ pub(crate) fn servers(service: Service) -> &'static [Writer] {
     }
 }
 
+/// The talk `id` of `text`, all written: its pieces, each with the marks in its words.
+fn whole_talk(id: &str, text: &str, marks: &[pai_msgs::WordMark]) -> Vec<pai_msgs::TalkPiece> {
+    let (mut left, mut marks) = (text.to_owned(), marks.iter().peekable());
+    let (mut pieces, mut chars) = (Vec::new(), 0);
+    for n in 1.. {
+        let words = pai_msgs::TalkPiece::next_words(&mut left);
+        let last = left.is_empty();
+        chars += words.chars().count();
+        let its = std::iter::from_fn(|| marks.next_if(|mark| last || (mark.at as usize) < chars));
+        pieces.push(pai_msgs::TalkPiece {
+            unbroken: false,
+            talk: id.to_owned(),
+            n,
+            text: words,
+            marks: its.cloned().collect(),
+            ended: last.then_some(pai_msgs::AnswerEnd::Whole),
+            why: None,
+            back_at: None,
+            withheld: None,
+            own: None,
+        });
+        if last {
+            break;
+        }
+    }
+    pieces
+}
+
 impl BusActors {
     /// One `voice/say` ask: its goal's id once the voice took it, else the refusal's code.
     fn ask_voice(&self, call_id: &str, asked: &Value, within: Duration) -> Result<String, String> {
@@ -1767,20 +1795,11 @@ impl Actors for BusActors {
         let mut asked = json!({"skill": SAY_SKILL, "text": text, "exact": true, "answers": to.line().is_some(),
             "expires_in_ms": SAY_EXPIRES_MS, "start_before_us": start_before_us,
             "cause": cause, "claim": claim});
+        // In pieces, as an answer goes: a result put into one was refused for its length, each time it was asked.
+        let mut pieces = Vec::new().into_iter();
         if matches!(to, SaidFor::Due { .. }) {
-            let piece = pai_msgs::TalkPiece {
-                unbroken: false,
-                talk: call_id.to_owned(),
-                n: 1,
-                text: text.to_owned(),
-                marks: marks.to_vec(),
-                ended: Some(pai_msgs::AnswerEnd::Whole),
-                why: None,
-                back_at: None,
-                withheld: None,
-                own: None,
-            };
-            asked = json!(piece);
+            pieces = whole_talk(call_id, text, marks).into_iter();
+            asked = json!(pieces.next());
             // The voice lets an answer go first by this (Arena on #12992: left out, it didn't).
             asked["answers"] = json!(false);
             asked["start_before_us"] = json!(start_before_us);
@@ -1795,7 +1814,17 @@ impl Actors for BusActors {
         if matches!(to, SaidFor::Due { rings: true } | SaidFor::Ring) {
             asked[ActRequest::RINGS] = json!(true);
         }
-        self.ask_voice(call_id, &asked, within)
+        let goal = self.ask_voice(call_id, &asked, within)?;
+        for piece in pieces {
+            let its = format!("{call_id}-{}", piece.n);
+            if let Err(why) = self.ask_voice(&its, &json!(piece), within) {
+                // The voice has the first of it, whose end tells how much was heard. No more of it comes.
+                eprintln!("pai-mind: {its}: the voice didn't take it: {why}");
+                self.unsay(call_id, &goal);
+                break;
+            }
+        }
+        Ok(goal)
     }
 
     fn say_piece(
