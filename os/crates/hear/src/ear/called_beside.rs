@@ -63,8 +63,9 @@ fn said(words: &[Word]) -> String {
 }
 
 impl Ear {
-    /// The lamp's name was heard to begin at `began_us`, in this `hearing` of it.
-    pub(super) fn named(&mut self, hearing: u64, began_us: u64) {
+    /// The lamp's name was `heard`, and told at `sent_us`.
+    pub(super) fn named(&mut self, heard: NameHeard, sent_us: u64) {
+        let (hearing, began_us) = (heard.hearing, heard.began_us(sent_us));
         // One said before this line began called in the line before it: a hearing is told again as it is over (contract
         // 0.342), and theirs may be cut out by then.
         if self.lines.start_us().is_none_or(|start| began_us <= start) {
@@ -90,7 +91,9 @@ impl Ear {
             .last()
             .filter(|(id, _)| self.lines.open() == Some(id.as_str()))
             .map(|(_, address)| address);
-        let first = address.is_some_and(|a| a.heard(began_us.saturating_sub(self.began_us)));
+        // What was said before the name is what came before its first sign, not before the ear was sure of it.
+        let first_us = heard.first_us(sent_us).saturating_sub(self.began_us);
+        let first = address.is_some_and(|a| a.heard(first_us));
         // Said once more, others may have spoken since: what the first call asked for is cut out before it.
         if beside || self.calls.len() > 1 || address.is_some_and(|a| a.words_before_name()) {
             self.hears_whole(self.calls[0].began_us);

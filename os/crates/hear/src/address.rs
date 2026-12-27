@@ -1,7 +1,7 @@
 //! A sure opening call belongs to the sound, whichever reader writes the line.
 //! Keep its position with this recording across the live and whole readings.
 use crate::words::Word;
-use pai_msgs::address::{GREETINGS, SOUNDS, address};
+use pai_msgs::address::{GREETINGS, address};
 use std::sync::{Arc, OnceLock};
 
 #[derive(Default, Clone)]
@@ -18,7 +18,7 @@ impl Address {
     /// Even an interim reading can place speech before the call. For an
     /// untimed reader the end of that result is an upper bound.
     pub fn words(&self, heard: &crate::words::Heard) {
-        if heard.words.split_whitespace().any(tells_more) && heard.to > 0.0 {
+        if before_a_call(heard.words.split_whitespace()).is_some() && heard.to > 0.0 {
             let _ = self.0.first_words.set(heard.to);
         }
         self.timed(&heard.each);
@@ -26,7 +26,7 @@ impl Address {
 
     /// A later reading can still date a word in the earlier sound.
     pub fn timed(&self, words: &[Word]) {
-        let first = words.iter().find(|word| tells_more(&word.word));
+        let first = before_a_call(words.iter().map(|word| word.word.as_str())).map(|at| &words[at]);
         if let Some(first) = first.filter(|word| word.to > 0.0) {
             let _ = self.0.timed.set(first.to);
         }
@@ -107,10 +107,19 @@ impl Address {
     }
 }
 
-/// Whether `word` says more than a call opens with. A slow "Hey" is part of the call, not speech before it.
-fn tells_more(word: &str) -> bool {
-    let word = plain(word).to_lowercase();
-    !word.is_empty() && !GREETINGS.contains(&word.as_str()) && !SOUNDS.contains(&word.as_str())
+/// Which of `words` is the first that is no call's own greeting: a slow "Hey" is part of the call, not speech before it.
+/// One that another greeting follows was said to somebody before ("Hello? Hi, Mom!").
+fn before_a_call<'a>(words: impl Iterator<Item = &'a str>) -> Option<usize> {
+    let greets = |word: &str| GREETINGS.contains(&plain(word).to_lowercase().as_str());
+    let mut said = words
+        .enumerate()
+        .filter(|(_, word)| !plain(word).is_empty());
+    let (at, first) = said.next()?;
+    if !greets(first) {
+        return Some(at);
+    }
+    let (next, word) = said.next()?;
+    Some(if greets(word) { at } else { next })
 }
 
 fn plain(word: &str) -> &str {
@@ -149,6 +158,31 @@ mod tests {
         address.timed(&each);
         assert!(address.words_before_name());
         assert_eq!(address.write(words, &each), words);
+    }
+
+    /// What somebody said to a person or into a telephone before that is no call's own greeting.
+    #[test]
+    fn a_word_before_the_greeting_is_speech_before_the_name() {
+        for text in [
+            "Hello? Hi, Mom! How are you?",
+            "Okay. Hey, Liam, come here.",
+            "Um. Hey, man, good to see you.",
+        ] {
+            let each: Vec<Word> = (text
+                .split_whitespace()
+                .zip([0.0, 1.3, 1.5, 1.8, 2.0, 2.2, 2.4]))
+            .map(|(word, from)| Word {
+                word: word.into(),
+                from,
+                to: from + 0.2,
+            })
+            .collect();
+            let address = Address::default();
+            address.heard(1_500_000);
+            address.timed(&each);
+            assert!(address.words_before_name(), "{text}");
+            assert_eq!(address.write(text, &each), text);
+        }
     }
 
     #[test]
