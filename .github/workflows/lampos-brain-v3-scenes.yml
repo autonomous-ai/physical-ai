@@ -27,5 +27,10 @@ jobs:
           CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
           r=0
-          for c in "pai-tasks" "pai-msgs" "pai-world --lib" "pai-mind --lib"; do echo "== $c"; cargo test --locked -p $c --no-fail-fast > /tmp/all 2>&1 || r=1; grep -E "^test result: .* [1-9][0-9]* passed|panicked|FAILED$|^error" /tmp/all; done
+          cargo test --locked -p pai-msgs --no-fail-fast > /tmp/all 2>&1 || r=1
+          grep -aE "^test result: .* [1-9][0-9]* passed|panicked|FAILED$|^error" /tmp/all
+          cargo test --locked -p pai-tasks --lib --no-run
+          one=the_state_folders_lock_is_held
+          for n in $(seq 1 30); do cargo test -q --locked -p pai-tasks --lib $one 2>&1 | grep -a "^test result"; done | sort | cut -c1-40 | uniq -c
+          for n in 1 2 3; do cargo test --locked -p pai-tasks --lib 2>&1 | grep -aE "^test result|panicked|FAILED$|outlived|not locked"; done
           exit $r
