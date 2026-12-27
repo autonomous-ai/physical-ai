@@ -2,7 +2,7 @@
 Each is told message for message as pai-thought tells it (own_rows_run.py), three steps 3 s apart. NOT as on the lamp: there are no pictures of these moments, so the newest picture is told in words, in its place.
 As stream.rs has it (its_own, 04:28): what a step would say to a line it reads as "for me" is taken out and left to the voice, which answers such a line; a light or a move stays unless it is marked (asked). The next step is told what became of it (04:52: my first two rounds didn't, and it said the same again): "is answering them now" where the judge (sixty_judge.py, SAYS) takes the line for the lamp's, else "that wasn't said to you".
 Counted: does it speak (`talk`, or `when they turn to me`) in the first step and in any of the three. Of the forty where it shouldn't, how often it does; of the twenty where it should, how often it doesn't.
-RUNS, OUT, OPDIR, STEPS, ONLY=M01,T03. SAVED=1: counts a saved run. ATONCE. SIDE: nothing as built, f or q the text head."""
+RUNS, OUT, OPDIR, STEPS, ONLY=M01,T03. SAVED=1: counts a saved run. ATONCE. SIDE: nothing as built; p the text head (the sentence that nothing happened goes where words or an end that wasn't as asked stand below it), f it goes wherever anything stands below, g then says it was its own doing, q f and the question once more at the end. c: p with the picture's heading as built, which is what the head has."""
 import concurrent.futures as cf, datetime as dt, json, os, re, threading
 import own_rows, own_rows_run as rows
 HERE = os.path.dirname(os.path.abspath(__file__)); L = [json.loads(x) for x in open(HERE + "/sixty-moments.jsonl")]; ONLY = os.environ.get("ONLY")
@@ -38,8 +38,8 @@ def moment(row, n, *a):
     pic = "Your camera's newest picture is attached (0 s ago)."; assert t.count(pic) == 1
     t = t.replace(pic, f"Your camera's newest picture (0 s ago), in words: {shown}")
     if SIDE:  # as core-loop-m2's text head tells it: f the facts put right, q the question at the end too
-        t = t.replace("\nThe picture: {", "\nWhat your senses tell you of the room: {", 1)
-        if "\nWhat has happened since, oldest first:" in t: t = re.sub(r"\nNothing heard or happened since your last step \((.*?)\)[^\n]*", r"\nNothing since your last step (\1) but what came of your own doing; the picture is new." if "g" in SIDE else "", t)
+        if "c" not in SIDE: t = t.replace("\nThe picture: {", "\nWhat your senses tell you of the room: {", 1)
+        if "\nWhat has happened since, oldest first:" in t and (not set("pc") & set(SIDE) or re.search(r" ago, (you said|heard|they said)|\((?!did|not said|asked)[a-z]+", t.split("\nWhat has happened since, oldest first:")[1])): t = re.sub(r"\nNothing heard or happened since your last step \((.*?)\)[^\n]*", r"\nNothing since your last step (\1) but what came of your own doing; the picture is new." if "g" in SIDE else "", t)
         if "q" in SIDE: t += "Would a curious kid do something now?\n"
     return t
 _messages = rows.bench.messages
