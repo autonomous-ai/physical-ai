@@ -65,6 +65,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `light/command` | kept | `pai-light` |
 | `light/drawn` | – | – |
 | `light/show` | kept | `pai-light` |
+| `light/sign` | – | – |
 | `light/state` | – | – |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
