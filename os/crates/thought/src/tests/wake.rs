@@ -44,6 +44,7 @@ fn spoken(words: &str, reply: Option<&str>, wake: bool, eyes_shut: bool) -> (Vie
         heard: None,
         ask: Some("wake-1".into()),
         own: true,
+        due: false,
     });
     let mut world = json!({"people_in_view":0, "signals":{}});
     if !wake {
