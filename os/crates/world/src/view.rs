@@ -123,6 +123,8 @@ struct FaceKept {
     back: u64,
     /// Memory's id for whose face it is, as the eyes knew it, each from when on; none while they don't.
     names: Vec<(u64, Option<String>)>,
+    /// Last physical sign from this face, even when another person turned too.
+    stirred: Option<(u64, WorldEventKind)>,
     /// How long that person had been out of view before this stay, when they were here before.
     away: Option<u64>,
     /// It is told as another by its place or by the time alone, and no print or name has said so since:
@@ -294,6 +296,8 @@ pub(crate) struct Grown {
     spoke_at: Option<u64>,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
+    /// Last sign with no face to attribute it to.
+    untracked: Option<(u64, WorldEventKind)>,
     /// A settled reply stays an answer when the line leaves the recent history.
     answered_call: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
@@ -367,23 +371,22 @@ impl Grown {
         since_us: u64,
         face: Option<HappenedFace>,
     ) {
-        use WorldEventKind as Event;
-        // A gesture of the lamp itself, a change of light and an anonymous sound are no
-        // evidence that somebody got up. A hand or a turn of a person is.
-        if matches!(
-            kind,
-            Event::Touch
-                | Event::HandOn
-                | Event::HandOff
-                | Event::HandRaised
-                | Event::Near
-                | Event::MovedBack
-                | Event::Facing
-                | Event::FacingAway
-                | Event::Arrived
-                | Event::Left
-        ) {
-            self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
+        if kind.is_movement() {
+            let at = since_us.min(at_us);
+            self.stirred_at = self.stirred_at.max(Some(at));
+            let seen = face.as_ref().and_then(|face| {
+                self.tracks
+                    .iter_mut()
+                    .filter(|kept| kept.n == face.n)
+                    .max_by_key(|kept| kept.seen)
+            });
+            let sign = match seen {
+                Some(kept) => &mut kept.stirred,
+                None => &mut self.untracked,
+            };
+            if sign.is_none_or(|(last, _)| last <= at) {
+                *sign = Some((at, kind));
+            }
         }
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
@@ -659,6 +662,7 @@ impl Grown {
                     came: at_us,
                     back: at_us,
                     names: Vec::new(),
+                    stirred: None,
                     away,
                     guessed,
                 });
@@ -1660,36 +1664,66 @@ impl World {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
-        let last = self
-            .grown
-            .stirred_at
-            .max(self.grown.answered_call)
-            .max(signals.stop.as_ref().map(|stop| stop.said_us));
-        signals.rang = signals
-            .rang
-            .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
-        if let Some(rang) = signals.rang {
-            use crate::happened::WakeReply;
-            let since = self.signals.rang_since_us().unwrap_or(rang.at_us);
-            match self
-                .grown
-                .happened
-                .wake_reply(since, self.signals.rang_for())
-            {
-                Some(WakeReply::Setter) => {
-                    self.grown.answered_call = Some(rang.at_us);
-                    signals.rang = None;
-                }
-                Some(WakeReply::Unidentified(id)) => signals.rang_reply = Some(id.to_owned()),
-                None => {}
-            }
-        }
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
         {
             (line.face, line.who) = (Some(face.clone()), *who);
         }
         signals
+    }
+
+    /// Match a wake call after reading changes from this very view.
+    fn wake_answer(&mut self, signals: &mut WorldSignals, begun_us: u64) {
+        use crate::happened::WakeReply;
+        let Some(rang) = signals.rang else {
+            return;
+        };
+        let setter = self.signals.rang_for();
+        let last = self
+            .grown
+            .answered_call
+            .max(signals.stop.as_ref().map(|stop| stop.said_us));
+        if rang.at_us < begun_us || last.is_some_and(|at| at >= rang.at_us) {
+            signals.rang = None;
+            return;
+        }
+        let since = self.signals.rang_since_us().unwrap_or(rang.at_us);
+        let reply = self.grown.happened.wake_reply(since, setter);
+        let mut answered = matches!(reply, Some(WakeReply::Setter));
+        let mut movement: Option<pai_msgs::WakeMovement> = None;
+        if self.grown.stirred_at.is_some_and(|at| at >= rang.at_us) {
+            // Without a named setter, any physical sign still counts. Otherwise
+            // check each face, since two people can turn in the same view.
+            answered |= setter.is_none();
+            let signs = self
+                .grown
+                .tracks
+                .iter()
+                .filter_map(|face| {
+                    let (at, kind) = face.stirred?;
+                    Some((at, kind, face.person_at(at)))
+                })
+                .chain(self.grown.untracked.map(|(at, kind)| (at, kind, None)));
+            for (at_us, kind, who) in signs.filter(|(at, _, _)| *at >= rang.at_us) {
+                answered |= who == setter;
+                if movement.is_none_or(|sign| at_us > sign.at_us) {
+                    movement = Some(pai_msgs::WakeMovement {
+                        at_us,
+                        kind,
+                        other: who.is_some(),
+                    });
+                }
+            }
+        }
+        if answered {
+            self.grown.answered_call = Some(rang.at_us);
+            signals.rang = None;
+        } else {
+            signals.rang_movement = movement;
+            if let Some(WakeReply::Unidentified(id)) = reply {
+                signals.rang_reply = Some(id.to_owned());
+            }
+        }
     }
 
     /// The camera is open, or shut: the ids of the faces it saw are nobody's once it opens again.
@@ -2143,6 +2177,9 @@ impl World {
                 away_s: away_s.filter(|_| kind == WorldEventKind::Known),
             });
             self.grown.event_since(kind, now_us, about, since, face);
+        }
+        if let Some(signals) = &mut view.signals {
+            self.wake_answer(signals, begun_at);
         }
         // Last: a change seen in this look is news in it, and has happened.
         view.news = self.grown.news(now_us);

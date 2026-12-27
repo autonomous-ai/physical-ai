@@ -324,6 +324,13 @@ fn told_of(item: &Value) -> Value {
         }
         _ => told["local"] = item["local"].clone(),
     }
+    if item["wake"] == true {
+        told["purpose"] = if lost_count(item) {
+            json!("They asked you to wake them.")
+        } else {
+            json!("They asked you to wake them. It is time to get up.")
+        };
+    }
     if let Some(fact) = item.get("at_the_lamp") {
         told["at_the_lamp"] = fact.clone();
     }
@@ -333,7 +340,7 @@ fn told_of(item: &Value) -> Value {
 /// What words are to tell of an item. How long ago it was isn't in it: words that say so are as good a moment later.
 fn tells(item: &Value) -> Value {
     match occurrence(item) {
-        Some(which) => json!([which, item["text"], lost_count(item)]),
+        Some(which) => json!([which, item["text"], item["wake"], lost_count(item)]),
         None => {
             let mut what = item.clone();
             if let Some(what) = what.as_object_mut() {
@@ -2824,6 +2831,12 @@ mod tests {
             to: acts::SaidFor,
             _: Duration,
         ) -> Result<String, String> {
+            if self.0.wake.load(Ordering::SeqCst) {
+                assert!(matches!(
+                    to,
+                    acts::SaidFor::Due { rings: true } | acts::SaidFor::Ring
+                ));
+            }
             let due = matches!(to, acts::SaidFor::Due { .. } | acts::SaidFor::Ring);
             assert!(due, "what a person asked to be told of");
             if self.0.no_rest.load(Ordering::SeqCst) && !self.0.said.lock().unwrap().is_empty() {
@@ -2946,6 +2959,51 @@ mod tests {
         );
         assert_eq!(told["guard"]["revision"], 7);
         assert_eq!(room.asked.lock().unwrap().len(), 3, "not asked again");
+    }
+
+    #[tokio::test]
+    async fn a_sleeping_lamp_gets_the_wake_purpose_and_sends_both_calls_as_rings() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["Time to get up."]),
+            Turn::says(&["It's seven. Time to wake up!"]),
+        ]);
+        room.named_reminders.store(true, Ordering::SeqCst);
+        room.wake.store(true, Ordering::SeqCst);
+        *room.may_say.lock().unwrap() = Some(GateMaySay::of(MaySay::Set));
+        *room.world.lock().unwrap() = json!({"muted":true});
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(first.rings());
+        assert!(worded(&mind, &first).await.said);
+        let prompt = model.asked()[0].messages.last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        let rang = mind.talk.lock().unwrap().rang.unwrap();
+        *room.world.lock().unwrap() = json!({"muted":true,"signals":{"rang":rang}});
+        let again: pai_msgs::MindTalk = serde_json::from_value(json!({
+            "id":"again","what":"wake_again","args":{"rang_us":rang.at_us,"chosen_us":3}
+        }))
+        .unwrap();
+        assert!(
+            mind.talk_by(
+                mind.talk_of(&again),
+                Instant::now() + Duration::from_secs(3),
+                |_| {}
+            )
+            .await
+            .said
+        );
+        assert_eq!(room.said.lock().unwrap().len(), 2);
+        assert_eq!(acks(&room), 1);
+        assert!(prompt.contains("time to get up"));
+        assert!(
+            prompt.contains("wake them") && prompt.contains("at_the_lamp"),
+            "{prompt}"
+        );
+        assert!(!prompt.contains(ANA));
     }
 
     #[tokio::test]

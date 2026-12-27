@@ -293,7 +293,7 @@ impl Signals {
         self.now.camera = valid && senses.open;
         let why = match (valid && !senses.open, senses.why.as_deref()) {
             (true, Some("slide")) => Some(EyesShutBy::Slide),
-            (true, Some("muted")) => Some(EyesShutBy::Mute),
+            (true, Some("muted" | "put_to_sleep")) => Some(EyesShutBy::Mute),
             _ => None,
         };
         self.now.eyes_shut = why.map(|why| {

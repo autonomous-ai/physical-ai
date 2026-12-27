@@ -933,6 +933,24 @@ pub enum WorldEventKind {
 }
 
 impl WorldEventKind {
+    /// A physical sign attributed to a person, rather than the lamp's own
+    /// gesture, a change of light, or an anonymous sound.
+    pub fn is_movement(self) -> bool {
+        matches!(
+            self,
+            Self::Touch
+                | Self::HandOn
+                | Self::HandOff
+                | Self::HandRaised
+                | Self::Near
+                | Self::MovedBack
+                | Self::Facing
+                | Self::FacingAway
+                | Self::Arrived
+                | Self::Left
+        )
+    }
+
     /// How a change is told to a model, in `pai-world`'s own words (`news`, contract 0.90) and in the
     /// talk's list of what happened: never a word a person said. Nothing for the lamp's own doing, and
     /// for what the rest of the picture says better (where a line is, how long since anyone spoke).

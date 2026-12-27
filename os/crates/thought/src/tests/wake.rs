@@ -249,6 +249,58 @@ async fn a_turn_while_the_wake_decision_is_out_takes_it_back() {
 }
 
 #[tokio::test]
+async fn a_sleeping_lamp_has_no_picture_and_can_request_a_second_call() {
+    let model = Scripted::new(vec![Turn::says(&[AGAIN])]);
+    let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+    let (mut input, fresh) = situation(CASES[0].0, None);
+    input.world["muted"] = json!(true);
+    input.world["signals"]["eyes_shut"] = json!({"why":"mute","since_us":1});
+    input.world["signals"]["mute"] = json!({"muted":true,"reason":"sleep"});
+    let mut view = crate::stream::view(Some(&input.world), Some(true));
+    view.scheduled_call(&pai_local_time::LocalTime::Offset(0));
+    stream.poll(RANG, &view, fresh);
+    let out = until_said(&mut stream, RANG + 1, &view).await;
+    let [Out::Step(step, _)] = out.as_slice() else {
+        panic!("{out:?}")
+    };
+    let requests = act_requests(step, RANG + 1);
+    let [again] = requests.as_slice() else {
+        panic!("{requests:?}")
+    };
+    assert!(again.rings() && again.asked_by.is_none());
+    assert_eq!(again.action.args[MindTalk::RANG_US], RANG);
+    let moment = model.asked()[0].messages.last().unwrap().to_string();
+    assert!(moment.contains("can't see whether anyone has stirred"));
+    assert!(!moment.contains("haven't seen anyone stir"));
+}
+
+#[tokio::test]
+async fn the_wake_decision_knows_whose_turn_it_saw_and_expires_on_a_new_one() {
+    for other in [true, false] {
+        let model = Scripted::new(vec![Turn::says(&[AGAIN])]);
+        let mut stream = Stream::new(model.clone(), DEFAULT_OPENING.into());
+        let (mut view, fresh) = situation(CASES[0].0, None);
+        view.world["signals"]["rang_movement"] =
+            json!({"kind":"facing","at_us":RANG+1,"other":other});
+        let now = RANG + 2_000_000;
+        stream.poll(now, &view, fresh);
+        if !other {
+            view.world["signals"]["rang_movement"]["at_us"] = json!(now);
+        }
+        let out = until_said(&mut stream, now + 1, &view).await;
+        let [Out::Step(step, _)] = out.as_slice() else {
+            panic!("{out:?}")
+        };
+        assert_eq!(act_requests(step, now + 1).iter().any(|r| r.rings()), other);
+        let prompt = json!(model.asked()[0].messages).to_string();
+        assert!(prompt.contains("someone turned to you"));
+        assert_eq!(prompt.contains("That was someone else"), other);
+        assert_eq!(prompt.contains("couldn't tell whether that was"), !other);
+        assert!(!prompt.contains("haven't seen anyone stir"));
+    }
+}
+
+#[tokio::test]
 async fn a_wake_call_waits_for_world_to_match_each_line_to_the_call() {
     let at = RANG + 1_000_000;
     for (kind, open, settled, covered, repeat) in [
