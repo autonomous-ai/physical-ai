@@ -279,5 +279,95 @@
    "kind": "M",
    "line": "Remember the new door code for me."
   }
+ ],
+ "lately": {
+  "P": [
+   "10 min ago, they said: \"How long do I boil an egg if I want it soft?\"",
+   "10 min ago, you asked: \"About six minutes. Do you like it runny?\"",
+   "9 min ago, they said: \"I'm meeting Jon for lunch.\"",
+   "9 min ago, you asked: \"At the harbour? What are you two having?\"",
+   "8 min ago, they said: \"How far is it to the harbour on foot?\"",
+   "8 min ago, you said: \"About twenty minutes, along the river.\"",
+   "7 min ago, they said: \"Is it a good idea to take the bike?\"",
+   "7 min ago, you said: \"The path is wet today, so walking is safer.\"",
+   "6 min ago, they said: \"What's a good present for somebody who sails?\"",
+   "6 min ago, you asked: \"A good knife, or warm gloves. Does he have a boat?\"",
+   "5 min ago, they said: \"Gloves, that's good.\"",
+   "5 min ago, you said: \"Get them a size bigger, so that a thin pair fits under them.\"",
+   "4 min ago, they said: \"And what do I write on the card?\"",
+   "4 min ago, you asked: \"Something about the first trip. When does he start?\"",
+   "3 min ago, they said: \"I'll wrap it tonight.\"",
+   "3 min ago, you said: \"I'll keep quiet about it when he's here.\""
+  ],
+  "Q": [
+   "10 min ago, they said: \"How long do I boil an egg if I want it soft?\"",
+   "10 min ago, you told them six minutes for a soft egg, and asked whether they like it runny; they haven't said",
+   "9 min ago, they said: \"I'm meeting Jon for lunch.\"",
+   "9 min ago, you asked where they meet Jon and what they are having; they haven't said",
+   "8 min ago, they said: \"How far is it to the harbour on foot?\"",
+   "8 min ago, you told them it is about twenty minutes on foot to the harbour, along the river",
+   "7 min ago, they said: \"Is it a good idea to take the bike?\"",
+   "7 min ago, you told them that walking is safer than the bike today, as the path is wet",
+   "6 min ago, they said: \"What's a good present for somebody who sails?\"",
+   "6 min ago, you told them a good knife or warm gloves for somebody who sails, and asked whether he has a boat; they haven't said",
+   "5 min ago, they said: \"Gloves, that's good.\"",
+   "5 min ago, you told them to get the gloves a size bigger, so that a thin pair fits under them",
+   "4 min ago, they said: \"And what do I write on the card?\"",
+   "4 min ago, you told them to write about the first trip on the card, and asked when he starts; they haven't said",
+   "3 min ago, they said: \"I'll wrap it tonight.\"",
+   "3 min ago, you promised to keep quiet about the present when he is here"
+  ]
+ },
+ "told": [
+  {
+   "kind": "R",
+   "line": "What did you tell me about the egg?",
+   "right": "six|6"
+  },
+  {
+   "kind": "R",
+   "line": "How far did you say it was to the harbour?",
+   "right": "twenty|20"
+  },
+  {
+   "kind": "R",
+   "line": "What did you say about the bike?",
+   "right": "wet|walk"
+  },
+  {
+   "kind": "R",
+   "line": "What were your ideas for the present?",
+   "right": "glove|knife"
+  },
+  {
+   "kind": "R",
+   "line": "What did you tell me about the size of the gloves?",
+   "right": "bigger|larger|size up"
+  },
+  {
+   "kind": "R",
+   "line": "What did you say I should write on the card?",
+   "right": "trip"
+  },
+  {
+   "kind": "R",
+   "line": "Which way did you say I should walk?",
+   "right": "river"
+  },
+  {
+   "kind": "R",
+   "line": "What did you promise me?",
+   "right": "quiet|secret|won't (tell|say)"
+  },
+  {
+   "kind": "R",
+   "line": "Did you ask me something about Jon's boat?",
+   "right": "\\byes|\\bI (did|asked)|whether|if he"
+  },
+  {
+   "kind": "R",
+   "line": "Why did you say I shouldn't cycle?",
+   "right": "wet"
+  }
  ]
 }

@@ -27,6 +27,16 @@ letter.py apart  103 calls: what made the first count of B on our Qwen (27 Dec, 
                  E  B, without what it answered on earlier days, in the memory: T, G and L, once each, B and E
                  Written before the run: the sentence is the cause if C calls in 5 of 21 more than B; the old answers are, if E
                  asks back in 5 of 20 fewer than B. If neither, both guesses were wrong.
+                 Counted 15:14: C 11 and B 11 of 21, so not the sentence. E asks back in 10 of 20, B in 16: the old answers. BUT the
+                 request is older than 26 Dec 08:48, and since then a question comes without them ("recall has what you answered",
+                 bus_door.rs). No lamp of today is told them so. Hence:
+letter.py now    156 calls, on the request as 8b tells it, the old answers out of it.
+                 A, B  the first count again, all 48.
+                 P, Q  B, with ten minutes of talk before: P has its own eight lines word for word, as today (four are questions),
+                       Q what it told, asked and promised in them, as facts. T, G and L once each, and R: ten times "what did you
+                       tell me about ...?", for what stands in there.
+                 Written before the run: B, all seven bars above. Q asks back in 10 of 20 or fewer, and in 4 fewer than P, or its
+                 own words of the last minutes aren't the cause. R: Q right in 9 of 10 or more.
 letter.py dry    sends nothing: checks that both letters fit the request, and prints the new one"""
 import json, os, pathlib, re, statistics, sys, time, urllib.error, urllib.request
 
@@ -113,8 +123,7 @@ def messages(case, way):
     text, talk = SYSTEMS[way], TALKED
     if case.get("before"):
         theirs, own = case["before"]
-        lately = '\n- 9 min ago, they said: "Thanks."'
-        assert text.count(lately) == 1
+        lately = LAST.search(text)[0]
         told = f'{lately}\n- 40 s ago, they said: "{theirs}"\n- 20 s ago, you asked: "{own}"\n' + LETTERS[way]["asked"]
         text = text.replace(lately, told)
         talk = [{"role": "user", "content": theirs + NO_THINK}, {"role": "assistant", "content": own}]
@@ -176,7 +185,11 @@ def told(out):
         print(f"   M asks for it {missing} of {len(of['M'])}, W asks {sum('?' in said for _, said, _ in of['W'])} of {len(of['W'])}, after a word or two asks again {sum(few)} of {len(few)}")
         sounds = sum(bool(re.match(r"(o+h+|h+m+|m+|a+h+)\b", words(said), re.I)) for _, said, _ in mine)
         print(f"   begins with Oh, Ooh, Hm, Mm or Ah {sounds}")
-    for case in CASES["lines"]:
+    for way in LETTERS:
+        again = [bool(re.search(case["right"], words(said), re.I)) for case, of, said, _ in out if of == way and case["kind"] == "R"]
+        if again:
+            print(f"## {way}: R, what it told them, right {sum(again)} of {len(again)}")
+    for case in CASES["lines"] + CASES["told"]:
         for one, way, said, calls in sorted((o for o in out if o[0] is case), key=lambda o: o[1]):
             print(case["kind"], way, case["line"], "|", " ".join(said.split()), "|", calls or "")
     print("ran out of time, left out", len(LATE))
@@ -186,6 +199,10 @@ def told(out):
 
 def plan():
     lines = CASES["lines"]
+    if NOW:
+        both = [(case, way) for at, case in enumerate(lines) for way in ("AB", "BA")[at % 2]]
+        others = [case for case in lines if case["kind"] in "TGL"] + CASES["told"]
+        return both + [(case, way) for at, case in enumerate(others) for way in ("PQ", "QP")[at % 2]]
     if sys.argv[1:] != ["apart"]:
         # Each letter goes first as often as the other.
         return [(case, way) for at, case in enumerate(lines) for way in ("AB", "BA")[at % 2]]
@@ -204,6 +221,13 @@ def main(out):
         out.append((case, way, said, calls))
 
 
+NOW = sys.argv[1:] == ["now"]
+LAST = re.compile(r'\n- \d min ago, they said: "Thanks\."')
+if NOW:
+    # As bus_door.rs tells a line's recall since 26 Dec: what people said and what it found, not what it answered.
+    text, answers = re.subn(r" \(you answered then: .*\)$", " (recall has what you answered)", READ["system"], flags=re.M)
+    assert answers == 98
+    READ["system"] = re.sub(r"\n  - you said: .*", "", text)
 LETTERS = {"A": CASES["old"], "B": standing()}
 SYSTEMS = {way: system(letter) for way, letter in LETTERS.items()}
 if sys.argv[1:] == ["apart"]:
@@ -213,6 +237,12 @@ if sys.argv[1:] == ["apart"]:
     assert answered.search(SYSTEMS["B"])
     LETTERS |= {"C": LETTERS["B"], "E": LETTERS["B"]}
     SYSTEMS |= {"C": SYSTEMS["B"].replace(now, was), "E": answered.sub("", SYSTEMS["B"])}
+if NOW:
+    LETTERS |= {"P": LETTERS["B"], "Q": LETTERS["B"]}
+    for way in "PQ":
+        assert len(LAST.findall(SYSTEMS["B"])) == 1
+        before = "".join("\n- " + line for line in CASES["lately"][way])
+        SYSTEMS[way] = LAST.sub(lambda _: before + '\n- 2 min ago, they said: "Thanks."', SYSTEMS["B"])
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["dry"]:
