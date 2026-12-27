@@ -6957,6 +6957,36 @@ async fn a_job_somebody_asked_for_is_not_handed_over_again_a_step_later() {
     }
 }
 
+/// Somebody's question is the talk's to look up, beside its line and a step later: looked up here too, each cost a search and
+/// an answer nobody needed (16 of 20 on the lamp, 27 Dec). What it wonders about by itself it looks up.
+#[tokio::test]
+async fn what_somebody_asked_is_not_looked_up_twice() {
+    let theirs = "for me: what is the weather in Lisbon";
+    let others = "not for me: they talk of a trip";
+    for (listening, line, left) in [
+        (theirs, Some(called("what's the weather in Lisbon?")), 1),
+        (theirs, None, 1),
+        ("nothing", None, 0),
+        (others, Some(heard("shall we go to Lisbon?")), 0),
+    ] {
+        let text = format!(
+            "listening: {listening}\nactions:\n- web_search: weather Lisbon 27 December\n- note: today: a trip\n"
+        );
+        let turn = Turn::says(&[text.leak()]);
+        let mut stream = Stream::new(Scripted::new(vec![turn]), "opening".into());
+        let told = line.is_some();
+        stream.poll(1_000_000, &awake(), line.unwrap_or_default());
+        let outs = until_said(&mut stream, 1_000_001, &awake()).await;
+        let (step, left_out) = step_of(&outs);
+        assert_eq!(left_out, left, "{listening} {told}");
+        assert_eq!(
+            crate::lookup::asked(step).len(),
+            1 - left,
+            "{listening} {told}"
+        );
+    }
+}
+
 /// Work beside a line said to the lamp is the talker's, which hears the same line, whether it names a
 /// skill or not: started here too, a person who asked had it twice (core-loop-m2, #12831
 /// c8064839297).

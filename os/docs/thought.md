@@ -802,7 +802,7 @@ reminder as soon as it guessed that the time was over. From the moment one is du
 **No step sets a timer** (`its_own`): it rings for a person, so it is the talk's to set as they ask for it, and `record.md` offers none. One the model writes all the same is
 left out, whatever the step says of it, and out of its history too. A minute after "remind me in one minute to stretch" a step wrote the words down again and set it once more, and
 it rang twice (27 December). **A job somebody asked for** is the talk's as well: beside a line said to the lamp, and in a step that says `for me` with no new line, as their words are
-of before. One of its own idea goes out.
+of before. One of its own idea goes out. **A question of theirs to look up** goes the same way: looked up here too, 16 of 20 were searched twice (27 December).
 
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,

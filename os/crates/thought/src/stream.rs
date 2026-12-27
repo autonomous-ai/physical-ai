@@ -4694,8 +4694,8 @@ fn answered(
     let started_by_a_line =
         about(told, cause, cause_id, &record.answers.listening).or_else(|| better.cloned());
     for (n, action) in record.actions.iter_mut().enumerate() {
-        // Work beside a line is that line's, whether or not it says so.
-        if action.kind == record::Kind::Task {
+        // Work beside a line is that line's, whether or not it says so, and so is a look-up.
+        if matches!(action.kind, record::Kind::Task | record::Kind::Search) {
             action.answers = started_by_a_line.clone();
             continue;
         }
@@ -4763,9 +4763,10 @@ fn its_own(
             return false;
         }
         let Some(line) = action.answers.take() else {
-            // Work said to the lamp, and in no line this step was told: it is of one before, and the talk has done
-            // that. Handed over again, a person had their job done twice.
-            let of_before = for_me && action.kind == record::Kind::Task;
+            // Work said to the lamp, or a question of theirs to look up, and in no line this step was told: it is of
+            // one before, and the talk has done that. Handed over again, a person had their job done twice.
+            let of_before =
+                for_me && matches!(action.kind, record::Kind::Task | record::Kind::Search);
             theirs.extend(written.filter(|_| of_before));
             return !of_before;
         };
