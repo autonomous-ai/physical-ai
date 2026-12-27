@@ -1311,6 +1311,18 @@ impl AudioProcessingImpl {
                     .suppressor
                     .high_frequency_suppression
                     .bands_in_limiting_gain = 0;
+                // Trial only: a band keeps the share that isn't the lamp's, 1 - echo / all of it.
+                if std::env::var_os("SHARE").is_some() {
+                    for tuning in [
+                        &mut config.suppressor.normal_tuning,
+                        &mut config.suppressor.nearend_tuning,
+                    ] {
+                        for mask in [&mut tuning.mask_lf, &mut tuning.mask_hf] {
+                            mask.enr_transparent = 0.0;
+                            mask.enr_suppress = 1.0;
+                        }
+                    }
+                }
             }
         }
         let multichannel_config = Some(multichannel_config);

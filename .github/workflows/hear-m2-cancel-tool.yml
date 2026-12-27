@@ -1,0 +1,27 @@
+name: hear-m2 cancel tool (temporary)
+
+# Builds examples/cancel for an Intel Mac, for a trial on recordings that stay there. Not for merging.
+on:
+  push:
+    branches: ['hear-m2/cancel-tool']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup target add x86_64-apple-darwin
+        working-directory: os
+      - run: cargo build --release --locked --target x86_64-apple-darwin -p pai-audio --example cancel
+        working-directory: os
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cancel
+          path: os/target/x86_64-apple-darwin/release/examples/cancel
+          retention-days: 3
