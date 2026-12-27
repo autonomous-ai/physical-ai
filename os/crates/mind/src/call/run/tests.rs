@@ -1454,7 +1454,7 @@ async fn at_a_pause_the_voice_is_told_that_the_words_are_for_others() {
 /// there and the talk answers the words there are.
 #[tokio::test]
 async fn one_who_stays_silent_in_the_middle_is_answered_at_last() {
-    let finished = ["middle", "wait", "ask"].map(|word| Turn::says(&[word]));
+    let finished = ["middle", "middle", "ask"].map(|word| Turn::says(&[word]));
     let finished = Scripted::new(finished.to_vec());
     let model = Arc::new(AtAPause {
         to_whom: Scripted::new(vec![Turn::says(&["lamp"])]),

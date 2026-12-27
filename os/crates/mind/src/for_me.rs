@@ -668,8 +668,12 @@ pub enum AtPause {
 
 /// Asks, of a line whose speaker has said nothing for `quiet`, whether to answer it now: they have finished, or have
 /// been silent for so long in the middle of it that the lamp says something. Which of the two, the talk sees by the words.
-/// `at_first`: the question while the model hasn't said yet that they are in the middle of it. `waited`: how long it had
-/// been each time it said so. `taken` is called as its service has the question.
+/// `at_first`: the question while the model hasn't said yet that they are in the middle of it, which says whose model it
+/// is. `waited`: how long it had been each time it said so. `taken` is called as its service has the question.
+///
+/// The judge's own model looks at the words a second time before it goes by the silence, in the other wording and not told
+/// that it said no: told so, it kept to its no, and of the lines it had held on the lamp nearly half were whole
+/// (hear-m2's count, 146 lines; core-loop-m2, #12992, 27 Dec).
 pub async fn finished(
     model: &dyn Model,
     at_first: &str,
@@ -678,16 +682,19 @@ pub async fn finished(
     quiet: Duration,
     taken: Taken,
 ) -> Result<AtPause, NoAnswer> {
-    let told = told_at_a_pause(heard, waited, quiet);
-    let first = waited.is_empty();
-    let question = if first { at_first } else { AT_A_LONGER_PAUSE };
+    let (question, told) = match waited {
+        [] => (at_first, told(heard)),
+        [_] if at_first == AT_A_PAUSE => (AT_A_PAUSE_YOURS, told(heard)),
+        _ => (AT_A_LONGER_PAUSE, told_at_a_pause(heard, waited, quiet)),
+    };
+    let of_the_words = question != AT_A_LONGER_PAUSE;
     let ask = Ask::line(question.trim_end(), &told, Vec::new());
     let word = first_word_of(model.ask_telling(ask, taken)).await?;
     match word.to_ascii_lowercase().as_str() {
         "done" => Ok(AtPause::Finished),
-        "middle" if first => Ok(AtPause::Middle),
-        "wait" if !first => Ok(AtPause::Middle),
-        "ask" if !first => Ok(AtPause::SaySomething),
+        "middle" if of_the_words => Ok(AtPause::Middle),
+        "wait" if !of_the_words => Ok(AtPause::Middle),
+        "ask" if !of_the_words => Ok(AtPause::SaySomething),
         _ => Err(NoAnswer(NoAnswer::ANOTHER_WORD.into())),
     }
 }
@@ -1583,7 +1590,7 @@ mod tests {
             let model = Scripted::new(vec![Turn::says(pieces)]);
             let said = finished(
                 &*model,
-                AT_A_PAUSE,
+                AT_A_PAUSE_YOURS,
                 &logo(),
                 waited,
                 ms(1_100),
@@ -1595,12 +1602,52 @@ mod tests {
             assert!(said.err().is_none_or(|why| why.in_reach()), "{pieces:?}");
             let asked = &model.asked()[0];
             let (question, silence) = match waited {
-                [] => (AT_A_PAUSE, ""),
+                [] => (AT_A_PAUSE_YOURS, ""),
                 _ => (AT_A_LONGER_PAUSE, silence),
             };
             assert_eq!(asked.system, question.trim_end());
             assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
+        }
+    }
+
+    /// The judge's own model takes a second look at the words, and only then goes by the silence.
+    #[tokio::test]
+    async fn the_judges_own_looks_at_the_words_twice_before_the_silence() {
+        let ms = Duration::from_millis;
+        let middle = Ok(AtPause::Middle);
+        for (waited, word, question, answer) in [
+            (&[][..], "middle", AT_A_PAUSE, middle),
+            (&[400][..], "done", AT_A_PAUSE_YOURS, Ok(AtPause::Finished)),
+            (&[400][..], "middle", AT_A_PAUSE_YOURS, middle),
+            (&[400][..], "wait", AT_A_PAUSE_YOURS, Err("another word")),
+            (&[400, 800][..], "wait", AT_A_LONGER_PAUSE, middle),
+            (
+                &[400, 800][..],
+                "ask",
+                AT_A_LONGER_PAUSE,
+                Ok(AtPause::SaySomething),
+            ),
+            (
+                &[400, 800][..],
+                "middle",
+                AT_A_LONGER_PAUSE,
+                Err("another word"),
+            ),
+        ] {
+            let model = Scripted::new(vec![Turn::says(&[word])]);
+            let waited: Vec<Duration> = waited.iter().map(|&at| ms(at)).collect();
+            let taken: Taken = Arc::new(|_: &str| {});
+            let said = finished(&*model, AT_A_PAUSE, &logo(), &waited, ms(3_000), taken).await;
+            assert_eq!(
+                said,
+                answer.map_err(|why: &str| NoAnswer(why.into())),
+                "{word}"
+            );
+            let asked = &model.asked()[0];
+            assert_eq!(asked.system, question.trim_end());
+            let told_of_it = asked.words.contains("you said middle");
+            assert_eq!(told_of_it, question == AT_A_LONGER_PAUSE, "{}", asked.words);
         }
     }
 
