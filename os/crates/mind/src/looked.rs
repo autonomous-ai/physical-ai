@@ -563,6 +563,8 @@ impl Mind {
                     if !mind.word_ahead(&begins).await {
                         mind.found_next(&[begins], Next::Word);
                     }
+                    // While "let me look" still sounds, the voice makes the sound of what comes behind it.
+                    mind.find_soon();
                 });
             }
         });
@@ -670,6 +672,14 @@ impl Mind {
                 one.told_in.take_if(|told_in| told_in == line);
             }
         }
+    }
+
+    /// All that the answer to `line` says is that the lamp looks, in the look's own words. So it is no answer, and what is
+    /// found needn't wait for its end: `pai-act` grants it the next break, and the voice says it right behind. Waiting for that
+    /// end, the find was told a second after it, though it had been there a second before (the lamp, 27 Dec, 11 of 11).
+    pub(crate) fn said_only_that_it_looks(&self, line: &str) {
+        self.looked_answered(line);
+        self.find_soon();
     }
 
     /// Whether a person has said stop, muted the lamp or had it forget since `asked`.
@@ -1463,6 +1473,79 @@ mod tests {
             assert_eq!(*room.said.lock().unwrap(), [says]);
             let again = usize::from(!meanwhile.is_empty());
             assert_eq!(model.asked().len(), 3 + again, "{meanwhile}");
+        }
+    }
+
+    /// "Let me look" is the search's own, and all the answer says: what is found is asked for and given to the voice while
+    /// that still sounds. An answer with words of the model's is heard to its end first, as those may be the answer. After a
+    /// stop nothing comes.
+    #[tokio::test]
+    async fn what_is_found_goes_to_the_voice_while_it_still_says_that_it_looks() {
+        let search = |says: &[&str]| {
+            let args = json!({"query": "rain in Hue", "say": "Let me look."});
+            Turn::says(says).calling(search::NAME, args)
+        };
+        let find = || Turn::says(&["It rains until six."]);
+        for (case, turns, behind) in [
+            ("its own words alone", vec![search(&[]), find()], true),
+            ("found late", vec![search(&[]), find()], true),
+            (
+                "words beside the call",
+                vec![search(&["It often does. "]), find()],
+                false,
+            ),
+            (
+                "the model's words",
+                vec![looks(), Turn::says(&["Let me look."]), find()],
+                false,
+            ),
+            ("stop", vec![search(&[]), find()], false),
+        ] {
+            let rounds = turns.len();
+            let (room, web, mind, model) = lamp(turns);
+            // The voice is at the answer from its first word on.
+            mind.aloud.store(1, Ordering::SeqCst);
+            if case != "found late" {
+                web.send(Ok(rain())).unwrap();
+            }
+            let (_, said) = asked(&mind).await;
+            let begins = ["Let me look.", "It often does."];
+            assert!(
+                begins.iter().any(|one| said.starts_with(one)),
+                "{case}: {said}"
+            );
+            if case == "stop" {
+                room.stopped_us.store(u64::MAX, Ordering::SeqCst);
+            }
+            if case == "found late" {
+                assert!(room.asked.lock().unwrap().is_empty());
+                web.send(Ok(rain())).unwrap();
+            }
+            if behind {
+                let turn = turn_asked(&room, 1).await;
+                assert_ne!(
+                    turn.asked_by.as_deref(),
+                    Some("l-1"),
+                    "{case}: it isn't that answer's"
+                );
+                let told = worded(&mind, &turn).await;
+                assert!(told.said, "{case}: {told:?}");
+                assert_eq!(*room.said.lock().unwrap(), ["It rains until six."]);
+                assert_eq!(mind.aloud.load(Ordering::SeqCst), 1, "while that sounds");
+                assert_eq!(model.asked().len(), rounds, "{case}: worded once");
+                continue;
+            }
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            mind.tell_found();
+            assert!(room.asked.lock().unwrap().is_empty(), "{case}");
+            mind.aloud.store(0, Ordering::SeqCst);
+            mind.looked_answered("l-1");
+            mind.tell_found();
+            assert_eq!(
+                room.asked.lock().unwrap().len(),
+                usize::from(case != "stop"),
+                "{case}"
+            );
         }
     }
 
