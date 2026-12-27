@@ -900,7 +900,13 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
             let given = if found.made { json!({}) } else { call.args };
             let mut args = json!({"skill": found.skill, "args": given});
             if let Some(whether) = &found.asks_then {
-                args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+                // A person can withdraw the request while the skill is still
+                // working. This can only carry a no, never grant consent.
+                if args["args"]["cancel"] == true {
+                    args["args"] = json!({pai_msgs::SkillsRunRequest::SAID_YES: false});
+                } else {
+                    args[ASKS_THEN] = json!({"function": call.name, "whether": whether});
+                }
             }
             Call {
                 args,

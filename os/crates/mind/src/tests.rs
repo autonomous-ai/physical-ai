@@ -29619,7 +29619,7 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
     );
     let call = |args| Turn::says(&[]).calling(FOLD, args);
     let first = || call(json!({}));
-    let question = || Turn::says(&["Shall I fold up and turn off? "]);
+    let question = || Turn::says(&["My arm is folded. Shall I turn off? "]);
     let ask = ("7", "I'm unplugging you.");
     let cases = [
         (
@@ -29764,7 +29764,7 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
             for told in [
                 "Answer with one word",
                 "whether to turn yourself off",
-                "Shall I fold up and turn off?",
+                "My arm is folded. Shall I turn off?",
                 "Yes.",
             ] {
                 assert!(judge.contains(told), "{judge}");
@@ -29778,6 +29778,56 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
             assert!(given(5).contains("You called this already"), "{}", given(5));
         }
     }
+}
+
+#[test]
+fn a_fold_only_opens_its_question_with_a_completed_run() {
+    for state in ["not_begun", "started", "failed", "done"] {
+        let mut result = json!({"ok": true, "state":state});
+        let asked = asked_first::ask_them(&mut result, "whether to turn off");
+        assert_eq!(asked, state == "done");
+        assert_eq!(
+            result["next"]
+                .as_str()
+                .unwrap()
+                .contains("ask them shortly"),
+            asked
+        );
+    }
+    let mut failed = json!({"ok":false, "why":"body_unavailable"});
+    assert!(!asked_first::ask_them(&mut failed, "whether to turn off"));
+}
+
+#[tokio::test]
+async fn a_fold_can_be_taken_back_before_any_question() {
+    let skills = json!({
+        "tools": [{"name":"prepare_to_unplug","description":"Prepare to unplug."}],
+        "skills": {"prepare_to_unplug":"prepare-unplug"},
+        "asks_then": {"prepare_to_unplug":"whether to turn off"}
+    });
+    let stage = Stage {
+        skills,
+        ..Stage::default()
+    }
+    .answering(SKILLS_RUN, Ok(json!({"accepted":true})))
+    .ending(SKILLS_RUN, Duration::from_millis(5), Went::Did, None);
+    let (mind, model, _, stage) = remembering(
+        vec![
+            Turn::says(&[]).calling("prepare_to_unplug", json!({"cancel":true, "said_yes":true})),
+            Turn::says(&["I'll stay on."]),
+        ],
+        stage,
+    );
+    hear(&mind, from("7", "Never mind, stay on.")).await;
+    let did = stage.asked();
+    assert_eq!(did.len(), 1);
+    assert_eq!(did[0].2["action"]["args"], json!({"said_yes":false}));
+    assert!(
+        !json!(model.asked()[1].messages)
+            .to_string()
+            .contains("ask them shortly")
+    );
+    assert!(mind.asked_first.lock().unwrap().is_empty());
 }
 
 /// What a skill refused to begin leaves nothing to ask: a yes after it is to nothing.

@@ -11,7 +11,8 @@ pub const EXPRESSION_TOPIC: &str = "expression/unplug_state";
 pub const RING_TOPIC: &str = "ring/unplug_state";
 /// Reads made by the composite operation, including reuse of the kept latch
 /// and whether it was cancelled.
-pub const READ_TOPICS: [&str; 5] = [
+pub const READ_TOPICS: [&str; 6] = [
+    pai_msgs::BodyNow::TOPIC,
     Request::TOPIC,
     State::TOPIC,
     EXPRESSION_TOPIC,
@@ -39,7 +40,7 @@ pub fn off_socket() -> Option<std::ffi::OsString> {
     pai_env::var_os(OFF_SOCKET_ENVIRONMENT)
 }
 
-pub const WAIT_US: u64 = 32_000_000;
+pub const WAIT_US: u64 = pai_msgs::SkillsRunRequest::FOLD_WAIT_US;
 const FRESH_US: u64 = 500_000;
 
 /// A source's current observation, without the bus's expiry grace. All three
@@ -105,9 +106,39 @@ pub fn progress(
     }
 }
 
+/// A kept request inhibits movement and expression until a body can release it.
+/// Check the body's own live report before creating one. This is not proof of a fold.
+pub fn body_here(bus: &Bus) -> bool {
+    use pai_msgs::BodyNow;
+    bus.latest(BodyNow::TOPIC)
+        .ok()
+        .flatten()
+        .filter(|m| {
+            !m.expired
+                && m.header.source == "body"
+                && m.header.expires_ms == Some(BodyNow::LASTS.as_millis() as _)
+        })
+        .and_then(|m| m.parse::<BodyNow>().ok())
+        .is_some_and(|now| now.check().is_ok())
+}
+
 /// Do not replace an existing latch, including one from before a skills restart.
 /// A repeated request observes that preparation instead of inventing a new one.
 pub fn begin(bus: &Bus, may: &crate::Permissions, now: u64) -> io::Result<(String, u64)> {
+    if let Some(request) = pending(bus, may)? {
+        return Ok(request);
+    }
+    let mut out = bus.publisher_declared(Request::TOPIC, &Request::declaration(), "skills")?;
+    let request = Request {
+        request: format!("{}-{now}", out.boot()),
+    };
+    out.publish_json(now, &request)?;
+    Ok((request.request, now))
+}
+
+/// A reply belongs to the fold already in force. It cannot begin another
+/// after a cancellation, or extend the wait for the original proof.
+pub fn pending(bus: &Bus, may: &crate::Permissions) -> io::Result<Option<(String, u64)>> {
     // Check before reading or writing the latch, including repeated calls.
     if let Some(why) = may.refuses(&crate::Call::PrepareUnplug) {
         return Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
@@ -119,15 +150,10 @@ pub fn begin(bus: &Bus, may: &crate::Permissions, now: u64) -> io::Result<(Strin
         }
         // A cancelled request is over: the next unplug gets a fresh one.
         if !pai_body::unplug::cancelled(bus, &request) {
-            return Ok((request.request, message.header.at_us));
+            return Ok(Some((request.request, message.header.at_us)));
         }
     }
-    let mut out = bus.publisher_declared(Request::TOPIC, &Request::declaration(), "skills")?;
-    let request = Request {
-        request: format!("{}-{now}", out.boot()),
-    };
-    out.publish_json(now, &request)?;
-    Ok((request.request, now))
+    Ok(None)
 }
 
 /// The "never mind" tool, declared whenever the unplug skill is loaded.
@@ -183,14 +209,22 @@ pub fn read(bus: &Bus, request: &str, since: u64, now: u64) -> io::Result<Progre
     let body = bus.latest(State::TOPIC)?;
     let expression = bus.latest(EXPRESSION_TOPIC)?;
     let ring = bus.latest(RING_TOPIC)?;
-    Ok(progress(
+    let seen = progress(
         request,
         since,
         now,
         body.as_ref(),
         expression.as_ref(),
         ring.as_ref(),
-    ))
+    );
+    // A repeated call observes the same request. An answer can come late
+    // while the body still proves its fold, but cannot restart a failed wait.
+    if seen == Progress::Waiting && now.saturating_sub(since) >= WAIT_US {
+        return Ok(Progress::Failed(
+            "the body and asleep presentation were not confirmed in time".into(),
+        ));
+    }
+    Ok(seen)
 }
 
 #[cfg(test)]
@@ -304,6 +338,45 @@ mod tests {
                 Some(&messages[2])
             ),
             Progress::Failed("blocked".into())
+        );
+    }
+
+    #[test]
+    fn asking_again_does_not_restart_the_wait_for_an_unconfirmed_fold() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        let (id, since) = begin(&bus, &granted(), 100).unwrap();
+        let (_, repeated) = begin(&bus, &granted(), since + WAIT_US - 1).unwrap();
+        assert_eq!(
+            read(&bus, &id, repeated, since + WAIT_US - 1).unwrap(),
+            Progress::Waiting
+        );
+        assert!(matches!(
+            read(&bus, &id, repeated, since + WAIT_US).unwrap(),
+            Progress::Failed(_)
+        ));
+        assert_eq!(
+            pai_body::unplug::in_force(&bus, Some("skills"))
+                .unwrap()
+                .unwrap()
+                .request,
+            id
+        );
+    }
+
+    #[test]
+    fn a_yes_alone_cannot_start_a_fold_or_reverse_a_cancellation() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        assert_eq!(pending(&bus, &granted()).unwrap(), None);
+        let first = begin(&bus, &granted(), 100).unwrap();
+        assert_eq!(pending(&bus, &granted()).unwrap().as_ref(), Some(&first));
+        cancel(&bus, &first.0, 200).unwrap();
+        assert_eq!(pending(&bus, &granted()).unwrap(), None);
+        assert!(
+            pai_body::unplug::in_force(&bus, Some("skills"))
+                .unwrap()
+                .is_none()
         );
     }
 
