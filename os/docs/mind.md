@@ -54,10 +54,10 @@ If memory cannot answer or its answer still conflicts, the talk proceeds
 without those pages. Matching marks add no service call.
 
 When `memory/today` or `memory/week` has `earlier` set, the talk sees the first
-date and local minute shown, the fact that earlier notes are missing, and
-that `recall` can find exchanges by date. It gets the date alone if the note
-has no time. A full page keeps its usual heading. The old personal profile
-can mix speakers, so its text stays out of the talk even when shortened.
+date and local minute shown and the fact that earlier notes are missing.
+It gets the date alone if the note has no time. A full page keeps its usual
+heading. The lamp's own remarks see the same headings and have no tools.
+The old personal profile can mix speakers, so it stays out of the talk.
 
 ## What it asks
 

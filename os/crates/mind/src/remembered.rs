@@ -66,7 +66,7 @@ impl Remembered {
                     let from = first_shown(&first.day, &first.text);
                     text.push_str(&format!(
                         "\n\nThe first note shown from the last days is from {from}. \
-                         Earlier notes are missing here. The {RECALL} tool can look up exchanges by date."
+                         Earlier notes are missing here."
                     ));
                 } else {
                     text.push_str("\n\nThe last days, as you wrote them down:");
@@ -97,8 +97,7 @@ impl Remembered {
             if today.earlier {
                 let from = first_shown(&today.day, &today.text);
                 text.push_str(&format!(
-                    "\n\nYour notes shown here start on {from}. Earlier notes for this day are missing here. \
-                     The {RECALL} tool can look up exchanges by date.\n"
+                    "\n\nYour notes shown here start on {from}. Earlier notes for this day are missing here.\n"
                 ));
             } else {
                 text.push_str(&format!("\n\nYour notes for {} so far:\n", today.day));
@@ -531,6 +530,8 @@ mod tests {
         assert!(told.contains("2026-12-25 at 04:03"), "{told}");
         assert!(told.contains("2026-12-24 at 19:10"), "{told}");
         assert_eq!(told.matches("Earlier notes").count(), 2);
+        // The same pages go to the lamp's own remarks, with no tools.
+        assert!(!told.contains(RECALL), "{told}");
         assert!(!told.contains("mixed profile"));
         assert!(!told.contains("so far"));
         // The completed day supersedes the partial draft after midnight.
