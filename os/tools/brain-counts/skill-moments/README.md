@@ -42,3 +42,6 @@ Open since Rebrand's counts were in (27 Dec 2026, 21:23): `key-moments-unwell.js
 
 `asks-5.jsonl`: a third round for `prepare-unplug`, and ten and ten on what the lamp does by itself (`what-it-does-by-itself`: a question about it,
 or not), mixed; for the first I had read the skill's `description`. The answers apart: SHA-256 `b16c5c73d9913271469b781aede62204a257b5783118505a5c5de376110153de`.
+
+Open since 27 Dec 2026, 22:15: `key-moments-more.jsonl`, whole (Builder 3's picks were committed before), and `key-asks-5-unplug.jsonl`, the twenty
+lines of `prepare-unplug` out of the key of `asks-5.jsonl` (Rebrand's were in); the other twenty stay shut until they are counted.
