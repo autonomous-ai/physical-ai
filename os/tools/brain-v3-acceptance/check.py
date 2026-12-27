@@ -58,7 +58,7 @@ SCENES += ("reminder-asked", "asked-while-writing", "light-at-its-lowest")
 SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("see-says", "see-unwatched")
+SCENES += ("look-behind", "see-says", "see-unwatched")
 SCENES += ("first-minute", "first-minute-there")
 SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
@@ -3449,6 +3449,23 @@ def scene_slide_look(messages, report, args, requests):
     report.check(not before, "cut-stays-cut", "neither question it cut was answered" if not before else f"answered all the same ({ns(before)})")
     after = [m for m in said if m.n > last[0]]
     report.check(len(after) == 1, "looks-again", f"after it opened for good one answer: {len(after)}; {where}")
+
+
+def scene_look_behind(messages, report, args, requests):
+    """What it looked up comes right behind "let me look": at most half a second of silence between the two. After a stop nothing comes."""
+    ends = on(messages, "act/progress")
+    lines = heard_lines(messages)
+    for n, line in enumerate(lines[:3]):
+        until = lines[n + 1].at_us if n < 2 else line.at_us + 14_000_000
+        mine = [m for m in ends if line.at_us <= m.at_us < until and m.payload.get("kind") == "speech"]
+        look = [m for m in mine if not str(m.payload.get("id")).startswith("found-") and m.payload["status"] in ("done", "stopped")]
+        found = [m for m in mine if str(m.payload.get("id")).startswith("found-") and m.payload["status"] == "started"]
+        if n == 2:
+            report.check(not found, "stopped", f"after the stop what was found began {len(found)} time(s)")
+            continue
+        silent = (found[0].at_us - look[0].at_us) / 1e6 if look and found else None
+        first = (found[0].at_us - line.at_us) / 1e6 if found else None
+        report.check(silent is not None and silent <= 0.5 and len(found) == 1, f"right-behind-{n + 1}", f"silent for {silent} s, what was found begins {first} s after the line, {len(found)} time(s)")
 
 
 def scene_see_says(messages, report, args, requests):

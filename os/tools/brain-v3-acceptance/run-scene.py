@@ -64,6 +64,7 @@ if os.path.isfile(os.path.join(OS, "crates", "act", "Cargo.toml")):
 # The lamp's own voice, for `--lamp-speaks`: built once its crate is on the branch.
 if os.path.isfile(os.path.join(OS, "crates", "speak", "Cargo.toml")):
     PACKAGES += ("pai-speak",)
+PACKAGES += ("pai-search",)
 MOST_SPEED = 10
 LOOP = ("--kit", "--full", "--brain")
 STALLED = os.path.join(SCENE_FILES, "reminder-stalled.model.json")
@@ -511,6 +512,7 @@ SCENES = {
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
     "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),
     "see-unwatched": dict(file="see-unwatched.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SEE_UNWATCHED)),
+    "look-behind": dict(file="look-behind.scene", at="10:00", speed=1, beside=("web.py",), run=(*LOOP, "--lamp-speaks", "--mind-script", os.path.join(SCENE_FILES, "look-behind.model.json"))),
     "slide-look": dict(file="slide-look.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_LOOK)),
     "slide-job": dict(file="slide-job.scene", at="10:00", speed=1,
                       run=("--brain", "--tasks", "--tasks-for", "15", "--mind-script", SLIDE_JOB)),

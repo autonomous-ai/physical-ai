@@ -48,6 +48,8 @@ struct Hum;
 
 impl Engine for Hum {
     fn speak(&self, text: &str, out: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
+        // As long as the lamp's service takes to its first sound (0.4 s in the middle, 27 Dec).
+        thread::sleep(Duration::from_millis(400));
         let samples = text.chars().count() as u64 * LETTER_US * RATE / 1_000_000;
         // 200 Hz, a square wave that is quiet.
         let sound = (0..samples).map(|at| if at / 60 % 2 == 0 { 800_i16 } else { -800 });

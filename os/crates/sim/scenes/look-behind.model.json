@@ -1,0 +1,26 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "You looked something up on the web",
+      "again": true,
+      "first_ms": 700,
+      "say": "Rain until six, and then it stays dry."
+    },
+    {
+      "when": "in Hue",
+      "again": true,
+      "first_ms": 700,
+      "calls": [
+        {
+          "name": "web_search",
+          "arguments": {
+            "query": "weather in Hue",
+            "here": false,
+            "say": "Let me look."
+          }
+        }
+      ]
+    }
+  ]
+}
