@@ -281,13 +281,11 @@ struct Taken {
     quieted: bool,
 }
 
-/// Who ends an ask of `asked_us` by what the lamp `may` say, if anybody, as `Saying::goes_by` of `pai-speak` has it: a person
-/// who asked for less since, or the gate, of what hasn't begun.
+/// Who ends an ask of `asked_us` by what the lamp `may` say, if anybody, as `Saying::goes_by` of `pai-speak` has it: a person,
+/// for as long as they want quiet, and in a fault the gate.
 fn shut_by(may: &GateMaySay, asked_us: u64, rings: bool, begun: bool) -> Option<&'static str> {
-    match may.ends(asked_us) {
-        true => Some(PERSON),
-        false => (!begun && !may.lets(rings)).then_some("pai-gate"),
-    }
+    let unheard = !begun && !may.lets(rings);
+    (unheard || may.ends(asked_us)).then(|| may.ends_before_us.map_or("pai-gate", |_| PERSON))
 }
 
 impl Taken {
@@ -975,7 +973,8 @@ fn serve_on(
     let (done, ended) = mpsc::channel::<(String, Ended)>();
     let mut active: Vec<Taken> = Vec::new();
     loop {
-        // Before the cancels, as `pai-speak` reads them: its asker takes back what it hears was muted.
+        // Got first and seen to last, as in `pai-speak`: its asker takes it back for what it heard, which is here by now.
+        let taken_back = door.server.recv_cancel(Duration::ZERO).ok().flatten();
         while let Ok(Some(message)) = gate.recv(Duration::ZERO) {
             let said = message.parse::<GateMaySay>().ok();
             may = said.filter(|may| may.check().is_ok()).or(may);
@@ -1008,7 +1007,7 @@ fn serve_on(
                 taken.quieted = true;
             }
         }
-        if let Ok(Some(cancel)) = door.server.recv_cancel(Duration::ZERO)
+        if let Some(cancel) = taken_back
             && let Some(taken) = (active.iter_mut()).find(|taken| taken.goal == cancel.goal_id)
             && !taken.cancel.load(Ordering::SeqCst)
         {

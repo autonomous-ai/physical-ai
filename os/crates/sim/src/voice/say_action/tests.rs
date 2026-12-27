@@ -710,7 +710,7 @@ fn a_stop_ends_what_was_asked_before_it_and_had_not_begun() {
 }
 
 /// Under a mute a talk ends as `pai-speak` ends it, though its asker takes it back in the same moment: `shut`, by the person who
-/// asked for less, begun or not. What is asked after it never begins, by the gate. What rings on a sleeping lamp is said.
+/// asked for less, begun or not. What is asked after it, or was on its way, never begins, and is theirs too. What rings on a sleeping lamp is said.
 #[test]
 fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
     let (root, bus, mut mind, voice) = door_and_voice("muted");
@@ -753,7 +753,7 @@ fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
 
     let after = talk(2, "Hello.", Some("whole"));
     mind.goal("say-2", &after, wait).unwrap().unwrap();
-    assert_eq!(end(), shut("say-2", Went::Dropped, "pai-gate"));
+    assert_eq!(end(), shut("say-2", Went::Dropped, PERSON));
     // An act's words and its sound wait for no turn, and begin as little (Results on #13006).
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "test", SaidLine::TYPE)
@@ -767,8 +767,14 @@ fn a_mute_ends_a_talk_by_the_person_and_lets_none_begin() {
             .unwrap()
             .extend(what.as_object().unwrap().clone());
         mind.goal(id, &body, wait).unwrap().unwrap();
-        assert_eq!(end(), shut(id, Went::Dropped, "pai-gate"));
+        assert_eq!(end(), shut(id, Went::Dropped, PERSON));
     }
+    // In a fault nobody asked for quiet.
+    says(pai_msgs::MaySay::Nothing, false);
+    thread::sleep(Duration::from_millis(200));
+    let fault = talk(5, "Hello.", Some("whole"));
+    mind.goal("say-5", &fault, wait).unwrap().unwrap();
+    assert_eq!(end(), shut("say-5", Went::Dropped, "pai-gate"));
     assert!(lines.recv(Duration::from_millis(100)).unwrap().is_none());
 
     says(pai_msgs::MaySay::All, false);
