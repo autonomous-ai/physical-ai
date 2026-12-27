@@ -218,7 +218,17 @@ mod tests {
             Path::new("/d/consent/room-sounds.json"),
         );
         assert_eq!(launch.program, Path::new("/b/pai-ears"));
-        assert_eq!(launch.args, ["--device", "bus:mic1", "--bus-root", "/bus"]);
+        assert_eq!(
+            launch.args,
+            [
+                "--device",
+                "bus:mic1",
+                "--room",
+                "bus:mic2",
+                "--bus-root",
+                "/bus"
+            ]
+        );
         let env = |name: &str| {
             launch
                 .env
