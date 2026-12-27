@@ -8789,3 +8789,101 @@ async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
     assert_eq!(begun[0].step.as_deref(), Some("back"));
     assert_eq!(model.asked().len(), 2);
 }
+
+/// The requests of `os/tools/brain-counts/hour`, as this build makes them: somebody works, a new thing stands there, they show
+/// something, nobody is in. `HOUR_OUT=FILE cargo test -p pai-thought --lib -- --ignored the_hour_at_the_desk`.
+#[tokio::test]
+#[ignore = "writes a count's requests"]
+async fn the_hour_at_the_desk_in_requests() {
+    let out = std::env::var("HOUR_OUT").expect("HOUR_OUT: where to");
+    let cases: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../tools/brain-counts/hour/cases.json")).unwrap();
+    let mut all = Vec::new();
+    for case in &cases {
+        const STEPS: u64 = 4;
+        let word = |name: &str| case[name].as_str().unwrap().to_owned();
+        let record = format!(
+            "seeing: {}\nlistening: nothing\nthe mood: still\nthought: all quiet\nmy notes: {}\nactions: none\n",
+            word("saw"),
+            word("notes")
+        );
+        let model = Scripted::new((0..=STEPS).map(|_| Turn::says(&[&record])).collect());
+        let mut stream = Stream::new(model.clone(), "OPENING".into());
+        let (here, turned) = (case["here"] == true, case["turned"] == true);
+        let minutes = case["minutes"].as_u64().unwrap();
+        // Host clock: far from its beginning, so that somebody can have been there before.
+        let began = 100_000_000_000u64;
+        let view = |now_us: u64, turned: bool| {
+            let people = match here {
+                true => {
+                    json!([{"track": "scene0", "here_s": (now_us - began) / 1_000_000 + 60, "near": true,
+                    "facing": turned, "speaking": false, "known": false}])
+                }
+                false => json!([]),
+            };
+            let mut world = json!({
+                "at_ms": now_us / 1_000, "muted": false, "quiet_hours": false, "privacy": "open", "hold": [],
+                "people": people, "people_in_view": u8::from(here), "facing_lamp": u8::from(turned),
+                "known_in_view": 0, "conversation_open": false, "someone_talking": false,
+                "here": {"someone": here, "since_us": began - 60_000_000},
+                "self": {"posture": {"stand": "standing", "share": 70, "since_us": began - 40_000_000},
+                    "light": {"on": true, "colour": "warm", "level": 3, "whose": "person", "since_us": 0}},
+                "signals": {"camera": true},
+            });
+            if here {
+                world["signals"]["desk"] = json!({"sitting_since_us": began - 60_000_000});
+            }
+            let minute = 10 * 60 + (now_us - began) / 60_000_000;
+            View {
+                time: format!(
+                    "{:02}:{:02} on Sunday 27 December 2026",
+                    minute / 60,
+                    minute % 60
+                ),
+                who: Vec::from_iter(here.then(|| {
+                    format!(
+                        "In view (scene0): somebody; who it is isn't known just now, for {} min.",
+                        (now_us - began) / 60_000_000 + 1
+                    )
+                })),
+                ..crate::stream::view(Some(&world), Some(true))
+            }
+        };
+        let frame = |at_us: u64, of: &str| Fresh {
+            frames: vec![Frame {
+                at_us,
+                jpeg: of.into(),
+                changed_pct: Some(0),
+                large: None,
+            }],
+            ..Fresh::default()
+        };
+        // What was heard last, so that the quiet since is told.
+        let mut first = frame(began, "before");
+        first.worded = true;
+        stream.poll(began, &view(began, false), first);
+        for step in 1..STEPS {
+            // The last one a moment ago, as its steps follow each other.
+            let at = began + minutes * 60_000_000 * step / (STEPS - 1)
+                - 10_000_000 * (step / (STEPS - 1));
+            stream.poll(at, &view(at, false), frame(at, "before"));
+            until_said(&mut stream, at + 1, &view(at, false)).await;
+        }
+        let at = began + minutes * 60_000_000;
+        let mut newest = frame(at, "PHOTO");
+        if turned {
+            newest.events = vec!["facing (scene0)".into()];
+        }
+        stream.poll(at, &view(at, turned), newest);
+        until_said(&mut stream, at + 1, &view(at, turned)).await;
+        until_said(&mut stream, at + 2, &view(at, turned)).await;
+        let photo = base64(b"PHOTO");
+        let asked = model.asked();
+        let newest = asked
+            .iter()
+            .find(|ask| json!(ask.messages).to_string().contains(&photo));
+        let messages = newest.unwrap_or_else(|| panic!("{case}")).messages.clone();
+        all.push(json!({"id": case["id"], "messages": messages}));
+    }
+    std::fs::write(out, serde_json::to_string_pretty(&all).unwrap()).unwrap();
+}
