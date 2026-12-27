@@ -3353,6 +3353,7 @@ impl Model for Picks {
 
 fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Skill {
     crate::fits::Skill {
+        reads: None,
         name: name.into(),
         when: when.into(),
         does: when.into(),
@@ -3752,22 +3753,31 @@ async fn how_they_sit_now_and_music_are_told_to_the_skill_question() {
 /// the desk, alone" left the model guessing at both. An account linked since asks it anew.
 #[tokio::test]
 async fn who_else_is_there_and_what_is_linked_is_told_to_the_skill_question() {
-    let agenda = skill(
+    let mut agenda = skill(
         "morning-agenda",
         "Reads them the day's calendar.",
         &[],
         false,
     );
+    agenda.reads = Some("Google Calendar".to_owned());
     let (model, mut stream) = Picks::stream(&[], &[agenda]);
     let one = json!([{"track": "t1"}]);
     let two = json!([{"track": "t1"}, {"track": "t2"}]);
-    let calendar = || Some(vec!["Google Calendar".to_owned()]);
+    let calendar = |cant_read| {
+        Some(vec![pai_msgs::LinkedAccount {
+            name: "Google Calendar".into(),
+            ended: false,
+            cant_read,
+            cant_write: false,
+        }])
+    };
     let steps = [
         (&one, None, 1),
         (&one, Some(Vec::new()), 2),
-        (&one, calendar(), 3),
-        (&one, calendar(), 3),
-        (&two, calendar(), 4),
+        (&one, calendar(false), 3),
+        (&one, calendar(false), 3),
+        (&two, calendar(false), 4),
+        (&two, calendar(true), 5),
     ];
     for (n, (people, linked, asks)) in steps.into_iter().enumerate() {
         let world = json!({"people": people});
@@ -3788,7 +3798,18 @@ async fn who_else_is_there_and_what_is_linked_is_told_to_the_skill_question() {
         );
         assert_eq!(told.contains("No account is linked"), n == 1, "{told}");
         let reads = "Linked accounts, which your skills can read: Google Calendar.";
-        assert_eq!(told.contains(reads), n > 1, "{told}");
+        assert_eq!(told.contains(reads), (2..5).contains(&n), "{told}");
+        let line = told
+            .lines()
+            .find(|line| line.starts_with("- morning-agenda:"))
+            .unwrap();
+        let fact = match n {
+            0 => "link status is unknown.",
+            1 => "Google Calendar isn't linked.",
+            5 => "Google Calendar is linked but can't be read.",
+            _ => "Google Calendar is linked for reading.",
+        };
+        assert!(line.ends_with(fact), "{line}");
     }
 }
 

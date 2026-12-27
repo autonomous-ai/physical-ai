@@ -19,6 +19,7 @@ const NONE: &str = "none";
 /// A skill that is on, as `skills/brief` lists it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Skill {
+    pub reads: Option<String>,
     pub name: String,
     /// Its own sentence on when it is for.
     pub when: String,
@@ -53,6 +54,7 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
         .filter(available)
         .filter_map(|listed| {
             Some(Skill {
+                reads: listed.reads,
                 name: listed.skill,
                 when: listed.when?,
                 does: listed.does,
@@ -205,24 +207,36 @@ fn part((what, went): &(pai_msgs::DidWhat, pai_msgs::Went)) -> String {
 
 /// What the model is told before the moment: the skills, each with how long ago it was `last` done, then
 /// `page`, what memory gives of the day.
-pub fn opening(skills: &[Skill], last: impl Fn(&Skill) -> Option<String>, page: &str) -> String {
+pub fn opening(
+    skills: &[Skill],
+    last: impl Fn(&Skill) -> Option<String>,
+    page: &str,
+    links: Option<&[pai_msgs::LinkedAccount]>,
+) -> String {
     let list: Vec<String> = (skills.iter())
-        .map(|skill| match last(skill) {
-            Some(ago) if skill.page => format!(
-                "- {}: {} You last asked to start it {ago}.",
-                skill.name, skill.when
-            ),
-            Some(ago) if !skill.did_parts.is_empty() => {
-                let parts = skill
-                    .did_parts
-                    .iter()
-                    .map(part)
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!("- {}: {} Last run {ago}, {parts}.", skill.name, skill.when)
+        .map(|skill| {
+            let mut line = match last(skill) {
+                Some(ago) if skill.page => format!(
+                    "- {}: {} You last asked to start it {ago}.",
+                    skill.name, skill.when
+                ),
+                Some(ago) if !skill.did_parts.is_empty() => {
+                    let parts = skill
+                        .did_parts
+                        .iter()
+                        .map(part)
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    format!("- {}: {} Last run {ago}, {parts}.", skill.name, skill.when)
+                }
+                Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
+                None => format!("- {}: {}", skill.name, skill.when),
+            };
+            if let Some(name) = &skill.reads {
+                line.push(' ');
+                line.push_str(&crate::linked::for_read(name, links));
             }
-            Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
-            None => format!("- {}: {}", skill.name, skill.when),
+            line
         })
         .collect();
     with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
@@ -448,7 +462,7 @@ mod tests {
             "did_ms": 42, "did_parts": [["spoke","did"],["moved","cut"]]
         }]});
         let skills = skills(&listed);
-        let told = opening(&skills, |_| Some("3 min ago".into()), "");
+        let told = opening(&skills, |_| Some("3 min ago".into()), "", None);
         assert!(
             told.contains("Last run 3 min ago, speech completed, movement was stopped."),
             "{told}"
@@ -482,16 +496,42 @@ mod tests {
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
         let last = |skill: &Skill| (skill.name != "posture").then(|| "17 min ago".to_owned());
-        let told = opening(&skills, last, "What they asked of you:\n1. No water.");
+        let told = opening(&skills, last, "What they asked of you:\n1. No water.", None);
         assert!(told.contains(
             "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
         ));
         assert!(told.contains("Once a morning. You last asked to start it 17 min ago."));
-        let without_page = opening(&skills, last, "");
+        let without_page = opening(&skills, last, "", None);
         assert!(without_page.contains("or with: none"));
         assert_eq!(
             told,
             format!("{without_page}\n\nWhat they asked of you:\n1. No water.")
         );
+    }
+    #[test]
+    fn a_read_names_its_own_account_beside_its_moment_and_history() {
+        let list = skills(&json!({"skills":[
+            {"skill":"letters","when":"In the morning.","does":"Read.","on":[],"reads":"Gmail"},
+            {"skill":"plans","when":"After work.","does":"Read.","on":[],"reads":"Google Calendar"},
+            {"skill":"stand","when":"At the desk.","does":"Stretch.","on":[]}
+        ]}));
+        let links: pai_msgs::ServicesLinkedReply = serde_json::from_value(json!({
+            "linked":[{"name":"Gmail"}]
+        }))
+        .unwrap();
+        let prompt = opening(&list, |_| Some("9 min ago".into()), "", Some(&links.linked));
+        let line = |start: &str| prompt.lines().find(|l| l.starts_with(start)).unwrap();
+        assert!(
+            line("- letters:")
+                .ends_with("Needs permission to read Gmail. Gmail is linked for reading.")
+        );
+        let plans = line("- plans:");
+        assert!(plans.contains("You last did it 9 min ago."));
+        assert!(
+            plans.ends_with(
+                "Needs permission to read Google Calendar. Google Calendar isn't linked."
+            )
+        );
+        assert!(!line("- stand:").contains("permission"));
     }
 }

@@ -459,7 +459,7 @@ pub struct View {
     /// Who is in view, and what is remembered of them ([`crate::who`]).
     pub who: Vec<String>,
     /// The accounts that are linked, by name ([`crate::linked`]); none while that isn't known.
-    pub linked: Option<Vec<String>>,
+    pub linked: Option<Vec<pai_msgs::LinkedAccount>>,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
     pub kept: Vec<String>,
     /// When the oldest of those was chosen: none with none kept.
@@ -3529,7 +3529,12 @@ impl Stream {
             let (at_ms, now_ms) = skill.did_ms.zip(view.wall_ms)?;
             now_ms.checked_sub(at_ms)?.checked_mul(1_000)
         };
-        let told = crate::fits::opening(skills, |skill| since_us(skill).map(ago), page);
+        let told = crate::fits::opening(
+            skills,
+            |skill| since_us(skill).map(ago),
+            page,
+            view.linked.as_deref(),
+        );
         for skill in skills.iter().filter(|skill| skill.page) {
             text.push_str(&crate::fits::page_history(
                 &skill.name,

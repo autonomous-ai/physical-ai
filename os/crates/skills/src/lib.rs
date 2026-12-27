@@ -2974,10 +2974,17 @@ impl Skill {
 
     /// Whether its run is a read of a linked service, its only step (#5288).
     fn reads_a_service(&self) -> bool {
-        matches!(
-            self.steps.as_slice(),
-            [(_, Step::Call(Call::ServiceRead(_)))]
-        )
+        self.reads_account().is_some()
+    }
+
+    /// Public name alone, as in services/linked. Neither the query nor its result is needed.
+    pub fn reads_account(&self) -> Option<&str> {
+        let [(_, Step::Call(Call::ServiceRead(read)))] = self.steps.as_slice() else {
+            return None;
+        };
+        Some(pai_services::spoken::name(pai_services::catalog::asked_as(
+            &read.service,
+        )))
     }
 
     /// Whether its run is a write to a linked service, its only step

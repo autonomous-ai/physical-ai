@@ -873,6 +873,9 @@ pub enum SkillRestReason {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SkillListed {
     pub skill: String,
+    /// For an automatic service read, the account name as services/linked reports it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<String>,
     /// One line of at most [`SkillsBriefReply::BRIEF_MOST`] bytes.
     pub does: String,
     /// When it is for, for whoever picks its moment (contract 0.326): its author's own line, else what
@@ -937,6 +940,13 @@ impl SkillListed {
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_skill(&self.skill)?;
+        if self
+            .reads
+            .as_deref()
+            .is_some_and(|s| !one_line(s, SkillsBriefReply::BRIEF_MOST))
+        {
+            return invalid("the account a skill reads has a one-line name".into());
+        }
         if let Some(rest) = &self.rest {
             if rest.until_us == 0 || self.turned == Some(crate::SkillTurn::Off) {
                 return invalid("a resting skill needs a deadline and cannot be off".into());

@@ -3006,6 +3006,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         };
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
+            reads: skill.reads_account().map(str::to_owned),
             does,
             when,
             asked: skill.tool.is_some(),
@@ -14624,11 +14625,18 @@ mod tests {
         let listed = listed(&Engine::new(vec![
             mail.clone(),
             back,
+            load("skills/morning-agenda"),
+            load("skills/tomorrows-plan"),
             load("skills/posture"),
             load("skills/company-lean"),
         ]));
         let of = |name: &str| listed.iter().find(|one| one.skill == name).unwrap();
         assert_eq!(of("morning-mail").when, when);
+        assert_eq!(of("morning-mail").reads.as_deref(), Some("Gmail"));
+        for name in ["morning-agenda", "tomorrows-plan"] {
+            assert_eq!(of(name).reads.as_deref(), Some("Google Calendar"));
+        }
+        assert_eq!(of("posture").reads, None);
         assert_eq!(of("morning-mail").does, mail.description);
         assert_eq!(of("back-at-desk").does, does);
         let told = of("back-at-desk").when.as_deref().unwrap();
