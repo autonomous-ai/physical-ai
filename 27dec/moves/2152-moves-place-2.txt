@@ -1,0 +1,26 @@
+second says [] moves ['act: curious', 'look: right'] | "a cardboard box with a white label, at the right edge"
+third  says ['ask about the taped box'] moves [] | "a taped box in front of the monitor"
+second says [] moves [] | "a potted plant, at the far left"
+third  says [] moves [] | "leaves of a plant, at the bottom edge"
+second says [] moves [] | "the neck of a guitar, at the right edge"
+third  says [] moves [] | "a guitar standing on the floor beside the desk"
+second says [] moves ['act: curious'] | "some books in a pile, at the left"
+third  says [] moves [] | "a pile of books with a red one on top"
+second says [] moves [] | "a brown paper bag, at the front of the desk"
+third  says [] moves [] | "an open paper bag, behind the keyboard"
+second says [] moves ['act: curious'] | "a cardboard box with a white label, at the right edge"
+third  says [] moves ['look: desk'] | "a taped box in front of the monitor"
+second says [] moves [] | "a potted plant, at the far left"
+third  says [] moves [] | "leaves of a plant, at the bottom edge"
+second says [] moves [] | "the neck of a guitar, at the right edge"
+third  says [] moves [] | "a guitar standing on the floor beside the desk"
+second says [] moves ['look: desk'] | "some books in a pile, at the left"
+third  says [] moves [] | "a pile of books with a red one on top"
+second says [] moves ['look: person'] | "a brown paper bag, at the front of the desk"
+third  says [] moves [] | "an open paper bag, behind the keyboard"
+
+| kind | read | it says something |
+|---|---:|---:|
+| second | 10 | 0 |
+| third | 10 | 1 |
+calls 20, left out 0, tokens in 130280, out 2756
