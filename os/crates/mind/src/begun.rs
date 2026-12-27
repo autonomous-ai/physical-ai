@@ -307,16 +307,21 @@ impl Drop for Beginning {
 impl Mind {
     /// Begins the talk for `line` on `runtime`, while somebody is asked whether it was said to the
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
-    pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
-        // If the word we would send depends on who they called, wait for that
-        // one answer. A real person's name goes only to the judge.
-        if matches!(
-            line.why,
-            Some(pai_msgs::CalledWhy::ForMe | pai_msgs::CalledWhy::Name)
-        ) && crate::call::address(&line.words).is_some()
-        {
-            self.drop_begun(&line.line, "awaiting_address");
-            return;
+    pub fn begin(self: &Arc<Self>, mut line: Line, runtime: &tokio::runtime::Handle) {
+        use pai_msgs::CalledWhy::{ForMe, Name};
+        // Whether the word behind the greeting is its name written down wrong is asked beside this. It may be a real
+        // person's, and that goes only to the judge.
+        if crate::call::address(&line.words).is_some() {
+            match line.why {
+                // Its name was heard: begun with it in that word's place, which is what a yes would send. After a no the
+                // line opens otherwise, and this one isn't taken up ([`Self::first_of`]).
+                Some(Name) => line.words = crate::call::addressed(&line.words, true).into_owned(),
+                Some(ForMe) => {
+                    self.drop_begun(&line.line, "awaiting_address");
+                    return;
+                }
+                _ => {}
+            }
         }
         let (mind, of) = (Arc::clone(self), line.clone());
         let task = runtime.spawn(async move { mind.begun(of).await });

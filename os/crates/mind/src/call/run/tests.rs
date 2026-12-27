@@ -449,7 +449,8 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
             let mind = lamp.mind.as_ref().unwrap();
             let heard = mind.senses.heard_line(&id).unwrap();
             let line = aloud::line_of(heard, &verdict).unwrap();
-            assert!(!mind.has_a_talk_begun(&id));
+            // Heard by its name, it was begun with the name in that word's place, and that one is taken up.
+            assert_eq!(mind.has_a_talk_begun(&id), why == CalledWhy::Name);
             crate::tests::hear(mind, line).await;
             let asks = talker.asked();
             assert_eq!(asks.len(), n);
@@ -477,7 +478,7 @@ async fn twenty_calls(room: &str, why: CalledWhy) {
 #[tokio::test]
 async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
     let model = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["unclear"])]);
-    let talker = Scripted::new((0..4).map(|_| Turn::says(&["Okay."])).collect());
+    let talker = Scripted::new((0..6).map(|_| Turn::says(&["Okay."])).collect());
     let mut lamp = Lamp::with_talker("omitted", Some(model.clone()), Some(talker.clone()));
     let mut names = lamp
         .bus
@@ -504,6 +505,19 @@ async fn a_name_heard_but_left_out_takes_no_other_word_with_it() {
         crate::tests::hear(mind, line).await;
         assert_eq!(talker.asked().last().unwrap().words, words);
     }
+    // The two that were begun with the name in that word's place were let go on the no, and asked as they were said.
+    let asked = Vec::from_iter(talker.asked().into_iter().map(|ask| ask.words));
+    assert_eq!(
+        asked,
+        [
+            "Louder.",
+            "Yes.",
+            "Hey, Lamp, the other one.",
+            "Hey, no, the other one.",
+            "Hey, Lamp.",
+            "Hey, play.",
+        ]
+    );
     assert!(
         model.asked()[0]
             .words

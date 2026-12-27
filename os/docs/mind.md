@@ -620,7 +620,10 @@ By the letters 90 of 136 begun talks were thrown away on the test lamp on 26 Dec
 differ, the line is asked anew at once, and beside it the model is asked whether both say the same request
 (`SAME_ASK`). On a clear yes the talk already begun is the answer. With any other word, no answer, or a yes that comes after the
 new answer's first words, the new answer is said. Nothing is asked when the name was misheard (`called_otherwise`): told that
-its name isn't in the words, the talk begun may speak to "Halen". Nobody waits for the question, and nothing is said before it is settled:
+its name isn't in the words, the talk begun may speak to "Halen". Where its name was heard and another word stands behind the
+greeting ("Hey, mom"), the talk is begun with "Lamp" in that word's place, while the model is asked whether that word was the
+name: after a yes that is what would be sent, and after a no it is let go as `called_otherwise`. The word itself goes only to that
+question. All six such lines of two lists on the test lamp (27 Dec) were the name, and each had waited for the line's end. Nobody waits for the question, and nothing is said before it is settled:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago
