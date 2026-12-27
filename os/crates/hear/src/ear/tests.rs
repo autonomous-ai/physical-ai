@@ -1009,7 +1009,7 @@ fn a_line_over_the_lamps_voice_begins_where_the_person_does() {
     let start_us = monotonic_us();
     room.clock = Some(start_us);
     room.senses(true);
-    let mut says = |room: &mut Room, taken_out: u64| {
+    let says = |room: &mut Room, taken_out: u64| {
         room.kept_is_quiet = true;
         room.hears(1_000, false);
         let spoke_us = room.clock.unwrap();
