@@ -397,10 +397,7 @@ fn a_hold_keeps_the_lamps_own_and_never_a_persons() {
 #[test]
 fn where_nothing_may_be_said_nothing_begins_and_a_mute_ends_what_sounds() {
     for (muted, ends) in [
-        (
-            true,
-            ["a: Cut shut pai-gate 0", "b: Dropped shut pai-gate 0"],
-        ),
+        (true, ["a: Cut shut person 0", "b: Dropped shut person 0"]),
         (false, ["b: Dropped shut pai-gate 0", "a: Did - - 8"]),
     ] {
         let mut room = Room::new();
@@ -413,7 +410,11 @@ fn where_nothing_may_be_said_nothing_begins_and_a_mute_ends_what_sounds() {
         });
         assert_eq!(room.steps(100), ["a: begun", ends[0], ends[1]]);
         // Asked after the gate said it, and the gate says it no second time.
-        room.desk.ask(ask("n"), line("t-n")).unwrap();
+        let after = Ask {
+            asked_us: S + 2,
+            ..ask("n")
+        };
+        room.desk.ask(after, line("t-n")).unwrap();
         assert_eq!(room.steps(100)[3..], ["n: Dropped shut pai-gate 0"]);
         room.desk.may_say(GateMaySay::of(MaySay::All));
         room.desk.ask(ask("c"), line("t-c")).unwrap();
@@ -432,7 +433,7 @@ fn a_sleeping_lamp_says_only_what_was_set_to_sound() {
     room.desk.ask(ask("a"), line("t-a")).unwrap();
     room.steps(4);
     room.desk.may_say(asleep.clone());
-    assert_eq!(room.steps(20), ["a: begun", "a: Cut shut pai-gate 0"]);
+    assert_eq!(room.steps(20), ["a: begun", "a: Cut shut person 0"]);
     let later = |id: &str, rings: bool| Ask {
         asked_us: S + 2,
         rings,

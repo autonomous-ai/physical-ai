@@ -626,12 +626,16 @@ impl Saying {
         self.waits_still() && !self.ask.answers() && (!ask.waits || ask.answers())
     }
 
-    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked.
+    /// Ends it if the gate doesn't let it begin, or a person asked for less since it was asked: then it was that person,
+    /// as with their stop, and else the gate, in a fault or for what is asked after it said so.
     fn goes_by(&mut self, may: &GateMaySay) {
         let unheard = self.begun.is_none() && !may.lets(self.ask.rings);
-        if unheard || may.ends(self.ask.asked_us) {
-            self.end("shut", Some(GATE.to_owned()));
-        }
+        let by = match may.ends(self.ask.asked_us) {
+            true => PERSON,
+            false if unheard => GATE,
+            false => return,
+        };
+        self.end("shut", Some(by.to_owned()));
     }
 
     /// Nothing more of it is said. The first to end it is who ended it.
