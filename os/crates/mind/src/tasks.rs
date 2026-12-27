@@ -860,7 +860,7 @@ impl Tasks for ActTasks {
                     return Ok(Start::Reported(Report {
                         status: pai_msgs::WorkStatus::Failed,
                         why: None,
-                        owed: true,
+                        owed: None,
                     }));
                 }
                 // Under the same number: work that did begin is not begun a second time.
