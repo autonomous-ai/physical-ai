@@ -56,6 +56,13 @@ fn read_privacy_muted(bus: &Bus) -> bool {
     }
 }
 
+/// Whether a person turned the startle off (`skills/changed`). With nobody to say so it starts, as it always did.
+fn startle_off(bus: &Bus) -> bool {
+    let said = bus.latest(pai_msgs::SkillsChanged::TOPIC).ok().flatten();
+    said.and_then(|message| message.parse::<pai_msgs::SkillsChanged>().ok())
+        .is_some_and(|skills| skills.startle_off)
+}
+
 /// What the gate holds of Expression, as `world/state`'s `hold` tells it,
 /// asked of [`pai_msgs::GateHold::holds`] for the lamp's own acts, never
 /// weighed here (#11791's whole read, point 1). Only the lamp's own acts
@@ -451,6 +458,8 @@ pub struct Service {
     /// nothing is asked of the body or the light.
     pause: pai_body::pause_in::PauseIn,
     paused: bool,
+    /// Where `skills/changed` is read as it is about to start at a sound.
+    skills: Bus,
     /// The character's energy level (#6893),
     /// read as the body reads it.
     energy: Option<pai_body::energy_in::EnergyIn>,
@@ -553,6 +562,7 @@ impl Service {
             clock_unset: false,
             pause: pai_body::pause_in::PauseIn::on(bus.clone()),
             paused: false,
+            skills: bus.clone(),
             energy: None,
             rest: None,
             rest_refusal_said: None,
@@ -999,7 +1009,8 @@ impl Service {
         // sleep itself. Pause and unplug hold both the head and the glow,
         // even on a tick with no joint measurements.
         let free = (self.head.as_mut()).is_some_and(|head| head.free(at_us));
-        let starts = self.engine.take_glance();
+        // The head and the ring go by this one word: neither starts where a person asked for that.
+        let starts = (self.engine.take_glance()).filter(|_| !startle_off(&self.skills));
         let started = starts.is_some();
         let glance = starts
             .filter(|(_, _, head)| *head && output.body.is_some() && !paused)
@@ -1606,6 +1617,30 @@ mod unplug_tests {
             }
             let asked = ring.recv(Duration::ZERO).unwrap().is_some();
             assert_eq!(asked, !ready, "ready to unplug: {ready}");
+        }
+    }
+
+    #[test]
+    fn it_starts_at_a_sound_until_a_person_turns_that_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let bus = Bus::new(dir.path()).unwrap();
+        assert!(!startle_off(&bus), "nobody said so");
+        let skills = |startle_off| pai_msgs::SkillsChanged {
+            run: "18b".into(),
+            n: 1,
+            at_us: 5,
+            startle_off,
+        };
+        let mut said = bus
+            .publisher_declared(
+                pai_msgs::SkillsChanged::TOPIC,
+                &pai_msgs::SkillsChanged::declaration(),
+                "skills",
+            )
+            .unwrap();
+        for off in [false, true, false] {
+            said.publish_json(pai_ipc::monotonic_us(), &skills(off)).unwrap();
+            assert_eq!(startle_off(&bus), off);
         }
     }
 

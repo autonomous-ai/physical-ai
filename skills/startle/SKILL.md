@@ -12,4 +12,5 @@ Only while the lamp rests, listens or thinks, never while it speaks; held
 still while someone works close; and once: the next sounds within 30 s get
 nothing. Its move is `[startle]` in `skill.toml`. Expression reads it when it
 starts, judges the sound itself and asks `pai-act` for the move at once, since
-a startle that comes late is no startle; there is no other startle. See [Expression](../../docs/expression.md).
+a startle that comes late is no startle; there is no other startle. Turned off by a person, neither
+the head nor the ring starts. See [Expression](../../docs/expression.md).

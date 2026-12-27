@@ -247,6 +247,7 @@ mod tests {
                 run: "run1".into(),
                 n,
                 at_us,
+                startle_off: false,
             };
             mark.check().unwrap();
             writer.publish_json(at_us, &mark).unwrap();

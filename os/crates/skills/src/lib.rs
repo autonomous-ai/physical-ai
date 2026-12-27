@@ -8902,6 +8902,13 @@ impl Engine {
         }
     }
 
+    /// Whether a person turned off the skill that is the startle, for good or until tomorrow.
+    pub fn startle_off(&self, now_us: u64) -> bool {
+        let startle = |skill: &&Skill| skill.permissions.grants("startle");
+        (self.skills.iter().find(startle))
+            .is_some_and(|skill| self.turned(&skill.name, now_us) != pai_msgs::SkillTurn::On)
+    }
+
     /// `skills/turn` (contract 0.296): the skills a person meant, turned as they want them, or only
     /// told how they stand. All of them or none: refused with [`pai_msgs::SkillsTurnReply`]'s codes.
     pub fn turn(

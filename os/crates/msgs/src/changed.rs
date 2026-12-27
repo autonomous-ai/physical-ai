@@ -74,6 +74,10 @@ pub struct SkillsChanged {
     pub n: u64,
     /// When they last changed, on the host's monotonic clock.
     pub at_us: u64,
+    /// A person turned the startle off, for good or until tomorrow. It answers a sound within 200 ms, so
+    /// `pai-expression` has no time to ask. Left out while it is on, and by an older `pai-skills`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub startle_off: bool,
 }
 
 impl SkillsChanged {
@@ -127,8 +131,13 @@ mod tests {
             run: "18b".into(),
             n: 1,
             at_us: 5,
+            startle_off: false,
         };
         assert_eq!(skills.check(), Ok(()));
+        // As an older one said it, and read so.
+        let text = r#"{"run":"18b","n":1,"at_us":5}"#;
+        assert_eq!(serde_json::to_string(&skills).unwrap(), text);
+        assert_eq!(serde_json::from_str::<SkillsChanged>(text).unwrap(), skills);
         let unnamed = SkillsChanged {
             run: String::new(),
             ..skills

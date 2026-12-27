@@ -3181,7 +3181,7 @@ for it.
     build's again (`enabled = false`, or install's off line back on top),
     its name leaves `on`, and it is in `off`. A skill granted a core
     operation (`core = [...]` in `[permissions]`: Night sleep, Onboarding,
-    Prepare to unplug, Startle) is refused with `NAME is part of how the lamp itself
+    Prepare to unplug; not Startle, which a person may turn off) is refused with `NAME is part of how the lamp itself
     works, so it can't be turned off` (`package::cannot_turn_off`, the one
     rule the app's page reads too), and so is one that doesn't load (`NAME
     does not load, so it can't be turned off or on: WHY`) or isn't there.

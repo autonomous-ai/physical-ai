@@ -233,6 +233,9 @@ joints and an unheld turn. How a glance under way ends is `pai-act`'s and the
 body's, as for every move of the lamp's own: a higher rank takes its place, and
 it ends as someone begins to talk with the lamp.
 
+**A person may turn it off**, as any skill (`turn_skills`, the app's switch), for good or until tomorrow. `pai-skills` says so on
+`skills/changed` (`startle_off`), and Expression reads that at the moment it would start: then neither the head nor the ring does.
+
 **The ring starts with it** (`src/notice.rs`, `at_a_sound`): whether the lamp starts at a sound is judged once,
 in the engine, and both parts go by that. The ring goes two levels down for 0.3 s and comes back by itself; from the
 lowest level, which has none under it, it jumps up by one. It does so too where the head can't: with the body off,

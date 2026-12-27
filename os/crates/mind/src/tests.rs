@@ -8487,7 +8487,7 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
             acts::Listed::of(&json!({"skills": [
                 {"skill": "sip-of-water", "does": "Offers a sip.", "turned": "on"},
                 {"skill": "sit-back", "does": "Asks them to sit back.", "turned": "off"},
-                {"skill": "startle", "does": "Starts at a loud sound."}]}))
+                {"skill": "prepare-unplug", "does": "Folds, to be unplugged."}]}))
         }
     }
     let turnable = Skilled.skills_listed().turnable;
@@ -8503,7 +8503,7 @@ async fn a_skill_is_turned_off_for_the_person_who_says_so() {
         ),
         "{told}"
     );
-    assert!(!told.contains("startle"));
+    assert!(!told.contains("prepare-unplug"));
     let asked = [
         json!({"skills": ["sip-of-water"], "to": "off"}),
         json!({"skills": ["sip-of-water"]}),

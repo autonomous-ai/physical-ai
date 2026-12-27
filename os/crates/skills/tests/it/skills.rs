@@ -10022,7 +10022,7 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
     let dir = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
     let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    let part = load(&shipped.join("startle")).unwrap();
+    let part = load(&shipped.join("prepare-unplug")).unwrap();
     let mut engine = Engine::new(vec![load(&stoppable(dir.path())).unwrap(), part]);
     engine.keep_off_in(state.path()).unwrap();
     let ask = |skills: &[&str], to: Option<SkillTurn>| SkillsTurnRequest {
@@ -10057,7 +10057,7 @@ fn a_person_turns_any_skill_off_and_on_and_hears_how_it_stands() {
 
     // One that is part of the lamp itself, or that isn't there: nothing named beside it is turned either.
     for (other, why) in [
-        ("startle", SkillsTurnReply::PART_OF_THE_ROBOT),
+        ("prepare-unplug", SkillsTurnReply::PART_OF_THE_ROBOT),
         ("nobodys", SkillsTurnReply::NO_SKILL),
     ] {
         let both = ask(&["sip", other], Some(SkillTurn::Off));

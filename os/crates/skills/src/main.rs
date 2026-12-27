@@ -2904,8 +2904,13 @@ fn brief_answer(engine: &Engine, body: &serde_json::Value) -> Result<serde_json:
     serde_json::to_value(reply).map_err(|_| "bad_brief".to_owned())
 }
 
-/// All `skills/brief` would answer now: each skill with its brief, and the stream's list.
-type Briefed = (Vec<(String, Option<String>)>, Vec<pai_msgs::SkillListed>);
+/// All `skills/brief` would answer now: each skill with its brief, and the stream's list; and whether a person
+/// turned the startle off.
+type Briefed = (
+    Vec<(String, Option<String>)>,
+    Vec<pai_msgs::SkillListed>,
+    bool,
+);
 
 fn briefed(engine: &Engine) -> Briefed {
     let briefs = engine.skills().iter();
@@ -2915,7 +2920,8 @@ fn briefed(engine: &Engine) -> Briefed {
             engine.brief(&skill.name).map(str::to_owned),
         )
     });
-    (briefs.collect(), listed(engine))
+    let startle_off = engine.startle_off(clock::now_us());
+    (briefs.collect(), listed(engine), startle_off)
 }
 
 /// Says on `skills/changed` (contract 0.115) when what `skills/brief` answers changed, and each
@@ -2944,6 +2950,7 @@ impl SkillsTold {
                 run: format!("{started:x}"),
                 n: 0,
                 at_us: 0,
+                startle_off: false,
             },
             briefed: None,
             said: None,
@@ -2955,6 +2962,7 @@ impl SkillsTold {
         if self.briefed.as_ref() == Some(&briefed) {
             return;
         }
+        self.now.startle_off = briefed.2;
         self.briefed = Some(briefed);
         self.now.n += 1;
         self.now.at_us = pai_ipc::monotonic_us();
@@ -9502,7 +9510,13 @@ mod tests {
         let at = Instant::now();
         told.say(at);
         assert_eq!(next(), None, "the skills aren't loaded yet");
-        let brief = |text: &str| (vec![("dance".to_owned(), Some(text.to_owned()))], vec![]);
+        let brief = |text: &str| {
+            (
+                vec![("dance".to_owned(), Some(text.to_owned()))],
+                vec![],
+                false,
+            )
+        };
         told.looked(brief("slow"));
         told.say(at);
         assert_eq!(next(), Some(1));
@@ -9514,9 +9528,17 @@ mod tests {
         told.looked(brief("fast"));
         told.say(at + Duration::from_millis(1_001));
         assert_eq!(next(), Some(2), "at once");
-        told.looked((vec![], vec![]));
+        told.looked((vec![], vec![], false));
         told.say(at + Duration::from_millis(1_002));
         assert_eq!(next(), Some(3), "removed");
+        // Asked not to start at noises: said at once, and with each second's word.
+        told.looked((vec![], vec![], true));
+        for ms in [1_003, 2_003] {
+            told.say(at + Duration::from_millis(ms));
+            let message = heard.recv(Duration::ZERO).unwrap().unwrap();
+            let said = message.parse::<pai_msgs::SkillsChanged>().unwrap();
+            assert!(said.startle_off && said.n == 4, "{said:?}");
+        }
     }
 
     /// `skills/run` takes the action layer's asks alone, from its own unit and

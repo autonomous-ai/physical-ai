@@ -2088,12 +2088,12 @@ pub mod tests {
     #[test]
     fn a_skill_is_turned_off_and_on_and_one_of_the_lamp_itself_is_refused() {
         let places = three("turn");
-        // lampOS's own startle, granted the core `startle`.
-        let startle = places.folder.join("startle");
-        fs::create_dir_all(&startle).unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/startle");
+        // lampOS's own prepare-to-unplug, granted the core `prepare_unplug`.
+        let unplug = places.folder.join("prepare-unplug");
+        fs::create_dir_all(&unplug).unwrap();
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/prepare-unplug");
         for file in ["skill.toml", "SKILL.md"] {
-            fs::copy(repo.join(file), startle.join(file)).unwrap();
+            fs::copy(repo.join(file), unplug.join(file)).unwrap();
         }
         let row = |reply: &Value, name: &str| {
             let row = reply["skills"]
@@ -2112,11 +2112,11 @@ pub mod tests {
         assert_eq!(fs::read_to_string(off_file(&places)).unwrap(), "tutor\n");
         let reply = turn(&places, &json!({"name": "tutor"}), false).unwrap();
         assert_eq!(row(&reply, "tutor"), (json!(true), json!(false)));
-        assert_eq!(row(&reply, "startle"), (json!(false), Value::Null));
+        assert_eq!(row(&reply, "prepare-unplug"), (json!(false), Value::Null));
         assert_eq!(
-            turn(&places, &json!({"name": "startle"}), true),
+            turn(&places, &json!({"name": "prepare-unplug"}), true),
             Err(
-                "startle is part of how the lamp itself works, so it can't be turned off"
+                "prepare-unplug is part of how the lamp itself works, so it can't be turned off"
                     .to_owned()
             )
         );

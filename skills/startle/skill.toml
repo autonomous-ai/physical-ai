@@ -10,7 +10,7 @@ kind = "core"
 version = "1.0.0"
 
 [permissions]
-# The creature's own reflex: part of the lamp itself, never turned off.
+# The creature's own reflex. A person may turn it off, as any other skill.
 core = ["startle"]
 
 # A head-only clip of at most 2 s from rest and back, never while speaking,

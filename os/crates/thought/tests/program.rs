@@ -893,8 +893,16 @@ fn a_skill_added_while_it_runs_reaches_the_opening() {
                 let n = count.load(Ordering::Relaxed);
                 if n > 0 {
                     let run = "a".to_owned();
-                    said.publish_json(now, &SkillsChanged { run, n, at_us: 1 })
-                        .unwrap();
+                    said.publish_json(
+                        now,
+                        &SkillsChanged {
+                            run,
+                            n,
+                            at_us: 1,
+                            startle_off: false,
+                        },
+                    )
+                    .unwrap();
                 }
                 thread::sleep(Duration::from_millis(100));
             }
