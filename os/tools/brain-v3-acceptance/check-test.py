@@ -3676,13 +3676,16 @@ def made_skill_lines_test():
 def made_skills_test():
     note = "Suggest a sip of water in one short, warm line"
 
-    def run(picks=1, turn="given", runs=1, ends=("did",), noted=True, did=" Last run 27 s ago, movement completed, speech completed.", parts=("movement",), more=False, after_s=3.0, why="\nYou do it now because: they said that my throat is dry"):
+    def run(picks=1, turn="given", runs=1, moved="done", ends=("did",), noted=True, did=" Last run 27 s ago, movement completed, speech completed.", parts=("movement",), made=("move.look_at_face",), more=False, after_s=3.0, why="\nYou do it now because: they said that my throat is dry"):
         r = Recording().world(4.0).add(20.0, "voice/heard", {"text": "my throat is dry", "finished": True})
         for n in range(picks):
             r.add(21.0 + n, "act/request", {"id": f"s-1-fits-{n}", "from": "thought", "cause": "s-1-fits", "action": {"kind": "skill", "what": "sip-of-water"}})
             r.add(21.1 + n, "act/turns", {"id": f"s-1-fits-{n}", "turn": turn})
         for n in range(runs):
             r.add(21.2 + n, "skills/events", {"skill": "sip-of-water", "stage": "answered", "why": "let through on skills/run", "allowed": True})
+        for n, what in enumerate(made):
+            r.add(21.3, "act/turns", {"id": f"skill.{n}", "cause": "s-1-fits-0", "from": "skill", "kind": "body", "turn": "given"})
+            r.add(22.0, "act/progress", {"id": f"skill.{n}", "what": what, "status": moved})
         for n, end in enumerate(ends):
             r.add(20.0 + after_s + n, "robot/outcome", {"who": "skills", "what": "say", "ask": "s-1-fits-0", "cause": "s-1-fits", "outcome": end})
         if more:
@@ -3704,8 +3707,10 @@ def made_skills_test():
     expect("made-skills: the old whole-run receipt is still read", run(did=" You last did it 27 s ago."), 0, "CASE ok sip-of-water")
     for end in ("", " Last run 27 s ago, movement completed.", " Last run 27 s ago, light completed, speech failed."):
         expect("made-skills: not told that speech completed is bad", run(did=end), 1, "the last question doesn't tell that it was done")
-    expect("made-skills: a light that never came is bad", run(parts=("movement", "light")), 1, "its light wasn't done")
-    expect("made-skills: a movement that was stopped is bad", run(did=" Last run 27 s ago, movement was stopped, speech completed."), 1, "its movement wasn't done")
+    expect("made-skills: a light that never came is bad", run(parts=("movement", "light")), 1, "its light was never made: not asked for")
+    expect("made-skills: a light that came is right", run(parts=("movement", "light"), made=("act.curious", "light.dim")), 0, "CASE ok sip-of-water")
+    expect("made-skills: a movement that was stopped is bad", run(moved="stopped"), 1, "its movement was never made: ['stopped'")
+    expect("made-skills: a movement told as completed and never asked for is bad", run(made=()), 1, "its movement was never made: not asked for")
     expect("made-skills: a line nobody picked is bad", run(more=True), 1, "FAIL nothing-else")
 
 
