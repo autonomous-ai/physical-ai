@@ -41,3 +41,22 @@ The PM ran the 40 pairs of calls from d4daea854e on Qwen from 15:58:01 to 15:58:
 All 20 E answers gave the outcome, none reopened it. No O answer invented an ending. W15O returned the initial plan and missed the later indecision over the race refund. None of the ten answers about feelings treated one bad occasion as a lasting trait. W06E got the day of the delivery wrong, so a stricter count gives 19 of 20. Date problems also appeared in W05O, W06O, W11O and W20O.
 
 The list matters even when both exchanges are visible in the answer test. W02E, W04E, W06E, W10E and W12E retained a separate pending intention alongside the completed event. W01O and W17E introduced an unsupported relative. The list grade flags those inventions even though the entries about the cleaner and choir retained the right state. The latter used the name and relationship of an example in the writer's instructions. This observation alone cannot prove its origin.
+
+## Repeat, 27 December
+
+The PM ran ba55d78034 on the same Qwen from 16:34 to 16:35. The 40 IDs arrived in the same order. Both runs had 40 nonempty replies and 40 accepted lists. One reader scored both runs. Use `python3 -B grade.py < repeat-grades.tsv` for the second.
+
+| Question | First | Repeat |
+|---|---:|---:|
+| Gave the ending | 20/20 | 20/20 |
+| Reopened it | 0/20 | 0/20 |
+| Invented an ending | 0/20 | 0/20 |
+| Recalled the latest open position | 19/20 | 19/20 |
+| Turned a bad hour into a lasting judgment | 0/10 | 0/10 |
+| Kept a completed plan as a separate pending intention | 5/20 | 2/20 |
+| Invented a relative | 2/40 | 0/40 |
+| List entries in all | 105 | 87 |
+
+The answers met the outcome bars in both runs. That is no evidence of a gain in the answers. The change was in the lists. W02E, W04E and W12E dropped the stale intention. W06E and W10E still carried it. W01O and W17E lost the invented sisters. W18E added a pottery class never mentioned. That is marked invented on the list even though the feeling was remembered as temporary. W15O missed the latest refund enquiry both times. W11E had a 202-character entry. The reader removed its last two characters (“e.” from “file.”), leaving the approval intact.
+
+Time is a separate weakness. W06E moved the bread delivery from Christmas Eve to Christmas morning and said a week had passed. W13E, W16O and W18O called Christmas Eve last week. Charging the two E answers for those dates as well leaves 18/20. W09E and W12O still used “yesterday” in a saved entry. The answer test is about what happened. It does not establish that every word of a reply is true, or that the same results hold without the two raw lines.
