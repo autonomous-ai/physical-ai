@@ -14,7 +14,7 @@ class Worth(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with gzip.open(os.path.join(folder, "bus.jsonl.gz"), "wt") as out:
                 for n, (topic, body) in enumerate(rows):
-                    out.write(json.dumps({"t": topic, "at": 1000 * n, "by": "x.12.3", "b": body}) + "\n")
+                    out.write(json.dumps({"t": topic, "at": 1000 * n + (900_000 if n > 9 else 0), "by": "x.12.3", "b": body}) + "\n")
                 out.write('{"t": "a/state", "at": 1, "b": {"on')
             kept, printed = os.path.join(folder, "out.json"), io.StringIO()
             live = os.path.join(folder, "live.json")
@@ -25,6 +25,7 @@ class Worth(unittest.TestCase):
                 B.main(["--with", live, kept])
             text = printed.getvalue() + open(kept).read()
             counted = json.load(open(kept))
+        self.assertEqual(counted["seconds"], 17)
         self.assertEqual((counted["topics"]["a/state"]["said"], counted["topics"]["a/state"]["new"]), (11, 2))
         self.assertEqual(counted["topics"]["b/ghost"]["new"], 1)
         self.assertEqual(counted["topics"]["memory/people/<id>"]["said"], 2)

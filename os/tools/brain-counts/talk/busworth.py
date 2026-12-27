@@ -25,17 +25,17 @@ def lines(run):
 
 
 def count(runs):
-    """For each topic: messages, bytes, those that say something new, and by whom; and how many seconds the runs last together."""
+    """For each topic: messages, bytes, those that say something new, and by whom; and in how many seconds something was recorded."""
     all_of, seconds = collections.defaultdict(lambda: {"said": 0, "bytes": 0, "new": 0, "by": collections.Counter()}), 0.0
     for run in runs:
-        last, first_at, last_at = {}, None, None
+        last, heard = {}, set()   # the whole seconds in which anything was recorded: a list has pauses, and nothing is said of those
         with lines(run) as rows:
             for row in rows:
                 found = LINE.match(row)
                 if not found:
                     continue
                 topic, at, by = found[1], float(found[2]), re.sub(r"\.\d+.*$", "", found[3] or "?")
-                first_at, last_at = at if first_at is None else min(first_at, at), at if last_at is None else max(last_at, at)
+                heard.add(int(at) // 1000)
                 body, name = row[found.end():], re.sub(r"^memory/people/.*", "memory/people/<id>", topic)
                 one = all_of[name]
                 one["said"] += 1
@@ -51,7 +51,7 @@ def count(runs):
                 if not before or before[1] != now:
                     one["new"] += 1
                 last[topic, by] = (body, now)
-        seconds += (last_at - first_at) / 1000 if first_at is not None else 0
+        seconds += len(heard)
     return {"seconds": round(seconds, 1), "runs": len(runs), "topics": {t: {**v, "by": dict(v["by"])} for t, v in sorted(all_of.items())}}
 
 
