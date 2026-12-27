@@ -2730,9 +2730,18 @@ def skill_look_test():
 
 
 def cut_then_go_on_test():
-    def run(began_s=17.0, called=True, why="for_me", settled_s=53.1, told=True, again=True, quiet_first=True):
+    def run(began_s=17.0, called=True, why="for_me", settled_s=53.1, told=True, again=True, quiet_first=True, lamps=False):
         r = Recording().world(4.0)
-        r.add(began_s, "voice/said", {"text": "A long story.", "finished": True}, source="voice").add(began_s, "voice/state", {"state": "speaking"}, source="voice")
+        def says(at_s, of, words, at=0, **more):
+            """The stand-in's words, or a piece as the lamp's own `pai-speak` tells it."""
+            if lamps:
+                r.add(at_s, "voice/saying", {"of": of, "at": at, "words": words, "from": at * 1000, **more}, source="speak")
+            elif not more:
+                r.add(at_s, "voice/said", {"text": words, "finished": True}, source="voice")
+        says(began_s, "d-1", "A long story.")
+        if lamps:
+            says(40.0, "d-1", "It goes on.", at=14)
+        r.add(began_s, "voice/state", {"state": "speaking"}, source="voice")
         turn = {"line": "l2", "state": "speaking", "since_us": 52 * S}
         if quiet_first:
             r.add(51.99, "voice/state", {"state": "listening"}, source="voice").add(52.0, "hearing/turn", turn, source="voice")
@@ -2742,13 +2751,16 @@ def cut_then_go_on_test():
         r.add(53.05, "voice/line", {"text": "A long story.", "by": "lamp", "source": "reply", "cut": True}, source="voice")
         verdict = {"line": "l2", "called": {"open": called, "why": why if called else None}, "settled": True, "waited_ms": 0}
         r.add(settled_s, "call/verdict", verdict, source="call")
+        says(53.5, "d-1", "It goes on.", at=14, to=30000)
         if again:
-            r.add(54.0, "voice/said", {"text": "From then on.", "finished": True}, source="voice")
+            says(54.0, "d-2", "From then on.")
         now = "(As you know it: this came as you were speaking. They heard: \"A long\" They did not yet hear: \"story.\")" if told else "Nothing new."
         r.files = {"asked.jsonl": stream_asked([{"scene_us": int(settled_s * S), "body": {"messages": [{"role": "system", "content": now}, {"role": "user", "content": "go on"}]}}]
                                                if called else [])}
         return r.world(72.0).run("cut-then-go-on", "--asked", "{dir}/asked.jsonl")
     expect("cut-then-go-on: called and answered, passes", run(), 0, "PASS answered")
+    expect("cut-then-go-on: said by the lamp's own voice, passes", run(lamps=True), 0, "PASS case-long-story: his line cut a story told for 35 s")
+    expect("cut-then-go-on: and silence after it fails", run(lamps=True, again=False), 1, "FAIL answered")
     expect("cut-then-go-on: not called, as on the lamp, fails", run(called=False, settled_s=59.3, again=False), 1, "FAIL called: the line is not called")
     expect("cut-then-go-on: silence after it fails", run(called=False, again=False), 1, "FAIL answered")
     expect("cut-then-go-on: called after six seconds fails", run(settled_s=59.0), 1, "FAIL called-at-once")
@@ -5034,7 +5046,7 @@ def asked_test():
 
 
 def come_back_told_test():
-    def run(kept=True, said=(1804,), gone=True, asked=(28, 1803)):
+    def run(kept=True, said=(1804,), gone=True, asked=(28, 1803), host=False):
         """They ask it at 10 s, go at 25 s, are back at 1802 s, and come again at 2432 s: the list changes at 12 s and once it was said."""
         r = Recording()
         r.add(10, "voice/heard", {"text": "Hey Lamp, remind me to call the bank when I'm back.", "line": "l0", "finished": True})
@@ -5044,10 +5056,14 @@ def come_back_told_test():
         for at in said:
             r.add(at, "voice/line", {"text": "You're back. Call the bank!", "by": "lamp", "source": "say"}, source="voice")
         for at, n in ((5, 0), (12, int(kept)), (1810, int(kept) + int(gone))):
-            r.add(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, source="memory")
+            r.add(at, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "a"}, source="memory", clock=None if host else "pai-sim-scene")
+            if host:   # the scene's clock jumped on, the computer's didn't
+                r.rows[-1]["header"]["at_us"] = int(min(at, 40) * S)
         r.files = {"thought.jsonl": stream_asked([ask(at, f"People told you {check.ONCE_QUESTION}.") for at in asked])}
         return r.world(2450.0).run("come-back-told", "--thought-asked", "{dir}/thought.jsonl")
     expect("come-back-told: kept, said once and off the list passes", run(), 0, "PASS asked-only-while-it-waits")
+    expect("come-back-told: memory's pages on the computer's clock passes", run(host=True), 0, "PASS off-the-list")
+    expect("come-back-told: and never off the list fails", run(host=True, gone=False), 1, "FAIL off-the-list")
     expect("come-back-told: never kept fails", run(kept=False), 1, "FAIL kept")
     expect("come-back-told: said before they are back fails", run(said=(20,)), 1, "FAIL said-when-back")
     expect("come-back-told: said again the next time fails", run(said=(1804, 2434)), 1, "FAIL said-once")

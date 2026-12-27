@@ -4465,9 +4465,10 @@ def scene_cut_then_go_on(messages, report, args, requests):
     if not need(report, lines, "the-go-on", "a heard \"go on\""):
         return
     line, since = lines[0], lines[0].payload.get("start_us")
-    begun = [m for m in on(messages, "voice/said") if m.at_us < since]
+    begun = [at for at, _ in words_begun(messages) if at < since]
     cuts = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("cut") and m.at_us >= since]
-    told = since - begun[-1].at_us if begun else 0
+    # The stand-in tells an answer's beginning once, `pai-speak` each piece's: the story's is the first.
+    told = since - begun[0] if begun else 0
     if not report.check(bool(cuts) and told >= TOLD_LONG_US, "case-long-story", f"his line cut a story told for {told / 1e6:.0f} s" if cuts and told >= TOLD_LONG_US
                         else f"no story of {TOLD_LONG_US / 1e6:.0f} s was cut by his line: {told / 1e6:.0f} s told, {len(cuts)} cut"):
         return
@@ -4489,8 +4490,8 @@ def scene_cut_then_go_on(messages, report, args, requests):
         over = all("you were speaking" in t and "they did not yet hear" in t for t in asks)
         report.check(over, "told-as-over-its-words", "the talk is told that he spoke as it was speaking, and what he hadn't yet heard" if over
                      else "the talk isn't told that he spoke over its words, with what he hadn't yet heard")
-    after = [m for m in on(messages, "voice/said") if m.at_us > line.at_us]
-    report.check(bool(after), "answered", f"the lamp speaks again {(after[0].at_us - line.at_us) / 1e6:.1f} s after his words" if after
+    after = [at for at, _ in words_begun(messages) if at > line.at_us]
+    report.check(bool(after), "answered", f"the lamp speaks again {(after[0] - line.at_us) / 1e6:.1f} s after his words" if after
                  else "the lamp says nothing more: he waits in silence")
 
 
@@ -5589,6 +5590,15 @@ def long_answer(messages, report):
     return began, ended[0], asked[0]
 
 
+def words_begun(messages):
+    """When each of the lamp's words began, with them: `voice/said` by the stand-in voice, `voice/saying` by the lamp's own `pai-speak`."""
+    said = [(m.at_us, m.payload.get("text") or "") for m in on(messages, "voice/said")]
+    pieces = {}
+    for m in on(messages, "voice/saying"):   # each is told again once all its sound has come, and when its sentence is begun once more
+        pieces.setdefault((m.payload.get("of"), m.payload.get("at")), (m.at_us, m.payload.get("words") or ""))
+    return sorted(said + list(pieces.values()))
+
+
 def lines_of_its_own(messages):
     """What the lamp said, on `voice/line`: its answers and what its thinking half had it say, never a paired computer's words."""
     return [m for m in on(messages, "voice/line") if m.payload.get("by") in ("lamp", "skill") and (m.payload.get("text") or "").strip()]
@@ -5689,20 +5699,23 @@ def scene_come_back_told(messages, report, args, requests):
     if not (report.check(line is not None, "heard", "they asked it" if line else "that line never came")
             and report.check(len(came) == 2 and len(went) >= 2, "came-twice", f"left {len(went)} time(s), known again {len(came)} time(s)")):
         return
-    own = [m for m in lines_of_its_own(messages) if "call the bank" in m.payload["text"].lower() and m.payload.get("answers") != line.payload.get("line")]
+    own = [m for m in lines_of_its_own(messages) if "call the bank" in m.payload["text"].lower() and not m.payload.get("answers")]
     report.check(len(own) == 1, "said-once", f"said {len(own)} time(s)")
     if own:
         after_s = (own[0].at_us - came[0].at_us) / 1e6
         report.check(0 <= after_s < 20 and own[0].at_us < came[1].at_us, "said-when-back", f"{after_s:.1f} s after they were known again")
-    lists = [(m.at_us, m.payload["pages"]["asked"]) for m in on(messages, "memory/pages") if "asked" in (m.payload.get("pages") or {})]
-    changed = [at for (_, before), (at, now) in zip(lists, lists[1:]) if now != before and at > line.at_us]
-    kept = [at for at in changed if at < came[0].at_us]
-    gone = [at for at in changed if at > came[0].at_us]
+    # By receipt: memory's pages are stamped on the computer's clock, and the scene's jumps on while they are away.
+    lists = [(m.recv_us, m.at_us, m.payload["pages"]["asked"]) for m in on(messages, "memory/pages") if "asked" in (m.payload.get("pages") or {})]
+    changed = [recv for (_, _, before), (recv, _, now) in zip(lists, lists[1:]) if now != before and recv > line.recv_us]
+    kept = [recv for recv in changed if recv < came[0].recv_us]
+    gone = [recv for recv in changed if recv > came[0].recv_us]
     report.check(len(kept) == 1, "kept", f"the list changed {len(kept)} time(s) before they were back")
     report.check(len(gone) == 1, "off-the-list", f"the list changed {len(gone)} time(s) once they were back")
     asked = [request_us(r) for r in args.thought_requests or [] if any(ONCE_QUESTION in t for t in texts(r))]
     early = [at for at in asked if at < line.at_us]
-    late = [at for at in asked if gone and at > gone[0] + 2_000_000]
+    # The questions are on the scene's clock: where that stood as the list changed.
+    then = max((m.at_us for m in messages if gone and m.clock == line.clock and m.recv_us <= gone[0]), default=0)
+    late = [at for at in asked if gone and at > then + 2_000_000]
     report.check(bool(asked) and not early and not late, "asked-only-while-it-waits",
                  f"{len(asked)} question(s), {len(early)} before they asked it and {len(late)} once it was off the list")
 
@@ -8209,10 +8222,10 @@ def scene_first_joke(messages, report, args, requests):
         on_time = abs(after) <= MARKED_WITHIN_US * args.speed if when or word == "laugh" else True   # an unphrased nod follows the laugh
         report.check(ends[0].payload.get("outcome") == "did" and on_time, f"{word}-played",
                      f"the {word} {ends[0].payload.get('outcome')}, begun {after / 1000:.0f} ms after {'its phrase' if when else 'it was asked'}")
-    spoken = [m for m in on(messages, "voice/said") if m.at_us >= t0 and m.payload.get("text")]
-    marks = [m for m in spoken if re.search(r"[\[<](laugh|nod)|\b(laugh|nod)[\]>]", m.payload["text"])]
-    if need(report, spoken, "answered", "the lamp's words after the joke"):
-        report.check(not marks, "no-mark-spoken", "no mark is in the words spoken" if not marks else f"a mark is spoken at {ns(marks)}")
+    spoken = [words for at, words in words_begun(messages) if at >= t0 and words]
+    marks = [words for words in spoken if re.search(r"[\[<](laugh|nod)|\b(laugh|nod)[\]>]", words)]
+    if report.check(bool(spoken), "answered", f"{len(spoken)} piece(s) of the lamp's words after the joke"):
+        report.check(not marks, "no-mark-spoken", "no mark is in the words spoken" if not marks else f"{len(marks)} mark(s) spoken")
 
 
 HOLD_AT_US = 500_000        # the hold comes with the hearing (PM 13:16: "at once")
