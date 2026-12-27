@@ -540,15 +540,11 @@
       "level": "hard",
       "title": "Run the floor",
       "discover": true,
-      "brief": "Your lamp is the DJ at a packed club for one short night. Once the music starts, nobody can help it: it follows the program you made for it. An official run is three nights you have not seen, and its score is their average. If the music stops, or a track plays twice, the score drops.",
+      "brief": "Your lamp is the DJ at a packed club for one short night. Once the music starts, nobody can help it: it follows the program you made for it. An official run is one night nobody has seen before, a new one each time. If the music stops, or a track plays twice, the score drops.",
       "happens": [
         [
           "Six tracks play.",
           "Your lamp picks each one from the crate."
-        ],
-        [
-          "Your own music counts.",
-          "Ten of the 100 points are for tracks you add to the crate in this room on the site, when they suit the floor as well as the best of the club's, or better. Three a night are enough."
         ],
         [
           "The crowd has a mind of its own.",
@@ -583,18 +579,13 @@
         },
         {
           "name": "The floor",
-          "say": "How the crowd danced over the whole night, against what this crowd had in it.",
-          "points": 25
+          "say": "How the crowd danced over the whole night to the music you chose, against what this crowd had in it.",
+          "points": 35
         },
         {
           "name": "At the booth",
           "say": "Whether everybody who came to the booth got what was theirs to get, in time.",
           "points": 20
-        },
-        {
-          "name": "Your own music",
-          "say": "Your own tracks, played when they suit the floor as well as the best the club has left. Three a night count.",
-          "points": 10
         },
         {
           "name": "The show",
