@@ -221,6 +221,8 @@ class Chain(unittest.TestCase):
         self.breaks(1, stopped(but(STOP, "hearing/heard", until_us=9 * S)), "the ears tell that they are past the word")
         self.breaks(1, stopped(but(STOP, "stop/settled", until_us=9 * S)), settled)
         self.breaks(1, stopped(STOP + [(10.3, "gate/hold", "gate", {"scopes": []})]), settled)
+        # That it held nothing, told in the very moment before it held, lets nothing go.
+        self.breaks(1, stopped([(10, "gate/hold", "gate", {"scopes": []})] + STOP))
         self.breaks(1, stopped([(12, *m[1:]) if m[1] == "gate/hold" and m[3]["why"] == "stop" else m for m in STOP]), settled)
         self.breaks(1, stopped(STOP + [end(12, "body", "m1", "started", "move", cause="t1")]), "no move goes on or begins")
         self.breaks(1, stopped(STOP + [(13, "voice/state", "speak", {"state": "speaking"})]), "nothing is said again until somebody speaks")
