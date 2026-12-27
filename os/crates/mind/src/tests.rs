@@ -13557,7 +13557,7 @@ async fn every_rest_is_asked_of_at_once_and_the_newest_that_is_wanted_is_said() 
         hear(&mind, line("l-1", "tell me a story")).await;
         hear(&mind, over("l-2", "what time is it", "l-1", 14)).await;
         assert_eq!(thinks.asked().len(), 2);
-        let next = || over("l-3", "go on", "l-2", 9);
+        let next = || over("l-3", "go on", "l-2", 8);
         mind.begin(next(), &tokio::runtime::Handle::current());
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(thinks.asked().len(), 6, "with none of the newer answered");
@@ -13584,7 +13584,7 @@ async fn the_rest_of_a_code_is_never_asked_of() {
     let over = Line {
         cut: Some(CutHeard {
             line: "l-1".into(),
-            heard: 13,
+            heard: 9,
             unheard: false,
         }),
         ..line("l-2", "go on")
