@@ -688,6 +688,47 @@ fn a_remark_that_somebody_talks_into_is_over() {
     }
 }
 
+/// Its second half is an ask of its own, there already while the first sounds. With the first it is over: it would come by
+/// itself once it is quiet, and nobody knows what it belongs to. A warning's comes.
+#[test]
+fn the_second_half_of_a_remark_ends_with_the_first() {
+    for warns in [false, true] {
+        let half = |id: &str| Ask {
+            cause: Some("d-1".into()),
+            own: true,
+            whose: ActFor::Owed,
+            waits: true,
+            warns,
+            ..ask(id)
+        };
+        let mut room = Room::new();
+        room.desk.ask(half("d-1-s1"), line("t-1")).unwrap();
+        room.desk.ask(half("d-1-s2"), line("t-2")).unwrap();
+        assert_eq!(room.steps(4), ["d-1-s1: begun"]);
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(20);
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-2", false));
+        let told = room.steps(200).to_vec();
+        let ends: Vec<_> = told
+            .iter()
+            .filter(|told| !told.ends_with("begun"))
+            .collect();
+        if warns {
+            assert_eq!(ends, ["d-1-s1: Did - - 8", "d-1-s2: Did - - 8"]);
+        } else {
+            assert_eq!(told[0], "d-1-s1: begun");
+            assert!(
+                ends[0].starts_with("d-1-s1: Cut user_interrupted person"),
+                "{told:?}"
+            );
+            assert_eq!(ends[1], "d-1-s2: Dropped user_interrupted person 0");
+            assert_eq!(told.len(), 3, "{told:?}");
+        }
+    }
+}
+
 /// Three sentences through the real speaker, and somebody speaks for a while from `at` on, where so many samples have been
 /// heard. Gives what was heard, where the words were told to lie, and how many characters were heard as they paused, as the
 /// sentence had begun again, and in the end.

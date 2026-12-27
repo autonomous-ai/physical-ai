@@ -360,6 +360,14 @@ impl Desk {
             // a warning and what rings go on.
             if first.ask.own && !first.ask.rings && !first.ask.warns && first.begun.is_some() {
                 first.end("user_interrupted", Some(PERSON.to_owned()));
+                // Its second half is an ask of its own, for the same cause, and would come alone once it is quiet.
+                let cause = first.ask.cause.clone().filter(|_| first.ask.own);
+                let rest = self.asks.iter_mut().skip(1);
+                for half in rest.filter(|one| one.ask.own && one.begun.is_none()) {
+                    if cause.is_some() && half.ask.cause == cause {
+                        half.end("user_interrupted", Some(PERSON.to_owned()));
+                    }
+                }
             }
         }
     }

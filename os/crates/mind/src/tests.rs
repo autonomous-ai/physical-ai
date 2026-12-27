@@ -135,7 +135,10 @@ async fn learned_lists_for_a_remark_and_a_reply_have_different_addressees() {
     talk.answers = Some("unseen".into());
     mind.talk_by(mind.talk_of(&talk), by(), |_| {}).await;
     hear(&mind, line("no-face", "Hi")).await;
-    let asks = model.asked();
+    // Whether its remark is a warning is asked without a word of anybody's lists.
+    let hurt = include_str!("may_be_hurt.md").trim_end();
+    let mut asks = model.asked();
+    asks.retain(|ask| ask.system != hurt);
     assert_eq!(asks.len(), 4);
     for (ask, person) in asks.iter().zip([Some(ANA), Some(ANA), None, None]) {
         check_learned(&ask.system, person);
@@ -4508,7 +4511,7 @@ async fn what_a_step_would_say_to_a_line_of_the_talks_is_no_second_answer() {
         assert_eq!(decision.said, said, "{what}");
         let quiet = (!said).then_some(moment::quiet::THE_TALKS);
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
-        assert_eq!(model.asked().len(), usize::from(said), "{what}");
+        assert_eq!(model.asked().len(), 2 * usize::from(said), "{what}");
     }
 }
 
@@ -6669,6 +6672,26 @@ async fn a_rest_not_written_soon_follows_the_first_words() {
     // Both asks are named, in order: the talk isn't over with the first (contract 0.115).
     let asks: Vec<String> = (1..=2).map(|n| format!("{}-s{n}", decision.id)).collect();
     assert_eq!(decision.says, asks);
+}
+
+/// Somebody talked into its first half: that was a remark, and its moment is over. The rest isn't said alone.
+#[tokio::test]
+async fn the_rest_of_a_remark_that_was_broken_off_isnt_said() {
+    for (went, said) in [(None, 2), (Some(Went::Did), 2), (Some(Went::Cut), 1)] {
+        let turn = Turn::says(&["What a day. ", "The rain ", "has stopped."]);
+        let stage = Stage {
+            says_end: went,
+            ..Stage::default()
+        };
+        let (mind, _, _, stage) = remembering(vec![turn.every(Duration::from_millis(400))], stage);
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-1-0", "what": "the weather"})).unwrap();
+        let by = std::time::Instant::now() + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(decision.said, "{went:?}");
+        assert_eq!(stage.said.lock().unwrap().len(), said, "{went:?}");
+        assert_eq!(decision.says.len(), said, "{went:?}");
+    }
 }
 
 /// A person's line that comes while the words are written: the moment says nothing.
@@ -22981,7 +23004,8 @@ async fn a_second_visit_by_the_same_voice_does_not_reopen_a_question() {
             "{what}"
         );
         let asked = model.asked();
-        assert_eq!(asked.len(), if new { 1 } else { 6 }, "{what}");
+        // Of the first to somebody only whether it is a warning is asked.
+        assert_eq!(asked.len(), if new { 2 } else { 6 }, "{what}");
         if !new {
             assert_eq!(asked[1].words.matches("Is that your bag?").count(), 1);
         }
@@ -23199,6 +23223,14 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             "{what}"
         );
         assert_eq!(decision.quiet.as_deref(), quiet, "{what}");
+        // Let in because it can't wait, it is a warning to the voice too, which goes on when somebody talks into it.
+        let warns = [
+            "a talk, and it can't wait",
+            "a talk, and the warning cannot wait",
+        ]
+        .contains(&what);
+        let told = stage.said_warns.lock().unwrap().clone();
+        assert!(told.iter().all(|told| *told == warns), "{what}: {told:?}");
         let asks = model.asked();
         if what.starts_with("a talk") {
             assert_eq!(asks.len(), 4, "{what}");
@@ -23217,8 +23249,38 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
             assert!(!asks[1].words.contains(remark), "{what}");
             assert!(asks[3].words.ends_with(&means), "{what}");
         } else {
-            assert_eq!(asks.len(), 1, "{what}");
+            // Of its own words, whether they are a warning; of an answer nothing.
+            let own = what != "an answer to a line";
+            assert_eq!(asks.len(), 1 + usize::from(own), "{what}");
         }
+    }
+}
+
+/// The very first words of a visit, and nobody talks: a warning is told as one. Its hello doesn't wait for a model that hangs.
+#[tokio::test]
+async fn the_first_words_of_a_visit_can_be_a_warning() {
+    let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
+    for (hurt, warns) in [
+        (Turn::says(&["yes"]), true),
+        (Turn::says(&["no"]), false),
+        (hangs(), false),
+    ] {
+        let first = Turn::says(&["Careful, ", "the cup!"]).every(Duration::from_millis(50));
+        let turns = vec![first, hurt];
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+        *room.world.lock().unwrap() = Some(json!({"happened": {"n": 0, "entries": []}}));
+        let talk: pai_msgs::MindTalk =
+            serde_json::from_value(json!({"id": "s-7-1", "what": "the cup"})).unwrap();
+        let from = std::time::Instant::now();
+        let by = from + Duration::from_secs(3);
+        let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+        assert!(
+            decision.said && from.elapsed() < Duration::from_secs(1),
+            "{warns}"
+        );
+        assert_eq!(*stage.said_warns.lock().unwrap(), [warns]);
+        let hurt = include_str!("may_be_hurt.md").trim_end();
+        assert!(model.asked().iter().any(|ask| ask.system == hurt));
     }
 }
 
@@ -23349,10 +23411,11 @@ async fn beside_somebody_in_need_a_danger_is_said_and_no_secret() {
         let moves = asked_of_act(&stage).len();
         assert_eq!(moves, usize::from(!in_need), "{what}");
         let asks = model.asked();
-        assert_eq!(asks.len(), if in_need { 3 } else { 1 }, "{what}");
+        // With nobody in need, only whether they are a warning.
+        assert_eq!(asks.len(), if in_need { 3 } else { 2 }, "{what}");
         let warned = asks[0].words.contains("Only a warning of a danger");
         assert_eq!(warned, in_need, "{what}");
-        for ask in &asks[1..] {
+        for ask in asks[1..].iter().filter(|_| in_need) {
             let words = says.concat().replace("[nod] ", "");
             let means = format!("The lamp means to say: \"{words}\"");
             assert_eq!(ask.words, means, "{what}");

@@ -641,6 +641,14 @@ impl Mind {
     }
 }
 
+/// What is asked of its own words while they are being worded ([`crate::asked_before`]).
+struct Checked {
+    answer: oneshot::Receiver<Result<Option<Open>, Warning>>,
+    /// They wait for it: there is something they may repeat, or a talk they may break into. Else only what is known as the
+    /// words are there counts.
+    waits: bool,
+}
+
 /// What one moment or talk has to word and say, and by when.
 struct Wording<'a> {
     world: Option<&'a Value>,
@@ -659,7 +667,7 @@ struct Wording<'a> {
     to: SaidFor<'a>,
     /// What they have left open and it wishes to bring up once more, judged while this is worded
     /// ([`crate::asked_before`]).
-    left_open: Option<oneshot::Receiver<Result<Option<Open>, Warning>>>,
+    left_open: Option<Checked>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
     /// Who it tells what was looked up, when it does: it may look again for them.
@@ -1142,7 +1150,10 @@ impl Mind {
             } else {
                 None
             };
-            if before.is_none() && (!known || !self.others_talked(world.as_ref())) {
+            // The first of a visit, with nobody talking, may still be a warning. Nobody waits for that answer. Beside
+            // somebody in need its words are asked about whole ([`Mind::fits_beside_somebody_in_need`]).
+            let waits = before.is_some() || self.others_talked(world.as_ref());
+            if !known || !waits && self.somebody_in_need() {
                 let did = known && self.did_it(&talk, since.as_ref(), until).await;
                 return (own, since, lately, did, None);
             }
@@ -1170,7 +1181,7 @@ impl Mind {
                     () = &mut judged => (did.await, None),
                 }
             };
-            (own, since, lately, did, pending)
+            (own, since, lately, did, Some((pending, waits)))
         };
         // The pages it tells of are the thinking's to give; without them its own words are told.
         let found = async {
@@ -1339,7 +1350,10 @@ impl Mind {
             } else {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
             },
-            left_open: Some(left_open),
+            left_open: Some(Checked {
+                answer: left_open,
+                waits: pending.as_ref().is_some_and(|(_, waits)| *waits),
+            }),
             telling,
             again,
             ahead,
@@ -1363,7 +1377,7 @@ impl Mind {
             reply(taken);
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
-        let Some(judged) = pending else {
+        let Some(judged) = pending.and_then(|(judged, _)| judged) else {
             return said.await;
         };
         tokio::pin!(said);
@@ -1618,10 +1632,15 @@ impl Mind {
         let own_words = marks::split(&first, &library).0;
         // Its own words bring up nothing twice that somebody left open ([`crate::asked_before`]).
         let left_open = async {
-            let Some(check) = left_open else {
+            let Some(mut check) = left_open else {
                 return Ok(None);
             };
-            let Some(open) = check.await.unwrap_or(Ok(None))? else {
+            let known = if check.waits {
+                check.answer.await.ok()
+            } else {
+                check.answer.try_recv().ok()
+            };
+            let Some(open) = known.unwrap_or(Ok(None))? else {
                 return Ok(None);
             };
             // The last check may use all the wording time, but leave the
@@ -1657,13 +1676,17 @@ impl Mind {
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered. A missing answer is never a warning.
-            let guest = self.guest_quiet(&own_words, deadline, checking);
+            let guest = self.guest(&own_words, deadline, checking);
             match tokio::try_join!(left_open, async { Ok(guest.await) }) {
                 Err(Warning) => {
                     danger = true;
                     None
                 }
-                Ok((repeat, guest)) => guest.or(repeat),
+                // Let into their talk because it can't wait, it is a warning to the voice too.
+                Ok((repeat, guest)) => {
+                    danger = guest.cant_wait;
+                    guest.quiet.or(repeat)
+                }
             }
         };
         // So that the voice can tell it from a remark.
@@ -1825,7 +1848,11 @@ impl Mind {
             self.owed_drafted(&ids, all.unwrap_or(Drafted::Failed));
         }
         let (words, mut marked) = marks::split(&rest.join(" "), &library);
-        if current() {
+        // Somebody talked into the first half of a remark: its moment is over, and the second would come alone.
+        let first_over = to == SaidFor::Own
+            && (self.actors.outcome(&say_id(id, 1), Instant::now()))
+                .is_some_and(|end| end.outcome != pai_msgs::Went::Did);
+        if current() && !first_over {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
