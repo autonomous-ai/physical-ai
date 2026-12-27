@@ -3,7 +3,7 @@
 `pai-thought` is Brain v3's own small loop, piece 2 of the Dec 22 build
 ([#11876](https://github.com/autonomous-ai/physical-ai/issues/11876)). It holds one conversation
 with the model all day, takes a step at a time, and publishes each step's record on `thought/step`.
-It moves nothing itself: `pai-choice` carries out a step's actions.
+It moves nothing itself: `pai-act` carries out a step's actions, and `pai-tasks` starts a skill that an agent does by its page.
 
 ## Command line
 
@@ -45,7 +45,7 @@ door.
 
 Every request is a streamed OpenAI chat completion at `{base}/chat/completions`, sent by
 `pai-mind`'s client at temperature 0.3, with `reasoning_effort: "none"` to turn thinking off, and
-no other field. **At start** the stream asks the route a one-line chat ("Say ok."), so a route
+beside these only `stream_options`, which asks how many tokens it took. **At start** the stream asks the route a one-line chat ("Say ok."), so a route
 or a field the service refuses shows in the journal before any step: "its model answers (HTTP
 200): a chat in N ms", or "its model can't be reached: " and why. **A refusal says why:** a
 status the service gives is journaled with the service's reason, its error's `type`, `code`,
@@ -151,10 +151,10 @@ step's request appends a new moment, made of:
   times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
   what, if anything, to do;
 - the picture (the newest `world/state`, cut down to who is in view, `here`, focus, touch, air,
-  a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke,
+  a laugh or a raised hand in the last minute, the energy and warmth of its mood, how long since anyone spoke,
   `pai-world`'s one line of what is new, and the country of the time zone a person set, never the
   zone's name);
-- the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
+- the `world/events` since the last whole step. Only eleven kinds start a step (below); the rest are
   told too and wait for it, so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that
   every line in a busy room brings. Each, and each line heard, says how long ago it came:
@@ -173,7 +173,7 @@ once a step was told it, and in the moment, with how long ago, when it came sinc
 What has happened since, oldest first:
   - 12 s ago, sudden_sound
   - 9 s ago, your act: talk ask what the noise was (not said: they are on the phone)
-  - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row); they: cut in, 1.4 s after
+  - 3 s ago, your act: move.look_up (did, your ask, 2 times in a row)
 ```
 
 Nothing is hidden for its age (contract 0.116): the oldest goes to the page of the
@@ -234,14 +234,14 @@ for 3 h 5 min (a person asked you to stand at 30%).`, its `since_us` and `asked`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
 that is still why: once the lamp has been the other way since, nobody is named. Where a hand left it (`by_hand`),
-the line ends `, because a hand left you there`. A stand from 95% up is told as 100%, as the reading wavers. While it sits at rest, `You have sat the same way for 12 min.` A new lamp is told first what it has not met yet, only what is still open. Until its first talk is over, as what it would love to know: `You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: how it feels when somebody touches your head.` After it, as a fact: `You have not yet had your head touched.` (`self.meeting`, contract 0.212).
+the line ends `, because a hand left you there`. A stand from 95% up is told as 100%, as the reading wavers. While it sits at rest, `You have sat the same way for 12 min.` A new lamp is told first what it has not met yet, only what is still open. Until its first talk is over, as what it would love to know: `You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: how it feels when somebody pats your head.` After it, as a fact: `You have not yet been patted on the head.` (`self.meeting`, contract 0.212).
 (`Now::sits`, from `world/state`'s `signals.sits_since_us`, contract 0.148), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); look_up (your own
 idea, for 2 s).`, so it isn't asked again.
 **A skill under way** is told after that, for as long as it is (`Stream::under_way`, from
-`tasks/progress`, contract 0.217): `Work of yours under way: be a storm (act-it-out, your own idea, for 12 s);
-look-for-things (a person asked for it, for 4 s).` Its own is told in its own words, any other by the skill's
+`tasks/progress`, contract 0.217): `Work of yours under way: be a storm (act-it-out, your own idea, requested 12 s ago);
+look-for-things (a person asked for it 4 s ago).` Its own is told in its own words, any other by the skill's
 name alone: what a person asked for, in their words, stays on the lamp. The clock's next step begins with the answer to an
 ask (`Stream::awaits_a_start`), for as long as `tasks/progress` is heard. One that a change starts sooner is told
 `(act-it-out, your own idea, asked for 0 s ago, not begun yet)`: told only that, it asked again in 11 of 17 runs, and told that it
@@ -321,7 +321,7 @@ new.` (the PM's 21:18 on #12464, item 1: "it doesn't start anything"; pictures h
 camera went unremarked). It isn't said over an answer, a move that failed, a look-up under way or what one brought (`Happening::is_told`): they stand below it, under `What has happened since`. **A long quiet with someone there** is told too: `Nothing has been said
 for 12 min.`, once no words have been heard or said for `QUIET_TOLD_AFTER` = 10 s and someone is
 in view. **Having spoken last** is told too: `You spoke last, 6 s ago, and nobody has answered yet.`
-(`You spoke 19 s ago, and nobody has answered yet: what you heard since wasn't said to you.` once `pai-call` says so of
+(`You spoke 19 s ago, and nobody has answered yet: what you heard since wasn't said to you.` once `pai-mind` says so of
 each line heard since; a "stop" or a "wait" is an answer),
 while the lamp's own words are the last said, so it can leave the others their turn. Of a line a timer, a skill or a computer had it say, it is told that instead: nobody owes an answer to one. A moment with no picture says so: `No picture from your camera comes with this moment.` A line with no
 words in it is no answer. **A picture alone is no news to the history:** it makes no entry of
@@ -365,7 +365,7 @@ At 16:55 on Thursday, 14 moments alike: nothing new, and you did nothing.
 At 16:57 on Thursday:
   - they said: "Look at this cake."
   - you said: "Do you have a recipe for that?"
-At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
+At 16:57 on Thursday:
   - they said to you: "I need to focus."
   - you said: "Okay, I'll let you work."
 ```
@@ -444,10 +444,10 @@ It runs while it can think (`stream::awake`): **online, and with a fresh `world/
 - there's no fresh `world/state`.
 
 **A mute doesn't stop its thinking** (the PM's ruling, 08:50 on #12464, c7975499673, on the
-product owner's one rule and his word that privacy comes last in development). A muted lamp
-with someone at it goes on stepping about once a second, and **each step still sends the
-picture to the model through the relay**: what the eyes see of the person and what they are
-doing. A mute still does what it does: no hearing (a muted voice tells no `hearing/line`, so no
+product owner's one rule and his word that privacy comes last in development). A muted lamp's camera is shut too, so no picture is asked for or sent. It
+goes on stepping about once a second on what the world still says, and
+is told: `Your eyes have been shut for 2 min. You are muted.`.
+A mute still does what it does: no hearing (`pai-hear` tells no `hearing/line`, so no
 words go) and no speech of its own; the stream can still nod and light. The privacy slide, quiet
 hours and the gate's holds don't stop it either: each closes the lamp's ears or eyes, or holds
 its own speech, as it already does. A gap is no new day:
@@ -467,7 +467,7 @@ starts; the day-so-far summary has 30 s. At most 48 of each (events, lines, fram
 whole steps; older ones are let go and counted in the next moment.
 
 **The acts go to `pai-act`** (`act/request`, contract 0.52; the design's row 19). After each
-published step, `pai-thought` sends one `act/request` for each action, in the record's order:
+published step, `pai-thought` sends one `act/request` for each action, in the record's order (a `task` that names a skill goes to `pai-tasks` on `tasks/request` instead):
 `id` `<step>-<n>` (`n` the action's place), `cause` the step, `from: "thought"`, and the action as
 the record gives it (`stream::act_requests`). A rest sends none, an `intention` goes nowhere (nothing keeps one, so the opening offers none: what is to be brought up later is written again in `my notes`), a `talk` that waits for them to turn goes later (above), and a `search` is no act (next). The stream holds, rests and follows nothing itself: `pai-act` gives each device one turn
 by its fixed rank and carries the act out, and its end on `act/progress` names the act's `id`.
@@ -546,9 +546,9 @@ actions:
 (`pai_msgs::StepAnswers`, `StepAction`). It allows small slips: any case, a bullet or number before
 a line, `action_selection` or `selection`, a missing answer, and `actions: none` or `actions: nothing`. Each answer is cut
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
-not on the contract's list (body, light, skill, talk, task, note, intention, timer, search; a `talk` is what
+not on the contract's list (act, body, light, skill, talk, task, note, intention, timer, search; a `talk` is what
 to say, and the talker words it). The model writes a tool by the name the one list has, `act`, `look` and `web_search`
-([0.195](contract/0.195.md)), and those are read as `body` and `search`. It refuses it also for args that are no object, an action with nothing to do, an action the
+([0.195](contract/0.195.md)), and those are read as `act`, `body` and `search`. It refuses it also for args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
 checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
 whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-schedule`'s
@@ -588,11 +588,11 @@ after the newest entry of the history; a forget drops them. They are not `note` 
 
 **A step that speaks hands over a package** (`record::packaged`, contract 0.97): its move, light and
 feeling go in the talk's `args` as `moves`, `light` and `feeling`, and are no acts of
-their own, so nothing plays twice and `pai-talk` has the last say. The moves go by their acts' names in
+their own, so nothing plays twice and `pai-mind`, which words the talk, has the last say. The moves go by their acts' names in
 the library, and a look by the body's own (`look` as `look_at_face`), the only ones the talker has marks for; what it has none for, such
 as a colour or a light at a `level`, stays an act. With no talk they all stay acts.
 
-**A step's `task` goes in its talk too** (`task`, contract 0.109), or as a talk of its own when the step has none, about the line the step was about as any talk is: the talker asks the person first, and nothing starts without a yes.
+**A step's `task` that names no skill goes in its talk too** (`task`, contract 0.109; one that names a skill starts at once, asked of `pai-tasks`), or as a talk of its own when the step has none, about the line the step was about as any talk is: the talker asks the person first, and nothing starts without a yes.
 
 The `habits` line asks it to name a routine on the person's page that is due within 5 minutes of now,
 else nothing.
@@ -603,7 +603,7 @@ A `note` records an event on today's page. The parser strips `today:` and leaves
 It drops a legacy `about them:` note or an explicit `about` target while keeping the rest of the
 step. A `to keep:` event still takes its picture. Only `pai-learn` writes the personal list.
 
-A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
+A `look` names one of the tool's seven places, and is the whole-arm look there (`left` is
 `aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
 list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
 With `until: "someone"` it is for while nobody is there, and ends as somebody comes ([light.md](light.md)).
@@ -781,8 +781,8 @@ c8031141609 on #12872). With no place in the answer the last one stays with its 
 sleep and a forget let the question go.
 
 **What it noticed** (`Stream::noticed`, 0.162), for the talk: `aware`, the newest step's awareness that said
-anything; `saw`, what it last saw in a picture, and when that was taken; `felt`, the feeling it holds; and `withheld`, the
-newest step that was told of words the record may not have. A wake and a forget end the first three, a forget the last, and
+anything; `saw`, what it last saw in a picture, and when that was taken; `people`, how whoever is there seemed; `chose`, why its newest steps did what they did; and `withheld`, the
+newest step that was told of words the record may not have. A wake and a forget end the first four, a forget the last, and
 asleep it is aware of nothing. It is said before the step's acts are asked, and a `talk` asked by a withheld step says so itself
 (`act/request`'s `withheld`), as it may be worded before the world has that step.
 
@@ -794,7 +794,7 @@ blue?". It has said so far: "Blue light scatters"`. What to do about it is the m
 look". `Your voice is answering "will it rain in London tomorrow?": it has been looking "rain London 27 December" up for 3 s, and tells
 them itself what it finds.` It names each look (0.417): two questions in one line are two, and not told what they were for, it took the
 second for forgotten and looked too. The same of work a person gave the agent (`tasks/progress`), until they were told what came of it, and always with how it
-stands: `your agent is still at it, for 4 min now`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
+stands: `your agent is still at it (requested 4 min ago)`, `is still at it and has said how it goes`, `is done with it`, `couldn't do it`,
 `asks them something back`, or, while it waits its turn, `it was asked for 4 min ago and hasn't begun, as it waits its turn`. Told only that the agent had something for them, it called work ready that still went on (26 December). After these it is told that the rest stays its own: `Anything else you see
 or think of is yours to say, now as ever.` Without that it kept quiet about a pan on fire in 7 of 8. And each timer and
 reminder (`self.timers`, `pai_mind::timers::voices`): `Your voice keeps the time for "stretch" and says it by itself, in 42 s.` Only

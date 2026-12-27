@@ -24,7 +24,7 @@ channel and says what it would do, and writes nothing, not even its own
 records. A test shows it
 (`without_apply_nothing_is_written_and_what_would_change_is_said`: every
 file under the lamp's root byte for byte the same, and systemd not asked).
-It publishes nothing on the bus at any setting, and with `--apply off` it
+With `--apply on` it says what it does on `update/status`; with `--apply off` it
 does not even subscribe. The product unit already passes `--apply on`.
 The separate `LAMP_UPDATE_SELF`, `LAMP_UPDATE_MODELS` and `LAMP_UPDATE_IMAGE`
 switches remain off unless set to `on`. Explicit `LAMP_UPDATE_APPLY=off`
@@ -86,7 +86,7 @@ one on an older unit, takes the line it does not know or misses one it does
 not need, as updates.md's one-build-apart rule asks.
 
 **Units the product no longer carries** (`install::RETIRED`, Brain v3, 20 Dec
-2026: `pai-addons.service` with `/opt/pai/addons`, and `pai-policy.service`
+2026: addons, choice, mood, call, voice, actions and peek, each with its folder in `/opt/pai`, and `pai-policy.service`
 with `/opt/pai/policy` and its decision logs in `/var/lib/pai-policy`) are
 taken off a lamp only by `lamp-update install`: each is stopped and disabled,
 its drop-ins and folders go, and its unit file last, so an install cut short
@@ -169,7 +169,7 @@ a group it doesn't know is listed as `unknown`, not removable from the app,
 so one skill never makes the whole page unreadable. Returning to 21233
 restores the comment's old words.
 
-pai-voice asks pai-skills on the bus's private `skills/call` for its skill
+The old voice, which has no unit now, asks pai-skills on the bus's private `skills/call` for its skill
 calls, made runs and stops (#10709 F4 F5), where it dialled
 `/run/pai-skills/call.sock` before; no unit line changes. The two ship in
 one build, but a put-back that fails half way, or `deploy.sh` with the voice
@@ -307,7 +307,7 @@ Read for this task: `docs/bootstrap-ota.md` (sections 1, 2, 4 and 5) and
 | GO-3.6 | A journal written and flushed before the live tree is replaced; recovery before any new update | `rebuild from the idea` | Taken: the journal and the units as they were are written before any unit changes; at the next round an unfinished switch is put back before any build is looked at (only a wait on lamp-update's own unconfirmed switch and the settings writer's refresh come first) | `lamp-update` | built |
 | GO-3.6 | Core binaries: a `--version` probe within 15 s, then a health URL and "the service remains active" | `rebuild from the idea` | The second half is taken: a part must stay up with one process for a minute and not say it is worse in `robot/health`. No `--version` probe: the folder is named by the binary's SHA-256, which says more, and a probe would start a second copy of a part beside the one running | `lamp-update`, `judge.rs` | built |
 | GO-3.7 | Ten progress phases; `/security` posture with the key's fingerprint and the last fetch | `later` | The log says each outcome, and the key's fingerprint is printed at start; a page and progress belong with the surround's pages | The surround | partly |
-| GO-3.4 | LED feedback while updating (orange breath, green, red) | `rebuild from the idea` | The ring is the voice's, so the voice's ring worker shows it (#7516, `PAI_RING_UPDATE`, on in the product with Auto update, #8769): a slower, deeper breath in the person's own colour while a round brings a build, then one 3 s swell when the build is kept or one 3 s dip when it is not. No orange, green or red, never over a conversation, privacy, sleep or a light someone asked for ([ring-choreography.md](ring-choreography.md), "An update on the ring") | The voice's ring worker (`ring_update.rs`) | built, on |
+| GO-3.4 | LED feedback while updating (orange breath, green, red) | `rebuild from the idea` | The ring is `pai-light`'s, so its ring worker shows it (#7516, `PAI_RING_UPDATE`, on in the product with Auto update, #8769): a slower, deeper breath in the person's own colour while a round brings a build, then one 3 s swell when the build is kept or one 3 s dip when it is not. No orange, green or red, never over a conversation, privacy, sleep or a light someone asked for ([ring-choreography.md](ring-choreography.md), "An update on the ring") | `pai-light`'s ring worker (`ring_update.rs`) | built, on |
 
 The safeguard the old updater lacked, by its own record: two runs 30 s
 apart lost the live tree, staging and backup. Here a second
@@ -1146,7 +1146,7 @@ workflow change.
 
 ## On the lamp
 
-A change to `/etc/asound.conf` restarts the voice service belonging to the installed target. The same identity is used to skip a restart if the file was left unchanged. Body retry messages name the actual unit on either generation. Before switching, the updater runs the matching skills executable in each build folder (`lamp-skills` or `pai-skills`). A missing candidate executable blocks the switch.
+A change to `/etc/asound.conf` restarts `pai-sound`, or the old voice on a lamp without it. The same identity is used to skip a restart if the file was left unchanged. Body retry messages name the actual unit on either generation. Before switching, the updater runs the matching skills executable in each build folder (`lamp-skills` or `pai-skills`). A missing candidate executable blocks the switch.
 
 The updater watches both `lamp-` and `pai-` services under the same health part names. It checks the installed target before querying voice or starting newly enabled services. A completed setup can keep serving the phone only when its completion marker, unit and loaded systemd properties match the installed generation. Unknown overrides retain the ordinary restart and health checks. Systemd may report both setup names in either order only when the old name links directly to the new one. The updater also checks drop-ins under both names and prefixes.
 
@@ -1357,7 +1357,7 @@ each under the quiet rule. A round
    names in `PAI_ONBOARDING_FILE`, else
    `/var/lib/pai/voice/onboarding/progress.json`. A `later` step has an
    outcome, so a walk left for later is over. No file counts as under way
-   when that unit sets `PAI_ONBOARDING=on`, as the product's does: the
+   when that unit sets `PAI_ONBOARDING=on`, as the old voice's did: the
    7071 voice writes the file only at the first step's end, so the walk's
    hello and its wait for the person to sit have none (Tests' and Third's
    P2 on #4455). Without it, no file is no walk (onboarding off). A file
@@ -1451,7 +1451,7 @@ each under the quiet rule. A round
    its mute isn't `gate/muted`'s, and a voice it muted says no state, so a
    lamp left on privacy took no update. The round reads the gate's newest
    word (`gate/senses`, said twice a second) without subscribing; a valid
-   one at most 1.5 s old, shut for the slide, is quiet, under the same "not while a fresh `voice/state` says a
+   one at most 3 s old, shut for the slide, is quiet, under the same "not while a fresh `voice/state` says a
    turn" (`quiet.rs`, `world.rs`'s `BusEars::slide`). A
    voice that says nothing on the bus cannot be judged and is not switched;
    a voice whose unit is not running hears nobody and is no reason to wait.
@@ -4339,7 +4339,7 @@ memory's protocol and the tool calls between crates.
 
 Why the window can't be zero:
 
-- **Signed together.** pai-voice and pai-memory are both `core`
+- **Signed together.** pai-speak and pai-memory are both `core`
   (`deploy/package-binaries.json:4-5`), and one envelope covers the whole
   manifest (`lampos-publish.py`'s `prepare` signs `manifest.json` into it).
   Publication is on: main's push runs `lampos-arm64.yml`'s "sign and
@@ -4435,8 +4435,8 @@ journal); the voice (its thread file, which outlives a restart in
 own choice, the queue and the exit note a crash came from, and the login a
 ping rotated, `rotated.json`); the controls (`controls.json`, the product's
 pins file, read with `--touch`, and the pins file prepare gives a lamp moved
-from V1, read without it); the skills turned off (`off`, read by pai-skills at
-a start and by pai-cloud for the app); pai-records (a voice session
+from V1, read without it); the skills turned off (`off`, read by pai-skills alone, at
+a start and for pai-cloud, which asks it on `skills/state`); pai-records (a voice session
 folder, taken as a session with nothing refused); and the body (#5759): the
 lamp's own poses, `/etc/pai/body/lamp.env`, in each shape its writers give
 and as lamp-06c1 and lamp-fc4b hold it, started from the product unit and read
@@ -4444,9 +4444,9 @@ by the let-go, the generic package's seated `measured.env` started from its
 own unit, and the first stand's record, read so a lamp that stood never asks
 again. Not kept, and why: setup's reset plan is a build's own setting, and
 install keeps every SHA-256 it has had (`install::RESET_PLAN`);
-pai-policy's `--log-dir` is written and never read back; the output caps
-are on in the product (`PAI_OUTPUT_CAPS` in the `pai-actions`,
-`pai-skills` and `pai-voice` units), and their fixture is still owed. The other parts follow,
+pai-policy, whose `--log-dir` was never read back, is gone; the output caps
+are on in the product (`PAI_OUTPUT_CAPS` in the `pai-light`,
+`pai-skills` and `pai-sound` units), and their fixture is still owed. The other parts follow,
 by harm.
 
 **Published Controls single-implementation replay check** (#2809): the

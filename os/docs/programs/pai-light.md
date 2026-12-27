@@ -27,11 +27,11 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/turn` | kept | `pai-voice` |
+| `hearing/turn` | kept | `pai-hear`, `pai-voice` |
 | `light/command` | kept | – |
 | `light/drawn` | – | – |
 | `light/reached` | – | `pai-voice` |
-| `light/request` | event | `pai-act`; by the design, not seen in the code: `pai-bridge` |
+| `light/request` | event | `pai-act` |
 | `light/state` | – | – |
 | `robot/online` | – | – |
 | `speaker/played` | – | `pai-hear`, `pai-sound` |
@@ -48,7 +48,7 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 | `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `light/command` | kept | `pai-selftest`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
-| `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
+| `light/show` | kept | `pai-act`, `pai-world` |
 
 ## Asks
 

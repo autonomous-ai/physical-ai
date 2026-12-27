@@ -49,7 +49,6 @@ From the hardware: the servos' own readings.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `body/gesture` | – | `pai-world` |
 | `body/hand` | – | `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-world` |
 | `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-posture`, `pai-selftest`, `pai-setup` |
@@ -77,7 +76,7 @@ To the hardware: the servos.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-body`
-- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `act-two-marks`, `light-at-its-lowest`, `living-heard`, `seam-looks-line`, `thought-finds-thing`, `thought-gave-way`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `unplug-asks`
+- **Scenes that check a topic it writes:** `act-dance-called`, `act-turns`, `living-heard`, `seam-looks-line`, `thought-finds-thing`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `unplug-asks`
 
 <!-- /facts -->
 

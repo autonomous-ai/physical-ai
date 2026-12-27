@@ -54,10 +54,9 @@
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/turn` | kept | – |
+| `hearing/turn` | kept | `pai-hear` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
-| `light/show` | kept | `pai-light` |
 | `memory/forgot` | – | `pai-memory` |
 | `mic1/audio` | – | `pai-ears` |
 | `name/heard` | – | `pai-name` |
@@ -89,7 +88,6 @@ From the hardware: microphone 2.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-skills`, `pai-thought`, `pai-world` |
 | `apps/said` | – | no program |
 | `chat/out` | – | `pai-cloud` |
 | `devices/ask` | – | `pai-cloud` |
@@ -119,7 +117,7 @@ From the hardware: microphone 2.
 | `voice/privacy` | – | no program |
 | `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
 | `voice/said` | – | `pai-name`, `pai-stop` |
-| `voice/sentence` | event | `pai-name`, `pai-stop`; by the design, not seen in the code: `pai-mind` |
+| `voice/sentence` | event | `pai-name` |
 | `voice/sound` | – | `pai-expression` |
 | `voice/state` | – | `pai-body`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-gate`, `pai-light`, `pai-mind`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
@@ -139,11 +137,7 @@ To the hardware: the speaker.
 | It asks | Answered by |
 |---|---|
 | `eyes/who` | `pai-eyes` |
-| `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
-| `schedule/call` | `pai-schedule` |
-| `search/ask` (the design's; not seen in the code) | `pai-search` |
-| `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
 | `voice/talk` | – |
 

@@ -23,7 +23,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | – |
-| `act/progress` | event | `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/progress` | event | `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
@@ -76,6 +76,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `memory/note` | `pai-memory` |
 | `mind/moment` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |
+| `skills/call` | `pai-skills` |
 | `skills/run` | `pai-skills` |
 | `skills/turn` | `pai-skills` |
 | `tasks/stop` | `pai-tasks` |

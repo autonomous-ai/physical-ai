@@ -31,7 +31,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `memory/ahead` | kept | `pai-mind`, `pai-thought` |
+| `memory/ahead` | kept | `pai-mind` |
 | `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `memory/forgot_one` | – | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `memory/pages` | kept | `pai-mind`, `pai-thought` |
@@ -45,9 +45,9 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-thought` |
 | `memory/night` | `pai-learn` |
 | `memory/note` | `pai-act` |
-| `memory/page` | `pai-thought` |
+| `memory/page` | `pai-learn`, `pai-mind`, `pai-thought` |
 | `memory/person` | `pai-skills` |
-| `memory/recall` | `pai-control`, `pai-learn`, `pai-mind`, `pai-thought`; by the design, not seen in the code: `pai-voice` |
+| `memory/recall` | `pai-control`, `pai-learn`, `pai-mind`, `pai-thought` |
 | `memory/remember` | `pai-learn`, `pai-mind` |
 | `memory/routines` | `pai-tasks` |
 

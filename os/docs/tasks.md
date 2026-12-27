@@ -52,7 +52,7 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
-Only the old voice still begins work by those steps, and they go with it. In
+No program of the product begins work by those steps now: only the old voice did, and it has no unit. In
 Brain v3 work and skills are asked for on `tasks/request` (below).
 
 **A skill on the robot starts at once** (contract 0.188), for the lamp's own
@@ -204,7 +204,7 @@ runtime dependency. All source remains inside the standalone `os/` tree.
 The current CLI cannot prove completion of the particular lamp request. Every
 successful local response therefore carries `completion: "unverified"`.
 `idle`, text saying “done,” and a successful process exit never change that.
-A finished agent's news is told by the voice once the watch sees it idle
+A finished agent's news is told by `pai-mind` once the watch sees it idle
 (below, "The lamp as chief of staff"), still as unverified.
 
 ## Ownership and switches
@@ -415,7 +415,7 @@ Tests: `a_kept_agent_id_finds_its_own_session_and_reopens_it`,
   `with_reply_named_a_closed_session_is_told_closed_and_nothing_new_starts`;
   `engine::tests::a_store_with_a_named_session_is_written_as_schema_five`,
   `engine::tests::a_joined_sessions_name_and_first_ask_are_kept_and_listed`.
-- **The voice's side** (always on with the tasks part: the provider
+- **The old voice's side** (gone with it: `pai-mind`'s `start_agent_task` takes no `session`. There it was on by the provider
   worker's `--tasks-reply-named`, which the coordinator always passes): `start_agent_task` takes an optional
   `session`, described as "Only for earlier work, not new: as said, its
   name or what it worked on ("the book program one"). A change to work
@@ -661,7 +661,7 @@ must be prepared/confirmed again after restart, even if an alias was remapped.
 
 The request socket permits preparation, inspection, cancellation before an
 attempt, and an explicit observation request. Only the separate Voice socket
-permits `confirm`, `claim_speech`, `ack_speech`, `told` and the five
+permits `confirm`, `claim_speech`, `ack_speech`, `told` and the six
 `sign_in_*` ops (`Request::trusted`). Both sockets and their
 parent are private to the service user. This separation is an integration
 boundary, not authentication against another process with that same UID.
@@ -672,7 +672,7 @@ the trusted route exclusively to Voice's real confirmation and output owner.
 not the lamp saying “on it.” The private caller attests that fact; Tasks does
 not recognize speech or identify a speaker. It also cannot establish who is
 allowed to act on a nearby person's account. Those remain Voice/product rules.
-With `PAI_MESSAGES=on` (#1673, [messages.md](messages.md)), a task asked for in
+In the old voice, with `PAI_MESSAGES=on` (#1673, [messages.md](messages.md)), a task asked for in
 a text from the Autonomous app is confirmed the same way, by a "yes" typed in
 that same chat within the same 120 s (`agent_tasks::may_confirm`): never by a
 spoken yes, and a typed yes never confirms a spoken task.
@@ -1288,7 +1288,7 @@ started once its answer is told:
 
 - **When:** the task was made by this version, and its newest kept answer is
   from an agent `idle` with an answer, and that answer was told:
-  - **Heard from the voice's news** (`told`): the voice's task news tells it
+  - **Heard as news**: `pai-mind` tells it and says so with `tasks/work_told`. In the old voice (`told`), its task news told it
     as a turn its model says in its own words, so it claims no exact text.
     The turn carries its news keys (the task's, and those told with it).
     Once its telling begins (#6530), the voice sends `told` for each on the

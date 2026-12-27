@@ -24,7 +24,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
@@ -44,7 +44,6 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `light/outranked` | – | `pai-light` |
 | `light/reached` | – | `pai-voice` |
 | `light/state` | – | – |
-| `mind/decision` (the design's; not seen in the code) | event | `pai-mind` |
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
 | `robot/pause` | – | – |
@@ -74,7 +73,6 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
-| `skills/impulses` (the design's; not seen in the code) | kept | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `skills/tasks` | – | no program |
 | `skills/tools` | – | `pai-voice` |
 
@@ -83,7 +81,7 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | It answers | Asked by |
 |---|---|
 | `skills/brief` | `pai-mind`, `pai-schedule`, `pai-thought` |
-| `skills/call` | `pai-voice` |
+| `skills/call` | `pai-act` |
 | `skills/catalog` | `pai-cloud` |
 | `skills/open` | `pai-tasks` |
 | `skills/run` | `pai-act` |

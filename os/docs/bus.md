@@ -448,12 +448,12 @@ topic, F2 of #10152's plan) that this one does not provide.
 
 | Topic | Writers taken | Subscriber |
 |---|---|---|
-| `gate/senses` | `pai-gate.service` as `pai` | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`), whose camera it opens and shuts; pai-thought (`thought`, `crates/thought/src/glimpse.rs`): no picture goes to the model without it; pai-world (`world`); pai-voice (`voice_gate`, `crates/voice/src/gate_senses.rs`) |
+| `gate/senses` | `pai-gate.service` as `pai` | pai-eyes (`eyes_permit`, `crates/eyes/src/permit.rs`), whose camera it opens and shuts; pai-thought (`thought`, `crates/thought/src/glimpse.rs`): no picture goes to the model without it; pai-world (`world`); pai-hear (`hear`, `crates/hear/src/ear.rs`), pai-sound (`sound`, `crates/sound/src/serve.rs`) and the other parts that sense or act |
 | `seen/opt_in` | `pai-seen.service` as `pai` | pai-eyes (`eyes_visits`, `crates/eyes/src/visits.rs`) |
-| `consent/state` | `pai-setup-settings.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`), pai-skills (`skills_consent`) and pai-cloud (`cloud_consent`, with `PAI_SEEN_MORE_DOINGS=on`, #10709), each through `pai_msgs::ConsentFollow` |
-| `body/gaze_command` | pai-attention (the head's aim, after each look), pai-skills (a skill's `look_at`, #10709) or pai-bridge services as `pai` | pai-body (`crates/body/src/targets.rs`) |
-| `body/mood_command` | pai-voice as `root`, pai-skills or pai-bridge as `pai` | pai-body (`crates/body/src/targets.rs`) |
-| `body/request` | declared `pai_msgs/BodyRequest`, an event (`pai_msgs::body_command::request`, listed by `declaration_of`), the mood socket's JSON; not checked at the bus: pai-body judges each sender itself ([below](#who-sent-a-message-bussubscribe_passing_callers)) by unit and user, as on its mood socket ([body.md](body.md), "Who may ask"). pai-skills as `pai` is its one publisher: a skill's gestures, moves and held moods, on a lamp (#10709, C8), on the mood socket while pai-body's own subscriber (`pai_body`) is not on the topic; pai-voice, pai-control and pai-bridge may send and send none on it yet | pai-body (`crates/body/src/bin/pai-body/intake.rs`, `senders.rs`) |
+| `consent/state` | `pai-setup-settings.service` as root | pai-eyes (`eyes_consent`), pai-ears (`ears_consent`), pai-seen (`seen_consent`) and pai-skills (`skills_consent`), each through `pai_msgs::ConsentFollow` |
+| `body/gaze_command` | pai-attention (the head's aim, after each look) or pai-bridge services as `pai`; a skill's look is asked of pai-act | pai-body (`crates/body/src/targets.rs`) |
+| `body/mood_command` | pai-bridge as `pai` (and pai-voice as `root`, which has no unit any more) | pai-body (`crates/body/src/targets.rs`) |
+| `body/request` | declared `pai_msgs/BodyRequest`, an event (`pai_msgs::body_command::request`, listed by `declaration_of`), the mood socket's JSON; not checked at the bus: pai-body judges each sender itself ([below](#who-sent-a-message-bussubscribe_passing_callers)) by unit and user, as on its mood socket ([body.md](body.md), "Who may ask"). pai-act as `pai` is its one publisher: the pose an act holds | pai-body (`crates/body/src/bin/pai-body/intake.rs`, `senders.rs`) |
 | `humans/hands/wanted` | `pai-control.service` as `pai` | pai-eyes (`eyes_hands`, `crates/eyes/src/hands_look.rs`): no other process can make the eyes look for hands with nobody near; a standing "wanted" is said again every 10 s, so eyes that start later learn it within that |
 
 
@@ -534,7 +534,7 @@ for public observers and recording. Use opaque references for private output.
     pai-bus info body/joint_states                 # declaration, publishers, subscribers, the kept value
     pai-bus hz mic2/audio --seconds 5              # rate, gaps between messages, age, what was missed
     pai-bus drops                                  # mic2/audio voice.420.0 dropped=412, for every subscriber
-    pai-bus tap voice/heard --count 5              # header, then the payload if JSON, else <N bytes>
+    pai-bus tap hearing/line --count 5             # header, then the payload if JSON, else <N bytes>
     pai-bus logs --part body --level warn           # validated operational logs, warn and above
     pai-bus keep-logs /var/lib/pai/logs          # the same, kept on disk in bounded files (logging.md)
     pai-bus latest body/joint_states               # status 1 if the topic keeps none
@@ -640,47 +640,47 @@ header.
 
 ## Brain v3: two kinds on the bus
 
-**On the branch `first/brain-v3` only, as of 20 Dec 2026** ([brain-v3.md](brain-v3.md), decision 8; the shapes are in [brain-v3-contract.md](brain-v3-contract.md), version 0.6). Nothing here is in the product.
+**This is what the product runs** ([brain-v3.md](brain-v3.md), decision 8; the shapes are in [brain-v3-contract.md](brain-v3-contract.md), version 0.6).
 
 Brain v3 uses the bus's two kinds:
 
 - **A topic** is news. One program publishes it, any program may read it, and nobody answers. A topic is `latest` (kept, so a reader that starts later gets the newest value) or `event` (it may be lost when a reader is busy, so it is never the only carrier of something that must not be lost).
 - **A service** is an ask. One program asks another and gets an answer within a deadline ([Services](#services)). A busy reader can miss a topic, but an ask can't go unnoticed.
 
-An [action](#actions) is built from a service and topics, and no new Brain v3 part uses one. The product's actions, such as `voice/say`, stay actions; a `voice/say` goal may carry the contract's `cause` and `claim`, and then ends with one end on `act/progress` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)).
+An [action](#actions) is built from a service and topics, and no new Brain v3 part uses one. The product's actions, such as `speak/say`, stay actions; a `speak/say` goal may carry the contract's `cause` and `claim`, and then ends with one end on `act/progress` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)).
 
-**Its topics.** Each type is in `pai_msgs` ([msgs.md](msgs.md#the-brain-v3-contract)), with `declaration_of()` finding each one. Where a row says merged, the writer is on the branch; the others land with their pieces.
+**Its topics.** Each type is in `pai_msgs` ([msgs.md](msgs.md#the-brain-v3-contract)), with `declaration_of()` finding each one. Every writer named here is in the code.
 
 | Topic | Kind | Declared | Written by | Read by |
 |---|---|---|---|---|
 | `body/posture` | latest | 1 s, each good for 3 s | `pai-posture` (merged on the branch) | `pai-world`; `pai-stop`, which rests while the lamp is still ([stop-word.md](stop-word.md)); `pai-mind`: a stop is for a lamp that stands up or folds too; `pai-act`: how the lamp stands, for a lamp nobody can think for ([act.md](act.md), 0.136) |
 | `body/motors` | latest | 1 s, each good for 3 s | `pai-body` (contract 0.144) | `pai-world`, as `self.motors` |
-| `act/progress` | event | none | every actor: `pai-body` (merged on the branch); `pai-voice` for each `voice/say` goal that carries a cause or a claim (draft #11909, [speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); `pai-tasks` and `pai-skills` (draft #11829); `pai-tasks` for each `tasks/run` goal on the bus (#11875); `pai-light` for each `light/request` with an `id` ([light.md](light.md)); `pai-act` for an act it passed over, a talk left unsaid and a light it couldn't send ([act.md](act.md)) | the programs [the contract's row](brain-v3-contract.md) names |
-| `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-voice`; until it does, `pai-world` says it from today's voice topics (merged on the branch) | `pai-world`, `pai-mind`; `pai-expression` and `pai-attention` take it from `world/state` |
+| `act/progress` | event | none | every actor: `pai-body` (merged on the branch); `pai-speak` for each ask on `speak/say`; `pai-sound` for the volume; `pai-schedule`, `pai-tasks` and `pai-skills`; `pai-tasks` for each `tasks/run` goal on the bus (#11875); `pai-light` for each `light/request` with an `id` ([light.md](light.md)); `pai-act` for an act it passed over, a talk left unsaid and a light it couldn't send ([act.md](act.md)) | the programs [the contract's row](brain-v3-contract.md) names |
+| `hearing/turn` | latest | no period (every 100 ms while a line is open), good for 500 ms | `pai-hear` | `pai-world`, `pai-mind`, `pai-speak`, `pai-light`; `pai-expression` and `pai-attention` take it from `world/state` |
 | `hearing/line` | event | none | `pai-hear` for speech (formerly `pai-voice`) and `pai-mind`, a line typed on the lamp itself ([call.md](call.md)) | `pai-thought` and `pai-mind` (its words), `pai-mind` (the words of a line only the stream could tell was for the lamp), `pai-memory`, and `pai-control` (matches the final spoken words to a paired computer’s registered phrases only after `call/verdict` settles that line as addressed to the lamp, and sends only the matching phrases). Every line heard while awake, its words and sound on the final one: it stays on the lamp, no skill reads it, and a mute or the slide stops it |
 | `skills/impulses` | latest | no period (each second while any stands), good for 3 s | Nobody any more: a skill's trigger starts nothing. | `pai-mind` |
 | `policy/decisions` (grown) | event | as today | `pai-act` until 10 January 2027, one for each request's turn (contract 0.81; `pai-choice` wrote it until it was retired, and the old decision model in `pai-policy` until it was removed on 20 Dec 2026) | the why tool |
 | `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-world` |
 | `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | no program of the brain since 0.162 (`mind/state` has what the talk needs). Carries words: it stays on the lamp and no skill reads it |
-| `act/request` | event | none | `pai-thought`, `pai-attention` for turning to someone (0.72), `pai-mind` for the moves and lights it marks in its words, `pai-expression` for the mood's lights, and `pai-gate` for a person's stop (contract 0.52, 0.96 and 0.151; checked by the kernel, `ActRequest::WRITERS`) | `pai-act`: the acts the lamp's minds ask, one turn per device by rank. A stop, from `pai-gate` alone, also `pai-body`, `pai-voice`, `pai-skills` and `pai-mind`. Carries words: it stays on the lamp and no skill reads it |
+| `act/request` | event | none | `pai-thought`, `pai-attention` for turning to someone (0.72), `pai-mind` for the moves and lights it marks in its words, `pai-expression` for the mood's lights, and `pai-gate` for a person's stop (contract 0.52, 0.96 and 0.151; checked by the kernel, `ActRequest::WRITERS`) | `pai-act`: the acts the lamp's minds ask, one turn per device by rank. A stop, from `pai-gate` alone, also `pai-body`, `pai-speak`, `pai-light`, `pai-skills` and `pai-mind`. Carries words: it stays on the lamp and no skill reads it |
 | `mind/state` | latest | 1 s / 3 s | the program that thinks alone, `pai-thought` today (contract 0.152; checked by the kernel, `MindState::WRITERS`) | `pai-world`, which passes it on whole as `world/state`'s `signals.mind`: `pai-act` and `pai-attention` read it there, and `pai-mind` what the thinking noticed (0.162). Carries words: it stays on the lamp and no skill reads it |
 | `talk/state` | latest | 1 s / 3 s | the program that talks alone, `pai-mind` today (contract 0.162; checked by the kernel, `TalkState::WRITERS`) | `pai-world`, which shows it as `world/state`'s `signals.talk` while the talk is at it or the voice answers that line, and what is looked up as `signals.looking` (0.315, 0.417). Carries words: it stays on the lamp and no skill reads it |
 | `world/state` (grown) | latest | at once on a change, and 1 s | `pai-world` (merged on the branch) | every program. Its `signals` and `happened` stay on the lamp, and `pai-skills` takes them out before a skill sees it (contract 0.149) |
 | `world/events` | event | none | `pai-world` (merged on the branch) | `pai-thought` |
 | `attention/focus` | latest | 1 s | `pai-attention` (merged on the branch) | `pai-world`, as `world/state`'s `focus` ([attention-focus.md](attention-focus.md); not on the contract page yet) |
 | `world/doing` | latest | 1 s, good for 3 s; cleared at once on a lapse | `pai-world` (merged on the branch) | `pai-mind` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
-| `voice/level` | latest | 20 ms while a face shows, good for 250 ms | `pai-voice` (not yet: with `pai-light`, contract 0.23) | `pai-light` alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
-| `memory/ahead` | latest | 1 s | `pai-memory` (draft #11841) | `pai-mind` |
+| `voice/level` | latest | 20 ms while a face shows, good for 250 ms | nobody: `pai-light` takes how loud the lamp speaks from `speaker/played` | nobody. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
+| `memory/ahead` | latest | 1 s | `pai-memory` | `pai-mind` |
 | `gate/senses`, `gate/hold` | latest | 0.5 s, good for 1.5 s; and 1 s, good for 3 s | `pai-gate` (merged on the branch, with its unit). The gate starts shut and opens only on a reading that says open | every sense; every actor and the choice |
 
 **Its asks**, each a service as `pai_bus::service` makes one: `<name>/request` carries `<stem>Request` and `<name>/reply` carries `<stem>Reply`, both version 1 events.
 
 | Service | Stem | Served by | Called by |
 |---|---|---|---|
-| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`, `pai-cloud`. Private (`Server::bind_private`), as it carries words: a note the lamp or one of its programs wrote for the talker to word. Accepted within 100 ms; the words come back as a talk on `voice/say`. A person's line never comes by it: it is on `hearing/line` |
-| `voice/talk` | `pai_msgs/VoiceTalk` | `pai-voice`'s second route | `pai-voice`'s say door. Private, inside the voice: one piece of a talk asked on `voice/say` (contract 0.153), or its stop, handed to the process that makes the words sound. Served only with `PAI_SECOND_AGENT_URL=bus:voice/say` |
-| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `voice/say`) | `pai-act` |
-| `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` (merged, #11808 in Brain train 1) | `pai-act`, `pai-mind` |
+| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-cloud`. Private (`Server::bind_private`), as it carries words: a note the lamp or one of its programs wrote for the talker to word. Accepted within 100 ms; the words go out as a talk on `speak/say`. A person's line never comes by it: it is on `hearing/line` |
+| `voice/talk` | `pai_msgs/VoiceTalk` | nobody: it was inside `pai-voice`, which has no unit any more | nobody. It was one piece of a talk asked on `voice/say` (contract 0.153), or its stop, handed to the process that makes the words sound. Served only with `PAI_SECOND_AGENT_URL=bus:voice/say` |
+| `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `speak/say`) | `pai-act` |
+| `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` (merged, #11808 in Brain train 1) | `pai-act` |
 | `body/move` | `pai_msgs/BodyMove` | `pai-body` (merged on the branch, renewals too) | `pai-act` |
 
 **An ask, a claim, an outcome.** Every ask to an actor carries `{id, cause, claim}`, and the claim is today's `Claim` (`arbitration.rs`). A renewal is a new call with a fresh id that names the ask it extends (`renews`, contract 0.5), with the same source, cause and priority and a later `until_us`: the actor extends the act, and the act still ends with one outcome under the first ask's id. An id is never made twice, across restarts of its maker too: a server keeps its last 128 outcomes by the caller's unit, uid and call id, with no caller boot, and answers a repeated id from them without acting again (contract 0.2). An actor that takes an ask ends it with exactly one end on `act/progress` whose `ask` is that id. A higher claim cuts what it ends (`cut`, with `by` set to the new claim's source). An ask that can't be taken is `dropped`, with `by` set to whoever holds the actor.
@@ -691,7 +691,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 
 ## Topics and services
 
-Your lamp is a set of programs. `pai-eyes` sees, `pai-ears` hears, `pai-voice` talks,
+Your lamp is a set of programs. `pai-eyes` sees, `pai-hear` hears, `pai-speak` talks,
 `pai-body` moves and `pai-tasks` runs longer jobs. Yours can join them.
 
 Programs on the lamp share a bus, and it carries two kinds of traffic:
@@ -706,15 +706,15 @@ such as speaking a line, is built from those two. Here’s how each exchange wor
 
   SERVICES  One program asks and waits for one answer.
 
-     pai-voice ──── schedule/call  "status" ──▶ pai-schedule
-     pai-voice ◀─── 1 item ──────────────────── pai-schedule
+     pai-mind  ──── schedule/call  "status" ──▶ pai-schedule
+     pai-mind  ◀─── 1 item ──────────────────── pai-schedule
 
   A LONG JOB   A service starts it, and topics follow it to its result.
 
-     pai-skills ─── voice/say/goal  "Hi there" ─▶ pai-voice   (service)
-     pai-skills ◀── accepted, with a goal ID ──── pai-voice
-     pai-skills ◀── voice/say/feedback (begun) ── pai-voice   (topic)
-     pai-skills ◀── voice/say/result (spoken) ─── pai-voice   (topic)
+     pai-act ────── speak/say/goal  "Hi there" ─▶ pai-speak   (service)
+     pai-act ◀───── accepted, with a goal ID ──── pai-speak
+     pai-act ◀───── speak/say/feedback (begun) ── pai-speak   (topic)
+     pai-act ◀───── speak/say/result (spoken) ─── pai-speak   (topic)
 ```
 
 | Use | When | Does the sender wait? |
@@ -733,7 +733,7 @@ services and three topics together. It is not a third kind of traffic, and Brain
   YOUR LAPTOP                                 YOUR ROBOT
  ┌────────────────────────────┐    Wi-Fi     ┌────────────────────────────┐
  │  your program  (Python)    │              │           ┌─▶ pai-eyes    │
- │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ pai-voice   │
+ │  pai           (terminal)  │◀────────────▶│  bridge ──┼─▶ pai-act     │
  │  Mirror        (browser)   │              │           └─▶ pai-body …  │
  └────────────────────────────┘              └────────────────────────────┘
                │                                            ▲
@@ -743,7 +743,7 @@ services and three topics together. It is not a third kind of traffic, and Brain
 
 The bridge gives your laptop access to the lamp's [topics and services](../../sdk/reference/).
 For example, you can use the bridge's `voice/say` service to speak a line.
-On the lamp, `voice/say`'s services and topics let a permitted program follow the speech
+On the lamp, `pai-act`'s `act/ask` and `act/progress` let a permitted program follow the speech
 and ask it to stop.
 
 ### Finding programs on the bus
@@ -817,7 +817,7 @@ or memories. Only the server can listen for requests. It sends the reply
 directly to the caller. Observers can record a content-free `<name>/done`
 receipt with the caller's unit, outcome, sizes and duration.
 
-The `voice/say` and `tasks/run` actions send the words through a private
+The `speak/say` and `tasks/run` actions send the words through a private
 goal service. Keep the words out of feedback, status, cancellation and
 results. The `schedule/call` and `eyes/who` services also
 use private calls. So does `camera/reauthorize`, the eyes' ask of their root
@@ -834,9 +834,9 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 
 | Service | Served by | Callers it names | On the bus | Still on a socket |
 |---|---|---|---|---|
-| `voice/say` (action) | pai-voice, root | pai-voice as root; pai-mind, pai-control, pai-cloud, pai-body, pai-skills and pai-seen as `pai` | pai-mind's moments, the hello and the lamp's own line (Brain v3, #11867). A goal may carry Brain v3's optional `cause` and `claim` (within the caller's priority, as pai-body takes a claim: pai-mind up to `conversation` or `person` with a cause, pai-skills up to `skill`, pai-controls any; no other unit carries one, and the app's bridge is not named yet), and such an ask ends with one end on `act/progress` ([speaking-first.md](speaking-first.md#asking-on-the-bus-10152)); pai-body's seat line (#11755); pai-seen's opt-in line (#11752); pai-cloud's onboarding lines (#11757) | `/run/pai-say/say.sock`: pai-control and pai-skills (`--say-socket`); pai-cloud's voice preview and its `clear_mute` (`PAI_SAY_SOCKET`); pai-setup, its Wi-Fi helper as root and the setup steps that speak (`setup/src/wifi_change.rs` `SayService::product`, `PAI_SAY_SOCKET`): the voice gives the Wi-Fi helper powers of its own (`say.rs` `Caller::WifiHelper`, the shutdown line), and `voice/say` names no pai-setup unit yet; `pai-body-measure`, the factory's tool (`--say-socket`). pai-seen's unit still passes `--say-socket`, taken and ignored |
-| `tasks/run` (action) and `tasks/<op>`, one service per op | pai-tasks, `pai` | pai-voice as root, for every op but the app's and `answer`; pai-act as `pai` for a stop, an agent's sign-in and where work goes; pai-mind as `pai` for `read` (0.184), `work_told` (0.261), `targets` (0.188), `get_observation` (0.312) and `forget_sessions` (0.297); pai-control as `pai` for `status` and `targets`, and for `ask_person` and `asked`, an agent's question to the person (0.312); pai-act as `pai` for `answer_ask`, what they said to it; pai-cloud as `pai` for `app_engine_default` and `app_engine_default_state`, and `lamp-update` and `lamp-update-harness` as root for the latter; pai-skills as `pai` for `answer` | pai-cloud, the app's default agent (#11769) | `request.sock`: pai-voice; pai-control's `agent.task`, with `app.sock` (#11758). `voice.sock`: pai-voice (`forget_sessions`, #11772). `app.sock`: pai-cloud's Harness sign-in (`harness_sign_in.rs`); lamp-update. `skill-task.sock`: pai-skills |
-| `volume/call` | pai-voice, root ([volume.md](volume.md)) | pai-act, pai-cloud and pai-skills as `pai`; a change is taken from pai-act alone | pai-act, every change; pai-cloud, the level the app shows; pai-skills, the night's limits (`pai_ipc::volume_call`; 0.174) | none |
+| `speak/say` (action) | pai-speak, `pai` | pai-act and pai-mind as `pai` | pai-act, the words of every program that has something to say (each asks it on `act/ask`); pai-mind, the words of a talk that pai-act gave its turn | none: nobody listens on `/run/pai-say/say.sock` any more, though some units still pass `--say-socket` |
+| `tasks/run` (action) and `tasks/<op>`, one service per op | pai-tasks, `pai` | pai-voice as root, for every op but the app's and `answer`; pai-act as `pai` for a stop, an agent's sign-in and where work goes; pai-mind as `pai` for `read` (0.184), `work_told` (0.261), `targets` (0.188), `get_observation` (0.312) and `forget_sessions` (0.297); pai-control as `pai` for `status` and `targets`, and for `ask_person` and `asked`, an agent's question to the person (0.312); pai-act as `pai` for `answer_ask`, what they said to it; pai-cloud as `pai` for `app_engine_default` and `app_engine_default_state`, and `lamp-update` and `lamp-update-harness` as root for the latter; pai-skills as `pai` for `answer` | pai-cloud, the app's default agent (#11769) | `app.sock`: pai-control's `agent.task`, to prepare and confirm; pai-cloud's Harness sign-in (`harness_sign_in.rs`); lamp-update. `skill-task.sock`: pai-skills |
+| `volume/call` | pai-sound, `pai` ([volume.md](volume.md)) | pai-act, pai-cloud, pai-skills and pai-bridge as `pai`; a change is taken from pai-act alone | pai-act, every change; pai-cloud, the level the app shows; pai-skills, the night's limits (`pai_ipc::volume_call`; 0.174) | none |
 | `light/call` | pai-light, `pai` | pai-act as `pai` | pai-act, the `light` tool, whoever asked it ([light.md](light.md#the-light-tool)) | none |
 | `voice/set` | pai-setup settings, root | pai-act as `pai` | pai-act, a person's "stop looking at me", "speak Spanish from now on" or "use Brian's voice" ([contract 0.167](contract/0.167.md)) | none |
 | `services/linked` | pai-services, root | pai-mind and pai-control as `pai`, pai-thought as root | pai-mind, a person's "which of my accounts are linked?" ([contract 0.191](contract/0.191.md)); pai-thought, whether a skill that reads one has its moment ([0.326](contract/0.326.md)) | none |
@@ -844,17 +844,17 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `services/change` | pai-services, root | pai-control as `pai` | pai-control, an agent's `account_change`: a mail, an event, once the person said yes to it ([contract 0.328](contract/0.328.md)) | none |
 | `schedule/call` | pai-schedule, `pai` | pai-act, pai-mind, pai-tasks, pai-cloud, pai-skills and pai-control as `pai`, pai-voice as root | pai-mind alone sets a skill, pai-tasks alone collects and acknowledges it. Timer and reminder changes go through pai-act ([schedule.md](schedule.md#who-asks-and-how)) | none: `/run/pai-schedule/call.sock` stays for a hand and the developer kit |
 | `cloud/day_used` | pai-cloud, `pai` | pai-skills as `pai` | pai-skills, the relay's day used before a skill's run and in its run line (`pai_skills::relay_share`, #10709 A43): one empty call, the forwarder's reading as the reply, `{}` with none; no answer within 500 ms is not known, so the run goes | none: pai-skills read the forwarder's `/var/lib/pai-cloud/day-used.json` before, which is now pai-cloud's alone |
-| `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | pai-voice as root | pai-control as pai for the owner check alone on `memory/recall` ([memory.md](memory.md)), pai-thought, a moment kept for good, its picture attached (`memory/remember`'s `op: "moment"`, contract 0.103; `thought.md` "A moment kept for good") | `/run/pai-memory/memory.sock`: pai-voice (`PAI_MEMORY_SOCKET`); pai-cloud's face removal, a tool run as root by hand (`face_remove.rs`): its ask is memory's `forget_person`, a forget, so it moves to `memory/forget` |
-| `memory/forget` | pai-memory, `pai-memory` | pai-voice as root; pai-mind (`forget_about`, 0.105, `asked_back`, and `forget_person` with `said`, 0.297), pai-cloud and pai-control as `pai`; pai-thought as root, `asked_back` alone (0.433) | none | `/run/pai-memory/forget.sock`: pai-cloud (`PAI_MEMORY_FORGET_SOCKET`, #11760); pai-control (#11759). The face-removal tool's `forget_person` on `memory.sock` (row above) belongs here too, once the service names root by hand, as `eyes/who` does |
+| `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | `memory/remember`: pai-mind as `pai`, pai-learn and pai-thought as root; `memory/recall`: those three and pai-control as `pai` | pai-mind, what it recalls and keeps; pai-learn; pai-control for the owner check alone on `memory/recall` ([memory.md](memory.md)), pai-thought, a moment kept for good, its picture attached (`memory/remember`'s `op: "moment"`, contract 0.103; `thought.md` "A moment kept for good") | `/run/pai-memory/memory.sock`: pai-cloud's face removal, a tool run as root by hand (`face_remove.rs`): its ask is memory's `forget_person`, a forget, so it moves to `memory/forget` |
+| `memory/forget` | pai-memory, `pai-memory` | pai-mind (`forget_about`, 0.105, `asked_back`, and `forget_person` with `said`, 0.297), pai-cloud and pai-control as `pai`; pai-thought as root, `asked_back` alone (0.433) | all four | none. The face-removal tool's `forget_person` on `memory.sock` (row above) belongs here too, once the service names root by hand, as `eyes/who` does |
 | `memory/person` | pai-memory, `pai-memory` | pai-skills as `pai` | pai-skills, the owner's name for a made skill's read (#10709's A42; `memory.md` "The owner's name") | none: pai-skills' own credential of the name file (`PAI_SKILLS_OWNER_FILE`) is gone, and memory holds it |
-| `memory/page` | pai-memory, `pai-memory` | pai-thought as root | pai-thought, the stream's opening: yesterday's page and the person's (the Dec 22 build's piece 13; `memory.md` "The pages") | none: the pages are new, plain files under memory's own directory (`Pages/`), and no other program reads them |
+| `memory/page` | pai-memory, `pai-memory` | pai-thought and pai-learn as root, pai-mind as `pai` | pai-learn, its own list; pai-thought, the stream's opening: yesterday's page and the person's (the Dec 22 build's piece 13; `memory.md` "The pages") | none: the pages are new, plain files under memory's own directory (`Pages/`), and no other program reads them |
 | `camera/glimpse` | pai-eyes, `pai` | pai-thought as root; pai-control, `pai`; pai-mind, `pai` | pai-thought, the camera's newest picture for the stream, pai-control for an agent that asks to `see` (0.204), and pai-mind for the talk's own `see` (0.237), a JPEG attached to the reply (`pai_msgs::camera_glimpse`; `eyes.md` "The stream's glimpse") | none: it is new, and the picture is never on a topic or a socket |
 | `thought/found` | pai-thought, root | pai-mind, `pai` | pai-mind, the pages of a look-up the thinking made itself, as it words the talk that tells them ([contract 0.423](contract/0.423.md)) | none: it is new, and the pages are on no topic |
 | `expression/feel` | pai-expression | pai-act.service as pai, for the mind; root by hand (`Writer::by_hand`, a person's tool); on the virtual lamp's builds the developer's own processes too | none: a new service | none: it is new |
 | `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills, pai-act (a person's own face, 0.202), pai-mind (the question about a face from a photo, 0.300) and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720), and no unit names it (#10152): no unit passes pai-eyes `--who-socket`, and the voice's `PAI_EYES_WHO_SOCKET` is `eyes/who`, its on-switch for asking on the bus (`eyes_bus::root_from`: set and not empty) |
 | `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills and pai-world as `pai`; root by hand | the three units; pai-world is given no name (`pai_msgs::known::KnownAnswer::for_world`, contract 0.159) | none |
 | `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
-| `skills/call` | pai-skills, `pai` | pai-voice as root | pai-voice, its skill tool calls, its made runs and its stops (#10709 F4 F5): the line it sent on `call.sock`, the answer line as the reply, served by the socket's own handler; its answers taken from `pai-skills.service` as `pai` alone where that user is (`pai_ipc::skills_call`) | `/run/pai-skills/call.sock`: pai-voice's `audio_authorize` and `audio_finish`; pai-tasks' `skill call` and the lamp's Hermes ([skills.md](skills.md), "The call socket tells its caller apart") |
+| `skills/call` | pai-skills, `pai` | pai-voice as root | nobody: its one caller, pai-voice, has no unit any more (a skill is run by pai-act, on `skills/run`). It was the line that one sent on `call.sock`, the answer line as the reply, served by the socket's own handler; its answers taken from `pai-skills.service` as `pai` alone where that user is (`pai_ipc::skills_call`) | `/run/pai-skills/call.sock`: pai-tasks' `skill call` and the lamp's Hermes ([skills.md](skills.md), "The call socket tells its caller apart") |
 | `skills/turn` | pai-skills, `pai` | pai-act as `pai` | pai-act, a person's "stop reminding me to drink water", "not today" or "is it on?" ([contract 0.296](contract/0.296.md)) | none |
 | `control/skill_yes` | pai-control, `pai` | pai-mind as `pai` | pai-mind, before a skill somebody asked for starts, and with its owner's yes or no ([contract 0.385](contract/0.385.md)) | none |
 | `skills/state` | pai-skills, `pai` | pai-cloud as `pai` | pai-cloud: the skills page's off, camera and seen_more yeses, Share and the reports' skills field, its answers taken from `pai-skills.service` as `pai` alone where that user is (#10709, on first/brain-v3; `pai_skills::kept`) | none: pai-cloud read pai-skills' state folder before, and its unit can no longer see it |
@@ -862,8 +862,8 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `npu/look`, `npu/asd`, `npu/body`, `npu/activity` | pai-npu, `pai` | pai-eyes as `pai` | pai-eyes | none |
 | `npu/app` | pai-npu, `pai` | pai-control as `pai` | pai-control | none |
 | `ears/somebody` | pai-ears, `pai` | pai-hear as `pai` | pai-hear, at each pause of a line, with the line's own sound ([contract 0.306](contract/0.306.md)) | none: it is new |
-| `voices/whose` | pai-same-voice, `pai` | pai-hear as `pai` | pai-hear, once for each line, with the start of its sound ([contract 0.332](contract/0.332.md)) | the old voice's own child, `pai-same-voice serve` |
-| `hearing/open` | pai-hear, `pai` | pai-control as `pai` | pai-control, when a paired computer asks for a turn ([contract 0.316](contract/0.316.md)) | `turn: start` on the old voice's `say.sock`, once `pai-control` asks here |
+| `voices/whose` | pai-same-voice, `pai` | pai-hear as `pai` | pai-hear, once for each line, with the start of its sound ([contract 0.332](contract/0.332.md)) | none |
+| `hearing/open` | pai-hear, `pai` | pai-control as `pai` | pai-control, when a paired computer asks for a turn ([contract 0.316](contract/0.316.md)) | none |
 | `camera/reauthorize` | pai-eyes-camera-helper, root | pai-eyes as `pai` | pai-eyes | none: `camera.sock` is gone (#11729) |
 
 A test's servers (`bind_private_for_test`) and the virtual lamp's stand-ins
@@ -976,8 +976,8 @@ pai-skills, pai-expression, pai-tasks, pai-memory and
 pai-bridge) with `pai-sim units run BUS PROGRAM [ARG...]`, which writes the
 row, with the unit and user from the same product unit file, and becomes the
 part; `pai-sim units started BUS PID PROGRAM` writes one that runs already. A pai-sim that sets a reminder in
-the schedule as the voice does (a scene's `remind`) writes itself as
-pai-voice the same way. Each change reads the table,
+the schedule as the mind does (a scene's `remind`) writes itself as
+pai-mind the same way. Each change reads the table,
 changes it and writes it back holding a lock (`sim-units.lock` beside it),
 so no launcher's row is lost to another's. Every part finds it by the bus
 root it is given already, so nobody is told where it is (no setting). A row
@@ -1021,17 +1021,17 @@ The last column distinguishes working features from plans.
 | Design goal | How the bus meets it | In the crate |
 |---|---|---|
 | Names are `/`-separated lower-case tokens with underscores, grouped by the part the data comes from and named for the data, never for who uses it | Examples include `mic2/audio`, `camera/image`, `body/joint_states`. The `.` separator and `-` in a token are refused, in a publisher's or subscriber's name too | Yes |
-| Check that both programs expect the same message type | Each topic carries a declaration written by its publisher (type name, kind, how often, how long a value lasts). A subscriber names the type it expects and is refused another. The types are Rust structures in one shared crate, sent as JSON | Yes. The bus compares names and does not check a payload against its type. The types of the first topics are in `pai-msgs` ([msgs.md](msgs.md)), and the parts publish with them: the voice's `voice/*` below, the body's, the ears', Controls' and the others' |
+| Check that both programs expect the same message type | Each topic carries a declaration written by its publisher (type name, kind, how often, how long a value lasts). A subscriber names the type it expects and is refused another. The types are Rust structures in one shared crate, sent as JSON | Yes. The bus compares names and does not check a payload against its type. The types of the first topics are in `pai-msgs` ([msgs.md](msgs.md)), and the parts publish with them: the hearing's, the speech's, the body's, the ears', Controls' and the others' |
 | Keep messages flowing if another program stops | The filesystem is the registry and each message goes straight to each subscriber's socket | Yes |
 | A bounded queue per subscriber, so that one slow subscriber cannot hold the publisher or the others | A full queue drops the newest message for that reader and counts the drop | Yes |
 | New subscribers need the current state | The `latest` kind: the newest value is kept and read by a late joiner. It also outlives its publisher | Yes |
-| Liveliness and deadline: a publisher must show it is alive, a topic may promise a period, and missing either raises an event | Each publisher keeps a small entry it refreshes; the subscriber's library reports "the source has gone" and "this is late". This is how a part says whether it is ready | Yes: `pubs/`, a lease of 3 s, `Notice`. A subscriber is told when it asks, not called. The publishers call `alive()` between messages: the voice (`bus_out.rs`), the body, the ears, Controls, Expression, the eyes and the others |
+| Liveliness and deadline: a publisher must show it is alive, a topic may promise a period, and missing either raises an event | Each publisher keeps a small entry it refreshes; the subscriber's library reports "the source has gone" and "this is late". This is how a part says whether it is ready | Yes: `pubs/`, a lease of 3 s, `Notice`. A subscriber is told when it asks, not called. The publishers call `alive()` between messages: the body, the ears, Controls, Expression, the eyes and the others |
 | Limit the lifetime of a message | The header says how long the value lasts. `recv` skips expired messages and counts them. A kept value is returned marked `expired` | Yes |
 | The graph: any tool can list topics, their types, who publishes and who subscribes | `pai-bus info TOPIC` and `pai-bus hz TOPIC` beside the tools there are | Yes, and `topics` shows each type. The same from a program: `Bus::declaration`, `publishers`, `subscribers`. Nothing says when the graph changes: a tool asks again |
 | Topics and services | A topic shares news. [Services](#topics-and-services) use request and reply pairs. A long job (the library's *action*) is two services and three topics under one name: feedback, a result and a snapshot of active goals. Brain v3 uses only the [two kinds](#brain-v3-two-kinds-on-the-bus) | Both kinds, and the long job built from them, are in the bus library. Existing sockets remain while callers move. |
 | Recordings store each message's type and when it was sent and received | `record` and `replay` exist; the type name is to be stored with each topic | Yes: a recording holds each topic's declaration and each message's type and send time, and `replay` declares the topic again. The time a message was received is not stored |
 | Track who is here with permanent person IDs, temporary face and voice IDs and five levels of engagement | The eyes and voice could share what they know about people (`humans/...`). Engagement is what "is this said to me?" needs ([attention.md](attention.md)) | No |
-| Several requesters, one actuator: priorities and time limits at the actuator's owner | For the ring, the servos and the speaker: the owner arbitrates, and a request that is not renewed lapses | The ring's light, with `PAI_LIGHT_REQUESTS=on` (#940); not the servos or the speaker yet |
+| Several requesters, one actuator: priorities and time limits at the actuator's owner | For the ring, the servos and the speaker: the owner arbitrates, and a request that is not renewed lapses | Yes: `pai-act` gives each its turn by rank, and `pai-light`, `pai-body` and `pai-speak` hold what they were given and let it lapse |
 
 The bus runs on one machine with one clock. Topic names and delivery
 settings are fixed. Programs use the shared message types directly.
@@ -1048,12 +1048,12 @@ of each, and its kind and period as a declaration, are in
 
 | Topic | What it carries | Kind | Published by | How often |
 |---|---|---|---|---|
-| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop`, and for `pai-hear`, which reads from it what is said over that voice. It is told just before the block of `mic2/audio` it goes with | stream | The voice, with `mic2/audio` | 50 a second |
-| `speaker/play` | The lamp's own sound, to be played, and "drop the rest" (0.252) | stream | `pai-speak`, not built yet | 50 a second while it speaks |
-| `speaker/played` | What of it was heard, and when, and how it ended (0.252) | stream | `pai-sound`, not built yet | 50 a second while it speaks |
+| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop` and `pai-name`, and for `pai-hear`, which reads from it what is said over that voice. It is told just before the block of `mic2/audio` it goes with | stream | `pai-sound`, with `mic2/audio` | 50 a second |
+| `speaker/play` | The lamp's own sound, to be played, and "drop the rest" (0.252) | stream | `pai-speak` | 50 a second while it speaks |
+| `speaker/played` | What of it was heard, and when, and how it ended (0.252) | stream | `pai-sound` | 50 a second while it speaks |
 | `mic1/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: the plain microphone in the base. No program on the lamp reads it, and the product leaves it off | stream | The ears, with `PAI_BUS_AUDIO=on` in their unit and the senses open ([ears.md](ears.md)) | 50 a second |
-| `mic2/audio` | The same of the voice board's microphone: what the voice hears after its echo canceller | stream | The voice, only with `PAI_BUS=on` and `PAI_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus | 50 a second |
-| `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for take a look's picture (#10152, always since #10242; subscriber `voice_look`, only while a look waits, which the eyes take as a look pending; [second-voice.md](second-voice.md)) and by pai-seen, and by pai-control's fast camera stream (subscriber `control`, only while a computer's stream runs, #10547), and by pai-bridge's `camera/jpeg` (its kept message, `Bus::latest`, at each look while a kit client subscribes, the kit is on, the lamp is not private and the ring shows its mark: the PM's c7719145864 ruling 2; [developer-kit-product.md](developer-kit-product.md)) | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
+| `mic2/audio` | The same of the voice board's microphone: what is left after the echo canceller, for `pai-hear` | stream | `pai-sound`, always (`crates/sound/src/serve.rs`) | 50 a second |
+| `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by pai-seen, and by pai-control's fast camera stream (subscriber `control`, only while a computer's stream runs, #10547), and by pai-bridge's `camera/jpeg` (its kept message, `Bus::latest`, at each look while a kit client subscribes, the kit is on, the slide is open and the lamp isn't muted; [developer-kit-product.md](developer-kit-product.md)) | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
 | `body/joint_states` | Position, speed and load of each joint | latched | Body | 10 to 20 a second |
 | `humans/faces/tracked` | The faces in view: a passing id, where, and whether it is turned to the lamp | latched | Eyes | With each look |
 | `humans/hands/tracked` | A hand in view: where, how wide, open or not, and how sure; never the picture | stream | Eyes, only while a hand is wanted, from their hands on the NPU (eyes.md, "Gestures") | One a look while a hand is wanted and seen |
@@ -1063,44 +1063,44 @@ of each, and its kind and period as a declaration, are in
 | `humans/familiar` | How familiar the remembered person at the lamp is, as a level, with no name | latched | Eyes, while `seen/opt_in` says yes (#1670) | At each recognition, every 2 s; `null` once, at once, when visits stop |
 | `seen/opt_in` | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it, yes or no, with no name or time (`SeenOptIn`, [msgs.md](msgs.md)). Read by the eyes, which count visits only while it says yes, from `pai-seen`'s service as `pai` alone ("Writers checked"; until #10152's topic rule, a file `pai-seen` kept for the eyes' unit) | latched | `pai-seen` ([seen.md](seen.md#the-opt-in-on-the-bus)) | Once a second and at once on a change, each good for 3 s; no once as it stops |
 | `humans/seems` | How the near face seems, as a kind and a confidence. Nothing says or reads it now ([eyes.md](eyes.md), "How the person at the lamp seems: taken out") (#1671) | latched | Nothing since 24 Dec 2026 (Eyes before) | Never |
-| `humans/doing_now` | What the person at the desk is doing now, as the lamp's own eyes read it: `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none`, and a confidence; stays on the lamp, and nothing reads it yet (#10529, eyes.md) | latched | Eyes, with `PAI_EYES_NPU`'s `,activity` and the seen-activity yes (#10529) | Every 5 s while a face is in view |
+| `humans/doing_now` | What the person at the desk is doing now, as the lamp's own eyes read it: `working`, `reading`, `eating`, `drinking`, `on_a_call`, `resting` or `none`, and a confidence; stays on the lamp; `pai-world` reads it (#10529, eyes.md) | latched | Eyes, with `PAI_EYES_NPU`'s `,activity` and the seen-activity yes (#10529) | Every 5 s while a face is in view |
 | `humans/doing` | What the person at the desk was last seen doing this sitting: seconds since a drink, eating or a stretch was seen (with `PAI_SEEN_BREAK_IS_STANDING=on`, the break since their return from a stand-up, not a stretch; from the desk arrival when none was, so always said), the last seen and how sure (#6543) | latched | `pai-seen` ([seen.md](seen.md), #6543 phase 2) | Every 30 s while a sitting lasts, and at once after a burst that saw something; each good for 90 s; begun again on `room/stood_up` |
 | `humans/doing_seen` | One activity newly seen, drinking, eating or a break, and how sure (#6543) | event | `pai-seen` ([seen.md](seen.md), #6543 phase 2) | Once for each kind newly seen, not seen in the burst before |
 | `humans/posture` | How the person at the desk has sat over the current window: its length, the share of samples read as bad, and the region most often bad (#6543) | latched | `pai-seen` ([seen.md](seen.md#phase-3-posture), #6543 phase 3; off unless `PAI_SEEN_POSTURE=on`) | Every 30 s while someone sits; each good for 90 s |
-| `voice/heard`, `voice/said` | What was heard and what was said, as text | stream | Voice | With each thing said |
-| `voice/state` | Resting, listening, thinking or speaking; with `PAI_SIMPLE_CALL=on`, a person's line is said resting until a call may make it the lamp's (#8875, second-voice.md). A line of the lamp's own that nobody asked for, or a computer's, is said speaking while it sounds, with `remark` (contract 0.286): it answers nobody, so no talk comes with it. `speaking` lasts as long as the sound (0.455). In a silence before its next words, or while it lets somebody talk, it says `thinking` or `listening`, with `holds`, and never `resting`. A hum, a breath or a skill's sound is not said | latched | Voice | When it changes, and once a second |
-| `voice/turn` | A turn's verdict: its request, and whether it was `answered` or its answer `held_back` as not said to the lamp, as the voice's journal says it (#1155, [policy.md](policy.md#the-quiet-counts-talk-to-the-lamp-1155)) | stream | Voice, on the bus as `room/state` is | Once for each turn the rule judged, as its answer is let out or held back; again, `held_back`, when the model declines the line (`not_for_me`) |
-| `voice/decision` | What the lamp decided on a turn (#7267, `VoiceDecision`): `answered` with the functions it called (names only, at most 8, each at most 40 bytes); `handed` with the task's number, the engine it goes to (always named, 1..32 lowercase letters, digits or `_`), and its stage (`prepared`, `started`, `declined`); `held_back`; or `error` with a short code name. With `first_reply_ms` (words heard to first answer audio) and `host_request` (the earlier request it steers or joins) when known; a request may have several, the latest per request wins. Names and numbers only, never words | stream | The second voice, on the bus as `voice/turn` is | `answered` once a turn its model finished (or declined after a tool ran), with that turn's tools; `held_back` as `voice/turn` says it; `handed` once at each step of a hand-over: prepared, started (the yes taken in code, or the model's confirm), declined (the person's no, or a corrected ask replacing it); a turn that handed work over then ends as that hand-over with its tools and time added, never `answered`, so the latest per request still shows it |
-| `voice/exchange` | A turn's exchange with the second voice's model (#9211, `VoiceExchange`): its request, each tool it called in the order called (names only on the bus, at most 16), and its stages' times as the session's `answer_stages` has them (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`). Never words on the bus: the line sent, the reply and each call's arguments and result (each at most 2,048 bytes, cut on a whole character, saying so)go nowhere. The Gemini Live route has none: its words heard and said are `voice/heard` and `voice/said` | stream | The second voice, with the bus on | Once a turn the lamp answered or that failed on its way, as it ends; none for a line held back or declined |
+| `voice/heard`, `voice/said` | What was heard and what was said, as text | stream | Nobody on the lamp since `pai-voice` has no unit: `pai-bridge` makes both for released programs, and `pai-skills` the first for its skills, from `hearing/line` and `voice/line` | With each thing said |
+| `voice/state` | Resting, listening, thinking or speaking; with `PAI_SIMPLE_CALL=on`, a person's line is said resting until a call may make it the lamp's (#8875, second-voice.md). A line of the lamp's own that nobody asked for, or a computer's, is said speaking while it sounds, with `remark` (contract 0.286): it answers nobody, so no talk comes with it. `speaking` lasts as long as the sound (0.455). In a silence before its next words, or while it lets somebody talk, it says `thinking` or `listening`, with `holds`, and never `resting`. A hum, a breath or a skill's sound is not said | latched | `pai-speak` | When it changes, and once a second |
+| `voice/turn` | A turn's verdict: its request, and whether it was `answered` or its answer `held_back` as not said to the lamp, as the voice's journal says it (#1155, [policy.md](policy.md#the-quiet-counts-talk-to-the-lamp-1155)) | stream | Nobody: only the old voice said it. Whom a line was for is on `call/verdict` | Once for each turn the rule judged, as its answer is let out or held back; again, `held_back`, when the model declines the line (`not_for_me`) |
+| `voice/decision` | What the lamp decided on a turn (#7267, `VoiceDecision`): `answered` with the functions it called (names only, at most 8, each at most 40 bytes); `handed` with the task's number, the engine it goes to (always named, 1..32 lowercase letters, digits or `_`), and its stage (`prepared`, `started`, `declined`); `held_back`; or `error` with a short code name. With `first_reply_ms` (words heard to first answer audio) and `host_request` (the earlier request it steers or joins) when known; a request may have several, the latest per request wins. Names and numbers only, never words | stream | Nobody: only the old voice said it. What the mind decided is on `mind/decision` | `answered` once a turn its model finished (or declined after a tool ran), with that turn's tools; `held_back` as `voice/turn` says it; `handed` once at each step of a hand-over: prepared, started (the yes taken in code, or the model's confirm), declined (the person's no, or a corrected ask replacing it); a turn that handed work over then ends as that hand-over with its tools and time added, never `answered`, so the latest per request still shows it |
+| `voice/exchange` | A turn's exchange with the second voice's model (#9211, `VoiceExchange`): its request, each tool it called in the order called (names only on the bus, at most 16), and its stages' times as the session's `answer_stages` has them (`words_ms`, `cue_ms`, `chat_first_ms`, `first_answer_audio_ms`). Never words on the bus: the line sent, the reply and each call's arguments and result (each at most 2,048 bytes, cut on a whole character, saying so)go nowhere. The Gemini Live route has none: its words heard and said are `voice/heard` and `voice/said` | stream | Nobody: only the old voice said it | Once a turn the lamp answered or that failed on its way, as it ends; none for a line held back or declined |
 | `voice/tone` | How a line sounded against the person's own way of speaking: its request, its arousal (calm -1 to lively +1, from its prosody), how sure, and its valence (down -1 to glad +1, from its words, when a word says it). Numbers only | stream | Legacy topic, no current publisher | No scheduled events |
 | `memory/forgot` | Memory has forgotten everything under a person, asked by the app or by voice: their id only, or none for every person ([memory.md](memory.md#forgets-told-on-the-bus-memoryforgot)) | event | Memory, with `--bus-root` | Once a forget |
 | `memory/forgot_one` | Memory was asked to forget one thing and is done, whether or not it held any of it (contract 0.108): nothing in it, never what it was about ([memory.md](memory.md#forgets-told-on-the-bus-memoryforgot)) | event | Memory, with `--bus-root` | Once a forget of one thing |
 | `memory/pages` | How often each of memory's pages was written, and memory's run (contract 0.115): numbers only ([memory.md](memory.md#forgets-told-on-the-bus-memoryforgot)) | latched | Memory, with `--bus-root` | On a change and once a second |
 | `memory/today`, `memory/week` | Today's page with what the room asked of the lamp, and the seven days before it (contract 0.150). People's words: on the lamp only, never a skill's ([memory.md](memory.md#what-is-remembered-told-on-the-bus)) | latched | Memory, with `--bus-root` | On a change |
 | `memory/people/<person>` | What is known of one person, on their own topic (contract 0.150). On the lamp only, never a skill's ([memory.md](memory.md#what-is-remembered-told-on-the-bus)) | latched | Memory, with `--bus-root` | On a change |
-| `voice/link` | Whether the provider can be reached | latched | Voice, with `PAI_BUS=on` (#830): unavailable once down for 5 s, reason `transport` | Once a second |
+| `voice/link` | Whether the provider can be reached | latched | Nobody: only the old voice said it. Each part says on `diagnostics` how it is | Once a second |
 | `robot/online` | Whether the lamp can reach the internet, worked out from the parts' links | latched | Health, with `--online on` (#830) | Once a second |
 | `relay/near` | The nearer addresses of the relay's services, as the relay told `pai-cloud` (contract 0.309, [cloud.md](cloud.md#the-relays-nearer-servers-relaynear)) | latched | `pai-cloud`, once the relay has answered. `pai-mind`, `pai-speak` and `pai-hear` read it (`pai_ipc::near`), from `pai-cloud.service` alone | Every 10 s, good for 30 s |
-| `room/state` | Quiet or busy | latched | Voice, later the situation | When it changes, and once a second |
+| `room/state` | Quiet or busy | latched | Nobody on the lamp: the room is in `world/state`, and `pai-bridge` makes this from it for released programs | When it changes, and once a second |
 | `room/presence` | Whether anyone is at the lamp: someone (a face seen within 20 s) and someone now (within 5 s), or nobody for how long; a face counts when the detector is sure of it (0.70) or it is near (0.10 of the picture tall), a sure body in view holds someone a face showed, and a room the body runs see empty ends `someone` 3.5 s after a face that left with no body seen after it, 5 s after a body seen after the face, and only at 20 s after a body that held someone alone or in a dark picture (#1677, [presence.md](presence.md)) | latched | Eyes, with `PAI_PRESENCE=on` | Once a second while they look, and at once when someone comes or goes, or is no longer seen now or seen now again; each good for 3 s |
 | `room/activity` | What the face at the desk shows: at the desk, leaning in, head down, or away, with how long and the sitting's length (#1678, [eyes.md](eyes.md)) | latched | Eyes, with `PAI_ACTIVITY=on` | Once a second while they look, and on a change; each good for 3 s |
 | `room/stood_up` | Someone at the desk stood up and left, and the sitting's length (#1678) | event | Eyes, with `PAI_ACTIVITY=on` | Once each time |
 | `eyes/light` | How light the camera's picture is: the mean luma of the picture each look is made from, one number, never the picture ([eyes.md](eyes.md), "A dark picture") | latched | Eyes, with `PAI_BUS=on` | At the first look after the camera opens, then once a second and at once on a change of a fifth or more; nothing while it is shut |
-| `voice/camera_permit` | Whether the camera may be open: the voice's yes or no (`CameraPermit`, [msgs.md](msgs.md)). Read by pai-bridge alone; the eyes, pai-thought and pai-world go by `gate/senses` | latched | Voice, while it is given eyes (`PAI_EYES_PERMIT_SOCKET`; `body_link.rs`, `EyesLink`) | Twice a second while the microphone is permitted; a no once, at once |
+| `voice/camera_permit` | Whether the camera may be open: the old voice's yes or no (`CameraPermit`, [msgs.md](msgs.md)). Read by nobody; pai-bridge, the eyes, pai-thought and pai-world go by `gate/senses` | latched | Nobody: only the old voice said it | Twice a second while the microphone is permitted; a no once, at once |
 | `consent/state` | The lamp's yeses (face expressions, room sounds, seen activity), each as `pai_msgs::consent::allowed` reads its file in the consent folder, with a kept no, who kept it, when, and whether there is a file (`ConsentState`, [msgs.md](msgs.md)). Read from `pai-setup-settings.service` as root alone ("Writers checked"), never from the folder or the kept file; none, run out or unreadable is no ([onboarding.md](onboarding.md), "The yeses on the bus") | latched | `pai-setup settings` (`consent_out.rs`), every writer's change seen by a watch on the folder | At once on a change (three times, 10 ms apart) and once a second; each good for 3 s |
-| `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). It says `permitted` only while the voice's own reading and a fresh `gate/senses` from `pai-gate.service` both say open (contract 0.29). Read by `pai-seen` and the voice's own parts; every other reader goes by `gate/senses` since 26 Dec 2026 | latched | Voice, only with `PAI_PRIVACY_CONTROLS=on` or `no-slide` (`on` in the product; `privacy_bus.rs`) | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
+| `voice/privacy` | Whether the microphones may capture now: a lease from the voice's privacy worker with its controller, microphone generation, whether the switch is closed (or unknown), and when it expires, at most 50 ms on (`MicrophonePrivacy`, [msgs.md](msgs.md)). It says `permitted` only while the voice's own reading and a fresh `gate/senses` from `pai-gate.service` both say open (contract 0.29). Read by nobody on the lamp; every part goes by `gate/senses` | latched | Nobody: only the old voice said it | On each change, and again once 10 ms have passed: about 56 a second through a turn on lamp-52e6 (stable 8670, 30 Oct), the busiest topic after the sound |
 | `account/state` | Whether this lamp's login is no longer accepted, and for how long (`AccountState`, [msgs.md](msgs.md)) | latched | `pai-cloud`, with `PAI_SERVICES=on` | When it changes, and every 5 s |
 | `character/energy` | How lively the lamp moves, 1 to 5, kept with the character words (`Energy`, [msgs.md](msgs.md), #6893) | latched | `pai-cloud`, always (inert data) | On a change (file read every 0.5 s, #7438), else every 5 s |
 | `light/command`, `light/state` | The light asked for, and the person's own light the ring has taken, whatever is shown over it | latched | `pai-light`, for every ask it takes from `pai-act` on `light/call`; `pai-bridge` for a developer's program only while `pai-act` is away; the ring's owner | When it changes, and once a second |
 | `light/test`, `light/drawn` | A self-test's colour, shown for 2 s at most; the light the ring actually drew | latched | The self-test; the ring's owner | Asked once a colour; drawn when it changes, and once a second |
-| `light/request` | A light asked for that lapses, with its asker, priority and time, how it moves (`pattern`: breathe, candle or one pulse, #940), how slowly it is faded into (`fade_ms`, #1677), and its own `id` and `cause` if it wants an outcome (contract 0.23) | event | Skills and other parts (`pai-cloud`'s preview, [cloud.md](cloud.md)) | Asked, and asked again to keep it, at most 30 s ahead |
+| `light/request` | A light asked for that lapses, with its asker, priority and time, how it moves (`pattern`: breathe, candle or one pulse, #940), how slowly it is faded into (`fade_ms`, #1677), and its own `id` and `cause` if it wants an outcome (contract 0.23) | event | `pai-act` alone: every other part asks it | Asked, and asked again to keep it, at most 30 s ahead |
 | `light/reached` | A requested light the ring has shown at rest for 350 ms, with its asker (#1146) | event | The ring's owner, with `PAI_LIGHT_REQUESTS=on` | When a request's light has been shown 350 ms, and again after each renewal while it is; never inside a turn |
-| `light/mark` | A computer seeing or hearing through the lamp: its asker, `camera` or `microphone`, and a `blink` for a snapshot ([control.md](control.md), "The camera"); and pai-bridge's camera mark while a kit client reads `camera/jpeg` (asker `bridge:camera`, [developer-kit-product.md](developer-kit-product.md)) | event | `pai-control`; `pai-seen`; `pai-bridge` (source `bridge`) | Each second while a stream runs, at most 3 s ahead; once for a snapshot; `pai-seen`, once for each frame it would send, 1 s ahead, and again each second while not drawn; `pai-bridge`, each second, 2 s ahead, while `camera/jpeg` has a client, the kit is on and the lamp is not private |
-| `light/mark_drawn` | The ring drew an asker's mark: its `source` and when, on the boot's clock | event | the voice's ring worker | At most every 250 ms each, only after a frame with the mark is shown |
+| `light/mark` | A computer seeing or hearing through the lamp: its asker, `camera` or `microphone`, and a `blink` for a snapshot ([control.md](control.md), "The camera"); and pai-bridge's camera mark while a kit client reads `camera/jpeg` (asker `bridge:camera`, [developer-kit-product.md](developer-kit-product.md)) | event | Nobody: the red dot was removed on 23 Dec 2026 | Each second while a stream runs, at most 3 s ahead; once for a snapshot; `pai-seen`, once for each frame it would send, 1 s ahead, and again each second while not drawn; `pai-bridge`, each second, 2 s ahead, while `camera/jpeg` has a client, the kit is on and the lamp is not private |
+| `light/mark_drawn` | The ring drew an asker's mark: its `source` and when, on the boot's clock | event | Nobody: no mark is drawn any more | At most every 250 ms each, only after a frame with the mark is shown |
 | `light/show` | What the ring shows at rest, as `pai-light` settled it ([light.md](light.md)): the person's light, and the one request over it (contract 0.28) | latched, good for 3 s | `pai-light` | When it changes, and once a second |
 | `light/outranked` | A request the ring holds but doesn't show: its asker, and `by`, the asker shown over it or `person` (#940) | event | `pai-light` | When it is taken hidden, loses its place, or what is over it changes, and again after each renewal while it stays hidden |
 | `diagnostics` | Each part's health: ok, warning, error or stale | stream | Every part | Once a second |
-| `policy/decisions` | What the policy decided, with the probability and each judgement behind it, and whether it is only watching ([policy.md](policy.md)) | stream | The policy | With each thing heard |
+| `policy/decisions` | What the policy decided, with the probability and each judgement behind it, and whether it is only watching ([policy.md](policy.md)) | stream | `pai-act`, until 10 January 2027 ([contract 0.81](contract/0.81.md)) | Once for each request's turn |
 
 ## On the lamp
 
@@ -1120,19 +1120,19 @@ written by each and read by the other, one message of 58,955 bytes, and
 `hz` over twenty messages a tenth of a second apart (gaps of 103.6 ms on
 average and 105.1 at most, 0.2 ms old on arrival, none missed).
 
-The voice publishes `voice/state`, `voice/heard` and `voice/said` when
-its unit has `PAI_BUS=on` (`crates/voice/src/bus_out.rs`), each declared
+The old voice published `voice/state`, `voice/heard` and `voice/said` when
+its unit had `PAI_BUS=on` (`crates/voice/src/bus_out.rs`), each declared
 with its type from `pai-msgs`. The state comes when it changes and once a
 second (on the lamp: one a second, gaps of 1,000.9 ms on average, 0.2 ms
 old on arrival); `voice/said` carries the lamp's words a sentence at a time, with the
 number of the request it answered; `voice/heard` carries what was heard, on
 the second route one whole, finished message per line, with the number of
 the turn whose input began last before it, and between things
-said the voice says once a second that it is alive on them. Before it did,
+said the voice said once a second that it was alive on them. Before it did,
 their subscribers were told "no publisher is alive" before and after
 every sentence.
 
-The state is said from the voice's start, in every state (#9961). From
+`pai-speak` says `voice/state` now. The old voice said it from its start, in every state (#9961). From
 the start until a run says it, a thread of its own says `resting` once a
 second (`StartingState`): a start can take tens of seconds before any run
 publishes (lamp-dbda on 22140: 35 s, and Expression and Health heard
@@ -1165,47 +1165,47 @@ that owns it:
 
 | Topic | Published by | Read by |
 |---|---|---|
-| `room/state` | the voice's provider worker, on each change and once a second | the policy, and Expression |
-| `consent/state` | `pai-setup settings` (`consent_out.rs`), at each change to the consent folder and once a second ([onboarding.md](onboarding.md), "The yeses on the bus") | pai-eyes (the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in), pai-skills (where a face looks and what Mood felt, the desk cover) and pai-cloud (the skills page's desk cover, `seen_more_allowed`, #10709), from `pai-setup-settings.service` alone |
-| `room/presence` | the eyes, with `PAI_PRESENCE=on`, from their looks and `humans/bodies/tracked`: sight alone, and `pai-world` adds who was heard (contract 0.324) ([presence.md](presence.md)) | through `pai_msgs::HeldPresence` (20 s): `pai-seen`, `pai-world` (whose `here` is what `pai-skills` tells a skill under this name: Light out when you leave, Who was here, made skills, Keep watch); as said: peek (Messages, #1673, reads none) |
+| `room/state` | nobody on the lamp: `pai-world` judges the room itself | programs, for whom `pai-bridge` makes it from `world/state` |
+| `consent/state` | `pai-setup settings` (`consent_out.rs`), at each change to the consent folder and once a second ([onboarding.md](onboarding.md), "The yeses on the bus") | pai-eyes (the activity read), pai-ears (room sounds' classes, no-slide lamps), pai-seen (the opt-in), pai-skills (where a face looks and what Mood felt, the desk cover), pai-world and pai-mind, from `pai-setup-settings.service` alone |
+| `room/presence` | the eyes, with `PAI_PRESENCE=on`, from their looks and `humans/bodies/tracked`: sight alone, and `pai-world` adds who was heard (contract 0.324) ([presence.md](presence.md)) | through `pai_msgs::HeldPresence` (20 s): `pai-seen`, `pai-world` (whose `here` is what `pai-skills` tells a skill under this name: Light out when you leave, Who was here, made skills, Keep watch) |
 | `humans/bodies/tracked` | the eyes, MoveNet on the NPU (pai-npu's `pose` on the bus's private call `npu/body`) on each look's own picture, at most one each 100 ms, while `room/presence` says someone, which a sure body holds, or `world/state`'s `here` does, of one it only heard ([eyes.md](eyes.md), "The body in view") | the eyes' presence, read back off the bus as `eyes_presence`: a sure body holds `room/presence`'s someone for a person whose face is out of view, and runs that find nobody end its pause ([presence.md](presence.md)); the eyes' gestures (a wave, a raised hand, as they are built); a skill naming it in `[permissions] topics`, the private `body_pose` use (cloud.md) |
 | `humans/gestures` | the eyes, from their hands on the NPU, while a near face is seen ([eyes.md](eyes.md), "Gestures") | `pai-world`, for `world/state`'s `seen` and the `hand_raised` event ([world.md](world.md)); a skill names it in `[permissions]` |
 | `room/activity`, `room/stood_up` | the eyes, with `PAI_ACTIVITY=on`, from their looks ([eyes.md](eyes.md)) | `pai-skills`, for a skill on the lamp whose condition names it |
-| `humans/doing`, `humans/doing_seen`, `humans/posture` | `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet | `pai-world`, `humans/doing`, `humans/doing_more` and `humans/posture`, for `signals.desk` (contracts 0.314 and 0.317); memory, the policy and skills, each as it is built (#6543); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
-| `humans/doing_more` | `pai-seen` (`lamp_seen`), only with `PAI_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()` | nobody yet; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |
-| `voice/timing`, `voice/activity`, `voice/playout` | the voice, with `PAI_EXPRESSION_OUT=on` ([expression.md](expression.md), "What the voice says, as built") | Expression |
+| `humans/doing`, `humans/doing_seen`, `humans/posture` | `pai-seen` (`lamp_seen`), from pictures sent to be labelled (#6543); declared in `pai_msgs::doing_topics()`; `humans/doing` and `humans/doing_seen` published by `pai-seen` from phase 2, `humans/posture` by nobody yet | `pai-world`, `humans/doing`, `humans/doing_more` and `humans/posture`, for `signals.desk` (contracts 0.314 and 0.317); a skill names them in `[permissions] topics`, the `seen` use ([cloud.md](cloud.md)) |
+| `humans/doing_more` | `pai-seen` (`lamp_seen`), only with `PAI_SEEN_MORE_DOINGS=on`: tiredness, desk work as a coarse kind and celebrating, timed from the same bursts (#6543); declared in `pai_msgs::doing_topics()` | `pai-world`, for `signals.desk`; a skill names it in `[permissions] topics`, the `seen_more` use, apart from `seen` ([cloud.md](cloud.md)) |
+| `voice/timing`, `voice/activity`, `voice/playout` | nobody since `pai-voice` has no unit | Expression, which takes the lamp's words from `speaker/played` now |
 | `expression/rest_request` | `pai-skills`, with an enabled routine | Expression |
 | `expression/rest_state` | `pai-expression` | Skills' routine manager |
-| `output/caps` | `pai-voice` (its volume), with `PAI_OUTPUT_CAPS=on` | Voice's ring worker, with `PAI_OUTPUT_CAPS=on` |
-| `policy/decisions` | the policy ([policy.md](policy.md)) | the voice (the second route's policy and its holds, task news), `pai-skills`, the add-ons |
+| `output/caps` | `pai-sound` (its volume), with `PAI_OUTPUT_CAPS=on` | `pai-light`'s ring, with `PAI_OUTPUT_CAPS=on` |
+| `policy/decisions` | `pai-act`, until 10 January 2027 | no program of the lamp: the apps of the rc12 SDK |
 | `body/joint_states` | the body ([body.md](body.md), "On the bus") | Expression, the eyes; recorded to measure how the lamp moves |
-| `light/command` | `pai-light` ([light.md](light.md)), for every ask it takes from `pai-act`; `pai-bridge` for a developer's program only while `pai-act` is away | `pai-light` ([light.md](light.md)); the voice's ring worker while `pai-light` says nothing |
-| `light/state` | the voice's ring worker ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the actions program; `pai-cloud`; `pai-act` (what a `dim` goes down from); `pai-world` (the person's light kept from before a start, `self.light`) |
-| `name/heard` | `pai-name` (something like the lamp's name heard in `mic*/audio`, with how sure it is, from its first sign on, contract 0.342) | `pai-mind`, `pai-world`, `pai-hear` (the lamp was called in a line that was open already, 0.331), `pai-control`, the voice until it goes, and skills whose `skill.toml` names it (none shipped) |
+| `light/command` | `pai-light` ([light.md](light.md)), for every ask it takes from `pai-act`; `pai-bridge` for a developer's program only while `pai-act` is away | `pai-light` ([light.md](light.md)), its ring too; `pai-world` |
+| `light/state` | `pai-light`'s ring ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | `pai-cloud`; `pai-act` (what a `dim` goes down from); `pai-world` (the person's light kept from before a start, `self.light`) |
+| `name/heard` | `pai-name` (something like the lamp's name heard in `mic*/audio`, with how sure it is, from its first sign on, contract 0.342) | `pai-mind`, `pai-world`, `pai-hear` (the lamp was called in a line that was open already, 0.331), `pai-control`, and skills whose `skill.toml` names it (none shipped) |
 | `stop/heard` | `pai-stop`: "stop", "wait" or "hold on" heard in `mic2/over_voice`, never one the lamp is saying itself ([stop-word.md](stop-word.md)) | `pai-gate`: the motors held at once, and a stop with no `pai-mind` there (0.308). `pai-mind`: by the words, a stop, a pause or neither. `pai-hear`: reads the sound it was heard in ([contract 0.356](contract/0.356.md)) |
 | `voice/remarked` | No longer published (Brain v3: no program read it; its publisher was never used). | No expression response |
 | `voice/line` | `pai-speak` (formerly `pai-voice`), one for each line the lamp says: a reply once it has played out, or, when some of it was heard, as the line or the stop that cut it comes (`cut` when it was talked over or stopped: the words are then what the model wrote, not all of what was said; `scope: owner` when the owner was alone in view throughout, `voice/src/said_scope.rs`), a computer's or a skill's word-for-word `say` or a cached phrase, as it begins to play; one of the voice's own lines names itself in `own` and has no model or skill behind it (`turn_lost`, `offline`, `call_answered`, `reminder`, `care` with no text, …), a recording as it begins; `answers` is the heard line it was said to; a recording `pai-setup` asks for (the two Wi-Fi lines) has its words, `source: recording` and no `own` | pai-control, for `lamp.said` to a computer holding `speech` (a model reply needs the owner’s question and sole presence throughout speech, see [control.md](control.md)), pai-thought, which tells each line, with how long ago, in every moment for ten minutes, so the stream doesn't say it again; pai-mind's judge, which takes from it only that a hello or a remark plays, and for which ask ([call.md](call.md)) |
-| `voice/care` | the voice: its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody ([brain-v3-contract.md](brain-v3-contract.md)) | pai-mind; pai-body, for `still` |
-| `voice/now` | the voice: the id of the person's line it answers now, or none; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act, pai-mind, pai-world |
-| `voice/phrase` | the voice: when each marked phrase of the lamp's words starts at the speaker, and when those words end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act |
-| `voice/sentence` | the voice: where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-stop, pai-name, pai-mind |
-| `voice/saying` | `pai-speak`: each piece of what it says and where it lies in its sound, as that begins to come and once more with its end ([brain-v3-contract.md](brain-v3-contract.md)) | pai-stop, pai-name |
-| `light/test` | the self-test (#812) | the voice's ring worker |
-| `light/drawn` | the voice's ring worker, from its own write receipts ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the self-test; `pai-world`, for `self.light`'s `drawn` ([world.md](world.md)) |
-| `light/request` | `pai-cloud`, the app's preview ([cloud.md](cloud.md)); `pai-act`, an act's light ([act.md](act.md)) | `pai-light` ([light.md](light.md)) |
-| `light/reached` | the voice's ring worker, with `PAI_LIGHT_REQUESTS=on` ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | nothing yet; `pai-skills`, to wait for a skill's light before its look (#1146) |
-| `light/mark` | `pai-control`, while a computer streams the camera or the microphone, and once for each snapshot ([control.md](control.md), "The camera", "The microphone"); `pai-bridge`, while a kit client reads `camera/jpeg` (`bridge:camera`, [developer-kit-product.md](developer-kit-product.md)) | the voice's ring worker, whenever it has the bus: one small steady red dot over every face, a turn's included |
-| `light/mark_drawn` | the voice's ring worker, after each frame it shows with the mark | `pai-bridge`: a `camera/jpeg` frame is read and sent only within 1 s of one for `bridge:camera`, at or after its first ask ([developer-kit-product.md](developer-kit-product.md)) |
-| `light/show` | `pai-light` ([light.md](light.md)) | the voice's ring worker, from `pai-light.service` alone; `pai-world`, from `pai-light.service` alone, for `world/state`'s `self.light` ([world.md](world.md)); `pai-thought`, to tell each moment what the light shows now ([thought.md](thought.md)); `pai-act`, for the lamp's own record alone, as it reads `voice/line` too (contract 0.124, [act.md](act.md)) |
+| `voice/care` | nobody since `pai-voice` has no unit; it was its own line with a place to turn, for words that may mean self-harm, whether it says it after the next answer, whether it just did, and whether the lamp keeps still for somebody ([brain-v3-contract.md](brain-v3-contract.md)) | pai-mind; pai-body, for `still` |
+| `voice/now` | `pai-speak`: the id of the person's line it answers now, or none; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act, pai-expression, pai-light, pai-mind, pai-seen, pai-world |
+| `voice/phrase` | `pai-speak`: when each marked phrase of the lamp's words starts at the speaker, and when those words end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-act |
+| `voice/sentence` | nobody since `pai-voice` has no unit (`voice/saying` took its place): where each sentence of its answer lies in that answer's sound, as it begins to come and once more with its end; no words ([brain-v3-contract.md](brain-v3-contract.md)) | pai-stop, pai-name, pai-mind |
+| `voice/saying` | `pai-speak`: each piece of what it says and where it lies in its sound, as that begins to come and once more with its end ([brain-v3-contract.md](brain-v3-contract.md)) | pai-stop, pai-name, pai-mind |
+| `light/test` | the self-test (#812) | `pai-light`'s ring |
+| `light/drawn` | `pai-light`'s ring, from its own write receipts ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | the self-test; `pai-world`, for `self.light`'s `drawn` ([world.md](world.md)) |
+| `light/request` | `pai-act` alone, an act's light ([act.md](act.md)) | `pai-light` ([light.md](light.md)) |
+| `light/reached` | `pai-light`'s ring, with `PAI_LIGHT_REQUESTS=on` ([ring-choreography.md](ring-choreography.md), "The lamp's own light") | `pai-skills`, to wait for a skill's light before its look (#1146) |
+| `light/mark` | nobody since 23 Dec 2026, when the red dot was removed | nobody |
+| `light/mark_drawn` | nobody since 23 Dec 2026 | nobody: a `camera/jpeg` frame is sent while the kit is on, the slide is open and the lamp isn't muted ([developer-kit-product.md](developer-kit-product.md)) |
+| `light/show` | `pai-light` ([light.md](light.md)) | `pai-light`'s own ring, from `pai-light.service` alone; `pai-world`, from `pai-light.service` alone, for `world/state`'s `self.light` ([world.md](world.md)); `pai-act`, for the lamp's own record alone, as it reads `voice/line` too (contract 0.124, [act.md](act.md)) |
 | `light/outranked` | `pai-light` ([light.md](light.md)) | `pai-skills`, a run's own subscription: the run says what was over its light in its journal and at its give-back ([skills.md](skills.md)) |
 | `eyes/light` | the eyes, with `PAI_BUS=on` ([eyes.md](eyes.md), "A dark picture") | `pai-world`, its `dark` alone, for `world/state`'s `seen` ([world.md](world.md)); a skill may read it |
-| `diagnostics` | every part that says how it is: the voice, the eyes, the body, the policy, and the board through the health program | the health program; `pai-voice`, to know whether `pai-mind` runs |
+| `diagnostics` | every part that says how it is: the hearing, the speech, the eyes, the body and the others, and the board through the health program | the health program |
 | `robot/health`, `board/state` | the health program ([health.md](health.md)) | `pai-health`, the command; `pai-skills` (Not feeling well reads `robot/health`'s `level` and `quiet_ms`, [skills.md](skills.md)) |
 
-The policy also reads `voice/heard`, `voice/said`, `voice/state` and
-`humans/faces/tracked`.
+`pai-policy`, which also read `voice/heard`, `voice/said`, `voice/state` and
+`humans/faces/tracked`, is gone.
 
-The voice says how it is about once a second under the name `voice`: well
+`pai-hear` and `pai-speak` say how they are about once a second, as `hear` and `speak`. The old voice did as `voice`: well
 while it can reach the speech service or has lost it for under five
 seconds (it loses it for a second or two at every start and every
 renewal of its session), and otherwise `it cannot reach the speech
@@ -1220,9 +1220,9 @@ its `diagnostics`, and only with `--enable` may publish leased
 v3: no program read it.) It does not publish on
 the existing `light/command`. Their types, periods and
 lifespans are in [msgs.md](msgs.md), with the contract in
-[expression.md](expression.md). The voice publishes its three since
+[expression.md](expression.md). The old voice published its three from
 2026-10-14 when switched on. First has added Body's optional consumer;
-the light and the resumable Voice contract still need First's integration.
+Expression takes the lamp's words from `speaker/played` now, and asks its light on `act/request`.
 
 The task 18 catalogue option `resumable_voice: true` selects the additive
 `voice/progress` latest topic and `voice/sound` event topic in place of the
@@ -1255,12 +1255,12 @@ privacy and cancellation; declaring a topic grants no actuator authority.
 
 ## Optional output restrictions
 
-`output_caps_topics()` declares `output/caps`, an Actions-owned latest
+`output_caps_topics()` declares `output/caps`, a latest topic of `pai-sound`'s: an
 `OutputCaps` snapshot every second with a three-second admission lifespan.
 It contains a persisted revision and up to eight source-owned light/volume
-ceilings. With `PAI_OUTPUT_CAPS=on`, Actions publishes the full set, including
-an empty set after release, and Voice's ring worker consumes it for ordinary
-light output. Actions applies the volume ceiling itself. A lost heartbeat
+ceilings. With `PAI_OUTPUT_CAPS=on`, `pai-sound` publishes the full set, including
+an empty set after release, and `pai-light`'s ring consumes it for ordinary
+light output. `pai-sound` applies the volume ceiling itself. A lost heartbeat
 does not release an admitted restriction; unknown wall time retains it.
 Ceilings combine by minimum and do not grant output authority. Snapshot and
 nested entry fields are additive; the separate private Actions socket
@@ -1276,8 +1276,8 @@ the original catalogue and from Voice's physical privacy worker:
 
 | Topic | Kind | Published by | Intended readers |
 |---|---|---|---|
-| `controls/gesture` | event, 500 ms lifespan | `pai-controls` | Voice for Stop/SoftwareMute, body/output owners for Stop, Expression for Pet |
-| `controls/state` | latest, 100 ms period, 300 ms lifespan | `pai-controls` | The same owners for independently retained latest Stop/mute identities; observers for input faults and hold feedback; `pai-gate`, from the services that run `pai-controls` alone, as `pai` (its own, and a Reachy Mini's `pai-reachy-privacy`; "Writers checked"), as the slide it tells of opens every sense |
+| `controls/gesture` | event, 500 ms lifespan | `pai-controls` | `pai-world`, `pai-control`, and a skill whose trigger is the button |
+| `controls/state` | latest, 100 ms period, 300 ms lifespan | `pai-controls` | `pai-world` and the self-test; `pai-gate`, from the services that run `pai-controls` alone, as `pai` (its own, and a Reachy Mini's `pai-reachy-privacy`; "Writers checked"), as the slide it tells of opens every sense |
 
 The [message types](msgs.md#optional-controls-contracts) carry shared monotonic
 clock/boot stamps, a Controls session and increasing event identities. An event
@@ -1293,7 +1293,7 @@ observed on the lamp in this review.
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | pai-tasks for a scheduled skill, the mind to have a due reminder said ([0.177](contract/0.177.md)) and to do what is its own (`yours`, [0.382](contract/0.382.md)), the voice, to render its clip; the world view and the stream |
+| `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | pai-tasks for a scheduled skill, the mind to have a due reminder said ([0.177](contract/0.177.md)) and to do what is its own (`yours`, [0.382](contract/0.382.md)); the world view |
 | `schedule/next` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The world view, for `self.timers` ([0.189](contract/0.189.md)): upcoming timers, reminders and skills. Skills carry their name alone. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 
 The additive [`ScheduleDue` message](msgs.md#optional-schedule-contract)
@@ -1315,9 +1315,9 @@ Before considering speech, the consumer checks the current host boot and
 stamp, publisher identity and ordering, enabled/ready status, and expiry,
 then retrieves the exact `store_id`/`id`/`delivery` from that socket. This
 second check prevents a cancelled or superseded retained offer from being
-treated as current work. It acknowledges only confirmed completion. Voice
-remains the owner of privacy, turn admission and actual speaker output;
-this topic grants none of them. First owns that integration. The existing
+treated as current work. It acknowledges only confirmed completion. `pai-gate`
+owns privacy, `pai-act` the turns and `pai-speak` the words;
+this topic grants none of them. `pai-mind` is that consumer. The existing
 bus header clock, delivery statistics, lifespan grace and transport behavior
 are unchanged.
 
@@ -1328,7 +1328,7 @@ are unchanged.
 | `tasks/request` | event, no period, no lifespan | `pai-mind` and `pai-thought` (`pai_msgs::TasksRequest::WRITERS`), read by `pai-tasks` alone (contract 0.217): a skill on the robot, or work for the agent, to start at once, with its words, and the person's line it was asked in when there is one. It stays on the lamp, and no skill reads it ([tasks.md](tasks.md)) |
 | `tasks/progress` | latest, no period, no lifespan | `pai-tasks serve --progress` (contract 0.184): the work started since the lamp's start, open or ended, each with its number, how it stands (`started`, `done`, `failed`, `unsure`: nobody can tell whether it began ([0.281](contract/0.281.md)), `stopped`; `waits_for`: `person`), when the line that asked for it ended (`line_us`), that line's id, the ask that started it (`ask`), memory's id of who asked, what it is for (`goal`) its own last word (`note`: what it asks, or what came of it) and that word's number while who asked aloud has not been told it (`untold`, contract 0.261), and whether they asked to be told as it ends (`tell`, contract [0.363](contract/0.363.md)). Work from before the lamp's start stays while who asked aloud is owed it, its `line_us` 0. `stop_requested: true` withdraws the job's permission to act while a stop is unconfirmed. `why` names a failure before launch or `not_stopped` while a failed stop is owed. Told before the work is handed over. `since_us` is when that `pai-tasks` began. It stays on the lamp, and no skill reads it ([tasks.md](tasks.md#who-asked-for-the-work-tasksprogress)) |
 | `tasks/sign_in` | latest, no period, no lifespan | `pai-tasks serve --sign-in-by-code` (contract 0.235): how far signing a person's computer in has come, `none`, `starting`, `code`, `asking`, `answered`, `done` or `failed` with why; never its code or the account | `pai-world` |
-| `tasks/status` | latest, no period, no lifespan | `pai-tasks serve --progress` | The voice's task news, for a task newly settled (#560, [tasks.md](tasks.md), "Telling"). `pai-mind`, beside `tasks/progress`: how the agent of work going on was found, and when, for "How is it going?" |
+| `tasks/status` | latest, no period, no lifespan | `pai-tasks serve --progress` | `pai-control`, for a paired computer's task; `pai-world`; `pai-mind`, beside `tasks/progress`: how the agent of work going on was found, and when, for "How is it going?" |
 | `tasks/engines` | latest, no period, no lifespan | `pai-tasks serve --progress` (#10724 step 1): the lamp's default agent (the engine choice) and each direct engine's `ready`, `why` (a fixed list) and `since_unix_ms`, at start and on each change, looked at every 250 ms without reading a file ([tasks.md](tasks.md#brain-data-on-the-bus-10724-steps-1-2)) | `pai-mind`, for which agent it runs on, when somebody asks ([mind.md](mind.md), `status`); `pai-bus latest tasks/engines`. Names and numbers only, never the gateway's words. No skill may read it (`pai-skills` `NEVER_READ`) |
 | `agent/step` | event, no period, no lifespan | `pai-tasks serve`, `pai-skills` and `pai-cloud`, always (contract [0.340](contract/0.340.md)): one step of an agent's job, said once it is done by whoever did it: the words handed over, a tool or a phase it went on to, a question for leave, a skill started or called, a model asked, a stop, its end. Which job and which task, a name, how it went, milliseconds and bytes; never a word, a tool's arguments or its result ([tasks.md](tasks.md#what-an-agents-job-does-agentstep)). Off the job's path: a step tries a 64-step queue (`pai_ipc::receipts`), and a full queue or a slow bus drops the step, never the job. No skill may read it (`pai-skills` `NEVER_READ`) | Robot Monitor: "What its agents did, and where the seconds went" |
 
@@ -1345,10 +1345,10 @@ holds every task, so a subscriber that starts late has them all. Without
 |---|---|---|---|
 | `skills/events` | event, no period, no lifespan | `pai-skills` | `pai-stop` and `pai-mind`: whether a skill runs, so a stop is for it ([stop-word.md](stop-word.md), [call.md](call.md)). People and the lamp's app: what each physical skill did and why ([skills.md](skills.md)) |
 | `skills/tasks` | event, no period, no lifespan | `pai-tasks` (with `--progress`), `pai-skills` | None since `pai-peek` went (26 Dec 2026): each skill's `do.task` run, its engine and end, and its answer held for its gate, then told or dropped ([msgs.md](msgs.md) `SkillTask`) |
-| `skills/holds` | latest, no period, no lifespan | `pai-skills`, at a change and every 30 s while a hold is kept (#10709; `holds.json` in its runtime folder before) | `pai-skills` itself at its start, to take back a long held trigger and the nudges' limits on the same boot; the voice, for a skill's snooze, rest and last run (`skill_about`). Said `"unknown": true` when the holds can't be kept ([msgs.md](msgs.md) `SkillHolds`, [skills.md](skills.md), "A hold kept across a restart") |
+| `skills/holds` | latest, no period, no lifespan | `pai-skills`, at a change and every 30 s while a hold is kept (#10709; `holds.json` in its runtime folder before) | `pai-skills` itself at its start, to take back a long held trigger and the nudges' limits on the same boot. Said `"unknown": true` when the holds can't be kept ([msgs.md](msgs.md) `SkillHolds`, [skills.md](skills.md), "A hold kept across a restart") |
 | `skills/changed` | latest, 1 s, no lifespan | `pai-skills`, on a change and each second (contract 0.115) | `pai-schedule`, `pai-thought` and `pai-mind` ask `skills/brief` again when the count moved |
-| `skills/tools` | latest, no period, no lifespan | `pai-skills` with `--tools-dir`, once at its start (#10709) | The voice: the path of the skills' `tools.json`, read at each session and look (`tools::skills_catalog`); the file itself may be over the bus's cap ([msgs.md](msgs.md) `SkillTools`, [skills.md](skills.md), "Tools for the model") |
-| `skills/folder` | latest, no period, no lifespan | The manage helper (`pai-skills-manage@`, root) after each install, remove and request, for the product's folder alone, and lamp-update after each round, each only when the folder is not what the bus keeps (#10709; `pai_update::product_skills::say_folder`); `pai-skills say-folder` after a write by anything else (`deploy/sync-skills.sh`, a trial's copy). lamp-update's install says nothing: services stopped. Not writer-checked: the helper's template units can't be named (skills.md, "Not writer-checked") | `pai-skills`, which reads its folder again when the fingerprint said for its `--dir` changes, and looks at the folder itself while nothing is said or another folder is; the voice, for the skills folder it reads (`skill_words::installed_folder`): the product's whatever is said, a said path never read. The path and a fingerprint, never the files ([msgs.md](msgs.md) `SkillFolder`, [skills.md](skills.md), "The skills folder on the bus") |
+| `skills/tools` | latest, no period, no lifespan | `pai-skills` with `--tools-dir`, once at its start (#10709) | Nobody on the lamp since `pai-voice` has no unit: the path of the skills' `tools.json`; the file itself may be over the bus's cap ([msgs.md](msgs.md) `SkillTools`, [skills.md](skills.md), "Tools for the model") |
+| `skills/folder` | latest, no period, no lifespan | The manage helper (`pai-skills-manage@`, root) after each install, remove and request, for the product's folder alone, and lamp-update after each round, each only when the folder is not what the bus keeps (#10709; `pai_update::product_skills::say_folder`); `pai-skills say-folder` after a write by anything else (`deploy/sync-skills.sh`, a trial's copy). lamp-update's install says nothing: services stopped. Not writer-checked: the helper's template units can't be named (skills.md, "Not writer-checked") | `pai-skills`, which reads its folder again when the fingerprint said for its `--dir` changes, and looks at the folder itself while nothing is said or another folder is; lamp-update, to say it only when it changed. The path and a fingerprint, never the files ([msgs.md](msgs.md) `SkillFolder`, [skills.md](skills.md), "The skills folder on the bus") |
 | `skills/push_kept` | latest, no period, no lifespan | `pai-control` with `--bus-root`, once per skill push it keeps for the manage helper, after `push.json` and `package.tar` are written and before the helper is asked (#10709; `push::say_kept`); a say that fails refuses the push. Not writer-checked: the one-shot helper reads the kept value (skills.md, "The skill push on the bus") | The manage helper, for each `install_pushed` (`package::push_said`): a push of another SHA-256 said for its own `--push-dir` is refused; a value for another folder is passed over, never read; nothing said, the kept files alone, as before. The push folder and the package's SHA-256, never the files ([msgs.md](msgs.md) `SkillPush`, [skills.md](skills.md), "The skill push on the bus") |
 
 The [`SkillEvent` message](msgs.md#the-skills-contract) says one stage of a
@@ -1371,7 +1371,7 @@ These four went with `pai-addons`, the add-ons' judge, removed on `first/brain-v
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `voice/arrival` | event, no period, no lifespan | nobody since #2825 (`pai-voice` with `PAI_HELLO_ASKS_POLICY=on` before; the voice's own hello was removed) | The policy's hello question (`pai-policy --hello`) |
+| `voice/arrival` | event, no period, no lifespan | nobody since #2825 (`pai-voice` with `PAI_HELLO_ASKS_POLICY=on` before; the voice's own hello was removed) | nobody: `pai-policy` is gone |
 
 The [`VoiceArrival` message](msgs.md#the-arrival-contract) says that a
 hello is due and held, with counts and times only. The answer comes back on
@@ -1504,7 +1504,7 @@ words. The voice keeps no action history.
 
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
-| `voice/turn_record` | event, no period, no lifespan | `pai-voice` (serve mode, with `PAI_DOCTOR_TURNS=on`, off in every unit), one for each turn that finishes | `pai-control`, which tells it as `turns.finished` to a running app that holds `turns` ([apps.md](apps.md), "Lamp Doctor's grants") |
+| `voice/turn_record` | event, no period, no lifespan | nobody on a lamp: only the old voice wrote it (with `PAI_DOCTOR_TURNS=on`), one for each turn that finished | `pai-control`, which tells it as `turns.finished` to a running app that holds `turns` ([apps.md](apps.md), "Lamp Doctor's grants") |
 
 [`TurnRecord`](msgs.md): the turn's number, its time in whole minutes, heard to first sound in milliseconds, its outcome, counts (tool calls, timeouts, errors, words heard and said), yes/no signals, each failed call as a case (what it was to, how it failed, the HTTP status or the voice's fault category, the milliseconds waited, the request number) and the route and build. Every string in it is a name from a fixed list: it has no field for a word anyone said, a name or a speaker. The voice counts the words of its transcriptions as they pass and keeps none (`crates/voice/src/turn_ledger.rs`). The topic is made when the first turn finishes with the switch on, and nothing reads it unless an installed, running app holds `turns`. The failed calls of a turn happen in the second worker, a process of its own, which sends them to the coordinator as `ProviderOutput::Cases` just before the request's `TurnComplete`; the coordinator's ledger takes them into the record.
 

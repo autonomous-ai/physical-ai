@@ -24,13 +24,11 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks`, `pai-voice` |
+| `act/progress` | event | `pai-act`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind` |
 | `call/verdict` | kept | `pai-hear`, `pai-mind` |
-| `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
 | `hearing/line` | event | `pai-hear`, `pai-mind`, `pai-voice` |
-| `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
@@ -64,7 +62,6 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | It asks | Answered by |
 |---|---|
 | `camera/glimpse` | `pai-eyes` |
-| `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-eyes` |
 | `memory/forget` | `pai-memory` |
 | `memory/page` | `pai-memory` |
 | `memory/recall` | `pai-memory` |

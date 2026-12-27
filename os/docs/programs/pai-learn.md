@@ -20,7 +20,6 @@ It also has each day that is over written down, and each week: `pai-memory` give
 | Topic | Kind | Written by |
 |---|---|---|
 | `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `mind/thread` (not yet) | kept | not yet: `pai-mind` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -32,6 +31,7 @@ No topic.
 | It asks | Answered by |
 |---|---|
 | `memory/night` | `pai-memory` |
+| `memory/page` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
 | `memory/remember` | `pai-memory` |
 

@@ -37,7 +37,7 @@ It keeps timers, reminders and scheduled skills. On `schedule/due` it names the 
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-voice` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks` |
 
 | It asks | Answered by |
 |---|---|

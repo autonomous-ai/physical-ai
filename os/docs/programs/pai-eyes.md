@@ -48,7 +48,6 @@ From the hardware: the camera.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
 | `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/light` | – | `pai-world` |
 | `eyes/near` | – | `pai-voice` |
@@ -68,7 +67,6 @@ From the hardware: the camera.
 |---|---|
 | `camera/glimpse` | `pai-control`, `pai-mind`, `pai-thought` |
 | `camera/reauthorize` | no program |
-| `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
 | `eyes/known` | no program |
 | `eyes/photo` | no program |
 | `eyes/who` | `pai-act`, `pai-mind`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory` |

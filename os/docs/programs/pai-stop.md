@@ -33,7 +33,6 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 | `voice/playout` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/saying` | event | `pai-speak` |
-| `voice/sentence` | event | `pai-voice` |
 | `voice/state` | – | `pai-speak`, `pai-voice` |
 
 ## What it writes
