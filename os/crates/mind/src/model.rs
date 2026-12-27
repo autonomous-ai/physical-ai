@@ -1517,6 +1517,12 @@ impl Scripted {
             asked: Mutex::default(),
         })
     }
+    /// It goes on with these.
+    pub fn then(&self, more: Vec<Turn>) {
+        if let Ok(mut turns) = self.turns.lock() {
+            turns.extend(more);
+        }
+    }
     pub fn asked(&self) -> Vec<Asked> {
         self.asked
             .lock()
