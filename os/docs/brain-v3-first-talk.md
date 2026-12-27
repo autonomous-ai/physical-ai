@@ -21,7 +21,7 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 
 ## The contract
 
-- **`setup/meeting`**, new, kept: `{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`. Each of the four is the time it came true, or absent.
+- **`setup/meeting`**, new, kept: `{began_ms?, ended_ms?, greeted_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`. Each of the four is the time it came true, or absent.
 - **Who says it:** `pai-setup meeting`, a small service of `pai-setup`'s that waits on the bus as its `watch-reset` does. (`pai-setup` itself stops once setup is done.) It keeps the facts in `/var/lib/pai-setup/meeting.json`, so a restart asks nothing again. It reads `pai-world` alone, whose `world/state` has each of the four from its owner (somebody `near`, somebody `known`, `touch`, `heard.called_ms_ago`), so a fact that came true while it wasn't running isn't lost. It works out nothing. With all four true, the talk over and no update owed, it has nothing left to do and ends.
 - **The first talk is going on** from `began_ms` to `ended_ms`: from the first `conversation` on `world/events` after setup until a `world/state` newer than `began_ms` says `conversation_open` is false. `pai-world` says `conversation` only once a person has a part in it, so the lamp's own words in an empty room begin nothing (`conversation_open` is true for those too). Once, for good. A later talk about something still open is a talk as any other. There is no time limit, and nobody has to say "enough".
 - **The end is read from the kept state, never from an event,** so neither this service nor `pai-world` can miss it by starting again in the middle of a talk.
@@ -29,7 +29,7 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 - **`updating`** is true while the first update after setup is owed, by the file setup writes for it today.
 - **`world/state` carries it as `self.meeting`** while one of the four is open or `updating` is true, then no more. `pai-world` copies it, as it does the zone (0.190).
 - **Who speaks first:** the thinking, as for anything unprompted. It steps by its own clock while the lamp is awake, with nobody in view too, and asks for its moves itself. So the rise, the look around for a person and the invitation to sit are its own, from what it is told: it has just been set up, has met nobody and sees no face.
-- **The first update check** can finish without installing anything. An owed check alone says nothing about an update or a restart.
+- **The first hello** belongs to the thinking. Both minds learn when setup is saved and the open gate and advancing microphone input show that the lamp can hear a person. They are told so, and that whoever set the lamp up can't see it, until somebody there has heard its first words whole (`greeted_ms`) or the first talk begins. While `updating`, a fresh active round on `update/status` supplies the actual phase. The owed check alone promises no restart.
 - **What the person answers** goes to the talk, which has every function it needs: `remember_face {name}` for the name and the face, `set_setting` for the language, the voice and being named to others.
 
 ## What both minds are told
@@ -39,6 +39,10 @@ A few words, from the one function that already tells the talk and the thinking 
 > You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: who this is, their name and their face, so that you know them again tomorrow; you can keep a face once they have said their name and that you may; how it feels when somebody touches your head; how your own name, Lamp, sounds when somebody says it to you; what the person here looks like, close by.
 
 Once the first talk has begun, it starts `You are new here: this is your first talk with anybody, and everything is a first time.` After that talk, only what is still open is told, as a fact: `You have not yet learned anybody's face or had your head touched.` How long ago it was set up isn't told: a new lamp's clock may not be right yet.
+
+When the updater reports a check, the minds also hear this.
+
+> You are checking for an update.
 
 Nothing says what to ask, in which order, or when to stop.
 

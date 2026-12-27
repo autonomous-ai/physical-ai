@@ -13,6 +13,10 @@ pub struct SetupMeeting {
     /// That talk was over: once, for good.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_ms: Option<u64>,
+    /// The first words of its own that somebody there heard whole, once it could hear them: they know now
+    /// that it is there for them (contract 0.442).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greeted_ms: Option<u64>,
     /// A face was well in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen_ms: Option<u64>,

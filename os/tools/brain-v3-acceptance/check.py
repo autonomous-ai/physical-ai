@@ -58,6 +58,7 @@ SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
+SCENES += ("first-minute",)
 SCENES += ("come-back", "come-back-told", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
@@ -2429,6 +2430,30 @@ def scene_first_look(messages, report, args, requests):
 def scene_first_hey(messages, report, args, requests):
     """Hey Lamp gives words: the line is answered, spoken within 3 s."""
     answered_line(messages, report, args.line, requests)
+
+
+def scene_first_minute(messages, report, args, requests):
+    """A new lamp says hello by itself to whoever set it up: once it hears, within ten seconds of that, once, and it is kept that they heard it."""
+    hears = [m for m in on(messages, "world/state") if ((m.payload.get("self") or {}).get("first_start") or {}).get("hearing") == "listening"]
+    if not need(report, hears, "hears", "`world/state` with a lamp that hears"):
+        return
+    lines = heard_lines(messages)
+    if not need(report, lines, "their-line", "a heard line"):
+        return
+    came = next((m for m in events(messages, "arrived")), hears[0])
+    since = max(hears[0].at_us, came.at_us)
+    own = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and not m.payload.get("answers") and not m.payload.get("cut")]
+    report.check(len(own) == 1, "one-hello", f"{len(own)} lines of its own: {[m.payload.get('text') for m in own]}")
+    if not own:
+        return
+    began = [m for m in on(messages, "voice/state") if m.payload.get("state") == "speaking" and m.at_us <= own[0].at_us]
+    after_s = (began[-1].at_us - since) / 1e6 if began else None
+    report.check(after_s is not None and 0 <= after_s <= 10, "within-ten-seconds", f"its hello began {after_s} s after it heard and somebody was there")
+    kept = [m for m in on(messages, "setup/meeting") if m.payload.get("greeted_ms")]
+    report.check(bool(kept) and kept[0].at_us < lines[0].at_us, "kept", "that they heard it is kept before they say a word" if kept else "it was never kept")
+    cue = "is waiting to know whether they can talk to you"
+    told = [any(cue in t for t in texts(r)) for r in args.thought_requests or []]
+    report.check(any(told) and not told[-1], "told-and-then-no-more", f"told in {sum(told)} of {len(told)} steps, and in the last {'still' if told and told[-1] else 'not'}")
 
 
 def scene_new_lamp(messages, report, args, requests):
