@@ -264,7 +264,9 @@ kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một c�
 được xét, hay đang được trả lời với hiểu biết là việc ấy đã đến hạn, nó chưa được nhờ: "trà của tôi xong chưa?" hỏi đúng lúc ấy
 được trả lời trước. Trong căn phòng không bao giờ yên, nó chờ nhiều nhất 15 giây, rồi giọng nói nói nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và trước hết mô hình được
 hỏi, theo những từ đã nghe được, liệu người ta đã nhận được tin chưa: "có" thì thôi, còn lại thì vẫn nói. Cũng hỏi như vậy sau một câu trả lời đã biết việc ấy đến hạn ("Xong rồi!"), khi câu ấy đã nói xong. Lời chưa ai nghe từ nào thì lần nhờ sau được nói đúng như đã viết,
-trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng.
+dù phải nhờ bao nhiêu lần, trừ khi sau đó có lần quên hoặc đèn bị tắt tiếng. Chỉ viết lại khi điều cần nói đã khác: thêm hoặc bớt một việc,
+lời hay người có mặt đã đổi, đã nghe được một phần, hoặc lời chào trong đó đã được nói rồi. Lời đến sau khi hết lượt được giữ cho lượt sau,
+lượt ấy chờ nó; hẹn giờ và lời nhắc thì không chờ, được nói bằng câu đơn giản.
 Khi dịch vụ giọng nói không liên lạc được (`voice/link`), câu nói đơn giản đã dựng sẵn được nói thay.
 Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
 tôi xong chưa?" có câu trả lời.

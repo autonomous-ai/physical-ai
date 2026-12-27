@@ -107,6 +107,14 @@ fn setter_at(person: &str, world: &Value, now_us: u64) -> String {
     fact
 }
 
+/// The company the setter is told in: whether they are in view, and how many are. [`setter`] says it with how long, which
+/// is another by the next second.
+pub(crate) fn company(person: &str, world: &Value) -> (bool, usize) {
+    let people = world["people"].as_array().map_or(&[][..], Vec::as_slice);
+    let seen = people.iter().any(|one| one["person"] == person);
+    (seen, people.len())
+}
+
 /// What is still to come, in words, at `now_ms` by the wall clock.
 pub fn told(ahead: &ScheduleNext, to: To<'_>, now_ms: u64) -> String {
     told_here(ahead, to, now_ms, None)
