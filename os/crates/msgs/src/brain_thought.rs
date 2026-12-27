@@ -916,7 +916,8 @@ pub struct ActRequest {
     /// With a stop: when the person asked it ([`crate::GateStop::said_us`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said_us: Option<u64>,
-    /// Whose timers and reminders a change of one is for. None is the room's. It names a person, so
+    /// Whose timers and reminders a change of one is for. None is the room's. Of a [`crate::FORGET_FACE`], whose face, when
+    /// the line they asked it in is forgotten already. It names a person, so
     /// it comes on [`crate::ActAskReply::SERVICE`] alone, as `piece` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caller: Option<crate::ScheduleCaller>,
@@ -1520,10 +1521,13 @@ impl ActRequest {
             piece.check()?;
         }
         if let Some(caller) = &self.caller {
-            if self.action.kind != ActionKind::Call
-                || crate::Actor::of_call(&self.action.what) != crate::Actor::Schedule
-            {
-                return invalid("only a change of a timer or reminder has a caller".into());
+            let of_theirs = crate::Actor::of_call(&self.action.what) == crate::Actor::Schedule
+                || self.action.what == crate::FORGET_FACE;
+            if self.action.kind != ActionKind::Call || !of_theirs {
+                return invalid(
+                    "only a change of a timer or reminder, or a face forgotten, has a caller"
+                        .into(),
+                );
             }
             caller.check()?;
         }
