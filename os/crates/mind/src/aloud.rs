@@ -405,6 +405,9 @@ pub(crate) struct ToSleep {
     since: Vec<(String, String, u64)>,
     /// The question whether that leaves the wish as it was.
     still: Option<StillSleep>,
+    /// The line that was open as the last of what the sleep waits for was over: it may still be a "No, wait.". One begun
+    /// later comes to a lamp that has said good night. Beside a TV there is always one.
+    open_line: Option<String>,
     /// They want it awake, by all that was said since.
     awake: bool,
     /// Somebody waits for the moment to do it ([`Mind::sleep_soon`]).
@@ -420,6 +423,7 @@ impl ToSleep {
             asked_us: clock::now_us(),
             since: Vec::new(),
             still: None,
+            open_line: None,
             awake: false,
             watched: false,
         }
@@ -1213,7 +1217,11 @@ impl Mind {
 
     /// Sees to the sleep somebody asked for, if any, beside whatever is said meanwhile.
     fn sleep_soon(&self) {
-        let watched = |sleep: &mut ToSleep| std::mem::replace(&mut sleep.watched, true);
+        let open_line = self.open_line();
+        let watched = |sleep: &mut ToSleep| {
+            sleep.open_line = open_line;
+            std::mem::replace(&mut sleep.watched, true)
+        };
         let to_see_to = (self.to_sleep.lock())
             .is_ok_and(|mut sleep| sleep.as_mut().is_some_and(|sleep| !watched(sleep)));
         if let Some(mind) = self.me.upgrade().filter(|_| to_see_to) {
@@ -1239,26 +1247,23 @@ impl Mind {
         world.is_some_and(|world| !world["signals"]["open"].is_null())
     }
 
-    /// Whether something of theirs is still open: a line that may be for the lamp, an answer, or what they asked for that
-    /// waits for the voice beside the line `but`, as a timer that is due. A mute would end each.
+    /// The line somebody is saying, or whose words or judgement are still to come.
+    fn open_line(&self) -> Option<String> {
+        let (turn, _) = self
+            .senses
+            .voice_line()
+            .filter(|_| self.line_to_come(|_| true))?;
+        Some(turn.line)
+    }
+
+    /// Whether something of theirs is still open beside a line they say: an answer, an ear they have just opened, or what they
+    /// asked for that waits for the voice beside the line `but`, as a timer that is due. A mute would end each.
     async fn has_something_open(&self, but: &str) -> bool {
-        self.line_to_come(|_| true)
-            || self.answering.load(Ordering::SeqCst) > 0
+        self.answering.load(Ordering::SeqCst) > 0
             || self.speaking_aloud()
             || self.aloud_turn.try_lock().is_err()
             || self.asked_beside(but).await
             || self.ear_is_open().await
-    }
-
-    /// The sleep somebody asked for, taken off to be done, once no question about it is open. That stays on the wish until it is
-    /// over, so that it is open for whoever looks; and what came of it and the taking are one step.
-    fn sleep_to_do(&self) -> Option<ToSleep> {
-        let mut to_sleep = self.to_sleep.lock().ok()?;
-        let sleep = to_sleep.as_mut()?;
-        if let Some(asked) = &sleep.still {
-            sleep.awake = asked.over()?;
-        }
-        to_sleep.take()
     }
 
     /// Puts the lamp to sleep, as somebody asked, once nothing of theirs is open. That was all they asked: whether its good
@@ -1267,24 +1272,45 @@ impl Mind {
     /// still awake.
     async fn sleeps(&self) {
         let sleep = loop {
-            let line =
-                (self.to_sleep.lock().ok()).and_then(|sleep| Some(sleep.as_ref()?.line.clone()));
-            let Some(line) = line else {
+            let line = (self.to_sleep.lock().ok()).and_then(|sleep| {
+                let sleep = sleep.as_ref()?;
+                let asking = (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
+                Some((sleep.line.clone(), asking))
+            });
+            let Some((line, asking)) = line else {
                 return;
             };
-            if self.has_something_open(&line).await {
-                tokio::time::sleep(LOOK_EVERY).await;
-                continue;
+            let busy = asking || self.has_something_open(&line).await;
+            let open_line = self.open_line();
+            let to_do = (self.to_sleep.lock().ok()).and_then(|mut sleep| {
+                let waits = sleep.as_mut()?;
+                // What they began to say before the last of it was over may still be a "No, wait.".
+                if busy {
+                    waits.open_line = open_line;
+                    return None;
+                }
+                let theirs = open_line.is_some() && waits.open_line == open_line;
+                if theirs {
+                    return None;
+                }
+                if let Some(asked) = &waits.still {
+                    waits.awake = asked.over()?;
+                }
+                sleep.take()
+            });
+            if let Some(sleep) = to_do {
+                break sleep;
             }
-            match self.sleep_to_do() {
-                Some(sleep) => break sleep,
-                None => tokio::time::sleep(LOOK_EVERY).await,
-            }
+            tokio::time::sleep(LOOK_EVERY).await;
         };
         let slept = if sleep.awake {
             Err("taken_back".to_owned())
         } else if self.senses.shut_us() > sleep.asked_us {
-            Err("muted".to_owned())
+            // Somebody has put it to sleep by hand meanwhile: that is what they asked.
+            match self.senses.may_say().may {
+                pai_msgs::MaySay::Set => Ok(()),
+                _ => Err("muted".to_owned()),
+            }
         } else {
             let (actors, ask) = (self.actors.clone(), sleep.ask);
             tokio::task::spawn_blocking(move || crate::acts::sleep(actors.as_ref(), &ask))

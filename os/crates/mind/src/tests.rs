@@ -16728,6 +16728,10 @@ async fn a_line_answered_already_is_told_as_one_with_no_words() {
 /// A room for [`Mind::hear_aloud`]: a stop the person says, the lamp's last line, the world view.
 #[derive(Default)]
 struct Room {
+    /// What the gate lets the lamp say, where a test says so.
+    may: Mutex<Option<pai_msgs::GateMaySay>>,
+    /// The line somebody is saying (`hearing/turn`).
+    turn: Mutex<Option<pai_msgs::HearingTurn>>,
     judged: crate::held::Calls,
     forgot_us: AtomicU64,
     /// The lamp's last line has just been said to its end.
@@ -16756,6 +16760,13 @@ struct Room {
 }
 
 impl Senses for Room {
+    fn may_say(&self) -> pai_msgs::GateMaySay {
+        let may = self.may.lock().unwrap().clone();
+        may.unwrap_or(pai_msgs::GateMaySay::of(pai_msgs::MaySay::All))
+    }
+    fn voice_line(&self) -> Option<(pai_msgs::HearingTurn, bool)> {
+        self.turn.lock().unwrap().clone().map(|turn| (turn, false))
+    }
     fn open(&self) -> bool {
         !self.shut.load(Ordering::SeqCst)
     }
@@ -18248,6 +18259,47 @@ async fn sent_to_sleep_twice_it_still_stays_awake_for_a_no() {
     let asked = stage.asked();
     let slept = asked.iter().any(|(service, ..)| *service == "gate/mute");
     assert!(!slept, "they said no, and it was put to sleep");
+}
+
+/// Beside a TV there is always a line. The one that was open as the good night was over may still be a "No, wait.", and is
+/// waited for; one begun after it isn't, and the lamp sleeps. A hand that has put it to sleep meanwhile did what they asked.
+#[tokio::test]
+async fn beside_a_tv_the_lamp_sleeps_within_one_line_of_it() {
+    let turns = || {
+        vec![
+            Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+            Turn::says(&["Good night.", " Tap my head."]).every(Duration::from_millis(100)),
+        ]
+    };
+    let says = |line: &str| -> Option<pai_msgs::HearingTurn> {
+        let turn = json!({"line": line, "state": "speaking", "since_us": crate::clock::now_us()});
+        Some(serde_json::from_value(turn).unwrap())
+    };
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns());
+    (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, Ok(json!({})));
+    let slept = || (stage.asked().iter()).any(|(service, ..)| *service == "gate/mute");
+    *room.turn.lock().unwrap() = says("tv-1");
+    mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!slept(), "that line may be a no");
+    *room.turn.lock().unwrap() = says("tv-2");
+    mind.sleep_seen_to().await;
+    assert!(slept(), "a line begun later holds nothing back");
+
+    let (mind, _, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns());
+    *room.turn.lock().unwrap() = says("tv-1");
+    mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)).await;
+    let by_hand = pai_msgs::GateMaySay {
+        may: pai_msgs::MaySay::Set,
+        ..may_say(false)
+    };
+    room.judged.keep_may_say(&by_hand);
+    *room.may.lock().unwrap() = Some(by_hand);
+    *room.turn.lock().unwrap() = None;
+    mind.sleep_seen_to().await;
+    assert!((stage.asked().iter()).all(|(service, ..)| *service != "gate/mute"));
+    let open = mind.held.not_done_yet(&[]);
+    assert!(open.is_empty(), "{:?}", open.first().map(|one| &one.text));
 }
 
 /// What they say into the good night is answered first, and the lamp sleeps after that: "Thanks." takes nothing back. It stays
