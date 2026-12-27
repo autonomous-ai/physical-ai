@@ -1295,7 +1295,6 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
-            gone: None,
         }
     }
 
@@ -2058,7 +2057,6 @@ mod tests {
             drawn: None,
             id: None,
             cause: None,
-            gone: None,
         }
     }
 

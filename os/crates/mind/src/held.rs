@@ -1936,17 +1936,6 @@ mod tests {
         }
     }
 
-    fn line_kept(id: &str, words: &str, at_us: u64) -> LineKept {
-        LineKept {
-            id: id.into(),
-            words: words.into(),
-            by: Sayer::default(),
-            care: false,
-            ended_us: None,
-            at_us,
-        }
-    }
-
     /// What the answer that was cut had asked for is that line's still, but for somebody known to be another.
     #[test]
     fn a_deed_of_the_answer_that_was_cut_is_known_to_all_but_another() {
@@ -1955,13 +1944,13 @@ mod tests {
             let held = Held::default();
             let first = LineKept {
                 by: says(Some("ana")).by,
-                ..line_kept("l-1", "Remind me.", 10)
+                ..a_line("l-1", "Remind me.", 10)
             };
             held.answering(first, Vec::new());
             held.acted("l-1", ("c-1", "a-1".into()), set("Bread"));
             let second = LineKept {
                 by: says(who).by,
-                ..line_kept("l-2", "2", 20)
+                ..a_line("l-2", "2", 20)
             };
             held.answering(second, Vec::new());
             held.acted("l-2", ("c-1", "b-1".into()), set("bread"));
