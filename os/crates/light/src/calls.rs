@@ -118,7 +118,7 @@ pub struct Calls {
     /// The number of the next act whose ask carried no id.
     next: u64,
     pub answered: u64,
-    /// When a person last asked for more light than the brightest level, as [`LightShow::more_at_ms`].
+    /// When a person last asked for the most light there is, as [`LightShow::more_at_ms`].
     pub more_at_ms: Option<u64>,
 }
 
@@ -254,7 +254,7 @@ impl Calls {
         let from = lives_by.filter(|_| shown.is_some() && jobs::goes_from_what_shows(args));
         let base = from.or(shown);
         let was = base.as_ref().map(|base| as_it_shows(base, over.as_ref()));
-        let more = !request.body["said_us"].is_null() && jobs::wants_more(args, base.as_ref());
+        let more = !request.body["said_us"].is_null() && jobs::wants_most(args, base.as_ref());
         let mut job = jobs::job(args, base, covered);
         if more {
             let now_ms = wall_ms();

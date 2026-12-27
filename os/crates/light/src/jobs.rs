@@ -277,12 +277,11 @@ pub fn goes_from_what_shows(args: &Value) -> bool {
     asked(args).is_some_and(|asked| asked.whole.is_none() && !["on", "off"].contains(&&*asked.to))
 }
 
-/// Whether `args` ask for more light than the brightest level, which `shown` has already.
-pub fn wants_more(args: &Value, shown: Option<&Light>) -> bool {
-    let most = |to: &str| to == "brighter" || level_of(to) == Some(Light::BRIGHTEST);
-    shown.is_some_and(|light| light.on && light.level >= Light::BRIGHTEST)
-        && asked(args)
-            .is_some_and(|asked| asked.whole.is_none() && !asked.ends() && most(&asked.to))
+/// Whether `args` ask for the most light there is: the brightest level by name, or more than that, which `shown` has already.
+pub fn wants_most(args: &Value, shown: Option<&Light>) -> bool {
+    let has_most = shown.is_some_and(|light| light.on && light.level >= Light::BRIGHTEST);
+    let most = |to: &str| level_of(to) == Some(Light::BRIGHTEST) || to == "brighter" && has_most;
+    asked(args).is_some_and(|asked| asked.whole.is_none() && !asked.ends() && most(&asked.to))
 }
 
 /// What they are told as a limit on the light goes for them.

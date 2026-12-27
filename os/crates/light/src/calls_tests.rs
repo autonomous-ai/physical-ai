@@ -436,7 +436,7 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
 }
 
 /// "Brighter" at the brightest: by day there is no more. While the night holds the light down there is, and they are told so.
-/// Only a person's word counts, and only one that no level is left for.
+/// Only a person's word counts, and only one for the most there is.
 #[test]
 fn brighter_than_the_brightest_ends_the_nights_limit() {
     let night = |rig: &Rig| {
@@ -460,6 +460,9 @@ fn brighter_than_the_brightest_ends_the_nights_limit() {
             true,
             "My light is already at its brightest.",
         ),
+        // "As bright as you can": one word is enough.
+        (3, "5", true, true, jobs::NO_LIMIT_NOW),
+        (3, "5", false, true, "at level 5 of 5"),
         (5, "dimmer", true, false, "at level 4 of 5"),
         (4, "brighter", true, false, "at level 5 of 5"),
     ] {
