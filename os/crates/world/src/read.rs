@@ -459,6 +459,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
             if v.check().is_ok() {
                 let lies = world.signals.held(&v, at);
                 world.hands_lie(&lies, at);
+                world.handled(&v, at);
             }
         }),
         Input::StopHeard => message.parse::<StopHeard>().map(|v| {
@@ -473,6 +474,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
         Input::BodyNow => message.parse::<BodyNow>().map(|v| {
             if v.check().is_ok() {
                 world.signals.body_now(&v, at);
+                world.body_now(&v, at);
             }
         }),
         Input::Desk => message.parse::<RoomActivity>().map(|v| {

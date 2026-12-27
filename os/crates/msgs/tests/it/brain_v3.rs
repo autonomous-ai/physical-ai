@@ -1395,6 +1395,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         "faced_line",
         "hand_raised",
         "sudden_sound",
+        "sound",
     ] {
         let event: WorldEvent = serde_json::from_value(json!({"kind": kind, "at_us": 1})).unwrap();
         assert_eq!(
@@ -1414,7 +1415,8 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "laughed",
                 "faced_line",
                 "hand_raised",
-                "sudden_sound"
+                "sudden_sound",
+                "sound"
             ]
             .contains(&kind),
             "{kind}"
@@ -3874,5 +3876,47 @@ fn whether_a_line_fits_is_asked_in_one_form() {
         serde_json::json!({"fits": {"id": "a-1", "words": "x".repeat(100_000)}}),
     ] {
         assert!(of(bad).unwrap().is_err());
+    }
+}
+
+/// What a sound was like goes with a sound alone, and `sound` has it always: three names at most, surest first (0.370).
+#[test]
+fn a_sound_says_what_it_was_like() {
+    let event = |kind: &str, like: serde_json::Value| -> pai_msgs::WorldEvent {
+        let event =
+            serde_json::json!({"kind": kind, "at_us": 5, "ref": null, "sounded_like": like});
+        serde_json::from_value(event).unwrap()
+    };
+    let guess = |sure: u8| serde_json::json!({"name": "Dog", "sure_percent": sure});
+    let none = serde_json::json!([]);
+    for good in [
+        event(
+            "sound",
+            serde_json::json!([guess(91), guess(80), guess(51)]),
+        ),
+        event("sudden_sound", serde_json::json!([guess(100)])),
+        event("sudden_sound", none.clone()),
+        event("laughed", none.clone()),
+    ] {
+        assert_eq!(good.check(), Ok(()), "{good:?}");
+    }
+    let plain = serde_json::to_value(event("laughed", none.clone())).unwrap();
+    assert!(plain.get("sounded_like").is_none(), "as it was before");
+    for bad in [
+        event("sound", none),
+        event("laughed", serde_json::json!([guess(91)])),
+        event("sound", serde_json::json!([guess(80), guess(91)])),
+        event("sound", serde_json::json!([guess(0)])),
+        event("sound", serde_json::json!([guess(101)])),
+        event(
+            "sound",
+            serde_json::json!([{"name": "", "sure_percent": 90}]),
+        ),
+        event(
+            "sound",
+            serde_json::json!([guess(9), guess(8), guess(7), guess(6)]),
+        ),
+    ] {
+        assert!(bad.check().is_err(), "{bad:?}");
     }
 }

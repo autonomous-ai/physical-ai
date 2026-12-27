@@ -7,10 +7,11 @@ use pai_msgs::{SOUND_KINDS_MOST, SoundKind};
 /// TensorFlow's YAMNet (Apache-2.0), one a line.
 const NAMES: &str = include_str!("named_kinds.txt");
 
-/// What the model says of the place and the recording, not of a sound in it: Silence, the insides
-/// and outsides, an echo.
-fn place(kind: usize) -> bool {
-    matches!(kind, 494 | 500..=506 | 520)
+/// What names no sound: AudioSet's whole branch of the place and the recording (Silence, the insides and outsides, an echo,
+/// noise, a radio), and its headings over the animals ("Animal", "Domestic animals, pets"), which stand first beside a dog
+/// and alone beside a motor.
+fn no_name(kind: usize) -> bool {
+    matches!(kind, 67 | 68 | 81 | 103 | 494 | 500..=520)
 }
 
 /// The likeliest kinds in one patch's logits, surest first.
@@ -19,7 +20,7 @@ pub fn likeliest(logits: &[f32]) -> Vec<SoundKind> {
         .lines()
         .zip(logits)
         .enumerate()
-        .filter(|(kind, _)| !place(*kind))
+        .filter(|(kind, _)| !no_name(*kind))
         .map(|(_, (name, &logit))| (logit, name))
         .collect();
     told.sort_by(|a, b| b.0.total_cmp(&a.0));

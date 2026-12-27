@@ -930,6 +930,9 @@ pub enum WorldEventKind {
     /// knock, a clap, something dropped), after none for a few seconds and
     /// not while a gesture of the lamp's own played.
     SuddenSound,
+    /// A sound in the room that wasn't sudden, by what the sound model calls it: a dog, an alarm, typing
+    /// (`ears/classes`' `kinds`, contract 0.370). Told once, however long it lasts.
+    Sound,
     /// A line is over, with its words: in `world/state`'s `happened` alone, as the two
     /// after it (contract 0.149).
     Heard,
@@ -960,6 +963,7 @@ impl WorldEventKind {
             Self::Laughed => "someone laughed",
             Self::HandRaised => "someone raised a hand",
             Self::SuddenSound => "there was a sudden sound",
+            Self::Sound => "there was a sound",
             Self::Called => "someone said your name",
             Self::Conversation => "a talk with you began",
             Self::ConversationOver => "the talk with you ended",
@@ -1011,7 +1015,7 @@ impl WorldEventKind {
     /// Whether the stream starts a step at once on it (the PM's list,
     /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
     /// face comes into view or is known (0.245), a touch, its name, a laugh, a hand raised to it,
-    /// a sudden sound. All else waits for
+    /// a sudden sound, one that begins and goes on (0.370). All else waits for
     /// the next step, a task's end too: the talker says its news at once.
     /// Any line heard brings several events (`talking`, `paused`,
     /// `conversation` and their ends), and in a room full of talk a step on
@@ -1031,6 +1035,7 @@ impl WorldEventKind {
                 | Self::FacedLine
                 | Self::HandRaised
                 | Self::SuddenSound
+                | Self::Sound
         )
     }
 
@@ -1069,6 +1074,9 @@ pub struct WorldEvent {
     /// Always written by `pai-world`; absent from an older one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
+    /// What a sound was like ([`crate::Happened::sounded_like`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sounded_like: Vec<crate::SoundGuess>,
 }
 
 impl WorldEvent {
@@ -1084,6 +1092,7 @@ impl WorldEvent {
         if self.at_us == 0 {
             return invalid("at_us is 0".into());
         }
+        crate::SoundGuess::check(&self.sounded_like, self.kind)?;
         if let Some(reference) = &self.r#ref {
             check_id("ref", reference)?;
         }

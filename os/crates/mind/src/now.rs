@@ -107,6 +107,8 @@ pub struct Now {
     pub waiting: Vec<Waiting>,
     /// What a new lamp has not met yet (`self.meeting`, contract 0.212).
     pub meeting: Option<pai_msgs::SetupMeeting>,
+    /// Whether it can make out sounds in the room, and since when (`signals.listening`, contract 0.370).
+    pub listening: Option<pai_msgs::Listening>,
     /// The lamp's own parts that aren't well, each in its own words (`self.unwell`, contract 0.321).
     pub unwell: Vec<pai_msgs::SelfUnwell>,
 }
@@ -222,6 +224,7 @@ impl Now {
             told_to_wait: world["signals"]["told_to_wait"]["since_us"].as_u64(),
             waiting: Vec::new(),
             meeting: serde_json::from_value(lamp["meeting"].clone()).ok(),
+            listening: serde_json::from_value(world["signals"]["listening"].clone()).ok(),
             unwell: serde_json::from_value(lamp["unwell"].clone()).unwrap_or_default(),
         }
     }
@@ -323,6 +326,9 @@ impl Now {
             text.push('\n');
         } else if let Some(light) = &self.eyes {
             text.push_str(&before_its_eyes(light, now_us));
+        }
+        if let Some(listening) = &self.listening {
+            text.push_str(&listens(listening, now_us));
         }
         if let Some(unseen) = &self.unseen {
             text.push_str(unseen);
@@ -539,6 +545,28 @@ fn new_here(met: &pai_msgs::SetupMeeting) -> String {
         text.push_str(&format!("You have not yet {list}.\n"));
     }
     text
+}
+
+/// Whether it can make out sounds in the room, in words (contract 0.370): asked "what was that?", that it heard nothing is
+/// one answer, and that it couldn't tell another. Which sounds there were is told where they happened ([`crate::lately`]).
+fn listens(listening: &pai_msgs::Listening, now_us: u64) -> String {
+    use pai_msgs::CannotListen as Why;
+    let long = for_how_long(now_us.saturating_sub(listening.since_us));
+    let Some(why) = listening.cannot else {
+        return format!(
+            "You have been listening to the sounds in the room for {long} without a stop.\n"
+        );
+    };
+    let why = match why {
+        Why::Shut => "your ears are shut",
+        Why::Starting => "your ears are only just beginning",
+        Why::Busy => "you have too much else to do",
+        Why::NoSound => "nothing comes from your microphone",
+        Why::Broken => "the part of you that tells sounds apart doesn't work",
+    };
+    format!(
+        "You haven't been able to tell the sounds in the room for {long}, as {why}. Whether there were any since, you don't know.\n"
+    )
 }
 
 /// Whether a hand is on its head, in words (contract 0.360): that none is, too. Told only that it has

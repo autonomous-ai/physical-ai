@@ -13,6 +13,7 @@ mod open_line;
 pub mod read;
 pub mod replay;
 mod signals;
+mod sounds;
 mod speaker;
 mod talk;
 pub mod under_way;
@@ -560,6 +561,7 @@ impl World {
             own_voice,
             window,
             styles,
+            kinds,
             ..
         } = sound
         {
@@ -571,6 +573,10 @@ impl World {
             let quiet = self.lamp_quiet_through(length, at_us);
             self.laughter(scores.laughter, *own_voice, quiet, at_us);
             self.music(scores.music, styles, *own_voice, quiet, at_us);
+            self.kinds(window, kinds, scores, *own_voice, quiet, at_us);
+        }
+        if let SoundClasses::Unavailable { reason } = sound {
+            self.no_sound(*reason, at_us);
         }
     }
 
