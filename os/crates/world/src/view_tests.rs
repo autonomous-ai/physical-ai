@@ -8138,6 +8138,7 @@ fn its_name(at_work: bool) -> Value {
 #[test]
 fn it_is_ready_once_it_hears_understands_and_speaks() {
     let voice = json!({"state": "resting"});
+    let since = std::cell::Cell::new(None);
     let play = |missing: &str| {
         let mut run = Replay::new();
         let mut told = Vec::new();
@@ -8166,12 +8167,15 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
             if tenth >= 50 && tenth % 10 == 0 && !(missing == "voice" && tenth > 120) {
                 run.feed(Input::VoiceState, "speak", at, voice.clone());
             }
-            told.push(run.world.view(at, false).lamp.unwrap().ready == Some(true));
+            let lamp = run.world.view(at, false).lamp.unwrap();
+            told.push(lamp.ready == Some(true));
+            since.set(lamp.ready_since_us);
         }
         assert_eq!(run.counts.unreadable, 0);
         told
     };
     let all = play("");
+    assert_eq!(since.get(), Some(T0 + 90 * 100 * MS));
     assert_eq!(
         all.iter().position(|ready| *ready),
         Some(90),
@@ -8180,10 +8184,16 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
     assert!(all[90..].iter().all(|ready| *ready), "and from then on");
     for missing in ["sound", "mind", "name"] {
         assert!(play(missing).iter().all(|ready| !ready), "{missing}");
+        assert_eq!(since.get(), None, "{missing}");
     }
     let went = play("voice");
     assert!(went[90..=150].iter().all(|ready| *ready));
     assert!(went[151..].iter().all(|ready| !ready), "the voice is gone");
+    assert_eq!(
+        since.get(),
+        Some(T0 + 90 * 100 * MS),
+        "it was ready since then"
+    );
 }
 
 /// The slide shut in the middle of a line, or a mute, and open again before anybody said that the line is over: the
@@ -8236,6 +8246,10 @@ fn a_line_from_before_the_gate_opened_is_no_hearing() {
                 (true, true),
                 "{why}, {reopened}"
             );
+            // Its ears were shut between: it begins anew.
+            let lamp = run.world.view(T0 + (reopened + 30) * MS, false).lamp;
+            let since = lamp.unwrap().ready_since_us.unwrap();
+            assert!(since > T0 + reopened * MS, "{why}, {reopened}: {since}");
         }
     }
 }

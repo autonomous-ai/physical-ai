@@ -223,6 +223,8 @@ pub(crate) struct Grown {
     update: Option<(u64, pai_msgs::FirstUpdatePhase)>,
     /// The first open gate report, last progress and whether input advanced.
     gate_since: Option<u64>,
+    /// When it was ready first since then (`self.ready_since_us`).
+    ready_since: Option<u64>,
     /// The ear for its name is at work, by the last `robot/health`: it says its first word once its model is loaded, and is
     /// the last to be up after a start.
     knows_its_name: bool,
@@ -1744,7 +1746,7 @@ impl World {
     /// The camera is open, or shut: the ids of the faces it saw are nobody's once it opens again.
     pub fn camera(&mut self, senses: &pai_msgs::GateSenses, at_us: u64) {
         if !self.signals.gate_open(at_us) || !senses.open || senses.check().is_err() {
-            self.grown.gate_since = None;
+            (self.grown.gate_since, self.grown.ready_since) = (None, None);
             self.hearing_stopped();
         }
         if senses.open && senses.check().is_ok() {
@@ -2142,6 +2144,7 @@ impl World {
         let speaks = (self.voice).is_some_and(|(at, _)| fresh(at, crate::VOICE_STATE_US));
         let knows_its_name = health.is_some() && grown.knows_its_name;
         let ready = hears && knows_its_name && speaks && self.signals.talk_is_there(now_us);
+        let ready_since = grown.ready_since.or(ready.then_some(now_us));
         let meeting = grown.meeting.filter(pai_msgs::SetupMeeting::open);
         let mut view = WorldView {
             state,
@@ -2165,6 +2168,7 @@ impl World {
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
                 ready: Some(ready),
+                ready_since_us: ready_since,
                 meeting,
                 first_start: meeting.map(|met| {
                     use pai_msgs::{EyesShutBy, FirstHearing};
@@ -2226,6 +2230,7 @@ impl World {
         // Last: a change seen in this look is news in it, and has happened.
         view.news = self.grown.news(now_us);
         view.happened = Some(self.grown.happened.told());
+        self.grown.ready_since = ready_since;
         view
     }
 

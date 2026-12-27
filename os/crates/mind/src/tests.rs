@@ -13110,6 +13110,19 @@ fn first_start_only_says_what_is_live() {
             "{at_us} {cut}: {told}"
         );
     }
+    // "I'm still starting", said to them before it could hear: they wait to know that by now it does.
+    let mut early = world.clone();
+    early["self"]["ready_since_us"] = json!(5);
+    for (at_us, waits) in [(3, true), (6, false)] {
+        early["happened"] =
+            json!({"n": 1, "entries": [{"at_us": at_us, "said": {"text": "I'm starting."}}]});
+        let told = now::Now::of(&early).words(9);
+        assert_eq!(
+            told.contains("is waiting to know"),
+            waits,
+            "{at_us}: {told}"
+        );
+    }
     // It hears, and its mind or its voice isn't there yet.
     let mut starts = world.clone();
     starts["self"]["ready"] = json!(false);
