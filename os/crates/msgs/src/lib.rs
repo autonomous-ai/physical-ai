@@ -205,9 +205,15 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
+    (ScheduleDue::TOPIC, "oldest.words"),
+    (ScheduleDue::TOPIC, "skill.words"),
+    (ScheduleDue::TOPIC, "yours.words"),
+    (ScheduleDue::TOPIC, "told"),
     (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
+    (MindDecision::TOPIC, MindDecision::ABOUT),
+    (MindDecision::TOPIC, MindDecision::TAKEN_UP),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FACE),
@@ -2446,6 +2452,16 @@ impl NameHeard {
         sent_us.saturating_sub(u64::from(self.ago_ms) * 1_000)
     }
 
+    /// When its first sign was. [`Self::began_us`] of a later report is where the listener was surer, and that is
+    /// later the more slowly the name was said.
+    pub fn first_us(&self, sent_us: u64) -> u64 {
+        let began_us = self.began_us(sent_us);
+        match self.hearing {
+            0 => began_us,
+            first_us => first_us.min(began_us),
+        }
+    }
+
     /// Whether a name begun at `began_us` can belong to a line begun at `start_us`.
     /// One begun once the line was over can't: that is the reader's to know.
     pub fn opens(began_us: u64, start_us: u64) -> bool {
@@ -4133,9 +4149,15 @@ mod tests {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
+                ("schedule/due", "oldest.words"),
+                ("schedule/due", "skill.words"),
+                ("schedule/due", "yours.words"),
+                ("schedule/due", "told"),
                 ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
+                ("mind/decision", "about"),
+                ("mind/decision", "taken_up"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
                 ("world/state", "people.face"),
@@ -5418,6 +5440,12 @@ mod tests {
             rising: true,
             ..heard
         };
+        // Surer 640 ms before it was sent, and its first sign was before that. One that doesn't say is dated as it was.
+        assert_eq!(
+            (first.began_us(1_640_000), first.first_us(1_640_000)),
+            (1_000_000, 7)
+        );
+        assert_eq!(heard.first_us(1_640_000), 1_000_000);
         let text = "{\"hearing\":7,\"score\":0.75,\"ago_ms\":640,\"rising\":true}";
         round_trip(&first, text);
     }

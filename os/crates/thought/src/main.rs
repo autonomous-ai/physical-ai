@@ -144,7 +144,7 @@ fn opening_with_day(bus: &Bus, opening: &str) -> (String, pai_thought::day::Day)
 /// Which day's parts the opening holds, in the journal: never their words.
 fn told_day(day: &pai_thought::day::Day) {
     eprintln!(
-        "pai-thought: the day has routines: {}; yesterday's page: {}",
+        "pai-thought: the day has routines: {}; most recent earlier page: {}",
         if day.routines.is_empty() { "no" } else { "yes" },
         day.yesterday.as_ref().map_or("no", |(day, _)| day.as_str()),
     );
@@ -386,6 +386,13 @@ fn named(value: &impl serde::Serialize) -> String {
 
 fn event_told(event: &WorldEvent) -> String {
     let kind = named(&event.kind);
+    // Told a minute and more after it (contract 0.115), and read as just now.
+    if event.kind == WorldEventKind::Left
+        && let Some(since_us) = event.since_us
+    {
+        let long = pai_mind::now::for_how_long(event.at_us.saturating_sub(since_us));
+        return format!("{kind}: the last sign of anybody was {long} before that");
+    }
     match &event.r#ref {
         Some(reference) => format!("{kind} ({reference})"),
         None => kind,
@@ -915,7 +922,7 @@ fn run(args: Args) -> Result<(), String> {
         );
     }
     let stop = Arc::new(AtomicBool::new(false));
-    // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
+    // The day's parts (piece 13): the person's page and the latest earlier page, from memory, between the
     // manners and the record. None is an opening without them.
     let mut skills_told = skills;
     // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
@@ -984,6 +991,8 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgotOne::TOPIC))?;
     // The newest forget it has let go for, for the day's record: it holds nothing from before now.
     let mut knows_us = pai_mind::clock::now_us();
+    // Starting the process is not a forget of the schedule's recent deeds.
+    let mut memory_forgot_us = 0;
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -997,6 +1006,7 @@ fn run(args: Args) -> Result<(), String> {
     // Whether the talk's model answered a line: after failed steps, the way is open again (0.246).
     // And which of the lamp's words no record may have, told before they are heard (0.235).
     let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
+    let mut remarks = pai_thought::curious::Remarks::default();
     let mut secrets = std::collections::VecDeque::<String>::new();
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
@@ -1195,6 +1205,9 @@ fn run(args: Args) -> Result<(), String> {
                 if let Ok(decision) = message.parse::<MindDecision>()
                     && decision.check().is_ok()
                 {
+                    if let Some(again) = remarks.decided(&decision) {
+                        eprintln!("pai-thought: {again}");
+                    }
                     // Told again as its words are over, the model gave it long before.
                     fresh.model_answered |= decision.model_answered() && decision.over.is_none();
                     if decision.cause == MindCause::Line {
@@ -1267,6 +1280,7 @@ fn run(args: Args) -> Result<(), String> {
             let (one_forgotten, all_forgotten) = (!one.is_empty(), !all.is_empty());
             if let Some(told_us) = one.iter().chain(&all).map(|told| told.header.at_us).max() {
                 knows_us = knows_us.max(told_us);
+                memory_forgot_us = memory_forgot_us.max(told_us);
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -1351,7 +1365,8 @@ fn run(args: Args) -> Result<(), String> {
             }
             if asking.as_ref().is_some_and(|(_, ask)| ask.is_finished()) {
                 let (mark, finished) = asking.take().expect("an ask was under way");
-                if let Ok(day) = finished.await {
+                if let Ok(mut day) = finished.await {
+                    day.today = newest_day.today;
                     if day.answered {
                         ready_for_jobs = true;
                         pages_had.has(mark);
@@ -1520,13 +1535,25 @@ fn run(args: Args) -> Result<(), String> {
             }
             let saw_now = view.awake;
             let mut clock = None;
+            let mut today = None;
             if let (Some(zone), Some(wall)) = (&zone, wall) {
                 view.time = pai_thought::stream::time_told(wall, zone);
                 view.scheduled_call(zone);
-                view.timers = pai_thought::stream::timers_told(&view.world, private_room(), wall);
+                view.timers = pai_thought::stream::timers_told_since(&view.world, private_room(), wall, now, memory_forgot_us);
                 clock = Some((wall, zone));
-                if let Some((minute, weekday)) = pai_thought::stream::clock(wall, zone) {
+                if let Some((minute, weekday, day)) = pai_thought::stream::clock(wall, zone) {
+                    today = Some(day);
                     view.due = pai_thought::day::due(&routines, minute, weekday);
+                }
+            }
+            // A page may remain the newest through several midnights, even while
+            // memory is unavailable. Use the moment's local date before any step.
+            if newest_day.today != today {
+                newest_day.today = today;
+                if newest_day.yesterday.is_some() {
+                    day_told = newest_day.told();
+                    told_now = pai_thought::day::Told::new(&newest_day);
+                    stream.set_opening(pai_thought::day::with_day(&base_opening, day_told.as_deref()));
                 }
             }
             let in_view = pai_thought::people::in_view(&view.world);
@@ -1736,6 +1763,26 @@ mod tests {
         ));
         assert!(!ready_for_jobs && asking.is_none());
         assert_eq!(last.as_deref(), Some("23"));
+    }
+
+    /// That they left is told late, and says so: read as just now, the lamp looked after somebody long gone.
+    #[test]
+    fn a_leaving_says_how_long_before_it_was() {
+        let event = |kind, since_us| WorldEvent {
+            kind,
+            at_us: 180_000_000,
+            r#ref: None,
+            since_us,
+        };
+        assert_eq!(
+            event_told(&event(WorldEventKind::Left, Some(100_000_000))),
+            "left: the last sign of anybody was 1 min before that"
+        );
+        assert_eq!(event_told(&event(WorldEventKind::Left, None)), "left");
+        assert_eq!(
+            event_told(&event(WorldEventKind::Arrived, Some(100_000_000))),
+            "arrived"
+        );
     }
 
     #[test]
@@ -2257,6 +2304,13 @@ mod tests {
             let acts = fresh.did.len();
             outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.did.len(), acts);
+            assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
+        }
+        // "…" comes to its end without a sound.
+        for (heard, over) in [(Some(0), false), (Some(12), true), (None, true)] {
+            let mut talk = ended("run-5-3", "voice", "talk", "did", None);
+            talk.heard = heard;
+            outcome_told(&talk, "run", 9, &mut fresh);
             assert_eq!(fresh.ended.pop().unwrap(), ("run-5-3".into(), over));
         }
         // A skill dropped as they weren't alone is still to come; one cut there had begun, and any other's code stays.

@@ -477,6 +477,10 @@ class Rust:
             for fname, rust, fdoc, fattrs in parse_fields(body, private=written):
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
+                # Contract 0.430. leaving_the_lamp strips these from schedule/due
+                # before the bridge sends it. Keep them out of client types and examples.
+                if (name, fname) in {("ScheduleNotice", "words"), ("ScheduleDue", "told")}:
+                    continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
                 if any("flatten" in a for a in fattrs):
                     wire = f"(the fields of {rust})"
@@ -2643,10 +2647,26 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     ])
 
 
+# The pages list what a program really gets: a type's fields that the bridge doesn't send are left out here.
+LEFT_OUT: dict[str, list[str]] = {
+    "LightShow": ["chosen"],
+}
+
+
+def leave_out(rust: Rust) -> None:
+    """Takes `LEFT_OUT`'s fields out of what the pages are made from."""
+    for name, fields in LEFT_OUT.items():
+        struct = rust.find(name)
+        need(isinstance(struct, Struct), f"{name} is no struct any more: look at gen.py's LEFT_OUT")
+        need({f.name for f in struct.fields} >= set(fields), f"{name} has lost a field of gen.py's LEFT_OUT")
+        struct.fields = [f for f in struct.fields if f.name not in fields]
+
+
 def generate() -> dict[str, str]:
     rust = Rust()
     found = declarations(rust)
     lamp_only(rust, found)
+    leave_out(rust)
     examples = json.loads(EXAMPLES.read_text()) if EXAMPLES.exists() else {}
     kept = sorted(
         topic for topic, seen in examples.get("topics", {}).items()

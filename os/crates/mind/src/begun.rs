@@ -14,7 +14,7 @@ use crate::model::{A_TALK, A_WORD, Ask, By, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::whose::Several;
 use crate::{
-    Answer, LINES_KEPT, Line, Mind, Own, READS, SIGHT_UNTOLD, all_said, app_tools, aware_note,
+    Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, all_said, app_tools, aware_note,
     care, clock, early_note, over_note, person_of, prompt_remembering, repair, rules, set_note,
     sign_in, status, tasks, timed, timers, who_note, work,
 };
@@ -34,6 +34,8 @@ struct Read {
     time: Option<String>,
     recalled: Found,
     remembered: Remembered,
+    /// Of who was here lately ([`crate::stays`]).
+    names: crate::stays::Names,
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
@@ -62,6 +64,8 @@ pub(crate) struct First {
     pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
     pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    /// The places its work can go to, as they are offered.
+    pub places: Vec<String>,
     /// Who said the line ([`Answer::person`]).
     pub person: Option<String>,
     /// The lines it is to, where they may be of more than one ([`Answer::several`]).
@@ -664,8 +668,9 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, own, learned) = tokio::join!(
+        let (time, names, (remembered, recalled), offered, own, learned) = tokio::join!(
             timed(self.time()),
+            self.names_of(world.0.as_ref(), person.as_deref()),
             self.remembered_and(
                 person.clone(),
                 timed(self.recall(&line.line, &words, person.clone(), true))
@@ -699,6 +704,7 @@ impl Mind {
             time: time.0,
             recalled: recalled.0,
             remembered,
+            names,
             skills: acts::skills_for(&catalog, &settings, owner),
             settings,
             running,
@@ -862,9 +868,10 @@ impl Mind {
         if self.tasks.is_some() {
             open.extend(self.agents_ask(line, person.as_deref(), world.as_ref()));
         }
+        let links = self.readbacks.lock().expect("readbacks");
         open.sort_by_key(|asked| {
             let theirs = asked.whose.words(line, person.as_deref(), world.as_ref());
-            let last_us = asked.last_us(&own, now_us);
+            let last_us = asked.last_us(&own, now_us, &links);
             (theirs.is_none(), std::cmp::Reverse(last_us))
         });
         open
@@ -990,7 +997,7 @@ impl Mind {
         let mut work_read = None;
         let shown = world.and_then(work::of);
         let now_us = clock::now_us();
-        let preparing = self.preparing();
+        let preparing = self.queued_beside(shown.as_deref().unwrap_or_default());
         let pending = self
             .tasks
             .as_ref()
@@ -1010,6 +1017,14 @@ impl Mind {
             // Match the store before hiding private questions. Offer a read
             // only for words the current speaker can see.
             let report = (!line.is_note()).then(|| self.report_for(&work)).flatten();
+            // A look tells of a number: only of this very store's.
+            let looks = report
+                .as_ref()
+                .zip(clock::wall_ms())
+                .and_then(|(report, wall_ms)| {
+                    let status = self.senses.work_looks()?;
+                    (status.store_id == report.store_id).then_some(work::Looks { status, wall_ms })
+                });
             let face = crate::number_of(line.face.as_deref(), Some(world));
             let mut unverified = false;
             for job in &mut work {
@@ -1039,6 +1054,7 @@ impl Mind {
                     left.answered.as_ref(),
                     work_read.is_some(),
                     listener,
+                    looks.as_ref(),
                 ));
             }
             if unverified {
@@ -1046,13 +1062,7 @@ impl Mind {
             }
         }
         for request in preparing.into_iter().filter(|request| {
-            request.at_us > read.forgot_us
-                && !pending.iter().any(|one| one.id == request.id)
-                && !work_read.as_ref().is_some_and(|w| {
-                    w.tasks
-                        .iter()
-                        .any(|job| job.ask.as_ref() == Some(&request.id))
-                })
+            request.at_us > read.forgot_us && !pending.iter().any(|one| one.id == request.id)
         }) {
             system.push_str("\n\n");
             system.push_str(&tasks::queued(&request, to, now_us));
@@ -1099,14 +1109,18 @@ impl Mind {
         };
         // What their words may be to a question that something waits for is told below.
         let spoke = !line.is_note() && !line.care && hard.is_empty() && left.questions.is_empty();
-        let (lately, deeds) = self.lately_and_deeds(&own, &now, world, &answering, spoke);
+        let (lately, deeds) =
+            self.lately_and_deeds(&own, &now, (world, &read.names), &answering, spoke);
         system.push_str(&lately);
         let as_talk = match spoke {
             true => self.as_talk(&own, &now, world),
             false => Vec::new(),
         };
-        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SIGHT_UNTOLD)));
-        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
+        let last = spoke.then(|| self.last_words(&own, &now, world));
+        (self.held).may_say_again(&line.line, last.flatten(), now_us);
+        system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
+        let who = who_note(&line.line, line.face.as_deref(), line.why, world);
+        system.push_str(&crate::who_named(who, read.remembered.person.as_ref()));
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));
@@ -1150,6 +1164,7 @@ impl Mind {
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             crate::yours::offer(&mut tools);
+            tools.push(crate::say_again::tool());
             tools.push(crate::forget_me::tool());
             if (read.remembered.person.as_ref()).is_some_and(|person| person.may_have_set_up) {
                 tools.push(crate::set_up::tool());
@@ -1264,6 +1279,7 @@ impl Mind {
             },
             world: read.world,
             work_read,
+            places: read.places,
             wishes: read.remembered.takes_back(person.as_deref()),
             person,
             several,

@@ -35,7 +35,9 @@
 //! An ask with an `id` ends once, however it goes ([`Requests::ends`]): the
 //! contract's one end on `act/progress` for each (`docs/light.md`, "How an ask
 //! ends"). Another `id` from an asker is a new ask, and a new claim.
-use pai_msgs::{Light, LightOutranked, LightOwner, LightRequest, Priority, Went, is_id};
+use pai_msgs::{
+    Light, LightOutranked, LightOwner, LightPattern, LightRequest, Priority, Went, is_id,
+};
 use std::collections::VecDeque;
 
 /// At most this many askers are kept at once, given way or not; another is
@@ -678,6 +680,21 @@ impl Requests {
             }
             self.held[at].told = by;
         }
+    }
+
+    /// The breath of what the lamp feels, while it holds: none over a light a person works by, where a feeling
+    /// lifts the light once and doesn't breathe.
+    pub fn feels(&self, now_us: u64) -> Option<(Light, LightPattern)> {
+        let its = |held: &&Held| {
+            let claim = &held.request.claim;
+            claim.source == LightRequest::FEELING && claim.holds_at(&self.clock_id, now_us)
+        };
+        let held = self
+            .held
+            .iter()
+            .find(its)
+            .filter(|held| !self.given_way(held))?;
+        Some((held.request.light.clone(), held.request.pattern?))
     }
 
     /// The light shown at `now_us`, if a request holds.

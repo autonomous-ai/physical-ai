@@ -1730,6 +1730,11 @@ impl Senses for BusSenses {
         .unwrap_or_default()
     }
 
+    fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
+        self.kept::<pai_msgs::TaskStatus>(pai_msgs::TaskStatus::TOPIC)
+            .filter(|status| status.check().is_ok())
+    }
+
     fn agent(&self) -> Option<String> {
         let engines = self.kept::<pai_msgs::TaskEngines>(pai_msgs::TaskEngines::TOPIC);
         engines.filter(|engines| engines.check().is_ok())?.default
@@ -1981,6 +1986,8 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         quiet: decision.quiet.clone(),
         withheld: decision.withheld,
         over: decision.over,
+        about: decision.about.as_ref().map(|about| about.ask.clone()),
+        taken_up: decision.about.as_ref().and_then(|about| about.taken_up),
     })
 }
 

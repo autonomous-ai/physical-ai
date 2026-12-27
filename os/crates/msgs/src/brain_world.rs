@@ -269,8 +269,8 @@ pub struct WorldSelf {
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meeting: Option<crate::SetupMeeting>,
-    /// It hears, it understands and it speaks, each by a sign of its own (contract 0.442): sound that goes on
-    /// behind an open gate, `talk/state` and `voice/state`. False from the start until all three are there, and while
+    /// It hears, it knows its name, it understands and it speaks, each by a sign of its own (contract 0.442): sound that
+    /// goes on behind an open gate, `pai-name` in `robot/health`, `talk/state` and `voice/state`. False until all are there, and while
     /// one is missing: the slide shut, a mute, a part that is gone. Not whether it reaches the internet
     /// (`robot/online`). Absent from an older `pai-world`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -464,6 +464,16 @@ pub struct WorldTouch {
     pub patted: bool,
 }
 
+impl WorldTouch {
+    /// Whether it was a pat on the head: a tap, or a hand that went to and fro. A touch that only began is none yet, and
+    /// one that pushes the head never comes to more ([`TouchGesture::Touch`]). A hand that stays may as well hold the
+    /// lamp fast, and nothing tells the two apart.
+    pub fn a_pat(&self) -> bool {
+        self.source == Some(crate::TouchSource::Head)
+            && (self.patted || self.kind == TouchGesture::Tap)
+    }
+}
+
 /// Why the world has no current air reading. Silence alone says nothing about the hardware.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -649,6 +659,10 @@ pub struct WorldHeard {
     /// [`WorldHeard::MUSIC_HELD_S`]. Never the lamp's own sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music_playing_s: Option<u64>,
+    /// How long ago the music that was told last was heard for the last time (contract 0.471): only once it
+    /// is known to have stopped, and until other music is told or the room's sound isn't known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music_stopped_ms_ago: Option<u64>,
     /// Which styles that music sounds most like, likeliest first
     /// (`ears/classes`' `styles`): an order, not a sureness, and there is one
     /// for music that is none of the four too. Its name says so, since a model
@@ -761,10 +775,13 @@ impl WorldView {
     /// That the lamp's account is signed out (contract 0.343).
     pub const SIGNED_OUT: &str = "self.signed_out_since_us";
 
-    /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
+    /// A message on `topic` as skills may see it: `world/state` and `schedule/due` without private fields, whoever
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
+        if topic == crate::ScheduleDue::TOPIC {
+            return crate::leaving_the_lamp(topic, payload);
+        }
         let private = [
             Self::HAPPENED,
             Self::SIGNALS,

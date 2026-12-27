@@ -903,6 +903,7 @@ impl Mind {
             quiet: Some(why.to_owned()),
             withheld: None,
             over: None,
+            about: None,
         });
     }
 
@@ -1680,6 +1681,7 @@ impl Mind {
             quiet: (!said).then(|| quiet::NO_WORDS.to_owned()),
             withheld: None,
             over: said.then_some(AnswerOver::Whole),
+            about: None,
         })
         .await;
     }

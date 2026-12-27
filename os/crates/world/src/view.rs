@@ -199,6 +199,13 @@ struct MusicSeen {
     styles: Vec<MusicStyle>,
 }
 
+impl MusicSeen {
+    /// Whether it has played long enough to be told.
+    fn is_told(&self) -> bool {
+        self.last.saturating_sub(self.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
+    }
+}
+
 /// The parts of the moment Brain v3 adds, as times and states.
 #[derive(Debug, Default)]
 pub(crate) struct Grown {
@@ -216,6 +223,9 @@ pub(crate) struct Grown {
     update: Option<(u64, pai_msgs::FirstUpdatePhase)>,
     /// The first open gate report, last progress and whether input advanced.
     gate_since: Option<u64>,
+    /// The ear for its name is at work, by the last `robot/health`: it says its first word once its model is loaded, and is
+    /// the last to be up after a start.
+    knows_its_name: bool,
     heard_through: Option<(u64, bool)>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
@@ -286,6 +296,8 @@ pub(crate) struct Grown {
     laughed_at: Option<u64>,
     /// The music playing, however short yet.
     music: Option<MusicSeen>,
+    /// When music that was long enough to be told was last heard, once it has stopped.
+    music_stopped_at: Option<u64>,
     /// When the ears' newest scores came, the lamp's own voice in them or not.
     scored_at: Option<u64>,
     /// When the eyes last said a raised hand.
@@ -298,8 +310,8 @@ pub(crate) struct Grown {
     spoke_at: Option<u64>,
     /// The latest change the eyes or touch attributed to somebody, even between two views.
     stirred_at: Option<u64>,
-    /// A settled reply stays an answer when the line leaves the recent history.
-    answered_call: Option<u64>,
+    /// The same without what was only heard: a radio talks and laughs too.
+    seen_to_stir: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
     /// `pai-light` has heard nobody ask since it began.
     light: Option<(u64, Option<WorldLight>)>,
@@ -310,13 +322,15 @@ pub(crate) struct Grown {
     person_lit: Option<(u64, u64)>,
     /// The light the ring last drew, and when.
     drawn: Option<(u64, Light)>,
+    /// The light the lamp chose as the ring is given it, with what it feels breathing in it (`light/show`'s `chosen`).
+    breathes: Option<Light>,
     /// When its name was last heard.
     called_at: Option<u64>,
     /// When a face was last in view, and where: the tallest's middle.
     face_at: Option<(u64, WorldPlace)>,
     /// When a hand on the lamp or its name last showed someone there.
     shown_at: Option<u64>,
-    /// The newest changes `news` tells, each kind once.
+    /// The newest changes `news` tells, each kind once, with when it happened.
     news: VecDeque<(WorldEventKind, u64)>,
 }
 
@@ -384,20 +398,42 @@ impl Grown {
                 | Event::FacingAway
                 | Event::Arrived
                 | Event::Left
+                | Event::Talking
+                | Event::Called
+                | Event::Laughed
         ) {
             self.stirred_at = self.stirred_at.max(Some(since_us.min(at_us)));
+            if !matches!(kind, Event::Talking | Event::Called | Event::Laughed) {
+                self.seen_to_stir = self.seen_to_stir.max(Some(since_us.min(at_us)));
+            }
         }
         if kind.in_words().is_some() {
             self.news.retain(|(told, _)| *told != kind);
-            self.news.push_back((kind, at_us));
+            // Its age is since it happened: a face that went is told some seconds later, and that they have
+            // left a minute later, and read as just now it was one leaving with two ages.
+            self.news.push_back((kind, since_us.min(at_us)));
+            self.news.make_contiguous().sort_by_key(|(_, at)| *at);
             if self.news.len() > NEWS_KEPT {
                 self.news.pop_front();
             }
         }
         // An outcome is told there with what it came to ([`Self::outcome`]).
         if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
-            self.happened
-                .room(kind, at_us, reference.clone(), since_us.min(at_us), face);
+            // Whose it was, as nobody can ask once they have gone: a number is one person's alone. Never by a guess.
+            let theirs = |n: u64| {
+                let sure = (self.tracks.iter()).filter(|kept| kept.n == n && !kept.guessed);
+                sure.max_by_key(|kept| kept.seen)?.person()
+            };
+            let person = (face.and_then(|face| theirs(face.n)))
+                .filter(|id| pai_msgs::known::is_person_id(id))
+                .map(str::to_owned);
+            self.happened.room(
+                kind,
+                at_us,
+                reference.clone(),
+                since_us.min(at_us),
+                (face, person),
+            );
         }
         self.events.push(WorldEvent {
             kind,
@@ -1093,6 +1129,7 @@ impl World {
         let before = self.grown.scored_at.replace(at_us);
         if before.is_none_or(|at| at_us.saturating_sub(at) > SOUND_US) {
             self.grown.music = None;
+            self.grown.music_stopped_at = None;
         }
         let playing = &mut self.grown.music;
         if playing
@@ -1119,9 +1156,16 @@ impl World {
             if !styles.is_empty() {
                 music.styles = styles.to_vec();
             }
+            if music.is_told() {
+                self.grown.music_stopped_at = None;
+            }
         } else if let Some(music) = playing {
             let missed = *music.missed.get_or_insert(at_us);
             if at_us.saturating_sub(missed) >= MUSIC_GAP_US {
+                // Here alone it is known to have stopped: let go above, nobody knows whether it plays on.
+                if music.is_told() {
+                    self.grown.music_stopped_at = Some(music.last);
+                }
                 *playing = None;
             }
         }
@@ -1235,6 +1279,8 @@ impl World {
             _ => level.into(),
         };
         self.grown.health = Some((at_us, code));
+        self.grown.knows_its_name = (health.items.iter())
+            .any(|item| item.name == "name" && matches!(item.level, Level::Ok | Level::Warn));
         let before = std::mem::take(&mut self.grown.unwell);
         let one = |name: &str, level: Level, says: &str, heard_us: u64| {
             let part = to_code(name)?;
@@ -1513,9 +1559,12 @@ impl World {
         }
         let light = if let Some(request) = show.request.as_ref().filter(|_| !sign) {
             let source = request.claim.source.as_str();
+            // What it feels breathes in a light it chose. That is no other light, nor one it asked to move.
+            let chosen = show.chosen.as_ref();
+            let moves = request.pattern.filter(|_| chosen.is_none());
             let mut asked = WorldLight {
-                light: request.light.clone(),
-                pattern: request.pattern.map(|pattern| pattern.kind),
+                light: chosen.unwrap_or(&request.light).clone(),
+                pattern: moves.map(|pattern| pattern.kind),
                 whose: LightOwner::of(source),
                 skill: source.strip_prefix("skill:").and_then(to_code),
                 asked_by: (request.id.as_ref()).and_then(|id| self.grown.happened.asked_by(id)),
@@ -1556,6 +1605,9 @@ impl World {
         } else {
             None
         };
+        self.grown.breathes = (show.chosen.as_ref())
+            .and(show.request.as_ref())
+            .map(|request| request.light.clone());
         self.grown.light = Some((at_us, light));
     }
 
@@ -1672,34 +1724,15 @@ impl World {
     }
 
     /// The moment for the programs that act, its open line with who the eyes see saying it.
-    fn signals_at(&mut self, now_us: u64, begun_us: u64) -> WorldSignals {
+    fn signals_at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let mut signals = self.signals.at(now_us, begun_us);
         // With the slide or mute lifted, a continuing desk preference still holds.
         signals.eyes_shut = signals.eyes_shut.or_else(|| self.desk_off(now_us));
-        let last = self
-            .grown
-            .stirred_at
-            .max(self.grown.answered_call)
-            .max(signals.stop.as_ref().map(|stop| stop.said_us));
+        signals.stirred_us = self.grown.seen_to_stir;
+        let last = self.grown.stirred_at.max(self.grown.spoke_at);
         signals.rang = signals
             .rang
             .filter(|rang| rang.at_us >= begun_us && last.is_none_or(|at| at < rang.at_us));
-        if let Some(rang) = signals.rang {
-            use crate::happened::WakeReply;
-            let since = self.signals.rang_since_us().unwrap_or(rang.at_us);
-            match self
-                .grown
-                .happened
-                .wake_reply(since, self.signals.rang_for())
-            {
-                Some(WakeReply::Setter) => {
-                    self.grown.answered_call = Some(rang.at_us);
-                    signals.rang = None;
-                }
-                Some(WakeReply::Unidentified(id)) => signals.rang_reply = Some(id.to_owned()),
-                None => {}
-            }
-        }
         if let Some(line) = signals.line.as_mut()
             && let Some(SaidBy::Face { face, who, .. }) = self.mouths.said_by(&line.line)
         {
@@ -1893,7 +1926,6 @@ impl World {
     pub fn view(&mut self, now_us: u64, quiet_hours: bool) -> WorldView {
         let begun_at = *self.begun_at.get_or_insert(now_us);
         let state = self.snapshot(now_us, quiet_hours);
-        let signals = self.signals_at(now_us, begun_at);
         let fresh = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let grown = &self.grown;
         let posture = grown
@@ -1951,10 +1983,10 @@ impl World {
                 })
             })
             .map(|light| WorldLight {
-                drawn: grown
-                    .drawn
-                    .as_ref()
-                    .is_some_and(|(at, drawn)| fresh(*at, LIGHT_US) && *drawn == light.light),
+                drawn: grown.drawn.as_ref().is_some_and(|(at, drawn)| {
+                    let shown = grown.breathes.as_ref().unwrap_or(&light.light);
+                    fresh(*at, LIGHT_US) && drawn == shown
+                }),
                 ..light
             });
         let touch = grown.touch.as_ref().map(|(at, _, touch)| WorldTouch {
@@ -2066,13 +2098,8 @@ impl World {
                 })
             });
         let ago = |at: u64| now_us.saturating_sub(at) / 1_000;
-        let music = grown
-            .music
-            .as_ref()
-            .filter(|_| grown.scored_at.is_some_and(|at| fresh(at, SOUND_US)))
-            .filter(|music| {
-                music.last.saturating_sub(music.since) >= WorldHeard::MUSIC_HELD_S * 1_000_000
-            });
+        let sound_known = grown.scored_at.is_some_and(|at| fresh(at, SOUND_US));
+        let music = (grown.music.as_ref()).filter(|music| sound_known && music.is_told());
         let heard = WorldHeard {
             laughed_ms_ago: grown
                 .laughed_at
@@ -2081,6 +2108,7 @@ impl World {
             spoke_ms_ago: grown.spoke_at.map(ago),
             called_ms_ago: grown.called_at.map(ago),
             music_playing_s: music.map(|music| now_us.saturating_sub(music.since) / 1_000_000),
+            music_stopped_ms_ago: grown.music_stopped_at.filter(|_| sound_known).map(ago),
             music_style_guess_best_first: music
                 .map(|music| music.styles.clone())
                 .unwrap_or_default(),
@@ -2104,6 +2132,7 @@ impl World {
         let seen = (seen != WorldSeen::default()).then_some(seen);
         // Somebody's line being told shows it as well: the stamp waits for its words. One that began before the gate
         // opened says nothing of this opening (Arena).
+        let signals = self.signals_at(now_us, begun_at);
         let said_now = turn.zip(grown.gate_since);
         let hears = signals.camera
             && (said_now.is_some_and(|(turn, since)| turn.since_us >= since)
@@ -2111,7 +2140,8 @@ impl World {
                     moving && fresh(at, us(pai_msgs::HearingHeard::LASTS))
                 }));
         let speaks = (self.voice).is_some_and(|(at, _)| fresh(at, crate::VOICE_STATE_US));
-        let ready = hears && speaks && self.signals.talk_is_there(now_us);
+        let knows_its_name = health.is_some() && grown.knows_its_name;
+        let ready = hears && knows_its_name && speaks && self.signals.talk_is_there(now_us);
         let meeting = grown.meeting.filter(pai_msgs::SetupMeeting::open);
         let mut view = WorldView {
             state,
@@ -2342,12 +2372,13 @@ fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
 /// what order the music's styles come.
 fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
     let kinds = |heard: Option<&WorldHeard>| {
-        heard.map_or((false, false, false, false), |heard| {
+        heard.map_or((false, false, false, false, false), |heard| {
             (
                 heard.laughed_ms_ago.is_some(),
                 heard.spoke_ms_ago.is_some(),
                 heard.called_ms_ago.is_some(),
                 heard.music_playing_s.is_some(),
+                heard.music_stopped_ms_ago.is_some(),
             )
         })
     };

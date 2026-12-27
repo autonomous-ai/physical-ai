@@ -13,10 +13,10 @@
 use pai_bus::Bus;
 use pai_msgs::{
     ActRequest, Audio, CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks,
-    Faces, GateStop, HeardSound, HearingHeard, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine, SpeakerPlayed,
-    SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying, VoiceState,
-    WordMark, WorldView,
+    Faces, GateStop, Health, HealthItem, HeardSound, HearingHeard, HearingLine, HearingTurn, Level,
+    LineBy, LineSource, MicrophonePrivacy, OpenLine, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
+    SpeakerPlayed, SpeakingState, Speech, StopBy, TurnState, Voice, VoicePhrase, VoiceSaying,
+    VoiceState, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -578,6 +578,23 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// `robot/health` of a lamp whose ear for its name is at work. No other part is told of here.
+fn its_name_is_heard() -> Health {
+    let name = HealthItem {
+        name: "name".to_owned(),
+        level: Level::Ok,
+        message: String::new(),
+        age_ms: 0,
+    };
+    Health {
+        level: Level::Ok,
+        message: String::new(),
+        items: vec![name],
+        missing: Vec::new(),
+        quiet_ms: 0,
+    }
+}
+
 /// The stand-in voice's hearing, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT DIR`,
 /// the page's phrase, a scene's `say` when `bus` is on the scene's clock) is said on `hearing/turn` and `hearing/line` as the real
 /// voice says it, for `pai-mind` to judge and `pai-mind` to answer. A stop or a pause judged over the lamp's words cuts them. Runs until the bus goes.
@@ -592,6 +609,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut listened =
         bus.publisher_declared(HearingHeard::TOPIC, &HearingHeard::declaration(), "voice")?;
     listened.stamp_monotonic_clock();
+    // The ear for its name, played with this one (`name/heard`), is at work, as `pai-health` says it on a lamp.
+    let mut health = bus.publisher_declared(Health::TOPIC, &Health::declaration(), "health")?;
+    health.stamp_monotonic_clock();
+    let mut health_said: Option<Instant> = None;
     // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
     let mut controls =
         bus.subscribe_typed(ControlsState::TOPIC, "sim_hear_lines", ControlsState::TYPE)?;
@@ -655,6 +676,12 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
             }
         }
+        // As `pai-hear`: the slide closed on a line ends it there, with none of its words, and the rest of it is nobody's.
+        if shut && let Some(turn) = begun.take() {
+            let (sound, ended) = over_without_words(turn, now_us, &faced);
+            hearing.publish_json(now_us, &sound)?;
+            turns.publish_json(now_us, &ended)?;
+        }
         // As the real ears say it: up to when what sounded is in a line that has begun, or in none.
         let open = open_turn.as_ref().map(|(turn, _)| turn);
         let decided = HearingHeard {
@@ -669,6 +696,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             }),
         };
         listened.publish_json(now_us, &decided)?;
+        if health_said.is_none_or(|at| at.elapsed() >= Duration::from_secs(1)) {
+            health_said = Some(Instant::now());
+            health.publish_json(now_us, &its_name_is_heard())?;
+        }
         while let Some(state) = controls.recv(Duration::ZERO)? {
             let press = state.parse::<ControlsState>().ok();
             let press = press.and_then(|state| state.latest_stop);
@@ -695,7 +726,6 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             continue;
         };
         if shut {
-            begun = None;
             continue;
         }
         if !line.finished && begun.is_none() {
@@ -734,22 +764,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             && line.text.trim().is_empty()
             && let Some(turn) = begun.take()
         {
-            let seen = faced.during(turn.since_us, now_us);
-            let nobody = Called {
-                open: false,
-                why: None,
-            };
-            let sound = HearingLine {
-                words: None,
-                sound: Some(sounded(turn.since_us, now_us)),
-                ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
-            };
-            let ended = HearingTurn {
-                state: TurnState::Ended,
-                since_us: now_us.max(1),
-                words: Some(false),
-                ..turn
-            };
+            let (sound, ended) = over_without_words(turn, now_us, &faced);
             hearing.publish_json(now_us, &sound)?;
             turns.publish_json(now_us, &ended)?;
             continue;
@@ -798,6 +813,31 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         open_turn = Some((turn, Instant::now()));
         hearing.publish_json(now_us, &line)?;
     }
+}
+
+/// A line that is over with no word told of it, and its turn's end.
+fn over_without_words(
+    turn: HearingTurn,
+    now_us: u64,
+    faced: &FacedLooks,
+) -> (HearingLine, HearingTurn) {
+    let seen = faced.during(turn.since_us, now_us);
+    let nobody = Called {
+        open: false,
+        why: None,
+    };
+    let sound = HearingLine {
+        words: None,
+        sound: Some(sounded(turn.since_us, now_us)),
+        ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
+    };
+    let ended = HearingTurn {
+        state: TurnState::Ended,
+        since_us: now_us.max(1),
+        words: Some(false),
+        ..turn
+    };
+    (sound, ended)
 }
 
 /// The sound of a line begun at `start_us` and over at `end_us`: how long it was, which is all of it a scene has.
@@ -1910,7 +1950,7 @@ mod tests {
         heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
         let told = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
         let told: HearingLine = told.parse().unwrap();
-        assert_eq!((told.line, told.start_us), (open.line, open.since_us));
+        assert_eq!((&told.line, told.start_us), (&open.line, open.since_us));
         // With the privacy slide closed nothing is heard: the line is on no topic of the stream's.
         let mut privacy = bus
             .publisher_declared(
@@ -1934,9 +1974,24 @@ mod tests {
             physical_muted: Some(true),
             no_slide: false,
         };
-        privacy.publish_json(scene_us, &lease).unwrap();
+        // It closes in the middle of a line: that line is over there, with none of its words.
+        heard.publish_json(bus.now().monotonic_us, &begins).unwrap();
         std::thread::sleep(Duration::from_millis(400));
         while hearing.recv(Duration::ZERO).unwrap().is_some() {}
+        privacy.publish_json(scene_us, &lease).unwrap();
+        let cut = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
+        let cut: HearingLine = cut.parse().unwrap();
+        assert!(cut.r#final && cut.words.is_none() && cut.line != open.line);
+        let turn = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut turn = turn.parse::<HearingTurn>().unwrap();
+        while turn.state != TurnState::Ended {
+            assert!(Instant::now() < until, "left open: {turn:?}");
+            std::thread::sleep(Duration::from_millis(5));
+            let latest = bus.latest(HearingTurn::TOPIC).unwrap().unwrap();
+            turn = latest.parse().unwrap();
+        }
+        assert_eq!(turn.line, cut.line);
         heard.publish_json(bus.now().monotonic_us, &aside).unwrap();
         assert!(
             hearing.recv(Duration::from_millis(600)).unwrap().is_none(),

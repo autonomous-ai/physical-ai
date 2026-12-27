@@ -5154,7 +5154,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ScheduleDue` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** 1 a second
 
-Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and of all that the talk is to do itself (`yours`, contract 0.382; not in `pending`). `missed_skill` signals a missed page time. No words or names
+Counts and, while enabled and ready, the identity and timing of the first pending speech, the first pending skill and of all that the talk is to do itself (`yours`, contract 0.382; not in `pending`). `missed_skill` signals a missed page time. On the lamp alone, `oldest.words` identifies the spoken timer or reminder and `told` lists acknowledged deliveries (0.430).
 
 - **Published by:** `pai-schedule`
 - **Listened to by:** pai-tasks for a scheduled skill, the mind to have a due reminder said (0.177) and to do what is its own (`yours`, 0.382), the voice, to render its clip; the world view and the stream
@@ -5949,7 +5949,7 @@ Example values (made up from the type, not from a lamp):
 How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, seconds at it, when last active, when read, how many times its progress line changed, whether it changed at this read, the share of it that is new, and the `Sign`s new in it and seen in it; and the tasks watched whose progress has not been read yet (`unread`, added 2026-10-15, left out when none); and the tasks let go because their agent settled, for two minutes after, with that state (`settled`, `TaskSettled`, added 2026-10-16 for Task news, #1021, left out when none). Never the agent's words
 
 - **Published by:** `pai-tasks serve --progress`
-- **Listened to by:** The voice's task news, for a task newly settled (#560, tasks.md, "Telling")
+- **Listened to by:** The voice's task news, for a task newly settled (#560, tasks.md, "Telling"). `pai-mind`, beside `tasks/progress`: how the agent of work going on was found, and when, for "How is it going?"
 
 Fields of `TaskStatus` (`crates/msgs/src/tasks.rs`):
 
@@ -7693,7 +7693,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/MindDecision` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`actor`, `verb`, a closed `setting`: one short code, and `looked_back` for one a look back at its own words asked for, 0.416; a tasks act (`prepare`, `run`, `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code and never its target, contract 0.6), `models` (the models that answered, by name, each once, absent when none was asked, 0.422), `said`, `says` (the `voice/say` asks that carry a moment's or a talk's words, in order, absent when there is none, 0.115), `quiet` (why it stayed quiet, never with `said`), `withheld` (why its own words may be in no record: `sign_in`, 0.235). No words
+What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`actor`, `verb`, a closed `setting`: one short code, and `looked_back` for one a look back at its own words asked for, 0.416; a tasks act (`prepare`, `run`, `stop`, `cancel`, `sign_in`) says `accepted` or its refusal's code and never its target, contract 0.6), `models` (the models that answered, by name, each once, absent when none was asked, 0.422), `said`, `says` (the `voice/say` asks that carry a moment's or a talk's words, in order, absent when there is none, 0.115), `quiet` (why it stayed quiet, never with `said`), `withheld` (why its own words may be in no record: `sign_in`, 0.235), and of a remark of the lamp's own `about` (the ask of the earlier remark it is about) and `taken_up` (whether anybody took that one up; both stay on the lamp, 0.456). No words
 
 Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 
@@ -7710,6 +7710,8 @@ Fields of `MindDecision` (`crates/msgs/src/brain_v3.rs`):
 | `quiet` | string (may be absent) | — | Why it stayed quiet, as a short code: never with `said`. |
 | `withheld` | one of `care`, `forgot`, `sign_in`, `between_us` (may be absent) | — | Why its words must stay out of records and off paired computers. |
 | `over` | one of `whole`, `cut` (may be absent) | — | Its answer to a line is over, and how: told again with this once the last of its words were said (contract 0.359). |
+| `about` | string (may be absent) | — | Of a remark of the lamp's own, said or not: the earlier one it is about, by that one's ask on `says`, as the talk's model judged it (contract 0.456). |
+| `taken_up` | boolean (may be absent) | — | Whether anybody answered that earlier one, or talked with the lamp about it. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -7738,7 +7740,9 @@ Example values (made up from the type, not from a lamp):
   ],
   "quiet": "example",
   "withheld": "care",
-  "over": "whole"
+  "over": "whole",
+  "about": "example",
+  "taken_up": true
 }
 ```
 
@@ -8222,7 +8226,7 @@ Fields of `SetupMeeting` (`crates/msgs/src/setup_meeting.rs`):
 | `greeted_ms` | integer (may be absent) | ms | The first words of its own that somebody there heard whole, once it could hear them: they know now that it is there for them (contract 0.442). |
 | `seen_ms` | integer (may be absent) | ms | A face was well in view. |
 | `face_ms` | integer (may be absent) | ms | Somebody's face is remembered, under their name. |
-| `petted_ms` | integer (may be absent) | ms | The head was touched. |
+| `petted_ms` | integer (may be absent) | ms | Somebody patted its head (`crate::WorldTouch::a_pat`). |
 | `called_ms` | integer (may be absent) | ms | Somebody called it by its name. |
 | `updating` | boolean (may be absent) | — | The first update after setup is still owed: the round may end without installing anything. |
 
@@ -8331,8 +8335,6 @@ Fields of `TalkState` (`crates/msgs/src/brain_thought.rs`):
 | `looking` | list of object, see [`TalkLook`](#type-talklook) (may be absent) | — | What it looks up on the web for somebody, by the line that asked it, the oldest first (contract 0.315): from the look's start until what came is told, or let go of. |
 | `in_need_us` | integer (may be absent) | µs | Somebody here is in need: when they last said words that may mean they might harm themselves (contract 0.339), for as long as the care hold after them lasts. |
 | `rang` | object, see [`Rang`](#type-rang) (may be absent) | — | The last complete wake-up call, on this boot's clock. |
-| `rang_for` | string (may be absent) | — | The setter's memory id, if known. |
-| `rang_since_us` | integer (may be absent) | µs | The call's first sound, on the same clock as its end, when reported. |
 | `waits_for` | object, see [`TalkWait`](#type-talkwait) (may be absent) | — | What can't go on until somebody does their part: their guess, their answer to a riddle, what it has to know for what they asked (contract 0.388). |
 
 Example values (made up from the type, not from a lamp):
@@ -8360,8 +8362,6 @@ Example values (made up from the type, not from a lamp):
     "due_unix_ms": 1,
     "at_us": 1
   },
-  "rang_for": "example",
-  "rang_since_us": 1,
   "waits_for": {
     "what": "example",
     "since_us": 1

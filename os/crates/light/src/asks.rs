@@ -11,7 +11,8 @@ use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Claim, DrawnLight, GateHold, GateStop, Light, LightOutranked,
-    LightReached, LightRequest, LightShow, RobotOutcome, WorldState, WorldView, is_code,
+    LightPattern, LightReached, LightRequest, LightShow, RobotOutcome, WorldState, WorldView,
+    is_code,
 };
 use std::{
     io,
@@ -85,6 +86,37 @@ impl ForAWhile {
     }
 }
 
+/// A light the lamp chose by itself is part of its mood: what it feels breathes in it, as it would in the light at
+/// rest, and isn't covered by it. `request` so, one of those `held`: with the pace and depth of what it `feels`, down from
+/// its own level. At the lowest there is nothing under it: it is said one up, and the ring keeps it under the light as
+/// chosen; its colour stays as chosen. None for one that a person,
+/// their computer, a skill or an agent asked for, one that is out and one that moves by itself: they stay as they are.
+fn breathing(
+    held: &[ForAWhile],
+    feels: Option<&(Light, LightPattern)>,
+    request: &LightRequest,
+) -> Option<LightRequest> {
+    let (glow, breath) = feels?;
+    // The lamp's own mind asks under this program's name (`calls.rs`), and a person who said it is known. An agent's
+    // light, a skill's and a computer's come under names of their own: they are for something, and stay steady.
+    let own = request.claim.source == SOURCE
+        && held.iter().any(|held| {
+            let one = &held.request;
+            one.claim.source == SOURCE && one.id == request.id && held.said_us.is_none()
+        });
+    if !own || !request.light.on || request.pattern.is_some() {
+        return None;
+    }
+    let deep = glow.level.saturating_sub(breath.low).max(1);
+    let mut felt = request.clone();
+    felt.light.level = request.light.level.max(2);
+    felt.pattern = Some(LightPattern {
+        low: felt.light.level.saturating_sub(deep).max(1),
+        ..*breath
+    });
+    Some(felt)
+}
+
 /// How long a light takes to go out while nobody is there: slowly, as something falling asleep (the owner,
 /// 19 Oct, #1677).
 const GOES_OUT_MS: u32 = 30_000;
@@ -116,6 +148,8 @@ pub struct Asks {
     person: Option<(Light, u64)>,
     /// What was last said on `light/show`, and when.
     said: Option<(LightShow, u64)>,
+    /// The light last said with what the lamp feels breathing in it: whose, as it was asked for, and as it was said.
+    breathes: Option<(String, Light, Light)>,
     pub counts: Counts,
 }
 
@@ -178,6 +212,7 @@ impl Asks {
             clock_id: clock_id.to_owned(),
             person,
             said: None,
+            breathes: None,
             counts: Counts::default(),
         })
     }
@@ -390,7 +425,12 @@ impl Asks {
                 break;
             };
             match message.parse::<LightReached>() {
-                Ok(shown) => self.requests.reached(&shown.source, &shown.light),
+                Ok(shown) => {
+                    let asked = (self.breathes.as_ref())
+                        .filter(|(whose, _, said)| *whose == shown.source && *said == shown.light)
+                        .map_or(&shown.light, |(_, asked, _)| asked);
+                    self.requests.reached(&shown.source, asked);
+                }
                 Err(_) => self.counts.unreadable += 1,
             }
         }
@@ -510,13 +550,22 @@ impl Asks {
     }
 
     fn say(&mut self, now_us: u64) {
-        let (request, taken_at_us) = self.requests.shown_taken(now_us).unzip();
+        let (mut request, taken_at_us) = self.requests.shown_taken(now_us).unzip();
+        let feels = self.requests.feels(now_us);
+        let felt = (request.as_ref())
+            .and_then(|request| breathing(&self.for_a_while, feels.as_ref(), request));
+        self.breathes = felt.and_then(|felt| {
+            let said = felt.light.clone();
+            let asked = request.replace(felt)?;
+            Some((asked.claim.source, asked.light, said))
+        });
         let (person, person_at_ms) = self.person.clone().unzip();
         let show = LightShow {
             person,
             person_at_ms,
             request,
             taken_at_us,
+            chosen: (self.breathes.as_ref()).map(|(_, chosen, _)| chosen.clone()),
         };
         if self.said.as_ref().is_some_and(|(said, at)| {
             *said == show && now_us.saturating_sub(*at) < LightShow::EVERY_MS * 1_000
@@ -1472,6 +1521,119 @@ mod tests {
             (end.outcome, end.why.as_deref()),
             (Went::Dropped, Some("not_shown"))
         );
+    }
+
+    /// What the lamp feels breathes in a light it chose by itself, whose colour stays as chosen and whose end is told as
+    /// any light's. In one a person asked for, in one that is out or moves by itself, and with no feeling it doesn't.
+    #[test]
+    fn a_feeling_breathes_in_a_light_the_lamp_chose_by_itself() {
+        const S: u64 = 1_000_000;
+        let root = std::path::PathBuf::from(format!("/tmp/pl-felt-{}", std::process::id()));
+        let light = |colour: &str, level| Light::new(true, colour, level).unwrap();
+        let out = Light {
+            on: false,
+            ..light("warm", 1)
+        };
+        let breath = |low| LightPattern {
+            kind: pai_msgs::PatternKind::Breathe,
+            period_ms: 9_960,
+            low,
+        };
+        let candle = LightPattern {
+            kind: pai_msgs::PatternKind::Candle,
+            period_ms: 1_500,
+            low: 1,
+        };
+        // Who asked, for what, how it moves, whether a person said it, whether the feeling glows, and what is shown.
+        for (source, asked, moves, said_us, glows, shown, felt) in [
+            (SOURCE, light("warm", 1), None, None, true, 2, Some(1)),
+            (SOURCE, light("pink", 2), None, None, true, 2, Some(1)),
+            (SOURCE, light("warm", 4), None, None, true, 4, Some(3)),
+            (SOURCE, light("warm", 1), None, Some(1), true, 1, None),
+            ("agent:7", light("blue", 1), None, None, true, 1, None),
+            (
+                "skill:desk-tutor",
+                light("white", 4),
+                None,
+                None,
+                true,
+                4,
+                None,
+            ),
+            ("control:c_1", light("blue", 1), None, None, true, 1, None),
+            (SOURCE, light("warm", 1), None, None, false, 1, None),
+            (SOURCE, light("warm", 3), Some(candle), None, true, 3, None),
+            (SOURCE, out, None, None, true, 1, None),
+        ] {
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let bus = Bus::new(&root).unwrap();
+            let mut asks = Asks::on(&bus, "boot").unwrap();
+            let mut reached = bus
+                .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "ring")
+                .unwrap();
+            if glows {
+                let claim = Claim {
+                    source: LightRequest::FEELING.into(),
+                    priority: Priority::Idle,
+                    clock_id: "boot".into(),
+                    until_us: 20 * S,
+                };
+                let glow = LightRequest {
+                    claim,
+                    light: light("blue", 2),
+                    pattern: Some(breath(1)),
+                    fade_ms: None,
+                    pixels: None,
+                    drawn: None,
+                    id: None,
+                    cause: None,
+                };
+                assert!(asks.requests.take(glow, S, false));
+            }
+            let lit = Lit {
+                id: "t-1".into(),
+                source: source.into(),
+                cause: None,
+                light: asked.clone(),
+                pattern: moves,
+                seconds: Some(10),
+                priority: Priority::Skill,
+                said_us,
+                until: None,
+            };
+            asks.light_for(lit, S);
+            asks.look(S);
+            let said = asks.said.clone().unwrap().0;
+            let request = said.request.clone().unwrap();
+            assert_eq!(request.light.colour, asked.colour);
+            assert_eq!(request.light.level, shown);
+            assert_eq!(said.chosen, felt.map(|_| asked.clone()));
+            assert_eq!(request.pattern, felt.map(breath).or(moves));
+            request.check().unwrap();
+            // The ring says that it showed the light as it was given it.
+            let drawn = LightReached {
+                source: source.into(),
+                light: request.light.clone(),
+            };
+            reached.publish_json(S, &drawn).unwrap();
+            asks.look(2 * S);
+            assert_eq!(asks.requests.goes_on("t-1"), Some(true), "{asked:?}");
+            // A call lifts the ring over the light as chosen, under which it breathes.
+            let mut call = request.clone();
+            (call.claim.source, call.id) = (LightRequest::CALLED.into(), Some("c-1".into()));
+            call.claim.priority = Priority::Conversation;
+            call.pattern = None;
+            assert!(asks.requests.take(call, 2 * S, false));
+            asks.look(2 * S);
+            let lifted = asks.said.clone().unwrap().0;
+            // A computer keeps the ring to itself.
+            let level = lifted.request.unwrap().light.level;
+            let lifts = u8::from(asked.on && !source.starts_with(SDK));
+            assert_eq!(level, asked.level + lifts, "{source}");
+            assert_eq!(lifted.chosen, None);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A request for a light there is not, or on another clock, is not

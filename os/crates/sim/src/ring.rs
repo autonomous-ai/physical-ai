@@ -113,6 +113,8 @@ pub struct Given {
     pub pixels: Option<Vec<[u8; 3]>>,
     /// Whether it is what the lamp feels (`RingLight::feeling`).
     pub feeling: bool,
+    /// The level the lamp chose for it, while what it feels breathes in it.
+    pub chosen: Option<u8>,
 }
 
 impl Default for Given {
@@ -123,6 +125,7 @@ impl Default for Given {
             fade_ms: None,
             pixels: None,
             feeling: false,
+            chosen: None,
         }
     }
 }
@@ -311,12 +314,19 @@ impl Ring {
                 })
             });
         self.pattern = moving.as_ref().map(|moving| moving.pattern);
+        let chosen = (shown.zip(settled))
+            .and_then(|(_, (show, _))| show.chosen.as_ref())
+            .map(|light| light.level);
         self.given = Given {
             light: light.clone(),
             pattern: moving.as_ref().map(|m| (m.pattern, m.since_us)),
             fade_ms: shown.and_then(|request| request.fade_ms),
             pixels: shown.and_then(|request| request.pixels.clone()),
-            feeling: shown.is_some_and(|request| request.claim.source == LightRequest::FEELING),
+            // The feeling's own light, or one the lamp chose with that breathing in it, as `RingLight::feeling`.
+            feeling: shown.is_some_and(|request| {
+                chosen.is_some() || request.claim.source == LightRequest::FEELING
+            }),
+            chosen,
         };
         self.pixels = match (&moving, shown.and_then(|request| request.pixels.as_ref())) {
             (Some(m), _) => self::moving(&light, m.pattern, now.saturating_sub(m.since_us)),
@@ -1010,6 +1020,7 @@ mod tests {
                 person_at_ms: None,
                 request: Some(claim_of("skill:b", "blue", 20_000, &clock)),
                 taken_at_us: Some(1),
+                chosen: None,
             },
         )
         .unwrap();

@@ -1,3 +1,4 @@
+thought/curious.rs Remarks::KEPT	plumbing	How many of its remarks are kept to find the earlier one by its id: memory. One older than that is named by the voice's ask
 thought/glimpse.rs NEWEST	signal	the size of the newest picture the model is shown, so it can say where a thing is; it decides nothing
 thought/linked.rs EVERY	plumbing	between two asks of which accounts are linked: linking one is said on no topic, and the question itself comes about once a minute; it decides nothing
 thought/linked.rs WITHIN	plumbing	the longest one ask of pai-services takes; nothing waits for it

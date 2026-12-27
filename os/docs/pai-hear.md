@@ -75,6 +75,9 @@ acts on those; only the comparison reads them.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
+   For each such request the journal says how long the sound was and what it took, part by part: `connected` (next to nothing on a
+   connection that was kept), `sent`, `answered`, `read`, and all of it. One that nobody waited for any longer is `given up`; a part
+   that was never over has no time.
    If that fails too, it is told with the words that were there before it broke off, marked `sound.early`, and with
    `words_unknown` if there were none. The next line opens a new connection.
 
@@ -100,7 +103,7 @@ Then the line is open since before the call and grows quiet for nobody, so no pa
 3. **The mind gives both ends** (`call/pause` with `theirs`). Hearing cuts the same timed words
    there ([called_beside.rs](../crates/hear/src/ear/called_beside.rs)), even without a voice match.
    A whole ordinary reading, including at a pause, carries `words_before_name` when the reader
-   placed words before the call. A later transcript can establish that fact too.
+   placed words before the call. The call's own greeting is none of them, however slowly it is said, and the name counts from its first sign (`hearing`), not from where the ear was sure. A later transcript can establish that fact too.
 4. **What goes on** is told as `goes_on` until it ends. An answer doesn't wait for it. Quiet of that voice
    counts only from the lamp's own last sound on: the canceller takes a softer one out with the lamp's.
 

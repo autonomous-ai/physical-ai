@@ -323,7 +323,27 @@ def task_two_scene(first="did", second="cut", told=("tidy my notes", "write a pa
     lines = "".join(f'\n- "{words}" (number {n + 1}), asked for 20 seconds ago: under way' for n, words in enumerate(told))
     r.files = {"asked.jsonl": json.dumps({"scene_us": 40 * S, "body": {"messages": [
         {"role": "system", "content": "What you are working on:" + lines},
+        {"role": "tool", "content": '{"going":["- \\"tidy my notes\\" (number 1), asked for 20 seconds ago: under way"]}'},
         {"role": "user", "content": "Hey Lamp, what are you working on?"}]}})}
+    return r
+
+
+def task_waits_scene(first=("under way", "done", "done"), second=("turn", "started", "done"), told="taken, waiting for the agent to begin", tellings=2):
+    """Two jobs of an agent that does one at a time, told three times: asked for, the first over, both over."""
+    r = Recording().world(0.5).add(10.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes and to write a packing list.", "finished": True})
+
+    def work(n, stands):
+        started = {"id": n, "status": "started"}
+        return {"under way": started, "started": started, "turn": {**started, "waits_for": "turn"}}.get(stands) or {"id": n, "status": stands}
+    for at, one, two in zip((11.0, 40.0, 70.0), first, second):
+        r.add(at, "tasks/progress", {"tasks": [work(1, one), work(2, two)]})
+    for n, stands in ((1, first[-1]), (2, second[-1])):
+        r.outcome(39.0 + 30 * (n - 1), f"d2-a{n}", "l2", took_ms=30000, who="tasks", what="run", outcome="cut" if stands == "stopped" else "did")
+    for n in range(tellings):
+        r.outcome(72.0 + n, f"work-{n + 1}", None, took_ms=900, who="mind", what="talk", outcome="did")
+    lines = f'\n- "tidy my notes" (number 1), asked for 20 seconds ago: under way\n- "write a packing list" (number 2), asked for 20 seconds ago: {told}'
+    r.files = {"asked.jsonl": json.dumps({"scene_us": 30 * S, "body": {"messages": [
+        {"role": "system", "content": "What you are working on:" + lines}, {"role": "user", "content": "Hey Lamp, what are you working on?"}]}})}
     return r
 
 
@@ -628,7 +648,7 @@ def note_pages(folder, day_lines=("- 10:00 " + check.DAY_NOTE,)):
 
 
 def note_test():
-    opening = ask(5.6, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    opening = ask(5.6, "Your most recent earlier page, Tuesday 22 December 2026, 1 day ago:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
     plain = ask(5.6, "no day's parts here")
 
     def run(scene, pages=None, asked=(opening,)):
@@ -669,7 +689,7 @@ def note_test():
         expect("thought-note: an opening without yesterday's page fails", run(note_scene(), note_pages(folder),
                                                                                asked=(plain,)), 1,
                "FAIL opening-yesterday")
-    late = lambda s: ask(5.6 + s, "your page for yesterday, 2026-12-22:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
+    late = lambda s: ask(5.6 + s, "Your most recent earlier page, Tuesday 22 December 2026, 1 day ago:\n# 2026-12-22\n\n" + check.YESTERDAY_LINE)
     with tempfile.TemporaryDirectory() as folder:
         expect("thought-note: memory up a moment late, the page 7 s after the first request, passes",
                run(note_scene(), note_pages(folder), asked=(plain, late(7))), 0, "PASS opening-yesterday")
@@ -3044,7 +3064,7 @@ def tap_scene(edge_called=True, stop_calls=False, edge=True, ring=0.1, back=None
         r.add(t + 5.1, "call/verdict", {"line": f"l-{n}", "called": {"open": by_touch, "why": "touch" if by_touch else None}, "settled": True})
     r.add(80.0, "controls/touch", {"source": "head", "gesture": "tap", "began_us": int(79.8 * S), "released_us": 80 * S})
     if ring is not None:
-        r.add(80.0 + ring, "light/show", {"request": {"id": "called-b-80", "light": {"on": True, "colour": "warm", "level": 3}}})
+        r.add(80.0 + ring, "light/show", {"request": {"id": "touched-b-80", "light": {"on": True, "colour": "warm", "level": 3}}})
     if back is not None:
         r.add(80.0 + back, "light/show", {})
     r.add(85.0, "voice/heard", {"text": "And what is for lunch?"})
@@ -3498,6 +3518,29 @@ def made_wishes_test():
     expect("made-wishes: one never told is bad", run(((),) * 6), 1, f"CASE bad wish-1: {captain} told with 0 of the 1 line(s) while it held")
     expect("made-wishes: one told after it was taken back is bad", run(((), (captain,), (captain,), (captain,), (), (pirate,))), 1, "taken back, and still told with 1 of 2 line(s)")
     expect("made-wishes: one not kept is bad", run(kept=False), 1, "ended [False]")
+
+
+def made_skill_lines_test():
+    def run(said, turn, picks=1, lines=1, asked=True):
+        r = Recording().world(4.0)
+        for n in range(picks):
+            r.add(21.0 + n, "act/request", {"id": f"s-{n}", "from": "thought", "action": {"kind": "skill", "what": "short-break"}})
+        if asked:
+            its = {"id": "skill-7", "from": "skill", "kind": "talk", "cause": "s-0"}
+            r.add(22.5, "act/turns", {**its, "turn": "waits"}).add(23.0, "act/turns", {**its, **turn})
+        for n in range(lines):
+            r.add(24.0 + n, "voice/line", {"text": "Time for a short break.", "by": "skill", "app": "short-break"})
+        r.files = {"cases.json": json.dumps({"cases": [{"skill": "short-break", "words": "x", "line": "Time for a short break.", "how": "in their talk", "said": said}]})}
+        return r.world(60.0).run("made-skill-lines", "--cases", "{dir}/cases.json")
+    unsaid, given = {"turn": "passed", "why": "held"}, {"turn": "given"}
+    expect("made-skill-lines: left unsaid in their talk is right", run(False, unsaid, lines=0), 0, "CASE ok short-break, in their talk: left unsaid")
+    expect("made-skill-lines: said into their talk is bad", run(False, given), 1, "said 1 time(s), into their talk")
+    expect("made-skill-lines: unsaid for another reason is bad", run(False, {"turn": "passed", "why": "late"}, lines=0), 1, "not passed over for their talk")
+    expect("made-skill-lines: said once is right", run(True, given), 0, "CASE ok short-break, in their talk: said once")
+    expect("made-skill-lines: swallowed is bad", run(True, unsaid, lines=0), 1, "said 0 time(s)")
+    expect("made-skill-lines: said twice is bad", run(True, given, lines=2), 1, "said 2 time(s)")
+    expect("made-skill-lines: never picked shows nothing", run(False, unsaid, picks=0, lines=0, asked=False), 1, "picked 0 time(s)")
+    expect("made-skill-lines: a line that never came shows nothing", run(False, unsaid, lines=0, asked=False), 1, "its line never came to `pai-act`")
 
 
 def made_skills_test():
@@ -5168,6 +5211,7 @@ def main():
     made_settings_test()
     made_settings_more_test()
     made_wishes_test()
+    made_skill_lines_test()
     made_skills_test()
     made_moments_test()
     made_new_lamp_test()
@@ -5562,6 +5606,22 @@ def main():
     expect("task-two: the wrong one stopped fails", task_two_scene(first="cut", second="did").run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL the-one-named-ends")
     expect("task-two: both stopped fails", task_two_scene(first="cut").run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL the-other-goes-on")
     expect("task-two: an end told twice fails", task_two_scene(once=False).run("task-two", "--asked", "{dir}/asked.jsonl"), 1, "FAIL each-ends-once")
+    for scene, why, given, says in (
+            ("task-waits", "passes", {}, "PASS told-which-waits"),
+            ("task-waits", "both under way fails", {"second": ("started", "started", "done")}, "FAIL one-at-a-time"),
+            ("task-waits", "told as under way fails", {"told": "under way"}, "FAIL told-which-waits"),
+            ("task-waits", "one that never says it waits fails", {"second": ("started", "started", "done")}, "FAIL the-second-waits"),
+            ("task-waits", "a second that never begins fails", {"second": ("turn", "turn", "done")}, "FAIL its-turn-comes"),
+            ("task-waits", "told of one alone fails", {"tellings": 1}, "FAIL each-told-once"),
+            ("task-waits", "one of them told twice fails", {"tellings": 3}, "FAIL each-told-once"),
+            ("task-waits-stopped", "passes", {"second": ("turn", "stopped", "stopped"), "tellings": 1}, "PASS never-began"),
+            ("task-waits-stopped", "one that begins fails", {"tellings": 1}, "FAIL never-began"),
+            ("task-both", "passes", {"second": ("started", "started", "done")}, "PASS side-by-side"),
+            ("task-both", "one after the other fails", {}, "FAIL side-by-side"),
+            ("task-both", "told of one alone fails", {"second": ("started", "started", "done"), "tellings": 1}, "FAIL each-told-once"),
+            ("task-waits-next", "passes", {"first": ("under way", "stopped", "stopped"), "tellings": 1}, "PASS its-turn-comes"),
+            ("task-waits-next", "the wrong one stopped fails", {"second": ("turn", "stopped", "stopped"), "tellings": 1}, "FAIL each-ends-once")):
+        expect(f"{scene}: {why}", task_waits_scene(**given).run(scene, "--asked", "{dir}/asked.jsonl"), int(says.startswith("FAIL")), says)
     expect("task-fails: passes", task_fails_scene().run("task-fails", "--asked", "{dir}/asked.jsonl"), 0, "PASS told-that-it-failed")
     expect("task-fails: told as done fails", task_fails_scene(told="done").run("task-fails", "--asked", "{dir}/asked.jsonl"), 1, "FAIL told-that-it-failed")
     expect("task-fails: ended as done fails", task_fails_scene(ended="did").run("task-fails", "--asked", "{dir}/asked.jsonl"), 1, "FAIL run-failed")

@@ -809,11 +809,11 @@ fn words_taken_back_for_what_a_person_said_end_by_the_person() {
         .publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), "call")
         .unwrap();
     let long = "One two three four five six seven eight nine ten. ".repeat(8);
-    for (n, (kind, open, end)) in [
-        (Some("pause"), false, (INTERRUPTED, PERSON)),
-        (Some("stop"), false, (INTERRUPTED, PERSON)),
-        (None, true, (INTERRUPTED, PERSON)),
-        (None, false, ("cancelled", "pai-mind")),
+    for (n, (kind, open, settled, end)) in [
+        (Some("pause"), false, true, (INTERRUPTED, PERSON)),
+        (Some("stop"), false, false, (INTERRUPTED, PERSON)),
+        (None, true, true, (INTERRUPTED, PERSON)),
+        (None, false, true, ("cancelled", "pai-mind")),
     ]
     .into_iter()
     .enumerate()
@@ -830,7 +830,7 @@ fn words_taken_back_for_what_a_person_said_end_by_the_person() {
         let now = bus.now().monotonic_us;
         let why = open.then_some("name");
         let verdict = json!({"line": format!("l-{n}"), "called": {"open": open, "why": why}, "waited_ms": 0,
-            "at_us": now, "kind": kind, "settled": true, "ended_us": now});
+            "at_us": now, "kind": kind, "settled": settled, "ended_us": settled.then_some(now)});
         call.publish_json(now, &verdict).unwrap();
         let _ = mind.cancel(&format!("{id}-stop"), &goal, wait);
         let told: RobotOutcome = acts.recv(wait).unwrap().unwrap().parse().unwrap();
@@ -884,7 +884,7 @@ fn an_acts_sound_is_said_now_or_not_at_all() {
 /// `no_text`, no hand ever heard its "hm" on the virtual lamp. It is no speech, and it can be cut.
 #[test]
 fn its_own_sound_is_made_and_is_no_speech() {
-    let (dir, bus, mut act) = door("own");
+    let (dir, bus, mut act, voice) = door_and_voice("own");
     let mut lines = bus
         .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
         .unwrap();
@@ -901,6 +901,11 @@ fn its_own_sound_is_made_and_is_no_speech() {
     first_goal(&mut act, "h1", &sound("hm")).unwrap();
     assert_eq!(end(), ("h1".into(), Went::Did));
     let breath = first_goal(&mut act, "h2", &sound("breath")).unwrap();
+    let asked = Instant::now();
+    while locked(&voice).saying.is_empty() {
+        assert!(asked.elapsed() < Duration::from_secs(1), "never begun");
+        thread::sleep(Duration::from_millis(2));
+    }
     act.cancel("stop", &breath, Duration::from_secs(3)).unwrap();
     assert_eq!(end(), ("h2".into(), Went::Cut));
     let other = first_goal(&mut act, "h3", &sound("moo"));

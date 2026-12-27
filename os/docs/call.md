@@ -41,7 +41,7 @@ the detector missed: the bridge.
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, whichever the words tell), and what it was said over (`over`: words, a move, both or nothing). From `pai-stop` alone, which holds its bar and says it at once: `pai-gate` holds the motors by it, without this judge |
 | `hearing/heard` | up to when `pai-hear` has decided what is in a line and what in none, and the open one: whose a stop word was, or nobody's |
 | `hearing/word` | what stands in the sound a stop word was heard in (contract 0.356): the model says what the word was, and no line is waited for |
-| `voice/saying`, `speaker/played` | which of its own words sounded while a line, or such a word, was heard: told right beside it |
+| `voice/saying`, `speaker/played` | which of its own words sounded while a line, or such a word, was heard: told right beside it. And what it had said before the line that isn't in `world/state` yet, as an answer comes there only once it is over: told last of what was said before |
 | `gate/hold` | the word the lamp is held for (`word_us`): one never read here is a stop |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. An open line's settled words so far: whether they open with the name (contract 0.350), and what is asked at a pause. Never kept or logged |
 | `world/state` | the room and what was said before, for the question about a line nothing called |
@@ -112,7 +112,8 @@ A line is called, in this order:
 **With `--judge talk`, as the lamp's unit has it, one for somebody else is asked about once more if nobody answers it.** Without it nothing waits: the
 stream's model alone says yes to nearly every line that nobody answered. Whoever isn't sure that they were meant waits a
 moment, and answers if nobody else does. So a line the model took for a person's, or for the phone, itself, a pet or a
-radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called. When nobody has for 3.4 s, the time in
+radio is not settled yet. As soon as anybody says a word, the lamp too, it is, as not called; what the lamp was already
+saying as the line began is no answer to it. When nobody has for 3.4 s, the time in
 which nine in ten questions of a real talk are answered (`among-themselves/people.py`), the same question is asked with one
 fact more: "Nobody has answered it, for 3 s." The model's word on that is the last. An answer to
 somebody else doesn't wait for such a line: the voice and the talk are told on `call/pause` that it was for others, also when

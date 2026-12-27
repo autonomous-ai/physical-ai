@@ -60,9 +60,11 @@ in `/etc/pai/voice` belong to root, and it reads `/etc/pai/voice` read-only.
 **The day's parts.** At start, after the bus opens, `pai-thought` asks `pai-memory` for four pages
 through its private `memory/page` (contract 0.40): the owner's page (`{"page": "person", "who":
 "owner"}`), what was asked of the lamp from then on (`{"page": "asked"}`, contract 0.263: "don't talk
-to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
+to me unless I ask you", each line with whose it is), what each of them asked (`{"page": "asked_by_all"}`, below) and the newest earlier page (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. The owner page supplies structured routines only. The opening includes
-what was asked and yesterday's events just before the record. No memory, no
+what was asked and the newest earlier page just before the record. The page names its actual
+weekday and date. Its age counts local calendar days, even across days with no pages. If the
+clock is unset or the date is no longer earlier, only the date is given. No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 
@@ -97,15 +99,15 @@ own, and names the wish it does (`args.asked`). It isn't asked about again while
 however late, `pai-thought` has memory take it back if they were told it (`memory/forget`, `asked_back`), and again for as long as
 memory still has it. They were told it when it was heard to its end, a person stopped it, or they had heard it from the lamp
 already. Cut before that, or left unsaid, it is asked about again. So is a question that got no answer, once a step has one; and what
-the last step saw counts as a change too, as it may be what they wait for. The day's record has the question with the cause `once`.
+the last step saw counts as a change too, as it may be what they wait for. So does music that begins or stops (contract 0.471). The day's record has the question with the cause `once`.
 
 **Asked again when a page changes** (contract 0.115), never on a clock. `pai-memory` says on
 `memory/pages` how often each page was written, on a change and each second. `pai-thought` reads
 it from `pai-memory.service` alone, and asks for the pages in the background when the count of the
-person's page or of yesterday's, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
+person's page or of the newest earlier page, or memory's run, isn't the one it has (`day::Follow`); so too for what was asked,
 and once more when something asked for a time is over (the answer's `each`). So an
 opening made before memory was up gets its pages, a changed page reaches it within about a second,
-and the new yesterday comes with the day's turn. An ask that failed, for any of the three, is made again at the next
+and the previous page is read again with the day's turn. An ask that failed, for any of the three, is made again at the next
 second's word. When the pages differ from the opening's, they take the opening's place, and the
 conversation, its history and the day so far stay (`Stream::set_opening`). No answer changes
 nothing, so a memory down for a moment never takes the pages out (`day::Told`).
@@ -800,6 +802,10 @@ one due later than in an hour has its clock time too: beside "It is 7:29", "at 7
 reminder as soon as it guessed that the time was over. From the moment one is due until it was heard (`signals.due`) it is told:
 `A timer or a reminder is due now. Your voice tells them by itself, as soon as it can.`
 
+**A timer somebody asks for is the talk's to set** (`answered`, `its_own`), as work is: a step's `timer` beside a line said to the lamp is left out, marked
+"(asked)" or not, and so is one in a step that says `for me` with no new line, as their words are of before; a job too. One of its own idea is set. A minute after "remind me in one
+minute to stretch" the step wrote the words down again and set it once more, and it rang twice (27 December).
+
 **Why a talk of its own wasn't said** it is told in words (`why_not_said`), where that is no failure: `not said: they had heard it from you
 already`, `they spoke first, so it wasn't said, and they haven't heard it` (also while the words waited for their turn,
 `user_interrupted`), `not said: they are on the phone`. That nobody has heard it is the fact it needs: told `they spoke first` alone it warned of
@@ -872,7 +878,7 @@ and decides, as it does with everything. `made-moments` on the virtual lamp play
 | A hand on its head | "A hand is on your head now, for 12 s. Any act of yours now would push your head against that hand.", and `touch {patted}` in the picture; the hand itself starts a step | `signals.head`, `controls/pet` |
 | That hand leaves | "The hand on your head let go 2 s ago." (contract 0.404) | `signals.head.left_us` |
 | A laugh | the event `laughed`, then `heard {laughed_ms_ago}` for a minute | `ears/classes` |
-| Music | `heard {music_playing_s, music_style_guess_best_first}` | `ears/classes` |
+| Music | `heard {music_playing_s, music_style_guess_best_first}`, and once it has stopped `music_stopped_ms_ago` (contract 0.471) | `ears/classes` |
 | They leave | the event `left`, and when the last face was seen | `room/presence` |
 | They are back | the events `arrived`, `face_came` and `known`, and for how long nobody was there | the eyes |
 | They drink or eat | "You last saw them drink 5 s ago" | `humans/doing` |

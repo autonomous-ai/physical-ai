@@ -26,11 +26,6 @@ struct Line {
     said_to: Option<pai_msgs::SaidTo>,
 }
 
-pub(crate) enum WakeReply<'a> {
-    Setter,
-    Unidentified(&'a str),
-}
-
 /// The list, and what came since it was last told.
 #[derive(Debug, Default)]
 pub(crate) struct List {
@@ -64,6 +59,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         since_us: since_us.min(at_us),
         r#ref: reference,
         face: None,
+        person: None,
         heard: None,
         said_to: None,
         judged: None,
@@ -148,10 +144,11 @@ impl List {
         at_us: u64,
         reference: Option<String>,
         since_us: u64,
-        face: Option<HappenedFace>,
+        (face, person): (Option<HappenedFace>, Option<String>),
     ) {
         self.new.push(Happened {
             face,
+            person,
             ..entry(kind, at_us, since_us, reference)
         });
     }
@@ -218,40 +215,6 @@ impl List {
                 Some(line.line.clone()),
             )
         });
-    }
-
-    /// The verdict and the person can each come after the line. A known
-    /// reply from the setter stands even if another voice has spoken since.
-    pub(crate) fn wake_reply(&self, since_us: u64, setter: Option<&str>) -> Option<WakeReply<'_>> {
-        let mut unknown = None;
-        for event in self.entries.iter().chain(&self.new) {
-            let (Some(heard), Some(id)) = (&event.heard, event.r#ref.as_deref()) else {
-                continue;
-            };
-            if event.since_us < since_us
-                || heard
-                    .words
-                    .as_deref()
-                    .is_none_or(|words| words.trim().is_empty())
-                || !self
-                    .known(event.r#ref.as_ref())
-                    .and_then(|line| line.called)
-                    .is_some_and(|called| called.open)
-            {
-                continue;
-            }
-            match heard.person.as_deref() {
-                Some(who) if setter.is_none_or(|person| person == who) => {
-                    return Some(WakeReply::Setter);
-                }
-                Some(_) => {}
-                None if unknown.is_none_or(|(at, _)| at <= event.since_us) => {
-                    unknown = Some((event.since_us, id))
-                }
-                None => {}
-            }
-        }
-        unknown.map(|(_, id)| WakeReply::Unidentified(id))
     }
 
     /// Whether `line` was over before.
@@ -486,6 +449,9 @@ impl List {
     pub(crate) fn forget(&mut self, at_us: u64) {
         self.forgot_us = self.forgot_us.max(at_us);
         self.task_faces.clear();
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            told.person = None;
+        }
     }
 
     /// The forget told at `told_us` is one of those let go for.

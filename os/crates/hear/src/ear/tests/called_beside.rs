@@ -157,6 +157,22 @@ impl WithRadio {
         newest.parse().unwrap()
     }
 
+    /// The newest state of `line`. An older one's end is told again once its words are read, and may come after it.
+    fn turn_of(&mut self, line: &str) -> HearingTurn {
+        let mut newest = None;
+        for _ in 0..100 {
+            while let Some(next) = self.room.turns.recv(Duration::ZERO).unwrap() {
+                let next: HearingTurn = next.parse().unwrap();
+                newest = Some(next).filter(|next| next.line == line).or(newest);
+            }
+            if let Some(newest) = newest {
+                return newest;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        panic!("nobody told of {line}");
+    }
+
     /// The final words and Ended arrive on separate topics. Wait for the radio's own line.
     fn radio_after(&mut self, ended: &[&HearingLine]) -> HearingTurn {
         let mut radio = self.turn();
@@ -354,6 +370,38 @@ fn a_name_in_the_middle_of_ones_own_words_cuts_nothing() {
     assert!(u64::from(over.sound.unwrap().for_ms) >= 6_000);
 }
 
+/// "Hey … Lamp, …", said slowly: the ear is sure of the name only 0.8 s after its first sign, and the reader has a first word
+/// by then. That word is the call itself, and nobody spoke before it.
+#[test]
+fn a_name_that_grows_sure_slowly_has_no_words_before_it() {
+    let mut with = WithRadio::new("beside-slow");
+    let start_us = with.room.clock.unwrap();
+    with.speaks(CALLER, 1_300);
+    let sent_us = with.room.clock.unwrap();
+    let name = NameHeard {
+        hearing: start_us + 500_000,
+        score: 0.95,
+        ago_ms: 0,
+        rising: true,
+    };
+    with.names.publish_json(sent_us, &name).unwrap();
+    with.speaks(CALLER, 1_700);
+    let mut over = None;
+    while over.is_none() {
+        with.room.hears(100, false);
+        thread::sleep(Duration::from_millis(10));
+        while let Some(message) = with.room.lines.recv(Duration::ZERO).unwrap() {
+            let line: HearingLine = message.parse().unwrap();
+            assert!(!line.words_before_name && !line.since_name);
+            if line.until_us.is_some() {
+                with.says(&line, Finished::Yes, None);
+            }
+            over = line.r#final.then_some(line);
+        }
+    }
+    assert_eq!(over.unwrap().start_us, start_us);
+}
+
 /// A question first, the name at its end, and a radio taking over. Even with
 /// no voice matches, the judge can return the caller from the very first word.
 #[test]
@@ -534,9 +582,7 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     assert_eq!(count(&one), "call 6");
     let mut next = with.asked();
     // Not told as the radio: somebody waits there for an answer.
-    let turn = with.turn();
-    assert_eq!(turn.line, next.line);
-    assert_ne!(turn.state, TurnState::GoesOn);
+    assert_ne!(with.turn_of(&next.line).state, TurnState::GoesOn);
     loop {
         assert!(next.start_us > old && next.start_us < new);
         let n = usize::from(next.name_in_line.unwrap().word);

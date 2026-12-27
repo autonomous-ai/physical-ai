@@ -67,6 +67,8 @@ pub struct Asked {
     pub at_us: u64,
     /// When they were first asked it: what they were told of it since then counts.
     pub first_us: u64,
+    /// The skill version this question covered. A later proposal can concern other files.
+    pub skill_files: Option<String>,
     /// The lamp said something after it was told to ask: until then nobody was.
     pub said: bool,
     /// The words delivered in chat or confirmed by the voice. Empty for
@@ -140,6 +142,7 @@ impl Asked {
             while_last: false,
             line: String::new(),
             at_us: word,
+            skill_files: None,
             first_us: word,
             said: true,
             partial: false,
@@ -155,6 +158,42 @@ impl Asked {
             first_us,
             ..self
         }
+    }
+
+    /// Repeated words may concern different things. In particular two versions
+    /// of the same skill can ask for the same permissions.
+    pub(crate) fn same_request(&self, other: &Asked) -> bool {
+        self.whether == other.whether
+            && self.whose == other.whose
+            && self.skill_files == other.skill_files
+            && std::mem::discriminant(&self.of) == std::mem::discriminant(&other.of)
+            && match (self.call(), other.call()) {
+                (Some(a), Some(b)) => a.name == b.name && a.args == b.args,
+                _ => self.of == other.of,
+            }
+    }
+
+    /// A chat message is its own receipt. For speech the newer occurrence
+    /// takes the place of the older only once some of its words played.
+    pub(crate) fn delivered(
+        mut self,
+        open: &mut Vec<Self>,
+        receipt: Option<crate::aloud::Said>,
+        words: &str,
+    ) {
+        let Some(heard) = receipt.and_then(|said| said.heard(words)) else {
+            return;
+        };
+        self.partial = heard != words.trim();
+        self.question = heard.to_owned();
+        open.retain(|one| {
+            if !self.same_request(one) {
+                return true;
+            }
+            self.first_us = self.first_us.min(one.first_us);
+            false
+        });
+        open.push(self);
     }
 
     /// The call that waits for their yes, if one does.
@@ -186,8 +225,10 @@ impl Asked {
 
     /// When they were last asked it, by `own`, the lamp's last lines: an agent asks some time before there is
     /// a turn to say it in.
-    pub fn last_us(&self, own: &[crate::Own], now_us: u64) -> u64 {
-        let said = own.iter().filter(|own| own.lamps() && self.asked_in(own));
+    pub(super) fn last_us(&self, own: &[crate::Own], now_us: u64, links: &Readbacks) -> u64 {
+        let said = own
+            .iter()
+            .filter(|own| own.lamps() && !own.text.trim().is_empty() && links.belongs(self, own));
         let ago = said.map(|own| own.ago.as_micros()).min();
         let ago = ago.and_then(|ago| u64::try_from(ago).ok());
         ago.map_or(self.at_us, |ago| now_us.saturating_sub(ago))
@@ -302,17 +343,14 @@ impl Readbacks {
         });
     }
 
-    /// Only parts of this question. Include a known prefix for the model, but
-    /// the last fragment at a cut has no end to attest a whole address.
-    pub fn heard(
-        &self,
-        asked: &Asked,
-        own: &[crate::Own],
-        now_us: u64,
-        mut say: Vec<String>,
-    ) -> (Vec<String>, String) {
+    /// Use the same voice pieces to choose which question was heard last
+    /// and to check that the person heard all of that question.
+    fn belongs(&self, asked: &Asked, part: &crate::Own) -> bool {
+        if asked.asked_in(part) {
+            return true;
+        }
         let For::Work { id, word } = asked.of else {
-            return (say, String::new());
+            return false;
         };
         let lines = self.lines.get(&(id, word));
         let linked = |of: &String| {
@@ -323,10 +361,25 @@ impl Readbacks {
                         .is_some_and(|(line, n)| n.parse::<u32>().is_ok() && lines.contains(line))
             })
         };
+        part.of.iter().any(linked)
+    }
+
+    /// Only parts of this question. Include a known prefix for the model, but
+    /// the last fragment at a cut has no end to attest a whole address.
+    pub fn heard(
+        &self,
+        asked: &Asked,
+        own: &[crate::Own],
+        now_us: u64,
+        mut say: Vec<String>,
+    ) -> (Vec<String>, String) {
+        let For::Work { .. } = asked.of else {
+            return (say, String::new());
+        };
         let first = Duration::from_micros(now_us.saturating_sub(asked.first_us));
         let mut parts = Vec::new();
         for part in said_since(own, first) {
-            if !known(part) || !(asked.asked_in(part) || part.of.iter().any(linked)) {
+            if !known(part) || !self.belongs(asked, part) {
                 continue;
             }
             let words = part.text.trim();
@@ -961,6 +1014,48 @@ mod tests {
         assert!(told(json!([one(5, Some(ana))])), "and she is back");
     }
 
+    #[test]
+    fn a_repeat_replaces_a_heard_question_only_when_it_plays() {
+        use crate::aloud::Said;
+        let first = crate::photo::asked(4, "a");
+        let words = "May I remember you?";
+        let mut open = Vec::new();
+        first.clone().delivered(&mut open, Some(Said::Whole), words);
+        let heard = open.clone();
+        let later = crate::photo::asked(4, "b");
+        for receipt in [
+            None,
+            Some(Said::Nothing),
+            Some(Said::Unheard),
+            Some(Said::Cut(Some(0))),
+        ] {
+            later.clone().delivered(&mut open, receipt, words);
+            assert_eq!(open, heard);
+        }
+        later.delivered(&mut open, Some(Said::Cut(Some(5))), words);
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].first_us, first.first_us);
+        assert_eq!(open[0].line, "b");
+        assert!(open[0].partial);
+    }
+
+    #[test]
+    fn a_skill_question_keeps_its_own_files_even_when_the_next_one_has_the_same_words() {
+        let ask = |digest: &str, line: &str| {
+            let needs =
+                serde_json::from_value(json!({"stands":"waiting","sha256":digest.repeat(32),
+                "may":["uses the camera"]}))
+                .unwrap();
+            crate::skill_yes::asked("photo-booth", &needs, "ana", line)
+        };
+        let old = ask("ab", "d-1");
+        let new = ask("cd", "d-2");
+        assert!(!old.same_request(&new));
+        assert!(old.same_request(&ask("ab", "d-3")));
+        assert_eq!(old.skill_files, Some("ab".repeat(32)));
+        assert_eq!(new.skill_files, Some("cd".repeat(32)));
+    }
+
     fn own(ago: u64, text: &str, of: &str) -> crate::Own {
         crate::Own {
             ago: Duration::from_secs(ago),
@@ -1042,6 +1137,7 @@ mod tests {
             while_last: false,
             line: "l-1".into(),
             at_us: now_us - 60_000_000,
+            skill_files: None,
             first_us: now_us - 60_000_000,
             said: true,
             partial: false,
@@ -1212,10 +1308,29 @@ mod tests {
 
     /// The last they were asked, by when it was said: an agent's question may have waited for its turn.
     #[test]
+    fn two_questions_on_one_tick_follow_the_voices_order() {
+        let a = Asked::of_work(7, 1, Whose::Anybody);
+        let b = Asked::of_work(8, 1, Whose::Anybody);
+        let mut links = Readbacks::default();
+        links.record(7, 1, "d-a");
+        links.record(8, 1, "d-b");
+        let lines = [
+            own(8, "Send to Ben?", "d-a-s1"),
+            own(2, "Send to Amy?", "d-b-s1"),
+        ];
+        let last = |ask: &Asked, heard: &[crate::Own]| ask.last_us(heard, 20_000_000, &links);
+        assert!(last(&a, &lines[..1]) > last(&b, &lines[..1]));
+        assert!(last(&a, &lines) < last(&b, &lines));
+    }
+
+    #[test]
     fn an_agents_question_is_as_new_as_the_line_that_said_it() {
         let now_us = 100_000_000;
         let asked = Asked::of_work(7, 40_000_000, Whose::Anybody);
-        assert_eq!(asked.last_us(&[], now_us), 40_000_000);
+        assert_eq!(
+            asked.last_us(&[], now_us, &Readbacks::default()),
+            40_000_000
+        );
         let lines = [
             own(30, "Shall I send it?", "work-01234567-7-40000000-41000000"),
             own(
@@ -1225,7 +1340,10 @@ mod tests {
             ),
             own(5, "It's to Ben.", "l-2"),
         ];
-        assert_eq!(asked.last_us(&lines, now_us), 70_000_000);
+        assert_eq!(
+            asked.last_us(&lines, now_us, &Readbacks::default()),
+            70_000_000
+        );
         // With nothing the voice has told of, nobody knows what they heard.
         assert!(to_judge(&asked, &[], "Yes.", now_us).is_none());
     }

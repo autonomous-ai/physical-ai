@@ -159,9 +159,26 @@ pub const SNOOZE_DEFAULT_SECONDS: u64 = 300;
 /// cancelled since (C68): nothing changed.
 pub const SAID_TOO_LONG_AGO: &str = "That reminder was already said, and it can no longer be snoozed or cancelled: nothing was snoozed or cancelled now. Say so plainly, never that it is snoozed; if they still want it, offer to set it again.";
 
-/// Beside the time one is due. `pai-mind` puts the time in words for the talk, and says so in its place.
+/// Beside the time one is due, where a time was asked for. `pai-mind` puts the time in words for the talk, and says so in its
+/// place. One asked for by its length says that instead ([`runs_for`]): with this beside "twenty seconds" the lamp said "it'll
+/// ring at four twenty-eight and fifty-one" (27 Dec).
 pub const SAY_CLOCK: &str =
     "Say its time as `clock`, the local HH:MM it is due, never read from `local`.";
+
+/// How long a timer runs from now, in the terms it was asked for: "20 seconds", "1 hour 30 minutes".
+pub fn runs_for(seconds: u64) -> String {
+    let units = [
+        ("day", seconds / 86_400),
+        ("hour", seconds / 3_600 % 24),
+        ("minute", seconds / 60 % 60),
+        ("second", seconds % 60),
+    ];
+    let said: Vec<String> = (units.iter())
+        .filter(|(_, n)| *n > 0)
+        .map(|(unit, n)| format!("{n} {unit}{}", if *n == 1 { "" } else { "s" }))
+        .collect();
+    said.join(" ")
+}
 
 /// Told when one is set or put off while the time of day isn't known.
 pub const NO_CLOCK: &str = "It is saved, and is counted from now. You don't know the time of day just now: say how long it takes, and no time.";
@@ -538,7 +555,8 @@ impl<'a> Tools<'a> {
             // Keep a stable id for this line's particular timer. An agent's
             // own work keeps its existing ownership prefix.
             guard.request_id = timer_request(store_id, line, caller, text, *seconds, *wake);
-            if let Some(set) = self.same_timer(&before, &guard.request_id, asker.as_ref())? {
+            if let Some(mut set) = self.same_timer(&before, &guard.request_id, asker.as_ref())? {
+                set["runs_for"] = json!(runs_for(*seconds));
                 return Ok(set);
             }
         }
@@ -881,7 +899,7 @@ impl Tools<'_> {
         let when = When::After { seconds };
         let mut changed = self.in_its_place(one, when, "changed", caller)?;
         if changed["changed"] == true {
-            changed["message"] = json!("Changed. Say once when it rings now.");
+            changed["message"] = json!("Changed. Say once how long it runs now.");
         }
         Ok(changed)
     }
@@ -908,7 +926,12 @@ impl Tools<'_> {
             caller,
         )?;
         let new = set["id"].as_u64().ok_or(Failure::Uncertain)?;
-        let mut told = json!({"status": "committed", "id": new, "old_id": old, "text": text, "due_unix_ms": set["due_unix_ms"], "local": set["local"], "clock": set["clock"], "say": set["say"]});
+        let mut told = json!({"status": "committed", "id": new, "old_id": old, "text": text, "due_unix_ms": set["due_unix_ms"], "local": set["local"], "clock": set["clock"]});
+        for how in ["say", "runs_for"] {
+            if set[how].is_string() {
+                told[how] = set[how].clone();
+            }
+        }
         told[done] = json!(true);
         // Set while the time of day isn't known: how to say that.
         if set["message"] == NO_CLOCK {
@@ -1242,7 +1265,6 @@ impl Tools<'_> {
                     result["due_unix_ms"] = json!(due);
                     result["local"] = json!(local);
                     result["clock"] = json!(clock_of(local));
-                    result["say"] = json!(SAY_CLOCK);
                 }
                 return Ok(Some(result));
             }
@@ -1927,11 +1949,14 @@ fn committed(request: &Request, reply: &Value) -> Result<Value, Failure> {
         .filter(|n| *n > 0)
         .ok_or(Failure::Uncertain)?;
     match request {
-        Request::Set { .. } if delivery == 1 => {
+        Request::Set { when, .. } if delivery == 1 => {
             let (due, local) = resolved(reply)?;
-            Ok(
-                json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved.","say":SAY_CLOCK}),
-            )
+            let mut result = json!({"status":"committed","id":id,"delivery":delivery,"due_unix_ms":due,"local":local,"clock":clock_of(local),"message":"The timer or reminder is saved."});
+            match when {
+                When::After { seconds } => result["runs_for"] = json!(runs_for(*seconds)),
+                _ => result["say"] = json!(SAY_CLOCK),
+            }
+            Ok(result)
         }
         Request::Skip {
             id: asked, restore, ..

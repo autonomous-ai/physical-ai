@@ -85,6 +85,9 @@ pub struct WorldSignals {
     /// The reminder that is due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<ScheduleNotice>,
+    /// Spoken deliveries from schedule/due, oldest first (contract 0.430).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub told: Vec<crate::ScheduleTold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<VoiceMute>,
     /// The camera may be open now: only while the gate says so (`gate/senses`).
@@ -126,12 +129,13 @@ pub struct WorldSignals {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
     /// The last complete scheduled call, on this boot's clock. No words or identity.
-    /// World leaves it out after movement or a reply to the lamp.
+    /// World leaves it out after a person stirs or speaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
-    /// A reply whose speaker wasn't identified, by its line in `happened` (0.452).
+    /// When the eyes or a hand last showed somebody stir (contract 0.479): a touch, a hand raised, somebody coming or
+    /// going, nearer or further, turning to the lamp or away. Never by ear: a radio says words too. Absent until then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rang_reply: Option<String>,
+    pub stirred_us: Option<u64>,
     /// What the talk waits for from somebody (`talk/state`'s `waits_for`, contract 0.388).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<crate::TalkWait>,
@@ -351,17 +355,15 @@ impl WorldSignals {
         {
             return invalid("signals.arm_seat start or hold is 0".into());
         }
-        if let Some(line) = &self.rang_reply {
-            if self.rang.is_none() {
-                return invalid("rang_reply needs a call".into());
-            }
-            check_id("signals.rang_reply", line)?;
-        }
         if let Some(stop) = &self.stop {
             check_id("signals.stop.id", &stop.id)?;
         }
         if let Some(told) = &self.told_to_wait {
             check_id("signals.told_to_wait.line", &told.line)?;
+        }
+        crate::ScheduleTold::check_list(&self.told)?;
+        if let Some(due) = &self.due {
+            due.check()?;
         }
         if let Some(mind) = &self.mind {
             mind.check()?;

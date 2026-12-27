@@ -685,16 +685,9 @@ pub struct TalkState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub in_need_us: Option<u64>,
     /// The last complete wake-up call, on this boot's clock. No words or identity.
-    /// World leaves it out after movement or a reply to the lamp.
+    /// World leaves it out after a person stirs or speaks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rang: Option<crate::Rang>,
-    /// The setter's memory id, if known. Only World reads it to match a reply.
-    /// It stays out of the wake record in `world/state`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rang_for: Option<String>,
-    /// The call's first sound, on the same clock as its end, when reported.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rang_since_us: Option<u64>,
     /// What can't go on until somebody does their part: their guess, their answer to a riddle, what it
     /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -808,19 +801,6 @@ impl TalkState {
             .is_some_and(|rang| rang.at_us == 0 || rang.at_us > self.at_us)
         {
             return invalid("rang.at_us is outside the talk's clock".into());
-        }
-        if self
-            .rang_for
-            .as_deref()
-            .is_some_and(|id| self.rang.is_none() || !crate::known::is_person_id(id))
-        {
-            return invalid("rang_for needs a wake-up call and a person id".into());
-        }
-        if self
-            .rang_since_us
-            .is_some_and(|at| at == 0 || self.rang.is_none_or(|r| at > r.at_us))
-        {
-            return invalid("rang_since_us needs a call ending at or after it".into());
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
@@ -1119,6 +1099,8 @@ impl ActRequest {
     /// The `cause` of the light's lift as the lamp is called: at its name, and for a line in an open
     /// conversation with it (contract 0.258).
     pub const CALLED: &str = "called";
+    /// The same lift for a hand that opened the lamp's ear (`call/open`, contract 0.435): nobody has called it.
+    pub const TOUCHED: &str = "touched";
     /// The `cause` of the point that goes round while the lamp thinks of what it was told: it shows as the answer to a
     /// call does ([`Self::answers_a_call`]), and its end says what it was for (contract 0.436).
     pub const THINKS: &str = "thinks";
@@ -1131,7 +1113,10 @@ impl ActRequest {
     pub fn answers_a_call(&self) -> bool {
         self.from == ActFrom::Expression
             && self.action.kind == ActionKind::Light
-            && matches!(self.cause.as_deref(), Some(Self::CALLED | Self::THINKS))
+            && matches!(
+                self.cause.as_deref(),
+                Some(Self::CALLED | Self::TOUCHED | Self::THINKS)
+            )
     }
 
     /// Whether it sounds on a sleeping lamp too ([`Self::RINGS`]).

@@ -3613,33 +3613,6 @@ fn a_mind_state_has_a_why_exactly_while_it_cant_think() {
     );
 }
 
-#[test]
-fn the_wake_setter_belongs_only_to_the_private_call() {
-    let mut state: pai_msgs::TalkState = serde_json::from_value(json!({
-        "at_us":15, "rang":{"at_us":10, "due_unix_ms":1000},
-        "rang_for":"p-0123456789abcdef"
-    }))
-    .unwrap();
-    state.check().unwrap();
-    assert_eq!(
-        serde_json::to_value(state.rang).unwrap(),
-        json!({"at_us":10, "due_unix_ms":1000})
-    );
-    let mut invalid = state.clone();
-    invalid.rang_since_us = Some(11);
-    assert!(invalid.check().is_err());
-    state.rang_since_us = Some(5);
-    state.check().unwrap();
-    invalid = state.clone();
-    invalid.rang_for = Some("Ana".into());
-    assert!(invalid.check().is_err());
-    invalid = state.clone();
-    invalid.rang = None;
-    assert!(invalid.check().is_err());
-    state.forget();
-    assert!(state.rang_for.is_none() && state.rang.is_none() && state.rang_since_us.is_none());
-}
-
 /// What the talk says back to the world, and what the world makes of it (0.162).
 #[test]
 fn the_talk_says_which_line_it_answers_and_how_far_it_is() {
@@ -3884,4 +3857,22 @@ fn said_to_is_optional_and_only_for_settled_lines_not_addressed_to_the_lamp() {
     v["kind"] = Value::Null;
     v["called"] = json!({"open":true,"why":"name"});
     assert!(check(&v).is_err());
+}
+
+/// Whether a skill's line fits is asked in one form (contract 0.394), and anything else in its place is refused.
+#[test]
+fn whether_a_line_fits_is_asked_in_one_form() {
+    use pai_msgs::LineFits;
+    let of = |body: serde_json::Value| LineFits::of(&body);
+    let line = of(serde_json::json!({"fits": {"id": "a-1", "words": "Time for a break."}}));
+    assert_eq!(line.unwrap().unwrap().id, "a-1");
+    assert!(of(serde_json::json!({"impulses": []})).is_none());
+    for bad in [
+        serde_json::json!({"fits": {"id": "a 1", "words": ""}}),
+        serde_json::json!({"fits": {"id": "a-1"}}),
+        serde_json::json!({"fits": {"id": "a-1", "words": "x", "who": "p"}}),
+        serde_json::json!({"fits": {"id": "a-1", "words": "x".repeat(100_000)}}),
+    ] {
+        assert!(of(bad).unwrap().is_err());
+    }
 }
