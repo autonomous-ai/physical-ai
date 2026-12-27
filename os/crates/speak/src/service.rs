@@ -2,7 +2,10 @@
 //!
 //! One piece is one request, and its sound is read as it is made. Only what the service is asked and
 //! what it answers is here: which service it is, and what follows a refusal, is not.
-use crate::phonon::Frames;
+use crate::{
+    phonon::Frames,
+    took::{Asked, Took},
+};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use pai_ipc::near::{self, Near};
 use pai_msgs::{
@@ -15,7 +18,7 @@ use pai_msgs::{
 };
 use serde_json::{Value, json};
 use std::{fmt, path::Path, sync::Arc, time::Duration};
-use tokio::sync::{Mutex, OwnedMutexGuard};
+use tokio::sync::{Mutex, OwnedMutexGuard, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
 /// Whose service speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +63,8 @@ pub enum Fault {
     Setting,
     /// The service said no, with this HTTP status.
     Refused(u16),
+    /// It is asked too much at once (429), and says in how many seconds it isn't, if it does.
+    Busy(Option<u64>),
     /// Nothing came in time.
     Slow,
     /// The connection failed or broke.
@@ -234,6 +239,8 @@ pub struct Service {
     anew: reqwest::Client,
     /// Held by the sentence that is being made, where the service makes one at a time.
     one: Arc<Mutex<()>>,
+    /// The sentences it makes now, each with a place, so that one it was too much for can wait for the others.
+    places: Arc<RwLock<()>>,
     /// It is the relay's nearer server, and who names it: the same voice stands behind it, at the
     /// relay's own address.
     near: Option<Near>,
@@ -267,6 +274,7 @@ impl Service {
             client: client().build().map_err(|_| Fault::Setting)?,
             anew: anew.build().map_err(|_| Fault::Setting)?,
             one: Arc::default(),
+            places: Arc::default(),
             near: None,
             setting,
         })
@@ -307,7 +315,11 @@ impl Service {
     /// It couldn't begin a sentence, or not end one: the nearer server is then left alone until the
     /// relay has been asked again, unless what it said is the service's word on the sentence.
     pub fn failed(&self, why: Fault) {
-        let word = matches!(why, Fault::Refused(status) if !near::fails(status));
+        let word = match why {
+            Fault::Refused(status) => !near::fails(status),
+            Fault::Busy(_) => true,
+            _ => false,
+        };
         if let Some(near) = self.near.as_ref().filter(|_| !word) {
             near.failed(&self.setting.base_url, &format!("{why:?}"));
         }
@@ -335,6 +347,27 @@ impl Service {
         }
     }
 
+    /// A place among the sentences it makes: the [`Sound`] keeps it.
+    pub async fn place(&self) -> Place {
+        Place::Beside(self.places.clone().read_owned().await)
+    }
+
+    /// Until it may be asked again, after it was asked too much at once: as long as it said, and without that until the
+    /// other sentences here are made. That was too much for it, so this one is then made alone. None if that is longer
+    /// than it may take for a first sound.
+    pub async fn free(&self, after_s: Option<u64>) -> Option<Place> {
+        let most = self.first_sound();
+        let Some(after) = after_s.map(Duration::from_secs) else {
+            let others = tokio::time::timeout(most, self.places.clone().write_owned());
+            return others.await.ok().map(Place::Alone);
+        };
+        if after > most {
+            return None;
+        }
+        tokio::time::sleep(after).await;
+        Some(self.place().await)
+    }
+
     /// Opens the connection that the next sentence is asked on, as a new one is a part of the wait for its first sound.
     /// Whatever is answered is let go; without it the sentence opens its own, as ever.
     pub async fn ready(&self) {
@@ -349,15 +382,15 @@ impl Service {
 
     /// Ask for the sound of `text`. Dropping it ends the request.
     pub async fn say(&self, text: &str) -> Result<Sound, Fault> {
-        self.ask(&self.client, text).await
+        self.ask(&self.client, false, text).await
     }
 
     /// [`Service::say`] on a connection of its own: the one before may be what failed.
     pub async fn say_anew(&self, text: &str) -> Result<Sound, Fault> {
-        self.ask(&self.anew, text).await
+        self.ask(&self.anew, true, text).await
     }
 
-    async fn ask(&self, client: &reqwest::Client, text: &str) -> Result<Sound, Fault> {
+    async fn ask(&self, client: &reqwest::Client, again: bool, text: &str) -> Result<Sound, Fault> {
         if self.setting.provider == Provider::Phonon {
             let plain = without_directions(text);
             let plain = plain.trim();
@@ -376,23 +409,42 @@ impl Service {
         };
         let mut key = reqwest::header::HeaderValue::from_str(&key).map_err(|_| Fault::Setting)?;
         key.set_sensitive(true);
-        let response = client
+        let provider = self.setting.provider;
+        let asked = Asked {
+            provider,
+            nearer: self.is_nearer(),
+            again,
+        };
+        let (mut took, body) = (Took::new(asked, text.chars().count()), body.to_string());
+        let sent = client
             .post(url)
             .header(header, key)
             .header("content-type", "application/json")
-            .body(body.to_string())
+            // With its length, as before, and not in chunks.
+            .header("content-length", body.len())
+            .body(took.body(body))
             .send()
-            .await
-            .map_err(why)?;
-        if !response.status().is_success() {
-            return Err(Fault::Refused(response.status().as_u16()));
-        }
-        let provider = self.setting.provider;
-        if !is_sound(&response, provider == Provider::Gemini) {
-            return Err(Fault::NoSound);
-        }
+            .await;
+        let answer = sent.map_err(why).and_then(|response| {
+            took.answered();
+            match response.status().as_u16() {
+                200..=299 => {}
+                429 => {
+                    let after = response.headers().get("retry-after");
+                    let after = after.and_then(|after| after.to_str().ok()?.trim().parse().ok());
+                    return Err(Fault::Busy(after));
+                }
+                status => return Err(Fault::Refused(status)),
+            }
+            if !is_sound(&response, provider == Provider::Gemini) {
+                return Err(Fault::NoSound);
+            }
+            Ok(response)
+        });
+        let response = answer.inspect_err(|why| took.failed(*why))?;
         Ok(Sound {
             response: Some(response),
+            took: Some(took),
             half: None,
             events: (provider == Provider::Gemini).then(Vec::new),
             louder: matches!(provider, Provider::ElevenLabs | Provider::OpenAi),
@@ -409,6 +461,13 @@ fn why(error: reqwest::Error) -> Fault {
     }
 }
 
+/// A sentence's place at its service, for as long as it is made there.
+#[derive(Debug)]
+pub enum Place {
+    Beside(OwnedRwLockReadGuard<()>),
+    Alone(OwnedRwLockWriteGuard<()>),
+}
+
 /// A piece's sound, as it comes.
 #[derive(Debug, Default)]
 pub struct Sound {
@@ -422,12 +481,15 @@ pub struct Sound {
     /// Where it is made on the lamp.
     frames: Option<Frames>,
     turn: Option<OwnedMutexGuard<()>>,
+    place: Option<Place>,
+    took: Option<Took>,
 }
 
 impl Sound {
-    /// The next sentence waits until this one is made, or dropped.
-    pub fn holds(&mut self, turn: Option<OwnedMutexGuard<()>>) {
+    /// The next sentence waits until this one is made, or dropped; so does one that was too much beside it.
+    pub fn holds(&mut self, turn: Option<OwnedMutexGuard<()>>, place: Place) {
         self.turn = turn;
+        self.place = Some(place);
     }
 
     /// The next of it; none at its end.
@@ -435,6 +497,22 @@ impl Sound {
         if let Some(frames) = &mut self.frames {
             return frames.next().await;
         }
+        let next = self.read().await;
+        if let Some(took) = &mut self.took {
+            match &next {
+                Ok(Some(_)) => took.sounds(),
+                Ok(None) => took.whole(),
+                Err(why) => took.failed(*why),
+            }
+        }
+        // It is over: it is told now, and not once the sentence is let go.
+        if !matches!(next, Ok(Some(_))) {
+            self.took = None;
+        }
+        next
+    }
+
+    async fn read(&mut self) -> Result<Option<Vec<i16>>, Fault> {
         while let Some(response) = &mut self.response {
             match response.chunk().await.map_err(why)? {
                 None => self.response = None,

@@ -100,6 +100,18 @@ at the relay's own. A server that failed is left alone until the relay has been 
 itself, such as a 429, is no failure of the server. A voice of the person's own never goes there
 (`setting::with_nearer`).
 
+**Asked too much at once** (429), a voice's service isn't given up. The sentence waits as long as the service says
+(`retry-after`), or, where it doesn't say, until the other sentence that is being made there is done, and is then asked of
+the same voice again. If that is longer than a first sound may take, the next voice says this one sentence, and the one
+after it is asked of the first voice again. At the relay's nearer server nobody waits: its own address is asked.
+
+**What each sentence took** stands in the journal (`took.rs`), one line for each request as it is over, however it ends:
+`pai-speak: 23 letters from elevenlabs: connected 0 ms, answered 180 ms, first sound 12 ms, whole 201 ms; 393 ms in all`.
+Each part is counted from the end of the one before. `connected` is next to nothing on a connection that was kept, and the
+opening of a new one otherwise. `nearer` and `again` say which address and which try, `never` that a part wasn't reached, and
+why it ended stands before the parts (`Refused(503)`, `Busy(Some(2))`, `given up` where nobody waited for it any longer). No words, address
+or key are in it.
+
 ### When there is no answer
 
 A person never sits before a silent lamp. The words are the lamp's own few lines (`pai_msgs::trouble`, in its owner's
