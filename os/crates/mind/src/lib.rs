@@ -2220,6 +2220,8 @@ impl Mind {
         self.line_is(&line.line, moment::LineEnd::Answering);
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
+            // What is still read of an older answer for its stop ends with it ([`stop_found_late`]).
+            self.turned.notify_waiters();
         }
         if line.care {
             self.in_care.fetch_max(turn, Ordering::SeqCst);
@@ -2844,14 +2846,28 @@ impl Mind {
         let mut calls = Vec::new();
         let mut promised_by = None;
         loop {
+            let turned = self.turned.notified();
+            // Woken by a newer line alone: with a model that gives nothing at all, that line waited until this one
+            // gave up.
+            let mut woken = self.newest.load(Ordering::SeqCst) != turn;
             let piece = if answer.stopped.is_some() {
+                woken = false;
                 let by = *promised_by
                     .get_or_insert_with(|| tokio::time::Instant::now() + PROMISED_WITHIN);
                 tokio::time::timeout_at(by, pieces.recv())
                     .await
                     .unwrap_or(None)
+            } else if woken {
+                None
             } else {
-                pieces.recv().await
+                tokio::select! {
+                    biased;
+                    () = turned => {
+                        woken = true;
+                        None
+                    }
+                    piece = pieces.recv() => piece,
+                }
             };
             let now = answer.asked_at();
             if let Some(round) = answer.rounds.last_mut() {
@@ -2868,12 +2884,12 @@ impl Mind {
                 // for its calls. None heard: nothing was promised, and it ends here. Words the
                 // voice had and never said were not heard.
                 if !answer.heard || self.held.nobody_heard(&answer.cause_id) {
-                    if may_stop && !self.taken_back(turn) {
+                    if may_stop && let Some(mind) = self.me.upgrade() {
                         if let Some(Piece::Calls(asked)) = piece {
                             calls.extend(asked);
                         }
                         tokio::spawn(stop_found_late(
-                            self.actors.clone(),
+                            (mind, turn),
                             pieces,
                             calls,
                             (answer.cause_id.clone(), answer.asked_us),
@@ -2883,6 +2899,9 @@ impl Mind {
                     return Err(quiet::SUPERSEDED);
                 }
                 answer.stopped = Some(quiet::SUPERSEDED);
+            }
+            if woken {
+                continue;
             }
             match piece {
                 Some(Piece::Text(_)) if answer.stopped.is_some() => {}
@@ -5153,23 +5172,35 @@ async fn stop(actors: Arc<dyn acts::Actors>, asked: (String, u64), ask: String) 
 
 /// An answer a newer line ended before a word of it was heard: what is left of its model's round is
 /// read for a stop alone, beside the newer line's answer, and `calls` are those already read. "Be
-/// quiet." stays asked when somebody says "Okay." a second later. It ends as the model's client does.
+/// quiet." stays asked when somebody says "Okay." a second later. A line that takes it back ends the reading, whichever
+/// comes after it: "Be quiet." "Okay." "No, go on."
 async fn stop_found_late(
-    actors: Arc<dyn acts::Actors>,
+    (mind, turn): (Arc<Mind>, u64),
     mut pieces: mpsc::Receiver<Piece>,
     mut calls: Vec<Call>,
     asked: (String, u64),
     ask: String,
 ) {
-    while !calls.iter().any(|call| call.name == acts::STOP) {
-        match pieces.recv().await {
+    loop {
+        let turned = mind.turned.notified();
+        if mind.taken_back(turn) {
+            return;
+        }
+        if calls.iter().any(|call| call.name == acts::STOP) {
+            break;
+        }
+        let piece = tokio::select! {
+            () = turned => continue,
+            piece = pieces.recv() => piece,
+        };
+        match piece {
             Some(Piece::Text(_)) => {}
             Some(Piece::Calls(more)) => calls.extend(more),
             Some(Piece::Done | Piece::Failed(_) | Piece::UsageLimit(_)) | None => return,
         }
     }
     let line = asked.0.clone();
-    let told = stop(actors, asked, ask).await;
+    let told = stop(mind.actors.clone(), asked, ask).await;
     eprintln!(
         "pai-mind: line {line}: a newer line came, and its stop is asked all the same: {told}"
     );
