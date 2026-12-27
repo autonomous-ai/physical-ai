@@ -6761,14 +6761,23 @@ Fields of `ActLibrary` (`crates/msgs/src/brain_act.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `available` | object, see [`ActParts`](#type-actparts) (may be absent) | — | Absent from old publishers. |
 | `acts` | list of object, see [`NamedAct`](#type-namedact) | — | — |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "available": {
+    "body": true,
+    "light": true,
+    "voice": true
+  },
   "acts": [
     {
+      "needs": [
+        "body"
+      ],
       "name": "example",
       "line": "example",
       "digest": "example",
@@ -8491,6 +8500,18 @@ One act that holds a device, or waits for it.
 | `what` | string (may be absent) | — | The move's or the skill's name. |
 | `since_us` | integer | µs | Since when, on the lamp's one clock: its turn's start, or, while it waits, when it was asked. |
 
+<a id="type-actparts"></a>
+
+### `ActParts`
+
+Parts reporting that they are available.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `body` | boolean | — | — |
+| `light` | boolean | — | — |
+| `voice` | boolean | — | — |
+
 <a id="type-actqueue"></a>
 
 ### `ActQueue`
@@ -9332,6 +9353,7 @@ One act the lamp can do: its file's name, and what it shows.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `needs` | list of one of `body`, `light`, `voice` (may be absent) | — | Required parts declared by the author. |
 | `name` | string | — | — |
 | `line` | string | — | The first line of what its file says of it: what a mind chooses it by. |
 | `digest` | string | — | The sha256 of its file and of each file of the library it names: two lamps that have the same one do the same act. |
