@@ -1522,15 +1522,17 @@ fn a_wake_up_call_rings_on_and_then_says_its_words() {
 }
 
 /// A word of theirs and the words come as soon as the telling that sounds is over, also when it is read late; a chair
-/// moved changes nothing, nor does what was said before the first sound of the ring, whenever it is read.
+/// moved changes nothing, nor does a radio that was on already, nor what was said before the first sound of the ring, whenever it is read.
 #[test]
 fn a_wake_up_call_says_its_words_once_somebody_speaks() {
-    let (over_it, before) = (Some(300), None);
+    let (over_it, radio) = (Some(TurnState::Speaking), Some(TurnState::GoesOn));
+    let before = None;
     for (begins, read_after, words, soon) in [
         (over_it, 0, Some(true), true),
         (over_it, 100, Some(true), true),
         (over_it, 0, Some(false), false),
         (over_it, 0, None, false),
+        (radio, 0, Some(true), false),
         (before, 0, Some(true), false),
         (before, 100, Some(true), false),
     ] {
@@ -1547,8 +1549,8 @@ fn a_wake_up_call_says_its_words_once_somebody_speaks() {
         room.desk.ask(set(Ring::WakeUp), line("t")).unwrap();
         room.desk.judged(&verdict("l-1", false));
         room.steps(300);
-        if begins.is_some() {
-            says(&mut room, TurnState::Speaking, None);
+        if let Some(state) = begins {
+            says(&mut room, state, None);
             says(&mut room, TurnState::Ended, None);
             room.desk.judged(&verdict("l-1", false));
         }

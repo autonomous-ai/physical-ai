@@ -353,7 +353,9 @@ impl Desk {
         };
         let new = turn.state != TurnState::Ended && self.newest.as_ref() != Some(&turn.line);
         let begun = |saying: &&mut Saying| saying.begun.is_some_and(|us| us <= turn.since_us);
-        for saying in self.asks.iter_mut().filter(|_| new).filter(begun) {
+        // A voice that was there already, a radio, hasn't woken by it.
+        let somebody = new && turn.state != TurnState::GoesOn;
+        for saying in self.asks.iter_mut().filter(|_| somebody).filter(begun) {
             saying.over_it.push(turn.line.clone());
         }
         match turn.words {
