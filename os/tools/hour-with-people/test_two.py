@@ -120,6 +120,32 @@ class Two(unittest.TestCase):
                 told_of = how(counted)
                 self.assertEqual((told_of[7], told_of[8]), ("right", "right"), (late, way))
 
+    def test_an_answer_to_a_third_voice_is_none_to_you(self):
+        """Both of your lines are there, and one more that nobody of you said, with no face, a new one or your friend's, known at once or late."""
+        for n, begin in ((n, n * MIN) for n in two.ASKED):
+            for face in (None, 9, FRIEND):
+                for known in (0, 30_000):
+                    for answered in ((0, 1), (0, "extra"), (0, 1, "extra"), ("extra",), ()):
+                        rows, extra = [], {"n": 99, "ref": "extra", "heard": {"words": "SECRET", "unseen": False}}
+                        for at, topic, body in ten(answers={n: ()}):
+                            if topic == "world/state" and at >= begin + 20_000:
+                                who = {"face": {"n": face}} if face and at >= begin + 20_000 + known else {}
+                                body = {**body, "happened": {"entries": body["happened"]["entries"] + [{**extra, **who}]}}
+                            rows.append((at, topic, body))
+                        rows.append((begin + 20_000, "world/state", {"people": rows[-1][2]["people"], "happened": {"entries": [extra]}}))
+                        rows += [(begin + 35_000 + k, "voice/line", {"by": "lamp", "answers": one if one == "extra" else f"l-{n}-{one}"})
+                                 for k, one in enumerate(answered)]
+                        rows.sort(key=lambda row: row[0])
+                        yours = [one for one in answered if one != "extra"]
+                        word = "SHOW" if (len(yours) == 2 if two.ASKED[n] else not yours) else "WRONG"
+                        for way, counted in (("rows", rows), ("pieces", joined(rows))):
+                            self.assertEqual(how(counted)[n], word, (n, face, known, answered, way))
+
+    def test_an_answer_to_a_line_not_known_as_yours_is_looked_up(self):
+        for answers, word in (((0, 1), "SHOW"), ((0,), "WRONG")):
+            self.assertEqual(how(ten(whose={7: "?"}, answers={7: answers}))[7], word)
+        self.assertEqual(how(ten(whose={8: "?"}, answers={8: (0,)}))[8], "WRONG")
+
     def test_your_face_under_a_new_number_is_not_your_friend(self):
         rows = ten(whose={4: 9}, seen={4: 9})
         self.assertEqual(how(rows)[4], "SHOW")
