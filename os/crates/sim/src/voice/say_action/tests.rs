@@ -1,5 +1,5 @@
 use super::*;
-use pai_msgs::{ActProgress, LineBy};
+use pai_msgs::{ActProgress, ActStatus, LineBy};
 
 /// A claim as `pai-mind` makes one for its own line at an opening: `skill`, on the host's clock.
 fn minds_claim(priority: &str, until_in_us: u64) -> Value {
@@ -937,4 +937,38 @@ fn a_recording_is_played_by_its_file() {
     assert_eq!((end.ask.as_str(), end.outcome), ("r2", Went::Did));
     assert!(lines.recv(Duration::from_millis(200)).unwrap().is_none());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// As `pai-speak`: a line is told as begun once, before its end, and one that was never said isn't. A skill's
+/// move and its light wait for that (27 Dec: 50 lines of five skills on the virtual lamp, and it never moved).
+#[test]
+fn a_line_is_told_as_begun_once_before_its_end() {
+    let (root, bus, mut mind) = door("begun");
+    let mut acts = bus
+        .subscribe_typed(ActProgress::TOPIC, "test", ActProgress::TYPE)
+        .unwrap();
+    let wait = Duration::from_secs(25);
+    let mut told = || {
+        let act: ActProgress = acts.recv(wait).unwrap().unwrap().parse().unwrap();
+        (act.id, act.status, act.kind)
+    };
+    let said = minds_words("d-1", minds_claim("skill", 25_000_000), 20_000_000);
+    first_goal(&mut mind, "d-1-s1", &said).unwrap();
+    let talk = json!({"talk": "t-1", "n": 1, "text": "Good evening.", "ended": "whole", "answers_line": "h-1",
+        "cause": "h-1", "claim": minds_claim("person", 25_000_000)});
+    for ask in ["d-1-s1", "t-1-1"] {
+        if ask == "t-1-1" {
+            first_goal(&mut mind, ask, &talk).unwrap();
+        }
+        for status in [ActStatus::Started, ActStatus::Done] {
+            assert_eq!(told(), (ask.to_owned(), status, ActSort::Speech));
+        }
+    }
+    let late = minds_words("d-2", minds_claim("skill", 10_000_000), 0);
+    first_goal(&mut mind, "d-2-s1", &late).unwrap();
+    assert_eq!(
+        told(),
+        ("d-2-s1".to_owned(), ActStatus::Stopped, ActSort::Speech)
+    );
+    let _ = std::fs::remove_dir_all(root);
 }
