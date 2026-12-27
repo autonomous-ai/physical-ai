@@ -11,3 +11,6 @@
 | `qf-old`, `qf-new` | quiet focus's two sentences |
 
 The first look at each was blind; the keys were opened afterwards. The marks stand on #13006 (22:30).
+
+`silent.tsv` has the 34 answers `none` where a skill was due, each with the reason the model gave and the group I put it in by reading.
+Room temperature and humidity are left out.
