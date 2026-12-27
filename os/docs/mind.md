@@ -535,6 +535,8 @@ while they still speak, for the light alone ([contract 0.399](contract/0.399.md)
 was said before, the lamp's own words too, and the line, with what the lamp itself was saying as it was heard
 (`voice/saying`, [contract 0.356](contract/0.356.md)). When the start of the line sounded nearly like the
 lamp's name (`name/heard`, under 0.9), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it.
+Over the lamp's own voice that ear is as good as deaf (9 calls heard of 25, and 97 of 100 in a quiet room, 27 Dec). So a line that began
+over it, with no hearing of the name, is told that this says nothing, and the same of a name in the words.
 When the stop model heard a stop in the line (`stop/heard`) and its words name none, it is told that the
 sound was much like "stop" or "wait", that the lamp went still for it, and that the words may be written
 wrong. Then it may answer `stop` or `wait` too, and `pai-mind` says that verdict. It is told what those two mean: a stop

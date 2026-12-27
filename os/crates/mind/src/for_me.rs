@@ -94,6 +94,13 @@ pub enum View {
     NotKnown,
 }
 
+/// What a name in the words may be, wherever its sound can't settle it.
+const MAYBE_ITS_NAME: &str = "A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.";
+
+/// Over its own voice the ear for its name hears 9 calls of 25, and 97 of 100 in a quiet room (hear-m2, 27 Dec, #12992).
+/// Not told so, the judge took "Hey, ma'am. Cancel all the timers." for a person's.
+const DEAF_TO_ITS_NAME: &str = "While you speak, your ear for your own name is as good as deaf: that it heard none here says nothing.";
+
 /// What was heard in a line's sound beside its words, by the lamp's two other models of sound.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sounds {
@@ -171,6 +178,7 @@ impl Room {
             && self.turned == now.turned
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
+            && self.sounds.over_words == now.sounds.over_words
             && self.sounds.name_heard() == now.sounds.name_heard()
             && self.same_speakers(gone, now, same_source)
     }
@@ -505,9 +513,11 @@ pub fn told(heard: &Heard) -> String {
         let when = if at < 0 { "before" } else { "after" };
         let _ = writeln!(
             text,
-            "{} ms {when} the start of this line you heard something much like your name: {score} of 100, and from {sure} you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.",
+            "{} ms {when} the start of this line you heard something much like your name: {score} of 100, and from {sure} you are sure. {MAYBE_ITS_NAME}",
             at.unsigned_abs()
         );
+    } else if heard.sounds.over_words {
+        let _ = writeln!(text, "{DEAF_TO_ITS_NAME} {MAYBE_ITS_NAME}");
     }
     if heard.sounds.stop {
         // What "wait" means is said: a line that only began with the word was taken for one, and got silence for an answer
@@ -1389,6 +1399,27 @@ mod tests {
         assert_eq!(without, "Just now, somebody said: \"The one on the box.\"");
     }
 
+    /// "Hey, ma'am. Cancel all the timers." over its own voice, its ear for its name silent (the test lamp, 27 Dec).
+    #[test]
+    fn over_its_own_voice_it_is_told_that_it_does_not_hear_its_name() {
+        let line = |over_words, name| Heard {
+            sounds: Sounds {
+                over_words,
+                name,
+                ..Sounds::default()
+            },
+            ..logo()
+        };
+        let heard = |heard: &Heard| {
+            let told = told(heard);
+            (told.contains(DEAF_TO_ITS_NAME), told.contains(MAYBE_ITS_NAME))
+        };
+        assert_eq!(heard(&line(true, None)), (true, true));
+        // Heard all the same, it is told how near; in a quiet room a silent ear means what it says.
+        assert_eq!(heard(&line(true, Some((90, 0.68)))), (false, true));
+        assert_eq!(heard(&line(false, None)), (false, false));
+    }
+
     #[test]
     fn nothing_said_can_look_like_a_line_of_ours() {
         let mut heard = logo();
@@ -1487,16 +1518,18 @@ mod tests {
         quiet.speech_ms = None;
         for question in [YOURS_FIRST, QUESTION] {
             assert_eq!(
-                asked_in(question, &ordinary).messages,
-                asked_in(question, &quiet).messages
+                asked_in(question, &ordinary).messages[0],
+                asked_in(question, &quiet).messages[0]
             );
             assert_eq!(
                 asked_in(question, &first).messages[0],
                 asked_in(question, &quiet).messages[0]
             );
         }
+        let deaf = format!("{DEAF_TO_ITS_NAME} {MAYBE_ITS_NAME}\n");
+        assert_eq!(told(&ordinary).replace(&deaf, ""), told(&quiet));
         assert!(
-            ordinary
+            !ordinary
                 .room(&world)
                 .still_applies(&quiet.room(&world), true)
         );
