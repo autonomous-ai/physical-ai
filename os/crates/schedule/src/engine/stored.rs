@@ -1,6 +1,6 @@
 //! Tolerant reads belong only to persisted state. Shared time and request
 //! types stay strict for live messages and delivery-ledger validation.
-use super::{Error, Item, Receipt, SCHEMA, Said, State, Unread, storage};
+use super::{Error, Item, Receipt, SCHEMA, State, Unread, storage};
 use crate::time::{Deadline, Elapsed, Repeat, Weekday};
 use serde::{Deserialize, Deserializer, de::IgnoredAny};
 use serde_json::{Value, value::RawValue};
@@ -115,13 +115,13 @@ pub(super) fn readable_items<'de, D: Deserializer<'de>>(
 
 /// The stored said record's entries this build reads; the others are
 /// dropped, never the store (29e7's said record, 2 Nov).
-pub(super) fn readable_said<'de, D: Deserializer<'de>>(
+pub(super) fn readable_said<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned>(
     deserializer: D,
-) -> Result<Vec<Said>, D::Error> {
+) -> Result<Vec<T>, D::Error> {
     let raw = Option::<Vec<Box<RawValue>>>::deserialize(deserializer)?.unwrap_or_default();
     Ok(raw
         .iter()
-        .filter_map(|said| serde_json::from_str::<Said>(said.get()).ok())
+        .filter_map(|said| serde_json::from_str::<T>(said.get()).ok())
         .collect())
 }
 

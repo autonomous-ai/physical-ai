@@ -1,0 +1,11 @@
+# Three timers fall due while neither of the talk's models answers: one to stretch, one for the rice, and one with nothing said of
+# what for (the talk saves it as "timer"). Each is still told, once and soon, in the lamp's own plain words, and with what it was for. Before and after, it answers as ever.
+# Every ask that tells of something due fails (a 503), and so does the one that asks whether they have heard of it already.
+# Run it with `pai-sim run DIR --kit --full --brain --settings --mind-script due-no-model.model.json --asked-script due-no-model.asked.json`.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, tell me to stretch in fifty seconds.
+0:20 say Hey Lamp, set a timer for the rice, seventy seconds.
+0:28 say Hey Lamp, set a timer for ninety seconds.
+2:20 say Hey Lamp, how many legs does a spider have?
+2:40 end

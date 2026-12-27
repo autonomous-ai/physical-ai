@@ -134,7 +134,19 @@ impl Mind {
                 && self.untold(of).is_none()
                 && deed.call.args[crate::acts::BETWEEN_US] != true
         });
-        let mut all: Vec<(u64, String)> = Vec::new();
+        let mut all: Vec<(Duration, String)> = Vec::new();
+        if let (Some(world), Some(wall)) = (world, crate::clock::wall_ms()) {
+            let to = if told.private_room {
+                crate::timers::To::Room
+            } else {
+                crate::timers::To::One(now.person.as_deref())
+            };
+            all.extend(
+                crate::timers::announced(world, to, wall)
+                    .into_iter()
+                    .filter(|(age, _)| told.forgot_us == 0 || *age < since(told.forgot_us)),
+            );
+        }
         for entry in list.iter().flat_map(|list| &list.entries) {
             let known = |deed: &Deed| entry.r#ref.as_ref() == Some(&deed.ask);
             if let (Some(act), Some(list)) = (&entry.went, &list)
@@ -142,7 +154,7 @@ impl Mind {
                 && !kept.iter().any(known)
                 && let Some(words) = act_in_words(act, list)
             {
-                all.push((entry.at_us, words));
+                all.push((since(entry.at_us), words));
             }
         }
         let work = world.and_then(crate::work::of).unwrap_or_default();
@@ -173,17 +185,17 @@ impl Mind {
             let stands = asked.find(|one| one.ask.as_ref() == Some(&deed.ask));
             let stands = stands.map(|one| crate::work::stands(one, None));
             all.push((
-                deed.at_us,
+                since(deed.at_us),
                 deed_in_words(deed, theirs, end.as_ref(), stands.as_deref()),
             ));
         }
         if all.is_empty() {
             return String::new();
         }
-        all.sort_by_key(|(at_us, _)| *at_us);
+        all.sort_by_key(|(age, _)| std::cmp::Reverse(*age));
         let mut text = DEEDS.to_owned();
-        for (at_us, words) in all {
-            text.push_str(&format!("\n- {}, {words}", ago(since(at_us))));
+        for (age, words) in all {
+            text.push_str(&format!("\n- {}, {words}", ago(age)));
         }
         text
     }

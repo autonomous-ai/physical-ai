@@ -167,6 +167,23 @@ def stood_still_test():
     expect("stood still: aims that have stopped for good aren't excused by it", held(250_000, aims=2, count=12), 1, "FAIL aim-each-look: 10 of 12")
     expect("stood still: nor aims that never came", held(250_000, aims=0, count=12), 1, "FAIL aim-each-look: 12 of 12")
 
+    def jumps(look=3, stops=False, hours=2):
+        """Hours pass at once right after `look`, which has no aim. A message by the computer's clock stands five minutes into them."""
+        r = aimed_scene(every=False)
+        before = [row["header"]["at_us"] for row in r.rows[1:] if row["header"]["topic"] == "humans/faces/tracked"][look]
+        for row in r.rows[1:]:
+            if row["header"]["at_us"] > before:
+                row["header"]["at_us"] += int(hours * 3600 * S)
+        if stops:
+            last = max(i for i, row in enumerate(r.rows) if row.get("header", {}).get("topic") == "humans/faces/tracked" and row["header"]["at_us"] < 60 * S)
+            r.rows = [row for i, row in enumerate(r.rows) if i <= last or row["header"]["topic"] != "body/gaze_command"]
+        r.add(300, "expression/body", {"offsets": {}}, clock="9f0c-kernel-boot", source="expression")
+        _, printed = r.run("line")   # its own check of how soon it answers has no meaning over such a gap
+        return int("FAIL aim-each-look" in printed), printed
+    expect("jump: a look said just before hours pass at once isn't judged", jumps(), 0, "INFO aim-each-look: 1 looks said just before the clock jumped on")
+    expect("jump: the one before it is", jumps(look=4), 1, "FAIL aim-each-look: 1 of 8")
+    expect("jump: nor is one excused when no aim comes after it", jumps(stops=True), 1, "FAIL aim-each-look: 4 of 8")
+
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
                   opening="settled", done_in_world=False, lean_go_at="settled", answered=False, line_to="mind",
@@ -320,7 +337,7 @@ def task_fails_scene(ended="failed", told="failed", twice=False, tellings=1, sta
     told_of_work(r, 22.1, tellings)
     r.add(30.0, "voice/heard", {"text": "Hey Lamp, how did it go?", "finished": True})
     telling = {"scene_us": 23 * S, "body": {"messages": [
-        {"role": "user", "content": f'Something the person asked for has a word for them: {{"stands":"{stands}"}}'}]}}
+        {"role": "user", "content": f'There is news of a job. {{"stands":"{stands}"}}'}]}}
     r.files = {"asked.jsonl": json.dumps(telling) + "\n" + json.dumps({"scene_us": 30 * S, "body": {"messages": [
         {"role": "system", "content": f'What you worked on:\n- "tidy my notes" (number 1), asked for 20 seconds ago: {told}'},
         {"role": "user", "content": "Hey Lamp, how did it go?"}]}})}
@@ -333,7 +350,7 @@ def task_long_scene(knows=True, reads=True, cut=True):
     r.add(20.0, "tasks/progress", {"tasks": [{"id": 1, "status": "done", "note": note, "untold": 1}]})
     told_of_work(r, 22.1, 1)
     all_of = "1. 05:40, train SE7. 12. 22:00, train SP3."
-    telling = f'Something the person asked for has a word for them: {{"text":"{all_of if knows else note}"}}'
+    telling = f'There is news of a job. {{"text":"{all_of if knows else note}"}}'
     asked = [[{"role": "user", "content": telling}],
              [{"role": "user", "content": "Hey Lamp, read me the whole list."}, {"role": "tool", "content": all_of if reads else "no_answer"}]]
     r.files = {"asked.jsonl": "\n".join(json.dumps({"scene_us": 23 * S, "body": {"messages": m}}) for m in asked)}
@@ -3822,6 +3839,33 @@ def made_beside_test():
     expect("made-beside: cut is bad", run(cut=True), 1, "never said to its end")
 
 
+def made_unnamed_test():
+    """Two lines without the lamp's name: one for the lamp, one for somebody else."""
+    cases = [{"how": "goes on", "words": "and what is nine times nine", "answer": "Eighty one."}, {"how": "to another", "words": "can you pass me the stapler", "answer": None}]
+
+    def run(judged=(True, False), times=1, answers=1, after=False):
+        r = Recording().world(4.0)
+        for n, (case, ours) in enumerate(zip(cases, judged)):
+            at = 10.0 + 20 * n
+            r.add(at, "hearing/line", {"line": f"l{n}", "final": True, "words": case["words"].capitalize() + "?"})
+            for k in range(times):
+                r.add(at + 0.5 + k / 10, "call/verdict", {"line": f"l{n}", "called": {"open": ours}, "settled": True})
+        for k in range(answers):
+            r.add(12.0 + k, "voice/line", {"text": "Eighty one.", "by": "lamp"})
+        if after:
+            r.add(33.0, "voice/line", {"text": "Here you are.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": cases})}
+        return r.world(50.0).run("made-unnamed", "--cases", "{dir}/cases.json")
+
+    expect("made-unnamed: one answered, one left alone passes", run(), 0, "CASE ok unnamed-2: to another: left alone")
+    expect("made-unnamed: the lamp's own taken as somebody else's is bad", run(judged=(False, False)), 1, "goes on: taken as somebody else's")
+    expect("made-unnamed: somebody else's taken for the lamp's is bad", run(judged=(True, True)), 1, "to another: taken for the lamp's")
+    expect("made-unnamed: judged twice is bad", run(times=2), 1, "judged 2 times")
+    expect("made-unnamed: no answer is bad", run(answers=0), 1, "goes on: answered 0 times")
+    expect("made-unnamed: answered twice is bad", run(answers=2), 1, "goes on: answered 2 times")
+    expect("made-unnamed: a word to somebody else's line is bad", run(after=True), 1, "to another: the lamp spoke 1 time(s) after it")
+
+
 def made_stops_test():
     def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
         r = Recording().world(4.0)
@@ -4327,6 +4371,7 @@ def signals_test():
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         if hours:   # said, and the clock jumps on before the world has it
             r.add(16.0, "controls/touch", {"name": "head", "contact_id": 4})
+            r.add(300.0, "expression/body", {"offsets": {}}, clock="9f0c-kernel-boot", source="expression")   # the computer's clock stands in between
         if forget:
             r.add(forget, "memory/forgot_one", {"at_us": int(forget * S)}, source="memory")
         r.add(20.0 * speed + 3600 * hours, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
@@ -5025,6 +5070,7 @@ def main():
     made_moments_test()
     made_new_lamp_test()
     made_beside_test()
+    made_unnamed_test()
     made_stops_test()
     made_touches_test()
     made_slide_test()
@@ -5229,6 +5275,27 @@ def main():
     expect("yours-later: done and never told fails", yours_later(told=0), 1, "FAIL told")
     expect("yours-later: the reminder beside it lost fails", yours_later(bell=0), 1, "FAIL the-reminder-too")
     expect("yours-later: still due at the end fails", yours_later(done=False), 1, "FAIL done-in-the-schedule")
+
+    def due_no_model(words=("You have a reminder. stretch", "You have a reminder. rice", "Your timer is done."), after=1.5, legs=1, asked=True):
+        r = Recording().world(0.0)
+        for k, text in enumerate(words):
+            r.add(62.0 + 28 * k, "schedule/due", {"ready": True, "pending": 1})
+            if text:
+                r.add(62.0 + 28 * k + after, "voice/line", {"by": "skill", "text": text})
+            r.add(62.0 + 28 * k + 20, "schedule/due", {"ready": True, "pending": 0})
+        r.add(140.0, "voice/heard", {"text": "Hey Lamp, how many legs does a spider have?", "finished": True})
+        for k in range(legs):
+            r.add(141.0 + k, "voice/line", {"by": "lamp", "text": "Eight legs."})
+        r.files = {"asked.jsonl": json.dumps({"body": {"messages": [{"role": "user", "content": "\"stretch\" is due now."}]}}) + "\n"} if asked else {"asked.jsonl": ""}
+        return r.world(160.0).run("due-no-model", "--asked", "{dir}/asked.jsonl")
+    expect("due-no-model: each told in plain words with what it was for passes", due_no_model(), 0, "PASS says-what-for")
+    expect("due-no-model: a wish called a timer fails", due_no_model(words=("Your timer is done. stretch", "You have a reminder. rice", "Your timer is done.")), 1, "FAIL says-what-for")
+    expect("due-no-model: one never told fails", due_no_model(words=("You have a reminder. stretch", None, "Your timer is done.")), 1, "FAIL told-once-rice")
+    expect("due-no-model: one told without what for fails", due_no_model(words=("You have a reminder.", "You have a reminder. rice", "Your timer is done.")), 1, "FAIL told-once-stretch")
+    expect("due-no-model: told late fails", due_no_model(after=12.0), 1, "FAIL told-soon-bare")
+    expect("due-no-model: no answer after it fails", due_no_model(legs=0), 1, "FAIL answered-after")
+    expect("due-no-model: a bare timer called a reminder fails", due_no_model(words=("You have a reminder. stretch", "You have a reminder. rice", "You have a reminder. timer")), 1, "FAIL says-a-timer")
+    expect("due-no-model: a model never asked shows nothing", due_no_model(asked=False), 1, "FAIL case-asked")
 
     def asked_again(answered=("l1", "l2", "l3"), lines=3, sea=1):
         r = Recording().world(0.0)

@@ -712,10 +712,13 @@ impl WorldView {
     /// That the lamp's account is signed out (contract 0.343).
     pub const SIGNED_OUT: &str = "self.signed_out_since_us";
 
-    /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
+    /// A message on `topic` as skills may see it: `world/state` and `schedule/due` without private fields, whoever
     /// has said yes to what. Any other message is passed as it came.
     pub fn for_skills<'a>(topic: &str, payload: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
         use std::borrow::Cow;
+        if topic == crate::ScheduleDue::TOPIC {
+            return crate::leaving_the_lamp(topic, payload);
+        }
         let private = [
             Self::HAPPENED,
             Self::SIGNALS,
