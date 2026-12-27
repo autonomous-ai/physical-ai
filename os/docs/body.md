@@ -1278,7 +1278,8 @@ the shoulder (servo 2) and the elbow (servo 3):
 
 In a move, or on its way home from a hand, a shoulder or an elbow over its load bound may have something in its way (a palm
 on the ring loads both). Under `--give-way` it stops pushing first: its goal becomes where it is, the move is `ended: by a
-hand`, `body/hand` says so, and the lamp stands there two seconds before it eases home, as often as something is in the way.
+hand`, `body/hand` says so, and the lamp stands there two seconds before it eases home. If it meets something there too, it waits again; met a second time in the same
+place, with nobody having moved it, it is a thing and no hand, and the lamp sits down, away from it.
 A hand's load goes with the push. What still loads the joint six steps later, when it pushes at nothing, is its own weight,
 and then it sits down as below (`an_arm_that_meets_a_hand_stops_and_does_not_sit_down`,
 `an_arm_that_strains_in_a_move_still_sits_down`).

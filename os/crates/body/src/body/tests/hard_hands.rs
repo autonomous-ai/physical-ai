@@ -976,11 +976,25 @@ fn a_hand_that_loads_both_joints_of_the_arm_does_not_sit_it_down() {
     }
 }
 
-/// A hand that goes over it as it stands and waits, in its way home for four seconds: it waits there again, and gets home.
+/// A cup put down where its arm was, and left there: it gave way, nobody moved it, and it meets the same thing in the
+/// same place. That is no hand, and it sits down, away from it. It tried again for ever (Mood 2, #13006).
+#[test]
+fn an_arm_that_meets_the_same_thing_in_the_same_place_sits_down() {
+    for (clip, arm) in [(&clips::LAUGH, 0), (&clips::DANCE_HYPE, 1)] {
+        let went = arm_meets(clip, arm, 15.0, 1_000, false, Some((1_000, 60_000)), None);
+        assert_eq!(
+            (went.0, went.1),
+            (Some(crate::moves::ENDED_BY_HAND), 1),
+            "{went:?}"
+        );
+    }
+}
+
+/// A hand that goes over it as it stands and waits, in its way home for a while: it waits there again, and gets home.
 #[test]
 fn an_arm_on_its_way_home_waits_for_a_hand_again() {
     for (clip, arm) in [(&clips::LAUGH, 0), (&clips::DANCE_HYPE, 1)] {
-        let went = arm_meets(clip, arm, 15.0, 1_000, false, Some((1_000, 7_000)), None);
+        let went = arm_meets(clip, arm, 15.0, 1_000, false, Some((1_000, 4_000)), None);
         assert_eq!(
             (went.0, went.1),
             (Some(crate::moves::ENDED_BY_HAND), 0),

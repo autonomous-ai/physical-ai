@@ -8777,6 +8777,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // whether it is on its way home from there.
     let mut arm_in_hand = [0u16; 2];
     let mut home_from_hand = false;
+    // Where each joint of the arm gave way last on that way. A hand lets go or goes along; what is met again in the same
+    // place is a thing.
+    let mut gave_way_at: [Option<u16>; 2] = [None; 2];
     // Where each held joint last moved more than `HAND_MOVED`, and steps
     // held since ([`HAND_STILL_STEPS`]).
     let mut held_still = [(0u16, 0u16); 3];
@@ -13452,6 +13455,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         stalled_hand = stalled_hand.map(|left| left.saturating_sub(1));
         arm_in_hand = arm_in_hand.map(|left| left.saturating_sub(1));
         home_from_hand &= easing_out.is_some() && playing.is_none();
+        if !home_from_hand {
+            gave_way_at = [None; 2];
+        }
         if limits.give_way.is_some() && leaving.is_none() {
             for index in 0..3 {
                 // A joint that gave way and may be in a hand is not pushing
@@ -13685,6 +13691,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     && arm_over[index] >= limits.load_steps.max(1)
                     && moves
                     && arm_in_hand[index] == 0
+                    && gave_way_at[index].is_none_or(|at| at.abs_diff(is.position) > STALL_SLACK)
                     && stand >= 1.0
                 {
                     let ended = playing.take();
@@ -13725,6 +13732,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }));
                     easing_out = Some((0, gesture_now, speed, GESTURE_STEP, EASE_OUT));
                     arm_in_hand[index] = EASE_STEPS;
+                    gave_way_at[index] = Some(is.position);
                     home_from_hand = true;
                     (arm_over[index], arm_off[index]) = (0, 0);
                     eprintln!(
