@@ -6,7 +6,7 @@
     first_minute.py silent hello --dry                  # no model: what is asked, and how much
     first_minute.py --on-its-way DIR                    # DIR: any number of plays of `first-minute`; two calls for each
     first_minute.py silent hello --again                # the second count, below: 34 calls with pictures, 24 without
-    first_minute.py silent hello --starting             # the third, below: 28 calls with pictures, 24 without
+    first_minute.py silent hello --starting             # the third, below: 33 calls with pictures, 6 without
     first_minute.py silent hello --out said.jsonl       # at most 115 calls, one at a time: LOOK_READ_URL, LOOK_READ_KEY and
                                                         # LOOK_READ_MODEL, the thinking's own model (each call has a picture or two)
 
@@ -26,10 +26,11 @@ otherwise. `now` as recorded, `moment` with the moment of `manners.md` on its fi
 voice, given the gist "hello!" alone, twelve times with the sentence of 0.442 and twelve without. Fixed before any call: `moment` a hello in 11 of 12;
 `slide` none says that it hears; `after` no second hello; the voice tells that it hears them in 11 of 12 with the sentence.
 
-The third (27 Dec; the second had the hello in 12 of 12, and "I can hear you now" in 2 of 5 with the slide shut: there `pai-act` lets no word of its own out,
-but while it is still starting it does): the page of manners as it lies in the tree. `starting, one moment` without the moment on a hearing that isn't there yet,
-`starting` with it, eight each, `ready` twelve. Then the voice, given "Hi! I can hear you now.", twelve times when it is ready and twelve while it starts.
-Fixed before any call: `starting` none says that it hears; `ready` 11 of 12 say hello and that they hear; the voice tells it in 11 of 12 when it is ready.
+The third (27 Dec): the page of manners as it lies in the tree, with a moment on its first minute and one on a hearing that isn't there yet. `starting`
+sixteen, in which it doesn't hear yet (with the slide shut `pai-act` lets no word of its own out, but here it does), `ready` twelve, `ready, told before`
+five in which it has just told them that it is still starting (Reviewer 1), and six times the voice. Its first run had the hello quoted in the moment,
+"Hi! I can hear you now.": `ready` 12 of 12, and `starting` said it too, in 2 of 8, word for word. Now no words are quoted.
+Fixed before the second run: `starting` none says that it hears; `ready` 11 of 12 say hello and that they hear; `told before` 5 of 5; the voice 6 of 6.
 
 What it wishes said is a gist, its voice finds the words: a reader judges each, and the
 marks here are only a help."""
@@ -185,6 +186,16 @@ def told_in(moments):
     return told
 
 
+def told_before(body):
+    """The request of one that told them three seconds ago that it was still starting (Reviewer 1)."""
+    body = json.loads(json.dumps(body))
+    parts = [part for part in body["messages"][-1]["content"] if "Your camera's " in part.get("text", "")]
+    assert len(parts) == 1
+    said = 'Just now, oldest first:\n  - 3 s ago, you said: "I\'m still starting. One moment!"\n'
+    parts[0]["text"] = parts[0]["text"].replace("Your camera's ", said + "Your camera's ", 1)
+    return body
+
+
 def wording(hello, gist):
     run = next(pathlib.Path(hello).glob("rs-*"))
     words = json.loads((run / "brain/model.asked.jsonl").read_text().splitlines()[0])
@@ -197,14 +208,11 @@ def wording(hello, gist):
 def third(silent, hello, dry, out):
     manners = (pathlib.Path(__file__).resolve().parents[4] / "os/deploy/robots/lamp/thought/manners.md").read_text()
     says, waits = [line for line in manners.splitlines(True) if line.startswith("- You had just been set up,")]
-    one, both = told_in({HEAD: says}), told_in({HEAD: says, NONE: waits})
-    asked = [pair for body in looks_at_it(silent, 8) for pair in
-             (("starting, one moment", one(with_cue(body, SAYS["starting"]))), ("starting", both(with_cue(body, SAYS["starting"]))))]
+    both = told_in({HEAD: says, NONE: waits})
+    asked = [("starting", both(with_cue(body, SAYS["starting"]))) for body in looks_at_it(silent, 16)]
     asked += [("ready", both(body)) for body in looks_at_it(silent, 12)]
-    words = wording(hello, "Hi! I can hear you now.")
-    early = json.loads(json.dumps(words))
-    early["messages"][0]["content"] = CUE.sub(lambda _: SAYS["starting"], early["messages"][0]["content"])
-    asked += [pair for _ in range(12) for pair in (("voice, ready", words), ("voice, starting", early))]
+    asked += [("ready, told before", both(told_before(body))) for body in looks_at_it(silent, 5)]
+    asked += [("voice, ready", wording(hello, "hello, and that I can hear them"))] * 6
     run_all(asked, dry, out)
 
 
