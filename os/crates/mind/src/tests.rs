@@ -9899,6 +9899,27 @@ async fn a_move_beside_the_old_words_brings_no_new_ones() {
     assert_eq!(decision.acts.len(), 1);
 }
 
+/// An old promise said again with a nod beside it is no new one: nobody looks back at what it left undone, and the timer
+/// isn't set a second time (Mirror PM on #13006).
+#[tokio::test]
+async fn an_old_promise_said_again_is_not_kept_twice() {
+    let (mind, model, stage) = having_said(
+        "Okay, I'll set it for ten minutes.",
+        vec![
+            Turn::says(&[])
+                .calling(acts::ACT, json!({"name": "nod"}))
+                .calling(say_again::NAME, json!({})),
+            Turn::says(&[])
+                .calling("set_timer", json!({"label": "tea", "seconds": 600}))
+                .undone(),
+        ],
+    );
+    let (decision, said) = hear(&mind, line("l-1", "say that again")).await;
+    assert_eq!(said.concat().trim(), "Okay, I'll set it for ten minutes.");
+    assert_eq!((model.asked().len(), stage.asked().len()), (1, 1));
+    assert_eq!(decision.acts.len(), 1, "the nod alone");
+}
+
 /// Somebody speaks while "Sure, a nod." is said: the old words stay unsaid, and the nod comes as it was promised.
 #[tokio::test]
 async fn old_words_are_not_said_to_whoever_has_spoken_since() {
@@ -9990,15 +10011,32 @@ fn only_words_they_heard_whole_are_said_once_more() {
     let whole = own(false);
     assert_eq!(
         mind.last_words(&whole, &by(BEN), None),
-        Some(("Two miles.", false))
+        Some(("Two miles.".into(), false))
     );
     assert_eq!(mind.last_words(&whole, &by("p-another"), None), None);
     assert_eq!(mind.last_words(&own(true), &by(BEN), None), None);
+    // Cut in the middle, all of it is there once it was written to its end; and not where its rest was said since.
+    let mut cut = own(true);
+    cut[1].unheard = "By the river.".into();
+    assert_eq!(
+        mind.last_words(&cut, &by(BEN), None),
+        None,
+        "nobody has its end"
+    );
+    mind.held.telling("l-1", "d-1", "Two miles. By the river.");
+    mind.held.whole("d-1");
+    let whole_again = Some(("Two miles. By the river.".into(), false));
+    assert_eq!(mind.last_words(&cut, &by(BEN), None), whole_again);
+    cut[1].text.clear();
+    let unheard = Some(("By the river.".into(), false));
+    assert_eq!(mind.last_words(&cut, &by(BEN), None), unheard);
+    assert_eq!(mind.last_words(&own(true), &by(BEN), None), None);
+    assert_eq!(mind.last_words(&cut, &by("p-another"), None), None);
     // What came from a picture was said too.
     mind.held.took_a_picture("l-1", 1);
     assert_eq!(
         mind.last_words(&whole, &by(BEN), None),
-        Some(("Two miles.", true))
+        Some(("Two miles.".into(), true))
     );
 }
 
