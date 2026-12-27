@@ -606,6 +606,31 @@ impl List {
         went.is_speech() && (went.outcome == Went::Did || (went.outcome == Went::Cut && cut()))
     }
 
+    /// The list is full: of what it has most of, the oldest goes. Were it the oldest of all, the lamp's own small moves,
+    /// one every few seconds, would push out what somebody said a minute ago, and with it that they are in a talk.
+    fn lets_go_of_the_most_told(&mut self) {
+        // What somebody asked the lamp for is another thing than what it does by itself (World on #13006, 27 Dec).
+        let sort = |one: &Happened| {
+            let asked = one
+                .went
+                .as_ref()
+                .is_some_and(|went| went.asked_by.is_some());
+            (one.kind, asked)
+        };
+        let of = |one: &Happened| {
+            self.entries
+                .iter()
+                .filter(|other| sort(other) == sort(one))
+                .count()
+        };
+        // Of two with as many, the one whose oldest is older.
+        let most = self.entries.iter().map(of).max();
+        let oldest = self.entries.iter().position(|one| Some(of(one)) == most);
+        if let Some(at) = oldest {
+            self.entries.remove(at);
+        }
+    }
+
     /// The list now: what is new is numbered in the order of its time.
     pub(crate) fn told(&mut self) -> WorldHappened {
         let mut entries = std::mem::take(&mut self.entries);
@@ -632,9 +657,10 @@ impl List {
         }
         let words =
             |entries: &VecDeque<Happened>| entries.iter().map(Happened::words).sum::<usize>();
-        while self.entries.len() > WorldHappened::ENTRIES_MOST
-            || (self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST)
-        {
+        while self.entries.len() > WorldHappened::ENTRIES_MOST {
+            self.lets_go_of_the_most_told();
+        }
+        while self.entries.len() > 1 && words(&self.entries) > WorldHappened::WORDS_MOST {
             self.entries.pop_front();
         }
         WorldHappened {

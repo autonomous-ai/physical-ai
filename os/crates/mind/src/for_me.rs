@@ -151,7 +151,8 @@ pub(crate) struct Room {
     saying: Option<String>,
     overlap: Option<String>,
     noise: Option<u8>,
-    oldest: Option<u64>,
+    /// The entries of the world's list, by number: it lets go of some between others.
+    listed: Option<Vec<u64>>,
     forgot_us: Option<u64>,
 }
 
@@ -170,9 +171,10 @@ impl Room {
     /// Only the shared window and new speech count. A head turn can evict
     /// an old utterance from a full list without changing the conversation.
     pub(crate) fn still_applies(&self, now: &Self, same_source: bool) -> bool {
-        let gone = self
-            .before
-            .partition_point(|(event, _)| now.oldest.is_some_and(|oldest| *event < oldest));
+        let listed = |line: &&(u64, Who)| {
+            (now.listed.as_ref()).is_none_or(|listed| listed.contains(&line.0))
+        };
+        let (shared, gone): (Vec<_>, Vec<_>) = self.before.iter().partition(listed);
         self.forgot_us == now.forgot_us
             && self.asked_with(&now.words)
             && self.noise == now.noise
@@ -182,16 +184,21 @@ impl Room {
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
             && self.sounds.name_heard() == now.sounds.name_heard()
-            && self.same_speakers(gone, now, same_source)
+            && self.same_speakers(&shared, &gone, now, same_source)
     }
 
     /// The judge knows voice A and B, never the tracking IDs.
-    fn same_speakers(&self, gone: usize, now: &Self, same_source: bool) -> bool {
-        let shared = &self.before[gone..];
+    fn same_speakers(
+        &self,
+        shared: &[&(u64, Who)],
+        gone: &[&(u64, Who)],
+        now: &Self,
+        same_source: bool,
+    ) -> bool {
         if shared.len() != now.before.len() {
             return false;
         }
-        if self.who == now.who && shared == now.before {
+        if self.who == now.who && shared.iter().copied().eq(&now.before) {
             return true;
         }
         let (mut old, mut new) = (Voices::default(), Voices::default());
@@ -200,7 +207,7 @@ impl Room {
         // the source itself changed, also check whether it switched
         // away from (or back to) the speaker of an expired line.
         if !same_source {
-            for (_, who) in &self.before[..gone] {
+            for (_, who) in gone {
                 old.told(who);
                 new.told(who);
             }
@@ -235,9 +242,7 @@ impl Heard {
     pub(crate) fn room(&self, world: &WorldView) -> Room {
         let list = world.happened.as_ref();
         Room {
-            oldest: list
-                .and_then(|list| list.entries.first())
-                .map(|entry| entry.n),
+            listed: list.map(|list| list.entries.iter().map(|entry| entry.n).collect()),
             forgot_us: list.and_then(|list| list.forgot_us),
             who: self.who.clone(),
             words: self.words.clone(),

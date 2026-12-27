@@ -5637,6 +5637,74 @@ fn the_care_mark_goes_with_a_line_and_its_answer() {
     list.check().unwrap();
 }
 
+/// Somebody on the phone listens for minutes while the lamp looks about, one small move after the other. What they said is
+/// still in the list, or nobody would know that they are in a talk.
+#[test]
+fn the_lamps_own_moves_push_out_nothing_that_was_said() {
+    use pai_msgs::WorldHappened;
+    let mut run = Replay::new();
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0,
+        over("l-1", Some("Okay, tell me."), T0),
+    );
+    for n in 0..200u64 {
+        let at = T0 + (n + 1) * S;
+        run.ended("body", at, act(&format!("a-{n}"), "move.look", "did", at));
+        run.world.happened();
+    }
+    let list = run.world.happened();
+    assert_eq!(list.entries.len(), WorldHappened::ENTRIES_MOST);
+    let heard: Vec<_> = (list.entries.iter())
+        .filter(|one| one.heard.is_some())
+        .collect();
+    assert_eq!(heard.len(), 1);
+    // Of the moves the newest are there, all in their order.
+    assert_eq!(list.entries.last().unwrap().n, list.n);
+    assert!(list.entries.windows(2).all(|two| two[0].n < two[1].n));
+    // A television that talks on takes its places from its own lines, and not from the moves.
+    for n in 0..200u64 {
+        let at = T0 + (n + 300) * S;
+        run.feed(
+            Input::HearingLine,
+            "voice",
+            at,
+            over(&format!("tv-{n}"), Some("And now?"), at),
+        );
+        run.world.happened();
+    }
+    let list = run.world.happened();
+    let moves = (list.entries.iter())
+        .filter(|one| one.kind == WorldEventKind::Outcome)
+        .count();
+    assert_eq!(
+        (list.entries.len(), moves),
+        (WorldHappened::ENTRIES_MOST, 32)
+    );
+    list.check().unwrap();
+}
+
+/// What somebody asked the lamp for is no small move of its own: how it ended stays while the lamp looks about.
+#[test]
+fn how_an_asked_act_ended_outlives_the_lamps_own_moves() {
+    let mut run = Replay::new();
+    let turn = json!({"id": "asked-1", "cause": "l-1", "asked_by": "l-1", "from": "talk", "kind": "body",
+        "turn": "given", "at_us": T0});
+    run.feed(Input::Turns, "act", T0, turn);
+    run.ended("body", T0 + S, act("asked-1", "move.nod", "did", T0 + S));
+    for n in 0..200u64 {
+        let at = T0 + (n + 2) * S;
+        run.ended("body", at, act(&format!("a-{n}"), "move.look", "did", at));
+        run.world.happened();
+    }
+    let list = run.world.happened();
+    let asked: Vec<_> = (list.entries.iter())
+        .filter_map(|one| one.went.as_ref()?.asked_by.as_deref())
+        .collect();
+    assert_eq!(asked, ["l-1"]);
+}
+
 /// The room's changes are in it as on `world/events`, and how a line was spoken is not. It keeps
 /// the newest entries, by number and by words, and goes on from the number it is given.
 #[test]

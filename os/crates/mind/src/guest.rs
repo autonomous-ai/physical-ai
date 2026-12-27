@@ -11,6 +11,7 @@ use crate::{Mind, ago, clock, lately};
 use pai_msgs::WorldHappened;
 use serde::Deserialize;
 use serde_json::Value;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 /// Whether that talk of theirs still goes on, by what was said alone. And whether what the lamp means to
@@ -143,7 +144,9 @@ impl Mind {
             let said = self.said_to.lock().ok()?;
             said.iter().find(|(id, _)| id == line).map(|(_, to)| *to)
         };
-        told(world, to, self.senses.forgot_us())
+        // A talk that was over stays so: what is said to others after it is another.
+        let over_us = self.their_talk_over_us.load(Ordering::SeqCst);
+        told(world, to, self.senses.forgot_us().max(over_us))
     }
 
     /// Even a first remark can break into a conversation.
@@ -208,6 +211,11 @@ impl Mind {
             Self::guest_word(answer, until),
             Self::guest_word(urgent, until)
         );
+        if goes_on.as_deref() == Some("no")
+            && let Some((at_us, ..)) = talk.0.last()
+        {
+            self.their_talk_over_us.fetch_max(*at_us, Ordering::SeqCst);
+        }
         // Only an end to their talk or a warning that cannot wait lets the
         // lamp break in. A missing verdict tells us neither.
         let why = match (goes_on.as_deref(), cant_wait.as_deref()) {
