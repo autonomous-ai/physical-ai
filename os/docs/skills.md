@@ -649,9 +649,12 @@ skills".)
   runs nothing either: the model is told `pai_skills::TOOL_TURNED_OFF`
   ("That skill is turned off, so it did nothing ...", #7562's row on
   lamp-9adf, 18 Nov: btc price, turned off by voice, ran its task when the
-  model called its function, and the lamp said it was back on). A skill
-  the lamp ships keeps its function, asked for in a talk, as before; its
-  `[stop]` function still turns it back on. Without it, off lasts until the program
+  model called its function, and the lamp said it was back on). A built-in
+  skill that starts only when asked, like the FAQ, also respects both
+  off and a pause for today on its function. A built-in skill with
+  automatic starts keeps its direct function. A separate `[stop]`
+  function can still turn a skill back on. Protected operations such
+  as preparing to unplug have no switch. Without the file, off lasts until the program
   stops. With
   `PAI_SKILL_ROUTINES` on, `DIR/rested` keeps the night each routine
   rested (#1672, #2757): one line a skill, its name and the local day the
