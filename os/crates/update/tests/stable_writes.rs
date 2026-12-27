@@ -593,9 +593,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // #12831: the door of an agent at its work.
         // One connection carries all of an agent's work.
         // Contract 0.383: each linked service by its one name.
+        // Retiring the old voice removes the unavailable turns.finished event.
         "sdk-python/lampos/control.schema.json" => Some((
             "8a0d7c7fe6375518f6d857ca0e36284fb25506da7a539945bc53b9ea76480abb",
-            "ad361d99ee5a4d716ca6099a6b4886d2df2fdb995935f6ca18f79793b20087a9",
+            "f658e0b0a520732264ad887e61160faa6ce2a02cb40c82540463c2e952cdd552",
         )),
         "sdk-python/lampos/lamp.hardware.json" => Some((
             "31eb7a476d3914e3785a3a252d5e9ba767f6a293fc63f2d8512c1954e91edae3",
