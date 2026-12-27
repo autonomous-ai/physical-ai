@@ -101,6 +101,8 @@ struct Left {
     answered: Option<work::Answered>,
     /// What is said by itself behind this answer: the talk is told nothing of its words.
     follows: Option<crate::rest::Rest>,
+    /// What may come behind it, as is asked beside it ([`Mind::asked_later`]): the talk has none of those words either.
+    kept: Vec<crate::rest::Rest>,
 }
 
 /// What the line is told of the last answer: a "wait", or else the lines whose answer nobody heard, or else any other
@@ -816,6 +818,7 @@ impl Mind {
         {
             *asked = None;
         }
+        let kept = self.asked_later(line, &self.held.rests());
         Left {
             which,
             questions,
@@ -823,6 +826,7 @@ impl Mind {
             held,
             answered: None,
             follows: None,
+            kept,
             open,
         }
     }
@@ -870,6 +874,7 @@ impl Mind {
         let act = held::act_ended(world, judged.as_ref(), &self.senses.acts());
         let act = self.held.act_to_tell(judged.as_ref(), act);
         let act = act.filter(|cut| open.is_empty() && for_this(cut, line));
+        let kept = self.asked_later(line, &self.rests_next(line, world, stands));
         Left {
             which: self.asked_which(line),
             questions: self.open_questions(line, stands.and_then(|stands| stands.said.as_ref())),
@@ -877,6 +882,7 @@ impl Mind {
             held: held.or(act),
             answered: None,
             follows: None,
+            kept,
             open,
         }
     }
@@ -1173,7 +1179,7 @@ impl Mind {
         // What still waits for its answer is in the talk below, and what nobody heard was never said.
         let mut own = read.own;
         own.retain(|one| !left.open.iter().any(|open| one.of.contains(&open.line)));
-        if let Some(rest) = &left.follows {
+        for rest in left.follows.iter().chain(&left.kept) {
             rest.leave_out(&mut own);
         }
         // Such words themselves come with how to answer them.

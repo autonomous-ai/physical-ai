@@ -257,6 +257,8 @@ struct Paused {
     at_us: u64,
     /// The line answered now was told of it, so its answer may go on with it.
     offered: bool,
+    /// It is what the line answered now cut, or came right after: nothing else was said since.
+    just_cut: bool,
     /// The line whose answer has said it, as it was written, until the voice tells how that ended ([`Held::said`]).
     by: Option<String>,
 }
@@ -277,6 +279,7 @@ impl Paused {
             at,
             at_us,
             offered: true,
+            just_cut: true,
             by: None,
         })
     }
@@ -1359,6 +1362,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
         });
         let mut paused = self.paused.lock().ok()?.clone();
         paused.retain_mut(|paused| {
+            paused.just_cut = false;
             // Cut in the middle of what an answer before had left, it has the rest of that.
             if let Some(newer) = newer.as_mut().filter(|newer| newer.told.says(paused)) {
                 newer.told.about.clone_from(&paused.told.about);
@@ -1463,6 +1467,7 @@ fn offered(paused: &[Paused]) -> Vec<Rest> {
         Some(Rest {
             decision: paused.told.decision.clone(),
             line: paused.told.line.clone(),
+            just_cut: paused.just_cut,
             about: paused.told.about.clone(),
             heard: heard.to_owned(),
             unheard: unheard.to_owned(),

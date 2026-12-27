@@ -2337,6 +2337,7 @@ impl Mind {
             work_privacy: Default::default(),
             wish_changes: Default::default(),
             rest: None,
+            rest_later: None,
             work_read: None,
             places: Vec::new(),
             heard: false,
@@ -2379,12 +2380,16 @@ impl Mind {
         if let Some((asking, wishes)) = answer.let_off.take() {
             self.take_back_let_off(turn, &line, asking, wishes);
         }
-        if let Some(rest) = answer.rest.take()
-            && ended == ended::WHOLE
+        let (rest, later) = (answer.rest.take(), answer.rest_later.take());
+        if ended == ended::WHOLE
             && answer.stopped.is_none()
             && answer.asks_first.is_none()
             && answer.which.is_none()
             && !answer.forgot
+            && let Some(rest) = match rest {
+                None => self.rest_behind(turn, later, &mut answer).await,
+                rest => rest,
+            }
             && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
         {
             ended = code;
@@ -5424,6 +5429,8 @@ struct Answer {
     wish_changes: tasks::WishChanges,
     /// The rest of what was cut, to say behind it ([`rest`]).
     rest: Option<rest::Rest>,
+    /// Whether one from before what was said last comes behind it, on its way ([`rest`]).
+    rest_later: Option<rest::Later>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The places it was offered for work ([`tasks::choice_of`]).
