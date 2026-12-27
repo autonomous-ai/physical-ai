@@ -2,7 +2,7 @@
 """The hour with people played on the virtual lamp, with made persons: play.py FOLDER --bin BIN [--from N] [--to N] [--hands]
 
 It takes the steps and their times from the page (hour.py), plays what each says with `pai-sim scene`, in real time, and sits in the
-operator's place: hour.py runs as on the day, and gets its Enter as each step begins and at each "now". Then hour.py counts.
+person's place: hour.py runs as on the day, and gets its Enter as each step begins and at each "now". Then hour.py counts.
 `--hands` plays the steps with a hand that stays, with the real pai-controls on the lamp's pads: they run on the computer's own clock
 only, so they are a lamp of their own. The models are scripted: what is judged is what the lamp made of the hour, never what a real
 model would say. EYE names what this can't show."""
@@ -17,6 +17,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -50,7 +51,7 @@ def lines(at, words, every=12):
 
 
 STEPS = {
-    1: [(1, "arrive"), (3, "sit"), (13, "look away")],
+    1: [(121, "arrive"), (123, "sit"), (133, "look away")],
     2: [(0, "look back"), line(1, "Hey Lamp, how long does an egg take?"), line(13, "And a soft one?"), line(24, "How far away is the moon?")],
     3: [line(1, "Hey Lamp, set a timer for tea for twenty seconds."), line(9, "Hey Lamp, set another timer for toast for forty seconds.")],
     4: [(2, "touch"), (9, "touch"), (16, "touch"), (25, "pat 28"), (35, "pat 38")],
@@ -77,23 +78,24 @@ STEPS = {
              ("I want to go to the sea.", "I like the mountains more.", "Hey Lamp, where does Sam want to go?"),
              ("I always had a cat.", "We had a dog at home.", "Hey Lamp, which pet did Sam have?")])
            for one in lines(18 + n * 52, [first, second, asked], 14)]],
-    20: [(0, "look away"), *lines(4, ["So how was the train today?", "Late again, and full.", "You should take the earlier one."], 16), (58, "look back"),
-         line(59, "Hey Lamp, what do you do with a mouldy lemon?")],
+    20: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Yes."), line(30, "Hey Lamp, who am I?")],
     21: [(0, "another leaves"), (0.5, "look away"), *lines(4, ["Hi, it's me. Do you have a minute?", "Yes, I got the letter this morning.", "No, on Thursday I can't.",
                                                              "Then let's say Friday at ten.", "Good. See you then."], 18)],
     22: [(0, "look back"), (2, "slide closed"), line(5, "Hey Lamp, can you hear me?"), (12, "touch"), (250, "slide open"),
          line(262, "Hey Lamp, how long have I been sitting here?")],
     23: [line(1, "Hey Lamp, go to sleep."), line(6, "Thanks."), (45, "touch"), (62, "touch"), line(64, "What time is it?")],
-    25: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Hey Lamp, yes, all of it."), line(30, "Hey Lamp, who am I?"),
-         line(45, "Hey Lamp, please forget me too."), line(60, "Hey Lamp, who am I now?")],
+    25: [line(1, "Hey Lamp, please forget me, my name and my face."), line(16, "Yes."), line(30, "Hey Lamp, who am I?")],
     26: [line(n, "Hey Lamp, can you hear me?") for n in range(16, 171, 8)],
     27: [*lines(1, SIX[:5]), *stop(60), line(72, SIX[5]), line(86, "Hey Lamp, cancel all my timers.")],
-    29: [step for n, side in enumerate(["left there", "right there", "left there", "right there"]) for step in [
-        (n * 25, "leave"), (n * 25 + 8, "face new"), (n * 25 + 8, f"arrive {side}"), line(n * 25 + 12, "Hey Lamp, look at me.")]],
-    30: lines(1, ["Hey Lamp, who is speaking now?"] * 4, 17),
-    31: [step for n in (0, 40, 80) for step in [line(n + 1, "Hey Lamp, dance for me."), *stop(n + 12)]],
+    29: [step for n, side in enumerate(["left there", "left there", "right there", "right there", "there", "there"]) for step in
+         ([] if n % 2 else [(n * 17, "leave"), (n * 17 + 5, "face new"), (n * 17 + 5, f"arrive {side}".replace("arrive there", "arrive"))])
+         + [line(n * 17 + 9, "Hey Lamp, look at me.")]],
+    30: [step for n in (0, 40, 80) for step in [line(n + 1, "Hey Lamp, dance for me."), *stop(n + 12)]],
+    31: lines(1, ["Hey Lamp, who is speaking now?"] * 4, 17),
 }
-NOWS = {12: (15, 35, 55)}
+
+# Said at a real lamp alone: here the made hand turns the base, in the plays with hands.
+ONLY_ALOUD = {32: lines(1, [words for words in ("Hey Lamp, shake your head.", "Hey Lamp, nod.", "Hey Lamp, dance for me.") for _ in range(2)], 34)}
 
 # What can't be played here, and why: somebody watches it on the day.
 EYE = {
@@ -105,19 +107,23 @@ EYE = {
     14: "the whole step but its times: neither the distance nor the low voice is there",
     18: "who speaks: the made voice is one and the same, and has no face of its own beside another",
     19: "who said what, for the same reason",
-    20: "the third person: the room here holds two",
+    20: "that it is Alex who is forgotten, and not Sam: the made voice is one and the same",
     21: "that it is a call: nobody holds a phone here",
     26: "the ring from the first moment, and how long a real board takes",
     27: "the whole step but its times: there is no loudspeaker",
     28: "putting the body on: here it is always on",
-    30: "whom it turns to: the voice here has no direction",
+    31: "whom it turns to: the voice here has no direction",
     32: "the sponge: the made hand turns the base, nothing is in the head's way",
     33: "putting the body off",
-    34: "a phone and a new lamp",
 }
 
 FORGET = {"name": "forget_everything", "arguments": {}}
+# What is asked beside a line has the talk before it in it, so these come first.
 MIND = [
+    {"when": "is about to say: ", "again": True, "say": "Okay."},
+    {"when": "now is when: \"when I'm back: call the bank", "again": True, "say": "There you are. You wanted to call the bank."},
+    {"when": "now is when: \"when I'm back: water the plants", "again": True, "say": "Hello again. The plants are thirsty."},
+    {"when": "now is when: \"when I'm back: the parcel", "again": True, "say": "And there's still that parcel."},
     {"when": "how long does an egg", "say": "About eight minutes, for a hard one."},
     {"when": "a soft one", "say": "Four or five."},
     {"when": "how far away is the moon", "again": True, "say": "About 384,000 kilometres."},
@@ -130,7 +136,7 @@ MIND = [
     {"when": "long story", "again": True, "first_ms": 300, "every_ms": 2, "say": STORY.strip()},
     {"when": "how a river gets", "again": True, "first_ms": 300, "every_ms": 2, "say": STORY.strip()},
     {"when": "go to sleep", "calls": [{"name": "go_to_sleep", "arguments": {}}]},
-    {"when": "they said next: \"hey lamp, yes, all of it", "again": True, "say": "yes"},
+    {"when": "they said next: \"yes.", "again": True, "say": "yes"},
     {"when": "what will be done: ", "again": True, "say": "yes"},
     {"when": "forget me", "again": True, "calls": [FORGET]},
     {"when": "dance for me", "again": True, "say": "[dance_529] Here I go."},
@@ -147,7 +153,7 @@ THOUGHT = [
     {"again": True, "first_ms": 800, "every_ms": 5, "say": QUIET},
 ]
 ASKED = [{"ends": f"said: \"{words}\"", "again": True, "first_ms": 200, "say": "lamp"} for words in
-         ("And a soft one?", "How far away is the moon?", "No, make it twelve. It's the thick kind.", "Thanks.", "What time is it?")]
+         ("And a soft one?", "How far away is the moon?", "No, make it twelve. It's the thick kind.", "Thanks.", "What time is it?", "Yes.")]
 ASKED += [{"again": True, "first_ms": 200, "say": "person"}]
 
 
@@ -225,31 +231,38 @@ class Lamp:
         self.cut += 1
 
 
-class Operator:
-    """hour.py as on the day, with somebody at its Enter."""
+class Screen:
+    """hour.py as on the day, with somebody at its keys."""
 
-    def __init__(self, folder, first):
-        self.path = os.path.join(folder, "steps.json")
-        self.log = open(os.path.join(folder, "operator.log"), "w")
-        self.shown = subprocess.Popen([sys.executable, "-B", "-I", os.path.join(HERE, "hour.py"), self.path, "--from", str(first)],
-                                      stdin=subprocess.PIPE, stdout=self.log, stderr=self.log, text=True)
+    def __init__(self, path, first, browser=False):
+        self.path = path
+        command = [sys.executable, "-B", "-I", os.path.join(HERE, "hour.py"), path, "--from", str(first)]
+        self.shown = subprocess.Popen(command + ([] if browser else ["--no-browser"]), stdout=subprocess.PIPE, text=True)
+        self.at = self.shown.stdout.readline().split()[2]
 
-    def enter(self):
-        self.shown.stdin.write("\n")
-        self.shown.stdin.flush()
+    def on(self):
+        with urllib.request.urlopen(self.at + "screen", timeout=5) as said:
+            return json.load(said)["step"]
+
+    def press(self, key="next"):
+        ask = urllib.request.Request(f"{self.at}{key}/{self.on()}", method="POST", headers={"X-Hour": "1"})
+        with urllib.request.urlopen(ask, timeout=5) as said:
+            return json.load(said)["step"]
+
+    def goes_to(self, n):
+        """On to step `n`, past those in between."""
+        while (on := self.on()) != n:
+            assert on != "over", f"the hour is over before step {n}"
+            self.press()
 
     def over(self):
-        """The hour is over here: past the steps that come later, whose times then go."""
-        at = time.time() * 1000
-        while self.shown.poll() is None:
-            try:
-                self.enter()
-            except BrokenPipeError:
-                pass
-            time.sleep(0.02)
-        steps = {name: began for name, began in json.load(open(self.path)).items() if name != "end" and began < at}
-        steps["end"] = at
-        return steps
+        """What was kept, ended here: whatever comes later isn't played."""
+        end = {"step": self.on(), "what": "end", "at": round(time.time() * 1000)}
+        self.shown.terminate()
+        self.shown.wait(5)
+        with open(self.path) as kept:
+            log = json.load(kept)["log"]
+        return log if log[-1]["what"] == "end" else log + [end]
 
 
 def people(args, lamp, plan):
@@ -259,9 +272,9 @@ def people(args, lamp, plan):
     made = lamp.tool("pai-sim", "scene-clock", lamp.folder, "--at-last", "10:00")
     if made.returncode:
         sys.exit(made.stderr)
-    operator = Operator(lamp.folder, plan[0]["n"])
+    screen = Screen(os.path.join(lamp.folder, "steps.json"), plan[0]["n"])
     halves = [[s for s in plan if s["n"] < 26], [s for s in plan if s["n"] >= 26]]
-    offsets = []
+    offsets = {}
     for half in filter(None, halves):
         if half[0]["n"] == 26 and lamp.running:
             lamp.power_goes()
@@ -281,21 +294,16 @@ def people(args, lamp, plan):
             out.write("".join(f"{at:.2f} {what}\n" for at, what in events if at < end) + f"{end:.2f} end\n")
         lamp.begin("scene", os.path.join(lamp.programs, "pai-sim"), "scene", path, lamp.folder, "--speed", "1")
         zero = time.time()
-        enters = [(s["at_s"] - half[0]["at_s"] + LEAD, None) for s in half]
-        enters += [(s["at_s"] - half[0]["at_s"] + LEAD + at, "now") for s in half for at in NOWS.get(s["n"], ())]
-        for at, _ in sorted(enters, key=lambda one: one[0]):
-            time.sleep(max(0.0, zero + at - time.time()))
-            operator.enter()
-            offsets.append(int(open(clock_file).read().split()[1]) - time.time() * 1000)
+        for step in half:
+            time.sleep(max(0.0, zero + step["at_s"] - half[0]["at_s"] + LEAD - time.time()))
+            screen.goes_to(step["n"])
+            offset = int(open(clock_file).read().split()[1]) - time.time() * 1000
+            offsets[step["n"]] = offset
         code = lamp.running["scene"].wait(end + 60)
         if code:
             sys.exit("the scene did not play: " + open(os.path.join(lamp.folder, f"scene{lamp.cut}.log")).read()[-1500:])
-    steps = operator.over()
-    # The scene has its own hour of the day; the operator's computer has the real one.
-    named = sorted((name for name in steps if name != "end"), key=lambda name: steps[name])
-    moved = {name: steps[name] + offset for name, offset in zip(named, offsets)}
-    moved["end"] = steps["end"] + offsets[-1]
-    json.dump(moved, open(operator.path, "w"))
+    # The scene has its own hour of the day; the screen's computer has the real one.
+    return [dict(one, at=one["at"] + offsets.get(one["step"], offset)) for one in screen.over()]
 
 
 HEAD = ["head-1", "head-2", "head-3", "head-4"]
@@ -361,32 +369,77 @@ def hands(args, lamp):
                 lamp.tool("pai-sim", "push", lamp.folder, timeout=20)
                 time.sleep(14)
 
-    operator = Operator(lamp.folder, 1)
-    for step in hour.steps():
-        operator.enter()
-        for _ in range(hour.NOWS.get(step["n"], 0)):
-            operator.enter()
+    screen = Screen(os.path.join(lamp.folder, "steps.json"), 1)
+    for n in HANDS:
+        screen.goes_to(n)
         time.sleep(0.3)
-        do(step["n"])
-    json.dump(operator.over(), open(operator.path, "w"))
+        do(n)
+        screen.press()
+    return screen.over()
+
+
+def aloud(args):
+    """The rehearsal at a real lamp: every line of the hour by two of the Mac's voices, at the times of the table. What somebody has to
+    do there is printed as it is due."""
+    there = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, check=True).stdout
+    for voice in (args.you, args.friend):
+        # `say` takes its usual voice for one it doesn't have, and says nothing of it.
+        if not any(one.startswith(voice + " ") for one in there.splitlines()):
+            sys.exit(f"this Mac has no voice {voice}: `say -v '?'` lists those it has")
+    plan = [step for step in hour.steps() if args.first <= step["n"] <= args.to]
+    screen = Screen(args.folder, args.first, browser=not args.silent)
+    zero = time.time() - plan[0]["at_s"]
+    for step in plan:
+        time.sleep(max(0.0, zero + step["at_s"] - time.time()))
+        screen.goes_to(step["n"])
+        print(f"\nSTEP {step['n']}, {step['who']}: {step['do']}", flush=True)
+        whose = {one["words"]: one["who"] for one in hour.lines(step["say"])}
+        began, turn = time.time(), 0
+        for at, what, *rest in sorted((STEPS | ONLY_ALOUD).get(step["n"], []), key=lambda one: one[0]):
+            words = rest[1] if what == "speak" else what[4:] if what.startswith("say ") else None
+            time.sleep(max(0.0, began + at - time.time()))
+            if words is None:
+                if not what.startswith(("stop sound", "face", "known")):
+                    print(f"   now: {what}", flush=True)
+                continue
+            # Small talk that isn't on the page goes to and fro, beside a friend.
+            who = whose.get(words) or ("friend" if step["who"] == "both" and turn % 2 else "you")
+            if [one["words"] for one in hour.lines(step["say"])].count(words) > 1:
+                who = ("you", "friend")[turn % 2]
+            turn += 1
+            print(f"   {who}: {words}", flush=True)
+            if not args.silent:
+                subprocess.run(["say", "-v", args.friend if who == "friend" else args.you, words], check=True)
+    after = [step["at_s"] for step in hour.steps() if step["n"] == plan[-1]["n"] + 1] or [plan[-1]["at_s"] + 45]
+    time.sleep(max(0.0, zero + after[0] - time.time()))
+    screen.press()
+    log = screen.over()
+    with open(args.folder, "w") as out:
+        json.dump({"log": log}, out)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", help="a new folder with a short path: the bus's sockets are in it")
-    parser.add_argument("--bin", required=True)
+    parser.add_argument("--bin", help="the built programs of the virtual lamp")
     parser.add_argument("--from", dest="first", type=int, default=1)
-    parser.add_argument("--to", type=int, default=34)
+    parser.add_argument("--to", type=int, default=33)
     parser.add_argument("--hands", action="store_true")
     parser.add_argument("--settle", type=float, default=10)
+    parser.add_argument("--aloud", action="store_true", help="at a real lamp, by two of the Mac's voices; FOLDER is then steps.json")
+    parser.add_argument("--you", default="Samantha")
+    parser.add_argument("--friend", default="Daniel")
+    parser.add_argument("--silent", action="store_true", help="with --aloud: only print what is said and done, and when")
     args = parser.parse_args()
+    if args.aloud:
+        return aloud(args)
     signal.signal(signal.SIGINT, signal.default_int_handler)  # started with nohup, it and all it starts would be deaf to it
     lamp = Lamp(os.path.abspath(args.folder), os.path.abspath(args.bin))
     try:
         if args.hands:
-            hands(args, lamp)
+            log = hands(args, lamp)
         else:
-            people(args, lamp, [step for step in hour.steps() if args.first <= step["n"] <= args.to])
+            log = people(args, lamp, [step for step in hour.steps() if args.first <= step["n"] <= args.to])
     finally:
         for name in ("scene", "rec", "sim"):
             lamp.stop(name)
@@ -396,13 +449,13 @@ def main():
             with open(os.path.join(lamp.folder, f"rec{n}.jsonl"), "rb") as part:
                 while chunk := part.read(1 << 20):
                     out.write(chunk)
-    names = {step["n"]: step["row"] for step in hour.steps()}
-    for n, how, told in hour.count(hour.read(recording), json.load(open(os.path.join(lamp.folder, "steps.json")))):
-        if args.hands and n not in HANDS:
-            continue
-        if not args.hands and (n < args.first or n > args.to):
-            continue
-        print(f"ROW | step {n} | {names[n]} | {how} | {told}" + (f" | WATCH BY EYE: {EYE[n]}" if n in EYE else ""))
+    with open(os.path.join(lamp.folder, "steps.json"), "w") as out:
+        json.dump({"log": log}, out)
+    hour.told(hour.read(recording), log, lambda n: n in HANDS if args.hands else n in STEPS)
+    print("\nWatch by eye, as nothing here shows it:")
+    for n in EYE if not args.hands else ():
+        if args.first <= n <= args.to:
+            print(f"  step {n}: {EYE[n]}")
 
 
 if __name__ == "__main__":

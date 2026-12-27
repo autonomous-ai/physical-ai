@@ -73,7 +73,7 @@ jobs:
           # For this branch alone: hands on the pads, in the computer's own time.
           set -o pipefail
           mkdir -p "$HOME/.m" && sudo mount -t tmpfs -o "mode=700,uid=$(id -u),gid=$(id -g),size=2g" tmpfs "$HOME/.m"
-          parts=("" "" "--hands" "--hands" "--from 1 --to 10" "--from 11 --to 16" "--from 17 --to 22" "--from 23 --to 31")
+          parts=("" "" "--hands" "--from 1 --to 7" "--from 8 --to 14" "--from 15 --to 20" "--from 21 --to 25" "--from 26 --to 31")
           python3 -B os/tools/hour-with-people/play.py "$HOME/.m/n$MACHINE" --bin os/target/release ${parts[$MACHINE]} | tee "$HOME/.p/hour$MACHINE.txt"
       - name: take the recording along
         if: always()
