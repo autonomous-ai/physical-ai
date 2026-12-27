@@ -129,6 +129,9 @@ no stop: the person may want the rest.
 - **The rest waits while somebody is there who came in since,** as nobody can tell which words are private: it isn't asked of, and
   the talk is told that it waits, without its words. It is looked at once more right before the rest is said. Where everybody may
   hear everything (`PAI_PRIVATE_ROOM`) it doesn't wait.
+- **What an agent wrote and the lamp reads to them** has a rest too, once it was cut. It isn't begun again by itself, and counts as
+  told once they heard its end or wanted no more. Where nobody asked for it as long as a rest is kept, it is read on by itself, from
+  where they stopped hearing it.
 - **The rest is for whom the answer was.** Somebody known to be another is neither told of it nor can they have it said on, and it
   stays for the first one. Where nobody can tell, it is offered, but what was said to somebody in need only to the very next line.
   Whoever cuts such an answer by speaking over it, and is known to be another, isn't told its words either.

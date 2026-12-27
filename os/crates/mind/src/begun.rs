@@ -640,6 +640,7 @@ impl Mind {
     /// stays until it was heard.
     fn take_left(&self, line: &Line, world: Option<&Value>, answer: &mut Answer) -> Left {
         self.never_begun();
+        self.settle_told(world);
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
         let speaks = held::Speaks::of(line, world, self.senses.private_room());

@@ -866,6 +866,66 @@ impl Held {
         }
     }
 
+    /// Keeps the rest of `words`, told `person` as the ask `ask` from `began_us` on and cut once `heard` of their
+    /// characters were heard: of what their agent brought for the words `about`, to be read as it is. Whether there is
+    /// one.
+    pub(crate) fn keep(
+        &self,
+        ask: &str,
+        (about, person): (&str, Option<&str>),
+        (words, began_us): (&str, u64),
+        heard: u32,
+    ) -> bool {
+        let now = Instant::now();
+        let ago = Duration::from_micros(crate::clock::now_us().saturating_sub(began_us));
+        let told = Telling {
+            line: ask.to_owned(),
+            about: about.to_owned(),
+            whose: Whose {
+                by: Sayer {
+                    person: person.map(str::to_owned),
+                    ..Sayer::default()
+                },
+                care: false,
+            },
+            decision: ask.to_owned(),
+            words: words.to_owned(),
+            began: now.checked_sub(ago).unwrap_or(now),
+            began_us,
+            cut: true,
+            heard: Some(heard),
+            whole: true,
+            marks: Vec::new(),
+        };
+        let rest = Paused::of(told, now, false);
+        let kept = rest.is_some();
+        if let Ok(mut paused) = self.paused.lock() {
+            paused.extend(rest);
+        }
+        kept
+    }
+
+    /// How the rest of `decision`'s words stands.
+    pub(crate) fn rest_is(&self, decision: &str, last: Option<&Judged>, stopped_us: u64) -> RestIs {
+        let telling = self.telling.lock().ok().and_then(|told| told.clone());
+        let Ok(mut paused) = self.paused.lock() else {
+            return RestIs::Over;
+        };
+        let Some(at) = (paused.iter()).position(|one| one.told.decision == decision) else {
+            return RestIs::Over;
+        };
+        let cut = telling.as_ref().is_some_and(|told| told.cut);
+        if self.was_heard(&paused[at], telling.as_ref(), cut) {
+            RestIs::Over
+        } else if stays(&paused[at], last, stopped_us) {
+            RestIs::Kept
+        } else if paused.remove(at).at.elapsed() > KEPT_FOR {
+            RestIs::Unwanted
+        } else {
+            RestIs::Over
+        }
+    }
+
     /// Whether what an answer for one of the lines `of`, told `ago`, had left waits for somebody who came in since. As
     /// that is told only once it ended, and most come in while the lamp speaks, it counts from when it began.
     pub fn waits(&self, of: &[String], ago: Duration, world: Option<&Value>) -> bool {
@@ -1188,6 +1248,17 @@ fn stays(paused: &Paused, last: Option<&Judged>, stopped_us: u64) -> bool {
     // `stopped_us` is a "wait"'s time too: one more of those lets go of nothing.
     let pressed = stopped_us >= paused.at_us && !said(CallKind::Pause);
     !said(CallKind::Stop) && !pressed && paused.at.elapsed() <= KEPT_FOR
+}
+
+/// How a rest stands ([`Held::rest_is`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RestIs {
+    /// Kept for the next line.
+    Kept,
+    /// They heard it, or wanted no more of it.
+    Over,
+    /// Nobody asked for it as long as it was kept.
+    Unwanted,
 }
 
 /// The note on the last answer, by how it was cut.
