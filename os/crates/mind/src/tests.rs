@@ -17318,6 +17318,33 @@ async fn what_its_words_said_and_the_act_found_so_already_is_told() {
     }
 }
 
+/// A model that gives nothing at all: the line said meanwhile doesn't wait until it gives up. The older answer ends with
+/// it, and does nothing that comes too late.
+#[tokio::test]
+async fn an_answer_whose_model_is_silent_ends_with_a_newer_line() {
+    let (mind, model, _, stage) = acting(
+        vec![
+            Turn::says(&[]).ending(End::Hang),
+            Turn::says(&["Ten o'clock."]),
+        ],
+        Stage::default(),
+    );
+    let (out, _words) = mpsc::channel(16);
+    let first = mind.hear(line("l-1", "What time is it?"), out);
+    let then = async {
+        asked_times(&model, 1).await;
+        hear(&mind, line("l-2", "Are you there? What time is it?")).await
+    };
+    let both = async { tokio::join!(first, then) };
+    let (older, (newer, said)) = tokio::time::timeout(Duration::from_millis(1500), both)
+        .await
+        .expect("the older answer ends with the newer line");
+    assert_eq!(older.ended, quiet::SUPERSEDED);
+    assert!(!older.decision.said && older.decision.acts.is_empty());
+    assert!(newer.said, "{said:?}");
+    assert!(stage.asked().is_empty());
+}
+
 /// A newer line, or the voice letting the answer go as at a stop or a mute, ends that look at once: nothing of it is
 /// done, and nobody waits its 3 s out (the PM's reader, 27 Dec).
 #[tokio::test]
