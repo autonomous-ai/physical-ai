@@ -128,10 +128,13 @@ fn which_way_they_are_turned() {
     assert!(away.contains(no) && !away.contains(yes), "{away}");
     let (cannot, mut room, line) = told(None);
     assert!(!cannot.contains(yes) && !cannot.contains(no), "{cannot}");
-    // The eyes can tell a moment later: the same line is told so.
-    room.looks(14, 17, Some(false), Some(1.0));
-    let corrected = room.judged(&line, 17);
-    assert!(corrected.contains(no), "{corrected}");
+    // The eyes can tell a moment later: that says nothing of the line before, and all of the next one.
+    room.looks(14, 21, Some(false), Some(1.0));
+    let still = room.judged(&line, 21);
+    assert!(!still.contains(yes) && !still.contains(no), "{still}");
+    let line = room.says("l-2", 18, 20, 1);
+    let next = room.judged(&line, 21);
+    assert!(next.contains(no) && !next.contains(yes), "{next}");
 }
 
 /// Turned to the lamp, and then so that nobody can tell: that is no turning away, and what was seen before isn't told as so while

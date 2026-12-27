@@ -847,6 +847,8 @@ impl WorldView {
     pub const PHOTO: &str = "people.photo";
     /// This stay of theirs, by its name (contract 0.481), as [`Self::PHOTO`] stays on the lamp.
     pub const VISIT: &str = "people.visit";
+    /// Since when the eyes can tell again which way they are turned ([`WorldPerson::again_us`]): for the lamp's own judgment.
+    pub const AGAIN: &str = "people.again_us";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const SIGNALS: &str = "signals";
