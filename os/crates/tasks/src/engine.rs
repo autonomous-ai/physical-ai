@@ -1253,11 +1253,18 @@ fn run_gone(job: &ObservationJob, failure: &str) -> bool {
 /// again by the follow after a restart, its "Vienna." told twice).
 fn gone_past_bound(task: &Task, now: &Clock) -> bool {
     !task.observations.iter().any(|o| settled(&o.data))
-        && task.gone.as_ref().is_some_and(|gone| {
-            gone.reads.saturating_add(1) >= GONE_READS
-                && (gone.since.boot_id != now.boot_id
-                    || now.monotonic_ms.saturating_sub(gone.since.monotonic_ms) >= GONE_AFTER_MS)
-        })
+        && task
+            .gone
+            .as_ref()
+            .is_some_and(|gone| gone.confirmed(now, gone.reads.saturating_add(1)))
+}
+
+impl Gone {
+    fn confirmed(&self, now: &Clock, reads: u32) -> bool {
+        reads >= GONE_READS
+            && (self.since.boot_id != now.boot_id
+                || now.monotonic_ms.saturating_sub(self.since.monotonic_ms) >= GONE_AFTER_MS)
+    }
 }
 fn given_on(task: &Task) -> bool {
     task.close
@@ -1502,7 +1509,10 @@ impl State {
                         && d.creation_id.is_none()
                         && (matches!(d.code.as_deref(), Some("restart" | "expired"))
                             || continues(task).is_some()
-                                && d.code.as_deref() == Some("session_unavailable"))
+                                && matches!(
+                                    d.code.as_deref(),
+                                    Some("session_unavailable" | "watch_full")
+                                ))
                 }
             };
             if !valid {
@@ -2478,30 +2488,60 @@ impl<P: Persistence> Engine<P> {
                 || self.parent(task).is_some_and(|p| spent(p) && !p.taken_up))
     }
 
+    /// Keep watching the turn an addition waits on, and the addition itself
+    /// after a queue receipt. Other jobs keep their ordinary watch limits.
+    fn needed_for_addition(&self, task: &Task) -> bool {
+        task.dispatch.state == DispatchState::Accepted
+            && (!spent(task) || task.taken_up)
+            && task.observations.len() < MAX_OBSERVATIONS
+            && (continues(task).is_some()
+                || self.state.tasks.iter().any(|waiting| {
+                    waiting.dispatch.state == DispatchState::Queued
+                        && self.parent(waiting).is_some_and(|p| p.id == task.id)
+                }))
+    }
+
+    fn invalid_reason(&self, task: &Task, now: &Clock) -> Option<&'static str> {
+        if expired(task, now) {
+            return Some("expired");
+        }
+        if task.dispatch.state != DispatchState::Queued || continues(task).is_none() {
+            return None;
+        }
+        let Some(parent) = self.parent(task) else {
+            return Some("session_unavailable");
+        };
+        // A question can be the last settled observation. Its session
+        // going away ends the addition without telling that question again.
+        if parent
+            .gone
+            .as_ref()
+            .is_some_and(|gone| gone.confirmed(now, gone.reads))
+        {
+            return Some("session_unavailable");
+        }
+        // A confirmed idle turn may still accept the addition at capacity.
+        // Never discard an observation to make room for a further look.
+        (parent.observations.len() >= MAX_OBSERVATIONS && (!spent(parent) || parent.taken_up))
+            .then_some("watch_full")
+    }
+
     pub fn tick(&mut self, now: &Clock) -> Result<bool, Error> {
         self.clock(now)?;
-        let lost = |t: &Task| {
-            t.dispatch.state == DispatchState::Queued
-                && continues(t).is_some()
-                && self.parent(t).is_none()
-        };
-        if !self.state.tasks.iter().any(|t| expired(t, now) || lost(t)) {
+        if !self
+            .state
+            .tasks
+            .iter()
+            .any(|t| self.invalid_reason(t, now).is_some())
+        {
             return Ok(false);
         }
         let mut next = self.state.clone();
         let at = next_audit(&mut next, now)?;
         for task in &mut next.tasks {
-            let missing = lost(task);
-            if expired(task, now) || missing {
+            if let Some(reason) = self.invalid_reason(task, now) {
                 task.dispatch.state = DispatchState::Invalidated;
-                task.dispatch.code = Some(
-                    if missing {
-                        "session_unavailable"
-                    } else {
-                        "expired"
-                    }
-                    .into(),
-                );
+                task.dispatch.code = Some(reason.into());
                 task.dispatch.finished = Some(at.clone());
                 task.updated = at.clone();
             }
@@ -4460,7 +4500,7 @@ impl<P: Persistence> Engine<P> {
     /// whose look is due: accepted, nothing being read, nothing settled
     /// kept yet, and its last look (or its acceptance) longer ago than
     /// [`WATCH_EARLY_MS`] or [`WATCH_LATER_MS`] in this boot. A task
-    /// accepted more than [`WATCH_AT_MOST_MS`] ago in this boot is left.
+    /// older than [`WATCH_AT_MOST_MS`] is left unless an addition still needs its end.
     /// Whether one was asked for. The read itself goes as any other.
     pub fn watch(&mut self, now: &Clock) -> Result<bool, Error> {
         if self.active() {
@@ -4470,37 +4510,38 @@ impl<P: Persistence> Engine<P> {
             (audit.boot_id == now.boot_id)
                 .then(|| now.monotonic_ms.saturating_sub(audit.monotonic_ms))
         };
-        let due =
-            self.state.tasks.iter().position(|task| {
-                let Some(accepted) = task.dispatch.finished.as_ref() else {
-                    return false;
-                };
-                let age = watched_age(task, now);
-                let follow = age.is_none() && following(task, now);
-                if age.is_none() && !follow {
-                    return false;
-                }
-                if task.read.as_ref().is_some_and(|r| {
-                    matches!(r.state, ReadState::Requested | ReadState::Attempting)
-                }) {
-                    return false;
-                }
-                let every = if task.watch_idle.is_some() {
-                    WATCH_CONFIRM_MS
-                } else if follow {
-                    WATCH_LATER_MS
-                } else if age.flatten().is_some_and(|age| age < WATCH_EARLY_FOR_MS) {
-                    WATCH_EARLY_MS
-                } else {
-                    WATCH_LATER_MS
-                };
-                let last = task
-                    .read
-                    .as_ref()
-                    .and_then(|r| r.finished.as_ref())
-                    .unwrap_or(accepted);
-                since(last).is_none_or(|ago| ago >= every)
-            });
+        let due = self.state.tasks.iter().position(|task| {
+            let Some(accepted) = task.dispatch.finished.as_ref() else {
+                return false;
+            };
+            let age = watched_age(task, now);
+            let follow = age.is_none() && (following(task, now) || self.needed_for_addition(task));
+            if age.is_none() && !follow {
+                return false;
+            }
+            if task
+                .read
+                .as_ref()
+                .is_some_and(|r| matches!(r.state, ReadState::Requested | ReadState::Attempting))
+            {
+                return false;
+            }
+            let every = if task.watch_idle.is_some() {
+                WATCH_CONFIRM_MS
+            } else if follow {
+                WATCH_LATER_MS
+            } else if age.flatten().is_some_and(|age| age < WATCH_EARLY_FOR_MS) {
+                WATCH_EARLY_MS
+            } else {
+                WATCH_LATER_MS
+            };
+            let last = task
+                .read
+                .as_ref()
+                .and_then(|r| r.finished.as_ref())
+                .unwrap_or(accepted);
+            since(last).is_none_or(|ago| ago >= every)
+        });
         let Some(index) = due else {
             return Ok(false);
         };
@@ -4759,7 +4800,7 @@ impl<P: Persistence> Engine<P> {
         let asked = task.asked.as_ref()?;
         let before = started.boot_id != now.boot_id;
         let newest = task.observations.last().map(|seen| &seen.data);
-        let again = task.taken_up && following(task, now);
+        let again = task.taken_up && (following(task, now) || self.needed_for_addition(task));
         let end = newest.filter(|seen| settled(seen) && !again);
         let mut waits_for = None;
         let status = match (&task.dispatch.state, end.map(|seen| seen.state.as_str())) {
@@ -10037,34 +10078,155 @@ mod tests {
         }
     }
 
+    fn watch_turn(engine: &mut Engine<Memory>, first: u64, at: u64, seen: Observation) {
+        let now = clock(at);
+        assert!(engine.watch(&now).unwrap(), "no watch at {at}");
+        let read = engine.begin_observation(&now).unwrap().unwrap();
+        assert_eq!(read.task_id, first);
+        engine.finish_observation(&read, seen, &now).unwrap();
+    }
+
     #[test]
-    fn an_addition_waits_through_a_question_and_a_long_turn() {
+    fn an_addition_waits_through_a_question_answered_after_an_hour() {
         let (mut engine, first, next) = page_and_addition();
         let id = engine.handle(&next, &clock(2), true).unwrap()["id"]
             .as_u64()
             .unwrap();
-        let job = request_read(&mut engine, first, 3);
-        let mut question = data("Which button?");
-        question.state = "needs-input".into();
-        engine
-            .finish_observation(&job, question, &clock(3))
-            .unwrap();
-        assert!(engine.begin_launch(&clock(4)).unwrap().is_none());
+        let asked = 1 + WATCH_EARLY_MS;
+        watch_turn(
+            &mut engine,
+            first,
+            asked,
+            Observation {
+                state: "needs-input".into(),
+                ..data("Which button?")
+            },
+        );
+        let again = asked + 61 * 60_000;
+        assert!(engine.begin_launch(&clock(again)).unwrap().is_none());
         assert_eq!(dispatch(&engine, id), DispatchState::Queued);
-        // The person answers at their computer. Work resumes in that session.
-        let job = request_read(&mut engine, first, 5);
-        let mut busy = data("");
-        busy.state = "working".into();
-        engine.finish_observation(&job, busy, &clock(5)).unwrap();
-        let late = QUEUED_MS * 2 + 5;
-        assert!(engine.begin_launch(&clock(late)).unwrap().is_none());
-        assert_eq!(dispatch(&engine, id), DispatchState::Queued);
-        observe(&mut engine, first, "Button fixed.", late + 1);
-        let launch = engine.begin_launch(&clock(late + 2)).unwrap().unwrap();
+        watch_turn(
+            &mut engine,
+            first,
+            again,
+            Observation {
+                state: "working".into(),
+                ..data("")
+            },
+        );
+        let end = again + WATCH_LATER_MS;
+        watch_turn(&mut engine, first, end, data("Button fixed."));
+        assert!(engine.begin_launch(&clock(end)).unwrap().is_none());
+        let confirmed = end + WATCH_CONFIRM_MS;
+        watch_turn(&mut engine, first, confirmed, data("Button fixed."));
+        let launch = engine.begin_launch(&clock(confirmed)).unwrap().unwrap();
         assert_eq!(launch.task_id, id);
         assert!(launch.follow);
         assert_eq!(launch.launch.session.as_deref(), Some(AGENT));
         assert!(engine.state.check().is_ok());
+    }
+
+    #[test]
+    fn an_addition_still_gets_a_look_after_a_day_of_work() {
+        let (mut engine, first, next) = page_and_addition();
+        let id = engine.handle(&next, &clock(2), true).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let late = WATCH_AT_MOST_MS + WATCH_LATER_MS;
+        assert!(engine.begin_launch(&clock(late)).unwrap().is_none());
+        watch_turn(&mut engine, first, late, data("Finished."));
+        let end = late + WATCH_CONFIRM_MS;
+        watch_turn(&mut engine, first, end, data("Finished."));
+        assert_eq!(
+            engine.begin_launch(&clock(end)).unwrap().unwrap().task_id,
+            id
+        );
+    }
+
+    #[test]
+    fn an_addition_is_reported_unsent_if_the_last_kept_turn_is_busy_again() {
+        let (mut engine, first, next) = page_and_addition();
+        let id = engine.handle(&next, &clock(2), true).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let mut at = 1;
+        for n in 1..=MAX_OBSERVATIONS {
+            at += WATCH_LATER_MS;
+            let end = data(&format!("Part {n} done."));
+            watch_turn(&mut engine, first, at, end.clone());
+            at += WATCH_CONFIRM_MS;
+            watch_turn(&mut engine, first, at, end);
+            assert_eq!(
+                engine.begin_launch(&clock(at)).unwrap().unwrap().task_id,
+                id
+            );
+            // The agent went back to work between the last look and typing.
+            engine
+                .finish_launch(
+                    id,
+                    LaunchOutcome::NotSent {
+                        code: "reply_not_idle".into(),
+                    },
+                    &clock(at),
+                )
+                .unwrap();
+            assert!(engine.begin_launch(&clock(at)).unwrap().is_none());
+        }
+        let now = clock(at + WATCH_LATER_MS);
+        assert!(!engine.watch(&now).unwrap());
+        let report = engine.progress(&now, &BTreeSet::new(), None);
+        let add = report.tasks.iter().find(|job| job.id == id).unwrap();
+        assert_eq!(add.status, WorkStatus::Failed);
+        assert_eq!(add.why.as_deref(), Some("watch_full"));
+        assert_eq!(add.untold, Some(TaskWork::NEVER_BEGAN));
+        assert_eq!(engine.state.tasks[0].observations.len(), MAX_OBSERVATIONS);
+        engine
+            .work_told(STORE, id, TaskWork::NEVER_BEGAN, &now)
+            .unwrap();
+        assert!(
+            engine
+                .progress(&now, &BTreeSet::new(), None)
+                .tasks
+                .iter()
+                .all(|job| job.id != id || job.untold.is_none())
+        );
+        assert!(engine.state.check().is_ok());
+    }
+
+    #[test]
+    fn an_addition_ends_when_the_agent_with_the_question_is_gone() {
+        let (mut engine, first, next) = page_and_addition();
+        let id = engine.handle(&next, &clock(2), true).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let mut at = 1 + WATCH_EARLY_MS;
+        watch_turn(
+            &mut engine,
+            first,
+            at,
+            Observation {
+                state: "needs-input".into(),
+                ..data("Which button?")
+            },
+        );
+        at += WATCH_QUESTION_MS;
+        for failure in
+            std::iter::once("timeout").chain(std::iter::repeat_n(HARNESS_GONE, GONE_READS as usize))
+        {
+            at += GONE_AFTER_MS.max(WATCH_LATER_MS);
+            let now = clock(at);
+            assert!(engine.begin_launch(&now).unwrap().is_none());
+            assert!(engine.watch(&now).unwrap());
+            let read = engine.begin_observation(&now).unwrap().unwrap();
+            engine.observation_failed(&read, failure, &now).unwrap();
+        }
+        let now = clock(at);
+        assert!(engine.begin_launch(&now).unwrap().is_none());
+        let progress = engine.progress(&now, &BTreeSet::new(), None);
+        let add = progress.tasks.iter().find(|job| job.id == id).unwrap();
+        assert_eq!(add.why.as_deref(), Some("session_unavailable"));
+        assert_eq!(add.untold, Some(TaskWork::NEVER_BEGAN));
+        assert_eq!(engine.state.tasks[0].observations.len(), 1);
     }
 
     #[test]
@@ -10196,18 +10358,21 @@ mod tests {
             .unwrap();
         assert_eq!(latest(&engine, 13).waits_for, Some(WaitsFor::Turn));
         assert!(engine.begin_launch(&clock(14)).unwrap().is_none());
-        let job = request_read(&mut engine, second, 15);
+        // Even a late queue receipt must be followed to the matching input
+        // and its own result, without sending the request again.
+        let late = WATCH_AT_MOST_MS + WATCH_LATER_MS;
         let mut active = data("");
         active.ask = Some(launch.launch.prompt.clone());
         active.state = "working".to_owned();
-        engine.finish_observation(&job, active, &clock(15)).unwrap();
-        assert_eq!(latest(&engine, 15).waits_for, None);
-        assert_eq!(latest(&engine, 15).status, WorkStatus::Started);
-        let job = request_read(&mut engine, second, 16);
+        watch_turn(&mut engine, second, late, active);
+        assert_eq!(latest(&engine, late).waits_for, None);
+        assert_eq!(latest(&engine, late).status, WorkStatus::Started);
         let mut reply = data("The reset link now works.");
         reply.ask = Some(launch.launch.prompt);
-        engine.finish_observation(&job, reply, &clock(16)).unwrap();
-        let told = latest(&engine, 16);
+        let end = late + WATCH_LATER_MS;
+        watch_turn(&mut engine, second, end, reply.clone());
+        watch_turn(&mut engine, second, end + WATCH_CONFIRM_MS, reply);
+        let told = latest(&engine, end + WATCH_CONFIRM_MS);
         assert_eq!(told.status, WorkStatus::Done);
         assert_eq!(told.note.as_deref(), Some("The reset link now works."));
         assert!(
