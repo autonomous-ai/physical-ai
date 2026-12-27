@@ -95,9 +95,14 @@ fn language_of(asked: &str) -> String {
 }
 
 /// Speech to text that hears each piece as "words", and as "words over its voice" when all of it is from `mic2/over_voice`.
-async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
+/// The better one, `behind`, is still busy with older sound when it is asked.
+async fn hearing(
+    listener: TcpListener,
+    opened: mpsc::UnboundedSender<String>,
+    behind: Arc<AtomicBool>,
+) {
     while let Ok((socket, _)) = listener.accept().await {
-        let opened = opened.clone();
+        let (opened, behind) = (opened.clone(), behind.clone());
         tokio::spawn(async move {
             let (mut language, mut timed) = (String::new(), false);
             // The refusal it never gives is the library's own type.
@@ -132,6 +137,9 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<String>) {
                         speech.extend(kept.iter().copied().filter(|byte| *byte != 0));
                     }
                     Frame::Text(text) if text.contains("Finalize") => {
+                        if timed && behind.load(Ordering::Relaxed) {
+                            continue;
+                        }
                         let to = f64::from(samples) / 16_000.0;
                         // With the 300 ms before it and the pause after it, a knock is shorter.
                         let all_from = |one: u8| speech.iter().all(|byte| *byte == one);
@@ -209,6 +217,8 @@ struct Room {
     turns: Subscriber,
     /// The language of each connection.
     opened: mpsc::UnboundedReceiver<String>,
+    /// Whether the better reader's live service is too late with its words.
+    behind: Arc<AtomicBool>,
     /// How much each second reading was sent, and its language.
     asked: mpsc::UnboundedReceiver<(usize, String)>,
     sequence: u64,
@@ -240,7 +250,8 @@ impl Room {
         let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap();
         let (opens, opened) = mpsc::unbounded_channel();
-        runtime.spawn(hearing(listener, opens));
+        let behind = Arc::new(AtomicBool::new(false));
+        runtime.spawn(hearing(listener, opens, behind.clone()));
         let reads = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
         let read_at = reads.local_addr().unwrap();
         let (asks, asked) = mpsc::unbounded_channel();
@@ -313,6 +324,7 @@ impl Room {
             lines,
             turns,
             opened,
+            behind,
             asked,
             sequence: 0,
         }
@@ -574,6 +586,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
 #[test]
 fn a_line_called_already_is_read_again_from_its_pause_on() {
     let mut room = Room::new("ahead");
+    room.behind.store(true, Ordering::Relaxed);
     room.senses(true);
     room.hears(500, true);
     let line = room.line().unwrap().line;
@@ -780,6 +793,7 @@ fn a_line_called_in_its_pause_has_its_better_words_there() {
         let mut names = bus
             .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
             .unwrap();
+        room.behind.store(true, Ordering::Relaxed);
         room.senses(true);
         room.hears(500, true);
         let line = room.line().unwrap().line;
@@ -829,6 +843,7 @@ fn a_weak_hearing_of_the_name_begins_the_better_reading_and_calls_nothing() {
     let mut names = bus
         .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
         .unwrap();
+    room.behind.store(true, Ordering::Relaxed);
     room.senses(true);
     room.hears(500, true);
     let line = room.line().unwrap().line;

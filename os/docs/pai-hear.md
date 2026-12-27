@@ -198,9 +198,12 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   nothing and is told to nobody: it is there without waiting if something calls the line.
 - **Called in the middle of a pause** (the first words have to say it, as the name wasn't sure by its sound), the line is
   read again from that moment on, not once it is over. Better words that are there already are told at once.
-- **The better reader doesn't listen live from the name on.** It would be given a second and more in one burst, and works
-  through that hardly faster than it was spoken: its last words came 0.84 s after the person's, or 0.59 s when asked twice
-  (hear-m2, 24 Dec). The whole line in one request at the pause is there after about 0.7 s, with no connection to open.
+- **The better reader has two ways to the words, and the first that has them counts** ([along.rs](../crates/hear/src/along.rs)).
+  From the call on it listens along, from the line's first sound; at the pause it is asked, and the whole line goes out in one
+  request as well. Live it works through sound that comes late only 1.2 times as fast as it was spoken: in a line that is over 2.5 s
+  after it began it is still behind (0.9 s, the whole line takes 0.5 s, and 0.4 s more on a new connection). In a longer one
+  it has caught up and needs 0.3 s (hear-m2, 24 and 25 Dec). Where one fails, the other has the line. It costs a connection more for each
+  such line, and the same sound is read twice.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
 - **The mind reads both ways:** `mind/hear` from the old voice, and `again` on `hearing/line`, which nobody says there
   before the change-over. It says `had` once the line is settled and how it went is handed to who answers. A mind that

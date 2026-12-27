@@ -300,7 +300,8 @@ impl Ear {
     /// nothing by itself: the better reading begins, at once if they pause. One the better reader hears needs none.
     fn begins_better(&mut self) {
         if self.lines.open_by() == Some(HeardBy::Parakeet) {
-            self.give(Sound::Called);
+            let along = self.services.talk.clone();
+            self.give(Sound::Called { along });
         }
     }
 
@@ -734,9 +735,19 @@ impl Ear {
             whole.address = address.clone();
         }
         let task = self.runtime.spawn(async move {
-            let (read, why) = match ahead.join_next().await {
-                Some(Ok((read, why))) if read != Read::Failed => (read, why),
-                _ => reading::whole_read(&whole, &sound).await,
+            let begun = async {
+                while let Some(one) = ahead.join_next().await {
+                    if let Ok((read, why)) = one
+                        && read != Read::Failed
+                    {
+                        return Some((read, why));
+                    }
+                }
+                None
+            };
+            let (read, why) = match begun.await {
+                Some(read) => read,
+                None => reading::whole_read(&whole, &sound).await,
             };
             let _ = tells.send((id, Heard::Again(read, why)));
         });
