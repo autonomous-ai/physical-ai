@@ -61,6 +61,7 @@ pub mod sign_in;
 mod skill_yes;
 pub mod status;
 mod stays;
+mod still_on;
 pub mod tasks;
 pub mod time;
 pub mod timers;
@@ -3890,14 +3891,25 @@ impl Mind {
                         answer.forgot |= result["ok"] == true;
                         answer.names_it = true;
                         if result["ok"] == true || result["why"] == acts::NOTHING_FOUND {
-                            let words = acts::forget_words(&calls[at].args["words"]).join(" ");
-                            let words = serde_json::json!({ "words": words });
+                            let about = acts::forget_words(&calls[at].args["words"]).join(" ");
+                            let words = serde_json::json!({ "words": about });
                             let person = self.who_said(answer, &calls[at]).await;
-                            let mut left = self
-                                .think_back(line, person, &words, &mut answer.kept)
-                                .await;
+                            let (of, said) = (person.clone(), line.said().theirs().words());
+                            let gone = result["ok"] == true;
+                            let stays = async {
+                                match gone {
+                                    true => self.still_on(of.as_deref(), &said, &about).await,
+                                    false => Vec::new(),
+                                }
+                            };
+                            let left = self.think_back(line, person, &words, &mut answer.kept);
+                            let (stays, mut left) = tokio::join!(stays, left);
                             if left["ok"] == true {
                                 result[acts::CLOSEST] = left["found"].take();
+                            }
+                            if !stays.is_empty() {
+                                result[acts::STAYS] = serde_json::json!(stays);
+                                result["next"] = acts::IF_IT_STAYS.into();
                             }
                         }
                     }
