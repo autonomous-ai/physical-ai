@@ -96,6 +96,12 @@ pub trait Memory {
         Ok(Vec::new())
     }
 
+    /// The oldest exchange that the last [`Self::answer`] removed, by its number in `said_after`; none where it removed
+    /// none, or the store doesn't tell.
+    fn forgot_from(&mut self) -> Option<u64> {
+        None
+    }
+
     /// A database a newer build wrote, set aside and still on disk (#1680).
     fn set_aside(&self) -> Option<&str> {
         None
@@ -131,6 +137,10 @@ impl Memory for crate::days::Days {
 
     fn heard_people(&mut self) -> io::Result<Vec<String>> {
         crate::days::Days::heard_people(self).map_err(io::Error::other)
+    }
+
+    fn forgot_from(&mut self) -> Option<u64> {
+        self.take_forgot_from()
     }
 
     fn set_aside(&self) -> Option<&str> {
@@ -842,14 +852,14 @@ impl Server {
         } else {
             store.answer(line, clock())
         };
-        // A forget of one thing, by whatever way it was asked, takes
-        // `pai-learn`'s list too (contract 0.100): the thing may be on it.
+        // A forget of one thing, by whatever way it was asked, reaches
+        // `pai-learn`'s lists too (contract 0.100): the thing may be on them.
         if let Some(pages) = self.pages.as_ref() {
             if changes_what_was_asked(line) && done(&answer.line) {
                 pages.asked_changed();
             }
             if forgets && forgot_something(line, &answer.line) {
-                if pages.forget_list().is_err() {
+                if pages.forget_list(store.forgot_from()).is_err() {
                     eprintln!("pai-memory: a forget could not reach the learned list");
                 }
             } else if forgets
@@ -1054,6 +1064,61 @@ mod tests {
             assert_eq!(pages.forgot() != mark, forgets, "{person}");
             assert_eq!(pages.counts().learned, 1 + u64::from(forgets), "{person}");
         }
+        drop(store);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// The numbers the learner reads the talk by are those a forget tells the lists: what was learned before the line that
+    /// went stays. A later answer that forgets nothing tells none.
+    #[test]
+    fn a_forgotten_line_takes_what_was_learned_from_it_on() {
+        const SAM: &str = "p-0123456789abcdef";
+        let root = PathBuf::from(format!("/tmp/lmfl{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let mut server = Server::bind(&root.join("m")).unwrap();
+        let pages =
+            crate::pages::Pages::open(&root, crate::store::LocalTime::Offset(0), 30).unwrap();
+        server.keeping_pages(pages);
+        let pages = server.pages.as_ref().unwrap();
+        let now = 1_800_000_000_000;
+        let options = crate::Options {
+            dir: root.join("store"),
+            keep_days: 30,
+            local: crate::store::LocalTime::Offset(0),
+        };
+        let mut store = crate::days::Days::open(options, now).unwrap();
+        let mut ask = |line: serde_json::Value| -> serde_json::Value {
+            let line = line.to_string();
+            let answer = server.answer(line.as_bytes(), &mut store, &mut || now, None);
+            serde_json::from_str(&answer.line).unwrap()
+        };
+        for heard in ["I eat no meat.", "I have an interview.", "I have a dog."] {
+            let line = serde_json::json!({"op": "append", "person": SAM, "at_unix_ms": now, "heard": heard, "said": "Good."});
+            assert_eq!(ask(line)["ok"], true);
+        }
+        let said = ask(serde_json::json!({"op": "said_after", "person": SAM, "after": 0}));
+        let ids: Vec<u64> = (said["exchanges"].as_array().unwrap().iter())
+            .map(|line| line["id"].as_u64().unwrap())
+            .collect();
+        let entries = ["Eats no meat.", "Has an interview.", "Has a dog."].map(str::to_owned);
+        for (at, id) in ids.iter().enumerate() {
+            pages
+                .learned_through(Some(SAM), &entries[..=at], Some(*id))
+                .unwrap();
+        }
+        let gone = ask(
+            serde_json::json!({"op": "exchanges_forget", "person": SAM, "about": [["interview"]]}),
+        );
+        assert_eq!(gone["removed"], 1, "{gone}");
+        let (left, through) = pages.learned_page(SAM).unwrap();
+        assert_eq!(
+            left.text,
+            "# What the lamp has learned\n\n- Eats no meat.\n"
+        );
+        assert_eq!(through, None, "the talk is read again");
+        ask(serde_json::json!({"op": "status"}));
+        assert_eq!(store.take_forgot_from(), None);
         drop(store);
         let _ = fs::remove_dir_all(&root);
     }
