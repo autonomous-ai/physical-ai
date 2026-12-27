@@ -50,24 +50,15 @@ fn quoted(words: &str) -> String {
     format!("\"{words}\"")
 }
 
-/// The question of `words`, with what stands. `call`: the lamp was called by it with other words before it, which may
-/// have been for somebody else, as the talk is told too.
-fn ask(wishes: &[Wish], words: &str, call: Option<&str>) -> Ask {
+/// The question of `words`, with what stands.
+fn ask(wishes: &[Wish], words: &str) -> Ask {
     let each = wishes.iter().enumerate();
     let each = each.map(|(at, wish)| format!("{}. {}", at + 1, quoted(&wish.text)));
     let each = each.collect::<Vec<_>>().join("\n");
     // Each place is filled once: words that look like one stay words.
     let fill = |text: &str, place: &str, with: &str| text.replacen(place, with, 1);
-    let before_call = call.map_or_else(String::new, |call| {
-        format!(
-            "\nThe person called the robot by {} only after other words. Those may have been for \
-             somebody else in the room, and what is said to somebody else changes nothing of what \
-             was asked of the robot.",
-            quoted(call)
-        )
-    });
     let (before, after) = QUESTION.split_once("{words}").unwrap_or((QUESTION, ""));
-    let text = fill(before, "{wishes}", &each) + &quoted(words) + &before_call + after.trim_end();
+    let text = fill(before, "{wishes}", &each) + &quoted(words) + after.trim_end();
     Ask {
         messages: vec![json!({"role": "user", "content": text})],
         tools: Vec::new(),
@@ -120,8 +111,15 @@ impl Mind {
         let theirs = line.earlier.iter();
         let theirs = theirs.filter(|before| before.face == line.face);
         let theirs = theirs.map(|before| (before.line.clone(), before.words.clone()));
+        // Words before the call may have been for somebody else: "You don't have to whisper any more, sweetheart. Hey
+        // Lamp, what time is it?" ended the lamp's own whispering in 8 of 11 (Qwen, 27 Dec). Told that they may, the
+        // question still ended it in 4 of 11, or thought on without an end.
+        let to_it = line.call_within();
+        let to_it = (to_it.as_deref()).map_or(line.words.as_str(), |call| {
+            crate::call::from_the_call(&line.words, call)
+        });
         let now: Vec<_> = theirs
-            .chain([(line.line.clone(), line.words.clone())])
+            .chain([(line.line.clone(), to_it.to_owned())])
             .collect();
         let words = {
             let mut open = self.let_off_open.lock().ok()?;
@@ -138,8 +136,7 @@ impl Mind {
             });
             words
         };
-        let call = line.call_within();
-        let (ask, most) = (ask(wishes, &words, call.as_deref()), wishes.len());
+        let (ask, most) = (ask(wishes, &words), wishes.len());
         Some(tokio::spawn(async move {
             let answer = tokio::time::timeout(WITHIN, answered(model.as_ref(), ask));
             let answer = answer.await.ok().flatten().unwrap_or_default();
