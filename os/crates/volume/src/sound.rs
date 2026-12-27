@@ -470,6 +470,8 @@ impl<M: Mixer> Volume<M> {
             return Err("volume limit must be a whole number from 1 to 100".into());
         }
         self.limit = limit;
+        // The ceiling's time is over, and with it what they asked for in it.
+        self.chosen &= limit.is_some() || self.waived;
         let ceiling = self.ceiling();
         if limit.is_some() {
             // A muted lamp's level above the limit is given back at the
@@ -897,6 +899,7 @@ pub(crate) mod tests {
     fn over<M: Mixer>(volume: &mut Volume<M>) {
         volume.set_waived(false);
         volume.set_limit(None).unwrap();
+        assert!(!volume.chosen);
     }
 
     /// A person's change while a night cap stands is what they asked at once, over it too, and for that time: neither the
