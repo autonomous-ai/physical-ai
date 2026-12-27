@@ -423,6 +423,8 @@ async fn wake_unseen() {
                 "{now}"
             );
             assert!(!now.contains("no confirmed answer"));
+            assert!(now.contains("Your voice handles that conversation"));
+            assert!(now.contains("the person who set the alarm"));
             println!(
                 "UNSEEN {}",
                 json!({"pair":n+1,"answered":answered,"messages":&ask.messages[1..]})
