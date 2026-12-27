@@ -2102,9 +2102,11 @@ impl World {
                 .map(|light| light.seen),
         };
         let seen = (seen != WorldSeen::default()).then_some(seen);
-        // Somebody's line being told shows it as well: the stamp waits for its words.
+        // Somebody's line being told shows it as well: the stamp waits for its words. One that began before the gate
+        // opened says nothing of this opening (Arena).
+        let said_now = turn.zip(grown.gate_since);
         let hears = signals.camera
-            && (turn.is_some()
+            && (said_now.is_some_and(|(turn, since)| turn.since_us >= since)
                 || grown.heard_through.is_some_and(|(at, moving)| {
                     moving && fresh(at, us(pai_msgs::HearingHeard::LASTS))
                 }));

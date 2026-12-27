@@ -8138,3 +8138,56 @@ fn it_is_ready_once_it_hears_understands_and_speaks() {
     assert!(went[80..=150].iter().all(|ready| *ready));
     assert!(went[151..].iter().all(|ready| !ready), "the voice is gone");
 }
+
+/// The slide shut in the middle of a line, or a mute, and open again before anybody said that the line is over: the
+/// microphone has heard nothing since, so it isn't ready (Arena's order of it).
+#[test]
+fn a_line_from_before_the_gate_opened_is_no_hearing() {
+    for why in ["slide", "muted"] {
+        for reopened in [150, 300, 700] {
+            let mut run = Replay::new();
+            let told = |run: &mut Replay, ms: u64| {
+                let lamp = run.world.view(T0 + ms * MS, false).lamp.unwrap();
+                let hearing = lamp.first_start.unwrap().hearing;
+                (
+                    lamp.ready == Some(true),
+                    hearing == pai_msgs::FirstHearing::Listening,
+                )
+            };
+            run.feed(Input::Meeting, "setup", T0, json!({}));
+            run.feed(Input::Camera, "gate", T0, json!({"open": true}));
+            run.feed(Input::Talk, "mind", T0, json!({"at_us": T0}));
+            run.feed(Input::VoiceState, "speak", T0, json!({"state": "resting"}));
+            let line = json!({"line": "l-1", "state": "speaking", "since_us": T0 + 100 * MS});
+            run.feed(Input::HearingTurn, "hear", T0 + 100 * MS, line);
+            assert_eq!(told(&mut run, 100), (true, true), "somebody speaks to it");
+            run.feed(
+                Input::Camera,
+                "gate",
+                T0 + 120 * MS,
+                json!({"open": false, "why": why}),
+            );
+            assert_eq!(told(&mut run, 120), (false, false));
+            run.feed(
+                Input::Camera,
+                "gate",
+                T0 + reopened * MS,
+                json!({"open": true}),
+            );
+            assert_eq!(
+                told(&mut run, reopened),
+                (false, false),
+                "{why}, {reopened}"
+            );
+            for later in [10, 20] {
+                let at = T0 + (reopened + later) * MS;
+                run.feed(Input::HearingHeard, "hear", at, json!({"until_us": at}));
+            }
+            assert_eq!(
+                told(&mut run, reopened + 20),
+                (true, true),
+                "{why}, {reopened}"
+            );
+        }
+    }
+}
