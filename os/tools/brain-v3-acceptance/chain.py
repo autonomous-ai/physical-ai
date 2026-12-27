@@ -866,6 +866,9 @@ def touched(bus, case):
     hold = bus.on("gate/hold", at - 2 * S, at - 1)[-1:]
     if not asks and hold and hold[0].body.get("why") == "stop" and "all" in (hold[0].body.get("scopes") or []):
         return steps + [(NOTHING, "a stop holds it still")] * 4
+    # The look up at a hand is drawn into the head's own small moves, with no ask and no turn: it was answered, past the shared action.
+    if not asks and bus.on("expression/state", at, at + S, lambda b: "looking up at a tap" in (b.get("behaviours") or [])):
+        return steps + [(OLD, "the head looks up, with no ask")] + [(NOTHING, "no ask")] * 3
     steps.append(by_whom(asks[:1], "act/request light") if asks else (WRONG, "nothing asked for"))
     steps.append(by_whom([t for i in given for t in bus.turns[i]][:1], "act/turns") if given else (WRONG, "none given"))
     does = [m for i in given for m in bus.starts[i] + bus.ends[i] if m.body.get("status") in ("started", "done")]
@@ -987,13 +990,17 @@ def senses(bus, case):
                 held[-1][2] = m.at_us
             if not held or held[-1][0] != what:
                 held.append([what, m.at_us, m.at_us])
-        whole = [(what, since) for what, since, last in held if what is not None and last - since >= S]
+        whole = [(what, since, last) for what, since, last in held if what is not None and last - since >= S]
         if not whole:
             return UNSEEN, "nothing told for a second"
-        for what, since in whole:
-            # Any word of the world's from then on, up to its first one a second later: that one alone may tell what came after.
+        for what, since, last in whole:
+            # What it told last may still be so, until it says something else.
+            over = next((m.at_us for m in bus.on(topic, last, z + 2 * S) if says(m.body) != what), z + 3 * S)
             after = next((m for m in worlds if m.at_us >= since + S), None)
-            if after and not any(tells(m.body) == what for m in worlds if since <= m.at_us <= after.at_us):
+            if after and after.at_us >= over:
+                # It was over before the world's next word, which may tell what came after: its last word until then counts.
+                after = next((m for m in reversed(worlds) if m.at_us < over), after)
+            if after and tells(after.body) != what:
                 return WRONG, "none of it within a second" if not tells(after.body) else "another one after a second"
         return by_whom(worlds[-1:], "world/state") if worlds else (WRONG, "no world told")
 
@@ -1317,15 +1324,27 @@ def in_line(bus, final, s):
     return min(ends, s.e) - max(begins, sounds_from(bus, s)) > S // 5
 
 
+# What a person did that shuts the lamp's ears, as `gate/senses` says why. Shut for any other reason, a call it missed is still a case.
+SHUT_BY_A_PERSON = ("slide", "muted", "put_to_sleep")
+
+
+def shut_all_through(bus, from_us, to_us):
+    """Whether a person had shut its ears before `from_us`, and nobody opened them until `to_us`: it mustn't hear what is said then."""
+    told = [m for m in bus.of["gate/senses"] if m.body.get("why") != "unknown" and m.at_us <= to_us]
+    stood = [m for m in told if m.at_us <= from_us][-1:] + [m for m in told if m.at_us > from_us]
+    return bool(stood) and stood[0].at_us <= from_us and all(m.body.get("why") in SHUT_BY_A_PERSON for m in stood)
+
+
 def talked(bus, said, start_us):
-    """The cases of flows 4, 1, 5 and 22, by what was really said."""
+    """The cases of flows 4, 1, 5 and 22, by what was really said. What was said while a person had shut its ears is none: that it
+    hears nothing then is flow 21's."""
     calls, stops_said, lines, nobodys = [], [], [], []
     finals = bus.finals
     spans, holds = {line for line, told in bus.lines.items() if told[-1].body.get("state") == "ended"}, collections.Counter()
     sounds, spoken, theirs, used, last = bus.of["stop/heard"], [s.a for s in said], set(), set(), None
     ended = {m.body.get("line"): m.body["ended_us"] for m in bus.of["call/verdict"] if m.body.get("ended_us")}
     kinds = {m.body.get("line"): m.body["kind"] for m in bus.of["call/verdict"] if m.body.get("kind") in ("stop", "pause")}
-    for s in (s for s in said if s.words):
+    for s in (s for s in said if s.words and not shut_all_through(bus, s.a, s.e)):
         kind = stop_kind(s.words)
         # A stop's sound and its words a moment later are one stop, so what comes next is neither.
         its_words = {other.a for other in said if kind and stop_kind(other.words) and s.a <= other.a < s.e + 2 * S}
@@ -1526,7 +1545,10 @@ def cases_of(bus, said, start_us, hands=None):
             speaking = m.body.get("state") == "speaking"
         elif m.topic == "controls/touch" and on_the_head(m.body) and m.body.get("contact_id") not in contacts:
             contacts.add(m.body.get("contact_id"))
-            if speaking:
+            # On its last word: its words are over by themselves as the hand is told, and the gate asks nothing. It stopped nothing.
+            over = next((v.at_us for v in bus.of["voice/state"] if v.at_us >= m.at_us and v.body.get("state") != "speaking"), bus.end_us)
+            stop = bus.on("act/request", m.at_us - S // 10, m.at_us + S, lambda b: (b.get("action") or {}).get("kind") == "stop")
+            if speaking and (stop or over - m.at_us > S // 10):
                 until = min([f.at_us for f in finals if f.at_us > m.at_us + S] or [bus.end_us])
                 came = min(m.body.get("began_us") or m.at_us, m.at_us)
                 cases[11].append({"from": came if m.at_us - came < 5 * S else m.at_us, "until": until,

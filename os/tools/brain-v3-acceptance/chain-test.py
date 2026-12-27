@@ -275,6 +275,11 @@ class Chain(unittest.TestCase):
         self.assertEqual([case["from"] for case in cases(TAP, None)[11]], [10 * S])
         # A hand that comes while it is silent stops no words.
         self.assertEqual(cases(without(TAP, "voice/state"), None)[11], [])
+        # Nor does one on its last word, which the gate asks no stop for. One it should have asked for is missed.
+        no_stop = lambda over: [m for m in without(TAP, "act/request", lambda b: (b.get("action") or {}).get("kind") == "stop")
+                                if m[1] != "voice/state"] + [(9, "voice/state", "voice", {"state": "speaking"}), (over, "voice/state", "voice", {"state": "resting"})]
+        self.assertEqual(cases(sorted(no_stop(10.1), key=lambda m: m[0]), None)[11], [])
+        self.assertEqual([case["from"] for case in cases(sorted(no_stop(11), key=lambda m: m[0]), None)[11]], [10 * S])
         self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, None)[12]], [(int(10.2 * S), None)])
         self.assertEqual([case["there"] for case in cases(PUSH, [])[12]], [False])
         self.assertEqual([(case["from"], case["there"]) for case in cases(PUSH, [10])[12]], [(10 * S, True)])
@@ -316,6 +321,11 @@ class Chain(unittest.TestCase):
         both = [told(at + .01, stand=stand) for at, stand in fold[::2]]
         self.breaks(13, follow(sorted(folds + both, key=lambda m: m[0])))
         self.breaks(13, follow(sorted(folds + both[1:], key=lambda m: m[0])), "how it stands is in the world")
+        # Told, and taken back while it is still so: within its second as it folds for 1.4 s, or as it stays folded.
+        back = told(20.5, stand="standing")
+        self.breaks(13, follow(sorted(folds + both + [back], key=lambda m: m[0])), "how it stands is in the world")
+        stays = [m for m in rows if m[1] != "body/posture" and not (m[1] == "world/state" and 20 <= m[0] < 21)] + [(n, "body/posture", "posture", {"stand": "standing" if n < 20 else "folded"}) for n in range(62)]
+        self.breaks(13, follow(sorted(stays + [told(20.01, stand="folded")], key=lambda m: m[0])), "how it stands is in the world")
         self.breaks(13, follow(world(lambda m: put(m, heard={}))), "a laugh is in the world")
         whole = "all of the air a person could ask for: dust, damp, warmth"
         self.breaks(13, follow(world(lambda m: put(m, air={}))), "the air is in the world", whole)
@@ -710,6 +720,20 @@ class Chain(unittest.TestCase):
         # Another one that nobody heard is still missed.
         self.assertEqual([case["line"] for case in chain.talked(its, said(10, 20), 0)[2]], ["l3", None])
 
+    def test_what_is_said_while_a_person_has_shut_its_ears_is_no_case(self):
+        """A call behind the closed slide isn't missed: it mustn't hear it. One it misses with its ears shut for another reason is."""
+        def missed(*senses, to=20):
+            its = bus([(t, "gate/senses", "gate", {"open": why == "open", "why": why}) for t, why in senses] + [world(60)])
+            return len(chain.talked(its, [chain.Said(20 * S, int(to * S), "Hey Lamp, what time is it?", sounded=False)], 0)[0])
+        self.assertEqual(missed((1, "open"), (15, "slide")), 0)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (18, "unknown")), 0)
+        self.assertEqual(missed((1, "open"), (15, "muted"), (30, "open")), 0)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (19, "open")), 1)
+        self.assertEqual(missed((1, "open"), (15, "slide"), (21, "open"), to=22), 1)
+        self.assertEqual(missed((1, "open"), (21, "slide"), to=22), 1)
+        self.assertEqual(missed((1, "open"), (15, "controls_gone")), 1)
+        self.assertEqual(missed(), 1)
+
     def test_a_tool(self):
         rows = [(9, "hearing/line", "hear", {"line": "l1", "final": True, "words": "set a timer"}),
                 (10, "act/turns", "act", {"id": "d1-a1", "cause": "l1", "from": "talk", "kind": "call", "turn": "given"}),
@@ -774,6 +798,11 @@ class Chain(unittest.TestCase):
         held = lambda *scopes: follow([(9.4, "gate/hold", "gate", {"scopes": list(scopes), "why": "stop"})] + rows[:2] + [(at + 9, *more) for at, *more in rows[2:]])
         self.assertEqual({how for how, _ in held("all")[2:]}, {chain.NOTHING})
         self.assertEqual({how for how, _ in held()[2:]}, {chain.WRONG})
+        # A pat with no tap: the head looks up in its own small moves, asked of nobody. That is an answer, past the shared action.
+        looks = lambda at, *names: follow([(1, "act/request", "gate", {"id": "x"})] + rows[:2] + [(at, "expression/state", "expression", {"behaviours": [*names, "breathing"]})])
+        self.assertEqual([how for how, _ in looks(10.2, "looking up at a tap")[2:]], [chain.OLD] + [chain.NOTHING] * 3)
+        self.assertEqual(looks(10.2)[2], (chain.WRONG, "nothing asked for"))
+        self.assertEqual(looks(12, "looking up at a tap")[2], (chain.WRONG, "nothing asked for"))
 
     def test_work_for_the_agent(self):
         def told(at, status, **more):
