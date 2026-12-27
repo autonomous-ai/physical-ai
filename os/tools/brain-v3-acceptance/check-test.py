@@ -1591,12 +1591,12 @@ def first_minute_test():
     holds("new-lamp: one that ends in the next talk fails", new_lamp(ended_s=61.0), "FAIL talk-ended")
     holds("new-lamp: still told it is new at the next talk fails", new_lamp(second="You are new here. You have not yet learned."),
           "FAIL told-what-is-left-words")
-    def first_minute(said_s=(8.0,), hears_s=4.0, kept_s=9.0, told=(5.0, 7.0), last_told=False):
+    def first_minute(said_s=(8.0,), hears_s=4.0, kept_s=9.0, told=(5.0, 7.0), last_told=False, scene="first-minute"):
         cue = "You have been set up, and you hear by now. Whoever set you up can't see that, and is waiting to know whether they can talk to you."
         r = Recording()
         r.add(3.0, "world/events", {"kind": "arrived", "at_us": int(3.0 * S), "ref": None})
         if hears_s:
-            r.add(hears_s, "world/state", {"people": [], "self": {"first_start": {"hearing": "listening"}}})
+            r.add(hears_s, "world/state", {"people": [], "self": {"ready": True}})
         for at in said_s:
             r.add(at, "voice/state", {"state": "speaking"}).add(at + 1, "voice/state", {"state": "resting"})
             r.add(at, "voice/line", {"text": "Hi! I can hear you.", "by": "skill", "app": "mind", "source": "exact"})
@@ -1607,7 +1607,7 @@ def first_minute_test():
         for n, row in enumerate(r.rows[1:], 1):
             row["n"] = n
         r.files = {"thought.jsonl": stream_asked([ask(at, cue) for at in told] + [ask(60.0, cue if last_told else "Nothing new.")])}
-        return r.run("first-minute", "--thought-asked", "{dir}/thought.jsonl")[1]
+        return r.run(scene, "--thought-asked", "{dir}/thought.jsonl")[1]
     for wanted in ("hears", "one-hello", "within-ten-seconds", "kept", "told-and-then-no-more"):
         holds(f"first-minute: {wanted} passes", first_minute(), f"PASS {wanted}")
     holds("first-minute: a lamp that never knows that it hears fails", first_minute(hears_s=None), "FAIL hears")
@@ -1617,6 +1617,8 @@ def first_minute_test():
     holds("first-minute: a hello after twenty seconds fails", first_minute(said_s=(24.0,)), "FAIL within-ten-seconds")
     holds("first-minute: one that isn't kept fails", first_minute(kept_s=None), "FAIL kept")
     holds("first-minute: one kept while it is still speaking fails", first_minute(kept_s=8.5), "FAIL kept")
+    holds("first-minute-there: somebody there before it is ready passes", first_minute(scene="first-minute-there"), "PASS sat-there-before")
+    holds("first-minute-there: somebody who comes later fails", first_minute(hears_s=2.0, scene="first-minute-there"), "FAIL sat-there-before")
     holds("first-minute: told to the end fails", first_minute(last_told=True), "FAIL told-and-then-no-more")
     def restarted(ended_s=4.5, lose=None, told="You have not yet learned anybody's face or had your head touched."):
         r = Recording().world(4.0)
