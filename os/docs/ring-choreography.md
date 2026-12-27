@@ -278,7 +278,7 @@ At level 1 there is no room under it: there excited shows in the ring by its
 pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 `felt` doesn't. A light that is off keeps its ember, with no breath.
 
-**Seven drawings on the resting ring** (#13006). When the lamp has its own feeling light
+**Six drawings on the resting ring** (#13006). When the lamp has its own feeling light
 (`LightRequest::FEELING`) over a low, neutral light, the 32 pixels draw one figure per breath.
 The expression still sets the period and the highest level. The drawings share the existing
 fade and flash limit. Listening, thinking, speaking and a tap keep their own faces.
@@ -286,7 +286,7 @@ fade and flash limit. Listening, thinking, speaking and a tap keep their own fac
 | What comes through | What you see |
 |---|---|
 | Curious | A mint point looks across, overshoots, comes back and leans closer. |
-| Sleepy | Two lids lower until only a small ember is left at six o'clock. |
+| Sleepy | The plain light breathes slowly. |
 | Excited | Gold rises on both sides and holds three peaks high. |
 | Shy | Two rose cheeks hide and peek out again. |
 | Sad | Two blue drops fall a little apart and gather at the bottom. |

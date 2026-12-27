@@ -1,4 +1,4 @@
-//! Seven drawings on a neutral breath (#13006). A dial part way between
+//! Six drawings on a neutral breath (#13006). A dial part way between
 //! two shapes gives some of each. The rest is the ordinary moving light.
 //! Pixel zero is noon, positive to the right. One study is four counts,
 //! stretched to the period the expression asked for.
@@ -7,10 +7,10 @@ use super::{Comes, Dials, PI, PIXEL_COUNT, QUICKER, TAU};
 type Colour = [f32; 3];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Mix([f32; 7]);
+pub(super) struct Mix([f32; 6]);
 
 impl Mix {
-    pub const PLAIN: Self = Self([0.; 7]);
+    pub const PLAIN: Self = Self([0.; 6]);
 
     pub fn of(d: Dials) -> Self {
         let warm = d.warmth.max(0.);
@@ -21,10 +21,9 @@ impl Mix {
         let lift = ((d.energy - QUICKER) / (1. - QUICKER)).max(0.);
         match d.comes {
             Comes::InBursts => Self::PLAIN,
-            Comes::Around => Self([forward, 0., 0., 0., 0., 0., 0.]),
+            Comes::Around => Self([forward, 0., 0., 0., 0., 0.]),
             Comes::Steady => Self([
                 0.,
-                warm * still,
                 warm * forward * lift,
                 warm * back,
                 cold * still,
@@ -46,9 +45,8 @@ impl Mix {
             pixels: [[0.; 3]; PIXEL_COUNT],
             plain: 1.,
         };
-        let [search, lids, crown, blush, rain, smile, eyes] = self.0;
+        let [search, crown, blush, rain, smile, eyes] = self.0;
         drawing.layer(search, top, t, look);
-        drawing.layer(lids, top, t, close);
         drawing.layer(crown, top, t, rise);
         drawing.layer(blush, top, t, hide);
         drawing.layer(rain, top, t, fall);
@@ -134,31 +132,6 @@ fn look(t: f32) -> impl Fn(f32) -> Colour {
         paint(&[
             (0x00cd95, 0.055 + 0.66 * spot(p, x, 2.15)),
             (0xaaffed, spot(p, x, width)),
-        ])
-    }
-}
-
-// Two lids sink together. Leave just the ember at six until they lift again.
-fn close(t: f32) -> impl Fn(f32) -> Colour {
-    let open = path(
-        t,
-        0.2,
-        &[
-            (0.48, 1.),
-            (1.08, 0.6),
-            (1.38, 0.7),
-            (2.85, 0.),
-            (3.72, 0.),
-            (4., 0.2),
-        ],
-    );
-    move |p| {
-        paint(&[
-            (
-                0xff4407,
-                (0.19 + 0.36 * open) * spot(p, 16., 1.7 + open * 6.),
-            ),
-            (0xffba61, 0.62 * open * spot(p.abs(), 16. - 11. * open, 1.3)),
         ])
     }
 }
@@ -315,12 +288,23 @@ mod tests {
     }
 
     #[test]
-    fn seven_drawings_on_the_expressions_own_breath() {
+    fn sleepy_keeps_the_plain_breath() {
+        let mix = Mix::of(Sleepy.dials());
+        assert_eq!(mix, Mix::PLAIN);
+        for n in 0..120 {
+            let frame = mix.draw(n as f32 / 120., 30.);
+            for i in 0..PIXEL_COUNT {
+                let base = [i as f32, n as f32, 1.];
+                assert_eq!(frame.over(i, base), base);
+            }
+        }
+    }
+
+    #[test]
+    fn six_drawings_on_the_expressions_own_breath() {
         let search = film(Curious);
         assert!(search[10][27].green > search[10][6].green);
         assert!(search[50][27].green < search[50][6].green);
-        let lids = film(Sleepy);
-        assert!(lids[20][6].red > lids[100][6].red && lids[100][16].red > 0);
         let crown = film(Excited);
         assert!(crown[60][0].green > crown[60][16].green && crown[60][0].green > crown[0][0].green);
         let blush = film(Shy);

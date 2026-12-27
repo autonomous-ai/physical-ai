@@ -3150,7 +3150,7 @@ mod tests {
 
     /// One breath of a light shown as what the lamp feels, or as anybody's: each frame's pixels, settled.
     // A light the lamp chose earlier still has its old breath and beat,
-    // including white. The seven drawings belong only to an unchosen light.
+    // including white. The six drawings belong only to an unchosen light.
     fn chosen_breath_of(colour: &str, kind: FeltKind, feeling: bool) -> Vec<[Rgb; PIXEL_COUNT]> {
         let mut face = Face::new();
         face.light(Lit::of(true, colour, 2).unwrap());
