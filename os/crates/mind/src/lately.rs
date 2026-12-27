@@ -794,7 +794,7 @@ fn act_in_words(act: &HappenedAct, told: &Told<'_>) -> Option<String> {
 /// A sign the ring gave over its light, and what it was for. None of any other act.
 fn sign_in_words(act: &HappenedAct) -> Option<String> {
     use pai_msgs::ActRequest;
-    let cause = act.cause.as_deref().filter(|_| act.who == Actor::Light)?;
+    let cause = act.cause.as_deref().filter(|_| act.who == pai_msgs::Actor::Light)?;
     let sign = match cause {
         ActRequest::CALLED => "your ring got brighter, as somebody called you",
         ActRequest::NOTICED => "your ring got brighter, as you noticed somebody",
