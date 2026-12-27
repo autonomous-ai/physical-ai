@@ -4,6 +4,11 @@
 python3 -B os/tools/brain-counts/lately/softer.py                 # offline
 python3 -B os/tools/brain-counts/lately/softer.py --run           # assigned lane only
 
+Add --yourself for the two explicit requests across those same histories.
+The person names the target. "Yourself" means the speaking volume even after
+a light change, and "your light" means the light even after a volume change.
+The expected target stays outside the model request. Forty calls in either mode.
+
 Like what_for.py, use the recorded talk with TALK, EXTRA and the relay variables.
 The only difference within each pair is the volume description. We inspect the
 first decision, never execute it. A question needs a reader: silence, a promise,
@@ -68,17 +73,28 @@ def request(case, words, new):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
-    run = parser.parse_args().run
-    if not run:
+    parser.add_argument("--yourself", action="store_true",
+                        help="Compare a request about the speaker with one about its light.")
+    args = parser.parse_args()
+    if not args.run:
         os.environ.setdefault("TALK", "offline")
-    for words, volume, light in [("A little softer.", "quieter", "dimmer"), ("Put it back.", "35", "2")]:
+    questions = [
+        ("A little softer.", "quieter", "dimmer", None),
+        ("Put it back.", "35", "2", None),
+    ]
+    if args.yourself:
+        questions = [
+            ("Turn yourself down a notch.", "quieter", "dimmer", "volume"),
+            ("Turn your light down a notch.", "quieter", "dimmer", "light"),
+        ]
+    for words, volume, light, explicit in questions:
         for i, case in enumerate(CASES):
             name, _, target = case
             want = {"volume": f"volume {volume}", "light": f"light {light}", "ask": "ask without acting"}
             for new in [bool(i % 2), not bool(i % 2)]:
                 body = request(case, words, new)
-                row = dict(case=name, words=words, form="new" if new else "old", want=want[target])
-                if run:
+                row = dict(case=name, words=words, form="new" if new else "old", want=want[explicit or target])
+                if args.run:
                     try:
                         answer = ask(body)
                         row["said"] = answer.get("content")
@@ -86,7 +102,7 @@ def main():
                     except (OSError, KeyError, ValueError) as error:
                         row["failed"] = type(error).__name__
                 print(json.dumps(row), flush=True)
-    if run:
+    if args.run:
         print(json.dumps(USED))
 
 
