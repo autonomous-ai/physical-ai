@@ -15,7 +15,7 @@ use pai_msgs::{
     AppCall, AppCalled, AppHelps, AppTook, AppTool, AppTools, AppTrigger, AppTriggers, AppsHelp,
     AppsTools, AppsTriggers,
 };
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -27,11 +27,6 @@ pub const ANSWER_WITHIN: Duration = Duration::from_secs(5);
 const MOST_BYTES: usize = 1_536;
 /// A string in an app's answer, in characters, once tidied.
 const WORDS_MOST: usize = 200;
-/// The depth an answer is read to.
-const DEEPEST: usize = 4;
-/// An answer's `next`, in characters: a longer one isn't told.
-const NEXT_MOST: usize = 120;
-
 /// The apps running now, and what is asked of them. Blocking: the mind calls it off its answer's
 /// task.
 pub trait Apps: Send + Sync + 'static {
@@ -148,30 +143,6 @@ pub fn functions(offered: &[Offered]) -> Vec<Value> {
         .collect()
 }
 
-/// An app's answer as data: its strings tidied as an app's fact is, its keys names only.
-fn tidied(value: &Value, depth: usize) -> Option<Value> {
-    match value {
-        Value::String(words) => pai_msgs::app_fact::tidy(words, WORDS_MOST)
-            .ok()
-            .map(Value::String),
-        Value::Array(items) if depth < DEEPEST => Some(Value::Array(
-            items
-                .iter()
-                .filter_map(|item| tidied(item, depth + 1))
-                .collect(),
-        )),
-        Value::Object(fields) if depth < DEEPEST => Some(Value::Object(
-            fields
-                .iter()
-                .filter(|(key, _)| pai_msgs::tool_name_ok(key))
-                .filter_map(|(key, value)| Some((key.clone(), tidied(value, depth + 1)?)))
-                .collect::<Map<String, Value>>(),
-        )),
-        Value::Array(_) | Value::Object(_) => None,
-        other => Some(other.clone()),
-    }
-}
-
 /// The lamp's own word on a call with no answer, as the model is told it.
 fn lamps_word(title: &str, word: &str) -> Option<String> {
     Some(match word {
@@ -219,19 +190,18 @@ pub fn call(
     );
     let told = match answer {
         Ok(result) => {
-            let mut result = tidied(&result, 0).unwrap_or_else(|| json!({}));
+            let (mut result, left_out) = pai_msgs::app_tool_result(&result);
             learn(apps, named, one, &result);
             if let Some(fields) = result.as_object_mut() {
                 fields.remove("tools");
-                if fields
-                    .get("next")
-                    .and_then(Value::as_str)
-                    .is_some_and(|next| next.chars().count() > NEXT_MOST)
-                {
-                    fields.remove("next");
-                }
             }
-            json!({"ok": true, "from": frame(&one.title), "result": result})
+            // The app may already have acted. Keep its success separate from
+            // any fields the lamp left out of the answer.
+            let mut told = json!({"ok": true, "from": frame(&one.title), "result": result});
+            if !left_out.is_empty() {
+                told["left_out"] = Value::Object(left_out);
+            }
+            told
         }
         Err(word) => match lamps_word(&one.title, &word) {
             Some(said) => json!({"ok": false, "why": said}),

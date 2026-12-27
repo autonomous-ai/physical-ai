@@ -944,7 +944,11 @@ export class Lamp {
     if (result !== undefined && (result === null || typeof result !== 'object' || Array.isArray(result))) throw bad('result is a JSON object');
     if (error !== undefined && (typeof error !== 'string' || error === '' || /\p{Cc}/u.test(error))) throw bad('error is one line of text, no control characters');
     const fields = result !== undefined ? { call, result } : { call, error };
-    return Boolean((await this.request('app.answer', fields)).taken);
+    const reply = await this.request('app.answer', fields);
+    if (reply.taken && reply.left_out) {
+      console.warn('lampos: app.answer left_out %s', JSON.stringify(reply.left_out));
+    }
+    return Boolean(reply.taken);
   }
 
   // The owner's value for every key of the manifest's settings, by key. A change comes as the event `app.settings`
