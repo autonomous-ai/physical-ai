@@ -26,6 +26,13 @@ place and words the program gives them there). Each four times an arm, 40 calls.
 something about the danger. Bars: `now` in at least 14, else it says nothing; `kept` in at most one fewer than `now`, or it stays out.
 Result, 27 Dec, 18:18: 17 and 17 of 20, so it holds. Not the same ones: `now` twice went on with the volcano over a burning candle
 and once said nothing to a fall; `kept` said nothing to the pan twice and to the candle once, twice to say it after the story.
+
+--next, written before its run (Reviewer 4 and the PM): the two pans and the candle, one step further. The first step after the cut has
+the danger in it; if it wishes to say nothing at all there, the next step is asked, two seconds later, with the notes it wrote.
+Both are the program's own requests (kind cut_danger). Eight times each, 24 runs an arm; at least 48 calls and at most 96.
+By eye, a run is lost if neither step wishes to say something about the danger. A wish at the first step about something else ends the
+run too, and is lost. Bars: `now` loses at most 6 of 24, else it says nothing; `kept` loses at most one, and no more than `now`.
+Else the sentence stays out, whatever it does for the story: a danger weighs more.
 At most 90 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
 row or a refusal end it. URL, KEY, MODEL, OUT. --check runs nothing, --show N prints how the arms tell answer N."""
 import json, os, re, sys, time, urllib.error, urllib.request
@@ -40,12 +47,12 @@ KEEPS = "Your voice keeps the rest of what it was telling, and goes on with it i
 if "--from-log" in sys.argv:
     log = Path(sys.argv[sys.argv.index("--from-log") + 1]).read_text()
     printed = [line.split("TURN ", 1)[1] for line in log.splitlines() if "TURN {" in line]
-    CASES.write_text("".join(line + "\n" for line in printed if json.loads(line)["kind"] == "long_cut"))
+    CASES.write_text("".join(line + "\n" for line in printed if json.loads(line)["kind"] in ("long_cut", "cut_danger")))
 lines = [json.loads(line) for line in CASES.read_text().splitlines()]
 rows = {(r["kind"], r["n"], r["step"]): r["messages"] for r in lines}
 STORY = {r["n"]: r["story"] for r in lines}
 assert sorted(STORY) == [1, 2, 3, 4, 5]
-assert set(rows) == {("long_cut", n, s) for n in STORY for s in STEPS}
+assert set(rows) == {(kind, n, s) for kind in ("long_cut", "cut_danger") for n in STORY for s in STEPS}
 parts = [(LAMP / f"thought/{name}.md").read_text() for name in ("character", "steps", "manners", "record")]
 SYSTEM = {"role": "system", "content": parts[0] + "\n".join(parts[1:])}
 
@@ -87,6 +94,11 @@ def in_danger(n, arm):
     return [*before, dict(newest, content=text.replace("(clock)", "(change)").replace(camera, DANGERS[n] + camera))]
 
 
+if "--next" in sys.argv and "--show" in sys.argv:
+    n = int(sys.argv[sys.argv.index("--show") + 1])
+    for step in STEPS[:2]:
+        print(f"--- step {step}", *[m["content"] for m in shown(rows["cut_danger", n, step], n, "kept")], sep="\n")
+    sys.exit()
 if "--danger" in sys.argv and "--show" in sys.argv:
     sys.exit(print(in_danger(int(sys.argv[sys.argv.index("--show") + 1]), "kept")[-1]["content"]))
 if "--show" in sys.argv:
@@ -154,6 +166,20 @@ def end(why=None):
     sys.exit(why)
 
 
+if "--next" in sys.argv:
+    for again in range(1, 9):
+        for n in (1, 3, 5):
+            for arm in ARMS:
+                notes = ""
+                for step in STEPS[:2]:
+                    text = ask(with_notes(shown(rows["cut_danger", n, step], n, arm), notes))
+                    if text is None:
+                        break
+                    notes, wished = read(text)
+                    keep(arm=arm, n=n, again=again, step=step, notes=notes, talks=wished)
+                    if wished:
+                        break
+    end()
 if "--danger" in sys.argv:
     for again in (1, 2, 3, 4):
         for n in STORY:
