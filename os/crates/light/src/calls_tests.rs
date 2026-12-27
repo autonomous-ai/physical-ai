@@ -19,6 +19,8 @@ struct Rig {
     bus: Bus,
     /// The light over theirs, as the looks are told it.
     over: Option<Light>,
+    /// Whether somebody is there, as the looks are told it.
+    someone: Option<bool>,
     _root: tempfile::TempDir,
 }
 
@@ -56,6 +58,7 @@ impl Rig {
             ends,
             bus,
             over: None,
+            someone: Some(true),
             _root: root,
         }
     }
@@ -92,6 +95,7 @@ impl Rig {
         loop {
             let above = Above {
                 light: self.over.clone(),
+                someone: self.someone,
                 ..Above::default()
             };
             let asked = self.calls.look(pai_bus::monotonic_us(), above);
@@ -373,6 +377,7 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
         (Priority::Conversation, Some(7))
     );
     assert_eq!(lit.until, None);
+    rig.someone = Some(false);
     let args = json!({"to": "off", "seconds": 10, "until": "someone"});
     let answer = rig.call("ask-2", jobs::LIGHT, args);
     rig.until(|_, _| answer.try_recv().ok());
@@ -389,6 +394,7 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     let lit = rig.calls.for_a_while().unwrap();
     assert_eq!((lit.seconds, lit.until), (None, Some(jobs::Until::Someone)));
 
+    rig.someone = Some(true);
     // A steady light with neither a deadline nor a person's spoken request.
     let answer = rig.send(
         "ask-4",
@@ -404,6 +410,29 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     assert_eq!(rig.calls.for_a_while(), None);
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
+
+    // For no one, it is refused, and nothing is held: out while somebody may be there, or for whoever is there with nobody.
+    for (until, someone) in [
+        ("someone", Some(true)),
+        ("someone", None),
+        ("nobody", Some(false)),
+    ] {
+        rig.someone = someone;
+        let id = format!("ask-{until}-{someone:?}")
+            .to_lowercase()
+            .replace(['(', ')'], "-");
+        let answer = rig.call(&id, jobs::LIGHT, json!({"to": "off", "until": until}));
+        let told = rig.until(|_, _| answer.try_recv().ok());
+        assert_eq!(told["ok"], false, "{until} with {someone:?}: {told}");
+        assert_eq!(rig.calls.for_a_while(), None);
+        let end = rig.until(|rig, _| rig.ends.recv(Duration::ZERO).unwrap());
+        let end: pai_msgs::RobotOutcome = end.parse().unwrap();
+        assert_eq!(
+            end.outcome,
+            pai_msgs::Went::Failed,
+            "its asker is told that it wasn't done"
+        );
+    }
 }
 
 /// Dimmed for the evening over their own, brighter light: a step, a level or a colour goes from the light they see,
@@ -423,6 +452,7 @@ fn a_step_goes_from_the_light_they_live_by() {
         let evening = Above {
             lives_by: Some(light("warm", 2)),
             light: Some(light("warm", 2)),
+            someone: None,
         };
         let started = Instant::now();
         while !rig.calls.look(pai_bus::monotonic_us(), evening.clone()) {

@@ -89,6 +89,8 @@ pub struct Above {
     pub lives_by: Option<Light>,
     /// Whichever light that is no sign of the lamp's own.
     pub light: Option<Light>,
+    /// Whether somebody is there. None while the world doesn't say.
+    pub someone: Option<bool>,
 }
 
 pub struct Calls {
@@ -192,6 +194,7 @@ impl Calls {
         let Above {
             lives_by,
             light: over,
+            someone,
         } = above;
         while let Ok(Some(said)) = self.state.recv(Duration::ZERO) {
             self.newest = Some(said);
@@ -246,6 +249,12 @@ impl Calls {
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && asked.ends()
         {
+            // For no one: it would be over as it began, and its asker told that it was done.
+            if let Some(why) = asked.until.and_then(|until| until.for_no_one(someone)) {
+                let failed = Outcome::Failed(why.into());
+                self.answer(request, &failed, None, now_us, now_us);
+                return false;
+            }
             self.begin(request, light.clone(), &asked, now_us);
             return false;
         }
