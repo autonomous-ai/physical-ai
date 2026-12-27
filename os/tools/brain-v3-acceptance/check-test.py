@@ -328,7 +328,7 @@ def task_two_scene(first="did", second="cut", told=("tidy my notes", "write a pa
     return r
 
 
-def task_waits_scene(first=("under way", "done", "done"), second=("turn", "started", "done"), told="asked for, not begun yet: it waits its turn", tellings=2):
+def task_waits_scene(first=("under way", "done", "done"), second=("turn", "started", "done"), told="taken, waiting for the agent to begin", tellings=2):
     """Two jobs of an agent that does one at a time, told three times: asked for, the first over, both over."""
     r = Recording().world(0.5).add(10.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes and to write a packing list.", "finished": True})
 

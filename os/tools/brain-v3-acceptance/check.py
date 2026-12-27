@@ -1678,7 +1678,7 @@ def scene_task_waits(messages, report, args, requests):
     told = work_told(requests, "what are you working on")
     if report.check(told is not None, "asked-between", "the talk was asked while one waited" if told is not None else "the talk was never asked"):
         right = [any(words in line and stands in line for line in told)
-                 for words, stands in (("tidy my notes", "under way"), ("packing list", "it waits its turn"))]
+                 for words, stands in (("tidy my notes", "under way"), ("packing list", "taken, waiting for the agent"))]
         report.check(all(right) and len(told) == 2, "told-which-waits", f"it was told: {told}")
 
 
