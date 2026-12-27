@@ -1688,6 +1688,26 @@ struct Asking {
     withheld: Option<Withheld>,
     forgot_us: u64,
     about: Option<About>,
+    /// The skill it picked, until nobody is in the middle of a line.
+    picked: Option<Box<crate::fits::Pick>>,
+}
+
+/// Whether somebody is saying a line, or has said one that isn't read yet: `pai-hear` tells a line's end first, and
+/// whether it had words once it is read. Whose line it is nobody knows by then, so it is any voice's, a television's
+/// too. One the hearing knows to go on beside the person who spoke to the lamp (`goes_on`) isn't waited for.
+fn line_under_way(world: &serde_json::Value) -> bool {
+    let signals = &world["signals"];
+    let turn = match &signals["turn"] {
+        none if none.is_null() => &world["turn"],
+        turn => turn,
+    };
+    match turn["state"].as_str() {
+        Some("speaking" | "pausing" | "resumed") => true,
+        Some("ended") if signals["turn"].is_object() => {
+            turn["words"].is_null() || turn["words"] == true && signals["line"].is_object()
+        }
+        _ => false,
+    }
 }
 
 /// Lets the oldest go past [`MOST_KEPT`], and says how many, so a running step's count of what
@@ -3097,6 +3117,7 @@ impl Stream {
             withheld: self.withheld,
             forgot_us,
             about,
+            picked: None,
         });
     }
 
@@ -3126,46 +3147,47 @@ impl Stream {
     /// The answer of [`Self::fits`], once it has come: the skill it picked, told as an act of the lamp's
     /// own from now on, so that neither a step nor the next question asks for it again.
     fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
-        // What somebody is saying may take it back, so it waits until they are done. A radio that goes on says nothing
-        // to the lamp.
-        let turn = view.now.turn.map(|(state, _)| state);
-        use pai_msgs::TurnState::{Pausing, Resumed, Speaking};
-        if matches!(turn, Some(Speaking | Pausing | Resumed)) {
+        let asking = self.fitting.as_mut()?;
+        if asking.picked.is_none() {
+            let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
+                crate::fits::Fits::Waits => return None,
+                crate::fits::Fits::Asks(ask) => {
+                    if let Some(about) = &asking.about {
+                        crate::day_rows::asked_again(about, now_us, &ask);
+                    }
+                    return None;
+                }
+                crate::fits::Fits::Ended(picked, said) => (picked, said),
+            };
+            if let Some(about) = asking.about.take() {
+                let took_ms = asking.began.elapsed().as_millis() as u64;
+                let (how, text, why) = match &said {
+                    Ok(text) => ("whole", Some(text.as_str()), None),
+                    Err(why) => ("failed", None, Some(why.as_str())),
+                };
+                crate::day_rows::came_back(&about, now_us, took_ms, how, text, why);
+            }
+            asking.picked = picked;
+            if asking.picked.is_none() {
+                self.fitting = None;
+                return match said {
+                    Ok(text) if crate::fits::is_none(&text) => None,
+                    Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
+                    Err(why) => Some(Out::FitUnknown(why)),
+                };
+            }
+        }
+        // What somebody is saying may take it back ([`Self::fit_passed`]), so it begins once that is read.
+        if line_under_way(&view.world) {
             return None;
         }
-        let asking = self.fitting.as_mut()?;
-        let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
-            crate::fits::Fits::Waits => return None,
-            crate::fits::Fits::Asks(ask) => {
-                if let Some(about) = &asking.about {
-                    crate::day_rows::asked_again(about, now_us, &ask);
-                }
-                return None;
-            }
-            crate::fits::Fits::Ended(picked, said) => (picked.map(|pick| *pick), said),
-        };
-        let asking = self.fitting.take()?;
-        if let Some(about) = &asking.about {
-            let took_ms = asking.began.elapsed().as_millis() as u64;
-            let (how, text, why) = match &said {
-                Ok(text) => ("whole", Some(text.as_str()), None),
-                Err(why) => ("failed", None, Some(why.as_str())),
-            };
-            crate::day_rows::came_back(about, now_us, took_ms, how, text, why);
-        }
-        let Some(crate::fits::Pick {
+        let mut asking = self.fitting.take()?;
+        let crate::fits::Pick {
             skill,
             step,
             why,
             job,
-        }) = picked
-        else {
-            return match said {
-                Ok(text) if crate::fits::is_none(&text) => None,
-                Ok(_) => Some(Out::FitUnknown("no skill by that name".to_owned())),
-                Err(why) => Some(Out::FitUnknown(why)),
-            };
-        };
+        } = *asking.picked.take()?;
         let job = if skill.page {
             let goal = job["goal"].as_str().and_then(crate::handover::brief);
             let extra = if goal.is_none()
@@ -3239,7 +3261,14 @@ impl Stream {
 
     /// Lets a question whether a skill fits go, for `why`: what it was told no longer holds.
     fn let_fitting_go(&mut self, why: &'static str) {
-        if let Some(asking) = self.fitting.take()
+        let asking = self.fitting.take();
+        if let Some(pick) = asking.as_ref().and_then(|asking| asking.picked.as_ref()) {
+            eprintln!(
+                "pai-thought: the skill {} doesn't begin: {why}",
+                pick.skill.name
+            );
+        }
+        if let Some(asking) = asking
             && let Some(about) = &asking.about
         {
             let took_ms = asking.began.elapsed().as_millis() as u64;

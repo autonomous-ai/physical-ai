@@ -8370,3 +8370,22 @@ async fn no_skill_begins_between_the_end_of_a_line_and_its_words() {
         }
     }
 }
+
+/// Which skill, then which of its steps: only the pick waits for the end of the line, not the next question.
+#[tokio::test]
+async fn while_somebody_speaks_the_question_goes_on_and_its_skill_waits() {
+    let stretch = skill("stretch", "For a stiff back.", &["neck", "back"], false);
+    let (model, mut stream) = Picks::stream(&["stretch", "back"], &[stretch]);
+    let view = |turn: serde_json::Value| View {
+        world: json!({"signals": {"turn": turn}}),
+        ..awake()
+    };
+    let speaks = view(json!({"line": "line-3", "state": "speaking", "since_us": 119_000_000}));
+    let begun = picked(&mut stream, 120_000_000, &speaks, Fresh::default()).await;
+    assert!(begun.is_empty());
+    assert_eq!(model.asked().len(), 2, "both were asked meanwhile");
+    let over = json!({"line": "line-3", "state": "ended", "since_us": 121_000_000, "words": false});
+    let begun = picked(&mut stream, 121_000_000, &view(over), Fresh::default()).await;
+    assert_eq!(begun[0].step.as_deref(), Some("back"));
+    assert_eq!(model.asked().len(), 2);
+}

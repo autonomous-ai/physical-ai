@@ -1530,6 +1530,7 @@ impl World {
     pub fn hearing_gone(&mut self) {
         let pending = &self.pending;
         (self.open_lines).hearing_gone(|line| pending.iter().any(|whole| whole == line));
+        self.signals.hearing_gone();
     }
 
     /// Which start of the hearing says the turns.
@@ -1543,7 +1544,8 @@ impl World {
     /// never says them, and says nothing at all before somebody speaks.
     pub fn owed_by_hearing(&self) -> Option<&str> {
         let whole = |line: &str| self.pending.iter().any(|pending| pending == line);
-        (self.open_lines.owes_words(whole)).then_some(self.hearing_boot.as_str())
+        let owes = self.open_lines.owes_words(whole) || self.signals.owes_words();
+        owes.then_some(self.hearing_boot.as_str())
     }
 
     /// The mind is gone, or began again: it judges each line once, so nobody will say whom one that

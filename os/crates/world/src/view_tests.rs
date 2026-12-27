@@ -7527,3 +7527,22 @@ fn said_to_stays_beside_the_verdict_in_either_order() {
         assert!(list.check().is_ok());
     }
 }
+
+/// A line has ended and the hearing goes before it said whether there were words: nobody waits for them any more. One
+/// it had told whole stays.
+#[test]
+fn what_a_hearing_that_is_gone_owed_is_waited_for_no_more() {
+    for (words, stays) in [(None, false), (Some(true), true), (Some(false), true)] {
+        let mut run = Replay::new();
+        let mut turn = json!({"line": "l-1", "state": "ended", "since_us": T0});
+        if let Some(words) = words {
+            turn["words"] = json!(words);
+        }
+        run.feed(Input::HearingTurn, "hear", T0, turn);
+        let told = |run: &mut Replay| run.world.view(T0 + S, false).signals.unwrap().turn;
+        assert!(told(&mut run).is_some());
+        assert_eq!(run.world.owed_by_hearing().is_some(), !stays);
+        run.world.hearing_gone();
+        assert_eq!(told(&mut run).is_some(), stays, "{words:?}");
+    }
+}
