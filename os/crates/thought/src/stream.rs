@@ -1783,7 +1783,7 @@ impl Stream {
             SaidTo::Radio => "heard from a radio",
             SaidTo::Own => "your own voice",
             SaidTo::Nobody => "nobody spoke",
-            SaidTo::NotKnown => "not addressed to you, addressee unknown",
+            SaidTo::NotKnown => "nobody could tell whom it was said to",
         })
     }
 
