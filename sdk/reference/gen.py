@@ -50,6 +50,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -2678,6 +2679,77 @@ LEFT_OUT_WORDS: dict[str, list[tuple[str, str]]] = {
 }
 
 
+# Each field within a field that a program is told, as somebody has looked at it: `topic: a.b c[].d e.*`,
+# `[]` for a list's items and `.*` for a map's or a free value's. The fields themselves are in looked_at.txt.
+LOOKED_WITHIN = HERE.parent / "bridge/tests/looked_within.txt"
+
+
+def within(rust: Rust, kind: str, module: str, at: str, seen: tuple[str, ...] = ()) -> Iterator[str]:
+    """The paths within a value of the Rust type `kind` that stands at `at`."""
+    kind = kind.replace(" ", "")
+    if m := re.fullmatch(r"(?:Option|Box|Arc|Rc)<(.+)>", kind):
+        yield from within(rust, m[1], module, at, seen)
+    elif m := re.fullmatch(r"(?:Vec|VecDeque|BTreeSet|HashSet)<(.+)>", kind) or re.fullmatch(r"\[(.+);\w+\]", kind):
+        yield from within(rust, m[1], module, at + "[]", seen)
+    elif m := re.fullmatch(r"(?:[\w:]*::)?(?:BTreeMap|HashMap|Map)<[^,]+,(.+)>", kind):
+        yield at + ".*"
+        if m[1] != "Value":
+            yield from within(rust, m[1], module, at + ".*", seen)
+    elif kind.split("::")[-1] == "Value":
+        yield at + ".*"
+    else:
+        found = rust.find(kind.split("::")[-1], module)
+        if found is None or found.name in seen:
+            return
+        if isinstance(found, Struct) and found.tuple_of is not None:
+            yield from within(rust, found.tuple_of, found.module, at, (*seen, found.name))
+            return
+        # A variant's fields stand beside the tag, or in an object by the variant's name.
+        groups = [(at, found.fields)] if isinstance(found, Struct) else [
+            (at if found.tagged else f"{at}.{name}".lstrip("."), fields) for name, fields in found.variants.items()]
+        for on, fields in groups:
+            for one in fields:
+                flat = one.name.startswith("(")
+                path = on if flat else f"{on}.{one.name}".lstrip(".")
+                if not flat and "." in path:
+                    yield path
+                yield from within(rust, one.rust, found.module, path, (*seen, found.name))
+
+
+def told_within(rust: Rust, catalog: dict) -> dict[str, list[str]]:
+    """Each topic a program is offered, with the fields within its fields. `world/state` tells more than the catalogue
+    has of it: what `WorldView` holds, without what never leaves the lamp."""
+    said = (LAMPOS / "crates/msgs/src/lib.rs").read_text()
+    stay = said.partition("pub const FIELDS_STAY_ON_THE_LAMP")[2].partition("];")[0]
+    view = (LAMPOS / "crates/msgs/src/brain_world.rs").read_text()
+    paths = []
+    for name in re.findall(r"WorldView::(?!TOPIC)(\w+)\)", stay):
+        path = re.search(rf'pub const {name}: &(?:\'static )?str = "([^"]+)";', view)
+        need(path is not None, f"brain_world.rs names no path for WorldView::{name}")
+        paths.append(path[1])
+    need(bool(paths), "lib.rs's FIELDS_STAY_ON_THE_LAMP names nothing of WorldView")
+    out = {}
+    for topic, entry in catalog["topics"].items():
+        obj = rust.find("WorldView") if topic == "world/state" else rust.type_for(entry["type"])
+        if obj is None:
+            continue
+        told = set(within(rust, obj.name, obj.module, ""))
+        if topic == "world/state":
+            told = {path for path in told
+                    if not any((path.replace("[]", "") + ".").startswith(kept + ".") for kept in paths)}
+        if told:
+            out[topic] = sorted(told)
+    return out
+
+
+def looked_within(rust: Rust, catalog: dict) -> None:
+    looked = dict(line.split(":", 1) for line in LOOKED_WITHIN.read_text().splitlines() if line and line[0] != "#")
+    new = [f"{topic} {path}" for topic, paths in told_within(rust, catalog).items()
+           for path in paths if path not in looked.get(topic, "").split()]
+    need(not new, f"new within a field a program is told: {', '.join(new[:12])}; does it tell a line of care from one "
+         f"with no words? Then write it in {rel(LOOKED_WITHIN)}")
+
+
 def leave_out(rust: Rust, meanings: dict[str, str], who: dict[str, dict]) -> None:
     """Takes `LEFT_OUT`'s fields and the words on them out of what the pages are made from."""
     for name, fields in LEFT_OUT.items():
@@ -2717,6 +2789,7 @@ def generate() -> dict[str, str]:
     who = bus_map()
     leave_out(rust, meanings, who)
     pages = render(rust, found, meanings, who, bridge(), examples)
+    looked_within(rust, json.loads(pages["../python/src/pai/catalog.json"]))
     pages = {name: plainly(text) for name, text in pages.items()}
     unused = [said for said, _ in PLAIN_WORDS if said not in PLAIN_USED]
     need(not unused, f"no source says any more: {unused[0] if unused else ''}; take it out of gen.py's PLAIN_WORDS")
