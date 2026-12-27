@@ -825,7 +825,8 @@ skills".)
   `skill:<name>` (cut to 64 characters): a colour at its `level`, or at the
   level the light has (3, the middle, when that is not known, so a skill
   that needs a level names it); a dim steps down from the light so far,
-  never below 1, and is left out when no light is on. Each ask holds 15 s and
+  never below 1, and is left out when no light is on, or when it stands at 1
+  already, where nothing would be seen (`at_its_lowest`). Each ask holds 15 s and
   is asked again under its id every 10 s while the run keeps the light: until
   the say ends, however it ends, or after the run's longest `for` in a run
   with no say, and after its last move ends (as `act/progress` says, so a

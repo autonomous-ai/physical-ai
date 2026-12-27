@@ -6419,8 +6419,9 @@ fn perform(
             }
             said.words.extend(begun.words);
             said.went = begun.went;
-            said.went.begun |= was_begun;
             let undone = undone.into_inner();
+            // Said to its end, it had begun, whether that was heard or not.
+            said.went.begun |= was_begun || undone.is_none();
             if says {
                 said.went.spoken = Some(undone.is_none());
             }
@@ -6431,6 +6432,18 @@ fn perform(
                     words: outcome,
                     undone,
                 });
+            }
+            // What goes with the line, or after it, is made as it begins. Never heard to begin, none of it was
+            // made, and the run says so: else the lamp is told it moved when it stood still.
+            if !was_begun {
+                for call in first.iter().chain(&after) {
+                    said.went.undone.push(Undone {
+                        what: act_name(call),
+                        outcome: Went::Dropped,
+                        why: "line_not_begun".into(),
+                        by: None,
+                    });
+                }
             }
             // Nothing after a say never begun, as nothing with it.
             if was_begun && stops.came() {
@@ -12008,6 +12021,73 @@ mod tests {
                 ("act.nod", Went::Dropped)
             );
         }
+    }
+
+    /// The line was said, and nobody told of its beginning: the move and the light that go with it were never made,
+    /// and the next time the skill comes to mind it isn't told that they were (27 Dec: "movement completed" of a
+    /// lamp that stood still, 50 of 50).
+    #[test]
+    fn what_goes_with_a_line_never_heard_to_begin_is_told_as_not_made() {
+        let dir = tempfile::Builder::new()
+            .prefix("sr")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let mut sockets = nowhere(
+            dir.path(),
+            Permissions {
+                body: true,
+                light: true,
+                speak: true,
+                ..Permissions::default()
+            },
+        );
+        let voice = UnixListener::bind(&sockets.say).unwrap();
+        std::thread::spawn(move || {
+            let (mut stream, _) = voice.accept().unwrap();
+            let mut ask = String::new();
+            BufReader::new(stream.try_clone().unwrap())
+                .read_line(&mut ask)
+                .unwrap();
+            writeln!(stream, "{}", json!({"outcome": "spoken"})).unwrap();
+        });
+        let _act = ActStandIn::on(&bus).speaks_at(&sockets.say);
+        sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+        let calls = [
+            Call::Say("I am getting sleepy.".into()),
+            Call::Gesture("nod".into()),
+            Call::Dim {
+                steps: 1,
+                until_ends: false,
+            },
+        ];
+        let (made, _told) = mpsc::channel();
+        let ran = perform(
+            "wind-down",
+            (&calls, &[], &[]),
+            &sockets,
+            &bus,
+            None,
+            (&Glows::on(&bus), false, None),
+            (made, None),
+        );
+        let mut teller = pai_skills::did::Teller::default();
+        teller.begin("wind-down", false, &calls, None);
+        let dids = teller.ended("wind-down", &ran.joined(), 1);
+        let parts = pai_skills::did::parts(&dids, &ran.went);
+        for part in [
+            (pai_msgs::DidWhat::Spoke, Went::Did),
+            (pai_msgs::DidWhat::Moved, Went::Dropped),
+            (pai_msgs::DidWhat::Lit, Went::Dropped),
+        ] {
+            assert!(parts.contains(&part), "{part:?} of {parts:?}");
+        }
+        let undone: Vec<&str> = (ran.went.undone.iter())
+            .map(|step| step.what.as_str())
+            .collect();
+        assert_eq!(undone, ["act.nod", "light"]);
+        // The line was said: the run as a whole did what it came for.
+        assert_eq!(ran.went.ended().0, Went::Did);
     }
 
     /// A move `pai-act` was never asked for (it is gone) isn't one that played: a run of it alone is
