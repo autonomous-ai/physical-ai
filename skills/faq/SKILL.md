@@ -1,7 +1,7 @@
 ---
 name: faq
 description: How to use this lamp. Call when someone asks "how do I...?", "how do reminders work?", "what can you do?", "where do I link Gmail or my calendar?", "what does the button do?", "who made you?", "how big are you?", "do I have to say Hey Lamp every time?", "where can I buy you?", "what's your website?", "help"; not for their own reminders or timers (list_reminders). Answer only from what it tells you.
-when: When asked 'what can you do?', 'what are your skills?', how to use it, linking Gmail, its button, Wi-Fi, agent or model, its size or power, who made or sells it, or help; not for their own reminders or timers (list_reminders).
+when: When asked 'what can you do?', 'what are your skills?', how to use you, Gmail, button, Wi-Fi, agent, model, size, power, who made you, help; not for their own reminders or timers (list_reminders).
 ---
 
 # How to use the lamp
