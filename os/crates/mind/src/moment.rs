@@ -1022,7 +1022,8 @@ impl Mind {
             return decide(false, Some(quiet::UNSAID));
         }
         if gone || matches!(owed, Some(Owed::Absent)) {
-            let why = if gone {
+            // Kept for who asked and has gone, it is asked for again as they are back.
+            let why = if gone && !self.is_kept(&talk.id) {
                 quiet::UNSAID
             } else {
                 quiet::SUPERSEDED
@@ -1518,10 +1519,11 @@ impl Mind {
         let mut pieces = match plain {
             Some(words) => written_already(words),
             None => {
-                let tools = match again {
-                    Some(_) => vec![self.search_tool(false).await],
-                    None => Vec::new(),
-                };
+                let mut tools = Vec::new();
+                if let Some(asked) = &again {
+                    tools.push(self.search_tool(false).await);
+                    tools.extend(asked.by_clock.then(crate::time::tool));
+                }
                 directions.offered(&tools);
                 let ask =
                     Ask::line(&system, &ask, tools).of("a moment's words", crate::model::A_TALK);
