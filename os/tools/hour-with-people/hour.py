@@ -252,11 +252,12 @@ def count(rows, log):
             row(n, len(stops) == least and not hm and all(at is not None and at < 1000 for at in took),
                 f"{len(stops)} stops of {least}, silent after {ms(took)}, {len(hm)} 'hm' of 0")
 
-    def came_back(n, least):
+    def came_back(n, empty=True):
+        """`empty`: nobody was there meanwhile. The lamp calls it leaving after a minute with nobody, so not where a friend sat down."""
         if n in of:
             told, known = len(own(n)), any(one.get("person") for _, b in of[n].on("world/state") for one in b.get("people") or [])
             left, came = len(of[n].events("left")), len(of[n].events("arrived"))
-            row(n, None if left and came and known and told >= least else False,
+            row(n, None if known and told and (left and came or not empty) else False,
                 f"left {left}, arrived {came}, {'known' if known else 'not known'}, {told} lines of its own, {len(of[n].lines(True))} answers")
 
     def moved(n, least):
@@ -277,7 +278,7 @@ def count(rows, log):
     stopped(5, 3)
     stopped(6, 2)
     answers(7, 2)
-    came_back(8, 1)
+    came_back(8)
     answers(9, 1)
     answers(10, 1)
     if 11 in of:
@@ -290,8 +291,8 @@ def count(rows, log):
         row(12, hit == len(looks) == 3 and not false, f"{hit} looks of {len(looks)} seen, {false} seen that were none")
     answers(13, 6)
     answers(14, 10)
-    came_back(15, 1)
-    came_back(16, 1)
+    came_back(15)
+    came_back(16, empty=False)
     if 17 in of:
         told, answered = len(own(17)), len(of[17].lines(True))
         row(17, (told, answered) == (1, 1), f"told {told} times of 1, {answered} answers of 1")

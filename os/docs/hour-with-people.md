@@ -129,13 +129,13 @@ These two are on no screen. Whoever looks after the hour writes down when they b
 | Lamp and phone page together, *if they said yes* | a phone | B |
 | Both microphones, *if they said yes* | whoever looks after the recording | 13 and 14, and 27, where nobody speaks |
 
-## After it (the operator, 5 minutes)
+## After it (5 minutes)
 
 1. Ask Pipeline for the pieces of that hour (half an hour after a piece ends) and put them behind each other into one file: `cat piece1 piece2 > recording.jsonl`.
 2. `python3 -B -I os/tools/hour-with-people/hour.py steps.json --count recording.jsonl` prints a line for each step. It prints numbers only, never a word that was said. Lines that say SHOW need somebody who heard the answer: compare with "what right looks like".
 3. For step 26, on the lamp, reading only: `journalctl -b -o short-monotonic -u pai-waking -u pai-light -u pai-gate -u pai-sound -u pai-hear -u pai-name -u pai-mind -u pai-speak -u pai-body | grep -iE 'Started |senses open|loaded_ms|draws the ring|microphone'`
 4. Put the lines on the issue where the lamp is talked about. Recording and film stay where they are.
 
-## The operator alone (15 minutes, before or after)
+## Alone with the loudspeaker (15 minutes, before or after)
 
 Body off, nobody speaks. Another loudspeaker, 30 centimetres from the lamp's head: thirty lines. The room's loudspeaker at 0.6, 1.3 and 4 metres (the door): the same twenty lines each time, its volume left as it is. The distance goes into the name of the recording, as `far-4.0`: that is the one thing no topic knows.
