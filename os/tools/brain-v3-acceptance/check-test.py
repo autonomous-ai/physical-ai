@@ -4650,7 +4650,7 @@ def come_back_told_test():
         r = Recording()
         r.add(10, "voice/heard", {"text": "Hey Lamp, remind me to call the bank when I'm back.", "line": "l0", "finished": True})
         r.add(14, "voice/line", {"text": "I'll tell you when you're back.", "by": "lamp", "source": "reply", "answers": "l0"}, source="voice")
-        for at, kind in ((3, "known"), (25, "left"), (1802, "known"), (1825, "left"), (2432, "known")):
+        for at, kind in ((3, "known"), (25, "face_gone"), (1802, "known"), (1825, "face_gone"), (2432, "known")):
             r.add(at, "world/events", {"n": at, "kind": kind}, source="world")
         for at in said:
             r.add(at, "voice/line", {"text": "You're back. Call the bank!", "by": "lamp", "source": "say"}, source="voice")

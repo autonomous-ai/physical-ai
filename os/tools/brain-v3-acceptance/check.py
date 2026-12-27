@@ -5326,7 +5326,8 @@ def scene_come_back_told(messages, report, args, requests):
     """Contract 0.433: "remind me to call the bank when I'm back" is kept, said once when they are back, and off the list then. It is
     asked about only while it waits."""
     line = next((m for m in heard_lines(messages) if "when i'm back" in m.payload["text"].lower()), None)
-    went, came = events(messages, "left"), [m for m in events(messages, "known") if line and m.at_us > line.at_us]
+    # Their face going is what the eyes see of it; "left" (everyone) is told by who sits at the desk.
+    went, came = events(messages, "face_gone", "left"), [m for m in events(messages, "known") if line and m.at_us > line.at_us]
     if not (report.check(line is not None, "heard", "they asked it" if line else "that line never came")
             and report.check(len(came) == 2 and len(went) >= 2, "came-twice", f"left {len(went)} time(s), known again {len(came)} time(s)")):
         return
