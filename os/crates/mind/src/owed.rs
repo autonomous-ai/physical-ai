@@ -172,8 +172,11 @@ struct Draft {
     /// The talk they were asked for.
     ask: String,
     of: Tells,
-    /// The lamp had said nothing to them yet in this stay, so a hello may be in the words.
-    first: bool,
+    /// Who could hear them ([`in_the_room`]).
+    room: Value,
+    /// The lamp had said nothing to them yet in this stay, so a hello may be in the words: how long they had been away
+    /// before it, in seconds, which is the stay's own.
+    hello: Option<u64>,
     began_us: u64,
     words: Drafted,
 }
@@ -304,15 +307,25 @@ fn told_of(item: &Value) -> Value {
 }
 
 /// What words are to tell of an item. How long ago it was isn't in it: words that say so are as good a moment later.
-fn tells(item: &Value, world: &Value) -> Value {
-    let company = item["person"]
-        .as_str()
-        .map(|person| crate::timers::company(person, world));
-    let what = match occurrence(item) {
+fn tells(item: &Value) -> Value {
+    match occurrence(item) {
         Some(which) => json!([which, item["text"], lost_count(item)]),
         None => item.clone(),
-    };
-    json!([what, company])
+    }
+}
+
+/// Who can hear what is said, as [`crate::timers::setter`] and [`visit`] go by it: the people in view, whether anybody is
+/// there, and a voice out of view. For how long is left out: that is another by the next second.
+fn in_the_room(world: &Value) -> Value {
+    let people = world["people"].as_array().into_iter().flatten();
+    let who = people.map(|one| match one["person"].as_str() {
+        Some(id) => id.to_owned(),
+        None => one["face"]["n"].to_string(),
+    });
+    let mut who = who.collect::<Vec<_>>();
+    who.sort();
+    let here = &world["here"];
+    json!([who, here["someone"], here["heard_us"].is_u64()])
 }
 
 /// How a talk is to be worded: what the model is asked, or the words themselves.
@@ -1138,21 +1151,24 @@ impl Mind {
             &world,
             recipient.or_else(|| primary.item["person"].as_str()),
         );
-        let spoke = stay.map(|(_, here, _)| last_said(here, own).is_some());
+        let hello = stay.and_then(|(_, here, away)| last_said(here, own).is_none().then_some(away));
+        let room = in_the_room(&world);
         let of: Tells = std::iter::once(primary)
             .chain(all.iter().filter(|one| companions.contains(&one.begins)))
             .map(|one| {
-                let mut what: Vec<Value> =
-                    one.all().iter().map(|item| tells(item, &world)).collect();
+                let mut what: Vec<Value> = one.all().iter().map(tells).collect();
                 // What was heard of it is told to the model as well.
                 what.push(json!([one.heard.len(), one.cut]));
                 (one.begins.clone(), what)
             })
             .collect();
-        // Any of them may have had the turn the words were asked for. If the lamp spoke to them in between, a hello
-        // in the words was said already.
+        // Any of them may have had the turn the words were asked for. A hello in the words is for that stay, and until the
+        // lamp has spoken to them.
         let draft = (all.iter().filter_map(|one| one.draft.as_ref()))
-            .find(|draft| draft.of == of && !(draft.first && spoke == Some(true)))
+            .find(|draft| {
+                let its_stay = draft.hello.is_none() || draft.hello == hello;
+                draft.of == of && draft.room == room && its_stay
+            })
             .map(|draft| draft.words.clone());
         let writing = draft == Some(Drafted::Writing);
         let written = match draft {
@@ -1192,7 +1208,8 @@ impl Mind {
         let draft = Draft {
             ask: id.to_owned(),
             of,
-            first: spoke == Some(false),
+            room,
+            hello,
             began_us: owed.begun_us,
             words: Drafted::Asked,
         };
@@ -5032,6 +5049,73 @@ mod tests {
         }
         assert_eq!(model.asked().len(), 1);
         assert_eq!(room.said.lock().unwrap().len(), tries.len());
+    }
+
+    /// Who can hear it is part of what the words were written for: a voice out of view, somebody who has joined them or
+    /// taken their place. Only how long the desk stood empty isn't.
+    #[tokio::test]
+    async fn words_written_for_others_are_written_anew() {
+        let away =
+            |person: &str, away_s: u64| json!({"person": person, "here_s": 9, "away_s": away_s});
+        let ana = json!({"people": [away(ANA, 7_200)], "here": {"someone": true}});
+        let empty = |ago_us: u64| json!({"people": [], "here": {"someone": true, "unseen_since_us": clock::now_us().saturating_sub(ago_us)}});
+        let heard =
+            json!({"people": [away(ANA, 7_200)], "here": {"someone": true, "heard_us": 42}});
+        for (before, now, asked) in [
+            (ana.clone(), ana.clone(), 1),
+            (ana.clone(), heard, 2),
+            (
+                ana.clone(),
+                json!({"people": [away(BO, 4)], "here": {"someone": true}}),
+                2,
+            ),
+            (
+                ana.clone(),
+                json!({"people": [away(ANA, 7_200), away(BO, 4)], "here": {"someone": true}}),
+                2,
+            ),
+            // She left and came back: the hello was for the stay before.
+            (
+                ana,
+                json!({"people": [away(ANA, 4)], "here": {"someone": true}}),
+                2,
+            ),
+            (empty(41_000_000), empty(95_000_000), 1),
+        ] {
+            for named in [false, true] {
+                let words = || Turn::says(&["Welcome back. Time to call Ana."]);
+                let (room, mind, model) = lamp(vec![words(), words()]);
+                room.named_reminders.store(named, Ordering::SeqCst);
+                *room.world.lock().unwrap() = before.clone();
+                mind.due(&one(1));
+                let first = room.asked.lock().unwrap()[0].clone();
+                assert!(worded(&mind, &first).await.said);
+                *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+                mind.due(&one(1));
+                *room.world.lock().unwrap() = now.clone();
+                let next = room.asked.lock().unwrap().last().unwrap().clone();
+                assert!(worded(&mind, &next).await.said);
+                assert_eq!(model.asked().len(), asked, "{named}: {before} -> {now}");
+            }
+        }
+    }
+
+    /// The same of a job for Ana, as Bo joins her.
+    #[tokio::test]
+    async fn a_jobs_words_are_written_anew_when_somebody_joins_them() {
+        let words = || Turn::says(&["The night train is the cheapest."]);
+        let (room, mind, model) = lamp(vec![words(), words()]);
+        ana_there(&room);
+        mind.work(&works(Some(3)));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+        mind.work(&works(Some(3)));
+        *room.world.lock().unwrap() =
+            json!({"people": [{"person": ANA}, {"person": BO}], "voices_recent": 0});
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &next).await.said);
+        assert_eq!(model.asked().len(), 2);
     }
 
     /// The model's words come after the turn they were asked for. They are kept, the job waits for them, and the model
