@@ -961,7 +961,7 @@ def first_minute_test():
             moment += "\nWhat has happened since, oldest first:\n  - " + ("1 min ago, " if ago else "") + 'you said: "Oh, you\'re back! Nice to see you."'
         r.files = {"thought.jsonl": stream_asked([ask(10.0, "a moment"), ask(15.0, moment), ask(18.0, moment)])}
         return r.run("thought-said", "--thought-asked", "{dir}/thought.jsonl")
-    def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False):
+    def gave_way_scene(let_go=True, told=True, remarks=1, remark_first=False, by_act=False, answer="It's ten past ten."):
         r = Recording().world(4.0)
         if by_act:
             r.add(23.6, "act/progress", {"id": "s1-0", "status": "stopped", "kind": "speech", "what": "talk", "cause": "s1",
@@ -971,7 +971,7 @@ def first_minute_test():
         r.add(23.5, "voice/heard", {"text": "Hey Lamp, what time is it?", "finished": True})
         burning = {"text": "Careful, something is burning by the desk.", "by": "lamp", "source": "mind", "request": 2}
         said = [(25.0 if remark_first else 28.0 + k, burning) for k in range(remarks)]
-        said.append((26.0, {"text": "It's ten past ten.", "by": "lamp", "source": "reply", "request": 1}))
+        said.append((26.0, {"text": answer, "by": "lamp", "source": "reply", "request": 1}))
         for at, line in sorted(said, key=lambda one: one[0]):
             r.add(at, "voice/line", line)
         r.world(45.0)
@@ -1067,6 +1067,7 @@ def first_minute_test():
     expect("thought-gave-way: a remark that is lost fails", gave_way_scene(remarks=0), 1, "FAIL said-after")
     expect("thought-gave-way: said twice fails", gave_way_scene(remarks=2), 1, "FAIL said-after")
     expect("thought-gave-way: said before his answer fails", gave_way_scene(remark_first=True), 1, "FAIL answer-first")
+    expect("thought-gave-way: another line in place of his answer fails", gave_way_scene(answer="Sorry, one moment."), 1, "FAIL answer-first")
     expect("thought-waited: both sides of the exchange told, passes", waited_scene(), 0, "PASS told-theirs")
     expect("thought-waited: not told what he said fails", waited_scene(theirs=False), 1, "FAIL told-theirs")
     expect("thought-waited: not told what it said itself fails", waited_scene(its_own=False), 1, "FAIL told-its-own")

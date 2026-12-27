@@ -3950,7 +3950,8 @@ def scene_thought_reply_over(messages, report, args, requests):
     scene_thought_reply(messages, report, args, requests, over=True)
 
 
-GAVE_WAY = "burning"   # a word of the remark in thought-gave-way
+GAVE_WAY = "burning"            # a word of the remark in thought-gave-way
+GAVE_WAY_TO = "ten past ten"    # his answer there, as the scene's mind is scripted
 
 
 def scene_thought_gave_way(messages, report, args, requests):
@@ -3969,9 +3970,9 @@ def scene_thought_gave_way(messages, report, args, requests):
         return
     lines = [m for m in on(messages, "voice/line") if m.payload.get("text") and (m.n or 0) > asked[0].n]
     remark = [m for m in lines if GAVE_WAY in m.payload["text"].lower()]
-    answers = [m for m in lines if GAVE_WAY not in m.payload["text"].lower()]
+    answers = [m for m in lines if GAVE_WAY_TO in m.payload["text"].lower()]
     first = bool(answers) and (not remark or answers[0].n < remark[0].n)
-    report.check(first, "answer-first", "his answer came first" if first else "no answer before the remark")
+    report.check(first, "answer-first", "his answer came first" if first else "the time he asked for wasn't said before the remark")
     told = [r for r in (args.thought_requests or []) if "they spoke first, so it wasn't said, and they haven't heard it" in request_text(r)]
     report.check(bool(told), "told-why", f"{len(told)} of the thinking's ask(s) say that he spoke first" if told
                  else "the thinking was never told why its words weren't said")
