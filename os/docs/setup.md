@@ -949,8 +949,8 @@ talk.
 - lamp-update, with the same switch, starts a round at once while the file
   is there and removes it when that round ends, whatever its outcome
   ([updates.md](updates.md), "The first update after setup").
-- `setup/meeting` says `updating` while it is there, so the lamp's mind knows it
-  is being updated and will start again soon, and can say so
+- `setup/meeting` says `updating` while the check is owed. This flag alone
+  gives the minds no reason to announce an update or a restart
   ([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 - pai-cloud tells the app when an update starts and ends
   ([cloud.md](cloud.md), `update.started`, `update.ended`).

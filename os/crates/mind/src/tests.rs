@@ -10455,8 +10455,7 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
          don't know yet and would love to: who this is, their name and their face, so that you know \
          them again tomorrow; you can keep a face once they have said their name and that you may; how \
          it feels when somebody touches your head; how your own name, Lamp, sounds when somebody says \
-         it to you; what the person here looks like, close by.\nYou are being updated, and will start \
-         again when it is done."
+         it to you; what the person here looks like, close by."
     );
     assert_eq!(
         told(json!({"began_ms": 5, "seen_ms": 1, "called_ms": 4, "face_ms": 2, "updating": false})),

@@ -29,7 +29,7 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 - **`updating`** is true while the first update after setup is owed, by the file setup writes for it today.
 - **`world/state` carries it as `self.meeting`** while one of the four is open or `updating` is true, then no more. `pai-world` copies it, as it does the zone (0.190).
 - **Who speaks first:** the thinking, as for anything unprompted. It steps by its own clock while the lamp is awake, with nobody in view too, and asks for its moves itself. So the rise, the look around for a person and the invitation to sit are its own, from what it is told: it has just been set up, has met nobody and sees no face.
-- **While `updating`** it is told that it is being updated and will start again soon, so it can say so and leave the first talk for after.
+- **The first update check** can finish without installing anything. An owed check alone says nothing about an update or a restart.
 - **What the person answers** goes to the talk, which has every function it needs: `remember_face {name}` for the name and the face, `set_setting` for the language, the voice and being named to others.
 
 ## What both minds are told
@@ -39,10 +39,6 @@ A few words, from the one function that already tells the talk and the thinking 
 > You are new here: nobody has talked with you yet, and everything is a first time. What you don't know yet and would love to: who this is, their name and their face, so that you know them again tomorrow; you can keep a face once they have said their name and that you may; how it feels when somebody touches your head; how your own name, Lamp, sounds when somebody says it to you; what the person here looks like, close by.
 
 Once the first talk has begun, it starts `You are new here: this is your first talk with anybody, and everything is a first time.` After that talk, only what is still open is told, as a fact: `You have not yet learned anybody's face or had your head touched.` How long ago it was set up isn't told: a new lamp's clock may not be right yet.
-
-While `updating`, after it:
-
-> You are being updated, and will start again when it is done.
 
 Nothing says what to ask, in which order, or when to stop.
 
