@@ -3916,3 +3916,18 @@ fn said_to_at_a_pause_is_reused_only_for_the_same_words() {
         );
     }
 }
+
+/// The name was surely heard in it, and then no reading of it ever came, with no words or any: a message was lost. It is
+/// settled once it is given up, as one that nobody called is.
+#[test]
+fn a_called_line_whose_words_never_come_is_given_up() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    call.heard(0.95, 100 * S + 300 * MS, 0);
+    assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Name));
+    call.turn("l-1", TurnState::Ended, 101 * S);
+    assert!(call.take(101 * S + LINE_LONGEST_US - MS).is_empty());
+    let told = settled_of(&mut call, 101 * S + LINE_LONGEST_US);
+    assert_eq!(told.called.why, Some(CalledWhy::Name));
+    assert!(call.to_ask().is_empty());
+}

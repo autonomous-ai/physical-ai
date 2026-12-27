@@ -1971,12 +1971,16 @@ impl Call {
                 verdicts.push(verdict_on(line, false, now_us));
             }
             // Last, so what it asked is said before it is told for good.
-            if line.heard && line.judged && !line.settled {
+            // One that was called and whose words never came is given up as any other: whoever waits for it goes on.
+            let lost = !line.heard
+                && (line.ended_us).is_some_and(|us| now_us >= us.saturating_add(LINE_LONGEST_US));
+            if (line.heard || lost) && line.judged && !line.settled {
                 if line
                     .called
                     .is_some_and(|(called, _)| called.why == Some(CalledWhy::Name))
                     && line.asked.is_none()
                     && line.answer.is_none()
+                    && !lost
                     && (line.waits || needs_name(&line.id))
                 {
                     line.wait_for_answer(&mut self.to_ask);
