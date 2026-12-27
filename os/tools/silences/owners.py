@@ -5,7 +5,8 @@ and after it, and whether it broke off inside a sentence."""
 import base64, collections, gzip, json, os, sys
 MIN = 40_000
 TOPICS = ("speaker/played", "voice/saying", "voice/now", "voice/state", "hearing/turn", "act/progress")
-NEEDED = ("speaker/played", "voice/saying", "voice/now", "speak/say/goal/done", "act/ask/done")
+NEEDED = ("speaker/played", "voice/saying", "voice/now", "speak/say/goal/done")
+WHO_HELD = "act/ask/done"  # Without it the model's delay can't be told from pai-act's.
 def rows(name):
     if os.path.isdir(name): name = next((p for p in (os.path.join(name, "bus.jsonl"), os.path.join(name, "bus.jsonl.gz")) if os.path.exists(p)), name)
     with (gzip.open(name, "rt", errors="replace") if name.endswith(".gz") else open(name, errors="replace")) as lines:
@@ -21,7 +22,7 @@ def read(name):
     out = collections.defaultdict(list)
     for at, t, p in rows(name):
         if t in TOPICS or t.endswith("/done"): out["done" if t.endswith("/done") else t].append((at, t, p))
-        if t in NEEDED: out["seen"].append(t)
+        if t in NEEDED or t == WHO_HELD: out["seen"].append(t)
     return out
 def silences(r):
     heard = collections.defaultdict(list)
@@ -62,7 +63,7 @@ def owner(r, of, a, b, heard_all):
              and at - p["elapsed_us"] < got and at > lo - 200_000 and not t.startswith(("act/ask", "speak/", "mind/"))]
     if tools: return "a tool of the talk in the middle", ", ".join(sorted({t for t, _ in tools}))
     if begins and begins - got > got - lo: return "the voice's maker: words there, sound not", "and the words came late"
-    return "the model: its next words came late", ""
+    return ("the model: its next words came late" if WHO_HELD in r["seen"] else "the model or pai-act: this run can't tell which"), ""
 def hears(r, of, a, b):
     """What a person hears around it: seconds from the last sound."""
     lo, hi, parts = a[3], b[3], {}

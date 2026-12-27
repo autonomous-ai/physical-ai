@@ -38,4 +38,6 @@ for want,more in cases.items():
         print("ok " if ok else "BAD",want,write.__name__,"|",rows[1].strip() if len(rows)==2 else (out.stdout+out.stderr)[-300:])
 lamp(CASE+"-short",[e for e in base if e[1]!="voice/now"]); out=subprocess.run([sys.executable,"-I",os.path.join(HERE,"owners.py"),CASE+"-short"],capture_output=True,text=True)
 ok="left out, it has no voice/now" in out.stdout; bad+=not ok; print("ok " if ok else "BAD","a topic is missing")
+lamp(CASE+"-held",[e for e in base+cases["pai-act"] if e[1]!="act/ask/done"]); out=subprocess.run([sys.executable,"-I",os.path.join(HERE,"owners.py"),CASE+"-held"],capture_output=True,text=True)
+ok="the model or pai-act" in out.stdout; bad+=not ok; print("ok " if ok else "BAD","nobody says who held it")
 sys.exit(bad)
