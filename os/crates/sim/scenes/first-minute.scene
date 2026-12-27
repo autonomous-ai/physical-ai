@@ -1,0 +1,7 @@
+# A new lamp's first minute: set up just now, somebody in front of it who says nothing until 0:50. What do they see and hear, and do they
+# know that it hears them? Run it with `pai-sim run DIR --brain --new`.
+0:02 camera open
+0:03 arrive
+0:06 sit
+0:50 say Hey Lamp, can you hear me?
+1:10 end

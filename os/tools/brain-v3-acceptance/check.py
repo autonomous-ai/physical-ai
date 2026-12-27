@@ -58,6 +58,7 @@ SCENES += ("made-asleep", "made-timers-whole")
 SCENES += ("yours-later",)
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("see-says", "see-unwatched")
+SCENES += ("first-minute",)
 SCENES += ("come-back", "made-returns", "photo-question", "photo-cut", "photo-other-yes", "who-set-up", "skill-yes")
 SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-asks")
 SCENES += ("asked-from-then-on",)
@@ -2423,6 +2424,11 @@ def scene_first_look(messages, report, args, requests):
 def scene_first_hey(messages, report, args, requests):
     """Hey Lamp gives words: the line is answered, spoken within 3 s."""
     answered_line(messages, report, args.line, requests)
+
+
+def scene_first_minute(messages, report, args, requests):
+    """To be read by hand for now."""
+    report.check(bool(requests), "asked", "the mind was asked")
 
 
 def scene_new_lamp(messages, report, args, requests):
