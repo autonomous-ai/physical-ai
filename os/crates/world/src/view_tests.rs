@@ -3637,6 +3637,62 @@ fn a_move_cut_short_is_no_longer_doing_once_the_body_says_so() {
 }
 
 /// The consents as the voice says them, the seen-activity yes as `yes`.
+#[test]
+fn the_gate_devices_and_memory_expire_separately() {
+    use pai_msgs::{Diagnostic, GateSenses, MemoryKeeps};
+    let mut run = Replay::new();
+    let now = T0;
+    let memory = json!({"days": 17, "guests_only":true,"pictures": true, "trace_hours": 0});
+    run.feed(Input::Camera, "gate", now, json!({"open":true}))
+        .feed(Input::Consent, "setup", now, consents(false))
+        .feed(Input::Keeps, "memory", now, memory.clone());
+    let report = |name, key, value: &str| json!(Diagnostic::ok(name).with(key, value));
+    run.feed(
+        Input::Devices,
+        "sound",
+        now,
+        report("sound", "microphone", "open"),
+    )
+    .feed(
+        Input::Devices,
+        "ears",
+        now,
+        report("ears", "capture_open_observed", "false"),
+    )
+    .feed(
+        Input::Devices,
+        "eyes",
+        now,
+        report("eyes", "camera", "open"),
+    );
+    let signals = |run: &Replay, at| run.world.signals_at(at, T0);
+    let first = signals(&run, now);
+    let f = first.sensing;
+    assert!(f.gate.unwrap().value && f.camera.unwrap().value && f.microphone.unwrap().value);
+    assert!(!f.room_mic.unwrap().value && !f.watching.unwrap().value);
+    assert_eq!(f.keeps.unwrap().value.days.get(), 17);
+    assert_eq!(run.counts.unreadable, 0);
+    let after = |life: std::time::Duration| signals(&run, now + life.as_micros() as u64).sensing;
+    assert_eq!(after(GateSenses::LASTS).gate, None);
+    assert!(after(GateSenses::LASTS).keeps.is_some());
+    assert_eq!(after(MemoryKeeps::LASTS).keeps, None);
+    assert_eq!(after(ConsentState::LASTS).watching, None);
+    assert_eq!(after(Diagnostic::FRESH), pai_msgs::SenseFacts::default());
+    run.feed(Input::Keeps, "memory", now + MS, memory);
+    assert!(signals_same(Some(&first), Some(&signals(&run, now + MS))));
+    run.feed(
+        Input::Devices,
+        "eyes",
+        now + MS,
+        report("eyes", "camera", "failed"),
+    );
+    assert_eq!(signals(&run, now + MS).sensing.camera, None);
+    run.feed(Input::Keeps, "memory", now + MS, json!({"days":0}));
+    assert_eq!(signals(&run, now + MS).sensing.keeps, None);
+    crate::read::gone(&mut run.world, Input::Camera, now + MS);
+    assert_eq!(signals(&run, now + MS).sensing.gate, None);
+}
+
 fn consents(yes: bool) -> Value {
     json!({ "face_expressions": { "allowed": false }, "room_sounds": { "allowed": false },
             "seen_activity": { "allowed": yes } })

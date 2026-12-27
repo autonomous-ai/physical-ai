@@ -36,6 +36,10 @@ value to the provider role; the complete gate remains pending. Its Mac client
 timings are in [the task 29 evidence](verification/memory-voice-host-20261014/README.md).
 See [the client contract and played scenes](memory-days.md#opt-in-voice-client-task-29).
 
+## What the running store keeps
+
+`memory/keeps` reports the effective store settings with the page counts ([0.438](contract/0.438.md)). In Days, the guest exchange and guest fact deadline does not apply to everybody else's conversations. Selected moments can include a still without an age deadline. The separate private record expires by hour. The message describes what this run can write, without claiming that a particular person's words or picture are there.
+
 ## Memory services
 
 With `--bus-root`, pai-memory serves four bus names alongside the existing

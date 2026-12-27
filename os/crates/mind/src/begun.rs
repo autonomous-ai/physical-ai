@@ -156,6 +156,7 @@ struct Room {
     hand: (bool, Option<bool>),
     /// Whether its eyes and ears are shut in, as the world says it.
     privacy: Option<Value>,
+    sensing: pai_msgs::SenseFacts,
 }
 
 impl Room {
@@ -196,6 +197,7 @@ impl Room {
                 world.and_then(|world| world["signals"]["head"]["hand"].as_bool()),
             ),
             privacy: world.and_then(|world| world.get("privacy").cloned()),
+            sensing: crate::keeping::now(world, clock::now_us()).without_stamps(),
         }
     }
 
@@ -212,6 +214,7 @@ impl Room {
             asked,
             hand,
             privacy,
+            sensing,
         } = self;
         [
             ("the_light", *light != now.light),
@@ -223,7 +226,10 @@ impl Room {
             ("how_it_stands", *up != now.up),
             ("what_was_asked_of_it", *asked != now.asked),
             ("a_hand", *hand != now.hand),
-            ("its_privacy", *privacy != now.privacy),
+            (
+                "its_privacy",
+                *privacy != now.privacy || *sensing != now.sensing,
+            ),
         ]
         .into_iter()
         .find_map(|(what, changed)| changed.then_some(what))
@@ -940,6 +946,10 @@ impl Mind {
         // A program's note can't change one.
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
+            system.push_str(&crate::keeping::note(crate::keeping::now(
+                world,
+                clock::now_us(),
+            )));
         }
         let open = world.and_then(sign_in::of);
         if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
@@ -1147,6 +1157,26 @@ fn thrown_away(line: &str, why: &str) {
 #[cfg(test)]
 mod begun_again {
     use super::*;
+
+    #[test]
+    fn an_answer_begun_under_other_permissions_is_remade() {
+        let at = clock::now_us();
+        let room = |on, at_us| {
+            Room::of(
+                Some(&serde_json::json!({
+                    "signals": {"sensing":{"watching":{"at_us":at_us,"value":on}}}
+                })),
+                Vec::new(),
+            )
+        };
+        let begun = room(true, at);
+        assert_eq!(begun.told_otherwise(&room(true, clock::now_us())), None);
+        assert_eq!(begun.told_otherwise(&room(false, at)), Some("its_privacy"));
+        assert_eq!(
+            begun.told_otherwise(&Room::of(None, Vec::new())),
+            Some("its_privacy")
+        );
+    }
 
     /// Whether a person went on after the pause is told by the words alone.
     #[tokio::test]

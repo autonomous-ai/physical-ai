@@ -241,9 +241,38 @@ impl MemoryOfPerson {
     }
 }
 
-/// The two that have fixed names; a person's is found by [`crate::person_of_topic`].
+/// What the running store is set up to write. No counts or contents. `days` is
+/// the age limit for guest exchanges in Days, for every journal in the older store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryKeeps {
+    /// Age limit in days for conversation text subject to expiry.
+    pub days: std::num::NonZeroU32,
+    /// Whether that limit applies only to guest conversations.
+    pub guests_only: bool,
+    /// Whether the store for selected still pictures opened.
+    pub pictures: bool,
+    /// Hours covered by the private record, zero when it did not open.
+    pub trace_hours: u64,
+}
+
+impl MemoryKeeps {
+    pub const TOPIC: &str = "memory/keeps";
+    pub const TYPE: &str = "pai_msgs/MemoryKeeps";
+    pub const WRITERS: &'static [Writer] = MEMORY_WRITERS;
+    pub const EVERY: std::time::Duration = crate::MemoryPages::EVERY;
+    pub const LASTS: std::time::Duration = crate::WorldState::LASTS;
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, 1, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+}
+
+/// Those that have fixed names; a person's is found by [`crate::person_of_topic`].
 pub fn memory_told_topics() -> Vec<(&'static str, Declaration)> {
     vec![
+        (MemoryKeeps::TOPIC, MemoryKeeps::declaration()),
         (MemoryToday::TOPIC, MemoryToday::declaration()),
         (MemoryWeek::TOPIC, MemoryWeek::declaration()),
     ]
@@ -341,6 +370,7 @@ mod tests {
     #[test]
     fn each_shape_of_memorys_has_a_type_name_of_its_own() {
         let types = [
+            MemoryKeeps::TYPE,
             MemoryToday::TYPE,
             MemoryWeek::TYPE,
             MemoryOfPerson::TYPE,

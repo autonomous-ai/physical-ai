@@ -268,6 +268,10 @@ impl Signals {
         let fresh = at_us.saturating_sub(self.camera_at) <= us(GateSenses::LASTS);
         let was_open = fresh && self.now.camera;
         self.now.camera = valid && senses.open;
+        self.now.sensing.gate = valid.then_some(pai_msgs::Observed {
+            at_us,
+            value: senses.open,
+        });
         let why = match (valid && !senses.open, senses.why.as_deref()) {
             (true, Some("slide")) => Some(EyesShutBy::Slide),
             (true, Some("muted")) => Some(EyesShutBy::Mute),
@@ -285,7 +289,42 @@ impl Signals {
         self.camera_at = at_us;
     }
 
+    pub fn sensing(&mut self) -> &mut pai_msgs::SenseFacts {
+        &mut self.now.sensing
+    }
+
+    /// Extract only observations reported by each device. A failed camera
+    /// or a stopping service cannot vouch that capture is switched off.
+    pub fn device(&mut self, report: &pai_msgs::Diagnostic, at_us: u64) {
+        let (slot, key, open, closed) = match report.name.as_str() {
+            "eyes" => (&mut self.now.sensing.camera, "camera", "open", "closed"),
+            "ears" => (
+                &mut self.now.sensing.room_mic,
+                "capture_open_observed",
+                "true",
+                "false",
+            ),
+            "sound" => (
+                &mut self.now.sensing.microphone,
+                "microphone",
+                "open",
+                "closed",
+            ),
+            _ => return,
+        };
+        *slot = report
+            .values
+            .iter()
+            .find(|v| v.key == key)
+            .filter(|v| !report.is_stopping() && (v.value == open || v.value == closed))
+            .map(|v| pai_msgs::Observed {
+                at_us,
+                value: v.value == open,
+            });
+    }
+
     pub fn camera_gone(&mut self) {
+        self.now.sensing.gate = None;
         self.now.camera = false;
         self.now.eyes_shut = None;
     }
@@ -516,6 +555,7 @@ impl Signals {
     pub fn at(&self, now_us: u64, begun_us: u64) -> WorldSignals {
         let holds = |at: u64, within: u64| now_us.saturating_sub(at) <= within;
         let mut now = self.now.clone();
+        now.sensing = now.sensing.at(now_us);
         now.faces = now.faces.filter(|look| holds(look.at_us, crate::SEEN_US));
         now.body = now.body.filter(|body| holds(body.at_us, us(Bodies::LASTS)));
         now.turn = now.turn.filter(|turn| {

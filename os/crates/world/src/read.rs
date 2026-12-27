@@ -31,6 +31,12 @@ pub const LIGHT_DRAWN: &str = "light/drawn";
 /// At most this many messages are taken from one topic in one look.
 pub const MOST_AT_ONCE: usize = 64;
 
+const DEVICES: &[pai_bus::Writer] = &[
+    pai_bus::Writer::new("pai-sound.service", "pai"),
+    pai_bus::Writer::new("pai-ears.service", "pai"),
+    pai_bus::Writer::new("pai-eyes.service", "pai"),
+];
+
 /// Each topic pai-world reads, and what it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
@@ -96,6 +102,9 @@ pub enum Input {
     Mood,
     /// Brain v3: `robot/health`.
     Health,
+    /// Only the device owners' open/closed observations, never diagnostic text.
+    Devices,
+    Keeps,
     /// Brain v3: `skills/impulses`, what the lamp waits on.
     Impulses,
     /// Brain v3: `gate/hold`.
@@ -155,7 +164,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 64] = [
+    pub const ALL: [Input; 66] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -195,6 +204,8 @@ impl Input {
         Input::Decision,
         Input::Mood,
         Input::Health,
+        Input::Devices,
+        Input::Keeps,
         Input::Impulses,
         Input::GateHold,
         Input::Stop,
@@ -230,6 +241,8 @@ impl Input {
     /// no sender is named, so there these two are taken as they come.
     pub fn writers(self) -> Option<&'static [pai_bus::Writer]> {
         match self {
+            Input::Keeps if cfg!(target_os = "linux") => Some(pai_msgs::MemoryKeeps::WRITERS),
+            Input::Devices if cfg!(target_os = "linux") => Some(DEVICES),
             Input::Consent => Some(ConsentState::WRITERS),
             Input::LightShow if cfg!(target_os = "linux") => Some(LIGHT_SHOWN_BY),
             // One that says stop stops every motor: `pai-gate` takes it from here.
@@ -284,6 +297,8 @@ impl Input {
             Input::Account => (AccountState::TOPIC, AccountState::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
+            Input::Devices => (pai_msgs::Diagnostic::TOPIC, pai_msgs::Diagnostic::TYPE),
+            Input::Keeps => (pai_msgs::MemoryKeeps::TOPIC, pai_msgs::MemoryKeeps::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
             Input::Touch => (TouchEvent::TOPIC, TouchEvent::TYPE),
             Input::Air => (AirState::TOPIC, AirState::TYPE),
@@ -565,6 +580,20 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 world.mood(mood, at);
             }
         }),
+        Input::Devices => message.parse::<pai_msgs::Diagnostic>().map(|v| {
+            if message.header.source == v.name {
+                world.signals.device(&v, at);
+            }
+        }),
+        Input::Keeps => message
+            .parse::<pai_msgs::MemoryKeeps>()
+            .map(|v| {
+                world.signals.sensing().keeps = Some(pai_msgs::Observed {
+                    at_us: at,
+                    value: v,
+                })
+            })
+            .inspect_err(|_| world.signals.sensing().keeps = None),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),
         Input::Impulses => message.parse::<Impulses>().map(|v| world.impulses(&v, at)),
         Input::GateHold => message.parse::<GateHold>().map(|v| world.gate_hold(&v, at)),
@@ -632,6 +661,7 @@ pub fn feed(world: &mut World, input: Input, message: &Message, clock: Clock, co
                 Ok(())
             }
             _ => {
+                world.signals.sensing().watching = None;
                 counts.unreadable += 1;
                 return;
             }
@@ -684,6 +714,8 @@ pub fn gone(world: &mut World, input: Input, now_us: u64) {
     match input {
         Input::VoiceState => world.voice_gone(now_us),
         Input::Camera => world.signals.camera_gone(),
+        Input::Keeps => world.signals.sensing().keeps = None,
+        Input::Consent => world.signals.sensing().watching = None,
         Input::HearingTurn => world.hearing_gone(),
         Input::Verdict | Input::Talk => world.mind_gone(),
         Input::Work => world.tasks_gone(),

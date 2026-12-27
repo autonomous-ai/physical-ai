@@ -8,6 +8,10 @@ nằm ở `os/crates/mind`; [README của nó](../../crates/mind/README.md) có 
 Trang này mô tả những gì đang có trên `first/brain-v3`. Các bản nháp thay đổi nó được ghi tên ở
 chỗ liên quan.
 
+## Những gì đèn lưu
+
+Với mỗi câu hỏi, hai dòng bên cạnh phần cài đặt cho biết quyền, trạng thái thiết bị, thời gian lưu và dịch vụ dùng cho giọng nói và hình ảnh ([0.438](../contract/0.438.md)). Đèn kiểm tra lại tuổi của từng thông tin. Nếu thông tin thay đổi khi người dùng còn đang nói, đèn bỏ câu trả lời đã bắt đầu. Mô hình tự chọn lời đáp.
+
 ## Nó đọc gì
 
 | Cái gì | Từ đâu | Khi nào | Vào lời nhắc (prompt)? |

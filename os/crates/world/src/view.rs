@@ -1348,6 +1348,10 @@ impl World {
     /// drops what the person is doing at once.
     pub fn consent(&mut self, consents: &ConsentState, at_us: u64) {
         let allowed = consents.allowed(consent::SEEN_ACTIVITY);
+        self.signals.sensing().watching = Some(pai_msgs::Observed {
+            at_us,
+            value: allowed,
+        });
         // A no already kept at startup may be weeks old.
         self.grown.desk_off = consents.seen_activity.no.then(|| {
             self.desk_off(at_us).unwrap_or_else(|| pai_msgs::EyesShut {
@@ -2212,6 +2216,9 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
 fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
     let without = |signals: Option<&WorldSignals>| {
         let mut signals = signals.cloned();
+        if let Some(s) = &mut signals {
+            s.sensing = s.sensing.without_stamps();
+        }
         if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
             mind.at_us = 0;
         }

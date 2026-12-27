@@ -21,6 +21,10 @@ Its paired room and task check on lamp-dbda is scheduled for 14 December
  ears/classes ─────────┘                         └─► the voice's "what I know now" (its own switch)
 ```
 
+## What the lamp keeps
+
+`signals.sensing` separates permission from the microphones and camera actually being open. It passes on the effective memory policy and original observation times ([0.438](contract/0.438.md)). Only a fresh reading can say that a device is closed. The absence of a reading grants no permission.
+
 ## What it says
 
 `world/state` is a `WorldState` (`crates/msgs/src/world.rs`), kept as the
