@@ -3008,6 +3008,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             skill: skill.name.clone(),
             does,
             when,
+            starts: pai_skills::moment::starts(skill),
             asked: skill.tool.is_some(),
             page: skill.page,
             rest: engine.skill_rest(skill, now_us),

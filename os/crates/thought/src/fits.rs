@@ -22,6 +22,8 @@ pub struct Skill {
     pub name: String,
     /// Its own sentence on when it is for.
     pub when: String,
+    /// What its file asks for in numbers ([`crate::needed`]).
+    pub starts: Vec<pai_msgs::SkillStart>,
     /// What it does, for the agent that does it.
     pub does: String,
     /// Its steps by name, for one with several.
@@ -55,6 +57,7 @@ pub fn skills(reply: &serde_json::Value) -> Vec<Skill> {
             Some(Skill {
                 name: listed.skill,
                 when: listed.when?,
+                starts: listed.starts,
                 does: listed.does,
                 steps: listed.on,
                 page: listed.page,
@@ -203,26 +206,45 @@ fn part((what, went): &(pai_msgs::DidWhat, pai_msgs::Went)) -> String {
     format!("{name} {end}")
 }
 
-/// What the model is told before the moment: the skills, each with how long ago it was `last` done, then
-/// `page`, what memory gives of the day.
-pub fn opening(skills: &[Skill], last: impl Fn(&Skill) -> Option<String>, page: &str) -> String {
+/// What the model is told before the moment: the skills, each with how long ago it was `last` done, or how
+/// what its file asks for stands `now`, then `page`, what memory gives of the day.
+pub fn opening(
+    skills: &[Skill],
+    last: impl Fn(&Skill) -> Option<String>,
+    now: impl Fn(&Skill) -> Option<String>,
+    page: &str,
+) -> String {
+    let told = |skill: &Skill| match last(skill) {
+        Some(ago) if skill.page => format!(
+            "- {}: {} You last asked to start it {ago}.",
+            skill.name, skill.when
+        ),
+        Some(ago) if !skill.did_parts.is_empty() => {
+            let parts = skill
+                .did_parts
+                .iter()
+                .map(part)
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("- {}: {} Last run {ago}, {parts}.", skill.name, skill.when)
+        }
+        Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
+        None => format!("- {}: {}", skill.name, skill.when),
+    };
+    // When it was last done is one of the numbers.
     let list: Vec<String> = (skills.iter())
-        .map(|skill| match last(skill) {
-            Some(ago) if skill.page => format!(
-                "- {}: {} You last asked to start it {ago}.",
-                skill.name, skill.when
-            ),
-            Some(ago) if !skill.did_parts.is_empty() => {
-                let parts = skill
-                    .did_parts
-                    .iter()
-                    .map(part)
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                format!("- {}: {} Last run {ago}, {parts}.", skill.name, skill.when)
+        .map(|skill| match now(skill) {
+            Some(now) => {
+                let mut told = format!("- {}: {} {now}", skill.name, skill.when);
+                // Only what went wrong with it: that it was done is told.
+                let ended = |(_, went): &(_, pai_msgs::Went)| *went == pai_msgs::Went::Did;
+                if !skill.did_parts.iter().all(ended) {
+                    let parts: Vec<String> = skill.did_parts.iter().map(part).collect();
+                    told.push_str(&format!(" Of its last run: {}.", parts.join(", ")));
+                }
+                told
             }
-            Some(ago) => format!("- {}: {} You last did it {ago}.", skill.name, skill.when),
-            None => format!("- {}: {}", skill.name, skill.when),
+            None => told(skill),
         })
         .collect();
     with_page(&PROMPT.trim().replace("SKILLS", &list.join("\n")), page)
@@ -448,7 +470,7 @@ mod tests {
             "did_ms": 42, "did_parts": [["spoke","did"],["moved","cut"]]
         }]});
         let skills = skills(&listed);
-        let told = opening(&skills, |_| Some("3 min ago".into()), "");
+        let told = opening(&skills, |_| Some("3 min ago".into()), |_| None, "");
         assert!(
             told.contains("Last run 3 min ago, speech completed, movement was stopped."),
             "{told}"
@@ -482,12 +504,17 @@ mod tests {
         assert_eq!(skills[1].steps, ["neck", "trunk"]);
         assert!(skills[2].page && !skills[0].page);
         let last = |skill: &Skill| (skill.name != "posture").then(|| "17 min ago".to_owned());
-        let told = opening(&skills, last, "What they asked of you:\n1. No water.");
+        let told = opening(
+            &skills,
+            last,
+            |_| None,
+            "What they asked of you:\n1. No water.",
+        );
         assert!(told.contains(
             "\n- sip-of-water: A hint to drink. You last did it 17 min ago.\n- posture: They sit badly.\n"
         ));
         assert!(told.contains("Once a morning. You last asked to start it 17 min ago."));
-        let without_page = opening(&skills, last, "");
+        let without_page = opening(&skills, last, |_| None, "");
         assert!(without_page.contains("or with: none"));
         assert_eq!(
             told,
