@@ -69,6 +69,8 @@ What the light ring at my head says. If you chose a colour for my light, that co
 - a few faint amber dots: my light is off and I'm still on.
 - one step brighter: I noticed you, or heard my name and I'm listening. A very bright light goes a little down instead.
 - a point of light going round: I'm thinking or looking something up.
+- one soft arc round the ring, and no more: work I'm doing for you waits for your answer.
+- a short dip, or a short flash up if my light is at its lowest: a sudden sound startled me.
 - light that moves with my voice: I'm speaking.
 - a slow amber breath as you talk to me: I can't reach the internet.
 - a slow red breath: my privacy switch is closed, so my microphones and camera are off. In the app you can make that light dimmer or turn it off.

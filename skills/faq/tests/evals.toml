@@ -346,3 +346,9 @@ said = "Which light means I can unplug you?"
 topic = "light_signs"
 holds = ["Green", "you can unplug me"]
 missing = "guard-mode"
+
+[[ask]]
+said = "Something went round your ring just once. What was it?"
+topic = "light_signs"
+holds = ["waits for your answer"]
+missing = "guard-mode"
