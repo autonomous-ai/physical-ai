@@ -316,3 +316,33 @@ said = "Will stopping wellbeing nudges turn off dusty air?"
 topic = "nudges"
 holds = ["separate from the wellbeing group", "off by name"]
 missing = "dusty-air"
+
+[[ask]]
+said = "What does the red light mean?"
+topic = "light_signs"
+holds = ["privacy switch is closed", "microphones and camera are off"]
+missing = "guard-mode"
+
+[[ask]]
+said = "Why was your light going round?"
+topic = "light_signs"
+holds = ["thinking or looking something up"]
+missing = "guard-mode"
+
+[[ask]]
+said = "You were breathing orange when I talked to you. Why?"
+topic = "light_signs"
+holds = ["can't reach the internet"]
+missing = "guard-mode"
+
+[[ask]]
+said = "Why are you all grey?"
+topic = "light_signs"
+holds = ["couldn't start properly", "plug me in again"]
+missing = "guard-mode"
+
+[[ask]]
+said = "Which light means I can unplug you?"
+topic = "light_signs"
+holds = ["Green", "you can unplug me"]
+missing = "guard-mode"
