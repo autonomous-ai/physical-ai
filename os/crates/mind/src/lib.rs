@@ -5130,6 +5130,12 @@ impl Mind {
         Some(kept.by.clone())
     }
 
+    /// The number of the voice that said `line`, where no face was seen saying it. Blocking.
+    pub(crate) fn voice_said(&self, line: &str) -> Option<u64> {
+        let heard = self.senses.heard_line(line)?;
+        heard.sound.filter(|_| heard.face.is_none())?.voice
+    }
+
     /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
     async fn line_told(&self, line: &str) -> Option<pai_msgs::HearingLine> {
         let (senses, line) = (self.senses.clone(), line.to_owned());

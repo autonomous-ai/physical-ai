@@ -1403,6 +1403,16 @@ impl World {
                 Some((line.clone(), face))
             })
             .collect();
+        let happened = &self.grown.happened;
+        let voices = said.tasks.iter().filter_map(|work| {
+            let line = work.cause.as_ref()?;
+            if work.goal.is_none() || work.line_us <= happened.forgot_us {
+                return None;
+            }
+            let known = happened.task_voices.get(line).copied();
+            Some((line.clone(), known.or_else(|| happened.voice_of(line))?))
+        });
+        self.grown.happened.task_voices = voices.collect();
         self.grown.work = Some(said.tasks);
     }
 

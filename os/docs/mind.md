@@ -427,7 +427,9 @@ For each additional item the mind checks what the person actually heard, includi
 
 **What an agent asks them** (`ask_person`, contract [0.312](contract/0.312.md)) is told in the same way, to the letter
 (`tasks/get_observation`, by the question's own number), and only to whoever gave the work: while
-another is there and they aren't, it waits. An answer goes to the agent word for word, by `pai-act`, and the talk is told what it was.
+another is there and they aren't, it waits. Whoever gave it from out of view is known by their voice (`Speaks`, [0.501](contract/0.501.md)): heard
+last in a private room with nobody in view, they are asked, and that voice answers. Where the lamp can't tell, it says once that a question is
+waiting, and nothing of it. An answer goes to the agent word for word, by `pai-act`, and the talk is told what it was.
 
 **What waits for their answer** (`asked_first.rs`) is one list: what an agent asked, and what the lamp asks before it does it (contract
 [0.320](contract/0.320.md)). Once they have heard a question, each line of theirs is looked at for the answer, beside the talk's own

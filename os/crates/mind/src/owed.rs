@@ -489,6 +489,11 @@ fn quoted(item: &Value) -> String {
     words.trim().replace('"', "'")
 }
 
+/// How the asks begin that say only that the question of `begins` is there.
+fn hint_of(begins: &str) -> String {
+    format!("{begins}waits-")
+}
+
 /// How work stands that waits for the person.
 const WAITS: &str = "waits for your answer";
 const DONE: &str = "is done";
@@ -541,26 +546,43 @@ fn work_item(work: &TaskWork, theirs: bool) -> Value {
     item
 }
 
+/// Who says a line, or is there: by memory's id, by their face, or, where no face is seen, by their voice.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Speaks<'a> {
+    pub(crate) person: Option<&'a str>,
+    pub(crate) face: Option<u64>,
+    /// The number the ears gave their voice (contract 0.501).
+    pub(crate) voice: Option<u64>,
+}
+
 /// Both the telling and the answer name the original speaker. Only the
-/// world that numbered a face can say who gave an unnamed job.
+/// world that numbered a face can say who gave an unnamed job. The voice that gave a job tells it too, in a private room.
 fn matches_requester(
     owner: Option<&str>,
     cause: Option<&str>,
-    person: Option<&str>,
-    face: Option<u64>,
+    by: Speaks<'_>,
     world: &Value,
     private: bool,
 ) -> Option<crate::asked_first::Whose> {
     use crate::asked_first::Whose;
+    let voice = by.voice.filter(|voice| {
+        private
+            && by.person.is_none()
+            && by.face.is_none()
+            && voice_that_gave(cause, world) == Some(*voice)
+    });
+    if let Some(voice) = voice {
+        return Some(Whose::Voice(voice));
+    }
     match owner {
-        Some(id) if person == Some(id) => Some(Whose::Person(id.to_owned())),
+        Some(id) if by.person == Some(id) => Some(Whose::Person(id.to_owned())),
         Some(_) => None,
         None if private => {
-            if let Some(by) = world["happened"]["task_faces"]
+            if let Some(gave) = world["happened"]["task_faces"]
                 .get(cause?)
                 .and_then(Value::as_u64)
             {
-                return (face == Some(by)).then_some(Whose::Face(by));
+                return (by.face == Some(gave)).then_some(Whose::Face(gave));
             }
             // A voice out of view, or the world began again. Only the
             // one person alone here can hear and answer that question.
@@ -568,8 +590,10 @@ fn matches_requester(
                 return None;
             };
             let alone = one["face"]["n"].as_u64()?;
-            if face.is_some_and(|n| n != alone)
-                || person.is_some_and(|id| one["person"].as_str() != Some(id))
+            if by.face.is_some_and(|n| n != alone)
+                || by
+                    .person
+                    .is_some_and(|id| one["person"].as_str() != Some(id))
             {
                 return None;
             }
@@ -579,37 +603,60 @@ fn matches_requester(
     }
 }
 
+/// The number of the voice that gave the work which the line `cause` began.
+fn voice_that_gave(cause: Option<&str>, world: &Value) -> Option<u64> {
+    world["happened"]["task_voices"].get(cause?)?.as_u64()
+}
+
+/// Whether somebody is there whom the lamp hears and doesn't see.
+fn heard_unseen(world: &Value) -> bool {
+    let nobody_seen = world["people"].as_array().is_none_or(Vec::is_empty);
+    nobody_seen && world["here"]["someone"] == true && world["here"]["heard_us"].is_u64()
+}
+
+/// The voice heard last, among those with a number.
+fn heard_last(world: &Value) -> Option<u64> {
+    let lines = world["happened"]["entries"].as_array()?.iter().rev();
+    lines
+        .filter_map(|one| one["heard"]["sound"]["voice"].as_u64())
+        .next()
+}
+
 pub(crate) fn answerer(
     work: &TaskWork,
-    person: Option<&str>,
-    face: Option<u64>,
+    by: Speaks<'_>,
     world: &Value,
     private: bool,
 ) -> Option<crate::asked_first::Whose> {
     matches_requester(
         work.person.as_deref(),
         work.cause.as_deref(),
-        person,
-        face,
+        by,
         world,
         private,
     )
 }
 
 fn requester_here(owner: Option<&str>, cause: Option<&str>, world: &Value, private: bool) -> bool {
-    world["people"].as_array().is_some_and(|people| {
+    let seen = world["people"].as_array().is_some_and(|people| {
         people.iter().any(|one| {
-            matches_requester(
-                owner,
-                cause,
-                one["person"].as_str(),
-                one["face"]["n"].as_u64(),
-                world,
-                private,
-            )
-            .is_some()
+            let by = Speaks {
+                person: one["person"].as_str(),
+                face: one["face"]["n"].as_u64(),
+                voice: None,
+            };
+            matches_requester(owner, cause, by, world, private).is_some()
         })
-    })
+    });
+    let heard = || {
+        let voice = heard_last(world).filter(|_| heard_unseen(world));
+        let by = Speaks {
+            voice,
+            ..Speaks::default()
+        };
+        voice.is_some() && matches_requester(owner, cause, by, world, private).is_some()
+    };
+    seen || heard()
 }
 
 /// The bus replays a response to the same call ID. Two questions can
@@ -702,16 +749,20 @@ pub(crate) fn sole_speaker<'a>(speaker: Option<&'a str>, world: &Value) -> Optio
 
 /// Whether the listener for this work is here. `Some(false)` permits just
 /// the status, without the person's words. `None` means the news waits.
-/// A question is for whoever gave the work: with others there and them not, it waits.
+/// A question is for whoever gave the work: with others there and them not, it waits. Where the lamp hears somebody it
+/// doesn't see, and can't tell whether it is them, it says that there is one, and no more.
 pub fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
     if work.waits_with().is_some() {
-        return requester_here(
+        let theirs = requester_here(
             work.person.as_deref(),
             work.cause.as_deref(),
             world,
             private,
-        )
-        .then_some(true);
+        );
+        return match theirs {
+            true => Some(true),
+            false => (private && heard_unseen(world)).then_some(false),
+        };
     }
     if let Some(id) = &work.for_person {
         return listener_here(id, world).then_some(true);
@@ -1733,12 +1784,15 @@ impl Mind {
                     To::Room => speaker.as_ref().and_then(|by| by.person.as_deref()),
                     To::One(who) => who,
                 };
-                let face = speaker.as_ref().and_then(|by| by.face_n);
+                let by = Speaks {
+                    person: who,
+                    face: speaker.as_ref().and_then(|by| by.face_n),
+                    voice: self.voice_said(line),
+                };
                 if matches_requester(
                     person.as_deref(),
                     cause.as_deref(),
-                    who,
-                    face,
+                    by,
                     &room,
                     matches!(to, To::Room),
                 )
@@ -1994,6 +2048,10 @@ impl Mind {
         // The schedule and work heartbeats are independent. Either can
         // reach the voice first, with the others already waiting for it.
         for (begins, work, word) in &untold {
+            // The question itself stays owed: whose voice it is may be known a moment later.
+            if work.waits_with().is_some() {
+                self.owe_a_hint(begins, now, (work, *word), &world, &at_act);
+            }
             if !self.owes(begins) {
                 let of = Of::Work {
                     store_id: now.store_id.clone(),
@@ -2054,8 +2112,22 @@ impl Mind {
                     || (self.somebody_in_need()
                         && !self.since_need(work.line_us, work.cause.as_deref())))
         };
+        let hints = untold.iter().filter(|(begins, work, _)| {
+            work.waits_with().is_some()
+                && told_to(work, &world, private) == Some(false)
+                && !self.had_whole(begins)
+        });
+        let hints: Vec<String> = hints.map(|(begins, ..)| hint_of(begins)).collect();
+        if let Some(hint) = hints.iter().find(|hint| !self.had_whole(hint))
+            && !crate::moment::on_a_call(&*self.senses)
+            && !self.somebody_in_need()
+        {
+            self.press(hint, &world, &at_act);
+            return;
+        }
         let Some((begins, work, word)) = untold.iter().find(|(begins, work, _)| {
-            !self.rest_is_kept(begins, &world)
+            !hints.contains(&hint_of(begins))
+                && !self.rest_is_kept(begins, &world)
                 && (told_to(work, &world, private).is_some() || self.had_whole(begins))
                 && !waits_for(begins, work)
         }) else {
@@ -2068,6 +2140,41 @@ impl Mind {
                 eprintln!("pai-mind: {ask}: said, and pai-tasks isn't told yet: {why}");
             }
         }
+    }
+
+    /// That `work` waits with a question is owed by itself, for as long as nobody can tell that whoever is heard gave it: once,
+    /// and with nothing of what it asks. Asked itself, or gone, it needs no hint.
+    fn owe_a_hint(
+        &self,
+        begins: &str,
+        now: &TasksProgress,
+        (work, word): (&TaskWork, u64),
+        world: &Value,
+        at_act: &[String],
+    ) {
+        let hint = hint_of(begins);
+        let wanted = told_to(work, world, self.senses.private_room()) == Some(false);
+        if self.owes(&hint) {
+            // One that is out is let be: what is told is true.
+            if !wanted && let Ok(mut owed) = self.owed.lock() {
+                owed.retain(|one| one.begins != hint || one.said || one.offered);
+            }
+            return;
+        }
+        if !wanted {
+            return;
+        }
+        let of = Of::Work {
+            store_id: now.store_id.clone(),
+            id: work.id,
+            word,
+            refused_ask: None,
+            person: work.person.clone(),
+            for_person: None,
+            cause: work.cause.clone(),
+        };
+        let one = Owed::new(of, hint, work_item(work, false)).before(world, at_act);
+        self.owe(|_| false, Some(one));
     }
 
     /// Whether they were asked the question `work` waits with before a line that ended at `line_us`:
@@ -5474,6 +5581,14 @@ mod tests {
         assert_eq!(missing(), [to]);
     }
 
+    fn by(person: Option<&str>, face: Option<u64>) -> Speaks<'_> {
+        Speaks {
+            person,
+            face,
+            voice: None,
+        }
+    }
+
     /// A question is for whoever gave the work: while somebody else is there and they aren't, it
     /// waits, in a private room too. Someone the lamp can't tell may be them.
     #[test]
@@ -5502,9 +5617,17 @@ mod tests {
         };
         let world = json!({"people": [ben]});
         assert_eq!(told_to(&ended, &world, true), None);
-        assert!(answerer(&ended, Some(ANA), None, &world, true).is_some());
-        assert!(answerer(&ended, Some("p-00000000000000bb"), Some(5), &world, true).is_none());
-        assert!(answerer(&ended, None, Some(5), &world, true).is_none());
+        assert!(answerer(&ended, by(Some(ANA), None), &world, true).is_some());
+        assert!(
+            answerer(
+                &ended,
+                by(Some("p-00000000000000bb"), Some(5)),
+                &world,
+                true
+            )
+            .is_none()
+        );
+        assert!(answerer(&ended, by(None, Some(5)), &world, true).is_none());
     }
 
     #[test]
@@ -5528,17 +5651,155 @@ mod tests {
             assert_eq!(told_to(&work, &world, private), allowed.then_some(true));
             for face in [None, Some(2), Some(3)] {
                 assert_eq!(
-                    answerer(&work, None, face, &world, private).is_some(),
+                    answerer(&work, by(None, face), &world, private).is_some(),
                     allowed && face != Some(3)
                 );
             }
         }
         let mut world = json!({"people":[one],"happened":{"task_faces":{"door":3}}});
         assert_eq!(told_to(&work, &world, true), None);
-        assert!(answerer(&work, None, Some(2), &world, true).is_none());
+        assert!(answerer(&work, by(None, Some(2)), &world, true).is_none());
         world["happened"] = json!({});
         assert_eq!(told_to(&work, &world, true), Some(true));
-        assert!(answerer(&work, None, Some(2), &world, true).is_some());
+        assert!(answerer(&work, by(None, Some(2)), &world, true).is_some());
+    }
+
+    /// "Write a mail to Tom", from behind the lamp, and for seven minutes nobody heard its agent ask for Tom's address
+    /// (27 Dec, #13006). The voice that gave the work is asked, and answers. Where another was heard last, or none has a number, the
+    /// lamp says once that a question is there. Somebody in view who isn't them hears nothing of it.
+    #[test]
+    fn a_question_reaches_the_voice_that_gave_the_work() {
+        let work = |person: Option<&str>| TaskWork {
+            asks: Some(3),
+            status: WorkStatus::Started,
+            cause: Some("mail".to_owned()),
+            person: person.map(str::to_owned),
+            ..works(Some(3)).tasks.remove(0)
+        };
+        let heard = |voices: &[Option<u64>], people: Value, someone: bool| {
+            let entries = voices
+                .iter()
+                .map(|voice| json!({"kind": "heard", "heard": {"sound": {"voice": voice}}}));
+            json!({"people": people, "here": {"someone": someone, "heard_us": 9},
+                "happened": {"task_voices": {"mail": 7}, "entries": entries.collect::<Vec<_>>()}})
+        };
+        let stranger = json!([{"face": {"n": 2}}]);
+        for (what, voices, people, someone, told) in [
+            (
+                "theirs",
+                vec![Some(8), Some(7)],
+                json!([]),
+                true,
+                Some(true),
+            ),
+            (
+                "and one without a number",
+                vec![Some(7), None],
+                json!([]),
+                true,
+                Some(true),
+            ),
+            (
+                "another's",
+                vec![Some(7), Some(8)],
+                json!([]),
+                true,
+                Some(false),
+            ),
+            ("nobody can tell", vec![None], json!([]), true, Some(false)),
+            ("they have gone", vec![Some(7)], json!([]), false, None),
+            (
+                "somebody else is in view",
+                vec![Some(7)],
+                json!([{"person": "p-00000000000000bb"}]),
+                true,
+                None,
+            ),
+        ] {
+            let world = heard(&voices, people, someone);
+            for person in [None, Some(ANA)] {
+                assert_eq!(told_to(&work(person), &world, true), told, "{what}");
+                assert_eq!(
+                    told_to(&work(person), &world, false),
+                    None,
+                    "{what}, not private"
+                );
+            }
+        }
+        let world = heard(&[Some(7)], json!([]), true);
+        let says = |face, voice| Speaks {
+            person: None,
+            face,
+            voice,
+        };
+        for person in [None, Some(ANA)] {
+            let whose = |by: Speaks<'_>, private| answerer(&work(person), by, &world, private);
+            let theirs = Some(crate::asked_first::Whose::Voice(7));
+            assert_eq!(whose(says(None, Some(7)), true), theirs);
+            for (by, private) in [
+                (says(None, Some(8)), true),
+                (says(None, None), true),
+                (says(Some(2), Some(7)), true),
+                (says(None, Some(7)), false),
+            ] {
+                assert_eq!(whose(by, private), None);
+            }
+        }
+        // A face that is known to have given it, or one alone in view, is asked as before.
+        let seen = json!({"people": stranger, "happened": {"task_voices": {"mail": 7}}});
+        assert_eq!(told_to(&work(None), &seen, true), Some(true));
+    }
+
+    /// Nobody can tell whether the voice it hears gave the work: once it says that a question is there, and nothing of it. That
+    /// isn't the question told: as soon as that voice is known they are asked, and only then `pai-tasks` hears that they were.
+    #[tokio::test]
+    async fn a_question_is_hinted_at_once_and_asked_when_the_voice_is_known() {
+        let (room, mind, model) = lamp(vec![
+            Turn::says(&["There's a question waiting for you."]),
+            Turn::says(&["What's the address?"]),
+        ]);
+        room.no_call.store(true, Ordering::SeqCst);
+        room.private.store(true, Ordering::SeqCst);
+        let hears = |voice: u64| {
+            *room.world.lock().unwrap() = json!({"people": [], "here": {"someone": true, "heard_us": 9},
+                "happened": {"task_voices": {"l-0": 7},
+                    "entries": [{"kind": "heard", "heard": {"sound": {"voice": voice}}}]}});
+        };
+        let mut now = works(Some(3));
+        now.tasks[0].asks = Some(3);
+        now.tasks[0].status = WorkStatus::Started;
+        now.tasks[0].waits_for = Some(pai_msgs::WaitsFor::Person);
+        now.tasks[0].note = Some("What is Tom's address?".into());
+        now.check().unwrap();
+        let mut ids = std::collections::BTreeSet::new();
+        for (voice, told, question) in [(8, 0, false), (7, 1, true)] {
+            hears(voice);
+            mind.work(&now);
+            let request = room.asked.lock().unwrap().last().unwrap().clone();
+            assert!(ids.insert(request.id.clone()), "a turn of its own");
+            assert!(worded(&mind, &request).await.said);
+            let words = model
+                .asked()
+                .last()
+                .unwrap()
+                .messages
+                .last()
+                .unwrap()
+                .to_string();
+            assert!(words.contains(WAITS), "{words}");
+            assert_eq!(words.contains("Tom's address"), question, "{words}");
+            assert_eq!(words.contains("trains to Hanoi"), question, "{words}");
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            for _ in 0..3 {
+                mind.work(&now);
+            }
+            assert_eq!(room.told.lock().unwrap().is_empty(), told == 0);
+            *room.end.lock().unwrap() = None;
+            // Nothing more of it, however often the work is told.
+            room.asked.lock().unwrap().clear();
+            mind.work(&now);
+            assert!(room.asked.lock().unwrap().is_empty());
+        }
     }
 
     /// Refused after the talk had told them that it was asked: they are told it didn't begin and why, once
