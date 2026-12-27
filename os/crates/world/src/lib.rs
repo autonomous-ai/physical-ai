@@ -239,9 +239,11 @@ impl World {
         let nobody_since = (!presence.someone)
             .then(|| at_us.saturating_sub(u64::from(presence.nobody_s) * 1_000_000));
         // The eyes say nothing while they don't look: who came and went meanwhile isn't known.
-        if (self.seen_here).is_some_and(|(at, _)| at_us.saturating_sub(at) > PRESENCE_US) {
-            self.grown.not_looked();
+        let still_us = (self.seen_here).map_or(0, |(at, _)| at_us.saturating_sub(at));
+        if still_us > PRESENCE_US {
+            self.grown.not_looked(still_us);
         }
+        self.grown.looks(at_us);
         self.seen_here = Some((at_us, nobody_since));
         self.who_is_here(at_us);
     }

@@ -1305,6 +1305,7 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             someone,
             since_us,
             nobody_since_us: None,
+            unwatched: false,
             heard_us: None,
             felt_us: None,
             unseen_since_us: (!someone).then_some(T0 - 300 * S),
@@ -6007,6 +6008,11 @@ fn whether_somebody_sits_down_for_the_first_time_today_is_told_as_far_as_the_lam
         sat(&mut run, first, today, "at_desk", 0),
         (Some(true), None)
     );
+    let unwatched = |run: &mut Replay, at| {
+        let desk = run.world.view(at, false).signals.unwrap().desk;
+        desk.unwrap().unwatched
+    };
+    assert!(!unwatched(&mut run, first), "it has looked since it began");
     // It stays the first through the sitting, a short look away in it too.
     let on = first + 60 * S;
     assert_eq!(sat(&mut run, on, today, "at_desk", 60), (Some(true), None));
@@ -7802,5 +7808,123 @@ fn what_a_hearing_that_is_gone_owed_is_waited_for_no_more() {
         assert_eq!(run.world.owed_by_hearing().is_some(), !stays);
         run.world.hearing_gone();
         assert_eq!(told(&mut run).is_some(), stays, "{words:?}");
+    }
+}
+
+/// Whoever shut the slide for two hours and stayed in the chair is not told that nobody sat there: the eyes say
+/// that they didn't look. An empty chair they watched is one, also through a stall of some seconds, and a gap in
+/// the middle of a sitting says nothing of the time before it.
+#[test]
+fn a_chair_nobody_looked_at_was_not_empty() {
+    // Of the 7,800 s between two sittings the eyes tell nothing from the first to the second of these.
+    for (gap, unwatched) in [
+        (None, false),
+        (Some((700, 760)), false),
+        (Some((700, 1_000)), true),
+        (Some((600, 8_400)), true),
+    ] {
+        let mut run = Replay::new();
+        let mut desk = |s: u64| {
+            let (state, sitting_s) = match s {
+                0..=600 => ("at_desk", s),
+                601..8_400 => ("away", 0),
+                _ => ("at_desk", s - 8_400),
+            };
+            let seen = json!({"state": state, "for_s": sitting_s, "sitting_s": sitting_s, "baseline": true});
+            run.feed(Input::Desk, "eyes", T0 + s * S, seen);
+            run.world
+                .view(T0 + s * S, false)
+                .signals
+                .unwrap()
+                .desk
+                .unwrap()
+        };
+        let looks = |s: &u64| gap.is_none_or(|(from, to)| *s <= from || to <= *s);
+        let last = (0..=8_460).filter(looks).map(&mut desk).last().unwrap();
+        assert_eq!(last.sat_until_us, Some(T0 + 600 * S), "{gap:?}");
+        assert_eq!(last.unwatched, unwatched, "{gap:?}");
+        // The camera is shut for three minutes, and the eyes have kept the sitting.
+        let seen = json!({"state": "at_desk", "for_s": 300, "sitting_s": 300, "baseline": true});
+        let later = T0 + 8_700 * S;
+        run.feed(Input::Desk, "eyes", later, seen);
+        let last = run.world.view(later, false).signals.unwrap().desk.unwrap();
+        assert_eq!(last.sitting_since_us, Some(T0 + 8_400 * S));
+        assert_eq!(last.unwatched, unwatched, "as when they sat down, {gap:?}");
+    }
+}
+
+/// How long it has watched is how long the eyes have told whom they see: an hour behind the shut slide isn't it.
+#[test]
+fn it_has_watched_since_the_eyes_last_began_to_look() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    let mut watching = |s: u64| {
+        run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+        run.world.view(T0 + s * S, false).watching_s
+    };
+    assert_eq!((60..=90).map(&mut watching).last(), Some(Some(30)));
+    assert_eq!((3_700..=3_710).map(&mut watching).last(), Some(Some(10)));
+}
+
+/// Somebody was here before the slide was shut for two hours. There as it opens, they are here, and nobody says that
+/// they have been all the while. Nobody there, they are gone, and that is no news of now: a leaving is what it saw.
+#[test]
+fn a_stay_nobody_looked_at_is_not_told_as_seen() {
+    for (gap, again, someone, unwatched, left) in [
+        (0, true, true, false, false),
+        (30, true, true, false, false),
+        (7_200, true, true, true, false),
+        (0, false, false, false, true),
+        (30, false, false, false, true),
+        (7_200, false, false, false, false),
+    ] {
+        let mut run = Replay::new();
+        run.world.view(T0, false);
+        for s in 1..=600 {
+            run.presence(T0 + s * S, true, 0);
+            run.world.view(T0 + s * S, false);
+        }
+        let from = 601 + gap;
+        // They find the face again only after some seconds: that is nobody's coming.
+        let sees = |s: u64| again && s >= from + 5;
+        for s in from..from + 120 {
+            let nobody_s = if sees(s) { 0 } else { s - from };
+            run.presence(T0 + s * S, sees(s), u32::try_from(nobody_s).unwrap());
+            run.world.view(T0 + s * S, false);
+        }
+        let view = run.world.view(T0 + (from + 119) * S, false);
+        let here = view.here.unwrap();
+        let case = format!("{gap} s, {again}");
+        assert_eq!(
+            (here.someone, here.unwatched),
+            (someone, unwatched),
+            "{case}"
+        );
+        if someone {
+            assert_eq!(
+                here.since_us,
+                T0 + S,
+                "one stay: whoever says hello goes by it, {case}"
+            );
+        }
+        let entries = serde_json::to_value(view.happened).unwrap()["entries"].clone();
+        let kinds: Vec<&str> = entries
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["kind"].as_str().unwrap())
+            .collect();
+        let told: &[&str] = if left { &["left"] } else { &[] };
+        assert_eq!(kinds, told, "{case}");
+        if again {
+            // Whom it saw since, it sees leave.
+            for s in from + 120..from + 240 {
+                run.presence(T0 + s * S, false, u32::try_from(s - from - 119).unwrap());
+                run.world.view(T0 + s * S, false);
+            }
+            let view = run.world.view(T0 + (from + 239) * S, false);
+            let entries = serde_json::to_value(view.happened).unwrap()["entries"].clone();
+            assert_eq!(entries[0]["kind"], "left", "{case}");
+        }
     }
 }

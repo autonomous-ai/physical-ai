@@ -11832,6 +11832,15 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
         sat(json!({"first_today": false, "sat_until_us": min(60)})),
         format!("{sitting}; before that nobody sat there for 5 min.\n")
     );
+    // The slide was shut for a while, or it slept: nobody knows that the chair was empty.
+    let slept = json!({"first_today": true, "sat_until_us": min(55 + 14 * 60), "unwatched": true});
+    assert_eq!(
+        sat(slept),
+        format!(
+            "{sitting}, for the first time today that you saw; you last saw somebody there 14 h before that, and you \
+             weren't looking for a part of the time between.\n"
+        )
+    );
     assert_eq!(
         sat(json!({"last_seen": {"since_us": min(12)}})),
         format!("{sitting}.\nYou have not seen them drink or eat in the last 12 min.\n")
@@ -11851,6 +11860,26 @@ fn when_they_last_drank_and_that_they_sit_down_first_today_are_told_as_far_as_it
         format!(
             "{sitting}.\nYou last saw them drink 4 min ago (3 times that you saw in the last 52 min), eat 30 min ago.\n"
         )
+    );
+}
+
+/// A stay with a shut slide in it is told as what was seen: somebody then, and somebody now.
+#[test]
+fn a_stay_nobody_looked_at_is_told_as_seen() {
+    let told = |more: Value| {
+        let mut here = json!({"someone": true, "since_us": 1_000_000_000u64, "nobody_since_us": 1});
+        let more = more.as_object().unwrap().clone();
+        here.as_object_mut().unwrap().extend(more);
+        now::Now::of(&json!({"here": here})).words(8_800_000_000)
+    };
+    assert!(
+        told(json!({})).starts_with(
+            "Someone has been here with you for 2 h 10 min; before that you saw nobody"
+        )
+    );
+    assert_eq!(
+        told(json!({"unwatched": true})),
+        "Someone is here with you now. Somebody was 2 h 10 min ago too, and you weren't looking for a part of the time between.\n"
     );
 }
 

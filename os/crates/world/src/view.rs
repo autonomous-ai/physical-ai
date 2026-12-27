@@ -242,6 +242,10 @@ pub(crate) struct Grown {
     here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
+    /// The eyes had stopped looking for longer than a stay is held, and have shown nobody since.
+    unlooked: bool,
+    /// Since when the eyes have told whom they see, without a stop.
+    looks_since: Option<u64>,
     /// While `here` says nobody, after somebody left: the last sign of anyone.
     left_us: Option<u64>,
     /// When the stay before this one ended: a face from before it is no lost one.
@@ -494,8 +498,22 @@ impl Grown {
     }
 
     /// The eyes had stopped looking: somebody may have been here since the last one left.
-    pub(crate) fn not_looked(&mut self) {
+    pub(crate) fn not_looked(&mut self, for_us: u64) {
         self.left_us = None;
+        self.looks_since = None;
+        if for_us >= STAY_US
+            && let Some(here) = self.here.as_mut().filter(|here| here.someone)
+        {
+            here.unwatched = true;
+            self.unlooked = true;
+            // Out of view as they stopped looking is not out of view all the while.
+            self.unseen_since = None;
+        }
+    }
+
+    /// They look at `at_us`.
+    pub(crate) fn looks(&mut self, at_us: u64) {
+        self.looks_since.get_or_insert(at_us);
     }
 
     /// Whether someone is at the lamp, as presence says it now: a change
@@ -507,6 +525,7 @@ impl Grown {
         let was = self.here.map(|here| here.someone);
         if someone {
             self.unseen_since = None;
+            self.unlooked = false;
         } else if was == Some(true) {
             let since = *self.unseen_since.get_or_insert(at_us);
             if at_us.saturating_sub(since) < STAY_US {
@@ -522,6 +541,7 @@ impl Grown {
             someone,
             since_us: self.unseen_since.take().unwrap_or(at_us),
             nobody_since_us: self.left_us.take(),
+            unwatched: false,
             heard_us: None,
             felt_us: None,
             unseen_since_us: None,
@@ -530,6 +550,8 @@ impl Grown {
         });
         match was {
             Some(false) => self.arrived(at_us),
+            // Gone while nobody looked: when, nobody knows, and it isn't news of now.
+            Some(true) if std::mem::take(&mut self.unlooked) => {}
             Some(true) => {
                 let since = last_sign_us.max(self.shown_at).unwrap_or(at_us);
                 self.left_us = Some(since);
@@ -2094,7 +2116,10 @@ impl World {
             heard,
             seen,
             news: None,
-            watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
+            // Not from when this program began: with the slide shut nobody watched.
+            watching_s: Some(
+                now_us.saturating_sub(self.grown.looks_since.unwrap_or(begun_at)) / 1_000_000,
+            ),
             zone: self.grown.zone.clone(),
             signals: Some(signals),
             happened: None,

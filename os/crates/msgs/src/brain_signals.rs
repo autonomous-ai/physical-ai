@@ -250,6 +250,11 @@ pub struct AtDesk {
     /// (contract 0.314). None when the lamp saw nobody sit there before, since it began to look.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sat_until_us: Option<u64>,
+    /// With somebody sitting there: the eyes stopped looking for a while since `sat_until_us`, or today when
+    /// nobody was seen there (contract 0.454). The slide was shut, the lamp muted or asleep. Then nobody knows
+    /// that the chair was empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwatched: bool,
     /// With the chair empty: the side of the picture they left by, when the eyes saw them stand up and
     /// go (`room/stood_up`). None when it wasn't seen, or was near the middle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
