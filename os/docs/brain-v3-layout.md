@@ -154,7 +154,7 @@ This page lists every topic, service and program that comes, goes or changes wri
 | 0.478 | `happened.entries[].person`: whose face an event was about, by memory's id; the talk is told who was here as stays | "Did anybody come by?" was answered "Nope, just you" with the visit in its own list (#13006) | World | built, not yet tested on a lamp | no |
 | 0.479 | `signals.stirred_us`: when the eyes or a hand last showed somebody stir, never by ear | a wake-up call went on for somebody who had sat up, and a radio's word ended it (#13006) | World; read by Sounds | built, not yet tested on a lamp | no |
 | 0.481 | `people[].visit`: a stay by a name of its own; an ask to speak names the visits it may be the hello of (`may_tell`) | a reminder and the thinking each greeted, and nobody saw that it was one visit (#13006) | World | built, not yet tested on a lamp | no |
-| 0.501 | `waking` as `sound` on `speak/say` and in `robot.sound`; `hm` and `breath` made anew, as a throat makes them | the sound model called "hm?" a busy signal, and waking had no sound of its own (#13006) | Sounds | built, not yet heard on a lamp | no |
+| 0.508 | `waking` as `sound` on `speak/say` and in `robot.sound`; `hm` and `breath` made anew, as a throat makes them | the sound model called "hm?" a busy signal, and waking had no sound of its own (#13006) | Sounds | built, not yet heard on a lamp | no |
 
 The next free number is 0.160 (0.126, 0.127, 0.129, 0.130, 0.132, 0.134, 0.135, 0.142, 0.147, 0.150, 0.151, 0.153, 0.154 and 0.156 to 0.158 are given and not in yet; 0.138 was withdrawn, and it and 0.145 stay unused): the parts are whole numbers, so 0.100 comes after 0.99. First-hey gives the numbers out on #12831; a number read off this page may already be taken.
 

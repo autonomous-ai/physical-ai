@@ -1120,7 +1120,7 @@ pub const SAY_TYPE: &str = "pai_msgs/Say";
 pub enum OwnSound {
     /// "Hm?": it felt a tap and listens.
     Hm,
-    /// "Mmm?" out of a sleep: a hand woke it (contract 0.501).
+    /// "Mmm?" out of a sleep: a hand woke it (contract 0.508).
     Waking,
     /// The breath it falls asleep with.
     Breath,
