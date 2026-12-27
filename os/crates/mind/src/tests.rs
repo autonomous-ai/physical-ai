@@ -17921,6 +17921,108 @@ async fn a_no_that_may_be_theirs_stops_what_is_about_to_be_done() {
     }
 }
 
+/// A mail is written and read out, they say yes, and as it is about to go somebody says something. While they speak it waits.
+/// "No, don't!" keeps it back whoever may have said it. One known to be another's, one that takes nothing back and a sound with
+/// no words in it don't.
+#[tokio::test]
+async fn a_mail_about_to_go_stays_when_somebody_says_no_dont() {
+    const TO: &str = "ben@example.test";
+    let question = json!({"id": 7, "data": {"ask": "Shall I send it?", "say": [TO]}});
+    for (words, voice, goes) in [
+        (Some("No, don't!"), None, false),
+        (Some("No, don't!"), Some(7), false),
+        (Some("No, don't!"), Some(8), true),
+        (Some("The kettle is on."), None, true),
+        (None, None, true),
+    ] {
+        let what = format!("{words:?} by {voice:?}");
+        let room = Arc::new(Room::default());
+        let one = |n: u64, person: Value| {
+            json!({"person": person, "track": format!("f{n}"), "face": {"n": n, "ids": [format!("f{n}")]},
+                "visit": {"id": format!("visit-1-f{n}")}})
+        };
+        let mut world = standing();
+        world["people"] = json!([one(1, "p-0123456789abcdef".into()), one(2, Value::Null)]);
+        world["self"]["tasks"] = json!([{"id": 7, "status": "started", "line_us": 1,
+            "person": "p-0123456789abcdef", "goal": "answer Ben's mail", "waits_for": "person", "asks": 5,
+            "note": "Shall I send…"}]);
+        *room.world.lock().unwrap() = Some(world);
+        room.told.lock().unwrap().push(Own {
+            ago: Duration::from_secs(5),
+            theirs: false,
+            by: Sayer::default(),
+            text: "To Ben@example.test: you'll be there at ten. Shall I send it?".into(),
+            cut: false,
+            as_is: false,
+            of: vec!["d-42-s1".into()],
+            unheard: String::new(),
+        });
+        let slow = |word: &str| Turn::says(&[word]).every(Duration::from_millis(100));
+        // The talk, whether it was a yes, whether anything of it was left untold. Kept back, both lines are answered in one:
+        // the judge of the yes reads Ana's words alone again, and finds the same.
+        let turns = vec![
+            slow("All right."),
+            slow("yes"),
+            slow("no"),
+            Turn::says(&["Okay."]),
+            Turn::says(&["yes"]),
+            Turn::says(&["no"]),
+            Turn::says(&["Okay."]),
+        ];
+        let handed = Handed::answering(Ok(()));
+        let stage = Stage {
+            says_end: Some(Went::Did),
+            ..Stage::default()
+        };
+        let mind = Mind::with_tasks(
+            Scripted::new(turns),
+            room.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(stage.answering(acts::WORK_WORD, Ok(question.clone()))),
+            handed.clone(),
+        );
+        mind.readbacks.lock().unwrap().record(7, 5, "d-42");
+        let sent = || {
+            let asks = handed.asks();
+            (asks.iter()).any(|ask| ask.0 == "answer" && ask.2.contains("\"yes\":true"))
+        };
+        let first = Line {
+            voice: Some(7),
+            face: Some("f1".into()),
+            who: Some(0),
+            ..said_ago("h-1.2-3", "Yes, send it.", 1)
+        };
+        let turn = |state, words| {
+            Some(pai_msgs::HearingTurn {
+                line: "h-1.2-4".into(),
+                state,
+                since_us: clock::now_us(),
+                request: None,
+                words,
+            })
+        };
+        let somebody = async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            *room.turn.lock().unwrap() = turn(pai_msgs::TurnState::Speaking, None);
+            tokio::time::sleep(Duration::from_millis(1_000)).await;
+            assert!(!sent(), "{what}: sent while somebody was speaking");
+            *room.turn.lock().unwrap() = turn(
+                pai_msgs::TurnState::Ended,
+                words.map_or(Some(false), |_| None),
+            );
+            if let Some(words) = words {
+                let second = Line {
+                    voice,
+                    ..said_ago("h-1.2-4", words, 0)
+                };
+                mind.hear_aloud(second).await;
+            }
+        };
+        tokio::join!(mind.hear_aloud(first), somebody);
+        assert_eq!(sent(), goes, "{what}: {:?}", handed.asks());
+    }
+}
+
 /// A line of somebody else that came behind an answer isn't in the way of what that answer does.
 #[tokio::test]
 async fn what_an_answer_does_waits_for_no_line_that_leaves_it_alone() {

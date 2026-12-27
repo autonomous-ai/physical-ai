@@ -4223,6 +4223,14 @@ impl Mind {
         {
             return None;
         }
+        // It stays open: what a yes does can't be undone, and they can say it once more.
+        if reply == Reply::Yes && asked.whose.taken_back(line, world) {
+            eprintln!(
+                "pai-mind: line {}: a yes in it is taken back: nothing is done with it",
+                line.line
+            );
+            return None;
+        }
         // A yes is one once they were told all it is to.
         let (will, told) = judging.will.unwrap_or_default();
         if reply == Reply::Yes && (judging.partial || !judging.missing.is_empty()) {
@@ -4291,11 +4299,19 @@ impl Mind {
         answer: &mut Answer,
     ) -> Option<work::Answered> {
         let told = tasks::answered(reply)?;
+        let yes = reply == Reply::Yes;
+        // What a yes sends can't be called back, so it waits as an act does while somebody is still saying something:
+        // "No, don't!". Let go meanwhile, it isn't brought.
+        if yes {
+            self.wait_on_newer_lines(turn, line, answer).await;
+            if answer.out.is_closed() {
+                return None;
+            }
+        }
         // They said more: that line has these words too, and is asked about whole.
         if self.newest.load(Ordering::SeqCst) != turn {
             return None;
         }
-        let yes = reply == Reply::Yes;
         let tasks = self.tasks.clone()?;
         let person = person_of(line, self.senses.world().as_ref());
         let ask = self.task_ask(answer.ask_id(0), line, person);

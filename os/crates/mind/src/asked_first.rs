@@ -99,18 +99,6 @@ impl Whose {
         person: Option<&str>,
         world: Option<&Value>,
     ) -> Option<String> {
-        // Nobody saw who said it: with one person there it was them.
-        let alone = || {
-            let people = world.and_then(|world| world["people"].as_array());
-            people.is_some_and(|people| people.len() == 1)
-        };
-        let theirs = |by: &crate::Sayer| match self {
-            Self::Anybody => true,
-            Self::Person(id) => by.person.as_ref() == Some(id),
-            Self::Face(n) if by.face.is_none() => alone() && world_has(world, *n),
-            Self::Face(n) => by.face_n == Some(*n),
-            Self::Voice(_) => false,
-        };
         // Of the lines answered beside it nobody says here whose voice they were.
         if let Self::Voice(n) = self {
             let theirs = line.face.is_none() && line.voice == Some(*n);
@@ -118,7 +106,7 @@ impl Whose {
         }
         let said: Vec<String> = crate::by_speaker(line, world)
             .into_iter()
-            .filter(|(by, _)| theirs(by))
+            .filter(|(by, _)| self.is(by, world))
             .map(|(_, words)| words)
             .collect();
         match self {
@@ -130,6 +118,37 @@ impl Whose {
             }),
             _ => (!said.is_empty()).then(|| said.join("\n")),
         }
+    }
+
+    fn is(&self, by: &Sayer, world: Option<&Value>) -> bool {
+        // Nobody saw who said it: with one person there it was them.
+        let alone = || {
+            let people = world.and_then(|world| world["people"].as_array());
+            people.is_some_and(|people| people.len() == 1)
+        };
+        match self {
+            Self::Anybody => true,
+            Self::Person(id) => by.person.as_ref() == Some(id),
+            Self::Face(n) if by.face.is_none() => alone() && world_has(world, *n),
+            Self::Face(n) => by.face_n == Some(*n),
+            Self::Voice(_) => false,
+        }
+    }
+
+    /// Whether something said behind their words in `line` takes them back, and may be theirs too: "Yes, send it." and
+    /// "No, don't!", which nobody saw them say. It isn't among [`Self::words`], so whoever reads those finds a yes.
+    pub fn taken_back(&self, line: &crate::Line, world: Option<&Value>) -> bool {
+        let lines = line.said().pieces;
+        let by = |one: &crate::EarlierLine| Sayer::seen(one.face.as_deref(), world);
+        let Some(last) = lines.iter().rposition(|one| self.is(&by(one), world)) else {
+            return false;
+        };
+        let theirs = by(&lines[last]);
+        lines[last + 1..].iter().any(|one| {
+            let anothers = by(one).is(&theirs, world) == Some(false)
+                || (one.voice.zip(lines[last].voice)).is_some_and(|(one, two)| one != two);
+            !anothers && crate::repair::takes_back(&one.words)
+        })
     }
 }
 
@@ -942,6 +961,44 @@ mod tests {
         // The model can't be asked, and says nothing of whether it is over: it stands.
         said("Hm?", "Go on!").await;
         assert_eq!(now(), before);
+    }
+
+    /// Ana's yes, and what is said behind it. Only a word that takes it back, and that isn't known to be another's, does.
+    #[test]
+    fn a_yes_is_taken_back_by_whoever_may_have_given_it() {
+        let ana = "p-1a2b3c4d5e6f7a8b";
+        let one = |n: u64, person: Value| json!({"person": person, "face": {"n": n, "ids": [format!("f{n}")]}});
+        let world = json!({"people": [one(1, ana.into()), one(2, Value::Null)]});
+        let said = |words: &str, face: Option<&str>, voice: Option<u64>| crate::Line {
+            face: face.map(str::to_owned),
+            voice,
+            ..crate::tests::line("l-1", words)
+        };
+        let yes = || said("Yes, send it.", Some("f1"), Some(7));
+        let no = |face, voice| said("No, don't!", face, voice);
+        for (what, mut lines, back) in [
+            ("nobody can tell whose", vec![yes(), no(None, None)], true),
+            ("her voice", vec![yes(), no(None, Some(7))], true),
+            ("another voice", vec![yes(), no(None, Some(8))], false),
+            ("another face", vec![yes(), no(Some("f2"), None)], false),
+            ("before her yes", vec![no(None, None), yes()], false),
+            ("a yes again", vec![yes(), no(None, None), yes()], false),
+            (
+                "nothing taken back",
+                vec![yes(), said("The kettle is on.", None, None)],
+                false,
+            ),
+            (
+                "and more behind it",
+                vec![yes(), no(None, None), said("Look, a bird.", None, None)],
+                true,
+            ),
+        ] {
+            let mut line = lines.pop().unwrap();
+            line.earlier = lines.iter().map(crate::EarlierLine::of).collect();
+            let whose = Whose::Person(ana.into());
+            assert_eq!(whose.taken_back(&line, Some(&world)), back, "{what}");
+        }
     }
 
     /// Something is forgotten while the model is asked: the question is closed there, and finds nothing.
