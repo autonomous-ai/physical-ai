@@ -1300,6 +1300,11 @@ impl Turns {
         self.voice_only = acts.collect();
     }
 
+    /// The act that has the head.
+    pub fn at_the_head(&self) -> Option<&str> {
+        self.held.get(&Device::Head).map(|turn| &*turn.act.id)
+    }
+
     /// Whether the act `id` has the head.
     pub fn has_head(&self, id: &str) -> bool {
         let turn = self.held.get(&Device::Head);

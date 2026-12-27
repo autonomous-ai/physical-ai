@@ -1888,6 +1888,12 @@ impl Act {
             }
             false
         });
+        // A move the body took and has ended: an end that went by unheard left the head taken until its turn ran out.
+        if let Some(ask) = self.turns.at_the_head()
+            && let Where::Ended(end) = find(&["body"], ask)
+        {
+            missed.push(end);
+        }
         missed.extend(
             came.iter()
                 .filter_map(|answer| answer.replied.known.clone()),
@@ -5642,6 +5648,50 @@ mod tests {
         expression
             .reply(call, Ok(json!({"ok":true, "step":"l-2"})))
             .unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The body told how a move ended, and nobody heard it: the end stands on its list, and the head is free at once.
+    /// One it still has keeps the head.
+    #[test]
+    fn a_move_whose_end_went_by_unheard_lets_the_head_go() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-lost-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut body = act_ends::ActEnds::on(&bus, "body").unwrap();
+        let gate = turns::Gate {
+            may_say: Some(all()),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+                word_us: None,
+                told_to_wait: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let request: ActRequest = serde_json::from_value(json!({
+            "id": "m1", "at_us": 5, "cause": "s", "from": "thought",
+            "action": {"kind": "body", "what": "look_up"}
+        }))
+        .unwrap();
+        let taken = act.weigh(&request, &gate, 7);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        let soon = std::time::Instant::now() + Duration::from_secs(9);
+        assert!(body.holds().takes(has("m1", pai_msgs::Actor::Body), soon));
+        act.read(8);
+        assert!(act.turns.has_head("m1"), "the body has it still");
+        let did = Ended {
+            ask: "m1".to_owned(),
+            cause: None,
+            who: pai_msgs::Actor::Body,
+            what: "move.look_up".to_owned(),
+        };
+        body.tell(9, &did.outcome(Went::Did, "", 9)).unwrap();
+        while let Ok(Some(_)) = act.outcomes.recv(Duration::from_millis(50)) {}
+        act.read(10);
+        assert!(!act.turns.has_head("m1"), "long before its turn runs out");
         let _ = std::fs::remove_dir_all(&root);
     }
 
