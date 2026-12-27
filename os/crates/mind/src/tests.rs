@@ -1612,6 +1612,10 @@ async fn a_running_step_is_read_on_request_for_whoever_can_hear_the_result() {
         let prompt = &model.asked()[0];
         assert!(!prompt.system.contains(step));
         assert_eq!(
+            prompt.system.contains("call read_work with number 41"),
+            offered
+        );
+        assert_eq!(
             prompt.tools.iter().any(|name| name == work::READ),
             offered,
             "guest {guest} speaker {speaker}"
