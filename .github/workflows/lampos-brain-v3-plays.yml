@@ -66,6 +66,14 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
+      - name: the model memory finds by meaning with, as a lamp has it
+        run: |
+          mkdir -p "$HOME/meaning" && cd "$HOME/meaning"
+          from=https://github.com/autonomous-ai/lampOS/releases/download/models-2026-12-08/all-MiniLM-L6-v2
+          curl -fsSL --retry 3 -o model.onnx "$from.onnx" && curl -fsSL --retry 3 -o tokenizer.json "$from.tokenizer.json"
+          echo "6fd5d72fe4589f189f8ebc006442dbb529bb7ce38f8082112682524616046452  model.onnx" | sha256sum -c
+          echo "be50c3628f2bf5bb5e3a7f17b1f74611b2561a3a27eeab05e5aa30f411572037  tokenizer.json" | sha256sum -c
+          echo "PAI_SCENE_MEANING=$HOME/meaning" >> "$GITHUB_ENV"
       - name: play
         env:
           MACHINE: ${{ matrix.machine }}

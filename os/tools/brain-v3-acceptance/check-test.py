@@ -3996,6 +3996,24 @@ def made_arrivals_test():
     expect("made-arrivals: one not played is no count", run(given=cases + [{"arrival": 5, "what": "comes back", "gone_s": 95}]), 1, "CASE bad 7-comes-back: they never came into view")
 
 
+def made_first_days_test():
+    cases = [{"line": "what am I allergic to", "day": 2, "who": "her", "words": "same", "kept": False, "has": "allergic to walnuts", "heard": "I am allergic to walnuts"},
+             {"line": "where is Ana's car", "day": 3, "who": "somebody else", "words": "other", "kept": True, "has": "level four", "heard": "remember that I parked on level four"}]
+    def run(first="on Friday:\n  - the person here now said: I am allergic to walnuts", second="on Friday:\n  - kept (number 3), from Ana: They parked on level four", played=True):
+        r = Recording().world(4.0).add(40.0, "voice/heard", {"text": "Hey Lamp, what am I allergic to?"})
+        if played:
+            r.add(60.0, "voice/heard", {"text": "Hey Lamp, where is Ana's car?"})
+        ask = lambda at_s, line, told: {"scene_us": int(at_s * S), "body": {"messages": [{"role": "system", "content": f"What you remember:\n- {told}"}, {"role": "user", "content": line}]}}
+        r.files = {"asked.jsonl": stream_asked([ask(40.2, "Hey Lamp, what am I allergic to?", first), ask(60.2, "Hey Lamp, where is Ana's car?", second)]),
+                   "cases.json": json.dumps({"kind": "first-days", "seed": 1, "cases": cases}),
+                   "thought.jsonl": stream_asked([ask(20.0, "a moment", "nothing")])}
+        return r.world(80.0).run("made-first-days", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
+    expect("made-first-days: brought, with whose it is, passes", run(), 0, "CASE ok 2-day3-somebody-else-kept-other")
+    expect("made-first-days: only asked about before is bad", run(first="on Friday:\n  - the person here now said: what am I allergic to, walnuts?"), 1, "CASE bad 1-day2-her-told-same")
+    expect("made-first-days: hers told as theirs who ask is bad", run(second="on Friday:\n  - kept (number 3), from the person here now: They parked on level four"), 1, "CASE bad 2-day3")
+    expect("made-first-days: not played is no count", run(played=False), 1, "not played")
+
+
 def made_returns_test():
     cases = [{"arrival": 2, "what": "hour", "gone_s": 3800, "heard": "my cat is shy"},
              {"arrival": 3, "what": "two", "gone_s": 90000, "heard": "I bake bread"},
@@ -5081,6 +5099,7 @@ def main():
     made_slide_test()
     made_forgets_test()
     made_arrivals_test()
+    made_first_days_test()
     made_returns_test()
     made_forgets_more_test()
     made_forgets_nothing_test()
