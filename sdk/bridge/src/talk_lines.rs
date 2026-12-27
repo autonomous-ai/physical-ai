@@ -34,9 +34,9 @@
 use crate::feeds::GateFrom;
 use pai_bus::{Bus, Kind, Message, Subscriber};
 use pai_msgs::{
-    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightShow, LineBy,
-    LineSource, MindCause, MindDecision, OwnLine, ReadAgain, SaidLine, Speech, SpokeKind,
-    TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
+    ActNow, ActRequest, ActTurn, AppCall, GateHold, HearingLine, HearingTurn, LightRequest,
+    LightShow, LineBy, LineSource, MindCause, MindDecision, OwnLine, ReadAgain, SaidLine, Speech,
+    SpokeKind, TalkingTo, VoiceNow, VoiceState, WorldEvent, WorldState,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -70,7 +70,7 @@ const SAID_BY: &[pai_bus::Writer] = &[
 /// one: no program is told them. A hold names no line either. `hear2/turn` is the hearing part's while
 /// it runs beside the old voice.
 /// An object left with nothing in it goes too: that it is there would say the same.
-const NOT_TOLD: [(&str, &str); 16] = [
+const NOT_TOLD: [(&str, &str); 18] = [
     (HearingTurn::TOPIC, "words"),
     ("hear2/turn", "words"),
     ("voice/stt", "used"),
@@ -87,6 +87,9 @@ const NOT_TOLD: [(&str, &str); 16] = [
     (WorldState::TOPIC, "self.light.asked_by"),
     // The light as the lamp chose it stays on the lamp.
     (LightShow::TOPIC, "chosen"),
+    // Why a light went back is told on `act/progress`.
+    (LightRequest::TOPIC, "gone"),
+    (LightShow::TOPIC, "request.gone"),
     // Which models the lamp asks is its own matter.
     (MindDecision::TOPIC, "models"),
 ];
@@ -1156,6 +1159,7 @@ mod tests {
             hearing.publish_json(pai_bus::monotonic_us(), &of).unwrap();
             let mut show = light_show(id);
             show["chosen"] = json!({"on": true, "colour": "pink", "level": 1});
+            show["request"]["gone"] = json!({"why": "stop"});
             shows.publish_json(pai_bus::monotonic_us(), &show).unwrap();
             let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
             let mut marks = marks.lock().unwrap();
@@ -1182,6 +1186,35 @@ mod tests {
         for told in shown("lc") {
             assert_eq!(told.get("chosen"), None, "{told}");
         }
+    }
+
+    #[test]
+    fn light_requests_gone_stays_on_the_lamp() {
+        let root = std::env::temp_dir().join(format!("lg{}", std::process::id()));
+        let bus = Bus::new(&root).unwrap();
+        let marks = Marks::on(&bus, GateFrom::Simulator).unwrap();
+        let mut asks = bus
+            .publisher(LightRequest::TOPIC, Kind::Event, "act")
+            .unwrap();
+        let mut reads = bus.subscribe(LightRequest::TOPIC, "test").unwrap();
+        let back = json!({
+            "claim": {"source": "pai-act", "priority": 1, "clock_id": "c", "until_us": 1},
+            "light": {"on": true, "colour": "pink", "level": 2},
+            "id": "k1",
+        });
+        for gone in [
+            json!({"why": "stop"}),
+            json!({"why": "stop", "by": "person", "by_ask": "s1"}),
+        ] {
+            let mut asked = back.clone();
+            asked["gone"] = gone;
+            asks.publish_json(pai_bus::monotonic_us(), &asked).unwrap();
+            let message = reads.recv(Duration::from_secs(1)).unwrap().unwrap();
+            let told = marks.lock().unwrap().for_programs(message).unwrap();
+            assert_eq!(told.json().unwrap(), back);
+        }
+        drop((reads, asks, marks));
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

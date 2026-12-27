@@ -13,7 +13,7 @@ gate/hold: scopes why word_us told_to_wait
 hearing/turn: line state since_us request words
 light/mark: claim kind blink
 light/mark_drawn: source clock_id at_us
-light/request: claim light pattern fade_ms pixels drawn id cause
+light/request: claim light pattern fade_ms pixels drawn id cause gone
 light/show: person person_at_ms request taken_at_us chosen
 mind/decision: id cause cause_id also acts models said says quiet withheld over about taken_up
 relay/near: read_us chat speech listening
