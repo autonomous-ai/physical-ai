@@ -5237,7 +5237,6 @@ pub fn picture(world: &Value) -> String {
         }
     }
     pai_mind::now::air_for_model(&mut picture);
-    pai_mind::now::facing_for_model(&mut picture);
     // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
     // town's for all that share its clock and was taken for the lamp's own (26 Dec).
     if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {
@@ -5270,6 +5269,7 @@ pub fn picture(world: &Value) -> String {
             }
         }
     }
+    pai_mind::now::facing_for_model(&mut picture);
     Value::Object(picture).to_string()
 }
 
