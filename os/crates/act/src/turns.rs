@@ -144,6 +144,8 @@ pub struct Gate {
     /// (`body/now`): it refuses every ask until that ends, so the head isn't
     /// free. The same while a move plays that came another way than here (the voice's nod, an app's).
     pub head_reflex: bool,
+    /// Of that, a move that came another way: it may be long, where a look is over in a moment.
+    pub head_elsewhere: bool,
     /// The ask whose move plays now, as the body says it (`body/now`): one of
     /// these turns, or one of a sender that still asks the body itself.
     pub head_plays: Option<String>,
@@ -1137,6 +1139,10 @@ impl Turns {
         // asks waits for its end, as "Hey Lamp, do a dance" does, and so does
         // what the answer to that call is marked with.
         if device == Device::Head && gate.head_reflex && !reflex(request) {
+            if a_skills_step(request) && !gate.head_elsewhere {
+                self.following.push_back(request.clone());
+                return Taken::Follows;
+            }
             return self
                 .mark_follows(request)
                 .unwrap_or_else(|| self.wait_or_pass(request));
@@ -3110,6 +3116,7 @@ mod tests {
             world_holds: vec![],
             head_leased: false,
             head_reflex: false,
+            head_elsewhere: false,
             head_plays: None,
             in_need: false,
             nobody: false,
@@ -6944,6 +6951,27 @@ mod tests {
             Withdrawn::Waited(_)
         ));
         assert!(turns.outcome("t1-0", &Went::Did, &open(), 20).is_none());
+        // The body's own look to who called, which no turn here names, is waited out the same way; a move that came another
+        // way may be long, and isn't.
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        let mut turns = Turns::new();
+        let taken = turns.request(&gesture("g1"), &looking, no, 10);
+        assert_eq!(taken, Taken::Follows);
+        assert!(turns.poll(&looking, no, 500_000).is_empty());
+        let done = turns.poll(&open(), no, 1_000_000);
+        assert!(
+            matches!(&done[..], [(None, Taken::Given(Ask::Act(act)))] if act.id == "g1"),
+            "{done:?}"
+        );
+        let nods = Gate {
+            head_elsewhere: true,
+            ..looking
+        };
+        let taken = Turns::new().request(&gesture("g1"), &nods, no, 10);
+        assert_eq!(taken, Taken::Passed("busy"));
         // Behind a dance somebody asked for it would come long after its words: passed over, as before.
         let mut turns = Turns::new();
         let mut dance = req("a1", "line-1", "talk", "body", "aim_desk");

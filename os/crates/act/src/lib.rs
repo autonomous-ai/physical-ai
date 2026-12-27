@@ -1754,6 +1754,7 @@ impl Act {
                 .as_ref()
                 .is_some_and(|(at, held)| fresh(*at) && *held),
             head_reflex: self.reflex_at.is_some_and(|(at, plays)| fresh(at) && plays),
+            head_elsewhere: self.other_plays,
             head_plays: self
                 .plays_at
                 .as_ref()
