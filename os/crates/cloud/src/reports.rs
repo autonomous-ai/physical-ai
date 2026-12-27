@@ -162,7 +162,6 @@ pub const UNITS: &[&str] = &[
     "pai-phonon.service",
     "pai-play.service",
     "pai-posture.service",
-    "pai-records.service",
     "pai-region.service",
     "pai-same-voice.service",
     "pai-schedule.service",

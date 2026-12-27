@@ -1278,10 +1278,10 @@ const EDITED: &[(&str, &str, &str)] = &[
     // `pai-light` draws the ring now, and is shown the face's folder as it starts.
     (
         "product/pai-waking.service",
-        "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until the\n\
+        "from power-on until the\n\
          # voice asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if no\n\
          # voice has asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
-        "# The waking face (#1681, lampOS/docs/ring-choreography.md, \"The waking face\"): from power-on until\n\
+        "from power-on until\n\
          # pai-light asks for the ring, the asleep face's warm glow opening up the ring like an eye; pale and slow if it\n\
          # hasn't asked within 5 minutes. On in the product (#2848), after cold power-ons 3 of 3 on lamp-06c1 (#2847).\n",
     ),
@@ -1923,7 +1923,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
     // The settings program of setup. `pai-peek` retired (#12964).
-    assert_eq!(build.units.len(), 67);
+    // The hourly pai-records timer and service leave with the old voice.
+    assert_eq!(build.units.len(), 65);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

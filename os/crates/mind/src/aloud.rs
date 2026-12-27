@@ -209,16 +209,22 @@ fn take(
     }
 }
 
-/// Reads `hearing/line` until `stop`, and has `mind` answer at once each line whose words say a
+/// The lines [`serve_harm`] reads, from here on. Begun before the mind shows itself (`mind/decision`):
+/// `pai-act` takes a line that comes after that for this mind's, and nobody else answers it.
+pub fn harm_lines(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
+    bus.subscribe_typed(HearingLine::TOPIC, "mind_harm", HearingLine::TYPE)
+}
+
+/// Reads [`harm_lines`] until `stop`, and has `mind` answer at once each line whose words say a
 /// person might harm themselves: whoever it was said to, so `call/verdict` is not waited for.
 pub fn serve_harm(
     bus: &pai_bus::Bus,
+    mut lines: pai_bus::Subscriber,
     mind: Arc<Mind>,
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
-    let mut lines = bus.subscribe_typed(HearingLine::TOPIC, "mind_harm", HearingLine::TYPE)?;
     // A line read again comes more than once (contract 0.265), and is answered at its first words of harm.
     let mut answered = VecDeque::new();
     while !stop.load(Ordering::SeqCst) {
@@ -263,7 +269,7 @@ fn answer_on(runtime: &tokio::runtime::Handle, mind: Arc<Mind>, line: Line) {
     });
 }
 
-/// Takes the lamp's own notes (`mind/hear`, private, the voice's and the app's units) until `stop`: nobody said
+/// Takes the lamp's own notes (`mind/hear`, private, the app's unit) until `stop`: nobody said
 /// them, so they are on no `hearing/line`. Each is answered as a line is, by a talk under its id.
 /// The end of a line's second reading comes here too, and starts the line that waits for it.
 pub fn serve_notes(
@@ -272,12 +278,12 @@ pub fn serve_notes(
     runtime: tokio::runtime::Handle,
     stop: &AtomicBool,
 ) -> std::io::Result<()> {
-    use crate::bus_door::{CLOUD, SOURCE, VOICE};
+    use crate::bus_door::{CLOUD, SOURCE};
     // Off Linux (the simulator on a developer's machine) no kernel names a caller.
     #[cfg(target_os = "linux")]
-    let callers = [VOICE, CLOUD];
+    let callers = [CLOUD];
     #[cfg(not(target_os = "linux"))]
-    let callers = [VOICE, CLOUD, pai_bus::service::Writer::same_user()];
+    let callers = [CLOUD, pai_bus::service::Writer::same_user()];
     let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
     let server = Server::bind_private(bus, name, stem, SOURCE, &callers)?;
     take_notes(server, mind, runtime, stop)

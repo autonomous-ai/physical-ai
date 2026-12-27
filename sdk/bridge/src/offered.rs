@@ -474,6 +474,11 @@ pub const GONE: &[(&str, &str, &str)] = &[
         "which speech model heard a line is not told any more, and nothing replaces it",
     ),
     (
+        "voice/talk/done",
+        "pai_msgs/ServiceDone",
+        "the old internal speech service has no receipts now. Use voice/say for speech",
+    ),
+    (
         "voice/timing",
         "pai_msgs/VoiceTiming",
         "read voice/state, which says whether the robot is listening, thinking or speaking",

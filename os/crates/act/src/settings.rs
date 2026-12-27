@@ -141,16 +141,13 @@ pub(crate) fn turn_skills(
                 fields.remove("changes");
                 fields.extend(one);
             }
-            let mut answer = Replied {
+            // The engine applied the switch. A failed save limits how long
+            // it holds, recorded in until_restart and each switch's kept.
+            Replied {
                 result: Some(result),
                 ends: Some(Went::Did),
                 ..Replied::taken()
-            };
-            if reply.until_restart {
-                answer.ends = Some(Went::Failed);
-                answer.why = "not_saved".into();
             }
-            answer
         }
         Err(error) => {
             *skills = None;
@@ -385,15 +382,18 @@ mod tests {
         expected["skills"] = off["skills"].clone();
         expected["effect"] = json!("already");
         assert_eq!(again.result, Some(expected));
-        let failed = turn("s-5", &asks[0]);
-        assert!(failed.accepted);
-        assert_eq!(failed.ends, Some(Went::Failed));
-        assert_eq!(failed.why, "not_saved");
-        assert_eq!(failed.effect(), None);
+        let temporary = turn("s-5", &asks[0]);
+        assert!(temporary.accepted);
+        assert_eq!(temporary.ends, Some(Went::Did));
+        assert!(temporary.why.is_empty());
+        assert_eq!(temporary.effect(), Some(pai_msgs::Effect::Changed));
         let mut expected = lost;
         expected["skills"] = off["skills"].clone();
         expected["until_restart"] = json!(true);
-        assert_eq!(failed.result, Some(expected));
+        assert_eq!(temporary.result, Some(expected));
+        let end = temporary.telling();
+        assert_eq!(end.changes.len(), 1);
+        assert_eq!(end.changes[0].kept, Some(false));
         let together = turn("s-6", &both);
         assert_eq!(together.effect(), Some(pai_msgs::Effect::Partly));
         assert_eq!(together.result, Some(mixed));

@@ -155,8 +155,6 @@ struct Open {
     making: Option<Making>,
     /// The first voice that couldn't say it.
     passed: Option<(Provider, Fault)>,
-    /// Something goes with its phrases, so their end is told too.
-    marked: bool,
 }
 
 /// The lamp's own lines, kept as sound ([`Keep`]).
@@ -444,7 +442,7 @@ impl Serve {
                 },
                 Err(why) => self.says_no(goal, why)?,
                 Ok(Read::First(ask, piece)) => {
-                    let (id, marked) = (ask.id.clone(), !piece.marks.is_empty());
+                    let id = ask.id.clone();
                     let voices = match ask.voice.as_deref() {
                         None => Ok(self.voices()),
                         Some(name) => self.named(name),
@@ -462,7 +460,7 @@ impl Serve {
                             let making =
                                 Making::new(&id, voices, self.news.0.clone(), self.on.clone())
                                     .keeping(self.kept.as_ref().map(|kept| kept.keep.clone()));
-                            self.takes(id, goal, Some(making), marked);
+                            self.takes(id, goal, Some(making));
                         }
                         Err(why) => self.says_no(goal, why)?,
                     }
@@ -476,7 +474,7 @@ impl Serve {
                                 continue;
                             };
                             self.read(&id, file)?;
-                            self.takes(id, goal, None, false);
+                            self.takes(id, goal, None);
                         }
                         Err(why) => self.says_no(goal, why)?,
                     }
@@ -493,7 +491,7 @@ impl Serve {
                                 talk.sound(0, &own_sound::samples(sound));
                                 talk.sounded(0);
                             }
-                            self.takes(id, goal, None, false);
+                            self.takes(id, goal, None);
                         }
                         Err(why) => self.says_no(goal, why)?,
                     }
@@ -597,12 +595,11 @@ impl Serve {
     }
 
     /// Ask for the sound of every part that has its words.
-    fn takes(&mut self, id: String, goal: String, making: Option<Making>, marked: bool) {
+    fn takes(&mut self, id: String, goal: String, making: Option<Making>) {
         self.open.entry(id).or_insert(Open {
             goal,
             making,
             passed: None,
-            marked,
         });
     }
 
@@ -838,8 +835,8 @@ impl Serve {
                         ActProgress::started(ids, ActSort::Speech, SAYS.to_owned(), at_us, took_ms);
                     self.ends.goes_on(&started)?;
                 }
-                Tell::Phrase { ask, mark, at_us } => {
-                    self.phrase(ask, Some(mark), at_us, None)?;
+                Tell::Phrase { of, mark, at_us } => {
+                    self.phrase(of, Some(mark), at_us, None)?;
                 }
                 Tell::Saying(saying) => {
                     self.sayings.publish_json(now_us, &saying)?;
@@ -881,13 +878,15 @@ impl Serve {
         if let Some(line) = line.filter(|line| !line.text.trim().is_empty()) {
             self.lines.publish_json(now_us, line)?;
         }
-        if open.marked {
+        // One given up before its first word has no phrase: the end of its ask is the end of what was
+        // marked in it (contract 0.254), and a newer answer to that line keeps its own.
+        if end.marked && heard {
             let how = if end.outcome == Went::Did {
                 PhrasesEnd::Done
             } else {
                 PhrasesEnd::Cut
             };
-            self.phrase(id.clone(), None, now_us, Some(how))?;
+            self.phrase(end.ask.speech().to_owned(), None, now_us, Some(how))?;
         }
         let (result, outcome) = match (end.outcome, end.why) {
             (Went::Did, _) => (Result_::Succeeded, "spoken"),

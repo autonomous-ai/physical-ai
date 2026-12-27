@@ -42,7 +42,7 @@ use pai_msgs::{
     AgentState, CallKind, CallVerdict, CalledWhy, Faces, FacesAged, GateSenses, HearingLine,
     HumanFamiliar, LineBy, LineSource, OverWhat, OwnVoiceEvidence, PhotoAsk, ReadAgain,
     RoomPresence, SaidLine, SlideState, SoundClasses, SpeakerPlayed, SpokeKind, TalkingTo,
-    TaskStatus, Voice, VoiceMute, VoicePlayout, VoiceState, WorldState,
+    TaskStatus, Voice, VoiceMute, VoiceState, WorldState,
 };
 
 /// The voice's follow-on window after the lamp's words
@@ -487,11 +487,6 @@ impl World {
         if line.source == LineSource::Reply {
             self.words_end(at_us, Some(kind));
         }
-    }
-
-    /// The lamp's sound playing: its words last at least this long.
-    pub fn playout(&mut self, _playout: &VoicePlayout, at_us: u64) {
-        self.words_end(at_us, None);
     }
 
     /// Sound extends the conversation only for the ask whose words the voice told.

@@ -441,6 +441,9 @@ pub(crate) struct Deed {
     /// As the model asked it, and what came of it.
     pub call: Call,
     pub result: Value,
+    /// The part actually heard of this refusal's answer, until its receipt
+    /// catches up. It expires and is forgotten with the call.
+    pub correction: Option<(u64, String, bool)>,
 }
 
 /// The last answer, and the last lines answered.
@@ -712,10 +715,33 @@ impl Held {
                 words: words.clone(),
                 call,
                 result,
+                correction: None,
             }));
             let over = did.len().saturating_sub(crate::OWN_MOST);
             did.drain(..over);
         }
+    }
+
+    /// The task reader and the voice may finish in either order. Keep the
+    /// voice's evidence on the exact calls that could need a second telling.
+    pub(crate) fn heard_refusal(&self, line: &str, heard: &(u64, String, bool)) {
+        if let Ok(mut did) = self.did.lock() {
+            for deed in did.iter_mut().filter(|d| {
+                d.line == line
+                    && d.call.name == crate::tasks::START_TASK
+                    && d.result["begun"] == false
+                    && d.result["reported_separately"] == true
+                    && d.result["state"] == "failed"
+            }) {
+                deed.correction = Some(heard.clone());
+            }
+        }
+    }
+
+    pub(crate) fn take_correction(&self, ask: &str, line: &str) -> Option<(u64, String, bool)> {
+        let mut did = self.did.lock().ok()?;
+        let deed = did.iter_mut().find(|d| d.ask == ask && d.line == line)?;
+        deed.correction.take()
     }
 
     /// What the last answers set, changed or ended, the newest last.
@@ -1635,6 +1661,7 @@ moving too, which makes a sound of its own. "
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            said_to: None,
             name_confirmed: false,
             seems_for_it: false,
             again: None,

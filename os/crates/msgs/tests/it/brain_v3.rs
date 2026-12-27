@@ -3168,7 +3168,7 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-control.service", ActFrom::Agent, true),
         ("pai-control.service", ActFrom::Talk, false),
         ("pai-control.service", ActFrom::App, true),
-        ("pai-voice.service", ActFrom::Talk, true),
+        ("pai-voice.service", ActFrom::Talk, false),
         ("pai-voice.service", ActFrom::App, false),
         ("pai-cloud.service", ActFrom::App, true),
         ("pai-cloud.service", ActFrom::Talk, false),
@@ -3898,4 +3898,40 @@ fn a_line_is_read_with_who_the_eyes_saw_saying_it() {
     };
     let seen = own.as_seen_in(&over);
     assert_eq!((seen.who, seen.face.as_deref()), (Some(3), Some("f3")));
+}
+
+#[test]
+fn said_to_is_optional_and_only_for_settled_lines_not_addressed_to_the_lamp() {
+    let mut v =
+        json!({"line":"l-7","called":{"open":false},"waited_ms":200,"at_us":5,"settled":true});
+    let check = |value: &Value| {
+        let verdict: CallVerdict = serde_json::from_value(value.clone()).unwrap();
+        verdict.check()
+    };
+    assert!(check(&v).is_ok());
+    for to in [
+        "person",
+        "phone",
+        "self",
+        "pet",
+        "radio",
+        "own",
+        "nobody",
+        "not_known",
+    ] {
+        v["said_to"] = json!(to);
+        let verdict: CallVerdict = serde_json::from_value(v.clone()).unwrap();
+        assert!(verdict.check().is_ok());
+        assert_eq!(serde_json::to_value(verdict).unwrap()["said_to"], to);
+    }
+    v["settled"] = json!(false);
+    assert!(check(&v).is_err());
+    v["settled"] = json!(true);
+    for kind in ["pause", "stop"] {
+        v["kind"] = json!(kind);
+        assert!(check(&v).is_err());
+    }
+    v["kind"] = Value::Null;
+    v["called"] = json!({"open":true,"why":"name"});
+    assert!(check(&v).is_err());
 }

@@ -379,12 +379,11 @@ impl ActAskReply {
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
     /// Its askers, as the kernel names them: the talker; a skill's run, whose step may be part of
     /// what a person asked for and has to know how it went; the door of computers and of agents;
-    /// `pai-tasks`, for an agent's work; and for what a person asks another way the voice's own
-    /// tools, the app's and the developer's bridge. Each for itself alone ([`Self::may_ask`]).
+    /// `pai-tasks`, for an agent's work; and for what a person asks another way the app
+    /// and the developer's bridge. Each for itself alone ([`Self::may_ask`]).
     pub const CALLERS: &[pai_bus::Writer] = &[
         pai_bus::Writer::new(Self::TALKER, "pai"),
         pai_bus::Writer::new(Self::SKILLS, "pai"),
-        pai_bus::Writer::new(Self::VOICE, "root"),
         pai_bus::Writer::new(Self::DOOR, "pai"),
         pai_bus::Writer::new("pai-tasks.service", "pai"),
         pai_bus::Writer::new(Self::APP, "pai"),
@@ -410,7 +409,6 @@ impl ActAskReply {
     pub const UPDATER: &str = "lamp-update.service";
     const TALKER: &str = "pai-mind.service";
     const SKILLS: &str = "pai-skills.service";
-    const VOICE: &str = "pai-voice.service";
     const DOOR: &str = "pai-control.service";
     const APP: &str = "pai-cloud.service";
     const BRIDGE: &str = "pai-bridge.service";
@@ -425,7 +423,6 @@ impl ActAskReply {
             None => true,
             Some(Self::TALKER) => from == ActFrom::Talk,
             Some(Self::SKILLS) => from == ActFrom::Skill,
-            Some(Self::VOICE) => from == ActFrom::Talk,
             Some(Self::DOOR) => {
                 matches!(from, ActFrom::App | ActFrom::Agent | ActFrom::Computer)
             }

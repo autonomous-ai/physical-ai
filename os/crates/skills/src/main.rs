@@ -5170,10 +5170,7 @@ fn peer_unit(stream: &UnixStream) -> (bool, Option<String>) {
         if start() != Some(before) {
             return (false, None);
         }
-        (
-            watch::from_the_voice(&cgroup),
-            pai_ipc::caller::unit_of(&cgroup),
-        )
+        (false, pai_ipc::caller::unit_of(&cgroup))
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -5381,8 +5378,7 @@ fn answer_call(
 /// pai-voice's calls to the skills (#10709 F4 F5) on the private
 /// `skills/call` ([`pai_ipc::skills_call`]): the voice's tool
 /// calls, its made runs and its stops, as it sent them on `call.sock`, with
-/// the answer line its socket gave as the reply. Only pai-voice's unit, as
-/// root, is taken ([`skills_call_callers`]), so every call is the voice's.
+/// the answer line its socket gave as the reply. Only the simulator can use this entry point.
 /// One call at a time, as the socket's listener answers. A body over the
 /// socket's line bound ([`pai_ipc::skills_call::MOST_CALL_BYTES`]) is the
 /// socket's cut line. `audio_authorize` and `audio_finish` stay on
@@ -5392,12 +5388,18 @@ fn serve_voice_calls(
     asks: Waking<ToolAsk>,
     audio: Arc<Mutex<Authority>>,
 ) -> io::Result<()> {
+    // No product process takes the old unrestricted route. Keep the
+    // same-user harness only where the virtual lamp explicitly allows it.
+    let callers = pai_skills::with_own_user(Vec::new());
+    if callers.is_empty() {
+        return Ok(());
+    }
     let mut server = pai_bus::service::Server::bind_private(
         bus,
         pai_ipc::skills_call::SKILLS_CALL,
         pai_ipc::skills_call::SKILLS_CALL_TYPE,
         "skills",
-        &skills_call_callers(),
+        &callers,
     )?;
     let bus = bus.clone();
     std::thread::Builder::new()
@@ -5439,15 +5441,6 @@ fn serve_voice_calls(
 /// `skills/call`'s refusal of the requested audio's own ops, which are the
 /// voice's socket receipts and stay on `call.sock`.
 const AUDIO_ON_THE_SOCKET: &str = "audio_authorize and audio_finish are taken on call.sock alone";
-
-/// Who may ask `skills/call`: pai-voice's unit, which runs as root. Off
-/// Linux and in the virtual lamp's container, this program's own user too,
-/// as [`skills_run_callers`]: no kernel names a unit there, and every call
-/// taken is the voice's (`voice` true in [`answer_call`]), as a socket peer
-/// is with `PAI_SKILLS_ANY_ASKER=on`. No product unit runs so.
-fn skills_call_callers() -> Vec<pai_bus::Writer> {
-    pai_skills::with_own_user(pai_ipc::skills_call::CALLERS.to_vec())
-}
 
 /// Listens on `dir/call.sock` as the actions part does: one line in
 /// (`{"op":"call","name":...,"args":{...}}`), one line out, the main loop

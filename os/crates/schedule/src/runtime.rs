@@ -627,7 +627,6 @@ const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-control.service", "pai"),
 ];
@@ -637,7 +636,6 @@ const CALLERS: &[Writer] = &[
     Writer::new("pai-mind.service", "pai"),
     Writer::new("pai-tasks.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
-    Writer::new("pai-voice.service", "root"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-control.service", "pai"),
     Writer::same_user(),

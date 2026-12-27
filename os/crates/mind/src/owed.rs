@@ -178,9 +178,11 @@ enum Of {
         store_id: String,
         id: u64,
         word: u64,
+        refused_ask: Option<String>,
         cause: Option<String>,
         /// Memory's id of who asked for it.
         person: Option<String>,
+        for_person: Option<String>,
     },
     /// The eyes: whether somebody whose face came from a photo may be remembered.
     Photo {
@@ -386,7 +388,7 @@ const WAITS: &str = "waits for your answer";
 /// Who does it: a skill or other work.
 fn by(skill: bool) -> &'static str {
     match skill {
-        true => "your skill",
+        true => "you yourself, by your skill",
         false => "your agent",
     }
 }
@@ -559,6 +561,20 @@ pub(crate) fn audience(person: Option<&str>, world: &Value, private: bool) -> Op
     }
 }
 
+/// A skill the lamp chose for somebody waits for them. A private
+/// room alone cannot identify them or give anyone permission to answer.
+fn listener_here(id: &str, world: &Value) -> bool {
+    world["people"]
+        .as_array()
+        .is_some_and(|people| matches!(people.as_slice(),[one] if one["person"]==id))
+}
+
+/// The room setting cannot identify a speaker. Only the person who
+/// spoke and is alone may hear a result the lamp chose for them.
+pub(crate) fn sole_speaker<'a>(speaker: Option<&'a str>, world: &Value) -> Option<&'a str> {
+    speaker.filter(|id| listener_here(id, world))
+}
+
 /// Whether the listener for this work is here. `Some(false)` permits just
 /// the status, without the person's words. `None` means the news waits.
 /// A question is for whoever gave the work: with others there and them not, it waits.
@@ -572,12 +588,19 @@ pub fn told_to(work: &TaskWork, world: &Value, private: bool) -> Option<bool> {
         )
         .then_some(true);
     }
+    if let Some(id) = &work.for_person {
+        return listener_here(id, world).then_some(true);
+    }
     audience(work.person.as_deref(), world, private)
 }
 
 impl Of {
     fn person(&self) -> Option<&str> {
         match self {
+            Self::Work {
+                for_person: Some(id),
+                ..
+            } => Some(id),
             Self::Waiting { person } | Self::Work { person, .. } | Self::Refused { person, .. } => {
                 person.as_deref()
             }
@@ -589,6 +612,10 @@ impl Of {
     fn present(&self, world: &Value, private: bool) -> bool {
         match self {
             Self::Schedule => true,
+            Self::Work {
+                for_person: Some(id),
+                ..
+            } => listener_here(id, world),
             // The question is for that very face: whoever stands there instead isn't in the photo.
             Self::Photo { face } => crate::photo::to_ask(world) == Some(*face),
             // A private room can't stand in for the owner who was there when we asked for the turn.
@@ -882,6 +909,11 @@ fn had_of(item: &Value, heard: &[HeardOf]) -> String {
             text if kind == WORK => {
                 let asked = item["asked"].as_str().unwrap_or_default();
                 let stands = item["stands"].as_str().unwrap_or_default();
+                let text = if text.is_empty() {
+                    item["why"].as_str().unwrap_or_default()
+                } else {
+                    text
+                };
                 format!(
                     "a {kind} they asked for, {}, {stands}: {}",
                     quoted(asked),
@@ -1175,8 +1207,29 @@ impl Mind {
     /// ([`HAD`]): of a telling that was cut, and of an answer made knowing it, once that is over.
     /// With no clear yes it is told: better once more than never.
     pub(crate) async fn had_it(&self, id: &str) -> bool {
-        let asked = self.owed.lock().ok().and_then(|owed| {
-            let owed = owed.iter().find(|owed| owed.request.id == id)?;
+        let asked = self.owed.lock().ok().and_then(|mut owed| {
+            let owed = owed.iter_mut().find(|owed| owed.request.id == id)?;
+            // A refusal may have arrived after the talk was told what was due.
+            // Submit the correction to the usual hearing check. The act of
+            // writing or even speaking an answer is no receipt by itself.
+            if let Of::Work {
+                refused_ask: Some(ask),
+                cause: Some(line),
+                ..
+            } = &owed.of
+                && let Some((written_us, words, cut)) = self.held.take_correction(ask, line)
+                && !owed
+                    .heard
+                    .iter()
+                    .any(|old| old.written_us == written_us && old.words == words)
+            {
+                owed.heard.push(HeardOf {
+                    written_us,
+                    words,
+                    cut,
+                    with: owed.all(),
+                });
+            }
             let to_ask = !owed.plain && owed.heard.len() > owed.judged;
             // Compare against the same result we gave the speaker. Its
             // progress preview would make the full result look like a second job.
@@ -1262,6 +1315,9 @@ impl Mind {
 
     /// The answer to `line` is over, and they heard these `words` of it, begun at `written_us`.
     pub(crate) fn owed_answered(&self, line: &str, heard: Option<(u64, String, bool)>) {
+        if let Some(words) = heard.as_ref() {
+            self.held.heard_refusal(line, words);
+        }
         let Ok(mut owed) = self.owed.lock() else {
             return;
         };
@@ -1312,6 +1368,19 @@ impl Mind {
                 }
             }
             let theirs = match (&one.of, to) {
+                (
+                    Of::Work {
+                        for_person: Some(id),
+                        ..
+                    },
+                    audience,
+                ) => {
+                    let by = match audience {
+                        To::Room => speaker.as_ref().and_then(|by| by.person.as_deref()),
+                        To::One(who) => who,
+                    };
+                    sole_speaker(by, &room) == Some(id.as_str())
+                }
                 (Of::Schedule, _) => true,
                 (_, To::Room) | (Of::Photo { .. }, _) => one.there(&room, true),
                 (
@@ -1518,10 +1587,19 @@ impl Mind {
                     store_id: now.store_id.clone(),
                     id: work.id,
                     word: *word,
+                    refused_ask: work.ask.clone().filter(|_| {
+                        *word == TaskWork::NEVER_BEGAN && work.status == WorkStatus::Failed
+                    }),
                     person: work.person.clone(),
+                    for_person: work
+                        .for_person
+                        .clone()
+                        .filter(|_| work.waits_with().is_none()),
                     cause: work.cause.clone(),
                 };
-                let theirs = work.person.is_some() || private;
+                let theirs = work.person.is_some()
+                    || (work.for_person.is_some() && work.waits_with().is_none())
+                    || private;
                 let mut item = work_item(work, theirs);
                 // What an agent asks is told to the letter, by the question's own number.
                 if theirs
@@ -3664,6 +3742,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_poem_waits_for_the_listener_without_inventing_a_request() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["The night train is the cheapest."])]);
+        let mut news = works(Some(3));
+        let work = &mut news.tasks[0];
+        work.cause = None;
+        work.person = None;
+        work.for_person = Some(ANA.into());
+        work.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        work.skill = Some("read-a-poem".into());
+        for others in [
+            json!([{}]),
+            json!([{"person":"somebody-else"}]),
+            json!([{"person":ANA},{}]),
+        ] {
+            let world = json!({"people":others,"voices_recent":0});
+            for private in [true, false] {
+                assert_eq!(told_to(work, &world, private), None);
+            }
+        }
+        news.check().unwrap();
+        ana_there(&room);
+        *room.world.lock().unwrap() = json!({"people":[{}],"voices_recent":0});
+        mind.work(&news);
+        assert!(room.asked.lock().unwrap().is_empty());
+        ana_there(&room);
+        mind.work(&news);
+        let ask = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &ask).await.said);
+        let told = model.asked()[0].messages.last().unwrap().to_string();
+        assert!(
+            told.contains("word for word") && told.contains("lamp chose") && !told.contains(ANA),
+            "{told}"
+        );
+    }
+
+    #[tokio::test]
     async fn a_requested_reading_reaches_the_voice_only_for_the_listener() {
         let (room, mind, model) = lamp(vec![Turn::says(&["The night train is the cheapest."])]);
         ana_there(&room);
@@ -3790,6 +3904,70 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn a_guest_arrives_after_the_lamp_offers_to_read_a_poem() {
+        let (room, mind, _) = lamp(Vec::new());
+        ana_there(&room);
+        let mut offered = works(None);
+        let poem = &mut offered.tasks[0];
+        poem.cause = None;
+        poem.person = None;
+        poem.for_person = Some(ANA.into());
+        poem.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        poem.skill = Some("read-a-poem".into());
+        poem.note = Some("x".repeat(299) + "…");
+        offered.check().unwrap();
+        *room.whole.lock().unwrap() = Some(json!({"id":12,"note":"private poem"}));
+        let call = crate::model::Call {
+            id: "c-1".into(),
+            name: crate::work::READ.into(),
+            args: json!({"number":12}),
+        };
+        for private in [false, true] {
+            room.private.store(private, Ordering::SeqCst);
+            for (people, speaker, heard) in [
+                (json!([{"person":ANA}]), Some(ANA), true),
+                (json!([{"person":ANA}]), None, false),
+                (json!([{"person":ANA}]), Some("p-fedcba9876543210"), false),
+                (json!([{"person":ANA},{}]), Some(ANA), false),
+                (json!([]), Some(ANA), false),
+            ] {
+                room.world.lock().unwrap()["people"] = people;
+                let told = mind
+                    .read_work("l-1", &call, speaker.map(str::to_owned), Some(&offered))
+                    .await;
+                assert_eq!(told["ok"], heard, "{told}");
+                assert_eq!(told["text"] == "private poem", heard);
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_caller_job_does_not_offer_a_private_poem_by_number() {
+        let mut news = works(None);
+        news.tasks[0].note = Some("x".repeat(299) + "…");
+        let mut poem = news.tasks[0].clone();
+        poem.id = 13;
+        poem.cause = None;
+        poem.person = None;
+        poem.for_person = Some(ANA.into());
+        poem.then = Some(pai_msgs::TaskAnswer::Summary);
+        poem.skill = Some("read-a-poem".into());
+        news.tasks.push(poem);
+        news.check().unwrap();
+        let news = Arc::new(news);
+        let world = json!({"people":[{"person":ANA},{}]});
+        let offered = crate::work::offer(
+            news.clone(),
+            &news.tasks,
+            To::One(Some(ANA)),
+            sole_speaker(Some(ANA), &world),
+        )
+        .unwrap();
+        assert_eq!(offered.tasks, news.tasks[..1]);
+        assert_eq!(news.tasks.len(), 2);
+    }
+
     /// "Read me the whole list": the model reads it by its number, for whoever asked for the work
     /// and nobody else.
     #[tokio::test]
@@ -3824,6 +4002,84 @@ mod tests {
             assert_eq!(told["ok"], ok, "{told}");
             assert_eq!(told["text"] == json!(note), ok);
             assert_eq!(told[GOES_ON] == true, ok);
+        }
+    }
+
+    #[test]
+    fn a_heard_correction_belongs_to_one_ask_and_is_forgotten_with_it() {
+        let (_, mind, _) = lamp(Vec::new());
+        let call = crate::model::Call {
+            id: "c-2".into(),
+            name: crate::tasks::START_TASK.into(),
+            args: json!({}),
+        };
+        let result = json!({"state":"failed", "reported_separately":true, "begun":false, "why":"folder_missing"});
+        mind.held
+            .did("l-2", 2, vec![("d-2-a1".into(), call, result)]);
+        mind.owed_answered("l-2", None);
+        assert!(mind.held.take_correction("d-2-a1", "l-2").is_none());
+        mind.owed_answered("l-2", Some((3, "I couldn't start.".into(), false)));
+        assert!(mind.held.take_correction("d-2-a2", "l-2").is_none());
+        assert!(mind.held.take_correction("d-2-a1", "l-1").is_none());
+        assert!(mind.held.take_correction("d-2-a1", "l-2").is_some());
+        assert!(mind.held.take_correction("d-2-a1", "l-2").is_none());
+        mind.owed_answered("l-2", Some((3, "I couldn't start.".into(), false)));
+        mind.held.forget_asked(4);
+        assert!(mind.held.take_correction("d-2-a1", "l-2").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_start_refusal_uses_the_correction_they_heard_in_either_order() {
+        for progress_first in [true, false] {
+            for (heard, reply, had) in [
+                ("It couldn't start. The folder is missing.", "yes", true),
+                ("I've started sorting them.", "no", false),
+            ] {
+                let (room, mind, model) = lamp(vec![
+                    Turn::says(&[reply]),
+                    Turn::says(&["The folder is missing."]),
+                ]);
+                ana_there(&room);
+                let mut now = works(Some(TaskWork::NEVER_BEGAN));
+                let job = &mut now.tasks[0];
+                job.status = WorkStatus::Failed;
+                job.why = Some("folder_missing".into());
+                job.note = None;
+                job.ask = Some("d-7-a1".into());
+                let request = crate::model::Call {
+                    id: "c-1".into(),
+                    name: crate::tasks::START_TASK.into(),
+                    args: json!({}),
+                };
+                let result = json!({"state":"failed", "reported_separately":true, "begun":false, "why":"folder_missing"});
+                mind.held
+                    .did("l-0", 1, vec![("d-7-a1".into(), request, result)]);
+                if progress_first {
+                    mind.work(&now);
+                }
+                mind.owed_answered("l-0", Some((1, heard.to_owned(), !had)));
+                if !progress_first {
+                    mind.work(&now);
+                }
+                assert!(room.told.lock().unwrap().is_empty());
+                let ask = room.asked.lock().unwrap()[0].clone();
+                let told = worded(&mind, &ask).await;
+                let questions = model.asked();
+                assert_eq!(questions[0].system, HAD);
+                let checked = json!(questions[0].messages).to_string();
+                assert!(
+                    checked.contains(heard) && checked.contains("folder_missing"),
+                    "{checked}"
+                );
+                assert_eq!(told.said, !had);
+                *room.end.lock().unwrap() = Some(if had {
+                    (Went::Dropped, Some(crate::moment::quiet::UNSAID))
+                } else {
+                    (Went::Did, None)
+                });
+                mind.work(&now);
+                assert_eq!(room.told.lock().unwrap().len(), 1);
+            }
         }
     }
 
@@ -4135,8 +4391,8 @@ mod tests {
             skill: Some("act-it-out".into()),
             ..of(None)
         };
-        let own = work_item(&skill, true).to_string();
-        assert!(own.contains("your skill") && !own.contains("agent"));
+        assert_eq!(work_item(&skill, true)["by"], "you yourself, by your skill");
+        assert_eq!(work_item(&of(None), true)["by"], "your agent");
         let never = TaskWork {
             status: WorkStatus::Failed,
             note: None,
