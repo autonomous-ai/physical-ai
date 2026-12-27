@@ -10485,7 +10485,10 @@ now, and every one whose newest answer is settled (`idle` with an answer,
 settled in an earlier boot cannot be dated, and is left out. A settled task
 leaves 30 minutes after its news was told (`now::TOLD_KEPT_MS`), and 2
 hours after it settled if it was never told (`now::SETTLED_KEPT_MS`),
-whichever comes first. Told means its telling played (`ack_speech`), or
+whichever comes first. One that waits for the person (`needs-input`, or a
+turn that ended with a question, [0.485](contract/0.485.md), which is given
+as `needs_input` too) isn't over and stays while it waits, told or not, so
+that "stop that job" finds it. Told means its telling played (`ack_speech`), or
 the voice said it in its own words (`told`), or its harness was closed
 after the telling (#1390). Told is read from the store (the observation's
 played speech or `told`, or the close record), so it holds across a restart

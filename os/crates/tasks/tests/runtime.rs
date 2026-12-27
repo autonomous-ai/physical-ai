@@ -2151,33 +2151,38 @@ fn without_progress_nothing_is_listed_the_topic_is_untouched_and_the_report_is_a
 /// The coordinator's lamp run on #4342: a task told before a restart of
 /// the tasks part is told after it too, from the store, and leaves 30
 /// minutes after its telling, not 2 hours after it settled. Its last step
-/// is gone with the memory it was in.
+/// is gone with the memory it was in. One that waits for the person with a
+/// question isn't over, and stays: their stop finds it there.
 #[test]
 fn tasks_now_a_task_told_before_a_restart_stays_told_and_leaves_thirty_minutes_after() {
-    let mut s = Running::with(false, true);
-    *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
-    let id = handed(&s);
-    let observation = read(&s, &id);
-    tell(&s, &id, observation);
-    assert_eq!(s.ask(json!({"op":"tasks_now"}))["tasks"][0]["told"], true);
-    s.stop();
-    s.start();
-    let again = s.ask(json!({"op":"tasks_now"}));
-    let task = &again["tasks"][0];
-    assert_eq!(
-        (&task["task"], &task["told"]),
-        (&id, &json!(true)),
-        "{again}"
-    );
-    assert_eq!(task["state"], "needs_input");
-    assert_eq!(task["last_step"], Value::Null);
-    // Thirty minutes after the telling, by the boot clock, across another
-    // restart: gone, well before the two hours.
-    s.stop();
-    s.clock.0.lock().unwrap().monotonic_ms += pai_tasks::now::TOLD_KEPT_MS;
-    s.start();
-    let gone = s.ask(json!({"op":"tasks_now"}));
-    assert_eq!(gone["tasks"], json!([]), "{gone}");
+    for (over, state) in [(true, "idle"), (false, "needs_input")] {
+        let mut s = Running::with(false, true);
+        s.counts.idle.store(over, Ordering::SeqCst);
+        *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
+        let id = handed(&s);
+        let observation = read(&s, &id);
+        tell(&s, &id, observation);
+        assert_eq!(s.ask(json!({"op":"tasks_now"}))["tasks"][0]["told"], true);
+        s.stop();
+        s.start();
+        let again = s.ask(json!({"op":"tasks_now"}));
+        let task = &again["tasks"][0];
+        assert_eq!(
+            (&task["task"], &task["told"]),
+            (&id, &json!(true)),
+            "{again}"
+        );
+        assert_eq!(task["state"], state);
+        assert_eq!(task["last_step"], Value::Null);
+        // Thirty minutes after the telling, by the boot clock, across another
+        // restart: gone, well before the two hours.
+        s.stop();
+        s.clock.0.lock().unwrap().monotonic_ms += pai_tasks::now::TOLD_KEPT_MS;
+        s.start();
+        let later = s.ask(json!({"op":"tasks_now"}));
+        let kept = later["tasks"].as_array().unwrap().len();
+        assert_eq!(kept, usize::from(!over), "{later}");
+    }
 }
 
 /// Every file under `dir`, read whole, for words that must not be there.

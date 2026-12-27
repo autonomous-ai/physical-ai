@@ -1035,6 +1035,22 @@ fn ended_asking(seen: &Observed) -> bool {
     seen.data.state == "idle" && seen.asks == Some(true)
 }
 
+/// Whether `task` waits for the person with the question its turn ended with: until they answer it or its
+/// stop is through.
+fn waits_at_its_end(task: &Task, now: &Clock) -> bool {
+    task.observations.last().is_some_and(ended_asking)
+        && (task.stop.is_some() || answerable(task, now).is_some())
+}
+
+/// How `task` stands by its settled `seen`, for every reader: a turn that ended with a question which still
+/// waits is no more over than one that asks in the middle of it.
+fn stands_as(task: &Task, seen: &Observed, now: &Clock) -> String {
+    match waits_at_its_end(task, now) {
+        true => "needs-input".to_owned(),
+        false => seen.data.state.clone(),
+    }
+}
+
 /// Whether `task` is over: settled, and not on a question, whose agent waits, at work or at the end of
 /// its turn.
 fn over(task: &Task) -> bool {
@@ -2437,6 +2453,9 @@ impl<P: Persistence> Engine<P> {
                     DispatchState::Cancelled => "cancelled",
                     DispatchState::Accepted => match latest {
                         Some(o) if stopped_by_person(&o.data) => "cancelled",
+                        Some(o) if ended_asking(o) && !task.taken_up && task.close.is_none() => {
+                            "question"
+                        }
                         Some(o) if settled(&o.data) => match o.data.state.as_str() {
                             "idle" => "answered",
                             "needs-input" => "question",
@@ -4506,7 +4525,7 @@ impl<P: Persistence> Engine<P> {
                 Some(Settled {
                     task_id: task.id,
                     engine: engine_of(task).bus_name(),
-                    state: newest.data.state.clone(),
+                    state: stands_as(task, newest, now),
                     ago_ms,
                 })
             })
@@ -4640,10 +4659,7 @@ impl<P: Persistence> Engine<P> {
             }
             (DispatchState::Uncertain | DispatchState::Pending, _) => WorkStatus::Unsure,
             // It ended its turn with a question: it goes on once that is answered.
-            (_, Some("idle"))
-                if task.observations.last().is_some_and(ended_asking)
-                    && (task.stop.is_some() || answerable(task, now).is_some()) =>
-            {
+            (_, Some("idle")) if waits_at_its_end(task, now) => {
                 waits_for = Some(WaitsFor::Person);
                 WorkStatus::Started
             }
@@ -4883,7 +4899,7 @@ impl<P: Persistence> Engine<P> {
                     | DispatchState::Uncertain => return None,
                     DispatchState::Accepted => match settled_seen {
                         Some(seen) if this_boot(&seen.observed) => {
-                            Some(State::of_settled(&seen.data.state))
+                            Some(State::of_settled(&stands_as(task, seen, now)))
                         }
                         Some(_) => return None,
                         None if watched_age(task, now).is_some() => None,
@@ -4987,7 +5003,7 @@ impl<P: Persistence> Engine<P> {
                     engine: engine_of(task).bus_name(),
                     target: alias_of(task).to_owned(),
                     watched,
-                    settled: newest.map(|seen| seen.data.state.clone()),
+                    settled: newest.map(|seen| stands_as(task, seen, now)),
                     settled_ago_ms,
                     told: told_at.is_some(),
                     // A telling that cannot be dated (an earlier boot) is
@@ -9975,6 +9991,29 @@ mod tests {
         // Stopped, it is closed at once, and by them.
         let (mut engine, id, word) = ended(Some(true));
         engine.work_told(STORE, id, word, &clock(12)).unwrap();
+        // Every reader has it as a question, an hour later too: the stop's list, the app's, the bus.
+        let hour = 13 + 3_600_000;
+        for at in [13, hour] {
+            assert_eq!(
+                engine.for_stop(&clock(at))[0].settled.as_deref(),
+                Some("needs-input")
+            );
+            let works = engine.works(&clock(at), None);
+            assert_eq!(works[0].state, Some(crate::works::State::NeedsInput));
+            let task = &engine.state.tasks[0];
+            let seen = task.observations.last().unwrap();
+            assert_eq!(stands_as(task, seen, &clock(at)), "needs-input");
+        }
+        assert_eq!(engine.action_states()[&id].0, "question");
+        // One known to ask nothing, or that nobody has read, is over for all of them.
+        for read in [None, Some(false)] {
+            let (engine, id, _) = ended(read);
+            assert_eq!(
+                engine.for_stop(&clock(13))[0].settled.as_deref(),
+                Some("idle")
+            );
+            assert_eq!(engine.action_states()[&id].0, "answered");
+        }
         let stopping = engine.stop_without_change(id).unwrap().unwrap();
         assert_eq!(stopping["stop"], crate::direct::STOPPING);
         engine.keep_stop(id, &clock(late)).unwrap();
