@@ -19,6 +19,15 @@ pub(super) struct Called {
     pub(super) began_us: u64,
 }
 
+/// What is known of a piece's voice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Known {
+    /// Its passing number.
+    Voice(u64),
+    /// It is like nobody's heard yet, and so none that has a number.
+    Nobodys,
+}
+
 /// Whose voice called the lamp and whose speaks since, as passing numbers (`voices/whose`): that two are plainly another's
 /// is told to the mind beside the words, and decides nothing here.
 #[derive(Default)]
@@ -29,10 +38,10 @@ pub(super) struct Voices {
     name_us: u64,
     /// Since when the piece sounds by which the caller is known, once that was asked.
     asked_us: Option<u64>,
-    caller: Option<u64>,
+    caller: Option<Known>,
     /// Whose the newest piece is that was told, and since when it sounds. Words go on while that is asked: it is nobody's
     /// voice in those after it.
-    now: Option<(u64, u64)>,
+    now: Option<(u64, Known)>,
 }
 
 /// How long a piece lasts that a voice is known by.
@@ -40,7 +49,7 @@ const PIECE_US: u64 = WhoseVoice::ASKED_SAMPLES as u64 * 1_000 / 16;
 
 impl Voices {
     /// Whose the piece since `since_us` is. One of the call before this one says nothing of this one.
-    pub(super) fn told(&mut self, of: Of, since_us: u64, voice: Option<u64>) {
+    pub(super) fn told(&mut self, of: Of, since_us: u64, voice: Option<Known>) {
         let Some(asked_us) = self.asked_us else {
             return;
         };
@@ -55,17 +64,21 @@ impl Voices {
 
     /// Whose the piece since `since_us` is, as it is known by now.
     pub(super) fn known_better(&mut self, since_us: u64, voice: Option<u64>) {
+        let voice = voice.map_or(Known::Nobodys, Known::Voice);
         if self.asked_us == Some(since_us) {
-            self.caller = voice;
+            self.caller = Some(voice);
         } else if (self.now).is_some_and(|(now_us, _)| now_us == since_us) {
-            self.now = voice.map(|voice| (since_us, voice));
+            self.now = Some((since_us, voice));
         }
     }
 
-    fn other(&self, voice: Option<u64>) -> Option<bool> {
-        self.caller
-            .zip(voice)
-            .map(|(caller, other)| caller != other)
+    /// Whether that is another voice than the caller's. Of two that are like nobody's nobody can tell: at a voice's second
+    /// piece it isn't plain yet that it is the first one's.
+    fn other(&self, voice: Option<Known>) -> Option<bool> {
+        match (self.caller?, voice?) {
+            (Known::Nobodys, Known::Nobodys) => None,
+            (caller, other) => Some(caller != other),
+        }
     }
 }
 
@@ -233,7 +246,9 @@ impl Ear {
         });
         let name = NameInLine {
             word,
-            before_other: self.voices.other(self.lines.first_voice()),
+            before_other: self
+                .voices
+                .other(self.lines.first_voice().map(Known::Voice)),
             after_other: after.map(|(other, _)| other),
             after_words: after.map(|(_, of)| of),
         };

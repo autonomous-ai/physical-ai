@@ -98,6 +98,7 @@ pub fn serve(
             let changed = whose.changed.into_iter();
             let answer = serde_json::json!(WhoseVoice {
                 voice: whose.voice,
+                like_nobodys: whose.like_nobodys,
                 changed: changed.map(|(of, voice)| VoiceOf { of, voice }).collect(),
             });
             // Whoever asked may be gone.

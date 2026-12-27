@@ -16,6 +16,14 @@ struct WithRadio {
 
 /// Tells the voices of this test apart, by the sound in the middle of what it is asked about.
 fn knows_the_voices(bus: &Bus) {
+    voices_answer(bus, |voice, _| serde_json::json!({"voice": voice}));
+}
+
+/// The same, answered by `answers`: what the sound is made of, and what is asked.
+fn voices_answer(
+    bus: &Bus,
+    answers: impl Fn(u8, &serde_json::Value) -> serde_json::Value + Send + 'static,
+) {
     let caller = Caller {
         pid: 1,
         uid: 0,
@@ -29,7 +37,7 @@ fn knows_the_voices(bus: &Bus) {
         while let Ok(request) = knows.recv(Duration::from_millis(20)) {
             let Some(mut request) = request else { continue };
             let sound = request.attachment(1 << 20).unwrap().unwrap();
-            let voice = serde_json::json!({"voice": sound[sound.len() / 2]});
+            let voice = answers(sound[sound.len() / 2], &request.body);
             if knows.reply(request, Ok(voice)).is_err() {
                 return;
             }
@@ -312,6 +320,42 @@ fn another_voice_after_the_callers_is_told_once_it_is_heard() {
             break;
         }
         with.says(&asked, Finished::No, None);
+    }
+}
+
+/// Somebody calls for the first time beside a radio: their voice is like nobody's heard yet and has no number, and the radio
+/// has one by its second piece. That it is another's than the caller's is known all the same. Not of two that have none.
+#[test]
+fn another_voice_is_known_before_the_caller_has_a_number() {
+    for numbered in [true, false] {
+        let mut with = WithRadio::new(if numbered {
+            "beside-new"
+        } else {
+            "beside-two-new"
+        });
+        voices_answer(&with.bus, move |voice, _| match voice {
+            RADIO if numbered => serde_json::json!({"voice": RADIO}),
+            _ => serde_json::json!({"like_nobodys": true}),
+        });
+        with.speaks(RADIO, 4_000);
+        with.calls(CALLER, 4_000);
+        let mut told = false;
+        for _ in 0..6 {
+            let asked = with.asked();
+            let name = asked.name_in_line.unwrap();
+            assert_ne!(
+                name.after_other,
+                Some(false),
+                "nobody has said that it is theirs"
+            );
+            told |= name.after_other == Some(true);
+            assert_ne!(name.before_other, Some(false));
+            if told {
+                break;
+            }
+            with.says(&asked, Finished::No, None);
+        }
+        assert_eq!(told, numbered);
     }
 }
 

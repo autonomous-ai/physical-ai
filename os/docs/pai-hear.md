@@ -120,7 +120,9 @@ as before. So is a line that is called, also if the call is known only after tha
 **Whose voice it is takes a moment to say,** and they speak on meanwhile. So a comparison goes to the mind with the words it was
 made in (`name_in_line.after_words`, [contract 0.495](contract/0.495.md)), and the mind tells its model that nobody knows yet whose voice the words after those
 are in. Said of "the latest voice", it made a radio's or a guest's first word behind the caller's the caller's own. An answer about
-a call before this one counts for nothing.
+a call before this one counts for nothing. Somebody who calls for the first time has no number yet. A radio that has one
+is another voice than theirs all the same, as theirs is like nobody's that has (`like_nobodys` of `voices/whose`). Of two that are like
+nobody's nobody can tell.
 
 **A voice that begins only after the call** is not there to be known as the name is heard. The words show it: at each pause
 the mind says whether they have finished, and also when somebody else has spoken on after them (`others_follow`, contract

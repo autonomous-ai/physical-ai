@@ -1101,6 +1101,9 @@ pub struct WhoseVoice {
     /// line with less than 1.2 s of speech.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u64>,
+    /// There is a print of it, and it is like nobody's heard yet: no `voice`, and yet known to be none of those that have one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub like_nobodys: bool,
     /// Of what was asked about before, by what the asker called it (`of` in the ask): whose voice that is by all that has been
     /// heard since, where another number was told of it, or none (contract 0.512).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

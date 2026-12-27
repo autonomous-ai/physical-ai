@@ -644,14 +644,16 @@ impl Ear {
                     for known in whose.changed {
                         self.known_better(known);
                     }
-                    let voice = whose.voice;
+                    let (voice, like_nobodys) = (whose.voice, whose.like_nobodys);
                     if of == Of::Line {
                         // Like nobody's, it is told as before.
                         if voice.is_some() {
                             self.known_better(VoiceOf { of: line, voice });
                         }
                     } else if self.lines.open() == Some(line.as_str()) {
-                        self.voices.told(of, since_us, voice);
+                        let known = voice.map(called_beside::Known::Voice);
+                        let nobodys = like_nobodys.then_some(called_beside::Known::Nobodys);
+                        self.voices.told(of, since_us, known.or(nobodys));
                     }
                 }
                 Heard::Word(word, why) => self.word_read(&line, &word, why),

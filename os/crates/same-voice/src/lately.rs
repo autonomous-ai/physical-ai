@@ -29,6 +29,8 @@ struct Heard {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Whose {
     pub voice: Option<u64>,
+    /// It could be held against the others, and is like none of them.
+    pub like_nobodys: bool,
     pub changed: Vec<(String, Option<u64>)>,
 }
 
@@ -73,6 +75,7 @@ impl Lately {
                 }
             }
         }
+        whose.like_nobodys = whose.voice.is_none();
         whose
     }
 
@@ -211,8 +214,12 @@ mod tests {
     fn a_voice_has_its_number_from_its_second_line_and_the_first_is_told_it_then() {
         let mut lately = Lately::default();
         let (one, two) = (|n| said(1, n, 0.6), |n| said(2, n, 0.6));
-        assert_eq!(lately.hear("a", one(1), 100), Whose::default());
-        assert_eq!(lately.hear("b", two(2), 200), Whose::default());
+        let alone = Whose {
+            like_nobodys: true,
+            ..Whose::default()
+        };
+        assert_eq!(lately.hear("a", one(1), 100), alone);
+        assert_eq!(lately.hear("b", two(2), 200), alone);
         assert_eq!(lately.voices(), 0, "a line alone is nobody's yet");
         let again = lately.hear("c", one(3), 300);
         assert_eq!(again.voice, Some(300));
