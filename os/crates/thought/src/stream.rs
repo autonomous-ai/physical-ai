@@ -2260,6 +2260,13 @@ impl Stream {
                 Some(work) if work.status == pai_msgs::WorkStatus::Failed && work.why.is_some() => {
                     return false;
                 }
+                Some(work) if work.status == pai_msgs::WorkStatus::Failed => {
+                    let fact = match work.untold {
+                        Some(pai_msgs::TaskWork::NEVER_BEGAN) => "never began",
+                        _ => "failed",
+                    };
+                    format!("{fact}, {}, your ask", start.skill)
+                }
                 Some(work) if work.status == pai_msgs::WorkStatus::Unsure => {
                     format!("start unconfirmed, {}, your ask", start.skill)
                 }
@@ -4506,6 +4513,30 @@ mod skill_progress {
         View {
             works: Some(works),
             ..View::default()
+        }
+    }
+
+    #[test]
+    fn the_first_report_of_a_skill_can_be_a_failure() {
+        for (status, untold, fact) in [
+            ("failed", Some(0), "never began"),
+            ("failed", Some(3), "failed"),
+            ("failed", None, "failed"),
+            ("stopped", None, "stopped"),
+            ("unsure", None, "start unconfirmed"),
+            ("started", None, "began"),
+        ] {
+            let mut stream = Stream::new(Scripted::new(vec![]), "opening".into());
+            stream.starting.push(Starting {
+                ask: "a-1".into(),
+                skill: "shopping".into(),
+                at_us: 1_000_000,
+            });
+            let v = view(json!({"status":status,"untold":untold}));
+            let first = stream.begun(&v, 5_000_000);
+            assert_eq!(first.len(), 1);
+            assert_eq!(first[0].went, format!("{fact}, shopping, your ask"));
+            assert!(stream.begun(&v, 6_000_000).is_empty());
         }
     }
 
