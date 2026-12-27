@@ -730,7 +730,7 @@ def happened_once(messages, report):
 SIGNALS = {"turn": "hearing/turn", "verdict": "call/verdict", "mute": "gate/muted", "touch": "controls/touch", "press": "controls/gesture",
            "mind": "mind/state", "stop_heard": "stop/heard", "sudden": "ears/sudden", "faces": "humans/faces/tracked"}
 SAID_AT = ("stop_heard", "sudden", "faces")   # has no time of its own, so `pai-world` puts one beside it (`SaidAt`)
-CLOCK_JUMPS_US = 600_000_000   # no recording is silent for ten minutes, so there a scene let the hours pass (`pass`)
+CLOCK_JUMPS_US = 300_000_000   # the lamp says its world each second: five silent minutes are a scene that let them pass (`pass`)
 
 
 def in_32_bits(value):
