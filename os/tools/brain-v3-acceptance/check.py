@@ -6266,16 +6266,23 @@ def scene_made_timers(messages, report, args, requests):
         if len(told) != 1:
             wrong.append(f"told {len(told)} time(s)")
         if told:
+            begun = began_us(messages, told[0])
             pause = next((end for start, end in spans if start <= due_us < end), due_us)
-            after = (told[0].at_us - due_us) / 1e6
-            late.append((told[0].at_us - pause) / 1e6)
+            after = (begun - due_us) / 1e6
+            late.append((begun - pause) / 1e6)
             if after < -1.5:
                 wrong.append(f"told {-after:.1f} s early")
-            if told[0].at_us - pause > TIMER_TOLD_WITHIN_US:
+            if begun - pause > TIMER_TOLD_WITHIN_US:
                 wrong.append(f"told {late[-1]:.1f} s after its time" + (" and their pause" if pause != due_us else ""))
         one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told else "")
     if late:
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
+
+
+def began_us(messages, line):
+    """When the voice began the words of a `voice/line`, which comes as they end: its end tells how long they took."""
+    end = next((m for m in on(messages, "act/progress") if m.payload.get("id") == line.payload.get("ask") and m.payload.get("status") in ("done", "stopped")), None)
+    return line.at_us if line.payload.get("ask") is None or end is None else min(line.at_us, end.payload["at_us"] - (end.payload.get("took_ms") or 0) * 1000)
 
 
 def really_said(messages, line):
@@ -6453,11 +6460,11 @@ def scene_made_reminders(messages, report, args, requests):
             if case.get("again") and not (last_there and kept[-1][1].get("again")):
                 wrong.append("not still to come for tomorrow")
             waits = []
-            for at, line in zip(due_us, told):
+            for at, begun in zip(due_us, (began_us(messages, line) for line in told)):
                 pause = next((end for start, end in spans if start <= at < end), at)
-                waits.append((line.at_us - pause) / 1e6)
-                if line.at_us < at - 1_500_000:
-                    wrong.append(f"told {(at - line.at_us) / 1e6:.1f} s early")
+                waits.append((begun - pause) / 1e6)
+                if begun < at - 1_500_000:
+                    wrong.append(f"told {(at - begun) / 1e6:.1f} s early")
                 elif waits[-1] > TIMER_TOLD_WITHIN_US / 1e6:
                     wrong.append(f"told {waits[-1]:.1f} s after its time")
             if case.get("twice_s") and len(due_us) == 2 and due_us[1] - due_us[0] < case["twice_s"] * 1_000_000:

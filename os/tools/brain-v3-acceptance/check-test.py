@@ -3340,17 +3340,20 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
 
 def restarts_test():
     """The kinds with a restart: they show nothing unless the program did start again."""
-    def timer(boots=(1, 2), times=1):
+    def timer(boots=(1, 2), times=1, line=(35.0, 0)):
         r = Recording().world(4.0)
         for n in range(14, 60):
             items = [{"text": "tea", "set_unix_ms": 0, "due_unix_ms": 20000}] if n < 34 else []
             r.add(float(n), "schedule/next", {"items": items, "more": 0})
             r.rows[-1]["header"]["boot"] = f"b{boots[n > 30]}"
-        r.add(35.0, "voice/line", {"text": "Your tea timer is done.", "by": "lamp"})
+        r.add(line[0], "act/progress", {"id": "s-1", "status": "done", "kind": "speech", "what": "say", "at_us": int(line[0] * S), "took_ms": line[1]})
+        r.add(line[0], "voice/line", {"text": "Your tea timer is done.", "by": "lamp", "ask": "s-1"})
         r.files = {"cases.json": json.dumps({"cases": [{"timer": "tea", "seconds": 20, "set_s": 14, "off": False, "restarted": {"schedule/next": times}}]})}
         return r.world(59.0).run("made-timers-restarted", "--cases", "{dir}/cases.json")
     expect("made-timers-restarted: told after a restart passes", timer(), 0, "CASE ok tea: told once")
     expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
+    expect("made-timers: three told in one breath began in time", timer(line=(47.0, 6000)), 0, "CASE ok tea: told once, 7.0 s after its time")
+    expect("made-timers: words begun late are late", timer(line=(47.0, 1000)), 1, "CASE bad tea: told 12.0 s after its time")
     expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
 
     def one_gone(gone="pai-light", lima=True, blue=True, still=False, ran=True, rings=None, back_s=0, again_s=None, may=None, heard=()):
