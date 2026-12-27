@@ -206,6 +206,12 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
   whether they have finished. If they go on, that reading is let go and the next pause begins another. Once it is there
   and they still pause, the open line comes again with it, for the same `until_us` ([contract 0.361](contract/0.361.md)),
   so that an answer is begun on the words that count.
+- **A line heard by the better reader from the start** has two connections. One is asked for its words at every pause, and so
+  settles them piece by piece: "Get me. I scream." The other hears the line in one piece, settles by itself in the quiet,
+  and its words are the line's. Once it has all they said by a pause, and has other words than the pieces, the open line comes
+  again with them in the same way, called or not. So whoever judges whether they have finished goes by the words
+  the line will have: of 296 lines with a pause inside, 205 had other words at their end than were judged at the last
+  pause, and one whole request stood for 10 s as unfinished (the lamp, 28 Dec). Nothing more is asked of anybody for it.
 - **A sure opening name** belongs to the recording, including the whole reread. A line that already says
   Lamp stands. Otherwise the same reader of opening addresses as in the judge replaces just the name.
   When the whole greeting was written as one word, the word needs its own punctuation and agreement
