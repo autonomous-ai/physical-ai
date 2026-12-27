@@ -761,9 +761,10 @@ impl Mind {
         if self.tasks.is_some() {
             open.extend(self.agents_ask(line, person.as_deref(), world.as_ref()));
         }
+        let links = self.readbacks.lock().expect("readbacks");
         open.sort_by_key(|asked| {
             let theirs = asked.whose.words(line, person.as_deref(), world.as_ref());
-            let last_us = asked.last_us(&own, now_us);
+            let last_us = asked.last_us(&own, now_us, &links);
             (theirs.is_none(), std::cmp::Reverse(last_us))
         });
         open

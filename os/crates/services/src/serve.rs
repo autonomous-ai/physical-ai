@@ -3,6 +3,7 @@
 //! call. Each takes one JSON line and answers one, and each refuses any
 //! other peer before reading its line (by `SO_PEERCRED` and its cgroup, as
 //! setup's keys helper does).
+mod questions;
 use crate::catalog::{self, Method};
 use crate::mail::{self, Failure, Mail, MailAsk, MailItem, Pick};
 use crate::mcp::{self, Client, Endpoint};
@@ -342,6 +343,8 @@ pub struct Services<H, M> {
     /// its send, whoever confirms it, counts against the skills' bounds
     /// ([`skill_writes::Ledger`]).
     run_held: Mutex<Option<(String, String)>>,
+    questions: questions::Questions,
+    private_room: bool,
     /// The fixed-write runs that sent, the latest [`FIXED_RUNS_KEPT`]: one
     /// send a run.
     fixed_runs: Mutex<std::collections::VecDeque<String>>,
@@ -489,6 +492,8 @@ impl<H: Http, M: Mail> Services<H, M> {
             signed_out: AtomicBool::new(false),
             skill_send: Mutex::new(()),
             run_held: Mutex::new(None),
+            questions: questions::Questions::default(),
+            private_room: false,
             fixed_runs: Mutex::new(std::collections::VecDeque::new()),
             desk: Desk::default(),
             skill_secrets: None,
@@ -584,6 +589,12 @@ impl<H: Http, M: Mail> Services<H, M> {
         self
     }
 
+    /// The same room as services/change. Without it there is no one to approve a change.
+    pub fn in_private_room(mut self, private: bool) -> Self {
+        self.private_room = private;
+        self
+    }
+
     /// Whether a peer in `cgroup` is `pai-control` on the tools' door:
     /// then [`Self::run_tool`] answers it.
     pub fn run_caller(&self, door: Door, cgroup: &str) -> bool {
@@ -671,6 +682,11 @@ impl<H: Http, M: Mail> Services<H, M> {
     async fn run_tool_answer(&self, line: &str) -> Value {
         let refused = |why: &str| json!({"ok": false, "error": why});
         let line = line.trim_end_matches(['\r', '\n']);
+        let call = serde_json::from_str::<Value>(line).unwrap_or_default();
+        // Only pai-control can put anything outside args. Never take an answer from a script.
+        if call["op"] == "answer_person" {
+            return self.finish_question(&call).await;
+        }
         let (name, args) = match parse_tool(line) {
             Ok(call) => call,
             Err(why) => return refused(&why),
@@ -678,20 +694,17 @@ impl<H: Http, M: Mail> Services<H, M> {
         if name != tools::READ && name != tools::WRITE {
             return refused(RUN_READS_AND_WRITES_ONLY);
         }
-        let skill = serde_json::from_str::<Value>(line)
-            .ok()
-            .and_then(|call| call.get("skill").and_then(Value::as_str).map(str::to_owned))
+        let skill = call["skill"]
+            .as_str()
+            .map(str::to_owned)
             .filter(|skill| skill_writes::skill_name_ok(skill));
         let Some(skill) = skill else {
             return refused("the call names no skill");
         };
         // A skill's fixed write run through the lamp's agent: pai-control
         // minted its token for that write and says so with the run's id.
-        if let Some(run) = serde_json::from_str::<Value>(line)
-            .ok()
-            .and_then(|call| call.get(skill_writes::FIXED_WRITE_RUN).cloned())
-        {
-            return match self.run_fixed_write(&name, &skill, &run, &args).await {
+        if let Some(run) = call.get(skill_writes::FIXED_WRITE_RUN) {
+            return match self.run_fixed_write(&name, &skill, run, &args).await {
                 Ok(result) => json!({"ok": true, "result": result}),
                 Err(why) => refused(&why),
             };
@@ -711,6 +724,12 @@ impl<H: Http, M: Mail> Services<H, M> {
             tools::READ => self.read(&args, Asker::Skill).await,
             tools::WRITE if args.get("send_id").is_some() || args.get("said").is_some() => {
                 Err(RUN_PREPARES_ONLY.into())
+            }
+            tools::WRITE if call["ask_person"] == true => {
+                return match self.prepare_question(&call, &skill, &args).await {
+                    Ok(answer) => answer,
+                    Err(not) => refused(&not.why),
+                };
             }
             tools::WRITE if self.desk.waiting_at(Instant::now()) => Err(RUN_WRITE_WAITS.into()),
             tools::WRITE => match self.write_for(&args, Some(&skill)).await {
@@ -872,6 +891,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             },
             Admin::Wipe => {
                 self.desk.forget(None);
+                self.questions.forget(None);
                 // A sign-out, an unpairing or a reset: no skill's write
                 // goes until a service is linked again, even if the wipe
                 // fails (`pai-cloud` asks again while signed out).
@@ -886,6 +906,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             }
             Admin::Remove(code) => {
                 self.desk.forget(Some(&code));
+                self.questions.forget(Some(&code));
                 // Unlinking takes back every yes to a skill's write to it.
                 if skill_writes::Approvals::new(&self.store.0)
                     .revoke_service(&code)
@@ -2062,6 +2083,15 @@ impl<H: Http, M: Mail> Services<H, M> {
         let pending = pending.ok_or(
             "nothing is waiting to be sent: it was cancelled, already sent or over two minutes old",
         )?;
+        self.confirmed(args, pending, run_skill).await
+    }
+
+    async fn confirmed(
+        &self,
+        args: &Value,
+        pending: writes::Pending,
+        run_skill: Option<String>,
+    ) -> Result<Value, NotDone> {
         // Compared as linked, by any name [`Self::named`] reads as its service.
         let asked = args.get("service").and_then(Value::as_str);
         let code = |asked: &str| self.named(asked).map(|service| service.code);
@@ -3001,6 +3031,74 @@ pub(crate) mod tests {
 
     fn run_line(name: &str, args: Value) -> String {
         json!({"op":"call","name":name,"args":args,"skill":"mail-count"}).to_string()
+    }
+
+    #[test]
+    fn two_skill_questions_have_independent_single_use_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut services = services(dir.path(), "[]");
+        let link = |password: &str| {
+            set_line(
+                "gmail",
+                json!({"auth_type":"pat","api_key":password,"credentials":{"email":"me@home.test"}}),
+            )
+        };
+        run(services.admin(&link("goodpassword")));
+        let ask = |id: &str, address: &str| {
+            json!({"op":"call","name":"service_write",
+            "run":id,"skill":"mail-count","ask_person":true,
+            "args":{"service":"gmail","action":"send_mail","to":[address],
+                "subject":"Dinner","text":"Home by 7","yes":true,"op":"answer_person"}})
+            .to_string()
+        };
+        let first = ask("task-1", "one@home.test");
+        assert_eq!(run(services.run_tool(&first))["error"], "not_the_owner");
+        services.private_room = true;
+        let prepare = |line: &str| {
+            let reply = run(services.run_tool(line));
+            assert_eq!(reply["ok"], true, "{reply}");
+            assert_eq!(reply["result"]["held"], true);
+            assert!(reply["result"].get("receipt").is_none());
+            assert!(reply["result"].get("send_id").is_none());
+            reply
+        };
+        let answer = |id: &str, reply: &Value, yes: bool| {
+            json!({
+                "op":"answer_person","skill":"mail-count","run":id,"yes":yes,
+                "receipt":reply["question"]["receipt"],
+                "sha256":read_back_sha256(reply["result"]["read_back"].as_str().unwrap())
+            })
+        };
+        let finish = |answer: &Value| run(services.run_tool(&answer.to_string()));
+        let a = prepare(&first);
+        let b = prepare(&ask("task-2", "two@home.test"));
+        assert_eq!(b["question"]["goes_to"], json!(["two@home.test"]));
+        assert_eq!(services.run_waiting(Instant::now())["waiting"], Value::Null);
+        assert_eq!(finish(&answer("task-2", &a, true))["ok"], false);
+        assert!(services.mail.sent.lock().unwrap().is_empty());
+        let yes = answer("task-2", &b, true);
+        assert_eq!(finish(&yes)["result"]["sent"], true);
+        assert_eq!(finish(&yes)["ok"], false);
+        assert_eq!(
+            finish(&answer("task-1", &a, false))["result"]["cancelled"],
+            true
+        );
+        assert_eq!(finish(&answer("task-1", &a, true))["ok"], false);
+        // A different readback, a silent expiry and a replaced link all send nothing.
+        let mut wrong = answer("task-1", &prepare(&first), true);
+        wrong["sha256"] = yes["sha256"].clone();
+        assert_eq!(finish(&wrong)["error"], RUN_NOT_SAID);
+        let late = answer("task-1", &prepare(&first), true);
+        services.questions.expire();
+        assert_eq!(finish(&late)["ok"], false);
+        let changed = answer("task-1", &prepare(&first), true);
+        let mut replaced = services.store.load("gmail").unwrap();
+        replaced.api_key = "relinked".into();
+        services.store.keep(&replaced).unwrap();
+        assert_eq!(finish(&changed)["error"], LINK_CHANGED);
+        let sent = services.mail.sent.lock().unwrap();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, ["two@home.test"]);
     }
 
     /// #6432: a skill's run reads as a made skill's read is quoted (a
