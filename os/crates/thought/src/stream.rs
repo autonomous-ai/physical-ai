@@ -734,6 +734,8 @@ pub struct Said {
     pub ask: Option<String>,
     /// Whether they were the lamp's own, and not ones a skill or a computer had it say.
     pub own: bool,
+    /// It told a timer or a reminder that somebody had set, and not to an empty room.
+    pub due: bool,
 }
 
 impl Said {
@@ -752,6 +754,7 @@ impl Said {
                 pai_msgs::LineBy::Skill => by_mind,
                 pai_msgs::LineBy::Computer => false,
             },
+            due: line.own == Some(pai_msgs::OwnLine::Reminder),
         }
     }
 }
@@ -885,6 +888,9 @@ impl Happening {
         }
     }
 }
+
+/// Behind a timer's or a reminder's line that sounded to its end, in the thinking's list.
+const TOLD_THEM: &str = " (the timer or reminder they had set: they have been told now)";
 
 /// How long the notes the stream wrote are told in each moment, so it doesn't write the same one
 /// again (the PM's 13:46 on #12464: 97 notes in 10 minutes in an empty room).
@@ -1776,6 +1782,8 @@ pub struct Stream {
     spoke_us: Option<u64>,
     /// Whether those words were its own ([`Said::own`]).
     spoke_own: bool,
+    /// The scheduled call that nobody has answered, as this look has it ([`Stream::unanswered`]): a sleeper hasn't been told.
+    unanswered_call: Option<u64>,
     /// The latest scheduled call a step has asked to repeat. A step that
     /// chooses to wait leaves the same observation for the next one.
     called_again_us: u64,
@@ -1973,6 +1981,7 @@ impl Stream {
             words_us: None,
             spoke_us: None,
             spoke_own: false,
+            unanswered_call: None,
             called_again_us: 0,
             heard_us: None,
             once: Vec::new(),
@@ -2703,7 +2712,12 @@ impl Stream {
                     }
                     let ends = by_both_ends(heard).filter(|_| !said.cut);
                     let heard = ends.unwrap_or_else(|| quoted(heard));
-                    let told = pai_mind::held::you_said(&heard, &quoted(unheard), said.cut);
+                    let mut told = pai_mind::held::you_said(&heard, &quoted(unheard), said.cut);
+                    // As any other of its lines it left the thinking with half of it: "the oven timer rang" went on in its
+                    // notes, and 39 s later it told them once more (#13006, 27 Dec).
+                    if said.due && !said.cut && self.unanswered_call != Some(said.at_us) {
+                        told.push_str(TOLD_THEM);
+                    }
                     Line {
                         came_to: vec![(String::new(), 1)],
                         ..line(told)
@@ -2878,6 +2892,16 @@ impl Stream {
         .then_some(*at)
     }
 
+    /// The scheduled call of `call_us` woke nobody: it stays a line of the lamp's that nobody has answered.
+    fn nobody_had(&mut self, call_us: u64) {
+        for past in &mut self.past {
+            if let What::Said(said) = &mut past.what {
+                said.due &= said.at_us != call_us;
+            }
+        }
+        self.spoke_own |= self.spoke_us == Some(call_us);
+    }
+
     /// The whole moment the model is told.
     fn moment(&self, cause: Cause, view: &View, now_us: u64, shown: usize) -> String {
         let mut text = format!("A new moment ({}).\n", cause_name(cause));
@@ -3003,7 +3027,8 @@ impl Stream {
             let when = ago(now_us.saturating_sub(said));
             let last = self.heard_us.is_none_or(|heard| heard < said);
             // Nobody owes an answer to a timer's line or to one a computer had it read out.
-            text.push_str(&match (self.spoke_own, last) {
+            let own = self.spoke_own || self.unanswered_call == Some(said);
+            text.push_str(&match (own, last) {
                 (true, true) => format!("You spoke last, {when}, and nobody has answered yet.\n"),
                 (true, false) => format!(
                     "You spoke {when}, and nobody has answered yet: what you heard since wasn't said to you.\n"
@@ -3904,13 +3929,19 @@ impl Stream {
         let mut out = Vec::new();
         // The lamp's own lines are kept awake or not (it answers its name asleep too).
         let mut fresh = fresh;
-        for said in std::mem::take(&mut fresh.said) {
+        for mut said in std::mem::take(&mut fresh.said) {
+            said.due &= !view.nobody_here;
+            // Called once more, a sleeper hadn't had the call before.
+            if let Some(call) = self.unanswered_call.take_if(|_| said.due) {
+                self.nobody_had(call);
+            }
             if self.spoke_us <= Some(said.at_us) {
                 self.spoke_us = Some(said.at_us);
-                self.spoke_own = said.own;
+                self.spoke_own = said.own && !said.due;
             }
             self.happens(now_us, said.at_us, What::Said(said));
         }
+        self.unanswered_call = self.unanswered(view, now_us);
         self.cut.extend(std::mem::take(&mut fresh.cut));
         while self.cut.len() > pai_mind::LINES_KEPT {
             self.cut.pop_front();
@@ -4251,6 +4282,8 @@ impl Stream {
                                 return false;
                             };
                             self.called_again_us = at;
+                            // Until the next one sounds they sleep on.
+                            self.nobody_had(at);
                             action.args.clear();
                             action
                                 .args
