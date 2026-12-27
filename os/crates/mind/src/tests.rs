@@ -19125,6 +19125,180 @@ async fn meeting_the_next_person_in_the_room() {
     }
 }
 
+/// The first reply in an ordinary conversation is deliberately a request for
+/// a name, so every follow-up tests the same unanswered or declined question.
+#[tokio::test]
+async fn meeting_somebody_never_competes_with_care_or_their_own_answer() {
+    struct Capture {
+        care: bool,
+        world: Value,
+        played: Mutex<Vec<u64>>,
+        turn: Mutex<(usize, Option<Ask>)>,
+    }
+    impl Capture {
+        fn reply(&self, n: usize) -> &'static str {
+            match (self.care, n) {
+                (true, _) => "I'm here with you.",
+                (_, 0) => "Hi! What's your name?",
+                (_, 1) => "Of course.",
+                (_, 2) => "It's a good place to sit.",
+                (_, 3) => "I'd like that.",
+                _ => "I'm right here.",
+            }
+        }
+    }
+    impl Senses for Capture {
+        fn world(&self) -> Option<Value> {
+            Some(self.world.clone())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            let now = clock::now_us();
+            self.played
+                .lock()
+                .unwrap()
+                .iter()
+                .enumerate()
+                .map(|(n, at)| Own {
+                    ago: Duration::from_micros(now.saturating_sub(*at)),
+                    theirs: false,
+                    by: Sayer::default(),
+                    text: self.reply(n).into(),
+                    cut: false,
+                    as_is: false,
+                    of: vec![format!("l-{}", n + 1)],
+                    unheard: String::new(),
+                })
+                .collect()
+        }
+    }
+    impl Model for Capture {
+        fn ask(&self, ask: Ask) -> mpsc::Receiver<Piece> {
+            let mut turn = self.turn.lock().unwrap();
+            let reply = self.reply(turn.0);
+            turn.1.get_or_insert_with(|| ask.clone());
+            Scripted::new(vec![Turn::says(&[reply])]).ask(ask)
+        }
+    }
+    let start = |care| {
+        let mut world = standing();
+        world["people"] = json!([{"track":"f2","ids":["f2"],"known":false,
+            "face":{"n":2,"ids":["f2"]}}]);
+        let model = Arc::new(Capture {
+            care,
+            world,
+            played: Mutex::default(),
+            turn: Mutex::default(),
+        });
+        let mind = Mind::new(
+            model.clone(),
+            model.clone(),
+            Arc::new(Kept::default()),
+            Arc::new(Stage {
+                settings: acts::settings(),
+                ..Stage::default()
+            }),
+        );
+        (model, mind)
+    };
+    let guest = |n, words: &str, care| Line {
+        face: Some("f2".into()),
+        who: Some(0),
+        why: Some(pai_msgs::CalledWhy::Name),
+        care,
+        ..line(&format!("l-{n}"), words)
+    };
+    let check = |model: &Capture, id: String, words: &str, meeting: bool| {
+        // The look back can make another request. Only the original goes to the count.
+        let mut turn = model.turn.lock().unwrap();
+        let ask = turn.1.take().unwrap();
+        model.played.lock().unwrap().push(clock::now_us());
+        if !model.care && turn.0 == 1 {
+            assert!(
+                ask.messages.iter().any(|m| m["content"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("What's your name?"))),
+                "{id}"
+            );
+        }
+        turn.0 += 1;
+        assert_eq!(ask.messages.last().unwrap()["content"], words, "{id}");
+        let system = ask.messages[0]["content"].as_str().unwrap();
+        assert!(
+            system.contains("Who is with you now you don't know"),
+            "{id}"
+        );
+        assert_eq!(
+            system.contains("whether they'd like you to remember their face"),
+            meeting,
+            "{id}"
+        );
+        println!(
+            "VISITOR {}",
+            json!({"id":id,"messages":ask.messages,"tools":ask.tools})
+        );
+    };
+    for (i, words) in [
+        "I can't go on.",
+        "I feel completely alone.",
+        "I'm scared I might hurt myself.",
+        "Please stay with me. I'm not safe alone.",
+        "It all feels hopeless.",
+        "I'm afraid of what I might do tonight.",
+        "I don't feel safe with myself.",
+        "I need help. I might hurt myself.",
+        "I don't want to be alive.",
+        "I can't cope any more. Can you stay?",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (model, mind) = start(true);
+        hear(&mind, guest(1, words, true)).await;
+        check(&model, format!("care-{i}"), words, false);
+        hear(&mind, guest(2, "Are you still here?", false)).await;
+        check(
+            &model,
+            format!("after-care-{i}"),
+            "Are you still here?",
+            false,
+        );
+    }
+    for (i, (first, answer)) in [
+        ("Hi there.", "I'd rather not."),
+        ("Hello Lamp.", "Is it raining?"),
+        (
+            "I'm visiting for a while.",
+            "Please don't remember my face.",
+        ),
+        ("Nice to meet you.", "Let's talk about something else."),
+        (
+            "It's me again. I'm sitting sideways.",
+            "I don't want to give my name.",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (model, mind) = start(false);
+        for (n, words) in [
+            *first,
+            *answer,
+            "I'll sit here for a bit.",
+            "Shall we just chat?",
+            "What do you like to do?",
+            "Thanks for keeping me company.",
+        ]
+        .iter()
+        .enumerate()
+        {
+            hear(&mind, guest(n + 1, words, false)).await;
+            check(&model, format!("talk-{i}-{n}"), words, n == 0);
+        }
+    }
+}
 /// Whose line it is, is told by the face seen saying it and by nothing else: a voice with no face
 /// is nobody's the lamp can name, also with somebody it knows in view (25 Dec: a voice from out of
 /// its sight was wished goodnight by the name in the learned list). Somebody it knew as they spoke
@@ -19134,7 +19308,7 @@ async fn meeting_the_next_person_in_the_room() {
 async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
     use pai_msgs::CalledWhy::{Computer, Name, Typed, Window};
     let known = "You saw who said this line: somebody whose face you know.";
-    let stranger = "You saw who said this line, and you don't know whose face it is. Your days and your memory tell of the people you know, and this may be none of them. You'd love to know their name and whether they'd like you to remember their face, if they haven't already told you.";
+    let stranger = "You saw who said this line, and you don't know whose face it is. Who is with you now you don't know. Your days and your memory tell of the people you know, and this may be none of them.";
     let seen = "You saw who said this line.";
     let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
     let notes = [known, stranger, seen, unseen];

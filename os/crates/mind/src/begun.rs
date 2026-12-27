@@ -974,7 +974,19 @@ impl Mind {
             false => Vec::new(),
         };
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
-        system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
+        let (identity, curiosity) =
+            crate::speaker(&line.line, line.face.as_deref(), line.why, world);
+        system.push_str(identity);
+        // A conversation already under way carries the person's own words,
+        // including a name or a refusal. Only a new speaker is an introduction.
+        if spoke
+            && !curiosity.is_empty()
+            && !own
+                .iter()
+                .any(|earlier| earlier.theirs && earlier.by.is(&now, world) == Some(true))
+        {
+            system.push_str(curiosity);
+        }
         system.push_str(&hard);
         let told = (left.held.as_ref()).is_some_and(|cut| cut.tells_the_sound(line.was.as_ref()));
         system.push_str(&over_note(line, told));

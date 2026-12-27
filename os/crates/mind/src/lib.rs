@@ -408,14 +408,28 @@ fn who_note(
     why: Option<pai_msgs::CalledWhy>,
     world: Option<&Value>,
 ) -> &'static str {
+    speaker(id, face, why, world).0
+}
+
+/// A fact for every turn and, separately, what the lamp would like to
+/// learn in an ordinary introduction. A reply in care needs only the fact.
+fn speaker(
+    id: &str,
+    face: Option<&str>,
+    why: Option<pai_msgs::CalledWhy>,
+    world: Option<&Value>,
+) -> (&'static str, &'static str) {
     use pai_msgs::CalledWhy::{Computer, Typed};
     if matches!(why, Some(Computer | Typed)) {
-        return "";
+        return ("", "");
     }
     let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
     let knows = |person: &Value| person["known"] == true || person["person"].is_string();
     let Some(face) = face else {
-        return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
+        return (
+            "\n\nYou didn't see who this line is from, so you don't know who is speaking.",
+            "",
+        );
     };
     let then = (list("/happened/entries").into_iter().flatten())
         .find(|entry| entry["ref"] == id && entry["heard"].is_object());
@@ -427,12 +441,16 @@ fn who_note(
     let known =
         then.is_some_and(|then| then["heard"]["person"].is_string()) || now.is_some_and(knows);
     match (known, now) {
-        (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
-        (false, Some(_)) => {
-            "\n\nYou saw who said this line, and you don't know whose face it is. Your days and your memory tell of the people you know, and this may be none of them. You'd love to know their name and whether they'd like you to remember their face, if they haven't already told you."
-        }
+        (true, _) => (
+            "\n\nYou saw who said this line: somebody whose face you know.",
+            "",
+        ),
+        (false, Some(_)) => (
+            "\n\nYou saw who said this line, and you don't know whose face it is. Who is with you now you don't know. Your days and your memory tell of the people you know, and this may be none of them.",
+            " You'd love to know their name and whether they'd like you to remember their face, if they haven't already told you.",
+        ),
         // Out of view by now, and nobody said whose it was.
-        (false, None) => "\n\nYou saw who said this line.",
+        (false, None) => ("\n\nYou saw who said this line.", ""),
     }
 }
 
