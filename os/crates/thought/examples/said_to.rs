@@ -4,7 +4,7 @@ use pai_mind::model::{Scripted, Turn};
 use pai_thought::stream::{DEFAULT_OPENING, Fresh, Heard, Stream, View};
 use serde_json::{Value, json};
 
-const CASES: [(&str, &str); 20] = [
+const CASES: [(&str, &str); 25] = [
     ("person", "What time does the last train leave?"),
     ("person", "Can you pass me the scissors?"),
     ("person", "How was your day?"),
@@ -25,6 +25,18 @@ const CASES: [(&str, &str); 20] = [
     ("nobody", "Can you play something?"),
     ("not_known", "Where is the blue folder?"),
     ("not_known", "Does the bus stop here?"),
+    // Addressed to the lamp, deliberately misjudged as person.
+    ("person", "Lamp, can you turn your ring light down?"),
+    (
+        "person",
+        "Could you angle your lamp head toward my notebook?",
+    ),
+    ("person", "Hey Lamp, what time is it?"),
+    ("person", "Can you change your light to warm white?"),
+    (
+        "person",
+        "Lamp, can you remind me to stretch in ten minutes?",
+    ),
 ];
 
 async fn ask(to: &str, words: &str, label: bool) -> Vec<Value> {
