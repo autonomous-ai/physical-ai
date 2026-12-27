@@ -467,6 +467,7 @@ pub struct Service {
     /// (`notice.rs`).
     notice: crate::notice::Notice,
     reflexes: crate::reflexes::Reflexes,
+    night: crate::night_light::NightLight,
     /// On a virtual lamp's scene, the host's monotonic clock: the service steps
     /// on the scene's time, but the body's joints come stamped on the host's
     /// clock, and it takes `expression/body` on the host's.
@@ -560,6 +561,7 @@ impl Service {
             head: None,
             notice: crate::notice::Notice::default(),
             reflexes: Default::default(),
+            night: Default::default(),
             body_on_host: None,
             minute: None,
             held: GateHeld::default(),
@@ -992,6 +994,15 @@ impl Service {
                     "pai-expression: a hand on its head asks for {}",
                     ask.action.what
                 );
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
+            // Not the lamp's own light: a hand asks for it, so no hold on that keeps it.
+            let lent = (hands.as_ref())
+                .and_then(|hands| {
+                    (self.night).step(at_us, &self.clock, hands, self.engine.person_light())
+                })
+                .filter(|_| !paused);
+            if let Some(ask) = lent {
                 account(&mut self.counts, asks.publish_json(at_us, &ask));
             }
             if let Some(ask) = glance {

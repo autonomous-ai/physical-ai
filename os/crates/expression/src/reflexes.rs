@@ -26,7 +26,7 @@ const TO_THE_SPEAKER_US: u64 = 100_000;
 /// What the world says that these go by.
 #[derive(Clone, Debug, Default)]
 pub struct Told {
-    touch: Option<TouchEvent>,
+    pub(crate) touch: Option<TouchEvent>,
     mute: Option<VoiceMute>,
     /// When the newest stop was asked.
     stop_us: Option<u64>,
@@ -53,13 +53,18 @@ impl Told {
     }
 }
 
-/// Whether `touch` lifts a sleep, as `pai-controls` asks it: a tap, a hand kept a second on the head,
-/// or a short press of the button.
+impl Told {
+    /// Whether a person sent it to sleep. A closed slide shuts it whoever closed it.
+    pub(crate) fn put_to_sleep(&self) -> bool {
+        self.mute.is_some_and(|mute| mute.asleep()) && !self.slide_closed
+    }
+}
+
+/// Whether `touch` lifts a sleep, as `pai-controls` asks it: a hand kept a second on the head, or a short press of the
+/// button. A tap lends it a little light ([`crate::night_light`]).
 fn wakes(touch: &TouchEvent) -> bool {
     match (touch.source, touch.gesture) {
-        (TouchSource::Head, gesture) => {
-            matches!(gesture, TouchGesture::Tap | TouchGesture::Stroke)
-        }
+        (TouchSource::Head, gesture) => gesture == TouchGesture::Stroke,
         (TouchSource::Primary, _) => touch.when_quiet == TouchIntent::Stop,
         _ => false,
     }
@@ -390,7 +395,7 @@ mod tests {
         };
         let mut lamp = asleep();
         let began_us = lamp.now_us;
-        assert_eq!(lamp.hand("tap", began_us), None, "not awake yet");
+        assert_eq!(lamp.hand("stroke", began_us), None, "not awake yet");
         lamp.mute(false, false);
         assert_eq!(lamp.step().as_deref(), Some(WAKING));
         assert_eq!(lamp.step(), None);
@@ -399,16 +404,22 @@ mod tests {
         let mut lamp = asleep();
         let began_us = lamp.now_us;
         lamp.mute(false, false);
-        assert_eq!(lamp.hand("tap", began_us).as_deref(), Some(WAKING));
+        assert_eq!(lamp.hand("stroke", began_us).as_deref(), Some(WAKING));
         // By the app, or by a word of the gate's alone.
         let mut lamp = asleep();
         lamp.mute(false, false);
         assert_eq!(lamp.step(), None);
-        // By the slide, also after a tap that could not wake it.
+        // By the app after a short touch, which lent it a light and woke nobody.
+        let mut lamp = asleep();
+        let began_us = lamp.now_us;
+        assert_eq!(lamp.hand("tap", began_us), None);
+        lamp.mute(false, false);
+        assert_eq!(lamp.step(), None);
+        // By the slide, also after a hand that could not wake it.
         let mut lamp = asleep();
         lamp.view["signals"]["slide"] = json!("closed");
         let began_us = lamp.now_us;
-        assert_eq!(lamp.hand("tap", began_us), None);
+        assert_eq!(lamp.hand("stroke", began_us), None);
         lamp.view["signals"]["slide"] = json!("open");
         lamp.mute(false, false);
         assert_eq!(lamp.step(), None);

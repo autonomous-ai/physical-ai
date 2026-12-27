@@ -12,6 +12,7 @@ pub mod held;
 pub mod local_time;
 pub mod moves;
 pub mod new_voice;
+pub mod night_light;
 pub mod notice;
 pub mod reflexes;
 pub mod replay;

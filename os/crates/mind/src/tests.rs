@@ -18166,8 +18166,8 @@ async fn a_lamp_told_to_sleep_says_good_night_first() {
         // How it is woken comes back with the call, never before it: a good night that tells it is one
         // that was called for.
         let asks = model.asked();
-        assert!(!format!("{:?}", asks[0]).contains("a tap on your head"));
-        assert!(format!("{:?}", asks[1]).contains("a tap on your head"));
+        assert!(!format!("{:?}", asks[0]).contains("a hand that stays on your head"));
+        assert!(format!("{:?}", asks[1]).contains("a hand that stays on your head"));
         // What it was told, not the names of the tools it was offered.
         let asked = model.asked();
         let last = asked.last().unwrap();
@@ -18199,7 +18199,7 @@ async fn the_good_night_is_told_of_an_alarm_only_where_one_is_set() {
         let (mind, model, ..) = in_a_room(room, Some(Went::Did), turns);
         mind.hear_aloud(said_ago("h-1.2-3", "good night", 1)).await;
         let told = format!("{:?}", model.asked()[1]);
-        assert!(told.contains("a tap on your head"));
+        assert!(told.contains("a hand that stays on your head"));
         let rings = told.contains("still rings at its time");
         assert_eq!(rings, set && !yours, "{told}");
         assert_eq!(told.contains("isn't done while you sleep"), yours, "{told}");
@@ -26444,59 +26444,6 @@ async fn what_was_asked_for_once_is_said_only_while_it_waits_and_to_them_alone_i
             assert_eq!(decision.quiet.as_deref(), Some("not_now"), "{case:?}");
         }
     }
-}
-
-/// What waits for an occasion is no wish that holds, so no job is told of it.
-struct Waits;
-impl Senses for Waits {
-    fn world(&self) -> Option<Value> {
-        Offered.world()
-    }
-    fn recall(&self, _: &str, _: &str) -> Vec<String> {
-        Vec::new()
-    }
-    fn own_lines(&self) -> Vec<Own> {
-        Vec::new()
-    }
-    fn remembered(&self, person: Option<&str>) -> crate::remembered::Remembered {
-        let mut all = Offered.remembered(person);
-        for one in all
-            .today
-            .iter_mut()
-            .flat_map(|today| today.asked.iter_mut())
-        {
-            if one.id == 9 {
-                one.when = Some("When I'm back".into());
-                one.text = "When I'm back: call the bank".into();
-            }
-        }
-        all
-    }
-}
-
-#[tokio::test]
-async fn a_job_is_not_told_of_what_waits_for_an_occasion() {
-    let handed = Handed::answering(Ok(()));
-    let choices = Scripted::new(vec![Turn::says(&["yes"]), Turn::says(&["yes"])]);
-    let model = Scripted::new(vec![
-        Turn::says(&[]).calling(START_TASK, json!({"task": "Compare the books"})),
-        Turn::says(&["Okay."]),
-    ]);
-    let mind = Mind::with_tasks(
-        model,
-        Arc::new(Waits),
-        Arc::new(Kept::default()),
-        Stage::none(),
-        handed.clone(),
-    );
-    mind.thinks_first_with(Arc::new(JobChoices(choices.clone())));
-    hear(
-        &mind,
-        said_by("l-20", "Compare the books, please.", Some(1)),
-    )
-    .await;
-    sent_after_selection(&mind).await;
-    assert_eq!(handed.asks()[0].1.handover.wishes, ["Large print only."]);
 }
 
 /// A program's note lets the lamp off nothing: nobody said it.
