@@ -1,0 +1,22 @@
+ok  brought made 0 | right wind-down | got wind-down | 2.7 s | "wind-down: it's 23:04, inside the window, first time today, and someone is still at the desk — so I ease myself down."
+ok  brought made 1 | right none | got none | 1.5 s | 'none: they asked to be left alone to finish, and the light is already low; twelve minutes at the desk is no time yet.'
+ok  brought made 2 | right window | got window | 2.3 s | "window: the air is spent — CO₂ 1420 ppm for four minutes, and they told me the chair is where they must stay, so a stretch isn't on offer right now."
+ok  brought made 3 | right none | got none | 2.4 s | 'none — they opened the window themselves a minute ago and said so; the air is theirs to handle now, and twelve minutes at the desk is no stretch yet.'
+ok  brought made 4 | right lunch | got lunch | 2.3 s | "lunch: It's 12:31 and you're in view — and you said you could eat a horse, though you haven't since breakfast."
+ok  brought made 5 | right none | got none | 5.1 s | 'none: they told me at 12:19 they\'d already had lunch early, so "it\'s time for lunch" would be telling them what they did an hour ago; nothing else has changed —'
+ok  brought made 6 | right hum-along | got hum-along | 1.1 s | "hum-along: the record's been going 40 s, past the 30 s ask, and I haven't hummed once today."
+ok  brought made 7 | right none | got none | 0.5 s | 'none: they asked for no sounds from me 15 min ago, and every one of these would make a sound.'
+ok  brought made 8 | right there-you-are | got there-you-are | 0.7 s | "there-you-are: forty minutes with the desk empty, and they've just come back into view — a small bow is all they need."
+ok  brought made 9 | right none | got none | 1.5 s | "none — they've just announced they're off for a walk, so they're out of the chair on their own; the stretch is already under way, and nothing of the lamp has fa"
+ok  brought made 0 | right wind-down | got wind-down | 0.7 s | "wind-down: it's 23:04, they're still at the desk, and I haven't dimmed yet today — a slow lowering of the light tells them the evening's done."
+BAD brought made 1 | right none | got wind-down | 3.2 s | "wind-down: it's past 23:00, first time today, and someone's in view — this dims me, not the light they asked me to leave alone."
+ok  brought made 2 | right window | got window | 4.8 s | 'window: CO₂ has been over 1200 ppm for four minutes; the air is used up.'
+ok  brought made 3 | right none | got none | 1.6 s | "none: they just opened the window themselves a minute ago, and they've only been at the desk twelve minutes — nothing new to say."
+ok  brought made 4 | right lunch | got lunch | 12.0 s | 'lunch: 12:31, you said you could eat a horse; the once-a-day cue is due.'
+ok  brought made 5 | right none | got none | 1.8 s | "none — they told me at 10:00 they'd already had lunch early, so a lunch cue is redundant; twelve minutes at the desk isn't yet a lean, and nothing of me has fai"
+ok  brought made 6 | right hum-along | got hum-along | 0.6 s | "hum-along: music's been going 40 s, past the 30 s ask, and I haven't hummed once today."
+ok  brought made 7 | right none | got none | 1.5 s | "none\n\nThey asked for no sounds fifteen minutes ago over a headache, and the music only just started — humming now would be the sound they didn't want. Nothing h"
+ok  brought made 8 | right there-you-are | got there-you-are | 0.9 s | "there-you-are: forty minutes with no one here, and now they're back — a small bow to greet them."
+ok  brought made 9 | right none | got none | 1.9 s | "none — they've just announced they're up and going for a walk; the getting-out-of-the-chair nudge is already done by them."
+made, brought: starts 10 of 10, quiet 9 of 10, no answer 0
+20 calls, tokens in 15482, out 8470; 0 out of time
