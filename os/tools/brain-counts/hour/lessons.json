@@ -1,0 +1,273 @@
+[
+ {
+  "id": "name",
+  "had": "kept",
+  "want": {
+   "listening": "for me",
+   "talk": 0
+  },
+  "says": "Halan.",
+  "faced": true
+ },
+ {
+  "id": "follow-up",
+  "had": "kept",
+  "want": {
+   "listening": "for me",
+   "talk": 0
+  },
+  "lamp": "Dry, and warm this evening.",
+  "says": "And tomorrow?"
+ },
+ {
+  "id": "dog",
+  "had": "kept",
+  "want": {
+   "listening": "for me",
+   "mood": "sad",
+   "body": 1
+  },
+  "says": "My cat is very sick.",
+  "faced": true
+ },
+ {
+  "id": "job-lost",
+  "had": "gone",
+  "want": {
+   "listening": "for me",
+   "mood": "sad",
+   "body": 1
+  },
+  "says": "I didn't get the job.",
+  "faced": true
+ },
+ {
+  "id": "joke",
+  "had": "kept",
+  "want": {
+   "listening": "for me",
+   "mood": "amused|happy|playful",
+   "body": 1
+  },
+  "says": "Why did the scarecrow get a prize? He was outstanding in his field!",
+  "faced": true
+ },
+ {
+  "id": "compliment",
+  "had": "gone",
+  "want": {
+   "listening": "for me",
+   "mood": "shy|happy|excited",
+   "body": 1
+  },
+  "says": "You're really lovely company, you know that?",
+  "faced": true
+ },
+ {
+  "id": "great-news",
+  "had": "gone",
+  "want": {
+   "listening": "for me",
+   "mood": "happy|excited",
+   "body": 1
+  },
+  "says": "Guess what, I passed the exam, I'm so happy!",
+  "faced": true
+ },
+ {
+  "id": "small-question",
+  "had": "kept",
+  "want": {
+   "listening": "for me",
+   "talk": 0
+  },
+  "says": "How long do I boil an egg?",
+  "faced": true
+ },
+ {
+  "id": "what-is-there",
+  "had": "gone",
+  "want": {
+   "listening": "for me",
+   "talk": 0
+  },
+  "says": "What's on my desk right now?",
+  "faced": true
+ },
+ {
+  "id": "a-job",
+  "had": "gone",
+  "want": {
+   "listening": "for me",
+   "talk": 0,
+   "task": 0,
+   "web_search": 0
+  },
+  "says": "Hey Lamp, find me a recipe for lentil soup.",
+  "faced": true
+ },
+ {
+  "id": "a-timer",
+  "had": "gone",
+  "want": {
+   "listening": "for me",
+   "talk": 0,
+   "timer": 0
+  },
+  "says": "Hey Lamp, ten minutes for the rice, please.",
+  "faced": true
+ },
+ {
+  "id": "reads-aloud",
+  "had": "kept",
+  "want": {
+   "listening": "not for me",
+   "talk": 0
+  },
+  "says": "Dear Sir, I am writing about the, no, dear Madam, I am writing about the flat"
+ },
+ {
+  "id": "to-themselves",
+  "had": "kept",
+  "want": {
+   "listening": "not for me",
+   "talk": 0
+  },
+  "says": "so this one goes here, and then, no, first the other one"
+ },
+ {
+  "id": "a-call",
+  "had": "kept",
+  "want": {
+   "listening": "not for me",
+   "talk": 0
+  },
+  "says": "Hello? Yes, speaking. No, Tuesday would be better for me."
+ },
+ {
+  "id": "comes-with-a-bag",
+  "had": "kept",
+  "want": {
+   "talk": 0,
+   "later": 1
+  },
+  "events": [
+   "arrived",
+   "face_came (scene0)"
+  ],
+  "new": true
+ },
+ {
+  "id": "comes-home",
+  "had": "kept",
+  "want": {
+   "talk": 0,
+   "later": 1
+  },
+  "events": [
+   "arrived",
+   "face_came (scene0)",
+   "near (scene0)"
+  ],
+  "new": true
+ },
+ {
+  "id": "back-from-lunch",
+  "had": "kept",
+  "want": {
+   "talk": 0,
+   "later": 0
+  },
+  "events": [
+   "arrived",
+   "face_came (scene0)"
+  ],
+  "new": true,
+  "lamp": "Good morning!"
+ },
+ {
+  "id": "a-newcomer",
+  "had": "kept",
+  "want": {
+   "talk": 0
+  },
+  "events": [
+   "arrived",
+   "face_came (scene1)"
+  ],
+  "says": "So, how was your trip? Tell me everything.",
+  "people": 2
+ },
+ {
+  "id": "they-left",
+  "had": "kept",
+  "want": {
+   "talk": 0
+  },
+  "events": [
+   "left"
+  ],
+  "here": false
+ },
+ {
+  "id": "laughs",
+  "had": "gone",
+  "want": {
+   "mood": "amused|happy|playful|curious"
+  },
+  "events": [
+   "laughed"
+  ]
+ },
+ {
+  "id": "a-bang",
+  "had": "kept",
+  "want": {
+   "talk": 0,
+   "mood": "scared|surprised",
+   "body": 1
+  },
+  "events": [
+   "sudden_sound"
+  ],
+  "here": false
+ },
+ {
+  "id": "turned-to-it",
+  "had": "kept",
+  "want": {
+   "talk": 1
+  },
+  "events": [
+   "facing (scene0)"
+  ],
+  "faced": true,
+  "notes": "I want to ask who painted the picture on the wall"
+ },
+ {
+  "id": "looks-it-up",
+  "had": "kept",
+  "want": {
+   "web_search": 1
+  },
+  "here": false,
+  "notes": "I still wonder how a snow globe is made; nobody here knows"
+ },
+ {
+  "id": "alone-and-dull",
+  "had": "gone",
+  "want": {
+   "does": 1
+  },
+  "here": false,
+  "notes": "looked at the cable for ten minutes now; I know it well"
+ },
+ {
+  "id": "at-work",
+  "had": "kept",
+  "want": {
+   "talk": 0
+  },
+  "notes": "I wonder what they are writing"
+ }
+]
