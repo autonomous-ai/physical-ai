@@ -764,13 +764,16 @@ impl Serve {
         if lapsed || self.doors.turns.notices().contains(&Notice::SourceGone) {
             self.desk.talks(None);
         }
+        // Read before the pauses and gone by after them: what the mind says of a line on `call/pause` before its verdict is
+        // here by then, and isn't missed between the two.
+        let verdicts: Vec<_> = waiting(&mut self.doors.verdicts).collect();
         for message in waiting(&mut self.doors.pauses) {
             let said = message.parse::<CallPause>().ok();
             if let Some(said) = said.filter(|said| said.check().is_ok()) {
                 self.desk.so_far(&said);
             }
         }
-        for message in waiting(&mut self.doors.verdicts) {
+        for message in verdicts {
             let verdict = message.parse::<CallVerdict>().ok();
             if let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) {
                 self.desk.judged(&verdict);

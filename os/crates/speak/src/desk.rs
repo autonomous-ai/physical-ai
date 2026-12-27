@@ -127,6 +127,14 @@ struct Remark {
     over: bool,
 }
 
+/// Lines the desk keeps of those that leave an answer alone: more than are said while one is under way.
+const LEAVES_KEPT: usize = 32;
+
+/// Whether `line`, which is over, leaves what `saying` answers alone.
+fn left_alone(leaves: &[(String, String)], line: &str, saying: &Saying) -> bool {
+    (leaves.iter()).any(|(newer, stays)| newer == line && saying.answers(stays))
+}
+
 #[derive(Debug, Default)]
 pub struct Desk {
     /// The first sounds, or begins to; the others wait.
@@ -149,6 +157,8 @@ pub struct Desk {
     wordless: Option<String>,
     /// The lines of which it isn't known yet whether anything was said, and to whom.
     unsettled: Vec<String>,
+    /// Lines that are over, each with the older one whose answer it leaves alone, as the mind says: the newest last.
+    leaves: Vec<(String, String)>,
     /// No mind is there to say to whom a line was said.
     nobody_judges: bool,
     /// The newest line said to the lamp whose answer nobody has heard yet, and whether that is for good.
@@ -472,6 +482,13 @@ impl Desk {
 
     /// Whom the words of a line still being said are for, where the mind can say it by then.
     pub fn so_far(&mut self, said: &CallPause) {
+        if let Some(stays) = &said.leaves {
+            let one = (said.line.clone(), stays.clone());
+            self.leaves.retain(|known| *known != one);
+            self.leaves.push(one);
+            let old = self.leaves.len().saturating_sub(LEAVES_KEPT);
+            self.leaves.drain(..old);
+        }
         match said.to_others {
             // Not of one that called the lamp since: an answer about its words before that comes late.
             Some(true) if (self.owed.as_ref()).is_none_or(|owed| owed.line != said.line) => {
@@ -557,8 +574,8 @@ impl Desk {
     }
 
     /// A line said to the lamp ends the words it was said over, and what the mind had yet to begin: an answer, as it
-    /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on. Any other
-    /// line leaves them all, and they go on.
+    /// answers both, and a remark of the lamp's own, whose moment is over. What somebody is owed waits on, and so does an
+    /// answer that the mind says it leaves alone (contract 0.500). Any other line leaves them all, and they go on.
     fn settled(&mut self, line: &str, to_the_lamp: bool) {
         let Some(at) = self.unsettled.iter().position(|one| one == line) else {
             return;
@@ -567,7 +584,8 @@ impl Desk {
         for (at, saying) in self.asks.iter_mut().enumerate() {
             let sounds = at == 0 && saying.words.way.under_way();
             let minds = saying.ask.answers() || saying.ask.own;
-            if to_the_lamp && !saying.answers(line) && (sounds || minds) {
+            let stays = left_alone(&self.leaves, line, saying);
+            if to_the_lamp && !saying.answers(line) && !stays && (sounds || minds) {
                 saying.end("user_interrupted", Some(PERSON.to_owned()));
             }
         }
@@ -597,7 +615,10 @@ impl Desk {
         let rest = self.newest.is_some() && self.newest == self.goes_on;
         let call = self.before.as_ref().filter(|_| rest);
         let unsettled = self.newest.iter().chain(call).any(|line| {
-            !saying.answers(line) && !there_already(line) && self.unsettled.contains(line)
+            !saying.answers(line)
+                && !there_already(line)
+                && !left_alone(&self.leaves, line, saying)
+                && self.unsettled.contains(line)
         });
         talks || unsettled
     }

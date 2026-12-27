@@ -18,6 +18,7 @@ pub mod app_tools;
 mod asked_before;
 pub mod asked_first;
 mod begun;
+mod behind;
 pub mod bus_door;
 pub mod call;
 pub mod caller;
@@ -1231,6 +1232,8 @@ pub struct Mind {
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
     /// The talks begun beside the question whether their line was said to the lamp ([`begun`]).
     begun: std::sync::Mutex<std::collections::VecDeque<begun::Beginning>>,
+    /// Whose answer is under way, and which newer lines leave it alone.
+    behind: behind::Behind,
     /// The answer the voice has, until it is over ([`Mind::stands`]).
     on_its_way: std::sync::Mutex<Option<aloud::OnItsWay>>,
     /// Lines kept until their second reading is over.
@@ -1853,6 +1856,7 @@ impl Mind {
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
             begun: std::sync::Mutex::default(),
+            behind: behind::Behind::default(),
             on_its_way: std::sync::Mutex::default(),
             readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
@@ -3429,6 +3433,10 @@ impl Mind {
         let mut said = false;
         let pending = || {
             let newer = self.senses.voice_line();
+            // It takes nothing back, whomever it is for.
+            if (newer.as_ref()).is_some_and(|(turn, _)| self.has_left(&turn.line, &line.line)) {
+                return false;
+            }
             let said_to =
                 |(turn, _): &(pai_msgs::HearingTurn, bool)| self.said_to_by_now(&turn.line);
             newer_line_pending(
