@@ -627,6 +627,9 @@ pub struct Fresh {
     /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
     /// while there is room, never a change.
     pub found: Vec<crate::lookup::Found>,
+    /// What its second look found new in a place, and when that picture was taken
+    /// ([`crate::describe::New`]): told while there is room, never a change and no news from the room.
+    pub looked: Vec<(u64, String)>,
     /// Somebody turned to the lamp, as the world tells it (`facing`): a turn that held, not a face that
     /// swept past.
     pub turned: bool,
@@ -772,6 +775,9 @@ struct Happening {
 enum What {
     /// What the world said that a step was already told as new.
     World(String),
+    /// What it saw itself when it looked at its picture beside an older one: told, and no news from the
+    /// room, so no question is asked anew for it or let go.
+    Looked(String),
     Heard(Heard),
     Said(Said),
     Act(Act),
@@ -846,7 +852,7 @@ impl Happening {
     fn is_news(&self) -> bool {
         match &self.what {
             What::Said(said) => !said.own,
-            What::Left { .. } => false,
+            What::Left { .. } | What::Looked(_) => false,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
             What::World(_) | What::Heard(_) | What::Found(_) => true,
         }
@@ -858,7 +864,9 @@ impl Happening {
         match &self.what {
             What::Act(act) => self.is_news() || !act.did.went.starts_with("did"),
             What::Left { .. } => false,
-            What::Said(_) | What::World(_) | What::Heard(_) | What::Found(_) => true,
+            What::Said(_) | What::World(_) | What::Looked(_) | What::Heard(_) | What::Found(_) => {
+                true
+            }
         }
     }
 
@@ -866,7 +874,7 @@ impl Happening {
     fn size(&self) -> usize {
         let size = |text: &str| text.chars().count().min(SAID_CHARS);
         match &self.what {
-            What::World(what) | What::Left { what, .. } => size(what),
+            What::World(what) | What::Looked(what) | What::Left { what, .. } => size(what),
             What::Heard(heard) => size(&heard.text),
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
@@ -1029,8 +1037,9 @@ pub(crate) fn ago(us: u64) -> String {
 }
 
 /// One picture from the camera, as `pai-eyes` gives it: a small JPEG, never journaled.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq)]
 pub struct Frame {
+    /// When it was taken, not when it came.
     pub at_us: u64,
     pub jpeg: Vec<u8>,
     /// How much of it changed since the one before, in percent (`Glimpse::changed_pct`).
@@ -1038,6 +1047,8 @@ pub struct Frame {
     /// The same view larger ([`crate::glimpse::NEWEST`]), for the newest of a moment: the model
     /// says where a thing is in it. None when the eyes gave none.
     pub large: Option<Vec<u8>>,
+    /// Where the camera pointed then (`Glimpse::aim`); none when the body didn't say.
+    pub aim: Option<[f64; 2]>,
 }
 
 impl Frame {
@@ -1759,6 +1770,8 @@ pub struct Stream {
     /// The camera's newest pictures, oldest first, at most [`Self::pictures`] of them: what the
     /// next moment may show.
     recent: std::collections::VecDeque<Frame>,
+    /// When its newest try to look got no answer; none once a picture came, or the camera said it has none.
+    look_failed_us: Option<u64>,
     /// How many a moment shows when something moves or someone speaks.
     pictures: usize,
     /// Until when the stream asks without pictures, the route having refused one.
@@ -1913,6 +1926,7 @@ impl Stream {
             once_missed: false,
             taken: crate::taken::Taken::default(),
             recent: std::collections::VecDeque::new(),
+            look_failed_us: None,
             words_us: None,
             spoke_us: None,
             spoke_own: false,
@@ -2089,8 +2103,12 @@ impl Stream {
 
     /// Lets go of everything waiting for the next moment.
     fn forget(&mut self) {
-        self.past
-            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_) | What::Found(_)));
+        self.past.retain(|past| {
+            !matches!(
+                past.what,
+                What::Heard(_) | What::World(_) | What::Looked(_) | What::Found(_)
+            )
+        });
         self.events.clear();
         self.lines.clear();
         self.line_ids.clear();
@@ -2133,7 +2151,7 @@ impl Stream {
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
         self.past.retain(|past| match &past.what {
-            What::World(_) | What::Found(_) | What::Left { .. } => false,
+            What::World(_) | What::Looked(_) | What::Found(_) | What::Left { .. } => false,
             What::Act(act) => !act.did.ask.is_empty(),
             _ => true,
         });
@@ -2283,8 +2301,15 @@ impl Stream {
         // Every picture kept for the next moment, so a step that fails doesn't send one again
         // either (Reviewer 1's HOLD on #12676). None is kept with a step or in the history.
         self.recent.clear();
+        self.look_failed_us = None;
         // The question of where a thing is carries one too.
         self.finding = None;
+    }
+
+    /// It tried to look at `now_us` and got no answer: what it sees may be older than it seems, until a
+    /// picture comes or the camera says that it has none.
+    pub fn look_failed(&mut self, now_us: u64) {
+        self.look_failed_us = Some(now_us);
     }
 
     /// The camera's permission was taken back (a shut on `gate/senses`, or no word for its
@@ -2600,7 +2625,7 @@ impl Stream {
             let news = past.is_news();
             let line = |what: String| Line::of(past.at_us, what);
             let told = match &past.what {
-                What::World(what) => line(what.clone()),
+                What::World(what) | What::Looked(what) => line(what.clone()),
                 What::Found(found) => line(found.told()),
                 What::Heard(heard) if new.contains(&heard.line) => continue,
                 What::Heard(heard) => {
@@ -2867,6 +2892,12 @@ impl Stream {
         }
         if shown == 0 {
             text.push_str("No picture from your camera comes with this moment.\n");
+        }
+        if let Some(failed) = self.look_failed_us {
+            text.push_str(&format!(
+                "You tried to look again {}, and got no picture.\n",
+                ago(now_us.saturating_sub(failed))
+            ));
         }
         if self.let_go > 0 {
             text.push_str(&format!(
@@ -3933,6 +3964,9 @@ impl Stream {
             self.looking.retain(|(_, ask)| ask.id != found.ask.id);
             self.happens(now_us, found.at_us, What::Found(found));
         }
+        for (at_us, looked) in std::mem::take(&mut fresh.looked) {
+            self.happens(now_us, at_us, What::Looked(looked));
+        }
         self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
         while self.notes.front().is_some_and(|(at, _)| *at < notes_from) {
@@ -4021,6 +4055,9 @@ impl Stream {
                     self.named.contains(&heard.line) && !self.reworded.contains(&heard.line);
                 heard.text = pai_mind::call::addressed(&heard.text, named).into_owned();
             }
+        }
+        if !fresh.frames.is_empty() {
+            self.look_failed_us = None;
         }
         // The newest few wait for the next moment, whichever of them it shows.
         self.recent.extend(
@@ -5102,5 +5139,39 @@ mod skill_progress {
                 "{fact}"
             );
         }
+    }
+
+    /// Three answers of the eyes are three different things to a step: something new in a place, a look that got no
+    /// picture, and a camera that has none.
+    #[test]
+    fn something_new_a_failed_look_and_no_picture_are_told_apart() {
+        const NEW: &str = "this is new there: \"a box\"";
+        const FAILED: &str = "You tried to look again 1 s ago, and got no picture.\n";
+        const NONE: &str = "No picture from your camera comes with this moment.\n";
+        const S: u64 = 1_000_000;
+        let model = Scripted::new(vec![]);
+        let told = |stream: &Stream, now_us| {
+            let shown = stream.to_show(Cause::Clock);
+            let moment = stream.moment(Cause::Clock, &View::default(), now_us, shown);
+            [NEW, FAILED, NONE].map(|what| moment.contains(what))
+        };
+        let mut stream = Stream::new(model, "opening".into());
+        assert_eq!(told(&stream, S), [false, false, true]);
+        stream.recent.push_back(Frame {
+            at_us: S,
+            jpeg: b"foo".to_vec(),
+            changed_pct: None,
+            large: None,
+            aim: None,
+        });
+        stream.happens(S, S, What::Looked(NEW.to_owned()));
+        assert_eq!(told(&stream, S), [true, false, false]);
+        stream.look_failed(2 * S);
+        assert_eq!(told(&stream, 3 * S), [true, true, false]);
+        stream.no_picture();
+        assert_eq!(told(&stream, 3 * S), [true, false, true]);
+        assert!(!stream.news(None, 3 * S), "its own look is no news");
+        stream.forget();
+        assert_eq!(told(&stream, 3 * S), [false, false, true]);
     }
 }

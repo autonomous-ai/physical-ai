@@ -1474,8 +1474,9 @@ fn run(args: Args) -> Result<(), String> {
             (view.closed, view.wall_ms) = (!gate_open, wall_ms);
             view.sent_to_sleep = permit.sent_to_sleep(std::time::Instant::now());
             match glimpses.taken() {
-                Some(pai_thought::glimpse::Given::Picture(jpeg, changed_pct, large)) if view.awake && eyes_open => {
-                    let frame = stream::Frame { at_us: now, jpeg, changed_pct, large };
+                Some(pai_thought::glimpse::Given::Picture(frame)) if view.awake && eyes_open => {
+                    // The wall clock when it was taken, not when it came.
+                    let wall_ms = wall_ms.map(|wall_ms| wall_ms.saturating_sub(now.saturating_sub(frame.at_us) / 1_000));
                     if let (Some(_), Some(at_ms)) = (&seen, wall_ms) {
                         describer.show(&frame, now, at_ms);
                     }
@@ -1485,16 +1486,17 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.frames.push(frame);
                 }
                 Some(pai_thought::glimpse::Given::NoPicture) => stream.no_picture(),
+                Some(pai_thought::glimpse::Given::Failed) if view.awake && eyes_open => stream.look_failed(now),
                 _ => {}
             }
             if let (Some(seen), Some(wall_ms)) = (&mut seen, wall_ms) {
                 let kept = match describer.taken() {
                     Some(Ended::Written { at_ms, text, new }) => {
                         // Told in the next step, and never a change that starts one: the lamp's own look brought it.
-                        fresh.own.extend(new.map(|new| new.told()));
+                        fresh.looked.extend(new.map(|new| (new.at_us, new.told())));
                         seen.add(at_ms, mood, &text).map(drop)
                     }
-                    Some(Ended::Same { at_ms }) => seen.still(at_ms),
+                    Some(Ended::Same { of_ms, at_ms }) => seen.still(of_ms, at_ms),
                     Some(Ended::Failed(why)) => {
                         eprintln!("pai-thought: a description failed: {why}");
                         Ok(())

@@ -330,14 +330,15 @@ its own and never stops a moment saying "Nothing new". A picture is never journa
 from:** `camera/glimpse`, a private call `pai-eyes` answers and `pai-thought.service` alone may
 ask (`pai_msgs::camera_glimpse`, #12667; the JPEG goes to the stream alone as a sealed
 attachment, on no topic). `glimpse.rs` asks it for a small picture, 320 pixels on its longest side
-(`glimpse::LONGEST`; at 512 a first benchmark read a scene no better), and then for a larger one,
+(`glimpse::LONGEST`; at 512 a first benchmark read a scene no better), and in the same call for the same frame larger,
 800 pixels (`glimpse::NEWEST`), which only the newest picture of a moment goes as: the model is asked in it where a
-thing is (`find.rs`), and at 320 it missed two times in three. Without the larger one the small one goes. It asks on a thread of its own, one
+thing is (`find.rs`), and at 320 it missed two times in three. A picture keeps the time it was taken, and every age told is counted from there. It asks on a thread of its own, one
 call at a time and a third of a second apart (`AT_MOST_EVERY`), so the step loop never waits on
 the camera: while awake the loop asks when `Stream::wants_picture` says so (always, unless
 pictures rest) and takes the answer at its next tick. A `no picture` answer (the camera shut,
 the lamp muted, its frame stale) lets every picture go at once
-(`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
+(`Stream::no_picture`). An ask that got no answer leaves the pictures there were, and the moment says it beside them, until the
+next picture: `You tried to look again 1 s ago, and got no picture.` (`Stream::look_failed`). **The camera's own permission gates every picture:** the stream reads
 `gate/senses` from the gate's service alone, as the eyes do (`glimpse::permits`,
 `GateSenses::WRITERS`; an open holds for its 1.5 s `LASTS` from when the gate said it, a shut ends it at once, and it
 is shut until the first open). While it is shut no glimpse is asked and none given is taken, and
@@ -663,23 +664,28 @@ the day.
 - **Beside the thought:** a call of its own to the stream's model, so no step waits for it. One runs
   at a time, and one starts at most every 10 s. One not whole in 20 s is let go.
 - **What is asked** ([contract 0.123](contract/0.123.md)): what the picture of now shows
-  (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description is of, each with
+  (`deploy/robots/lamp/thought/describe.md`), beside the picture the last description *of the same place* is of, each with
   its age (`describe-again.md`). It never gets its old words: a mistake in them would be read as seen.
 - **What is read of the answer:** its `changed:`, `new:` and `seen:` lines alone. On `changed: no` nothing is
   written but until when the scene was seen the same.
-- **What the stream is told of it:** `new:` alone, what came between the two pictures, once, among the events since
-  the last moment, with how long lay between them. It starts no step. A thing that came while the lamp looked elsewhere
+- **The same place** is one that the camera's own turn between the two (`Glimpse::aim`) moved by at most 5 % of the
+  picture's width and height (`describe::SAME_PLACE`). Beside a picture of another place the model calls what was there
+  all along new. So the lamp keeps the last picture of each place in memory, and one of a place not seen before is
+  described alone. While the body doesn't say where the camera points, all its pictures are of one place.
+- **What the stream is told of it:** `new:` alone, what came there between the two pictures, once, among what happened since
+  the last moment, at the time its picture was taken and with how long lay between them. It is the lamp's own look: it
+  starts no step, and is no news from the room, so no question is asked anew for it or let go. A thing that came while the lamp looked elsewhere
   is not in the pictures of a step, and a step goes on in its own last words; this look is never given any. The first
-  picture after a start, a closed camera or a forget has none before it, so nothing is new in it.
+  picture of a place after a start, a closed camera or a forget has none before it, so nothing is new in it.
 - **What is kept** (`seen.rs`): `{at_ms, until_ms, felt, text}` in `seen.jsonl`, for one day from
   `until_ms`: the picture's time, the newest one's that showed nothing else, what the last step said it
   felt (`calm` and `unknown` told apart), and the description, up to 4,096 bytes. The day is at most
   4 MB of words, the oldest let go first. One over a day old is gone from the file within 10 minutes.
 - **Whose:** root's alone (0600 in a 0700 folder), and never in the journal. A forget wipes the whole
-  day at once, the description under way and the picture held, since any of them may hold what was
+  day at once, the description under way and the pictures held, since any of them may hold what was
   forgotten; so does
   a forget of one thing (`memory/forgot_one`, contract 0.108). When the camera closes, the
-  one under way and the picture held go. A factory reset wipes the folder.
+  one under way and the pictures held go. A factory reset wipes the folder.
 - **A forget it was down for:** the folder also keeps memory's mark of the last forget the day was let
   go for (`forgot`). When `memory/pages` says another one, the day goes ([0.123](contract/0.123.md)).
 - **What it costs** is in the journal once a minute: `descriptions in the last minute: 6 asked, 4

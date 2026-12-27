@@ -7,6 +7,7 @@
 use crate::record::labelled;
 use crate::stream::{Call, Frame, ago, for_how_long, quoted, with_pictures};
 use pai_mind::model::{Ask, Model};
+use pai_msgs::head_settle::picture_moved;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -30,18 +31,38 @@ pub enum Ended {
         /// What it shows that the one written down before didn't, if it was shown that one.
         new: Option<New>,
     },
-    /// The picture taken at `at_ms` shows nothing else than the one last written down.
+    /// The picture taken at `at_ms` shows nothing else than the one last written down of the same place,
+    /// taken at `of_ms`.
     Same {
+        of_ms: u64,
         at_ms: u64,
     },
     Failed(String),
 }
 
-/// What came between two pictures, in the model's own words, and how long lay between them. The whole description says
+/// The most the camera's own turn may move a still thing in the picture, as a share of its width or height, for two
+/// pictures to be of the same place. Beside one moved by 5 % the model found the thing that came 6 of 6 times and
+/// nothing where nothing came, 12 of 12; by 20 % it called what was there all along new, 18 of 18 (#13006).
+pub const SAME_PLACE: f32 = 0.05;
+
+/// Whether two pictures are of the same place. Of a body that doesn't say where the camera points, all are.
+fn same_place(one: &Frame, other: &Frame) -> bool {
+    match (one.aim, other.aim) {
+        (Some(one), Some(other)) => picture_moved(one, other)
+            .iter()
+            .all(|moved| moved.abs() <= SAME_PLACE),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// What came between two pictures of one place, in the model's own words, and how long lay between them. The whole description says
 /// it among everything that was there before, and the day alone has that.
 #[derive(Clone, PartialEq, Eq)]
 pub struct New {
     pub what: String,
+    /// When the newer picture was taken.
+    pub at_us: u64,
     pub within_us: u64,
 }
 
@@ -50,7 +71,7 @@ impl New {
     /// it is told.
     pub fn told(&self) -> String {
         format!(
-            "you looked at your picture beside the one of {} before, and this is new: \"{}\"",
+            "you looked where you had looked {} before, and this is new there: \"{}\"",
             for_how_long(self.within_us),
             quoted(&self.what)
         )
@@ -67,7 +88,7 @@ impl std::fmt::Debug for Ended {
                 text.len(),
                 new.as_ref().map_or(0, |new| new.what.len())
             ),
-            Self::Same { at_ms } => write!(f, "Same(at {at_ms})"),
+            Self::Same { at_ms, .. } => write!(f, "Same(at {at_ms})"),
             Self::Failed(why) => write!(f, "Failed({why})"),
         }
     }
@@ -130,8 +151,9 @@ struct Running {
     frame: Frame,
     at_ms: u64,
     asked: Instant,
-    /// How long before it the one last written down was taken, if it was shown that beside it.
-    since_us: Option<u64>,
+    /// The one last written down of the same place, if it was shown that beside it: how long before it that
+    /// was taken, and when on the wall clock.
+    beside: Option<(u64, u64)>,
 }
 
 /// Describes the newest picture, one at a time.
@@ -140,9 +162,9 @@ pub struct Describer {
     running: Option<Running>,
     cost: Cost,
     began_us: Option<u64>,
-    /// The picture the last description is of, not the last one looked at: beside that one, a
-    /// scene that changes slowly would never be seen to change.
-    last: Option<Frame>,
+    /// Of each place the picture its last description is of, and when that was taken on the wall clock. Not
+    /// the last one looked at: beside that one, a scene that changes slowly would never be seen to change.
+    places: Vec<(Frame, u64)>,
     /// [`WITHIN`], shorter in a test.
     within: Duration,
 }
@@ -154,12 +176,12 @@ impl Describer {
             running: None,
             cost: Cost::default(),
             began_us: None,
-            last: None,
+            places: Vec::new(),
             within: WITHIN,
         }
     }
 
-    /// A new picture, taken at `now_us` and `at_ms` on the wall clock: described if none is being
+    /// A new picture at `now_us`, taken at `at_ms` on the wall clock: described if none is being
     /// described and [`EVERY`] has passed. Whether it is.
     pub fn show(&mut self, frame: &Frame, now_us: u64, at_ms: u64) -> bool {
         let due = self
@@ -169,12 +191,14 @@ impl Describer {
             return false;
         }
         let taken = |frame: &Frame| ago(now_us.saturating_sub(frame.at_us));
-        let (prompt, content) = match &self.last {
-            Some(last) => (
+        let last = (self.places.iter()).find(|(last, _)| same_place(last, frame));
+        let beside = last.map(|(last, last_ms)| (frame.at_us.saturating_sub(last.at_us), *last_ms));
+        let (prompt, content) = match last {
+            Some((last, _)) => (
                 AGAIN,
                 with_pictures(
                     &format!(
-                        "Two pictures, the older one first. The one you last wrote down was taken \
+                        "Two pictures of the same place, the older one first. The one you last wrote down was taken \
                          {}, the one you see now {}.",
                         taken(last),
                         taken(frame)
@@ -200,7 +224,7 @@ impl Describer {
             frame: frame.clone(),
             at_ms,
             asked: Instant::now(),
-            since_us: (self.last.as_ref()).map(|last| frame.at_us.saturating_sub(last.at_us)),
+            beside,
         });
         self.cost.asked += 1;
         self.began_us = Some(now_us);
@@ -214,31 +238,48 @@ impl Describer {
             frame,
             at_ms,
             asked,
-            since_us,
+            beside,
             ..
         } = self.running.take()?;
         let took = asked.elapsed();
-        let ended = match answer.map(|answer| read(&answer)) {
-            Err(why) => Ended::Failed(why),
+        let ended = match (answer.map(|answer| read(&answer)), beside) {
+            (Err(why), _) => Ended::Failed(why),
             // A no is a no, whatever stands beside it; a picture alone has nothing to be the same as.
-            Ok(Said {
-                changed: Some(false),
-                ..
-            }) if since_us.is_some() => Ended::Same { at_ms },
-            Ok(Said {
-                seen: Some(text),
-                new,
-                ..
-            }) => {
-                self.last = Some(frame);
-                let new = new.zip(since_us);
+            (
+                Ok(Said {
+                    changed: Some(false),
+                    ..
+                }),
+                Some((_, of_ms)),
+            ) => Ended::Same { of_ms, at_ms },
+            (
+                Ok(Said {
+                    seen: Some(text),
+                    new,
+                    ..
+                }),
+                _,
+            ) => {
+                let at_us = frame.at_us;
+                self.places.retain(|(last, _)| !same_place(last, &frame));
+                self.places.push((
+                    Frame {
+                        large: None,
+                        ..frame
+                    },
+                    at_ms,
+                ));
                 Ended::Written {
                     at_ms,
                     text,
-                    new: new.map(|(what, within_us)| New { what, within_us }),
+                    new: new.zip(beside).map(|(what, (within_us, _))| New {
+                        what,
+                        at_us,
+                        within_us,
+                    }),
                 }
             }
-            Ok(_) => Ended::Failed("no line that says what is seen".to_owned()),
+            (Ok(_), _) => Ended::Failed("no line that says what is seen".to_owned()),
         };
         match ended {
             Ended::Written { .. } => self.cost.written += 1,
@@ -254,11 +295,11 @@ impl Describer {
         std::mem::take(&mut self.cost)
     }
 
-    /// The camera closed, or something was forgotten: every picture goes, the one last written
+    /// The camera closed, or something was forgotten: every picture goes, those last written
     /// down and the one under way, which began before it.
     pub fn let_go(&mut self) {
         self.running = None;
-        self.last = None;
+        self.places.clear();
     }
 }
 
@@ -316,6 +357,7 @@ mod tests {
             jpeg: vec![0xff, 0xd8, mark],
             changed_pct: None,
             large: None,
+            aim: None,
         }
     }
 
@@ -356,12 +398,50 @@ mod tests {
         assert_eq!(text, "A notebook, a mug and a red box.");
         assert_eq!(
             new.unwrap().told(),
-            "you looked at your picture beside the one of 23 min before, and this is new: \"a 'red' box, left of the notebook\""
+            "you looked where you had looked 23 min before, and this is new there: \"a 'red' box, left of the notebook\""
         );
         assert!(describer.show(&frame(24 * 60 * S, 3), 24 * 60 * S, 3));
-        assert_eq!(ended(&mut describer).await, Ended::Same { at_ms: 3 });
+        assert_eq!(
+            ended(&mut describer).await,
+            Ended::Same { of_ms: 2, at_ms: 3 }
+        );
         assert!(describer.show(&frame(25 * 60 * S, 4), 25 * 60 * S, 4));
         assert_eq!(ended(&mut describer).await, written(4, "A notebook."));
+    }
+
+    /// It turns to the door and back to the desk: each is shown beside the last picture of its own place, a place it
+    /// hasn't looked at before alone, and what it finds has its picture's time.
+    #[tokio::test]
+    async fn a_picture_is_told_beside_the_last_one_of_its_own_place() {
+        let (model, mut describer) = describer(&[
+            "seen: A desk.",
+            "seen: A door.",
+            "changed: yes\nnew: a box\nseen: A desk and a box.",
+            "changed: no",
+        ]);
+        let at = |at_us, mark, yaw| Frame {
+            aim: Some([yaw, 0.2]),
+            ..frame(at_us, mark)
+        };
+        assert!(describer.show(&at(0, 1, 0.0), 0, 1));
+        assert_eq!(ended(&mut describer).await, written(1, "A desk."));
+        assert!(describer.show(&at(10 * S, 2, 1.5), 10 * S, 2));
+        assert_eq!(ended(&mut describer).await, written(2, "A door."));
+        assert!(describer.show(&at(60 * S, 3, 0.01), 61 * S, 3));
+        let Ended::Written { new: Some(new), .. } = ended(&mut describer).await else {
+            panic!("nothing new");
+        };
+        assert_eq!((new.at_us, new.within_us), (60 * S, 60 * S));
+        assert!(describer.show(&at(80 * S, 4, 1.5), 80 * S, 4));
+        assert_eq!(
+            ended(&mut describer).await,
+            Ended::Same { of_ms: 2, at_ms: 4 }
+        );
+        let asked = model.asked.lock().unwrap();
+        let shows = |at: usize, mark: u8| asked[at].contains(&frame(0, mark).data_url());
+        assert!(shows(1, 2) && !shows(1, 1), "a new place is shown alone");
+        assert!(shows(2, 1) && !shows(2, 2) && shows(2, 3));
+        assert!(shows(3, 2) && !shows(3, 3) && shows(3, 4));
     }
 
     /// One at a time and no oftener than [`EVERY`]. The next is shown the picture last written
@@ -384,7 +464,13 @@ mod tests {
         );
         assert!(!describer.show(&frame(9 * S, 9), 9 * S, 9), "too soon");
         assert!(describer.show(&frame(10 * S, 2), 10 * S, 10));
-        assert_eq!(ended(&mut describer).await, Ended::Same { at_ms: 10 });
+        assert_eq!(
+            ended(&mut describer).await,
+            Ended::Same {
+                of_ms: 7,
+                at_ms: 10
+            }
+        );
         assert!(describer.show(&frame(20 * S, 3), 21 * S, 20));
         assert_eq!(ended(&mut describer).await, written(20, "He left."));
         let asked = model.asked.lock().unwrap();
