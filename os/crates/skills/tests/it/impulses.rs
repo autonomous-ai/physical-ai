@@ -731,6 +731,102 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
     );
 }
 
+/// The product's own light scenes and point light, asked one after the other as people do: "movie light" while the head is still
+/// down for "reading light", and the turn to the left just after the look ahead. Each comes at once, and the run before it ends for
+/// it. They were refused as under way, for a minute and for two.
+#[test]
+fn another_scene_is_made_while_the_head_is_still_down_for_the_first() {
+    let dir = tempfile::Builder::new()
+        .prefix("ia")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let root = dir.path();
+    let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+    for skill in ["light-scenes", "point-light"] {
+        copy(&product.join(skill), &root.join("skills").join(skill));
+    }
+    let bus = Bus::new(root.join("bus")).unwrap();
+    let act = ActStandIn::on(&bus);
+    let mut outcomes = pai_ipc::act_ends::ends(&bus, "check").unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
+    command.env("LAMPOS_CONTAINER", "1");
+    command.args([
+        "--boot-id".as_ref(),
+        "impulses-again".as_ref(),
+        "--dir".as_ref(),
+        root.join("skills").as_os_str(),
+        "--bus-root".as_ref(),
+        root.join("bus").as_os_str(),
+        "--actions-socket".as_ref(),
+        root.join("actions.sock").as_os_str(),
+        "--say-socket".as_ref(),
+        root.join("say.sock").as_os_str(),
+    ]);
+    let _running = Running(command.spawn().unwrap());
+    wait_until_started(&bus);
+    let scene = |scene: &str| ("light-scenes", json!({ "scene": scene }));
+    let point = |toward: &str| ("point-light", json!({ "toward": toward }));
+    let asks = [
+        (scene("reading"), ["white", "4"], true),
+        (scene("focus"), ["white", "3"], true),
+        (scene("movie"), ["warm", "1"], false),
+        (point("ahead"), ["white", "4"], true),
+        (point("left"), ["white", "4"], true),
+    ];
+    let mut slowest = Duration::ZERO;
+    for (n, ((skill, args), light, poses)) in asks.into_iter().enumerate() {
+        let id = format!("d-1-a{n}");
+        let body = json!({"id": id, "cause": "l-1", "skill": skill, "impulse": null,
+            "claim": {"source": "mind", "priority": "person",
+                      "clock_id": pai_bus::kernel_boot_id().unwrap_or("host"),
+                      "until_us": pai_bus::monotonic_us() + 10_000_000},
+            "args": args});
+        let begun = Instant::now();
+        let answer: Value =
+            pai_bus::service::Client::new_private(&bus, "skills/run", "pai_msgs/SkillsRun", "test")
+                .and_then(|mut client| client.call(&id, &body, Duration::from_secs(3)))
+                .unwrap();
+        slowest = slowest.max(begun.elapsed());
+        assert_eq!(answer["accepted"], true, "{skill} {args}: {answer}");
+        thread::sleep(Duration::from_millis(700));
+        let asked = act.asked();
+        let to = asked.iter().filter(|ask| ask.action.what == "light");
+        let lit: Vec<&Value> = to.map(|ask| &ask.action.args["to"]).collect();
+        assert_eq!(lit, light, "{skill} {args}");
+        let down = asked.iter().any(|ask| ask.action.what == "pose");
+        assert_eq!(down, poses, "{skill} {args}: {asked:?}");
+    }
+    assert!(
+        slowest < Duration::from_millis(800),
+        "a person waits: {slowest:?}"
+    );
+    let mut ends = Vec::new();
+    while let Some(message) = outcomes.recv(Duration::from_millis(300)).unwrap() {
+        let told: Value = serde_json::from_slice(&message.payload).unwrap();
+        if told["ask"]
+            .as_str()
+            .is_some_and(|ask| ask.starts_with("d-1-a"))
+        {
+            ends.push((
+                told["ask"].clone(),
+                told["outcome"].clone(),
+                told["why"].clone(),
+                told["by"].clone(),
+            ));
+        }
+    }
+    let superseded = |n: usize| {
+        (
+            json!(format!("d-1-a{n}")),
+            json!("cut"),
+            json!("superseded"),
+            json!("person"),
+        )
+    };
+    assert_eq!(ends[..2], [superseded(0), superseded(1)], "{ends:?}");
+    assert_eq!(ends[3], superseded(3), "{ends:?}");
+}
+
 /// A run the lamp started itself, its line held by the voice as a talk goes on, gives way to a
 /// person's ask for that skill (a dance held 5 minutes so on the test lamp, 24 Dec): the first ends
 /// `superseded` with nothing made, and theirs is a run of its own. They get the dance they chose,

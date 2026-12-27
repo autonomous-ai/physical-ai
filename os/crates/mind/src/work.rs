@@ -222,8 +222,11 @@ impl Mind {
             let face = self.sayer_of(line).and_then(|speaker| speaker.face_n);
             if crate::owed::answerer(
                 one,
-                person.as_deref(),
-                face,
+                crate::owed::Speaks {
+                    person: person.as_deref(),
+                    face,
+                    voice: self.voice_said(line),
+                },
                 &world,
                 self.senses.private_room(),
             )

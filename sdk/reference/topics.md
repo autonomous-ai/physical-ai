@@ -1642,7 +1642,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/Audio` v1 · **Kind** event · **Rate** at least every 20 ms · **Seen** not seen on the lamp read
 
-Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. More of the lamp's own voice stays in it. For who listens for a word it knows (`pai-stop`, and `pai-name` where the block isn't the lamp's own), or reads what is said (`pai-hear`); who asks whether anybody speaks at all reads `mic2/audio`
+Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. More of the lamp's own voice stays in it. For `pai-stop`, which listens for a word it knows; who asks whether anybody speaks at all reads `mic2/audio`
 
 - **Published by:** The voice, with `mic2/audio`
 - **Listened to by:** not said in docs/bus.md
@@ -4121,8 +4121,8 @@ Example, as a lamp sent it (redacted):
 
 Actions session, persisted revision and up to eight source-owned light/volume ceilings
 
-- **Published by:** `pai-voice` (its volume), with `PAI_OUTPUT_CAPS=on`
-- **Listened to by:** Voice's ring worker, with `PAI_OUTPUT_CAPS=on`
+- **Published by:** `pai-sound` (its volume), with `PAI_OUTPUT_CAPS=on`
+- **Listened to by:** `pai-light`'s ring, with `PAI_OUTPUT_CAPS=on`; `pai-mind`, which skill keeps the volume low and until when
 
 Fields of `OutputCaps` (`crates/msgs/src/output_caps.rs`):
 

@@ -488,9 +488,9 @@ pub struct Turns {
     /// The lamp's own remark, waiting for the voice behind everything a person asked for. One only:
     /// a newer one is what the lamp would say now, so it takes the older one's place.
     remark: Option<ActRequest>,
-    /// The lines of skills' own ([`a_line`]), in the order they came, behind everything a person asked for.
-    /// Each was promised (a reminder, a warning), so no newer one takes its place, and no stop ends it here:
-    /// `pai-skills` takes back those that aren't owed.
+    /// The lines of skills' own ([`a_line`]) and what somebody asked to be told once ([`asked_for_once`]), in the order
+    /// they came, behind everything a person asked for. Each was promised (a reminder, a warning), so no newer one takes
+    /// its place, and no stop ends it here: `pai-skills` takes back those that aren't owed.
     lines: VecDeque<ActRequest>,
     /// The line `pai-mind` is asked of, whether it fits now, and what it said ([`Self::fits`]).
     weighed: Option<(String, Option<LineFit>)>,
@@ -757,7 +757,8 @@ impl Turns {
             return Taken::Passed("seen");
         }
         self.saw(request);
-        if a_line(request) && (!self.lines.is_empty() || self.weighed_first(request)) {
+        let queues = a_line(request) || asked_for_once(request);
+        if queues && (!self.lines.is_empty() || self.weighed_first(request)) {
             self.line_waits(request);
             return Taken::Waits;
         }
@@ -1536,7 +1537,7 @@ impl Turns {
             self.asked.push_back(request.clone());
             return Taken::Waits;
         }
-        if a_line(request) {
+        if a_line(request) || asked_for_once(request) {
             self.line_waits(request);
             return Taken::Waits;
         }
@@ -1560,8 +1561,8 @@ impl Turns {
             && !self.asked.iter().any(voice)
     }
 
-    /// The skills' lines: each whose time to begin is over is passed over, and the first of the others is given
-    /// once the voice is free for it.
+    /// The skills' lines, and what somebody asked to be told once: each whose time to begin is over is passed over, and
+    /// the first of the others is given once the voice is free for it.
     fn lines_next(&mut self, gate: &Gate, now_us: u64) -> Vec<(Option<ActRequest>, Taken)> {
         let late = |line: &ActRequest| begins_by_us(line).is_some_and(|by_us| by_us <= now_us);
         let (over, kept): (Vec<_>, Vec<_>) = self.lines.drain(..).partition(late);
@@ -2908,6 +2909,16 @@ fn own_remark(request: &ActRequest) -> bool {
         && request.phrase().is_none()
         && !by_a_person(request)
         && !a_line(request)
+        && !asked_for_once(request)
+}
+
+/// What somebody asked to be told once something has happened, and now it has (contract 0.433): "remind me to call the
+/// bank when I'm back". The thinking asks for it as for a remark of its own, but it is theirs: it waits its turn as a
+/// skill's line does, and no newer remark takes its place.
+fn asked_for_once(request: &ActRequest) -> bool {
+    request.from == ActFrom::Thought
+        && request.action.kind == ActionKind::Talk
+        && (request.action.args).contains_key(pai_msgs::MindTalk::ASKED)
 }
 
 /// What the lamp, a skill, an agent or a computer's program shows or says with nobody having asked for it: a
@@ -5067,6 +5078,33 @@ mod tests {
             turns.request(&late, &open(), no, 50 + MOVE_HOLDS_US),
             Taken::Given(_)
         ));
+    }
+
+    /// "Remind me to call the bank when I'm back", and they are: the hello waits for the voice too, and so does a newer
+    /// remark. The reminder is theirs, so neither takes its place, nor it theirs, and it is said before them.
+    #[test]
+    fn what_somebody_asked_for_once_is_no_remark_a_newer_one_takes_the_place_of() {
+        let no = &judged;
+        let remark = |id: &str| req(id, id, "thought", "talk", "say hello");
+        let mut bank = req("s1-once-0", "s1-once", "thought", "talk", "call the bank");
+        let back = json!({"op": "asked_back", "id": 7});
+        (bank.action.args).insert(pai_msgs::MindTalk::ASKED.into(), back);
+        let mut turns = Turns::new();
+        turns.answering(Some(("line-2", 2)));
+        for request in [&remark("s0-0"), &bank, &remark("s2-0")] {
+            assert_eq!(turns.request(request, &open(), no, 3), Taken::Waits);
+        }
+        let over = turns.passed_over();
+        assert!(matches!(&over[..], [(older, "withdrawn")] if older.id == "s0-0"));
+        let waits = turns.now().voice.waiting.into_iter();
+        let waits: Vec<_> = waits.map(|act| act.id).collect();
+        assert_eq!(waits, ["s1-once-0", "s2-0"]);
+        turns.answering(None);
+        let done = turns.poll(&open(), no, 4);
+        assert!(
+            matches!(&done[..], [(Some(next), Taken::Given(Ask::Talk { .. }))] if next.id == "s1-once-0"),
+            "{done:?}"
+        );
     }
 
     /// Two reminders fall due while the lamp answers: both wait, in order, whatever remark comes since, and neither a

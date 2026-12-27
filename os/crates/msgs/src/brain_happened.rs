@@ -20,6 +20,10 @@ pub struct WorldHappened {
     /// number belongs only to this world. The words are not kept here.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub task_faces: std::collections::BTreeMap<String, u64>,
+    /// What voice said each line that gave the lamp work, by the number the ears gave it ([`crate::HeardSound::voice`],
+    /// contract 0.505): who gave it needn't sit in front of the eyes to be asked about it.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub task_voices: std::collections::BTreeMap<String, u64>,
     /// The newest picture the eyes looked at. The picture itself comes from `camera/glimpse`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<WorldPicture>,
