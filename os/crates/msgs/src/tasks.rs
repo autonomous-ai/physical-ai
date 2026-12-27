@@ -451,6 +451,19 @@ impl TaskWork {
             && self.why.as_deref() != Some(Self::NOT_STOPPED)
     }
 
+    /// Bind the private progress read to the job's current audience. The talk
+    /// decides who may hear it exactly as for the result. A forget clears the
+    /// goal as well as the person, so it cannot turn a job into room work.
+    pub fn step_for(&self) -> Option<&str> {
+        self.goal.as_ref()?;
+        (self.may_act() && self.waits_for.is_none()).then(|| {
+            self.for_person
+                .as_deref()
+                .or(self.person.as_deref())
+                .unwrap_or("room")
+        })
+    }
+
     /// The question its agent waits with at its work: none of work that ended, whose last word is told
     /// as any and may be answered all the same.
     pub fn waits_with(&self) -> Option<u64> {
@@ -471,6 +484,16 @@ impl TaskWork {
         let note = self.note.as_deref().unwrap_or_default();
         note.ends_with('…') && note.chars().count() == TASK_WORK_MOST_CHARS
     }
+}
+
+/// A private `tasks/read` reply with `step_for`. Never carried on either shared topic.
+/// The time is when the agent was read, not when it took the step.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskStep {
+    pub store_id: String,
+    pub id: u64,
+    pub about: String,
+    pub read_unix_ms: u64,
 }
 
 /// The words of one piece of work, uncut: what `tasks/read` answers to `{store_id, id}`. They are

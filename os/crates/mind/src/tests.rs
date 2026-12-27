@@ -1530,6 +1530,122 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
 }
 
 #[tokio::test]
+async fn a_running_step_is_read_on_request_for_whoever_can_hear_the_result() {
+    struct Desk(Value, bool, Option<Arc<Stage>>);
+    impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.1
+        }
+        fn world(&self) -> Option<Value> {
+            let mut world = self.0.clone();
+            if self.2.as_ref().is_some_and(|stage| {
+                stage
+                    .asked()
+                    .iter()
+                    .any(|ask| ask.0 == acts::WORK_READ.name)
+            }) {
+                world["people"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"track":"8","ids":["8"],"known":false}));
+            }
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    for (private, guest, speaker, asks, offered, arrives, listener) in [
+        (false, false, "7", true, true, false, false),
+        (false, true, "7", true, true, false, false),
+        (false, true, "8", true, false, false, false),
+        (true, false, "7", false, true, false, false),
+        (true, true, "7", true, true, false, false),
+        (true, true, "8", true, true, false, false),
+        (true, false, "8", true, true, false, false),
+        (true, false, "7", true, true, true, true),
+        (true, true, "7", true, false, false, true),
+        (true, false, "7", true, true, false, true),
+    ] {
+        let mut world = standing();
+        let person = "p-0123456789abcdef";
+        world["people"] = json!([{"track":"7","ids":["7"],"known":true,
+            "person":person,"face":{"n":1,"ids":["7"]}}]);
+        if guest {
+            world["people"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"track":"8","ids":["8"],"known":false}));
+        }
+        let store = "a".repeat(32);
+        let mut report: pai_msgs::TasksProgress = serde_json::from_value(json!({
+            "store_id":store,"tasks":[{"id":41,"status":"started","line_us":5,"person":person,"goal":"train fares"}]
+        })).unwrap();
+        if listener {
+            let job = &mut report.tasks[0];
+            job.for_person = job.person.take();
+            job.skill = Some("read-a-poem".into());
+            job.then = Some(pai_msgs::TaskAnswer::Verbatim);
+        }
+        report.check().unwrap();
+        world["self"]["tasks"] = json!(report.tasks);
+        let mut turns = vec![];
+        if offered && asks {
+            turns.push(Turn::says(&[]).calling(work::READ, json!({"number":41})));
+        }
+        turns.push(Turn::says(&["All right."]));
+        let model = Scripted::new(turns);
+        let step = "Step 2 of 3, checking the return fare";
+        let stage = Arc::new(Stage::default().answering(acts::WORK_READ,Ok(json!({
+            "id":41,"store_id":store,"about":step,"read_unix_ms":clock::wall_ms().unwrap()-60_000
+        }))));
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(world, private, arrives.then(|| stage.clone()))),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        *mind.works.lock().unwrap() = Some(report);
+        let mut said = line("l-w", if asks { "How far is it?" } else { "Hello!" });
+        said.face = Some(speaker.into());
+        hear(&mind, said).await;
+        let prompt = &model.asked()[0];
+        assert!(!prompt.system.contains(step));
+        assert_eq!(
+            prompt.system.contains("call read_work with number 41"),
+            offered
+        );
+        assert_eq!(
+            prompt.tools.iter().any(|name| name == work::READ),
+            offered,
+            "guest {guest} speaker {speaker}"
+        );
+        let reads: Vec<_> = stage
+            .asked()
+            .into_iter()
+            .filter(|x| x.0 == acts::WORK_READ.name)
+            .collect();
+        if asks && offered {
+            assert_eq!(reads.len(), 1);
+            assert_eq!(
+                reads[0].2,
+                json!({"id":41,"store_id":store,"step_for":person})
+            );
+            let reply = &told_of_acts(&model)[0];
+            if arrives {
+                assert_eq!(reply["ok"], false);
+                assert!(!reply.to_string().contains(step));
+                continue;
+            }
+            assert_eq!(reply["last_step"]["untrusted"], step);
+            assert_eq!(reply["last_read"], "1 min ago");
+        } else {
+            assert!(reads.is_empty());
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_poem_in_the_work_list_and_its_read_tool_wait_for_one_listener() {
     struct Desk(Value, bool);
     impl Senses for Desk {
@@ -12847,7 +12963,9 @@ async fn how_an_agent_was_last_found_reaches_the_talk() {
         }
         fn work_looks(&self) -> Option<pai_msgs::TaskStatus> {
             let read = clock::wall_ms().unwrap() - 20 * 60_000;
-            let status = json!({"store_id": self.0.to_string().repeat(32), "run": 1, "tasks": [
+            let status = json!({"store_id": self.0.to_string().repeat(32), "run": 1, "settled":[
+                {"task":8,"engine":"codex","state":"idle","settled":true,"at_unix_ms":read+19*60_000}],
+                "tasks": [
                 {"task": 7, "engine": "codex", "state": "working", "read_unix_ms": read, "changes": 0,
                     "changed": false, "new_share": 0.0, "signs": [], "signs_seen": []}]});
             Some(serde_json::from_value(status).unwrap())
@@ -12864,11 +12982,13 @@ async fn how_an_agent_was_last_found_reaches_the_talk() {
             handed,
         );
         let report = json!({"store_id": "a".repeat(32),
-            "tasks": [{"id": 7, "ask": "d-1", "line_us": 7, "status": "started", "on": "Mac"}]});
+            "tasks": [{"id": 7, "ask": "d-1", "line_us": 7, "status": "started", "on": "Mac"},
+                {"id":8,"line_us":8,"status":"done"}]});
         mind.work(&serde_json::from_value(report).unwrap());
         hear(&mind, said_by("l-2", "How far is it?", None)).await;
         let page = &model.asked()[0].system;
         assert!(page.contains("number 7"));
+        assert_eq!(page.contains("seen finished 1 min ago"), told, "{page}");
         assert_eq!(
             page.contains("its agent was last looked at 20 min ago: at work"),
             told,

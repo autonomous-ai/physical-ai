@@ -1741,7 +1741,12 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         .unwrap();
     *s.counts.about.lock().unwrap() = Some("Reading the brief".into());
     let prepared = s.prepare();
-    assert_eq!(s.trusted(s.confirmation(&prepared))["ok"], true);
+    let owner = "p-0123456789abcdef";
+    let mut confirm = s.confirmation(&prepared);
+    confirm["person"] = json!(owner);
+    confirm["cause"] = json!("l-start");
+    let reply = s.trusted(confirm);
+    assert_eq!(reply["ok"], true, "{reply}");
     s.wait(&prepared["id"], |v| {
         v["task"]["dispatch"]["state"] == "accepted"
     });
@@ -1801,6 +1806,22 @@ fn with_progress_a_value_from_the_start_each_task_read_at_once_then_on_schedule_
         s.ask(json!({"op":"get_progress","id":99}))["error"],
         "not_found"
     );
+    // The new tasks/read form lives only on the trusted route. A regular
+    // read by the talk still gets no progress text.
+    let private = json!({"op":"read","id":id,"store_id":changed.store_id,"step_for":owner});
+    let word = s.trusted(private.clone());
+    assert_eq!(word["about"], "Fixed it; all tests pass", "{word}");
+    assert_eq!(word["read_unix_ms"], task.read_unix_ms);
+    assert!(!json!(changed).to_string().contains("Fixed it"));
+    let nobody = s.ask(private.clone());
+    assert_ne!(nobody["ok"], true, "{nobody}");
+    let wrong = s.trusted(
+        json!({"op":"read","id":id,"store_id":changed.store_id,"step_for":"p-fedcba9876543210"}),
+    );
+    assert_eq!(wrong["error"], "no_step", "{wrong}");
+    let regular = s.trusted(json!({"op":"read","id":id,"store_id":changed.store_id}));
+    assert_eq!(regular["ok"], true, "{regular}");
+    assert!(regular.get("about").is_none());
     // The reads are counted in the diagnostics.
     let mut diagnostic = bus
         .subscribe_typed(Diagnostic::TOPIC, "tasks_test", Diagnostic::TYPE)
