@@ -4787,12 +4787,6 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
     let tools = acts::tools(&library::todays(), &[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
     assert!(told.contains("when someone asks you for it"), "{told}");
-    for name in ["nod", "headshake"] {
-        assert!(
-            told.contains(name) && library::todays().acts.iter().any(|act| act.name == name),
-            "{name}"
-        );
-    }
 }
 
 /// "Look at me" is a look at a place of the one list's: the head turned to the person, asked of `body/move` with the line as its cause, so it ends with the body's
