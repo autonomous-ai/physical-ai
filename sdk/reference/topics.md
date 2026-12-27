@@ -6686,7 +6686,7 @@ Topics no group above takes.
 | [`act/turns`](#topic-act-turns) | `pai_msgs/ActTurn` | event | as it happens | not seen on the lamp read | What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… |
 | [`agent/step`](#topic-agent-step) | `pai_msgs/AgentStep` | event | as it happens | not seen on the lamp read | One step of an agent's job, said once done by whoever did it (contract 0.340): `what` (`handed`, `doing`, `asked_leave`, `skill_start`, `skill_call`, `model_call`, `stopped`, `ended`), `engine` (`o`… |
 | [`call/pause`](#topic-call-pause) | `pai_msgs/CallPause` | event | as it happens | not seen on the lamp read | Whether somebody who paused in a line still open has finished (0.249), from `pai-mind.service` alone (`CallPause::WRITERS`), the answer to `hearing/line`'s `until_us`: `line`, `until_us` (the pause… |
-| [`call/verdict`](#topic-call-verdict) | `pai_msgs/CallVerdict` | latest | as it happens | not seen on the lamp read | Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`… |
+| [`call/verdict`](#topic-call-verdict) | `pai_msgs/CallVerdict` | latest | as it happens | not seen on the lamp read | A settled no can carry `said_to` (0.425). |
 | [`consent/state`](#topic-consent-state) | `pai_msgs/ConsentState` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | The lamp's yeses, as their one always-running writer reads the consent folder: `face_expressions`, `room_sounds` and `seen_activity`, each a `Consent` with `allowed` (exactly `pai_msgs::consent::al`… |
 | [`control/skills_waiting`](#topic-control-skills_waiting) | `pai_msgs/SkillsWaiting` | latest | as it happens | not seen on the lamp read | The skills that wanted to start by themselves and wait for their owner's yes, whose owner hasn't heard the question yet (contract 0.385): `skills: [{skill, sha256}]`, the files each has now. |
 | [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply) | `pai_msgs/GateAskStopReply` | event | as it happens | not seen on the lamp read | `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice |
@@ -7179,12 +7179,13 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/CallVerdict` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `ended_us` (when the line ended, if that was said). `stop_sound` on any (0.308): the stop model heard what may be a stop in it, or just before it began, and this verdict says what it was
+A settled no can carry `said_to` (0.425). Whether a line was meant for the lamp, said by `pai-mind` once for each line, before its words are known but for one the brain decides: `line`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `typed`, `for_me`, and `computer` on a settled one alone), `score` (the best hearing of the name in the line's window, 0 to 1, or none), `waited_ms`, `at_us`, `kind` (`start`, `stop`, `pause`; 0.56), `settled` (0.114): what the line was, for good, said once for every line after its words are read; only a settled one may say `computer`, and it always names its line; and on a settled one alone (0.122), `over` (what the lamp was at as the line was said: `words`, `move`, both or, absent, neither) and `ended_us` (when the line ended, if that was said). `stop_sound` on any (0.308): the stop model heard what may be a stop in it, or just before it began, and this verdict says what it was
 
 Fields of `CallVerdict` (`crates/msgs/src/brain_v3.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `said_to` | one of `person`, `phone`, `self`, `pet`, `radio`, `own`, `nobody`, `not_known` (may be absent) | — | Only on a settled no. |
 | `name_confirmed` | boolean (may be absent) | — | The judge confirmed the address in the words of this line (0.376). |
 | `seems_for_it` | boolean (may be absent) | — | While it is still being said, its words so far sound as if they were for the lamp (contract 0.399). |
 | `line` | string (may be absent) | — | The line's id, as `hearing/turn` carries it. |
@@ -7203,6 +7204,7 @@ Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "said_to": "person",
   "name_confirmed": true,
   "seems_for_it": true,
   "line": "example",
