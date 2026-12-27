@@ -1439,16 +1439,16 @@ impl ActRequest {
         if matches!(self.action.kind, ActionKind::Intention | ActionKind::Search) {
             return invalid("an intention or a search stays in the stream".into());
         }
-        if self.action.kind == ActionKind::Call && self.action.what == crate::PUT_BACK {
-            if self.from != ActFrom::Talk
+        if self.action.kind == ActionKind::Call
+            && self.action.what == crate::PUT_BACK
+            && (self.from != ActFrom::Talk
                 || self.asked_by.is_none()
                 || crate::PutBack::read(&serde_json::json!(self.action.args))
-                    .is_none_or(|back| back.original == self.id)
-            {
-                return invalid(
-                    "a setting goes back only for a person's line and an earlier ask".into(),
-                );
-            }
+                    .is_none_or(|back| back.original == self.id))
+        {
+            return invalid(
+                "a setting goes back only for a person's line and an earlier ask".into(),
+            );
         }
         if self.action.kind == ActionKind::Call && self.action.what == crate::SET_SETTING {
             if self.from != ActFrom::Talk || self.asked_by.is_none() {
