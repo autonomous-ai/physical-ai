@@ -37,7 +37,7 @@ SCENES = ("line", "posture", "reminder", "reminder-stalled", "company-unanswered
           "task", "task-write", "task-plan", "task-stop", "task-stop-late", "task-two", "task-waits", "task-waits-stopped", "task-waits-next", "task-both",
           "task-fails", "task-long", "task-long-talk", "task-long-cut", "task-long-company",
           "thought-step", "thought-hey", "thought-cancel", "thought-busy", "thought-nonstop", "thought-summary", "thought-talk",
-          "thought-laugh", "thought-note", "thought-welcome",
+          "thought-laugh", "thought-note", "thought-pale", "thought-welcome",
           "first-arrival", "first-arrival-awake", "first-look", "first-hey", "first-stop", "first-unnamed", "first-two-talking", "first-faced", "first-rest",
           "sleep-afternoon", "sleep-night", "sleep-wakes", "sleep-muted", "told-to-sleep", "slide-sleeps", "slide-waits", "sleeps-and-rings", "story-due", "asleep-called-off", "slide-job", "slide-look", "act-rank", "first-pause", "thought-mood", "first-stop-word")
 # The skill the question picks in `thought-welcome`: matched by its name exactly.
@@ -1999,6 +1999,38 @@ def page_lines(path):
             return page.read().splitlines()
     except FileNotFoundError:
         return None
+
+
+def scene_thought_pale(messages, report, args, requests):
+    """The picker is scripted. At the dimmest setting its silent droop comes with steady white."""
+    stages = [m.payload.get("stage") for m in on(messages, "skills/events")
+              if m.payload.get("skill") == "not-feeling-well"]
+    report.check(stages == ["answered", "done"], "one-skill", f"stages {stages}")
+    moves = [m.payload for m in on(messages, "act/progress") if m.payload.get("what") == "act.sleepy"]
+    status = [m.get("status") for m in moves]
+    report.check(status == ["started", "done"] and moves[0].get("id") and moves[0]["id"] == moves[1].get("id"),
+                 "one-droop", f"sleepy {status}")
+    lines = on(messages, "voice/line")
+    report.check(not lines, "silent", f"{len(lines)} voice lines")
+    states = on(messages, "light/state")
+    report.check(states and all(m.payload == dict(on=True, colour="warm", level=1) for m in states),
+                 "their-light", f"{len(states)} readings, all should stay warm at 1")
+    shows = on(messages, "light/show")
+    pale = [(i, m.payload["request"]) for i, m in enumerate(shows)
+            if (m.payload.get("request") or {}).get("claim", {}).get("source") == "skill:not-feeling-well"]
+    if not report.check(bool(pale), "pale", f"{len(pale)} readings from the skill"):
+        return
+    first, last = pale[0][0], pale[-1][0]
+    cause = moves[0].get("cause") if moves else None
+    ids = {p.get("id") for _, p in pale}
+    report.check(len(ids) == 1 and None not in ids and last - first + 1 == len(pale) and cause
+                 and all(p.get("cause") == cause and p.get("light") == dict(on=True, colour="white", level=1)
+                         and not p.get("pattern") for _, p in pale),
+                 "same-skill", f"one steady white light at 1 with the droop, ids {ids}")
+    back = shows[last + 1] if last + 1 < len(shows) else None
+    seconds = (back.recv_us - shows[first].recv_us) / 1e6 if back else None
+    report.check(back and not back.payload.get("request") and 19 <= seconds <= 21,
+                 "light-given-back", f"overlay gone after {seconds} s" if back else "overlay still there")
 
 
 def scene_thought_welcome(messages, report, args, requests):
@@ -7929,32 +7961,35 @@ def scene_forget_everything(messages, report, args, requests):
 
 
 def scene_unplug_asks(messages, report, args, requests):
-    """Contract 0.320: told it is being unplugged, the lamp folds at once and asks whether it turns itself off. The no
-    and the yes each reach the skill, which goes by the body's proof: a virtual lamp has none, so it never turns itself off."""
-    lines = {}
-    for name, words in (("told", "unplugging you"), ("no", "the kettle"), ("told-again", "pulling your plug"), ("yes", "yes, please")):
-        lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
-        if not report.check(lines[name] is not None, f"heard-{name}", "they said it" if lines[name] else "that line never came"):
-            return
+    """Without a ring the virtual lamp cannot prove the fold. A later yes must reach no skill."""
+    heard = list(heard_lines(messages))
+    for words in ("unplugging you", "yes, please"):
+        report.check(any(words in m.payload["text"].lower() for m in heard), f"heard-{words.split()[0]}", words)
+    asked = {m.payload.get("request") for m in on(messages, "body/unplug_request")}
+    report.check(len(asked) == 1, "one-request", f"{len(asked)} distinct fold requests")
+    runs = [m.payload for m in on(messages, "robot/outcome")
+            if m.payload.get("who") == "skills" and m.payload.get("what") == "run"]
+    report.check([(r.get("outcome"), r.get("why")) for r in runs] == [("failed", "not_confirmed_warned")],
+                 "no-shutdown", f"the skill reported {runs}")
+    skill = [m for m in on(messages, "voice/line") if m.payload.get("app") == "prepare-unplug"]
+    words = [m.payload["text"].lower() for m in skill]
+    yes = next((m for m in heard if "yes, please" in m.payload["text"].lower()), None)
+    if skill and yes:
+        repeats = [m.n for m in lines_of_its_own(messages) if skill[-1].n < m.n < yes.n]
+        report.check(skill[-1].n < yes.n and not repeats, "one-warning", f"extra lines after the warning at {repeats}")
+    report.check(len(words) == 2 and "leave me plugged in" in words[0] and "if you have to unplug me, hold my head" in words[1],
+                 "wait-and-warn", f"the skill said {words}")
     said = [m for m in lines_of_its_own(messages) if "turn myself off?" in m.payload["text"].lower()]
-    report.check(len(said) == 2 and lines["told"].at_us < said[0].at_us < lines["no"].at_us and
-                 lines["told-again"].at_us < said[1].at_us < lines["yes"].at_us, "asks-each-time", f"it asked {len(said)} time(s)")
-    asked = {m.payload.get("request"): m.at_us for m in reversed(on(messages, "body/unplug_request"))}
-    folding = [m for m in on(messages, "body/unplug_state") if m.payload.get("phase") == "folding" and m.payload.get("request") in asked]
-    report.check(bool(folding) and len(said) == 2 and lines["told"].at_us < min(asked.values()) < said[0].at_us, "folds-before-it-asks",
-                 f"the body was asked to fold {len(asked)} time(s) and said {len(folding)} time(s) that it folds")
-    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "skills" and m.payload.get("what") == "run"]
-    times = [lines[name].at_us for name in ("told", "no", "told-again", "yes")]
-    came = [[(m.payload.get("outcome"), m.payload.get("why")) for m in runs if since < m.at_us < until] for since, until in zip(times, times[1:] + [float("inf")])]
-    for name, got, want in zip(("told-begins", "no-reaches-the-skill", "told-again-begins", "no-turning-off-without-proof"), came,
-                               (("did", None), ("dropped", "not_folded"), ("did", None), ("failed", "not_confirmed"))):
-        report.check(got == [want], name, f"the skill's run came to {got}")
+    requests = requests or []
+    told = any("skill already said" in t for r in requests for t in texts(r, newest=True))
+    report.check(told, "warning-reported", "the talk knows the skill warned them")
     judged = [t for r in requests for t in texts(r, newest=True) if t.startswith("the question:")]
-    right = len(judged) >= 2 and "the kettle" in judged[0] and "yes, please" in judged[-1]
-    report.check(right, "judged-by-itself", f"{len(judged)} line(s) judged, only while a question was open")
-    called = [r for r in requests for m in r.get("body", r)["messages"] if m.get("role") == "assistant" and "prepare_to_unplug" in str(m.get("tool_calls"))
-              and "yes, please" in str(r).lower()]
-    report.check(bool(called), "told-what-came-of-it", f"{len(called)} ask(s) of the talk have the fold the yes began")
+    report.check(not said and not judged, "no-question", f"{len(said)} asked, {len(judged)} replies judged")
+    for request in requests:
+        turn = request.get("body", request)["messages"]
+        if turn and turn[-1].get("role") == "tool":
+            report.check("ask them shortly" not in turn[-1]["content"], "no-invitation", "no consent requested")
+
 
 
 def scene_memory_put_right(messages, report, args, requests):

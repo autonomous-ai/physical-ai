@@ -3931,7 +3931,13 @@ impl Mind {
                         if !goes_on {
                             at_once.push((results.len(), answer.ask_id(at)));
                         }
-                        let most = if goes_on && !answer.heard {
+                        // This skill speaks its own immediate wait line. Its
+                        // question needs the outcome, never mere admission.
+                        let most = if calls[at].args.get(acts::ASKS_THEN).is_some()
+                            && ask_them.iter().any(|(index, _, _)| *index == results.len())
+                        {
+                            Duration::from_micros(pai_msgs::SkillsRunRequest::FOLD_WAIT_US)
+                        } else if goes_on && !answer.heard {
                             outcomes::MOTION_WAIT
                         } else {
                             outcomes::OUTCOME_WAIT
@@ -3996,7 +4002,22 @@ impl Mind {
             return results;
         }
         let changed = (awaited.iter()).any(|act| acts::changes_the_view(&calls[act.0].name));
-        self.came_to(awaited, &mut results).await;
+        // A newer line (including “never mind”) needs the spoken turn to reach the
+        // skill. Let it through even while the body is still proving the fold.
+        let folding = !ask_them.is_empty();
+        let turned = self.turned.notified();
+        if !folding || self.newest.load(Ordering::SeqCst) == turn {
+            tokio::select! {
+                biased;
+                () = turned, if folding => {}
+                () = self.came_to(awaited, &mut results) => {}
+            }
+        }
+        if folding && self.newest.load(Ordering::SeqCst) != turn {
+            answer.asks_first = None;
+            answer.stopped = Some(quiet::SUPERSEDED);
+            return results;
+        }
         if changed {
             answer.view_us = clock::now_us();
         }
@@ -4007,9 +4028,8 @@ impl Mind {
             }
         }
         for (at, whether, not_yet) in ask_them {
-            // What didn't begin leaves nothing to ask.
-            if results[at]["ok"] == true {
-                results[at] = not_yet.asks(asked_first::ask_them(results[at].take(), &whether));
+            if asked_first::ask_them(&mut results[at], &whether) {
+                results[at] = not_yet.asks(results[at].take());
             } else {
                 answer.asks_first = None;
             }
