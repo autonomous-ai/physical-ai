@@ -192,6 +192,47 @@ fn before(of: &str, got: &Value, work: &[TaskWork]) -> Vec<u64> {
     work.iter().filter(same).map(|one| one.id).collect()
 }
 
+/// One retained job of this same answer. Keep returned text quoted as
+/// data, as in the live list, even when the agent writes an instruction.
+#[derive(serde::Deserialize)]
+struct Finding {
+    #[serde(flatten)]
+    words: TaskWords,
+    status: pai_msgs::WorkStatus,
+    #[serde(default)]
+    stop_requested: bool,
+}
+
+impl Finding {
+    fn fact(&self) -> String {
+        use pai_msgs::WorkStatus;
+        let number = self.words.id;
+        let mut text = format!("Earlier work number {number} for this same wish");
+        if let Some(goal) = &self.words.goal {
+            text.push_str(&format!(" ({})", json!(goal)));
+        }
+        text.push_str(match self.status {
+            _ if self.stop_requested => " was asked to stop.",
+            WorkStatus::Failed => " failed.",
+            WorkStatus::Stopped => " was stopped.",
+            WorkStatus::Started => " has not finished.",
+            WorkStatus::Unsure => " has an unconfirmed start.",
+            WorkStatus::Done => {
+                if let Some(found) = &self.words.note {
+                    let part = if self.words.cut {
+                        " (only the beginning)"
+                    } else {
+                        ""
+                    };
+                    return format!("{text} found{part}: {}", json!(found));
+                }
+                " has no available result."
+            }
+        });
+        text
+    }
+}
+
 /// The eyes' own id of the face of `person`, by memory's id, while they are in view.
 fn face_of(person: Option<&str>, world: &Value) -> Option<String> {
     let person = person?;
@@ -338,7 +379,7 @@ impl Mind {
     ) -> Option<String> {
         let world = world?;
         let listener = crate::owed::sole_speaker(person, world)?;
-        let set_by = {
+        let beside = {
             let doing = self.doing.lock().ok()?;
             let one = doing.iter().find(|one| one.line == line && !one.missed)?;
             if one.got["person"].as_str()? != listener {
@@ -347,51 +388,23 @@ impl Mind {
             one.got["item"]["request_id"].as_str()?.to_owned()
         };
         let shown = work::of(world).unwrap_or_default();
-        if shown.iter().any(|one| {
-            one.ask
-                .as_deref()
-                .is_some_and(|ask| TaskWords::same_answer(&set_by, ask))
-                && one.skill.is_none()
-        }) {
-            return None;
-        }
         let report = self.report_for(&shown)?;
-        let body = json!({"store_id":report.store_id,"set_by":set_by,"person":listener});
+        let body = json!({"store_id":report.store_id,"beside":beside,"person":listener});
         let actors = self.actors.clone();
         let reply = tokio::task::spawn_blocking(move || {
             actors.ask(crate::acts::WORK_READ, &crate::new_id("first"), &body)
         })
         .await
         .ok()?;
-        let why = match reply {
-            Ok(value) => {
-                let answer: TaskWords = serde_json::from_value(value).ok()?;
-                let found = answer.note.as_deref()?;
-                let shown = TaskWork::shown(found)?;
-                let part = if answer.cut || shown != found.trim() {
-                    " (only the beginning)"
-                } else {
-                    ""
-                };
-                return Some(format!(
-                    "Earlier work number {} for this same wish found{part}: {}",
-                    answer.id,
-                    json!(shown)
-                ));
+        let value = reply.ok()?;
+        let findings: Vec<Finding> = serde_json::from_value(value["findings"].clone()).ok()?;
+        let mut facts = Vec::new();
+        for finding in findings {
+            if !shown.iter().any(|one| one.id == finding.words.id) {
+                facts.push(finding.fact());
             }
-            Err(why) => why,
-        };
-        // Most timed actions never had a first job. Absence says nothing
-        // about whether the person wanted a comparison.
-        let fact = match why.as_str() {
-            "failed" => "The earlier job for this wish failed.",
-            "stopped" => "The earlier job for this wish was stopped.",
-            "unfinished" => "The earlier job for this wish has not finished.",
-            "unsure" => "It is unknown whether the earlier job for this wish started.",
-            "ambiguous" => "Several jobs went with this wish. Which one to compare is unknown.",
-            _ => return None,
-        };
-        Some(fact.into())
+        }
+        (!facts.is_empty()).then(|| facts.join("\n"))
     }
 
     /// Memory's id of who asked for what the lamp does itself as `line`, though they may not be there.

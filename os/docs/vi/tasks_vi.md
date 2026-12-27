@@ -72,7 +72,7 @@ pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần,
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
 pai-mind đọc `tasks/targets` để biết nơi có thể giao việc và `tasks/get_observation` để lấy nguyên văn câu hỏi của trợ lý ([0.312](../contract/0.312.md)). Riêng pai-mind được dùng `tasks/read` để đọc trọn kết quả theo số việc ([0.184](../contract/0.184.md)).
 
-Khi có lời nhờ “xem bây giờ rồi xem lại sau 50 phút”, lần xem đầu có thể đã được báo trước khi đèn khởi động lại. Đến giờ xem lại, nếu chỉ có người đã nhờ ở đó, pai-mind gửi `{store_id, set_by, person}` qua `tasks/read`. `set_by` là mã yêu cầu đã đặt lịch. Hai lời gọi có số thứ tự riêng trong cùng lượt trả lời. Nếu chỉ có một việc của người đó trong lượt ấy và kết quả còn được lưu, đèn có thể dùng lại kết quả để so sánh. Nếu có nhiều việc, đèn không đoán. Việc đã quên, bị dừng, thất bại hoặc còn dang dở đều không trả về nội dung.
+Khi có lời nhờ “xem bây giờ rồi xem lại sau 50 phút”, lần xem đầu có thể đã được báo trước khi đèn khởi động lại. Đến giờ xem lại, nếu chỉ có người đã nhờ ở đó, pai-mind gửi `{store_id, beside, person}` qua `tasks/read`. `beside` là mã yêu cầu đã đặt lịch. Hai lời gọi có số thứ tự riêng trong cùng lượt trả lời. Mỗi việc còn lưu của người đó trong cùng lượt có số và trạng thái riêng trong `findings`. Chỉ việc đã hoàn tất mới có kết quả để so sánh. Việc đã quên không còn trong danh sách. Khi có yêu cầu dừng, cả nội dung yêu cầu lẫn kết quả đều được giữ kín.
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
 luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
 tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act

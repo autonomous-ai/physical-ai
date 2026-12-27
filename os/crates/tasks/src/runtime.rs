@@ -3585,7 +3585,7 @@ fn owner<C: Clock>(
                     let answer = if work.route == Route::Voice {
                         engine
                             .read_words(reading, &clock.sample()?, &stop_asked, forgotten.as_ref())
-                            .and_then(|words| engine.identified(json!(words)))
+                            .and_then(|words| engine.identified(words))
                     } else {
                         Err(EngineError {
                             code: "untrusted",

@@ -1170,7 +1170,7 @@ mod tests {
         let read = parse("read", &json!({"store_id": "s", "id": 1})).unwrap();
         assert_eq!(route(&read, Some(MIND)), Ok(Route::Voice));
         assert!(route(&read, Some(CONTROL)).is_err() && route(&read, Some(ACT)).is_err());
-        let link = json!({"store_id":"s","set_by":"mind-first-a2","person":"p-0123456789abcdef"});
+        let link = json!({"store_id":"s","beside":"mind-first-a2","person":"p-0123456789abcdef"});
         let first = parse("read", &link).unwrap();
         assert_eq!(route(&first, Some(MIND)), Ok(Route::Voice));
         for unit in [CONTROL, ACT, SKILLS, APP_CALLER_UNIT, VOICE] {
@@ -1179,7 +1179,7 @@ mod tests {
         let mut mixed = link;
         mixed["id"] = json!(1);
         assert!(parse("read", &mixed).is_err());
-        assert!(parse("read", &json!({"store_id":"s","set_by":"mind-first-a2"})).is_err());
+        assert!(parse("read", &json!({"store_id":"s","beside":"mind-first-a2"})).is_err());
         assert_eq!(writers("read"), [Writer::new(MIND, "pai")]);
         assert_eq!(stem("read"), pai_msgs::TaskWords::TYPE);
         for op in READS.iter().chain(VOICE_OPS).chain(APP) {

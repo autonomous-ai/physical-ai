@@ -141,19 +141,19 @@ For “check now and again in fifty minutes”, the person may have heard
 the first result before a restart. The talk can read that finding in
 private at the second look ([0.184](contract/0.184.md)). The call to
 `tasks/read` carries the current tasks store, the schedule's original
-`item.request_id` as `set_by`, and the person who asked. The task and
+`item.request_id` as `beside`, and the person who asked. The task and
 timer calls have separate numbers on the same answer. Each answer has a
-unique id across restarts. The task owner looks for a single plain job
-from that answer for that person. It gives back the finding without the
-prompt. The talk quotes its beginning alongside the current work only
-when the same person is alone. It marks a partial result.
+unique id across restarts. The task owner gives each matching plain job
+its own entry in `findings`, with its number and status. The goal and
+finding have the same length limit as the live list. Only finished work
+has a finding. A stop withholds both texts. The talk quotes the result
+beside the current work only for the same person alone, marks a partial
+result, and leaves out any job already shown there.
 
-A different person or a missing, displaced or forgotten job gives
-`not_found`. An old store gives `bad_store`. Several jobs give
-`ambiguous`. Work under way or waiting for input gives `unfinished`.
-A failure, a stop or an uncertain start gives `failed`, `stopped` or
-`unsure`. No words go with these replies. No job is held longer or
-announced again. The usual `{store_id, id}` read follows `tasks/progress`.
+The owner omits another person's work and any missing, displaced or
+forgotten job. No match gives `not_found`. A different store gives
+`bad_store`. No job is held longer or announced again. The usual
+`{store_id, id}` read follows `tasks/progress`.
 
 With skill handovers enabled, pai-skills sends its usual `skill_task`,
 `skill_run` or enabled `skill_write` line as a goal. The same runner,

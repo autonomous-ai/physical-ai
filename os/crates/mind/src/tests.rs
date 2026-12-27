@@ -7135,9 +7135,13 @@ async fn the_first_finding_after_a_restart_is_private_to_the_same_wish() {
         let mut got = schedule_has(later);
         got["item"]["request_id"] = json!("d-was-1-a2");
         let result = if failed {
-            Err("failed".into())
+            Ok(json!({"findings":[{"id":12,"status":"failed"}]}))
         } else {
-            Ok(json!({"id":12,"note":"Lisbon was dry.","cut":true}))
+            Ok(json!({"findings":[
+                {"id":11,"status":"done","goal":"Check the river","note":"High tide."},
+                {"id":12,"status":"done","note":"Lisbon was dry.","cut":true},
+                {"id":13,"status":"done","note":"Already shown."}
+            ]}))
         };
         let stage = Arc::new(
             Stage {
@@ -7175,7 +7179,7 @@ async fn the_first_finding_after_a_restart_is_private_to_the_same_wish() {
         if !guest {
             assert_eq!(
                 reads[0].2,
-                json!({"store_id":store,"set_by":"d-was-1-a2","person":who})
+                json!({"store_id":store,"beside":"d-was-1-a2","person":who})
             );
         }
         let ask = &model.asked()[0];
@@ -7188,9 +7192,12 @@ async fn the_first_finding_after_a_restart_is_private_to_the_same_wish() {
             !guest && !failed
         );
         assert_eq!(
-            ask.system.contains("earlier job for this wish failed"),
+            ask.system.contains("number 12 for this same wish failed"),
             failed
         );
+        assert_eq!(ask.system.contains("High tide."), !guest && !failed);
+        assert_eq!(ask.system.contains("Check the river"), !guest && !failed);
+        assert!(!ask.system.contains("Already shown."));
         assert!(!ask.system.contains("number 13 for this same wish"));
     }
 }
