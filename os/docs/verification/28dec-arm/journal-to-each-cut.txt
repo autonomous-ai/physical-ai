@@ -1,0 +1,87 @@
+06:23:01.478 pai-body: the reach map is not used: no reach map /var/lib/pai-body/reach-map.json
+06:23:01.480 pai-body: the body may be held by pai-control at /run/pai-body/lease.sock (pai Some(996))
+06:23:01.480 pai-body: the character's energy level is read
+06:23:01.480 pai-body: what the lamp feels is read, for its breath
+06:23:01.480 pai-body: whether anyone is at the lamp is read
+06:23:01.480 pai-body: the reach map is not read and holding: every joint keeps today's reach
+06:23:01.482 pai-body: strain guard on: Some(StrainGuard { load: 450, seconds: 30, cools: true, rest_cools: true })
+06:23:01.484 pai-body: it takes what expression asks of the head, from expression/body
+06:23:01.485 pai-body: it turns to a call, from call/verdict
+06:23:01.485 pai-body: it stops on a person's stop, straight from pai-gate
+06:23:01.488 pai-body: recovering from yaw 2038 shoulder 2047 elbow 2050 roll 2055 pitch 2012 at force 300 load 250 speed 100
+06:23:01.493 pai-body: stood, the head's pitch floor is 1410, its servo's own limit less 20 (folded, 1670)
+06:23:01.494 pai-body: step 1: energy level 3: 550 counts a second
+06:23:01.511 pai-body: step 1 bad reads so far: base_yaw 0, base_pitch 0, elbow_pitch 0, wrist_roll 0, wrist_pitch 0; retreats so far 0
+06:23:01.511 pai-body: it may stand
+06:23:01.511 pai-body: step 1 Resting goals [2012, 2055, 2038] positions [2012, 2055, 2038] loads [0, 44, 36] stand 0.00 arm goals [2048, 2052] positions [2047, 2050] loads [0, 20] warmth [49, 44] head warmth [44, 46, 50]
+06:23:07.054 pai-bus: act/request: a message from pai-thought.service as uid 0 refused: this reader takes pai-gate.service as pai alone (1 refused so far)
+06:23:11.496 pai-body: step 501 Resting goals [1902, 2048, 1798] positions [1926, 2055, 1798] loads [112, 44, 28] stand 0.84 arm goals [2600, 2543] positions [2565, 2499] loads [140, 180] warmth [49, 44] head warmth [43, 46, 50]
+06:23:12.737 pai-body: step 563 gesture drawn taken: it was folded and stood up for it
+06:23:12.737 pai-body: step 563 gesture drawn
+06:23:12.974 pai-body: step 575 gesture's yaw cut to the reach: a look at -252 and the move's -3 would go -254 from home, the reach is 250
+06:23:15.536 pai-body: step 703 gesture over
+06:23:18.398 pai-body: step 846 anti-tip: gesture drawn plays close to the limit: frame 92 at 21.7 mm of 22
+06:23:18.398 pai-body: step 846 gesture drawn taken: it plays
+06:23:18.398 pai-body: step 846 gesture drawn
+06:23:19.574 pai-body: step 905 gesture's yaw cut to the reach: a look at -266 and the move's -1 would go -267 from home, the reach is 250
+06:23:21.336 pai-body: step 993 anti-tip: cut a move short that would lean the lamp back 22.0 mm, over its 22 mm (V1's rule; 1 so far)
+06:23:21.496 pai-body: step 1001 Resting goals [1771, 1828, 1791] positions [1785, 1838, 1787] loads [68, 52, 28] stand 1.00 arm goals [2972, 2777] positions [2972, 2734] loads [0, 180] warmth [49, 44] head warmth [43, 46, 50]
+06:23:29.656 pai-body: step 1409 gesture over
+06:23:29.738 pai-body: step 1413 anti-tip: gesture drawn plays close to the limit: frame 90 at 21.9 mm of 22
+06:23:29.738 pai-body: step 1413 gesture drawn taken: it plays
+06:23:29.738 pai-body: step 1413 gesture drawn
+06:23:31.496 pai-body: step 1501 Resting goals [1719, 2000, 2085] positions [1722, 2016, 2096] loads [24, 72, 48] stand 1.00 arm goals [2693, 2634] positions [2702, 2631] loads [44, 40] warmth [49, 44] head warmth [44, 46, 50]
+06:23:32.715 pai-body: step 1562 anti-tip: cut a move short that would lean the lamp back 22.0 mm, over its 22 mm (V1's rule; 2 so far)
+06:23:40.556 pai-body: step 1954 met resistance and stopped pushing; so far [1, 0, 0]; positions [1808, 2052, 1992] loads [252, 32, 48]
+06:23:40.556 pai-body: step 1954 gesture drawn ended: by a hand
+06:23:40.656 pai-body: step 1959 gesture drawn dropped: a hand holds it
+06:23:41.496 pai-body: step 2001 Resting goals [1846, 2047, 2016] positions [1847, 2052, 2007] loads [0, 32, 48] stand 1.00 arm goals [2595, 2542] positions [2601, 2535] loads [28, 44] warmth [49, 44] head warmth [43, 46, 50]
+06:23:43.174 pai-bus: act/request: a message from pai-expression.service as uid 996 refused: this reader takes pai-gate.service as pai alone (10 refused so far)
+06:23:51.496 pai-body: step 2501 Resting goals [1870, 2052, 2006] positions [1878, 2052, 2001] loads [44, 24, 28] stand 1.00 arm goals [2515, 2466] positions [2491, 2440] loads [108, 112] warmth [49, 45] head warmth [44, 46, 50]
+06:24:01.496 pai-body: step 3001 Resting goals [1864, 2051, 1995] positions [1856, 2052, 1995] loads [48, 0, 0] stand 1.00 arm goals [2520, 2470] positions [2514, 2459] loads [32, 60] warmth [49, 45] head warmth [44, 46, 50]
+06:24:02.800 pai-body: step 3066 gesture drawn taken: it plays
+06:24:02.800 pai-body: step 3066 gesture drawn
+06:24:11.496 pai-body: step 3501 Resting goals [1921, 2047, 1866] positions [1921, 2051, 1858] loads [0, 28, 40] stand 1.00 arm goals [2641, 2580] positions [2643, 2570] loads [20, 52] warmth [49, 45] head warmth [44, 46, 50]
+06:24:11.756 pai-body: step 3514 gesture over
+06:24:11.843 pai-body: step 3518 anti-tip: gesture drawn plays close to the limit: frame 90 at 21.9 mm of 22
+06:24:11.843 pai-body: step 3518 gesture drawn taken: it plays
+06:24:11.843 pai-body: step 3518 gesture drawn
+06:24:14.274 pai-body: step 3640 gesture's yaw cut to the reach: a look at -150 and the move's -104 would go -254 from home, the reach is 250
+06:24:14.756 pai-body: step 3664 anti-tip: cut a move short that would lean the lamp back 22.2 mm, over its 22 mm (V1's rule; 3 so far)
+06:24:21.496 pai-body: step 4001 Resting goals [1658, 2053, 1873] positions [1643, 2061, 1882] loads [76, 40, 44] stand 1.00 arm goals [2791, 2699] positions [2766, 2649] loads [108, 192] warmth [49, 45] head warmth [44, 46, 50]
+06:24:23.096 pai-body: step 4081 gesture over
+06:24:23.178 pai-body: step 4085 anti-tip: gesture drawn plays close to the limit: frame 90 at 21.6 mm of 22
+06:24:23.178 pai-body: step 4085 gesture drawn taken: it plays
+06:24:23.178 pai-body: step 4085 gesture drawn
+06:24:25.714 pai-body: step 4212 gesture's yaw cut to the reach: a look at -124 and the move's -129 would go -252 from home, the reach is 250
+06:24:26.096 pai-body: step 4231 anti-tip: cut a move short that would lean the lamp back 22.1 mm, over its 22 mm (V1's rule; 4 so far)
+06:24:31.496 pai-body: step 4501 Resting goals [1651, 2244, 2013] positions [1667, 2256, 2034] loads [76, 56, 80] stand 1.00 arm goals [2823, 2688] positions [2882, 2692] loads [184, 28] warmth [49, 45] head warmth [44, 46, 50]
+06:24:34.436 pai-body: step 4648 gesture over
+06:24:34.522 pai-body: step 4652 gesture drawn plays with 98% of its arm: with all of it the lamp would tip from here
+06:24:34.527 pai-body: step 4652 anti-tip: gesture drawn plays close to the limit: frame 90 at 21.8 mm of 22
+06:24:34.527 pai-body: step 4652 gesture drawn taken: it plays
+06:24:34.527 pai-body: step 4652 gesture drawn
+06:24:41.496 pai-body: step 5001 Resting goals [1634, 2191, 2039] positions [1637, 2169, 2028] loads [20, 84, 52] stand 1.00 arm goals [2806, 2676] positions [2809, 2671] loads [28, 28] warmth [49, 45] head warmth [44, 46, 50]
+06:24:45.776 pai-body: step 5215 gesture over
+06:24:45.856 pai-body: step 5219 gesture drawn plays with 98% of its arm: with all of it the lamp would tip from here
+06:24:45.861 pai-body: step 5219 anti-tip: gesture drawn plays close to the limit: frame 90 at 21.7 mm of 22
+06:24:45.861 pai-body: step 5219 gesture drawn taken: it plays
+06:24:45.861 pai-body: step 5219 gesture drawn
+06:24:48.534 pai-body: step 5353 gesture's yaw cut to the reach: a look at -95 and the move's -159 would go -253 from home, the reach is 250
+06:24:48.895 pai-body: step 5371 anti-tip: cut a move short that would lean the lamp back 22.0 mm, over its 22 mm (V1's rule; 5 so far)
+06:24:51.496 pai-body: step 5501 Resting goals [1634, 2063, 1940] positions [1660, 2046, 1931] loads [112, 76, 52] stand 1.00 arm goals [2929, 2771] positions [2930, 2736] loads [0, 148] warmth [49, 45] head warmth [44, 46, 50]
+06:24:57.115 pai-body: step 5782 gesture over
+06:24:57.196 pai-body: step 5786 gesture drawn plays with 97% of its arm: with all of it the lamp would tip from here
+06:24:57.199 pai-body: step 5786 anti-tip: gesture drawn plays close to the limit: frame 90 at 21.9 mm of 22
+06:24:57.199 pai-body: step 5786 gesture drawn taken: it plays
+06:24:57.199 pai-body: step 5786 gesture drawn
+06:24:59.834 pai-body: step 5918 gesture's yaw cut to the reach: a look at -103 and the move's -151 would go -254 from home, the reach is 250
+06:25:00.235 pai-body: step 5938 anti-tip: cut a move short that would lean the lamp back 22.1 mm, over its 22 mm (V1's rule; 6 so far)
+06:25:01.496 pai-body: step 6001 Resting goals [1590, 1940, 1910] positions [1601, 1914, 1895] loads [60, 100, 60] stand 1.00 arm goals [2799, 2672] positions [2810, 2665] loads [48, 40] warmth [49, 45] head warmth [44, 46, 50]
+06:25:08.456 pai-body: step 6349 gesture over
+06:25:08.562 pai-body: step 6354 anti-tip: gesture drawn plays close to the limit: frame 90 at 21.6 mm of 22
+06:25:08.562 pai-body: step 6354 gesture drawn taken: it plays
+06:25:08.562 pai-body: step 6354 gesture drawn
+06:25:11.094 pai-body: step 6481 gesture's yaw cut to the reach: a look at -125 and the move's -129 would go -254 from home, the reach is 250
+06:25:11.475 pai-body: step 6500 anti-tip: cut a move short that would lean the lamp back 22.1 mm, over its 22 mm (V1's rule; 7 so far)
+06:25:11.496 pai-body: step 6501 Resting goals [1797, 1829, 1794] positions [1797, 1836, 1798] loads [0, 36, 28] stand 1.00 arm goals [2969, 2775] positions [2957, 2726] loads [44, 200] warmth [49, 45] head warmth [44, 46, 50]
