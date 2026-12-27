@@ -406,6 +406,8 @@ impl Now {
         let works = |one: &&pai_msgs::SelfUnwell| one.level == pai_msgs::Level::Warn;
         let unwell = self.unwell.iter().filter(|one| !its_own(one));
         let (off, down): (Vec<_>, Vec<_>) = unwell.partition(works);
+        // How it stands is told by nobody either: the body is gone, not only amiss.
+        let gone = self.posture.is_none() && down.iter().any(|one| one.part == "body");
         for (what, parts) in [
             ("Not working in you now", down),
             ("Working in you, but not as it should", off),
@@ -423,6 +425,13 @@ impl Now {
             if !parts.is_empty() {
                 text.push_str(&format!("{what}: {}.\n", parts.join("; ")));
             }
+        }
+        if gone {
+            // "Can you dance?" was answered "Yes! Want to see one?" with the body off: that it wasn't working was told, and
+            // beside it a long list of moves as its own (the lamp, 27 Dec).
+            text.push_str(
+                "Without your body none of your moves plays now, and your head doesn't turn.\n",
+            );
         }
         if let Some(light) = &self.light {
             text.push_str(&crate::light_now(light, now_us));
