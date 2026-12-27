@@ -825,7 +825,7 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              forget, ask first.",
             json!({"type": "object", "properties": {"words": {
                 "type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MOST_FORGET_WORDS,
-                "description": "the one to three words that name it, one word each, as it was \
+                "description": "the few words that name it, each by itself, as it was \
                                 said and with no filler: \"the recheck party\" is recheck, party"}},
                 "required": ["words"]}),
         ),
