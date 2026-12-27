@@ -536,12 +536,16 @@ pub(crate) struct Asked {
     pub ask: String,
     pub at: Instant,
     pub chars: usize,
+    /// What sounds before them may take this long.
+    pub rings_s: u64,
 }
 
 impl Asked {
     /// When they are over at the latest, if their end is never told.
     fn over_by(&self) -> Instant {
-        self.at + Duration::from_secs(self.chars as u64 / SPOKEN_CHARS) + BEGINS_WITHIN
+        self.at
+            + Duration::from_secs(self.rings_s + self.chars as u64 / SPOKEN_CHARS)
+            + BEGINS_WITHIN
     }
 }
 
@@ -1918,8 +1922,11 @@ impl Mind {
         let actors = self.actors.clone();
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
         let call_id = crate::moment::say_id(&piece.talk, piece.n);
-        let may_tell = self.told_in(&answers);
+        let mut may_tell = self.told_in(&answers);
+        let senses = (piece.n == 1).then(|| self.senses.clone());
         let taken = tokio::task::spawn_blocking(move || {
+            let world = senses.and_then(|senses| senses.world());
+            may_tell.extend((world.iter()).flat_map(pai_msgs::WorldVisit::without_a_word));
             actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell)
         })
         .await

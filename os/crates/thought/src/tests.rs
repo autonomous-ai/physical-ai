@@ -2729,6 +2729,50 @@ async fn of_a_talk_cut_short_what_was_heard_is_told() {
     }
 }
 
+/// Whose the rest of a cut answer is, is told in the newest moment for as long as its voice keeps it, and only of an answer
+/// it knows was cut. It can end, so no step before says it.
+#[tokio::test]
+async fn whose_the_rest_of_a_cut_answer_is_is_told_while_its_voice_keeps_it() {
+    use crate::stream::Said;
+    const KEEPS: &str =
+        "Your voice keeps the rest of what it was telling, and goes on with it if they want it.\n";
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let keeps = |decision: Option<&str>| View {
+        keeps: decision.map(str::to_owned).into_iter().collect(),
+        ..awake()
+    };
+    let cut = Fresh {
+        said: vec![Said {
+            at_us: 149_000_000,
+            text: "One day. Then a whale came.".into(),
+            cut: true,
+            heard: Some(7),
+            ask: Some("d-1-s1".into()),
+            own: true,
+        }],
+        ..Fresh::default()
+    };
+    let (mut at, mut fresh) = (150_000_000, cut);
+    for (kept, told) in [
+        (Some("d-1"), true),
+        (Some("d-1"), true),
+        (None, false),
+        (Some("d-10"), false),
+    ] {
+        stream.poll(at, &keeps(kept), std::mem::take(&mut fresh));
+        until_said(&mut stream, at, &keeps(kept)).await;
+        let newest = model.asked().last().unwrap().words.clone();
+        assert_eq!(newest.contains(KEEPS), told, "{kept:?}: {newest}");
+        let before = stream.history();
+        assert!(
+            before.iter().all(|(words, _)| !words.contains(KEEPS)),
+            "{before:?}"
+        );
+        at += 100_000_000;
+    }
+}
+
 /// What the lamp itself said is told in every moment, with how long ago, so the stream doesn't say
 /// it again (the PM's 11:53 on #12464): only room lets the oldest go, never its age. It starts no
 /// step; a forget lets it go.
@@ -2812,6 +2856,76 @@ async fn what_the_lamp_said_is_told_while_there_is_room_and_starts_no_step() {
     until_said(&mut stream, 644_000_001, &awake()).await;
     let words = all_told(&stream, &model);
     assert!(!words.contains("you said"), "{words}");
+}
+
+/// An answer too long to be told whole is told by its beginning and its end once it is over: by its first characters
+/// alone it looked broken off, and the thinking told its end once more. While its voice says it, it is told as before,
+/// and so are one that fits and one that was cut.
+#[tokio::test]
+async fn a_long_answer_is_told_by_its_beginning_and_its_end() {
+    use crate::stream::{SAID_CHARS, Said, Talk};
+    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let begins = format!(
+        "The stove is still on. Once there was a boat{}. {}",
+        " far out".repeat(16),
+        "It sailed on. ".repeat(30)
+    );
+    let story = format!(
+        "{begins}It came home to the \"old\" harbour{} at last. The end.",
+        " far off".repeat(12)
+    );
+    let fits = "y".repeat(SAID_CHARS);
+    let unread = format!("{}end", "z".repeat(SAID_CHARS));
+    let said = |at_us: u64, text: &str, cut: bool| Said {
+        at_us,
+        text: text.into(),
+        cut,
+        heard: None,
+        ask: None,
+        own: true,
+    };
+    let fresh = Fresh {
+        said: vec![
+            said(31_000_000, &story, false),
+            said(32_000_000, &fits, false),
+            said(33_000_000, &unread, false),
+            said(34_000_000, &story, true),
+        ],
+        ..Fresh::default()
+    };
+    let talking = View {
+        talk: Some(Talk {
+            words: "tell me a story".into(),
+            said: story.clone(),
+            withheld: None,
+            forgot_us: None,
+        }),
+        ..awake()
+    };
+    stream.poll(151_000_000, &talking, fresh);
+    until_said(&mut stream, 640_000_000, &talking).await;
+    let words = model.asked()[0].words.clone();
+    let ends = format!(
+        "\"The stove is still on. […] It came home to the 'old' harbour{} at last. The end.\"",
+        " far off".repeat(12)
+    );
+    for told in [
+        " It has said so far: \"The stove is still on. Once there".to_owned(),
+        format!("you said: {ends}\n"),
+        format!("you said: \"{fits}\"\n"),
+        format!(
+            "you said: \"{} […] {}end\"\n",
+            "z".repeat(SAID_CHARS / 2),
+            "z".repeat(SAID_CHARS / 2 - 3)
+        ),
+    ] {
+        assert!(words.contains(&told), "{told}\n{words}");
+    }
+    let cut = words
+        .matches("you said: \"The stove is still on. Once there")
+        .count();
+    assert_eq!(cut, 1, "the cut one alone, by its beginning: {words}");
 }
 
 /// The feeling its steps name is said with every step, since the first of them (seam 4): named
@@ -3310,6 +3424,50 @@ async fn whether_a_skill_fits_is_asked_once_for_each_change() {
     assert!(
         asked.len() >= 2 && asked.last().unwrap().contains("so thirsty"),
         "{asked:?}"
+    );
+}
+
+/// Somebody who looks up after a time head down is a change at once, and not with the next whole minute they
+/// sit. Going down again is none, nor is a second glance up within the same minute of it.
+#[tokio::test]
+async fn looking_up_asks_whether_a_skill_fits_at_once() {
+    let quiet = skill("quiet-focus", "A warm word once they look up.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[quiet]);
+    const S: u64 = 1_000_000;
+    // They sat down and put their head down a minute into the clock. All four steps lie within one whole minute.
+    let (since, now) = (60 * S, 780 * S);
+    let down = |until: Option<u64>| {
+        let mut head = json!({"since_us": since});
+        if let Some(until) = until {
+            head["until_us"] = json!(until);
+        }
+        let state = if until.is_some() {
+            "at_desk"
+        } else {
+            "head_down"
+        };
+        let world = json!({"signals": {"desk": {"state": state, "since_us": until.unwrap_or(since),
+            "sitting_since_us": since, "head_down": head}}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let steps = [
+        ("down", now + S, down(None), 1),
+        ("up", now + 5 * S, down(Some(now + 4 * S)), 2),
+        ("down again", now + 9 * S, down(None), 2),
+        ("a second glance", now + 13 * S, down(Some(now + 12 * S)), 2),
+    ];
+    for (what, at_us, view, asks) in steps {
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "{what}: {:?}", model.asked());
+    }
+    let told = model.asked().pop().unwrap();
+    assert!(
+        told.contains("before that it was down for 12 min"),
+        "{told}"
     );
 }
 
@@ -4474,6 +4632,38 @@ async fn a_picked_page_has_a_job_and_no_invented_caller() {
     for secret in ["No word on how I sit.", "the private reason", "coffee"] {
         assert!(!prompts[2].contains(secret));
         assert!(!wire.to_string().contains(secret));
+    }
+}
+
+/// No answer isn't a yes: a page whose job nobody could word doesn't begin, and it is said why. A code fence
+/// around the job changes nothing.
+#[tokio::test]
+async fn a_page_without_a_job_does_not_begin() {
+    for (job, starts) in [
+        ("none", false),
+        (r#"{"because":"the call just ended"}"#, false),
+        (r#"{"goal":""}"#, false),
+        ("```json\n{\"goal\":\"Read the plan\"}\n```", true),
+    ] {
+        let page = skill("desk-plan", "Their plan.", &[], true);
+        let (model, mut stream) = Picks::stream(&["desk-plan", job], &[page]);
+        let (mut fits, mut unknown) = (0, Vec::new());
+        for _ in 0..20 {
+            for out in stream.poll(60_000_000, &awake(), Fresh::default()) {
+                match out {
+                    Out::Fits(_) => fits += 1,
+                    Out::FitUnknown(why) => unknown.push(why),
+                    _ => {}
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(model.asked().len(), 2, "{job}: {:?}", model.asked());
+        assert_eq!(
+            (fits == 1, unknown.is_empty()),
+            (starts, starts),
+            "{job}: {unknown:?}"
+        );
     }
 }
 
@@ -8742,7 +8932,7 @@ async fn the_skill_question_separates_a_request_from_a_start_and_an_end() {
 #[tokio::test]
 async fn a_refused_page_request_is_still_told_with_the_next_choice() {
     let page = skill("desk-plan", "Their plan.", &[], true);
-    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    let (model, mut stream) = Picks::stream(&["desk-plan", r#"{"goal":"Read the plan"}"#], &[page]);
     let picks = picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     let ask = picks[0].skill_request().unwrap().id;
     let fresh = Fresh {
@@ -8770,7 +8960,7 @@ async fn a_refused_page_request_is_still_told_with_the_next_choice() {
 #[tokio::test]
 async fn an_earlier_completed_job_is_not_the_end_of_the_new_request() {
     let page = skill("desk-plan", "Their plan.", &[], true);
-    let (model, mut stream) = Picks::stream(&["desk-plan"], &[page]);
+    let (model, mut stream) = Picks::stream(&["desk-plan", r#"{"goal":"Read the plan"}"#], &[page]);
     picked(&mut stream, 60_000_000, &awake(), Fresh::default()).await;
     let view = View {
         works: serde_json::from_value(json!({"store_id":"5".repeat(32),"tasks":[
@@ -9056,4 +9246,31 @@ async fn an_act_done_for_half_an_hour_is_told_until_its_last() {
         words.contains("your act: act sway (did, your ask"),
         "{words}"
     );
+}
+
+/// What it chose to say as somebody came names their visit, kept until they turn or not: it may be their hello. Not once the
+/// lamp has said something to them.
+#[tokio::test]
+async fn first_words_name_the_visit_they_may_greet_in() {
+    for spoken in [false, true] {
+        let visit = json!({"id": "visit-7-f1", "spoken": spoken});
+        let view = View {
+            world: json!({"people": [{"visit": visit}]}),
+            ..awake()
+        };
+        let (_model, mut stream, _) = keeping(&view).await;
+        let turned = Fresh {
+            turned: true,
+            ..Fresh::default()
+        };
+        let mut out = stream.poll(2_500_000, &view, turned);
+        out.extend(until_said(&mut stream, 2_600_000, &view).await);
+        let acts = said(&out);
+        let [act] = acts.as_slice() else {
+            panic!("{out:?}");
+        };
+        act.check().unwrap();
+        let named = act.names(pai_msgs::ActRequest::MAY_TELL);
+        assert_eq!(named, if spoken { vec![] } else { vec!["visit-7-f1"] });
+    }
 }

@@ -665,6 +665,7 @@ impl Signals {
                 }
             }
             now.waits_for.clone_from(&self.talk.waits_for);
+            now.keeps.clone_from(&self.talk.keeps);
             now.rang = self.talk.rang;
         }
         // The talk's last word of it stands until it says another, or the time is over: a mind that begins

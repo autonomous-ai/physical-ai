@@ -132,6 +132,10 @@ pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
 const IN_NEED: &str = "they said words that may mean they might harm themselves. Your body keeps \
 still beside them.";
 
+/// What the thinking is told while its voice keeps the rest of a cut answer ([`View::keeps`]).
+const KEEPS_THE_REST: &str = "Your voice keeps the rest of what it was telling, and goes on with it \
+if they want it.\n";
+
 /// The line of a person's its voice is answering, and how far the answer is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Talk {
@@ -169,6 +173,8 @@ impl Talk {
         }
         text.push('.');
         if !self.said.is_empty() {
+            // Not by both its ends while it is told: that kept a danger to itself in 2 of 5, against 0 of 5
+            // (`os/tools/brain-counts/long_story`, 27 Dec).
             text.push_str(&format!(" It has said so far: \"{}\"", quoted(&self.said)));
         }
         text.push('\n');
@@ -435,6 +441,8 @@ pub struct View {
     pub owes: Vec<Owed>,
     /// What its voice waits for from somebody, as in a game (`signals.waits_for`, contract 0.388).
     pub waits_for: Option<pai_msgs::TalkWait>,
+    /// The answers its voice keeps the rest of, by the decisions they were said for (`signals.keeps`).
+    pub keeps: Vec<String>,
     /// The timers and reminders its voice keeps, in words ([`timers_told`]).
     pub timers: String,
     /// When a scheduled call finished and the local time it was for. Gone as soon
@@ -545,6 +553,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         in_need_us: state["signals"]["in_need_us"].as_u64(),
         owes: Owed::of(state),
         waits_for: Option::deserialize(&state["signals"]["waits_for"]).unwrap_or_default(),
+        keeps: Vec::deserialize(&state["signals"]["keeps"]).unwrap_or_default(),
         timers: String::new(),
         rang: None,
         time: String::new(),
@@ -1541,6 +1550,8 @@ struct Running {
     newest: Option<(u64, String)>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
+    /// The visits in which the lamp had said nothing as it began: its first words may be a hello.
+    visits: Vec<String>,
     /// The newest forget that all it was told from knows of.
     forgot_us: u64,
     /// Its rows in the day's record, if one is kept.
@@ -1609,6 +1620,43 @@ impl Act {
             came_to: vec![(self.did.went.replace('_', " "), self.times)],
         }
     }
+}
+
+/// Where a sentence of `words` ends, the last one's own end not among them.
+fn sentence_ends(words: &str) -> impl Iterator<Item = usize> + '_ {
+    let after = words.chars().skip(1);
+    let marks = words.char_indices().zip(after);
+    marks.filter_map(|((at, mark), next)| {
+        let ends = match mark {
+            '.' | '!' | '?' => next.is_whitespace(),
+            '。' | '！' | '？' => true,
+            _ => false,
+        };
+        ends.then_some(at + mark.len_utf8())
+    })
+}
+
+/// The beginning and the end of an answer too long to be told whole ([`SAID_CHARS`]), and that there was more between;
+/// none of one that fits. No longer than the room it has: the sentences that fit in each half of it, and of one too long
+/// for its half as much as does. Told by its first characters alone, with no sign that there was more, a story that was
+/// over looked broken off in the middle, and the thinking told its end once more
+/// (`os/tools/brain-counts/long_story`, 27 Dec).
+fn by_both_ends(words: &str) -> Option<String> {
+    let words = words.trim();
+    let half = SAID_CHARS / 2;
+    let place = |chars: usize| words.char_indices().nth(chars).map(|(at, _)| at);
+    // The room is passed, so both places are there.
+    place(SAID_CHARS)?;
+    let (first, last) = (place(half)?, place(words.chars().count() - half)?);
+    let begins = sentence_ends(words).take_while(|at| *at <= first).last();
+    let rest = |at: &usize| words[*at..].trim().chars().count();
+    let ends = sentence_ends(words).find(|at| rest(at) <= half);
+    let (begins, ends) = (begins.unwrap_or(first), ends.unwrap_or(last));
+    Some(format!(
+        "{} […] {}",
+        quoted(words[..begins].trim()),
+        quoted(words[ends..].trim())
+    ))
 }
 
 /// Words of a line in a moment: on one line, at most [`SAID_CHARS`], with no quote mark of their own.
@@ -1747,6 +1795,9 @@ pub struct Stream {
     said_to_through: Option<u64>,
     /// The person's own light as it last showed: the lamp's glow may lie over it now.
     persons_light: Option<pai_msgs::WorldLight>,
+    /// The last time somebody looked up: since when their head had been down, and for how many whole
+    /// minutes (in microseconds). Kept through a glance down again, so many glances are at most one change a minute.
+    looked_up: Option<(u64, u64)>,
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
     /// its words: told in the next moment.
     again: Vec<(u64, String, Option<String>)>,
@@ -1935,6 +1986,7 @@ impl Stream {
             said_to: Vec::new(),
             said_to_through: None,
             persons_light: None,
+            looked_up: None,
             named: Vec::new(),
             answered: Vec::new(),
             again: Vec::new(),
@@ -2577,6 +2629,16 @@ impl Stream {
         None
     }
 
+    /// Whether it was told that words said for `decision` were cut short: then it knows what "the rest" is.
+    fn was_cut(&self, decision: &str) -> bool {
+        self.past.iter().any(|past| {
+            matches!(&past.what, What::Said(said) if said.cut
+                && (said.ask.as_deref())
+                    .and_then(|ask| ask.strip_prefix(decision))
+                    .is_some_and(|part| part.starts_with('-')))
+        })
+    }
+
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
     /// oldest first, with when it was and what came of it: what was said by both sides, the lamp's own
     /// acts, and what the world said. What this moment tells as new, with all its fields, isn't told
@@ -2631,7 +2693,9 @@ impl Stream {
                     if heard.is_empty() && unheard.is_empty() {
                         continue;
                     }
-                    let told = pai_mind::held::you_said(&quoted(heard), &quoted(unheard), said.cut);
+                    let ends = by_both_ends(heard).filter(|_| !said.cut);
+                    let heard = ends.unwrap_or_else(|| quoted(heard));
+                    let told = pai_mind::held::you_said(&heard, &quoted(unheard), said.cut);
                     Line {
                         came_to: vec![(String::new(), 1)],
                         ..line(told)
@@ -2918,6 +2982,10 @@ impl Stream {
                 for_how_long(now_us.saturating_sub(words))
             ));
         }
+        // Whose the rest of a cut answer is. It can end, so it is told here and in no step before.
+        if (view.keeps.iter()).any(|decision| self.was_cut(decision)) {
+            text.push_str(KEEPS_THE_REST);
+        }
         // Its own words were the last said: a fact, so it can leave the others their turn. Told it,
         // the stream spoke again within 10 s of its answer in none of 120 talks, not 19, and asked
         // the same thing twice in none, not 12 (core-loop-m2 on #12464, 24 Dec).
@@ -3116,7 +3184,8 @@ impl Stream {
 
     /// What of [`Self::facts`] is a change for a skill: who is there, how long somebody has sat, the
     /// air, a routine due, work they asked for. Their head down and music are told, but are no change: with
-    /// somebody there it is asked each minute they sit. The lamp's own doing is told, but is no change: its body's
+    /// somebody there it is asked each minute they sit. That they look up is one ([`Self::looked_up`]): a
+    /// word for then came up to a minute late. The lamp's own doing is told, but is no change: its body's
     /// share alone moved in nearly every step, and each asked again (#12964 c8085397522). So is how they
     /// sit and for how long they were seen at work, measured anew with each look: which work it is
     /// counts. That somebody is speaking or has paused is none: the line is, once it is whole. Told as one, it was
@@ -3175,7 +3244,8 @@ impl Stream {
             ..view.now.clone()
         };
         format!(
-            "{people:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            "{people:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{}{}{}{}{}",
+            self.looked_up,
             nobody.then_some(now_us),
             view.due,
             view.asked,
@@ -3593,8 +3663,7 @@ impl Stream {
         } = *asking.picked.take()?;
         let job = if skill.page {
             let goal = job["goal"].as_str().and_then(crate::handover::brief);
-            let extra = if goal.is_none()
-                || asking.withheld.is_some()
+            let extra = if asking.withheld.is_some()
                 || self.withheld.is_some()
                 || !asking.seen.still_public(view)
             {
@@ -3786,6 +3855,7 @@ impl Stream {
             seen_at_us,
             newest: seen_at_us.zip(urls.pop()),
             withheld: self.withheld,
+            visits: pai_msgs::WorldVisit::without_a_word(&view.world),
             forgot_us,
             about,
             call: Call::start(&self.model, ask, STEP_WITHIN),
@@ -3806,6 +3876,10 @@ impl Stream {
             && light.whose == pai_msgs::LightOwner::Person
         {
             self.persons_light = Some(light.clone());
+        }
+        let down = view.now.desk.and_then(|desk| desk.head_down);
+        if let Some((since, until)) = down.and_then(|down| Some((down.since_us, down.until_us?))) {
+            self.looked_up = Some((since, whole_minute(until.saturating_sub(since))));
         }
         let mut out = self.step(now_us, view, fresh);
         if view.awake {
@@ -4230,6 +4304,10 @@ impl Stream {
                                 };
                                 self.keep_act(now_us, dropped);
                             }
+                            let mut actions = record.actions;
+                            for action in &mut actions {
+                                may_tell(action, &running.visits);
+                            }
                             let step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
@@ -4253,7 +4331,7 @@ impl Stream {
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,
-                                actions: record.actions,
+                                actions,
                             };
                             self.last_whole_us = Some(now_us);
                             let notice = |at_us: u64, what: &str| pai_msgs::MindNotice {
@@ -4584,6 +4662,18 @@ fn ask(
         said_us: None,
         caller: None,
         task: None,
+    }
+}
+
+/// Talk names the `visits` it may be a hello for. Left out where it already carries all an action may.
+fn may_tell(action: &mut record::Action, visits: &[String]) {
+    if action.kind != ActionKind::Talk || visits.is_empty() {
+        return;
+    }
+    let arg = pai_msgs::ActRequest::MAY_TELL;
+    action.args.insert(arg.to_owned(), json!(visits));
+    if action.check().is_err() {
+        action.args.remove(arg);
     }
 }
 
@@ -4987,7 +5077,7 @@ pub fn picture(world: &Value) -> String {
     // a line to its person; how long they had been away is told in words ([`crate::who`]).
     if let Some(Value::Array(people)) = picture.get_mut("people") {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
-            for field in ["ids", "face", "person", "away_s", "photo"] {
+            for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
             }
         }

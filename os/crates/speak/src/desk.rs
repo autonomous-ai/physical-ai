@@ -6,8 +6,8 @@
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
     ActFor, CallKind, CallPause, CallVerdict, GateHold, GateMaySay, GateStop, HearingTurn,
-    LineSource, MindCause, MindDecision, Output, RobotOutcome, SaidLine, SpeakerPlayed, StopBy,
-    TalkPiece, TurnState, Voice, VoiceNow, VoiceSaying, Went,
+    LineSource, MindCause, MindDecision, Output, Ring, RobotOutcome, SaidLine, SpeakerPlayed,
+    StopBy, TalkPiece, TurnState, Voice, VoiceNow, VoiceSaying, Went,
 };
 
 /// Who asks, and what for.
@@ -37,6 +37,10 @@ pub struct Ask {
     pub gives_way: bool,
     /// Heard on a sleeping lamp too: what a person set to sound at its time, or a warning.
     pub rings: bool,
+    /// The ring before its words, as its asker named it.
+    pub ring: Option<Ring>,
+    /// The lamp's own words, and a warning: they aren't over when somebody talks into them, as a remark is.
+    pub warns: bool,
     /// Granted a turn between sentences by the actor or owed to somebody by the mind.
     pub between: bool,
     /// Not for a sound of the lamp's own with no words: a hand that comes while it sounds stops nothing.
@@ -87,10 +91,14 @@ struct Saying {
     words: Talk,
     /// When its first sound was heard.
     begun: Option<u64>,
+    /// The lines that somebody began since then: a word in one of them is said by somebody who could hear it.
+    over_it: Vec<String>,
     /// Who ended it, once somebody has.
     ended_by: Option<(&'static str, Option<String>)>,
     /// A person told the lamp to stop since it was asked, or to wait: how its words end if its asker takes them back now.
     quieted: Option<&'static str>,
+    /// Somebody said words while it stood still in the middle of its own.
+    spoken_over: bool,
 }
 
 /// A line said to the lamp whose answer nobody has heard yet.
@@ -167,7 +175,11 @@ impl Desk {
     }
 
     fn takes_words(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
-        let (talk, mut words) = (piece.talk.clone(), Talk::new(&ask.id));
+        let talk = piece.talk.clone();
+        let mut words = match ask.ring {
+            Some(ring) => Talk::ringing(&ask.id, ring),
+            None => Talk::new(&ask.id),
+        };
         // Silence as an answer makes no sound: there is nothing to hold, and nothing in its way.
         if !piece.has_nothing() {
             self.may(&ask)?;
@@ -219,8 +231,10 @@ impl Desk {
             talk,
             words,
             begun: None,
+            over_it: Vec::new(),
             ended_by: None,
             quieted: None,
+            spoken_over: false,
         };
         // Its sound may be there at once: what may not be said is over before anything looks for sound.
         if let Some(may) = &self.may_say {
@@ -232,6 +246,13 @@ impl Desk {
             }
         }
         self.asks.insert(at, saying);
+    }
+
+    /// A ring that has sounded to its end is followed by its words.
+    pub fn rings_out(&mut self) {
+        for saying in &mut self.asks {
+            saying.words.rings_out();
+        }
     }
 
     /// More of a talk's words.
@@ -329,6 +350,36 @@ impl Desk {
     /// Where somebody's line is; none if nobody is there who hears. From its beginning until it is
     /// settled the lamp says nothing ([`Desk::quiet`]).
     pub fn talks(&mut self, turn: Option<HearingTurn>) {
+        let words = turn.as_ref().is_some_and(|turn| turn.words == Some(true));
+        let stood = self.stands_still();
+        self.turns(turn);
+        if words
+            && (stood || self.stands_still())
+            && let Some(first) = self.asks.first_mut()
+        {
+            first.spoken_over = true;
+            // Nobody waits for the rest of the lamp's own remark, and its moment is over. An answer, news somebody waits for,
+            // a warning and what rings go on.
+            if first.ask.own && !first.ask.rings && !first.ask.warns && first.begun.is_some() {
+                first.end("user_interrupted", Some(PERSON.to_owned()));
+                // Its second half is an ask of its own, for the same cause, and would come alone once it is quiet.
+                let cause = first.ask.cause.clone().filter(|_| first.ask.own);
+                let rest = self.asks.iter_mut().skip(1);
+                for half in rest.filter(|one| one.ask.own && one.begun.is_none()) {
+                    if cause.is_some() && half.ask.cause == cause {
+                        half.end("user_interrupted", Some(PERSON.to_owned()));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether what it has begun to say waits for somebody who speaks.
+    fn stands_still(&self) -> bool {
+        (self.asks.first()).is_some_and(|saying| saying.begun.is_some() && self.quiet(saying))
+    }
+
+    fn turns(&mut self, turn: Option<HearingTurn>) {
         let Some(turn) = turn else {
             (self.talks, self.newest, self.goes_on) = (None, None, None);
             self.before = None;
@@ -338,16 +389,28 @@ impl Desk {
             self.owed.take_if(|owed| !owed.settled);
             return;
         };
+        let new = turn.state != TurnState::Ended && self.newest.as_ref() != Some(&turn.line);
+        let begun = |saying: &&mut Saying| saying.begun.is_some_and(|us| us <= turn.since_us);
+        // A voice that was there already, a radio, hasn't woken by it.
+        let somebody = new && turn.state != TurnState::GoesOn;
+        for saying in self.asks.iter_mut().filter(|_| somebody).filter(begun) {
+            saying.over_it.push(turn.line.clone());
+        }
         match turn.words {
             Some(false) => self.wordless = Some(turn.line.clone()),
             Some(true) => {
                 self.wordless.take_if(|line| *line == turn.line);
+                // Somebody is awake. What was said before the ring, and is only read now, tells nothing of that.
+                let over_it = |saying: &&mut Saying| saying.over_it.contains(&turn.line);
+                for saying in self.asks.iter_mut().filter(over_it) {
+                    saying.words.rang();
+                }
             }
             // Nobody has read what came last. Without a word so far it stays a noise.
             None => {}
         }
         if turn.state != TurnState::Ended {
-            if self.newest.as_ref() != Some(&turn.line) {
+            if new {
                 self.before = self.newest.replace(turn.line.clone());
                 self.unsettled.push(turn.line.clone());
             }
@@ -524,9 +587,11 @@ impl Desk {
             .is_some_and(|hold| hold.holds(whose, Output::Speak))
     }
 
-    /// A due call can be made while the story sounds. Don't hand over
-    /// the following sentence until that call ends. The story keeps its
-    /// place, its marks, its answer and its one eventual outcome.
+    /// A due call can be made while something else sounds. Don't hand over
+    /// the following sentence until that call ends. What sounded keeps its
+    /// place, its marks, its answer and its one eventual outcome. A remark
+    /// of the lamp's own ends there: nobody waits for the rest of it. A
+    /// warning goes on.
     fn between_sentences(&mut self) {
         let Some((story, rest)) = self.asks.split_first_mut() else {
             return;
@@ -534,15 +599,17 @@ impl Desk {
         story.words.way.through = None;
         if story.begun.is_none()
             || story.ended_by.is_some()
-            || !story.ask.answers()
-            || story.ask.answers_nobody
+            || story.ask.rings
             || story.words.unbroken
             || story.words.way.ended().is_some()
         {
             return;
         }
+        let answers = story.ask.answers() && !story.ask.answers_nobody;
         let Some(at) = rest.iter().position(|call| {
+            // An answer lets in all that somebody is owed, anything else what they set to sound at its time.
             call.ask.between
+                && (answers || call.ask.rings)
                 && call.ended_by.is_none()
                 && call.words.way.due().is_some_and(|b| !b.header.drop)
         }) else {
@@ -555,6 +622,11 @@ impl Desk {
             story.words.way.through = Some(end);
             return;
         }
+        if story.ask.own && !story.ask.warns {
+            let source = rest[at].ask.source.clone();
+            story.end("outranked", source);
+            return;
+        }
         rest[at].words.way.before = Some(story.ask.id.clone());
         self.asks[..=at + 1].rotate_right(1);
     }
@@ -564,6 +636,10 @@ impl Desk {
         self.between_sentences();
         let quiet = self.quiet(self.asks.first()?);
         let first = self.asks.first_mut()?;
+        // After words of somebody else nobody has the half sentence in their ear any more. After a noise they have.
+        if !quiet && std::mem::take(&mut first.spoken_over) {
+            first.words.once_more();
+        }
         (!quiet).then_some(&mut first.words)
     }
 

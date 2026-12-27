@@ -13,7 +13,8 @@ pub const SOUND_MOST_FRAMES: u32 = SOUND_RATE * 3;
 
 pub const SOUND_MOST_BYTES: u64 = 44 + 2 * SOUND_MOST_FRAMES as u64 + 4_096;
 
-pub const SOUND_LOUDEST_DBFS: f64 = -30.0;
+/// As loud as the lamp's own sounds: one that is softer than its speech and still heard across a room.
+pub const SOUND_LOUDEST_DBFS: f64 = pai_msgs::OwnSound::DBFS;
 
 pub const SOUND_PEAK_DBFS: f64 = -12.0;
 

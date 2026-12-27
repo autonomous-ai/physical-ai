@@ -1483,7 +1483,7 @@ fn not_seen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 34] = [
+const NOT_TOLD: [&str; 35] = [
     "/signals",
     // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
@@ -1504,6 +1504,7 @@ const NOT_TOLD: [&str; 34] = [
     "/self/first_start",
     // For the ring. That it hears is what the talk goes by, or it wouldn't be asked.
     "/self/ready",
+    "/self/ready_us",
     "/self/sign_in",
     // For the programs: with it out no model of the lamp's account answers.
     "/self/signed_out_since_us",
@@ -1549,7 +1550,7 @@ fn told_world(world: &Value) -> Value {
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
             // How long they had been away is the thinking's, in words (contract 0.245).
-            for field in ["ids", "face", "person", "away_s", "photo"] {
+            for field in ["ids", "face", "person", "away_s", "photo", "visit"] {
                 person.remove(field);
             }
         }
@@ -2040,6 +2041,10 @@ impl Mind {
                 state.in_need_us = None;
             }
             state.waits_for = self.waits_for.now();
+            let cut = self.actors.cut(&self.spoken.recent());
+            let judged = self.senses.judged();
+            state.keeps =
+                (self.held).keeps(cut.as_deref(), judged.as_ref(), self.senses.stopped_us());
             state.at_us = clock::now_us().max(1);
             // Sent under the lock, so an older word never comes after a newer one.
             if let Ok(publishing) = self.publishing.lock() {
@@ -5556,13 +5561,14 @@ fn has_outcome(name: &str) -> bool {
 }
 
 /// What a line's answer reads before it asks the model, all at once: the slowest one is the wait.
-const READS: [&str; 6] = [
+const READS: [&str; 7] = [
     "world",
     "time",
     "memory",
     "settings",
     "own lines",
     "learned",
+    "names",
 ];
 
 /// What `read` gave, and how long it took.

@@ -104,8 +104,6 @@ pub struct Sounds {
     pub stop: bool,
     /// Voice state at the start, even when no words of the lamp's are available.
     pub over_words: bool,
-    /// Another reading of the same sound opened with the lamp's name, as written here, and these words don't.
-    pub read_as: Option<&'static str>,
 }
 
 /// The line, and the room as it was said.
@@ -178,7 +176,6 @@ impl Room {
             && self.view == now.view
             && self.sounds.stop == now.sounds.stop
             && self.sounds.name_heard() == now.sounds.name_heard()
-            && self.sounds.read_as == now.sounds.read_as
             && self.same_speakers(gone, now, same_source)
     }
 
@@ -518,12 +515,6 @@ pub fn told(heard: &Heard) -> String {
             "{} ms {when} the start of this line you heard something much like your name: {score} of 100, and from {sure} you are sure. A name there may be yours, written down wrong: that happens often. Or it was somebody's name that sounds like yours.",
             at.unsigned_abs()
         );
-    }
-    if let Some(name) = heard.sounds.read_as {
-        // A fact, as the one before: the first look was right in 17 of 18 with it, for 14, where the later reading had lost the
-        // name. Where the earlier one was wrong it costs as much (13 to 7 of 20), and of 676 lines not one was so (Bench
-        // M2 (b) and Builder 4 on #13006, 27 Dec).
-        let _ = writeln!(text, "Read once more, the same sound was written '{name}'.");
     }
     if heard.sounds.stop {
         // What "wait" means is said: a line that only began with the word was taken for one, and got silence for an answer
@@ -1352,27 +1343,6 @@ mod tests {
             assert!(added.contains("somebody's name"));
             assert_eq!(with.replace(&format!("{added}\n"), ""), without);
         }
-    }
-
-    /// That the same sound was read as its name before is one more line, right behind what the name's sound was like.
-    #[test]
-    fn an_earlier_reading_with_its_name_is_told_and_no_other_line_changes() {
-        let line = |read_as| Heard {
-            sounds: Sounds {
-                name: Some((300, 0.87)),
-                read_as,
-                ..Sounds::default()
-            },
-            ..logo()
-        };
-        let (without, with) = (told(&line(None)), told(&line(Some("Hey Lamp"))));
-        let fact = "Read once more, the same sound was written 'Hey Lamp'.\n";
-        let (before, after) = with.split_once(fact).unwrap();
-        assert_eq!(format!("{before}{after}"), without);
-        assert!(
-            before.trim_end().ends_with("sounds like yours."),
-            "{before}"
-        );
     }
 
     /// "Stop!" heard at 0.96 over a light show and written "So" (the test lamp, 26 Dec).

@@ -692,6 +692,10 @@ pub struct TalkState {
     /// has to know for what they asked (contract 0.388). Absent while the talk waits for nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<TalkWait>,
+    /// The answers it keeps the rest of, by the decisions their words were asked for under: they were cut short. It goes on
+    /// with them if they want that, so nobody else does. One goes once it is told, at a "stop" or a forget, or after a while.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keeps: Vec<String>,
 }
 
 /// The wake-up time they set and when the speaker finished the call on this boot.
@@ -808,6 +812,7 @@ impl TalkState {
         }
         self.looking.iter().try_for_each(TalkLook::check)?;
         (self.waits_for.as_ref()).map_or(Ok(()), TalkWait::check)?;
+        (self.keeps.iter()).try_for_each(|of| check_id("keeps", of))?;
         match &self.answers {
             Some(line) => check_id("answers", line),
             None if self.at_it || !self.said.is_empty() => invalid("it answers no line".into()),
@@ -1068,6 +1073,9 @@ impl ActRequest {
     /// mind says it of what a person set to sound at its time, an alarm, a timer or a reminder;
     /// `pai-skills` of a warning, that the air reads like smoke. No model and no skill says it itself.
     pub const RINGS: &str = "rings";
+    /// On an ask of the voice: words of the lamp's own that are a warning and no remark. They aren't over when somebody
+    /// talks into them (contract 0.476).
+    pub const WARNS: &str = "warns";
     /// A talk's arg: the names of what it is asked for to tell: a timer's delivery, a job's word, a look-up
     /// (`due-…`, `work-…`, `found-…`). Whoever owes the thing says it, no model. `pai-act` alone reads it, to see
     /// one thing told by two (`docs/one-telling.md`).
@@ -1238,6 +1246,7 @@ impl ActRequest {
         source == Self::APP
             || source == "pai-act"
             || source == "pai-light"
+            || crate::LightRequest::NAMES.contains(&source)
             || source.starts_with("agent:")
             || source == "expression"
             || source.starts_with("expression-")

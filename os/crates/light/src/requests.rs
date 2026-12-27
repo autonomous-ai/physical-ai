@@ -152,7 +152,9 @@ struct Held {
 /// ask for the next as it goes.
 fn plays_on(request: &LightRequest) -> bool {
     let source = request.claim.source.as_str();
-    request.pixels.is_some() || source == "pai-act" || source.starts_with("skill:")
+    request.pixels.is_some()
+        || ["pai-act", LightRequest::SAID].contains(&source)
+        || source.starts_with("skill:")
 }
 
 /// The light that plays on the ring stands still ([`Requests::stand_still`]).
@@ -892,6 +894,33 @@ mod tests {
         // The person's own light: everything below it gives way.
         requests.person_asked(13 * S);
         assert_eq!(colour(&requests, 14 * S), None, "the person's light");
+    }
+
+    /// While the lamp may have been told to stop, what plays on may ask for its next light and doesn't get it yet: an act's,
+    /// a skill's, and one marked in the lamp's words.
+    #[test]
+    fn a_light_marked_in_the_words_stands_still_as_an_acts_does() {
+        let drawn = |requests: &Requests, now_us| {
+            let (request, _) = requests.shown_taken(now_us).unwrap();
+            request.light.colour
+        };
+        for source in ["pai-act", LightRequest::SAID, "skill:tea"] {
+            let mut requests = Requests::new(BOOT);
+            requests.take(
+                request(source, Priority::Conversation, 20 * S, "pink"),
+                S,
+                false,
+            );
+            requests.stand_still(true, 2 * S);
+            requests.take(
+                request(source, Priority::Conversation, 20 * S, "blue"),
+                3 * S,
+                false,
+            );
+            assert_eq!(drawn(&requests, 4 * S), "pink", "{source}");
+            requests.stand_still(false, 5 * S);
+            assert_eq!(drawn(&requests, 6 * S), "blue", "{source}");
+        }
     }
 
     #[test]
