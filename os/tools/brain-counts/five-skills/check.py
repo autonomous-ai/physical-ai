@@ -52,7 +52,11 @@ def check(folder):
                 t0 = datetime.fromtimestamp(json.loads(raw)["recording"]["recv_unix_ms"]/1000, timezone.utc)
             if '"world/state"' in raw and '"payload_b64"' in raw:
                 content = base64.b64decode(json.loads(raw)["payload_b64"])
-                if b"a skill read from a private account, words withheld" in content:
+                if b"private_read" in content:
+                    entries = json.loads(content).get("happened",{}).get("entries",[])
+                    reads = [e["said"] for e in entries if e.get("said",{}).get("withheld")=="private_read"]
+                    if not reads or any(r.get("app")!=s or r.get("text")!="" for r in reads):
+                        leaked.add("incorrect private event")
                     marker_frames += 1
                 if any(value.encode() in content for value in secret):
                     leaked.add("world/state")
@@ -66,7 +70,7 @@ def check(folder):
             if topic=="voice/line" and a.get("by") in ("lamp","skill"):
                 lines.append(a["text"])
                 if a["by"]=="skill":
-                    if a.get("app")!=s or a.get("source")!="exact":
+                    if a.get("app")!=s or a.get("source")!="exact" or not a.get("private_read"):
                         issues.append("unexpected speaker")
                     skill_lines.append(a["ask"])
             if topic=="act/progress" and a["status"]=="done" and a["id"].startswith("skill.") and a.get("kind")=="speech":
@@ -113,6 +117,10 @@ def check(folder):
             content = log.read_bytes()
             if any(value.encode() in content for value in secret):
                 leaked.add(log.name)
+        questions = [str(b["messages"]) for b in prompts if "what was that just now" in str(b["messages"]).lower()]
+        out["followup"] = any("you read aloud from a private account with "+s in q for q in questions)
+        if not out["followup"]:
+            issues.append("no neutral fact when asked")
         if leaked:
             issues.extend(sorted(leaked))
         if c.get("interrupt"):

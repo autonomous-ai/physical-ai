@@ -113,7 +113,9 @@ def run(args, options):
             events += ["1:20 say Hey Lamp, stop that."]
             talk.insert(0,dict(when="stop that",say="[quiet]"))
             save(directory/"talk.json", dict(model="lamp-mind", turns=talk))
-        events += ["2:04 end"]
+        events += ["1:53 say Hey Lamp, what was that just now?", "2:10 end"]
+        talk.insert(0,dict(when="what was that just now",say="[quiet]"))
+        save(directory/"talk.json", dict(model="lamp-mind", turns=talk))
     else:
         events += ["0:13 say Hey Lamp, "+request, "0:49 end"]
     (directory/"test.scene").write_text("\n".join(events)+"\n")
@@ -128,7 +130,7 @@ def run(args, options):
     save(directory/"expected", check.expected(json.loads((directory/"case.json").read_text())))
     runner.SCENES["five"] = dict(
         file=str(directory/"test.scene"), at="19:10" if skill=="tomorrows-plan" else "08:30", speed=1,
-        env={"PAI_SKILLS_SERVICES_SOCKET":socket, "FIVE_SYNTHETIC_CHECK":str(directory)}, owner="Ana",
+        env={"PAI_PRIVATE_ROOM":"on", "PAI_SKILLS_SERVICES_SOCKET":socket, "FIVE_SYNTHETIC_CHECK":str(directory)}, owner="Ana",
         installs=skill in READS,
         run=runner.LOOP + ("--tasks", "--tasks-for", "6", "--tasks-answer", str(directory/"result.txt"),
                            "--mind-script", str(directory/"talk.json"), "--thought-script", str(directory/"thought.json")))

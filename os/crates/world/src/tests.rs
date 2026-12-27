@@ -60,6 +60,7 @@ fn state(voice: Voice) -> VoiceState {
 
 fn reply(text: &str, request: u64) -> SaidLine {
     SaidLine {
+        private_read: false,
         text: text.into(),
         by: LineBy::Lamp,
         source: LineSource::Reply,
@@ -75,6 +76,7 @@ fn reply(text: &str, request: u64) -> SaidLine {
 
 fn fixed(text: &str) -> SaidLine {
     SaidLine {
+        private_read: false,
         text: text.into(),
         by: LineBy::Lamp,
         source: LineSource::Exact,
@@ -972,6 +974,7 @@ fn a_private_read_is_a_spoken_turn_with_the_skill_but_no_account_words() {
         world.voice_state(&state(Voice::Resting), T0);
         let line = SaidLine {
             ask: Some("a-1".into()),
+            private_read: true,
             app: Some("morning-mail".into()),
             by: LineBy::Skill,
             ..fixed("")
@@ -992,10 +995,35 @@ fn a_private_read_is_a_spoken_turn_with_the_skill_but_no_account_words() {
             .filter_map(|entry| entry.said.as_ref());
         let read = said.next().unwrap();
         assert_eq!(read.app.as_deref(), Some("morning-mail"));
+        assert!(read.text.is_empty());
         assert_eq!(
-            read.text,
-            "[a skill read from a private account, words withheld]"
+            read.withheld,
+            Some(pai_msgs::memory_record::Withheld::PrivateRead)
         );
+        events.check().unwrap();
         assert!(said.next().is_none());
     }
+}
+
+#[test]
+fn an_empty_sound_is_not_a_private_read() {
+    let mut world = World::new();
+    world.line(
+        &SaidLine {
+            ask: Some("a-2".into()),
+            app: Some("chime".into()),
+            by: LineBy::Skill,
+            ..fixed("")
+        },
+        T0,
+    );
+    assert!(
+        world
+            .grown
+            .happened
+            .told()
+            .entries
+            .iter()
+            .all(|entry| entry.said.is_none())
+    );
 }

@@ -466,12 +466,13 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
     if text.is_empty() {
         return;
     }
+    let private_read = asked
+        .get(pai_msgs::ActRequest::PRIVATE_READ)
+        .and_then(Value::as_bool)
+        == Some(true);
     let line = SaidLine {
-        text: if asked
-            .get(pai_msgs::ActRequest::PRIVATE_READ)
-            .and_then(Value::as_bool)
-            == Some(true)
-        {
+        private_read,
+        text: if private_read {
             String::new()
         } else {
             text.to_owned()
@@ -508,6 +509,7 @@ fn tell_worded(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us
         return;
     }
     let line = SaidLine {
+        private_read: false,
         text: text.to_owned(),
         by: LineBy::Lamp,
         source: LineSource::Reply,
@@ -1305,6 +1307,7 @@ mod tests {
         assert_eq!(
             line,
             SaidLine {
+                private_read: false,
                 text: "Hello there.".to_owned(),
                 by: LineBy::Computer,
                 source: LineSource::Exact,
@@ -1322,6 +1325,7 @@ mod tests {
         tell(&lines, &read, Some("read-1"), bus.now().monotonic_us);
         let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
         let line: SaidLine = message.parse().unwrap();
+        assert!(line.private_read);
         assert_eq!(line.ask.as_deref(), Some("read-1"));
         assert!(line.text.is_empty());
         assert_eq!(read["text"], "An event.");

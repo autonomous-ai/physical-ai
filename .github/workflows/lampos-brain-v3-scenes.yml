@@ -8,7 +8,7 @@ name: lampOS brain v3 scenes
 
 on:
   push:
-    branches: ['results/run-private-reads']
+    branches: ['results/run-read-history']
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,7 @@ jobs:
       - name: each check passes what is right and fails what is wrong
         run: python3 -B -I os/tools/brain-v3-acceptance/check-test.py
   build:
+    needs: checks
     name: brain v3 — the virtual lamp, built once for the scenes
     outputs:
       built: ${{ steps.kept.outputs.built }}
@@ -147,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [2, 3, 4]
+        part: [2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -165,17 +166,17 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: ten whole plays per skill
+      - name: ask about complete and interrupted private readings
         run: |
           case "${{ matrix.part }}" in
             1) cases="mail calendar";;
-            2) cases=morning-mail;;
+            2) cases="morning-mail morning-agenda tomorrows-plan";;
             3) cases=morning-agenda;;
             4) cases=tomorrows-plan;;
           esac
           for skill in $cases; do
             python3 -BI os/tools/brain-counts/five-skills/play.py "$skill" 9 --interrupt --folder "$HOME/.p" --bin os/target/release --settle 12 --recorder-wait 2 --settle-after 2 --timeout 170 || echo "FAILED $skill interrupt"
-            for n in {0..9}; do
+            for n in 3; do
               python3 -BI os/tools/brain-counts/five-skills/play.py "$skill" "$n" --folder "$HOME/.p" --bin os/target/release --settle 12 --recorder-wait 2 --settle-after 2 --timeout 235 || echo "FAILED $skill $n"
             done
           done
@@ -183,6 +184,11 @@ jobs:
         if: always()
         run: |
           python3 -BI os/tools/brain-counts/five-skills/check.py "$HOME/.p" | tee "$HOME/.p/results.jsonl"
+          python3 -BI - "$HOME/.p/results.jsonl" <<'PYTHON'
+          import sys, json
+          rows = list(map(json.loads,open(sys.argv[1])))
+          assert len(rows) == 6 and not any(row["issues"] for row in rows), rows
+          PYTHON
       - name: save evidence
         if: always()
         uses: actions/upload-artifact@v4
