@@ -2002,7 +2002,7 @@ fn a_remark_never_begins_into_a_talk_between_others() {
         let first = if begins {
             "r: begun"
         } else {
-            "r: Dropped expired - 0"
+            "r: Dropped others_are_talking - 0"
         };
         assert_eq!(told[0], first, "{own} {warns} {rings}");
     }
