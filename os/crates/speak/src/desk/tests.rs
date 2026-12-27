@@ -791,6 +791,44 @@ fn the_rest_of_a_remark_is_over_with_it() {
     }
 }
 
+/// The settled word on a call never comes here: it was lost on the way, and it was nobody's call. What somebody is owed goes
+/// on with the next line at the latest, begun or not (the laptop team on #13006, 27 Dec).
+#[test]
+fn a_call_whose_settled_word_is_lost_holds_up_to_the_next_line() {
+    for (timer, begun) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut room = Room::new();
+        let ask = Ask {
+            answers_nobody: timer,
+            between: timer,
+            by_us: 600 * S,
+            ..for_somebody("owed")
+        };
+        if begun {
+            room.desk.ask(ask.clone(), line("t-1")).unwrap();
+            room.steps(4);
+        }
+        room.desk.talks(of_line("l-2", TurnState::Speaking, None));
+        room.steps(5);
+        room.desk.judged(&CallVerdict {
+            settled: false,
+            ..verdict("l-2", true)
+        });
+        room.desk
+            .talks(of_line("l-2", TurnState::Ended, Some(true)));
+        room.steps(5);
+        if !begun {
+            room.desk.ask(ask, line("t-1")).unwrap();
+        }
+        room.desk.talks(of_line("l-3", TurnState::Speaking, None));
+        room.steps(5);
+        room.desk
+            .talks(of_line("l-3", TurnState::Ended, Some(true)));
+        room.desk.judged(&verdict("l-3", false));
+        let told = room.steps(600).join(", ");
+        assert!(told.contains("owed: Did"), "{timer} {begun}: {told}");
+    }
+}
+
 /// A timer that comes due within a remark ends it after the sentence, and its second half goes with it, though that waits
 /// already. A warning goes on after the timer, both halves of it.
 #[test]
