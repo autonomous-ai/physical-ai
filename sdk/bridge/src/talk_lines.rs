@@ -83,8 +83,9 @@ const NOT_TOLD: &[(&str, &str)] = &[
     ("schedule/due", "missed_skill"),
     ("schedule/due", "yours"),
     (WorldState::TOPIC, "heard.spoke_ms_ago"),
-    // Which models the lamp asks is its own matter.
+    // Which models the lamp asks is its own matter, and so is how it came to an act.
     (MindDecision::TOPIC, "models"),
+    (MindDecision::TOPIC, "acts.looked_back"),
 ];
 /// `world/state`'s field for what the lamp's last words were, told as any other words.
 const SPOKE_KIND: &str = "lamp_last_spoke_kind";
@@ -260,19 +261,26 @@ fn part(
     }
 }
 
-/// Takes the field at the dotted `path` out of `body`, and each object that is left empty by it.
+/// Takes the field at the dotted `path` out of `body`, from every item of a list on the way, and each
+/// object that is left empty by it. An item of a list stays: how many there are is told.
 fn remove(body: &mut Map<String, Value>, path: &str) -> bool {
     let Some((head, rest)) = path.split_once('.') else {
         return body.remove(path).is_some();
     };
-    let Some(Value::Object(inner)) = body.get_mut(head) else {
-        return false;
-    };
-    let took = remove(inner, rest);
-    if took && inner.is_empty() {
-        body.remove(head);
+    match body.get_mut(head) {
+        Some(Value::Object(inner)) => {
+            let took = remove(inner, rest);
+            if took && inner.is_empty() {
+                body.remove(head);
+            }
+            took
+        }
+        Some(Value::Array(items)) => items
+            .iter_mut()
+            .filter_map(Value::as_object_mut)
+            .fold(false, |took, item| remove(item, rest) | took),
+        _ => false,
     }
-    took
 }
 
 /// Whether messages of `topic` may tell of a line: the lamp's own do, a program's own never. Asked
@@ -1114,6 +1122,21 @@ mod tests {
         assert_eq!(
             told(kept),
             Some(json!({"id": "d3", "cause_id": "l4", "cause": "moment", "said": true}))
+        );
+        // Nor how it came to an act, of each of them; the acts are told.
+        let acts = json!([
+            {"actor": "light", "verb": "set", "setting": "red", "looked_back": true},
+            {"actor": "body", "verb": "nod"},
+            {"actor": "voice", "verb": "say", "looked_back": true},
+        ]);
+        let acts = told(json!({"cause_id": "l5", "cause": "moment", "acts": acts}));
+        assert_eq!(
+            acts.unwrap()["acts"],
+            json!([
+                {"actor": "light", "verb": "set", "setting": "red"},
+                {"actor": "body", "verb": "nod"},
+                {"actor": "voice", "verb": "say"},
+            ])
         );
         drop((reads, decides, hearing, marks));
         let _ = std::fs::remove_dir_all(root);
