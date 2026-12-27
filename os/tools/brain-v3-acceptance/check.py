@@ -65,6 +65,7 @@ SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
 SCENES += ("made-skills", "made-moments")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
+SCENES += ("due-no-model",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -2579,6 +2580,36 @@ def scene_yours_later(messages, report, args, requests):
     last = dues[-1].payload
     report.check(not last.get("yours") and last.get("pending") == 0, "done-in-the-schedule", f"nothing due at the end (n={dues[-1].n})"
                  if not last.get("yours") and last.get("pending") == 0 else f"still due at the end (n={dues[-1].n})")
+
+
+def scene_due_no_model(messages, report, args, requests):
+    """Three timers fall due while the model answers nothing. Each is told once and soon in the lamp's own words, with what it was for, and
+    what somebody wanted to be told of isn't called a timer. Once the model is back it answers as ever."""
+    dues, seen = [], 0
+    for m in on(messages, "schedule/due"):
+        if (m.payload.get("pending") or 0) > seen:
+            dues.append(m)
+        seen = m.payload.get("pending") or 0
+    if not report.check(len(dues) == 3, "case-due", f"{len(dues)} of 3 fell due"):
+        return
+    asks = [r for r in requests or [] if any("is due now" in t for t in texts(r, newest=True))]
+    if not need_asks(report, asks, "case-asked", "the model was asked to word one, and failed,"):
+        return
+    last = next((m for m in heard_lines(messages) if "how many legs" in m.payload["text"].lower()), None)
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and m.payload.get("text") and m.at_us >= dues[0].at_us
+            and (last is None or m.at_us < last.at_us)]
+    low = lambda m: m.payload["text"].lower()
+    named = {name: [m for m in said if name in low(m)] for name in ("stretch", "rice")}
+    bare = [m for m in said if not any(name in low(m) for name in named)]
+    for name, due, told in (("stretch", dues[0], named["stretch"]), ("rice", dues[1], named["rice"]), ("bare", dues[2], bare)):
+        late = (told[0].at_us - due.at_us) / 1e6 if told else None
+        report.check(len(told) == 1, f"told-once-{name}", f"told {len(told)} time(s)" + (f", {late:.1f} s after it was due" if told else ""))
+        if told:
+            report.check(0 <= late <= 10, f"told-soon-{name}", f"its words began {late:.1f} s after it was due")
+    wrong = [name for name, told in named.items() if any("timer is done" in low(m) for m in told)]
+    report.check(not wrong, "says-what-for", f"called a timer that is done: {', '.join(wrong)}" if wrong else "what they wanted to be told of comes as a reminder")
+    legs = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp" and "eight legs" in low(m)] if last else []
+    report.check(len(legs) == 1, "answered-after", f"the question after it was answered {len(legs)} time(s)")
 
 
 def scene_first_stop(messages, report, args, requests):

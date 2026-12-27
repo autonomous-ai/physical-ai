@@ -1,0 +1,13 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "is due now", "again": true, "status": 503},
+    {"when": "Heard of the lamp's words", "again": true, "status": 503},
+    {"role": "tool", "again": true, "say": "Okay, I'll tell you."},
+    {"role": "user", "when": "tell me to stretch", "calls": [{"name": "set_timer", "arguments": {"text": "stretch", "seconds": 50}}]},
+    {"role": "user", "when": "timer for the rice", "calls": [{"name": "set_timer", "arguments": {"text": "rice", "seconds": 70}}]},
+    {"role": "user", "when": "timer for ninety", "calls": [{"name": "set_timer", "arguments": {"text": "", "seconds": 90}}]},
+    {"role": "user", "when": "how many legs", "say": "Eight legs."},
+    {"again": true, "say": "Okay."}
+  ]
+}
