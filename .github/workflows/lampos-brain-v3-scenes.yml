@@ -20,14 +20,21 @@ jobs:
           python-version: '3.12'
       - run: |
           pip install -q uv ruamel.yaml; uv sync --frozen 2>&1 | tail -3; uv pip install -q ruamel.yaml
+          grep -rn "HERMES_GATEWAY_SESSION\|HERMES_EXEC_ASK" --include=*.py gateway hermes_cli run_agent.py model_tools.py tools/env* utils.py | grep -v test | head -20
           cat > look.py <<'P'
-          import os
-          os.environ["HERMES_GATEWAY_SESSION"] = "1"
+          import sys
+          from hermes_cli.config import load_config
           from hermes_cli.tools_config import _get_platform_tools
           from model_tools import get_tool_definitions
-          for name, agent in (("before", {}), ("after", {"disabled_toolsets": ["cronjob"]})):
-              sets = sorted(_get_platform_tools({"agent": agent}, "api_server"))
-              tools = [t["function"]["name"] for t in get_tool_definitions(enabled_toolsets=sets, quiet_mode=True)]
-              print(name, len(sets), len(tools), "cron:", [t for t in tools if "cron" in t], tools)
+          config = load_config()
+          sets = sorted(_get_platform_tools(config, "api_server"))
+          off = (config.get("agent") or {}).get("disabled_toolsets") or None
+          tools = [t["function"]["name"] for t in get_tool_definitions(enabled_toolsets=sets, disabled_toolsets=off, quiet_mode=True)]
+          print("LOOK", *sys.argv[1:], "| cronjob set:", "cronjob" in sets, "| cron tools:", [t for t in tools if "cron" in t], "| tools", len(tools))
           P
-          PYTHONPATH=. .venv/bin/python look.py
+          for flag in "" 1; do for way in before after; do
+            export HERMES_HOME=$PWD/home-$way; mkdir -p $HERMES_HOME
+            printf 'tools:\n  tool_search:\n    enabled: "off"\n' > $HERMES_HOME/config.yaml
+            [ $way = after ] && printf 'agent:\n  disabled_toolsets:\n  - "cronjob"\n' >> $HERMES_HOME/config.yaml
+            HERMES_GATEWAY_SESSION=$flag PYTHONPATH=. .venv/bin/python look.py $way "session flag '$flag'"
+          done; done
