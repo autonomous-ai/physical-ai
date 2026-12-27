@@ -22344,6 +22344,47 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             2,
             None,
         ),
+        // No answer is no leave to say it again. A warning may go out all the same.
+        (
+            "silence about which line",
+            time,
+            words(&["", "no"]),
+            false,
+            2,
+            unknown,
+        ),
+        (
+            "silence about taken up",
+            time,
+            words(&["name: 1", "no", "", "yes"]),
+            false,
+            4,
+            unknown,
+        ),
+        (
+            "silence about the thing",
+            time,
+            words(&["name: 1", "no", "no", ""]),
+            false,
+            4,
+            unknown,
+        ),
+        (
+            "silence about danger, and left open",
+            time,
+            words(&["name: 1", "", "no", "yes", "name: 1", "no"]),
+            false,
+            6,
+            repeat,
+        ),
+        (
+            "silence about danger and taken up",
+            time,
+            words(&["name: 1", "", "", "yes"]),
+            false,
+            4,
+            None,
+        ),
         ("it failed", time, failed(End::Failed), false, 2, None),
         ("it hangs", time, failed(End::Hang), false, 2, None),
         (
@@ -22403,6 +22444,9 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             | "a change alone is enough"
             | "the change check hangs"
             | "identical with nothing in between" => Some(Some(false)),
+            "silence about danger, and left open" => Some(Some(false)),
+            "silence about taken up" | "silence about danger and taken up" => Some(None),
+            "silence about which line" | "silence about the thing" => None,
             // Its words are about something else than the wish was, though that one was left open.
             "its words are about something else"
             | "a new subject alone is enough"
