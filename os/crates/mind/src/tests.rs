@@ -9795,7 +9795,7 @@ impl crate::model::Model for JobChoices {
         {
             self.0.ask(ask)
         } else {
-            Scripted::new(vec![Turn::says(&[])]).ask(ask)
+            Scripted::new(vec![Turn::says(&["1 stands\n2 stands\n3 stands"])]).ask(ask)
         }
     }
 }
@@ -9924,34 +9924,35 @@ async fn handover_late_refusal_reaches_the_same_reader_only_once() {
     assert!(mind.early_refusals(0).is_empty());
 }
 
-#[tokio::test]
-async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_question() {
-    struct Paused(mpsc::UnboundedSender<mpsc::Sender<crate::model::Piece>>);
-    impl crate::model::Model for Paused {
-        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
-            let (tx, rx) = mpsc::channel(4);
-            if ask.messages[0]["content"]
-                .as_str()
-                .unwrap()
-                .starts_with("A lamp that talks with people at home hands")
-            {
-                self.0.send(tx).unwrap();
-            }
-            rx
+struct PausedJob(mpsc::UnboundedSender<mpsc::Sender<crate::model::Piece>>);
+impl crate::model::Model for PausedJob {
+    fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+        let (tx, rx) = mpsc::channel(4);
+        if ask.messages[0]["content"]
+            .as_str()
+            .unwrap()
+            .starts_with("A lamp that talks with people at home hands")
+        {
+            self.0.send(tx).unwrap();
+        } else {
+            return Scripted::new(vec![Turn::says(&["1 stands\n2 stands\n3 stands"])]).ask(ask);
         }
+        rx
     }
-    for (cancel, answered) in [(false, 0), (true, 0), (false, 1), (true, 1), (false, 2)] {
-        let held = Arc::new(Handed {
-            start: Start::Asked,
-            answer: Ok(()),
-            asks: Mutex::default(),
-            show_pending: true,
-        });
+}
+
+#[tokio::test]
+async fn handover_a_repeat_in_the_same_answer_cannot_bypass_the_queue() {
+    for (next, beside, repeats) in [
+        ("Send the mail", false, true),
+        ("Send the mail", true, true),
+        ("Find the books", true, false),
+    ] {
+        let held = Handed::answering(Ok(()));
         let talk = Scripted::new(vec![
             Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
-            Turn::says(&["I've queued it."]),
-            Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
-            Turn::says(&["I have no confirmation."]),
+            Turn::says(&[]).calling(START_TASK, json!({"task":next, "beside":beside})),
+            Turn::says(&["Queued."]),
         ]);
         let mind = Mind::with_tasks(
             talk.clone(),
@@ -9961,10 +9962,118 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
             held.clone(),
         );
         let (sent, mut questions) = mpsc::unbounded_channel();
-        mind.thinks_first_with(Arc::new(Paused(sent)));
+        mind.thinks_first_with(Arc::new(PausedJob(sent)));
+        hear(
+            &mind,
+            said_by("l-20", "Send the mail and find the books.", Some(1)),
+        )
+        .await;
+        let first = mind.preparing().expect("still choosing");
+        let early = held.asks();
+        assert_eq!(
+            early.len(),
+            usize::from(!repeats),
+            "{next}, beside {beside}"
+        );
+        if repeats {
+            let result = json!(talk.asked().last().unwrap().messages).to_string();
+            assert!(result.contains("already_queued"), "{result}");
+        } else {
+            assert_eq!(early[0].2, next);
+        }
+        for _ in 0..3 {
+            let stream = tokio::time::timeout(Duration::from_secs(5), questions.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            stream
+                .send(crate::model::Piece::Text("yes".into()))
+                .await
+                .unwrap();
+            stream.send(crate::model::Piece::Done).await.unwrap();
+        }
+        sent_after_selection(&mind).await;
+        let sent = held.asks();
+        assert_eq!(sent.len(), early.len() + 1);
+        let (_, ask, job) = sent.last().unwrap();
+        assert_eq!(job, "Send the mail");
+        assert_eq!(ask.id, first.id);
+        assert!(ask.handover.before.is_some());
+    }
+}
+
+#[tokio::test]
+async fn handover_the_job_owns_its_questions_until_withdrawn_or_sent() {
+    struct KnownOffer;
+    impl Senses for KnownOffer {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([{"track":"f2","ids":["f2"],"person":"p-00000000000000a1","face":{"n":2,"ids":["f2"]}},
+            {"track":"f3","ids":["f3"],"person":"p-00000000000000b2","face":{"n":3,"ids":["f3"]}}]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            vec![]
+        }
+        fn remembered(&self, p: Option<&str>) -> crate::remembered::Remembered {
+            Offered.remembered(p)
+        }
+        fn own_lines(&self) -> Vec<Own> {
+            Offered.own_lines()
+        }
+    }
+    for (cancel, answered, next, who, calls_stop) in [
+        (
+            false,
+            0,
+            "Did you start it? I don't see anything.",
+            1,
+            false,
+        ),
+        (false, 1, "Wait, where's my cup?", 2, false),
+        (false, 2, "What's on tonight, not tomorrow?", 1, false),
+        (true, 1, "No, don't send it.", 2, true),
+        (true, 1, "No, don't send it.", 0, true),
+        (true, 0, "No, don't send it.", 1, true),
+        (true, 1, "Cancel the mail.", 1, true),
+        (true, 2, "Cancel the mail.", 1, true),
+    ] {
+        let held = Arc::new(Handed {
+            start: Start::Asked,
+            answer: Ok(()),
+            asks: Mutex::default(),
+            show_pending: true,
+        });
+        let talk = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"})),
+            Turn::says(&["I've queued it."]),
+            if calls_stop {
+                Turn::says(&[]).calling(STOP_TASK, json!({}))
+            } else if who == 1 {
+                Turn::says(&[]).calling(START_TASK, json!({"task":"Send the mail"}))
+            } else {
+                Turn::says(&["It's on the table."])
+            },
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            talk.clone(),
+            Arc::new(KnownOffer),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            held.clone(),
+        );
+        let (sent, mut questions) = mpsc::unbounded_channel();
+        mind.thinks_first_with(Arc::new(PausedJob(sent)));
         let (_, words) = tokio::time::timeout(
             Duration::from_secs(5),
-            hear(&mind, said_by("l-20", "Send the mail.", Some(1))),
+            hear(
+                &mind,
+                Line {
+                    voice: Some(1),
+                    ..said_by("l-20", "Send the mail.", Some(1))
+                },
+            ),
         )
         .await
         .unwrap();
@@ -9979,39 +10088,91 @@ async fn handover_a_new_line_releases_the_wait_without_overlapping_the_old_quest
         }
         let stream = questions.recv().await.unwrap();
         assert!(held.asks().is_empty());
-        assert_eq!(mind.preparing().unwrap().words, "Send the mail");
-        let next = if cancel {
-            "No, cancel that."
-        } else {
-            "Did you start it?"
+        let queued = mind.preparing().unwrap();
+        assert_eq!(queued.words, "Send the mail");
+        let line = Line {
+            voice: Some(if who == 2 { 2 } else { 1 }),
+            ..said_by("l-21", next, (who != 0).then_some(who))
         };
+        let try_stop = |args, number| {
+            let call = crate::model::Call {
+                id: "stop".into(),
+                name: STOP_TASK.into(),
+                args,
+            };
+            let ask = mind.task_ask("check".into(), &line, queued.person.clone());
+            mind.stop_preparing(&line, &ask, &call, number, held.as_ref())
+        };
+        // A stale or contradictory ID never falls back to the only job.
+        assert_eq!(
+            try_stop(json!({"queued":"stale"}), None).unwrap()["why"],
+            "no_such_work"
+        );
+        assert_eq!(
+            try_stop(json!({"queued":queued.id}), Some(7)).unwrap()["why"],
+            "no_such_work"
+        );
+        assert!(try_stop(json!({}), Some(7)).is_none());
+        hear(&mind, line.clone()).await;
         if cancel {
-            // The next line cancels the reserved job without asking for another.
-            mind.supersede(crate::repair::takes_back(next));
-        } else {
-            hear(&mind, said_by("l-21", next, Some(1))).await;
-            let asked = talk.asked();
-            assert!(
-                asked[2].system.contains("hasn't said yet")
-                    || asked[2].system.contains("queued here"),
-                "missing request"
+            assert_eq!(
+                try_stop(json!({"queued":queued.id}), None).unwrap()["why"],
+                "no_such_work"
             );
-            assert!(
-                json!(asked.last().unwrap().messages)
-                    .to_string()
-                    .contains("start_unconfirmed")
-            );
+        }
+        let asked = talk.asked();
+        assert!(asked[2].system.contains("queued here"), "missing request");
+        let result = json!(asked.last().unwrap().messages).to_string();
+        if calls_stop {
+            let content = &asked.last().unwrap().messages.last().unwrap()["content"];
+            let stopped: Value = serde_json::from_str(content.as_str().unwrap()).unwrap();
+            assert_eq!(stopped["stop"], "not_started");
+            if who == 1 {
+                assert_eq!(stopped["asked_by"], "them");
+                assert_eq!(stopped["work"], "Send the mail");
+            } else {
+                assert_eq!(stopped["asked_by"], "somebody");
+                assert!(stopped.get("work").is_none());
+            }
+        } else if who == 1 {
+            assert!(result.contains("start_unconfirmed"), "{result}");
+        }
+        if !cancel {
+            // The answer to a status question does not finish preparing the job.
+            assert!(held.asks().is_empty());
+            assert!(!stream.is_closed());
+            assert!(questions.try_recv().is_err());
+            assert!(mind.job_question.try_lock().is_err());
+            // Say yes to the offer and both public wishes, including each
+            // question that was still open when the person spoke again.
+            for at in answered..3 {
+                let pending = if at == answered {
+                    stream.clone()
+                } else {
+                    tokio::time::timeout(Duration::from_secs(5), questions.recv())
+                        .await
+                        .unwrap()
+                        .unwrap()
+                };
+                pending
+                    .send(crate::model::Piece::Text("yes".into()))
+                    .await
+                    .unwrap();
+                pending.send(crate::model::Piece::Done).await.unwrap();
+            }
         }
         sent_after_selection(&mind).await;
         assert_eq!(held.asks().len(), usize::from(!cancel));
         assert!(questions.try_recv().is_err());
-        assert!(stream.is_closed());
+        tokio::time::timeout(Duration::from_secs(5), stream.closed())
+            .await
+            .unwrap();
         let _slot = mind.job_question.try_lock().expect("old question is gone");
         if !cancel {
             let asks = held.asks();
             let facts = &asks[0].1.handover;
-            assert_eq!(facts.before.is_some(), answered >= 1);
-            assert_eq!(facts.wishes.len(), usize::from(answered >= 2));
+            assert!(facts.before.is_some());
+            assert_eq!(facts.wishes, ["Large print only.", "Hardcovers."]);
         }
     }
 }
@@ -10120,7 +10281,7 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             self.0.load(Ordering::SeqCst)
         }
     }
-    for forgotten in [false, true] {
+    for (forgotten, lost) in [(false, false), (true, false), (false, true)] {
         let memory = Arc::new(Memory::default());
         let handed = Handed::answering(Ok(()));
         let mind = Mind::with_tasks(
@@ -10145,12 +10306,17 @@ async fn handover_uses_the_same_withdrawal_answer_as_memory() {
             // No spoken line or separate notification closes this question.
             mind.talk_again();
             assert!(mind.let_off_open.lock().unwrap().is_empty());
-        } else {
+        } else if !lost {
             mind.let_off_open.lock().unwrap().clear();
         }
-        tokio::time::timeout(Duration::from_secs(5), stream.closed())
-            .await
-            .unwrap();
+        if lost {
+            // No forget or supersession. The stream ends without an answer.
+            drop(stream);
+        } else {
+            tokio::time::timeout(Duration::from_secs(5), stream.closed())
+                .await
+                .unwrap();
+        }
         sent_after_selection(&mind).await;
         assert!(choices.asked().is_empty());
         let asks = handed.asks();
@@ -21571,6 +21737,73 @@ async fn a_line_with_an_earlier_one_answers_both() {
 /// stands with the newest. What nobody was seen saying is nobody's beside a known one's, and one
 /// person's lines, or lines said with no face seen at all, stay one.
 #[tokio::test]
+async fn handover_a_job_from_joined_lines_belongs_to_the_one_who_asked() {
+    let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
+    let (first, last) = ("Find my books.", "Plan my trip.");
+    for (which, face, expected) in [
+        (Some(first), Some("f1"), Some(ana)),
+        (Some(last), Some("f1"), Some(ben)),
+        (Some(first), None, None),
+        (None, Some("f1"), None),
+    ] {
+        let mut world = standing();
+        world["people"] = json!([{"track":"f1", "ids":["f1"], "person":ana, "face":{"n":1,"ids":["f1"]}},
+            {"track":"f2","ids":["f2"],"person":ben,"face":{"n":2,"ids":["f2"]}}]);
+        let senses = Given {
+            world: Some(world),
+            recalled: vec![],
+            recall_wait: Duration::ZERO,
+        };
+        let held = Handed::answering(Ok(()));
+        let mut args = json!({"task":which.unwrap_or(first)});
+        if let Some(which) = which {
+            args["asked_in"] = which.into();
+        }
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, args),
+            Turn::says(&["Okay."]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            held.clone(),
+        );
+        let joined = Line {
+            face: Some("f2".into()),
+            earlier: vec![EarlierLine {
+                line: "l-1".into(),
+                words: first.into(),
+                who: None,
+                face: face.map(str::to_owned),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Name),
+                },
+                start_us: clock::now_us(),
+                early: false,
+                voice: None,
+            }],
+            ..line("l-2", last)
+        };
+        hear(&mind, joined).await;
+        let jobs = held.asks();
+        if which.is_none() {
+            assert!(jobs.is_empty());
+            assert!(
+                json!(model.asked().last().unwrap().messages)
+                    .to_string()
+                    .contains("whose")
+            );
+        } else {
+            assert_eq!(jobs.len(), 1);
+            assert_eq!(jobs[0].1.person.as_deref(), expected);
+        }
+    }
+}
+
+#[tokio::test]
 async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
     let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
     let (cat, dog) = ("I have a cat", "I have a dog");
@@ -24052,7 +24285,7 @@ async fn a_let_off_goes_by_what_was_said_to_it_and_keeps_a_secret() {
             ..line.clone()
         };
         let turn = u64::MAX - u64::from(secret);
-        let asking = let_off::Asking::new(async { vec![0] });
+        let asking = let_off::Asking::new(async { Some(vec![0]) });
         mind.let_off_open.lock().unwrap().push(let_off::Open {
             turn,
             face: line.face.clone(),

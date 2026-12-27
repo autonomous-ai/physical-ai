@@ -70,6 +70,9 @@ fn for_one(name: &str) -> bool {
             acts::FORGET_ME,
             remembered::RECALL,
             work::READ,
+            tasks::START_TASK,
+            tasks::START_SKILL,
+            tasks::STOP_TASK,
             tasks::REMOVE_SKILL,
         ]
         .contains(&name)

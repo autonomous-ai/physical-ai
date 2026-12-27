@@ -4299,7 +4299,14 @@ impl Mind {
         answer: &mut Answer,
         turn: u64,
     ) -> (Option<Act>, Value) {
-        let person = person_of(line, self.senses.world().as_ref());
+        // The newest line carries the answer's verdict. It need not be
+        // the line that asked for this work.
+        let named = answer.several.asked(call).ok().flatten();
+        let person = if named.is_some() {
+            self.who_said(answer, call).await
+        } else {
+            person_of(line, self.senses.world().as_ref())
+        };
         let mut ask = self.task_ask(id, line, person.clone());
         let tasks = tasks_of.clone();
         if tasks::changes_skill(&call.name) {
@@ -4407,6 +4414,15 @@ impl Mind {
                     }
                 },
             };
+            // A job still choosing its facts has no service number yet.
+            // A numbered stop must always go to the service.
+            if let Some(told) = self.stop_preparing(line, &ask, call, task, tasks.as_ref()) {
+                let setting = told["why"].as_str().unwrap_or("accepted");
+                return (
+                    Some(Act::new("tasks", "stop", Some(setting.to_owned()))),
+                    told,
+                );
+            }
             let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
             let (setting, told) = match stopped {
                 Ok(Ok(result)) => {
@@ -4503,15 +4519,24 @@ impl Mind {
             return (Some(Act::new("tasks", "run", not)), told);
         }
         ask.tell = !is_skill && call.args["tell"] == true;
-        if self
-            .reserve_job(line, answer, turn, &ask, skill.as_deref(), &task)
-            .is_some()
-        {
-            let mut told = serde_json::json!({"state":"preparing","begun":false,"now":"The request is queued here. It has not been sent to the worker yet."});
-            if !is_skill {
-                work::job_reply(&mut told, &call.args);
+        use tasks::Reservation;
+        // Only the newest speaker's wishes and exchanges were recalled.
+        let theirs = answer.several.is_the_newest(call).then_some(line);
+        let reservation = self.reserve_job(theirs, answer, &ask, skill.as_deref(), &task);
+        match &reservation {
+            Reservation::Queued(id) | Reservation::Existing(id) => {
+                let mut told = serde_json::json!({"state":"preparing","begun":false,"queued":id,
+                    "already_queued":matches!(reservation, Reservation::Existing(_)),
+                    "now":"The request is queued here. It has not been sent to the worker yet."});
+                if !is_skill {
+                    work::job_reply(&mut told, &call.args);
+                }
+                return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
             }
-            return (Some(Act::new("tasks", "run", Some("asked".into()))), told);
+            Reservation::Busy => return (None, serde_json::json!({"ok":false,"why":"busy"})),
+            // Independent work can still go alongside without borrowing
+            // the first job's questions or the answers to them.
+            Reservation::OtherJob | Reservation::Direct => {}
         }
         // A forget before selection must not fall through to a bare request.
         let senses = self.senses.clone();

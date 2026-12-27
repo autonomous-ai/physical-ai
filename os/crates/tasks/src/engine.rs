@@ -7934,9 +7934,16 @@ mod tests {
             let (mut engine, memory) = opened();
             let id = accepted(&mut engine, 10);
             engine.state.tasks[0].asked.as_mut().unwrap().cause = Some("line-1".into());
+            let other = queued(&mut engine, 11);
             let check = |engine: &Engine<Memory>, at, pending: bool| {
                 let report = engine.progress(&clock(at), &BTreeSet::new(), None);
+                // A refused stop must not invalidate the whole list for its readers.
+                let report: pai_msgs::TasksProgress =
+                    serde_json::from_slice(&serde_json::to_vec(&report).unwrap()).unwrap();
                 report.check().unwrap();
+                assert_eq!(report.tasks.len(), 2);
+                assert_eq!(report.tasks[1].id, other);
+                assert!(!report.tasks[1].stop_requested);
                 let work = &report.tasks[0];
                 assert!(work.stop_requested && !work.may_act());
                 assert_eq!(work.awaiting_stop(), pending);
