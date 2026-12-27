@@ -13,7 +13,7 @@ use pai_model_standin::{Script, Standin};
 
 let standin = Standin::start(Script::parse(r#"{"turns": [
     {"when": "timer", "first_ms": 600, "say": "One minute.",
-     "calls": [{"name": "set_timer", "arguments": {"seconds": 60}}]}]}"#)?)?;
+     "calls": [{"name": "set_timer", "arguments": {"text": "timer", "seconds": 60}}]}]}"#)?)?;
 // Point the client at standin.base_url(), with standin.token() as its key.
 // ... run the turn ...
 assert_eq!(standin.asked()[0].turn, Some(0)); // the request, as sent
@@ -32,9 +32,10 @@ A scene played by `pai-sim scene` (the rig's part 1) moves its own clock, kept i
 
 ```json
 {"model": "lamp-mind", "turns": [
-  {"when": "timer", "first_ms": 900, "every_ms": 60, "say": "One minute, starting now.",
-   "calls": [{"name": "set_timer", "arguments": {"seconds": 60}}]},
-  {"role": "tool", "say": "It's set."},
+  {"when": "timer", "role": "user", "again": true, "first_ms": 900, "every_ms": 60, "say": "One minute, starting now.",
+   "calls": [{"name": "set_timer", "arguments": {"text": "timer", "seconds": 60}}]},
+  {"role": "tool", "when": "\"ok\":false", "say": "I couldn't set it."},
+  {"role": "tool", "again": true, "say": "It's set."},
   {"when": "think", "first_ms": 3500, "say": "Past three seconds, on purpose."},
   {"when": "relay down", "status": 503},
   {"again": true, "say": "Sorry, could you say that again?"}

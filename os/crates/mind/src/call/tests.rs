@@ -669,6 +669,8 @@ fn final_line(line: &str, words: &str, start_us: u64) -> HearingLine {
         },
         who: None,
         face: None,
+        seen_by: None,
+        not_by: Vec::new(),
         faced: false,
         start_us,
         words: Some(words.into()),
@@ -733,6 +735,8 @@ fn a_stop_belongs_to_the_line_first_said_with_its_words() {
             },
             who: None,
             face: None,
+            seen_by: None,
+            not_by: Vec::new(),
             faced: false,
             start_us: 100 * S + after_ms * MS,
             words: Some(said_as.into()),
@@ -1576,6 +1580,8 @@ fn a_typed_line_is_called_at_once() {
             },
             who: None,
             face: None,
+            seen_by: None,
+            not_by: Vec::new(),
             faced: false,
             start_us: 100 * S,
             words: Some(words.into()),
@@ -2511,7 +2517,13 @@ fn two_readers_of_a_line_agree_on_its_silence_each_with_itself() {
     // They are the same as before: it is one silence.
     read(&mut call, better, 110 * S, Some(ReadAgain::Better));
     call.finished("l-1", 110 * S, QUIET, Finished::No, 111 * S);
+    assert_eq!(
+        asked(&mut call),
+        (102 * S, vec![QUIET]),
+        "that was said of the quick words"
+    );
     let second = Duration::from_micros(8 * S) + QUIET;
+    call.finished("l-1", 110 * S, QUIET, Finished::No, 112 * S);
     assert_eq!(asked(&mut call), (102 * S, vec![QUIET, second]));
     // Nor does a "done" said of the better words, until they are there again.
     let mut call = Call::new();
@@ -2557,6 +2569,54 @@ fn two_readers_of_a_line_agree_on_its_silence_each_with_itself() {
     );
     call.finished("l-1", 110 * S, QUIET, Finished::No, 111 * S);
     assert_eq!(asked(&mut call), (110 * S, vec![QUIET]));
+}
+
+/// "Middle" is said of the words that were asked about. Read better, with others for the same sound, they are asked about as
+/// new, whether the answer was there before them or comes after; read the same, it holds.
+#[test]
+fn what_was_said_of_a_garbled_line_is_not_told_of_the_better_words() {
+    let quick = "Hey Lamp. Sing me yourself. A lout.";
+    let better = "Hey, Lamp. Sing me something yourself, out loud.";
+    let read = |call: &mut Call, words: &str, again: Option<ReadAgain>| {
+        let heard = HearingLine {
+            r#final: false,
+            until_us: Some(102 * S),
+            person_sure: None,
+            sound: None,
+            opened: None,
+            again,
+            ..final_line("l-1", words, 100 * S)
+        };
+        call.words(&heard, 103 * S);
+    };
+    let no = |call: &mut Call| {
+        let no = call.finished("l-1", 102 * S, QUIET, Finished::No, 104 * S);
+        assert_eq!(no.unwrap().finished, Finished::No);
+    };
+    for (then, answered_before, waited) in [
+        (better, true, vec![]),
+        (better, false, vec![]),
+        (quick, true, vec![QUIET]),
+        (quick, false, vec![QUIET]),
+    ] {
+        let mut call = Call::new();
+        begun(&mut call, "l-1", 100 * S);
+        read(&mut call, quick, None);
+        assert_eq!(call.pauses_to_ask().len(), 1);
+        if answered_before {
+            no(&mut call);
+        }
+        read(&mut call, then, Some(ReadAgain::Better));
+        if !answered_before {
+            no(&mut call);
+        }
+        let ask = call.pauses_to_ask();
+        assert_eq!(ask[0].line.words.as_deref(), Some(then));
+        assert_eq!(ask[0].waited, waited, "{then} {answered_before}");
+        // What is said of these is told with the next.
+        no(&mut call);
+        assert_eq!(call.pauses_to_ask()[0].waited.len(), waited.len() + 1);
+    }
 }
 
 /// A radio goes on in their line. While nobody knows whose voice it is, nobody asks again; the voice
@@ -3637,6 +3697,29 @@ fn a_stop_word_with_nobody_listening_is_a_stop() {
         assert_eq!(call.settled_us(), 100 * S + 300 * MS);
         call.nobody_listens(None, 100 * S + 320 * MS);
         assert_eq!(said(&mut call, 100 * S + 320 * MS), [], "once");
+    }
+}
+
+/// `hearing/heard` says that a line was told whole, and its last message isn't here. Perhaps it was told between two looks, so
+/// it is lost only if it isn't here at the next one either. A line that is still being read is never lost.
+#[test]
+fn a_line_is_lost_only_once_its_end_is_missing_twice() {
+    let mut call = Call::new();
+    let id = |line: &str, at: u64| (line.to_owned(), at);
+    call.turn("l-1", TurnState::Speaking, 100 * S);
+    call.turn("l-2", TurnState::Speaking, 104 * S);
+    // It is still being read, however long that takes, and nothing is said of the one after it.
+    for _ in 0..3 {
+        assert_eq!(call.never_told(Some(100 * S), 110 * S), []);
+    }
+    assert_eq!(call.never_told(None, 110 * S), []);
+    // The first one's was on its way, the second one's never comes.
+    words(&mut call, "l-1", "Hello.", 110 * S);
+    assert_eq!(call.never_told(None, 110 * S), [id("l-2", 104 * S)]);
+    // One that began after that was listened to is none of them.
+    call.turn("l-3", TurnState::Speaking, 111 * S);
+    for _ in 0..3 {
+        assert!(!call.never_told(None, 110 * S).contains(&id("l-3", 111 * S)));
     }
 }
 

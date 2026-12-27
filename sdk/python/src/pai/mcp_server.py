@@ -96,7 +96,7 @@ body/gaze_command body/mood_command memory/forget_calls skills/folder skills/hol
 apps/call apps/called apps/context apps/trigger attachments/arrived consent/state
 camera/image camera/jpeg chat/in devices/answer
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
-humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/audio
+humans/hands/wanted humans/posture light/sign memory/forgot memory/rules messages/out mic1/audio
 mic2/audio mic2/over_voice policy/decisions room/activity room/stood_up schedule/due seen/opt_in
 skills/tasks speaker/audio speaker/play speaker/played speaker1/play tasks/engines tasks/status think/slow/events
 voice/heard voice/line voice/said world/state

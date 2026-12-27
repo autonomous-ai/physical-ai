@@ -1,4 +1,4 @@
-# `pai-skills`: habits: an impulse, then a run
+# `pai-skills`: runs skills and reports their progress
 
 ## What it owns
 
@@ -24,12 +24,12 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-sound`, `pai-speak`, `pai-tasks` |
+| `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
-| `body/unplug_cancel` | – | – |
-| `body/unplug_request` | – | – |
+| `body/unplug_cancel` | – | `pai-skills` |
+| `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | `pai-body` |
 | `clock/local` | – | – |
 | `consent/state` | – | `pai-setup` |
@@ -38,52 +38,47 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | `expression/unplug_state` | – | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`; by the design, not seen in the code: `pai-voice` |
+| `gate/senses` | kept | `pai-gate` |
+| `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `light/outranked` | – | `pai-light` |
-| `light/reached` | – | by the design, not seen in the code: `pai-voice` |
-| `light/state` | – | – |
-| `mind/decision` (the design's; not seen in the code) | event | `pai-mind` |
-| `ring/unplug_state` | – | – |
-| `robot/health` | – | – |
-| `robot/pause` | – | – |
+| `light/reached` | – | `pai-light` |
+| `light/state` | – | `pai-light` |
+| `ring/unplug_state` | – | `pai-light` |
+| `robot/health` | – | `pai-health` |
+| `robot/pause` | – | `pai-keeper` |
 | `room/presence` | – | `pai-eyes` |
-| `schedule/due` (the design's; not seen in the code) | – | `pai-schedule` |
 | `setup/language` | – | `pai-setup` |
-| `skills/folder` | – | – |
-| `skills/holds` | – | – |
+| `skills/folder` | – | `lamp-update` |
+| `skills/holds` | – | `pai-skills` |
 | `skills/push_kept` | – | `pai-control` |
 | `voice/heard` | – | – |
-| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
-| `world/events` (not yet) | event | `pai-world` |
+| `voice/state` | – | `pai-speak` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-seen`, `pai-setup`, `pai-thought`, `pai-world` |
-| `agent/step` | – | `pai-control` |
-| `body/unplug_cancel` | – | `pai-body` |
-| `body/unplug_request` | – | `pai-body`, `pai-expression` |
+| `act/holds/skills` | – | `pai-act` |
+| `act/progress` | event | `pai-act`, `pai-bridge`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought`, `pai-world` |
+| `agent/step` | – | `pai-bridge`, `pai-control` |
+| `body/unplug_cancel` | – | `pai-body`, `pai-skills` |
+| `body/unplug_request` | – | `pai-body`, `pai-expression`, `pai-light`, `pai-skills` |
 | `expression/rest_request` | – | `pai-expression` |
 | `messages/out` | – | `pai-cloud` |
-| `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
 | `skills/changed` | kept | `pai-mind`, `pai-schedule`, `pai-thought` |
 | `skills/events` | – | `pai-mind`, `pai-stop` |
-| `skills/holds` | – | no program |
-| `skills/impulses` (the design's; not seen in the code) | kept | `pai-mind`; by the design, not seen in the code: `pai-world` |
-| `skills/tasks` | – | no program |
-| `skills/tools` | – | no program |
+| `skills/holds` | – | `pai-skills` |
+| `skills/tasks` | – | – |
+| `skills/tools` | – | – |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
 | `skills/brief` | `pai-mind`, `pai-schedule`, `pai-thought` |
-| `skills/call` | by the design, not seen in the code: `pai-voice` |
+| `skills/call` | – |
 | `skills/catalog` | `pai-cloud` |
 | `skills/open` | `pai-tasks` |
 | `skills/run` | `pai-act` |
@@ -93,21 +88,20 @@ A skill's trigger starts nothing by itself. The stream (`pai-thought`) asks its 
 | It asks | Answered by |
 |---|---|
 | `act/ask` | `pai-act` |
-| `body/move` (not yet) | `pai-body` |
 | `cloud/day_used` | `pai-cloud` |
+| `eyes/known` | `pai-eyes` |
 | `eyes/who` | `pai-eyes` |
 | `memory/person` | `pai-memory` |
 | `schedule/call` | `pai-schedule` |
-| `voice/say` (the design's; not seen in the code) | by the design, not seen in the code: `pai-voice` |
-| `volume/call` | – |
+| `volume/call` | `pai-sound` |
 
 ## Its code and tests
 
-- **Code:** `os/crates/skills`
+- Start in [`os/crates/skills/src/main.rs`](../../../os/crates/skills/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-skills.service`
 - **Tests:** beside the code and in `os/crates/skills/tests`
-- **Run them,** from `os/`: `cargo test --locked -p pai-skills`
-- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `thought-gave-way`, `thought-welcome`, `unplug-asks`
+- From `os/` run `cargo test --locked -p pai-skills --bin pai-skills`.
+- **Scenes that check a topic it writes:** `act-two-marks`, `light-at-its-lowest`, `task-long-talk`, `thought-gave-way`, `thought-welcome`, `unplug-asks`
 
 <!-- /facts -->
 

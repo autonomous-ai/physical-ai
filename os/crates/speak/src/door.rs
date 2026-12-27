@@ -2,7 +2,7 @@
 use crate::desk::Ask;
 use pai_bus::action::Goal;
 use pai_msgs::{
-    ActFor, ActRequest, AnswerEnd, Claim, LineBy, LineSource, OwnSound, Priority, SaidLine,
+    ActFor, ActRequest, AnswerEnd, Claim, LineBy, LineSource, OwnSound, Priority, Ring, SaidLine,
     TalkPiece, chosen_voice::fit_voice, is_id,
 };
 use serde::Deserialize;
@@ -18,11 +18,14 @@ pub enum Read {
     Play(Box<Ask>, PathBuf),
     /// A sound of the lamp's own.
     Own(Box<Ask>, OwnSound),
+    /// A timer's ring alone: what a person set is due, and words would go to somebody else now, as on the phone.
+    Ring(Box<Ask>),
     /// More of a talk's.
     More(TalkPiece),
 }
 
 const ACT: &str = "pai-act.service";
+const MIND: &str = "pai-mind.service";
 /// The `skill` of a paired computer's line, whose name is in `by`.
 const COMPUTER: &str = "control";
 
@@ -71,7 +74,7 @@ pub fn named(goal: &Goal) -> Option<(String, Option<String>)> {
     (!later && is_id(&id)).then_some((id, cause))
 }
 
-fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
+pub(crate) fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
     let is_talk = body.get("talk").is_some_and(|talk| !talk.is_null());
     let file = text(body, "file").map(PathBuf::from);
     let sound = match body.get("sound") {
@@ -81,7 +84,12 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if sound.is_some() && unit != ACT {
         return Err("not_allowed");
     }
-    let wordless = file.is_some() || sound.is_some();
+    let rings_alone = body.get(Ring::ARG).is_some()
+        && !is_talk
+        && ["text", "file", "sound"]
+            .iter()
+            .all(|has| body.get(has).is_none());
+    let wordless = file.is_some() || sound.is_some() || rings_alone;
     if wordless && (is_talk || body.get("text").is_some()) || file.is_some() && sound.is_some() {
         return Err("not_a_line");
     }
@@ -149,8 +157,20 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         return Err("not_allowed");
     }
     // Its two askers say it: the mind of what is due, `pai-act` of a warning.
+    let warns = body.get(ActRequest::WARNS).and_then(Value::as_bool) == Some(true);
     let rings = body.get(ActRequest::RINGS).and_then(Value::as_bool) == Some(true);
     let gives_way = of_an_act || sound.is_some();
+    let ring = match body.get(Ring::ARG) {
+        Some(ring) if rings && unit == MIND => {
+            Some(Ring::deserialize(ring).map_err(|_| "no_such_sound")?)
+        }
+        Some(_) => return Err("not_allowed"),
+        None => None,
+    };
+    // It grows until somebody is awake, and then they are told why.
+    if rings_alone && ring != Some(Ring::Timer) {
+        return Err("not_a_line");
+    }
     // Nothing is made ahead here yet.
     if body.get("made_only").and_then(Value::as_bool) == Some(true) {
         return Err("not_made");
@@ -162,6 +182,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if voice.is_some() && (is_talk || wordless) {
         return Err("no_such_voice");
     }
+    let private_read = body.get(ActRequest::PRIVATE_READ).and_then(Value::as_bool) == Some(true);
     let line = piece.as_ref().map(|piece| {
         let (by, app) = match text(body, "skill") {
             _ if is_talk => (LineBy::Lamp, None),
@@ -169,7 +190,10 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
             skill => (LineBy::Skill, skill),
         };
         SaidLine {
-            text: if is_talk {
+            private_read,
+            // The speech engine gets the intact piece. The shared line only
+            // tells that the skill spoke, with the id that closes its ask.
+            text: if is_talk || private_read {
                 String::new()
             } else {
                 untagged(&piece.text)
@@ -186,7 +210,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
             scope: None,
             ask: Some(call.to_owned()),
             // The mind rings for a scheduled call. A part may ring for a warning too.
-            own: match unit == "pai-mind.service" && rings {
+            own: match unit == MIND && rings {
                 true => Some(pai_msgs::OwnLine::Reminder),
                 false => piece.own,
             },
@@ -208,8 +232,11 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         answers_nobody,
         voice,
         line,
+        private_read,
         gives_way,
         rings,
+        ring,
+        warns,
         between: (unit == ACT && body.get("between").and_then(Value::as_bool) == Some(true))
             || (answers_nobody && whose == ActFor::Person),
         speech: sound.is_none(),
@@ -219,6 +246,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         (Some(piece), ..) => Read::First(ask, piece),
         (None, Some(file), _) => Read::Play(ask, file),
         (None, None, Some(sound)) => Read::Own(ask, sound),
+        (None, None, None) if rings_alone => Read::Ring(ask),
         (None, None, None) => return Err("not_a_line"),
     })
 }
@@ -250,6 +278,26 @@ mod tests {
     fn claim(priority: &str) -> Value {
         json!({"source": "mind", "priority": priority, "until_us": 4 * S,
             "clock_id": pai_bus::kernel_boot_id().unwrap_or("here")})
+    }
+
+    #[test]
+    fn a_private_read_reaches_the_speaker_but_not_the_shared_line() {
+        let mut body = json!({"skill":"agenda","text":"Tea with Sam.", "exact":true,
+                              "expires_in_ms":2000,"private_read":true});
+        let Read::First(ask, piece) = of(&body, ACT, "read-1", S).unwrap() else {
+            panic!()
+        };
+        assert_eq!(piece.text, "Tea with Sam.");
+        let line = ask.line.unwrap();
+        assert!(line.text.is_empty());
+        assert!(line.private_read);
+        assert_eq!(line.ask.as_deref(), Some("read-1"));
+        assert_eq!(line.app.as_deref(), Some("agenda"));
+        body.as_object_mut().unwrap().remove("private_read");
+        assert_eq!(
+            first(&body, ACT).unwrap().line.unwrap().text,
+            "Tea with Sam."
+        );
     }
 
     #[test]
@@ -311,6 +359,40 @@ mod tests {
             );
             assert_eq!(own(&goal, ACT), None);
         }
+    }
+
+    /// Only the mind has something ring, and only what a person set.
+    #[test]
+    fn a_ring_is_the_minds_to_ask_for() {
+        let mut goal = json!({"talk":"t1","n":1,"text":"Tea.","ended":"whole","start_before_us":9*S,
+            "cause": "due-1", "claim": claim("person"), "answers": false, "rings": true});
+        assert_eq!(first(&goal, MIND).unwrap().ring, None);
+        goal[Ring::ARG] = json!("wake_up");
+        assert_eq!(first(&goal, MIND).unwrap().ring, Some(Ring::WakeUp));
+        assert_eq!(first(&goal, ACT).unwrap_err(), "not_allowed");
+        goal["rings"] = json!(false);
+        assert_eq!(first(&goal, MIND).unwrap_err(), "not_allowed");
+        (goal["rings"], goal[Ring::ARG]) = (json!(true), json!("drum"));
+        assert_eq!(first(&goal, MIND).unwrap_err(), "no_such_sound");
+    }
+
+    /// A timer rings alone where the mind asks for no words with it. Nobody else may, and no wake-up call does.
+    #[test]
+    fn a_timer_may_ring_without_a_word() {
+        let mut goal = json!({"start_before_us": 9 * S, "expires_in_ms": 5_000, "cause": "due-1", "answers": false,
+            "claim": claim("person"), "rings": true, "ring": "timer"});
+        let read = |body: &Value, unit| of(body, unit, "c-1", S);
+        let Ok(Read::Ring(ask)) = read(&goal, MIND) else {
+            panic!("no ring");
+        };
+        assert!(ask.rings && ask.between && ask.waits && ask.speech && !ask.gives_way && !ask.own);
+        assert!(ask.line.is_none());
+        assert_eq!(read(&goal, ACT).unwrap_err(), "not_allowed");
+        goal["ring"] = json!("wake_up");
+        assert_eq!(read(&goal, MIND).unwrap_err(), "not_a_line");
+        goal["ring"] = json!("timer");
+        goal["rings"] = json!(false);
+        assert_eq!(read(&goal, MIND).unwrap_err(), "not_allowed");
     }
 
     /// A sentence no model wrote says which it is; an answer doesn't.

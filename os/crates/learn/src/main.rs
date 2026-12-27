@@ -327,9 +327,10 @@ fn learning(root: PathBuf, config: PathBuf, between: Arc<BetweenTalks>, stop: Ar
             Ok(Some(made)) => {
                 said = None;
                 eprintln!(
-                    "pai-learn: the list: {} entries, from {} lines in {} ms",
+                    "pai-learn: the list: {} entries, from {} lines ({} passed over) in {} ms",
                     made.entries,
                     made.lines,
+                    made.passed,
                     started.elapsed().as_millis()
                 );
             }

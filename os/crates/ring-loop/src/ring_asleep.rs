@@ -8,6 +8,7 @@
 //! device is closed again before the wait returns, so the next cycle's ring
 //! worker is the only writer.
 
+use crate::ring_face::Lit;
 use crate::ring_worker::CapEase;
 use pai_ring::{
     ChannelCeiling, FrameSink,
@@ -16,7 +17,7 @@ use pai_ring::{
 use std::{
     io,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread::JoinHandle,
@@ -105,6 +106,8 @@ pub struct Asleep {
     /// With the person's light ([`Self::light_with`]): set before stopping,
     /// the painter leaves its last frame on the ring ([`Self::release`]).
     leave: Option<Arc<AtomicBool>>,
+    /// With the person's light: that light, as it is now ([`Self::turns_to`]).
+    light: Option<Arc<Mutex<Lit>>>,
     thread: Option<JoinHandle<()>>,
     done: Option<std::sync::mpsc::Receiver<()>>,
     /// How long stopping waits for the painter: [`STOP_DEADLINE`].
@@ -217,10 +220,13 @@ impl Asleep {
     {
         let leave = Arc::new(AtomicBool::new(false));
         let leaving = leave.clone();
+        let light = Arc::new(Mutex::new(lit));
+        let shows = light.clone();
         let mut asleep = Self::spawn(STOP_DEADLINE, move |stop| {
-            paint_light(open, ceiling, limit, lit, (stop, &leaving))
+            paint_light(open, ceiling, limit, &shows, (stop, &leaving))
         });
         asleep.leave = Some(leave);
+        asleep.light = Some(light);
         asleep
     }
 
@@ -272,10 +278,17 @@ impl Asleep {
         Self {
             stop,
             leave: None,
+            light: None,
             thread,
             done: Some(done),
             stop_deadline,
         }
+    }
+
+    /// The person set their light to `lit`: it goes over into that, as on a lamp awake. False if it shows no light of theirs.
+    pub fn turns_to(&self, lit: Lit) -> bool {
+        let light = self.light.as_ref().and_then(|light| light.lock().ok());
+        light.map(|mut light| *light = lit).is_some()
     }
 
     /// Whether its painting is over: a tap's ends by itself.
@@ -473,17 +486,24 @@ fn paint_light<S: FrameSink>(
     open: impl FnOnce() -> io::Result<AsleepRing<S>>,
     ceiling: ChannelCeiling,
     mut limit: Limit,
-    lit: crate::ring_face::Lit,
+    light: &Mutex<Lit>,
     (stop, leave): (&AtomicBool, &AtomicBool),
 ) -> io::Result<()> {
     let mut ring = open()?;
     let mut face = crate::ring_face::Face::new();
+    let mut lit = *light.lock().map_err(|_| io::ErrorKind::Other)?;
     face.light(lit);
     let mut cap = CapEase::new(0);
     let began = Instant::now();
     while !stop.load(Ordering::SeqCst) {
         let now_us = pai_ipc::monotonic_us();
         cap.toward(limit(now_us), now_us);
+        if let Ok(now) = light.lock().map(|light| *light)
+            && now != lit
+        {
+            lit = now;
+            face.light(lit);
+        }
         let under = u16::from(ceiling.get()).min(cap.now(now_us));
         let ceiling = ChannelCeiling::new(under).map_err(io::Error::other)?;
         let pixels = light_pixels(&mut face, lit, began.elapsed(), now_us, ceiling);
@@ -942,7 +962,7 @@ mod tests {
     /// in the dip, a level lower.
     #[test]
     fn the_persons_light_is_drawn_at_its_colour_and_level() {
-        use crate::ring_face::{Face, Lit, Mood};
+        use crate::ring_face::{Face, Mood};
         let lit = Lit::of(true, "blue", 4).unwrap();
         let ceiling = ceiling(48);
         let (mut drawn, mut theirs) = (Face::new(), Face::new());
@@ -980,7 +1000,6 @@ mod tests {
     /// then as their ring would show it awake under the lower of the two.
     #[test]
     fn the_persons_light_keeps_to_the_nights_limit_while_it_sleeps() {
-        use crate::ring_face::Lit;
         use std::sync::atomic::AtomicU16;
         let frames = Frames::default();
         let sink = frames.clone();

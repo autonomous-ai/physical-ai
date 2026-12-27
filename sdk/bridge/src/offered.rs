@@ -249,6 +249,8 @@ pub const NOT_OFFERED: &[&str] = &[
     "gate/may_say",
     "hearing/heard",
     "hearing/open",
+    // Why the ring shows a sign, and of which ask: with that an answer to a line shows that the line was there.
+    "light/sign",
     "memory/night",
     "relay/near",
     "services/change",
@@ -259,6 +261,8 @@ pub const NOT_OFFERED: &[&str] = &[
     "tasks/ask_person",
     "tasks/asked",
     "tasks/read",
+    // Only the thinking receives the subject of a forget.
+    "thought/forget",
     "voice/talk",
     "voices/whose",
 ];

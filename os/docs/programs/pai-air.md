@@ -1,4 +1,4 @@
-# `pai-air`: reads the air sensor
+# `pai-air`: measures the air in the room
 
 ## What it owns
 
@@ -25,7 +25,7 @@ room's). It owns:
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `air/state` | – | – |
+| `air/state` | – | `pai-air` |
 
 From the hardware: the air sensor.
 
@@ -33,14 +33,21 @@ From the hardware: the air sensor.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `air/state` | – | `pai-cloud`, `pai-world` |
+| `air/state` | – | `pai-air`, `pai-cloud`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
+
+## Services and actions
+
+No fixed bus service or action provided.
+
+No fixed bus service or action called.
 
 ## Its code and tests
 
-- **Code:** `os/crates/air`
+- Start in [`os/crates/air/src/main.rs`](../../../os/crates/air/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-air.service`
 - **Tests:** beside the code
-- **Run them,** from `os/`: `cargo test --locked -p pai-air`
+- From `os/` run `cargo test --locked -p pai-air`.
 - **Scenes that check a topic it writes:** none
 
 <!-- /facts -->

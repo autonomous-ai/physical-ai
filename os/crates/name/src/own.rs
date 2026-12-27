@@ -420,6 +420,7 @@ mod tests {
     fn saying(at: u32, words: &str, from_s: f64, to_s: Option<f64>) -> VoiceSaying {
         let samples = |s: f64| (s * f64::from(Audio::SPEAKER_SAMPLE_RATE)) as u64;
         VoiceSaying {
+            private_read: false,
             of: "say-1".to_owned(),
             at,
             words: words.to_owned(),

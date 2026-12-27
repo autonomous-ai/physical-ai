@@ -1273,8 +1273,8 @@ A paired computer keeps clips of its own on its lamp and plays them by name
   most 64 parts and 120 s from the first to the last; a broken upload is
   sent again from 0. The last part checks the size and the SHA-256 and then
   the clip itself, with the voice's own checks: the format and length, no
-  sample past −12 dBFS and no 10 ms past −30 dBFS RMS. That loudness cap is
-  the speaker's and the ear's bound, the same one a skill's sound has; it is
+  sample past −12 dBFS and no 10 ms past −20 dBFS RMS. That is as loud as
+  the lamp's own sounds, and the bound a skill's sound has; it is
   the only bound on what a clip may hold. A clip of the same name is
   replaced.
 - **Kept** in pai-control's state folder, `sounds/<client>/<name>.wav`,

@@ -1,44 +1,78 @@
-# The programs, one short page each
+# Lamp programs
 
-## First, watch a lamp think
+Follow a spoken exchange through [sound](pai-sound.md) → [hearing](pai-hear.md) → [mind](pai-mind.md) → [speech](pai-speak.md) → [sound](pai-sound.md).
+[Gate](pai-gate.md) controls permission to listen or speak.
 
-From a checkout, on your own computer:
+The [package manifest](../../deploy/package-binaries.json) lists these core and optional programs, including helpers.
+Run each check from `os/` in a checkout with the pinned models. Some commands target one module or integration test.
+The body supervisor and worker share a package.
 
-```sh
-pai monitor lamp-XXXX
-```
+| Program | One job | Check from `os/` |
+|---|---|---|
+| [`lamp-update`](lamp-update.md) | checks and installs releases for the lamp’s channel | `cargo test --locked -p pai-update --bin lamp-update` |
+| [`pai-act`](pai-act.md) | gives each device a turn and reports how each request ended | `cargo test --locked -p pai-act --lib` |
+| [`pai-air`](pai-air.md) | measures the air in the room | `cargo test --locked -p pai-air` |
+| [`pai-apps-manage`](pai-apps-manage.md) | manages installed Store apps | `cargo test --locked -p pai-apps --test it manage::` |
+| [`pai-attention`](pai-attention.md) | chooses where the lamp looks | `cargo test --locked -p pai-attention --lib` |
+| [`pai-body`](pai-body.md) | directs motion and reports the state of the joints | `cargo test --locked -p pai-body` |
+| [`pai-body-worker`](pai-body-worker.md) | runs the supervised motor loop | `cargo test --locked -p pai-body` |
+| [`pai-bridge`](pai-bridge.md) | exposes the developer kit’s live bus and viewer | `cargo test --locked -p lamp-bridge --lib` |
+| [`pai-bus`](pai-bus.md) | inspects the lamp bus from a shell | `cargo test --locked -p pai-bus --test it cli::` |
+| [`pai-cloud`](pai-cloud.md) | connects the lamp to its account through the broker | `cargo test --locked -p pai-cloud --lib onboarding_page::` |
+| [`pai-control`](pai-control.md) | connects paired programs to local lamp functions | `cargo test --locked -p pai-control --lib agent_tasks::` |
+| [`pai-controls`](pai-controls.md) | reports touches, button presses and the privacy slide | `cargo test --locked -p pai-controls` |
+| [`pai-ears`](pai-ears.md) | measures and classifies room sounds on microphone 1 | `cargo test --locked -p pai-ears` |
+| [`pai-expression`](pai-expression.md) | coordinates the lamp’s resting pose and visible reactions | `cargo test --locked -p pai-expression` |
+| [`pai-eyes`](pai-eyes.md) | tracks people and activity in the camera view | `cargo test --locked -p pai-eyes` |
+| [`pai-gate`](pai-gate.md) | controls permission to sense, speak and stop | `cargo test --locked -p pai-gate --lib` |
+| [`pai-health`](pai-health.md) | combines component reports into lamp health | `cargo test --locked -p pai-health` |
+| [`pai-hear`](pai-hear.md) | turns a person’s speech into a timed line | `cargo test --locked -p pai-hear` |
+| [`pai-keeper`](pai-keeper.md) | supervises the lamp’s running parts | `cargo test --locked -p pai-keeper --lib keep::` |
+| [`pai-learn`](pai-learn.md) | updates people’s notes and summaries of completed days and weeks | `cargo test --locked -p pai-learn` |
+| [`pai-light`](pai-light.md) | chooses and draws the light on the ring | `cargo test --locked -p pai-light --lib` |
+| [`pai-memory`](pai-memory.md) | stores and recalls what the lamp has learned | `cargo test --locked -p pai-memory --lib server::` |
+| [`pai-mind`](pai-mind.md) | decides when to answer and what to say or do | `cargo test --locked -p pai-mind --test call` |
+| [`pai-name`](pai-name.md) | detects the lamp’s name in microphone audio | `cargo test --locked -p pai-name` |
+| [`pai-npu`](pai-npu.md) | runs shared inference on the lamp’s neural processor | `cargo test --locked -p pai-npu --lib` |
+| [`pai-phonon`](pai-phonon.md) | synthesizes speech locally for the lamp | `cargo test --locked -p pai-phonon` |
+| [`pai-play`](pai-play.md) | keeps the retired playback entry point callable | `cargo test --locked -p pai-play --test inactive` |
+| [`pai-posture`](pai-posture.md) | reports the lamp’s own posture | `cargo test --locked -p pai-posture --lib` |
+| [`pai-same-voice`](pai-same-voice.md) | compares short voice samples | `cargo test --locked -p pai-same-voice` |
+| [`pai-schedule`](pai-schedule.md) | keeps track of what is due and announces it | `cargo test --locked -p pai-schedule --lib` |
+| [`pai-search`](pai-search.md) | answers short web searches | `cargo test --locked -p pai-search` |
+| [`pai-seen`](pai-seen.md) | turns permitted camera observations into activity reports | `cargo test --locked -p pai-seen --lib` |
+| [`pai-selftest`](pai-selftest.md) | checks the parts of one lamp and saves the result | `cargo test --locked -p pai-selftest --lib` |
+| [`pai-services`](pai-services.md) | manages the person’s linked services | `cargo test --locked -p pai-services --lib` |
+| [`pai-settings`](pai-settings.md) | stores guarded changes to local settings | `cargo test --locked -p pai-settings --lib` |
+| [`pai-setup`](pai-setup.md) | takes the lamp through first boot and configuration | `cargo test --locked -p pai-setup --lib` |
+| [`pai-skills`](pai-skills.md) | runs skills and reports their progress | `cargo test --locked -p pai-skills --bin pai-skills` |
+| [`pai-sound`](pai-sound.md) | carries sound between the head and the bus | `cargo test --locked -p pai-sound` |
+| [`pai-speak`](pai-speak.md) | turns a speech request into timed speaker audio | `cargo test --locked -p pai-speak` |
+| [`pai-stop`](pai-stop.md) | detects spoken requests to stop | `cargo test --locked -p pai-stop --lib` |
+| [`pai-surround`](pai-surround.md) | coordinates local setup and maintenance | `cargo test --locked -p pai-surround` |
+| [`pai-tasks`](pai-tasks.md) | runs longer jobs and reports their progress | `cargo test --locked -p pai-tasks --lib bus_tasks::` |
+| [`pai-thought`](pai-thought.md) | keeps a running interpretation of what is happening | `cargo test --locked -p pai-thought --bin pai-thought` |
+| [`pai-turn-end`](pai-turn-end.md) | estimates whether a speaker has finished a turn | `cargo test --locked -p pai-turn-end` |
+| [`pai-world`](pai-world.md) | combines observations into a current view of the room | `cargo test --locked -p pai-world --lib` |
 
-It opens Robot Monitor, one page. The last 10 minutes are a strip across the top, a cell for each step of the lamp's thought, and one moment is open below it, whole: what it had, what it made of it, and what came of it. It installs nothing on the lamp. It shows the camera and the words heard and said, so use it only on a lamp you may watch that closely. How it reaches the lamp, and how a shared lamp is taken in turns: [monitor](../../../monitor/README.md).
+## Reading a page
 
-## The pages
+The tables show named bus endpoints in the code. The text covers local devices, files, pipes and sockets.
+A dash under Kind means the [contract](../brain-v3-contract.md) gives no kind for that topic.
+A dash under a peer means the scan found no matching packaged endpoint.
+A program can read its own state. Some endpoints are available only in optional modes or through the developer kit.
 
-What a new owner of a program reads first. How they work together is [brain-v3.md](../brain-v3.md), the messages are [brain-v3-contract.md](../brain-v3-contract.md), who owns which is [brain-v3-owners.md](../brain-v3-owners.md), and the rules for changing any of them are [design-rules.md](../design-rules.md).
+For context see the [design](../brain-v3.md), [owners](../brain-v3-owners.md) and [design rules](../design-rules.md).
+The [virtual lamp helper](../../tools/program-pages/alone.sh) runs selected programs in isolation.
 
-The facts on each page are made by `os/tools/program-pages/pages.py`. After a change to a program's topics or tests, run it; `--check` says which page no longer fits the code. In the tables, "by the design, not seen in the code" is an end that the design names and no code was found for, "not yet" is one the design itself says is still to come, and a – under Kind means the contract has no row for the topic.
+## Watch a running lamp
 
-To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh pai-NAME`. Each page says what to look for. Run one at a time. A tap that says "no publisher is alive" only means that nothing was said for a few seconds.
+From your computer run `pai monitor lamp-XXXX` with the lamp’s name.
+[Robot Monitor](../../../monitor/README.md) shows the past ten minutes and lets you inspect a single moment.
+It displays camera images and spoken words, so use it only on a lamp you have permission to observe.
 
-| Program | What it does |
-|---|---|
-| [`pai-body`](pai-body.md) | owns the servos: moves them and reads them |
-| [`pai-name`](pai-name.md) | hears its name |
-| [`pai-stop`](pai-stop.md) | hears "stop", "wait" and "hold on" in the sound ([stop-word.md](../stop-word.md)) |
-| [`pai-mind`](pai-mind.md) | words, and acts on purpose |
-| [`pai-posture`](pai-posture.md) | where its own body is |
-| [`pai-eyes`](pai-eyes.md) | reads the camera: faces, who, doing |
-| [`pai-ears`](pai-ears.md) | reads microphone 1: the room's sounds |
-| [`pai-controls`](pai-controls.md) | reads touch pads, button and slide |
-| [`pai-air`](pai-air.md) | reads the air sensor |
-| [`pai-gate`](pai-gate.md) | the hard stops |
-| [`pai-world`](pai-world.md) | the world view |
-| [`pai-memory`](pai-memory.md) | what is known |
-| [`pai-schedule`](pai-schedule.md) | what is due |
-| [`pai-learn`](pai-learn.md) | what it has learned about the people ([learn.md](../learn.md)) |
-| [`pai-attention`](pai-attention.md) | one focus: where it looks |
-| [`pai-expression`](pai-expression.md) | idle life, listening signs, reactions |
-| [`pai-skills`](pai-skills.md) | habits: an impulse, then a run |
-| [`pai-act`](pai-act.md) | the shared action layer: one turn per device by rank ([act.md](../act.md)) |
-| [`pai-thought`](pai-thought.md) | the stream: one continuing conversation with the model, a step at a time ([thought.md](../thought.md); [brain-v3-contract.md](../brain-v3-contract.md), 0.33) |
-| [`pai-search`](pai-search.md) | quick web lookups |
-| [`pai-tasks`](pai-tasks.md) | the agents: long work |
-| [`pai-light`](pai-light.md) | drives the ring of light |
+## Update these pages
+
+From `os/` run `python3 tools/program-pages/pages.py` to regenerate the index and facts blocks.
+Append `--check` to compare without writing. The tool uses Cargo metadata, the Rust scan and the contract.
+Review indirect calls in `product_scan` when changing a wrapper. Edit the job in each page’s title.

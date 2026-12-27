@@ -108,6 +108,20 @@ flowchart LR
     class P,PR,F planned
 ```
 
+### One owner for each thing both minds can do
+
+The talk (`pai-mind`) and the thinking (`pai-thought`) can both speak, act and start something. Each of these has one owner, and the others supply what they know ([the PM, 27 Dec](https://github.com/autonomous-ai/physical-ai/issues/13006#issuecomment-8118301296)). This is the design: where the code says otherwise, the code changes.
+
+| | owner | the others supply |
+|---|---|---|
+| was a line for the lamp; answering; wording anything said aloud; consent; a story held, gone on with, ended | **the talk** | the thinking's observations, what was heard |
+| telling a reminder, waking somebody, a job's or a look's result | **the talk** | the schedule's or the job's occurrence, the world's evidence |
+| a timer or reminder somebody asked for | **the schedule** (`pai-schedule`) | the talk hands it over |
+| starting a talk nobody asked for; choosing a skill; looking into something by itself; its own moves and light | **the thinking** | the world, and what the talk still owes |
+| noticing that something they wait for has happened | **the thinking**, then the talk tells it | |
+| what is kept and forgotten | **memory** (`pai-memory`) | |
+| who is there, looks, comes, stirs | **the world** (`pai-world`) | |
+
 ## Brain v3, as it is built (first/brain-v3)
 
 **Built on the branch `first/brain-v3`, in pull requests that merge themselves once ready, green and read at their head. As of 24 Dec 2026, 02:45, with groups 1 to 4 (#12798, #12801).** None of it is in the product, and it does not change `main`. The design is [brain-v3.md](brain-v3.md), the shapes are [brain-v3-contract.md](brain-v3-contract.md) (version 0.77 on the branch; numbers to 0.105 given), the 17:00 layout topic by topic, with each number and writer, is [brain-v3-layout.md](brain-v3-layout.md), and the first working loop is [brain-v3-mvp.md](brain-v3-mvp.md). This section says what exists on the branch and what is still in a pull request. The rest of this page is the product as it runs.
@@ -930,7 +944,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `room/presence` | eyes | lamp_seen, world | kept value |
 | `room/state` | voice | expression, policy, world | kept value |
 | `room/stood_up` | — | control, lamp_seen, skills | events |
-| `schedule/due` | schedule | expression, mind, skills, thought, voice, world | kept value |
+| `schedule/due` | schedule | act, expression, mind, skills, thought, voice, world | kept value |
 | `seen/opt_in` | lamp_seen | eyes_visits | kept value |
 | `selftest/speaker` | — | — | kept value |
 | `selftest/speaker/request` | — | voice | — |

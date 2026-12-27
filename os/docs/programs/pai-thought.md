@@ -1,4 +1,4 @@
-# `pai-thought`: the stream: one continuing conversation with the model, a step at a time
+# `pai-thought`: keeps a running interpretation of what is happening
 
 ## What it owns
 
@@ -23,26 +23,27 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/holds/tasks` | – | `pai-tasks` |
 | `act/now` | – | `pai-act` |
 | `act/progress` | event | `pai-act`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-sound`, `pai-speak`, `pai-tasks` |
-| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind` |
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
-| `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`; by the design, not seen in the code: `pai-voice` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `call/verdict` | kept | `pai-mind` |
+| `gate/senses` | kept | `pai-gate` |
+| `hearing/line` | event | `pai-hear`, `pai-mind` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `memory/pages` | kept | `pai-memory` |
+| `memory/people/<person>` | – | `pai-memory` |
 | `memory/week` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
-| `robot/online` | – | – |
+| `robot/online` | – | `pai-health` |
 | `setup/character` | – | `pai-setup` |
 | `setup/language` | – | `pai-setup` |
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
-| `voice/line` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `voice/line` | – | `pai-speak` |
 | `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
 
@@ -50,35 +51,38 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-world`; by the design, not seen in the code: `pai-voice` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-speak`, `pai-thought`, `pai-world` |
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `mind/state` | kept | `pai-world` |
 | `tasks/request` | event | `pai-tasks` |
-| `thought/step` | event | by the design, not seen in the code: `pai-mind` |
+| `thought/step` | event | – |
 
-## Asks
+## Services and actions
 
 | It answers | Asked by |
 |---|---|
+| `thought/forget` | `pai-memory` |
 | `thought/found` | `pai-mind` |
 
 | It asks | Answered by |
 |---|---|
 | `camera/glimpse` | `pai-eyes` |
-| `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-eyes` |
 | `memory/forget` | `pai-memory` |
 | `memory/page` | `pai-memory` |
 | `memory/recall` | `pai-memory` |
+| `memory/record` | `pai-memory` |
+| `memory/remember` | `pai-memory` |
 | `search/ask` | `pai-search` |
 | `services/linked` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 
 ## Its code and tests
 
-- **Code:** `os/crates/thought`
+- Start in [`os/crates/thought/src/main.rs`](../../../os/crates/thought/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-thought.service`
 - **Tests:** beside the code and in `os/crates/thought/tests/full_log.rs`, `os/crates/thought/tests/opening40.rs`, `os/crates/thought/tests/program.rs`, `os/crates/thought/tests/senses_told.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-thought`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-feeling`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `model-gone`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-skill-twice`, `thought-tools`, `thought-waited`, `thought-welcome`
+- From `os/` run `cargo test --locked -p pai-thought --bin pai-thought`.
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `act-two-marks`, `answer-noise`, `first-joke`, `first-two-talking`, `go-on-after-wait`, `idle-feeling`, `idle-shift`, `light-at-its-lowest`, `living-heard`, `model-gone`, `night-rest`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `seam-wish-left`, `thought-feeling-acts`, `thought-finds-thing`, `thought-hello-waits`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-skill-twice`, `thought-tools`, `thought-waited`, `thought-welcome`
 
 <!-- /facts -->
 

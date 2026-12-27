@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 fn notice() -> ScheduleNotice {
     ScheduleNotice {
         words: None,
+        rang: false,
         id: 7,
         delivery: 11,
         due_unix_ms: 1_791_964_800_000,
@@ -375,6 +376,7 @@ fn only_the_lamp_knows_the_words_due_and_told() {
     let mut body = json!(public);
     let words = json!({"kind":"timer", "text":"eggs", "person":"p-0123456789abcdef"});
     body["oldest"]["words"] = words.clone();
+    body["oldest"]["rang"] = json!(true);
     body["told"] = json!([{"id":6,"delivery":1,"said_unix_ms":2000,"words":words}]);
     let mut private: ScheduleDue = serde_json::from_value(body).unwrap();
     private.check().unwrap();

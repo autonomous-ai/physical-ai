@@ -55,9 +55,12 @@ A check during a conversation leaves the round due.
   its answer or an entry that isn't text) leaves the list as it was and tries
   again 5 minutes later, said once in the journal until it changes. **An empty
   list never replaces one:** one bad answer must not empty it.
-- **A conversation the model never answers** is passed over after two rounds
-  that got no further, but only once a later one is answered (at most three in a
-  round), so while the model is out of reach nothing is lost.
+- **A conversation the model never answers** is asked a line at a time after two
+  rounds that got no further, so what else was said in it, a correction too, still
+  gets to the list. A line with no list is passed over; behind three of them in a row, what
+  is left of that conversation is too, so it holds up none of the talk after it. Both only
+  once something later is answered (at most three conversations on end), so while the model
+  is out of reach nothing is lost.
 - **A forget** of one thing or everything that removed any talk
   removes every list in `pai-memory` itself, since it can't be told which entry
   came from what was forgotten; one of a person removes theirs and the room's. Each moves
@@ -67,7 +70,7 @@ A check during a conversation leaves the round due.
   (`forgotten`). A change of mark clears the in-memory cache. Surviving lists retain
   their own positions. Each removed list is rebuilt from its speaker's remaining history.
   Each round that made any is one journal line:
-  the entry count, line count and elapsed milliseconds.
+  the entry count, line count, how many of them were passed over and elapsed milliseconds.
 - **Both readers** ask for the same `learned` page by id. The talker reads it for a known speaker or
   a sole known addressee when the lamp initiates a remark. The thinking reads it for a known person alone
   in view. A missing list stays absent. Neither reader falls back to the old room list or personal notes.

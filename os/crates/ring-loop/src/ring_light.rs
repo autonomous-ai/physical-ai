@@ -762,7 +762,9 @@ impl RingLight {
         (self.requested.as_ref()).is_some_and(|light| {
             // As it was chosen: what it feels may breathe up from there.
             let light = self.chosen.as_ref().unwrap_or(light);
-            let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| ask.claim.source == MIND);
+            let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| {
+                [MIND, LightRequest::SAID].contains(&ask.claim.source.as_str())
+            });
             let under = self.now.on && light.level < self.now.level;
             let down = !light.on || light.level == 1 || under;
             mind && down && self.testing.is_none()
@@ -791,6 +793,12 @@ impl RingLight {
     pub fn performs(&self) -> bool {
         let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| ask.claim.source == MIND);
         mind && self.requested.is_some() && self.pixels().is_some()
+    }
+
+    /// The sign the light held now is, if it was asked for as one.
+    pub fn sign(&self) -> Option<crate::ring_sign::Sign> {
+        let (ask, _) = self.asking.as_ref().filter(|_| self.testing.is_none())?;
+        crate::ring_sign::Sign::asked(ask, self.requested.as_ref()?, &self.now)
     }
 
     /// The light given to the face now: a test's, a request's that holds,

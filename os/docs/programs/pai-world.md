@@ -1,4 +1,4 @@
-# `pai-world`: the world view
+# `pai-world`: combines observations into a current view of the room
 
 ## What it owns
 
@@ -37,7 +37,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/open` | kept | `pai-mind` |
-| `call/verdict` | kept | `pai-hear`, `pai-mind` |
+| `call/verdict` | kept | `pai-mind` |
 | `consent/state` | – | `pai-setup` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/pet` | – | `pai-controls` |
@@ -50,9 +50,10 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `eyes/light` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `gate/senses` | kept | `pai-gate`, `pai-hear` |
-| `hearing/line` | event | `pai-hear`, `pai-mind`; by the design, not seen in the code: `pai-voice` |
-| `hearing/turn` | kept | by the design, not seen in the code: `pai-voice` |
+| `gate/senses` | kept | `pai-gate` |
+| `hearing/heard` | kept | `pai-hear` |
+| `hearing/line` | event | `pai-hear`, `pai-mind` |
+| `hearing/turn` | kept | `pai-hear` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
@@ -61,18 +62,17 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `humans/familiar` | – | `pai-eyes` |
 | `humans/gestures` | – | `pai-eyes` |
 | `humans/posture` | – | `pai-seen` |
-| `light/command` | kept | `pai-light` |
-| `light/drawn` | – | – |
+| `light/command` | kept | `pai-bridge`, `pai-light` |
+| `light/drawn` | – | `pai-light` |
 | `light/show` | kept | `pai-light` |
-| `light/state` | – | – |
+| `light/sign` | – | `pai-light` |
+| `light/state` | – | `pai-light` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
-| `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mind/state` | kept | `pai-thought` |
 | `name/heard` | – | `pai-name` |
-| `name/rising` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-name` |
-| `robot/health` | – | – |
+| `robot/health` | – | `pai-health` |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
 | `room/stood_up` | – | `pai-eyes` |
@@ -80,33 +80,41 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `schedule/next` | – | `pai-schedule` |
 | `setup/meeting` | – | `pai-setup` |
 | `setup/zone` | – | `pai-setup` |
-| `skills/impulses` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-skills` |
-| `speaker/played` | – | `pai-hear`, `pai-sound` |
-| `stop/heard` | event | `pai-hear`, `pai-stop` |
+| `speaker/played` | – | `pai-sound` |
+| `stop/heard` | event | `pai-stop` |
 | `talk/state` | kept | `pai-mind` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
-| `tasks/status` | – | `pai-control`, `pai-tasks` |
-| `voice/line` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
-| `voice/now` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
-| `voice/say` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-gate` |
-| `voice/state` | – | `pai-speak`; by the design, not seen in the code: `pai-voice` |
+| `tasks/status` | – | `pai-tasks` |
+| `update/status` | – | `lamp-update` |
+| `voice/line` | – | `pai-speak` |
+| `voice/now` | – | `pai-speak` |
+| `voice/state` | – | `pai-speak` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
+| `diagnostics` | – | `pai-health`, `pai-selftest` |
 | `world/doing` | kept | `pai-mind` |
-| `world/events` | event | `pai-setup`, `pai-thought`; not yet: `pai-skills` |
-| `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
+| `world/events` | event | `pai-setup`, `pai-thought` |
+| `world/state` | kept | `lamp-update`, `pai-act`, `pai-attention`, `pai-body`, `pai-bridge`, `pai-control`, `pai-expression`, `pai-eyes`, `pai-hear`, `pai-learn`, `pai-light`, `pai-memory`, `pai-mind`, `pai-setup`, `pai-skills`, `pai-tasks`, `pai-thought` |
+
+## Services and actions
+
+No fixed bus service or action provided.
+
+| It asks | Answered by |
+|---|---|
+| `eyes/known` | `pai-eyes` |
 
 ## Its code and tests
 
-- **Code:** `os/crates/world`
+- Start in [`os/crates/world/src/main.rs`](../../../os/crates/world/src/main.rs).
 - **On a lamp:** `os/deploy/product/pai-world.service`
 - **Tests:** beside the code and in `os/crates/world/tests/full_log.rs`, `os/crates/world/tests/program.rs`
-- **Run them,** from `os/`: `cargo test --locked -p pai-world`
-- **Scenes that check a topic it writes:** `act-dance-wait`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `thought-laugh`, `thought-welcome`
+- From `os/` run `cargo test --locked -p pai-world --lib`.
+- **Scenes that check a topic it writes:** `act-dance-wait`, `company-answered`, `company-unanswered`, `first-arrival`, `first-faced`, `first-hold-wait`, `first-minute`, `first-minute-there`, `first-two-talking`, `first-unnamed`, `light-at-its-lowest`, `posture`, `seam-record`, `seam-stand-fold`, `sleep-muted`, `task`, `task-fails`, `task-long-company`, `thought-laugh`, `thought-welcome`
 
 <!-- /facts -->
 

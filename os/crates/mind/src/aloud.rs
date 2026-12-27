@@ -209,6 +209,14 @@ fn take(
     }
 }
 
+/// The line whose answer is under way and stays as `heard`, all of its words here, comes ([`crate::behind`]). Blocking.
+pub(crate) fn leaves(mind: &Mind, heard: HearingLine) -> Option<String> {
+    let world = mind.senses.world();
+    let line = line_with(cared(mind, heard), None, None);
+    mind.a_voice(line.voice, world.as_ref());
+    mind.leaves(&line, world.as_ref())
+}
+
 /// The lines [`serve_harm`] reads, from here on. Begun before the mind shows itself (`mind/decision`):
 /// `pai-act` takes a line that comes after that for this mind's, and nobody else answers it.
 pub fn harm_lines(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
@@ -392,13 +400,78 @@ fn is_read_again(heard: &HearingLine) -> bool {
     }
 }
 
-/// A sleep a person asked for, until the answer that says so is over.
+/// A sleep a person asked for. It stands until the lamp sleeps or somebody wants it awake after all: how much was heard of
+/// its good night changes nothing in it, and nor does a "Thanks." into that.
 pub(crate) struct ToSleep {
     /// The line it was asked in.
-    pub(crate) line: String,
+    line: String,
     /// The model's id of the call, and the ask's.
-    pub(crate) call: String,
-    pub(crate) ask: String,
+    call: String,
+    ask: String,
+    asked_us: u64,
+    /// What was said to the lamp since it was asked: each line with its words, and when it began.
+    since: Vec<(String, String, u64)>,
+    /// The question whether that leaves the wish as it was.
+    still: Option<StillSleep>,
+    /// The line that was open as the last of what the sleep waits for was over: it may still be a "No, wait.". One begun
+    /// later comes to a lamp that has said good night. Beside a TV there is always one.
+    open_line: Option<String>,
+    /// They want it awake, by all that was said since.
+    awake: bool,
+    /// Somebody waits for the moment to do it ([`Mind::sleep_soon`]).
+    watched: bool,
+}
+
+impl ToSleep {
+    pub(crate) fn asked(line: &str, call: &str, ask: String) -> Self {
+        Self {
+            line: line.to_owned(),
+            call: call.to_owned(),
+            ask,
+            asked_us: clock::now_us(),
+            since: Vec::new(),
+            still: None,
+            open_line: None,
+            awake: false,
+            watched: false,
+        }
+    }
+}
+
+/// The question whether they still want it asleep, asked beside the answer to what they said since. Let go of, it is closed
+/// at the model too.
+pub(crate) struct StillSleep {
+    asking: tokio::task::JoinHandle<()>,
+    /// Whether they want it awake. Nothing here once it is over: nobody can tell.
+    awake: Arc<std::sync::OnceLock<bool>>,
+}
+
+impl StillSleep {
+    /// Whether they want it awake, once the question is over: no answer is no.
+    fn over(&self) -> Option<bool> {
+        let over = self.asking.is_finished();
+        over.then(|| self.awake.get().copied().unwrap_or(false))
+    }
+}
+
+impl Drop for StillSleep {
+    fn drop(&mut self) {
+        self.asking.abort();
+    }
+}
+
+const STILL_SLEEP: &str = include_str!("still_sleep.md");
+
+/// "sleep" or "awake", by the answer's first word. Any other says nothing.
+fn still_sleep(answer: &str) -> Option<bool> {
+    let word = answer
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .find(|word| !word.is_empty())?;
+    match word.to_ascii_lowercase().as_str() {
+        "sleep" => Some(true),
+        "awake" => Some(false),
+        _ => None,
+    }
 }
 
 /// What becomes of a line that waited, once its second reading is over.
@@ -471,12 +544,16 @@ pub(crate) struct Asked {
     pub ask: String,
     pub at: Instant,
     pub chars: usize,
+    /// What sounds before them may take this long.
+    pub rings_s: u64,
 }
 
 impl Asked {
     /// When they are over at the latest, if their end is never told.
     fn over_by(&self) -> Instant {
-        self.at + Duration::from_secs(self.chars as u64 / SPOKEN_CHARS) + BEGINS_WITHIN
+        self.at
+            + Duration::from_secs(self.rings_s + self.chars as u64 / SPOKEN_CHARS)
+            + BEGINS_WITHIN
     }
 }
 
@@ -604,9 +681,10 @@ impl Mind {
         self.no_moment.load(Ordering::SeqCst)
     }
 
-    /// Answers `line` as [`Self::hear`] does, its words said as they are written. One begun after
-    /// the line answered now ends that answer, and is told of what then still has none; an older one
-    /// waits until the newer has been answered, and never cuts it. None when the line has its answer
+    /// Answers `line` as [`Self::hear`] does, its words said as they are written. One more of whoever
+    /// is answered now ends that answer, and is told of what then still has none; one of somebody else
+    /// is answered behind it ([`crate::behind`]). An older one waits until the newer has been answered,
+    /// and never cuts it. None when the line has its answer
     /// already, went beside a newer one, or was ended by a stop.
     pub async fn hear_aloud(&self, line: Line) -> Option<Heard> {
         if self.has_begun(&line.line) {
@@ -622,15 +700,22 @@ impl Mind {
         if line.care {
             self.care_turn(&line);
         }
+        self.said_before_sleep(&line);
         self.line_is(&id, LineEnd::Answering);
         self.wait_for_an_answer([Waiting {
-            line,
+            line: line.clone(),
             at_us: clock::now_us(),
             decided: false,
         }]);
         // A program's note is nobody's word: it waits for the end of what is being said.
         if !note && start_us > self.newest_start_us() {
-            self.supersede(takes_back);
+            let world = match self.answers_somebody() {
+                true => self.world().await,
+                false => None,
+            };
+            if self.leaves(&line, world.as_ref()).is_none() {
+                self.supersede(takes_back);
+            }
         }
         loop {
             let turn = self.aloud_turn.lock().await;
@@ -727,7 +812,7 @@ impl Mind {
             return false;
         };
         let (world, judged) = (self.senses.world(), self.senses.judged());
-        let speaks = crate::held::Speaks::of(line, world.as_ref());
+        let speaks = crate::held::Speaks::of(line, world.as_ref(), self.senses.private_room());
         let open = (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier);
         open.iter().any(|open| open.care)
     }
@@ -965,12 +1050,14 @@ impl Mind {
     /// [`Self::answer_aloud`] of `line`, the last of `lines`, of which `oldest` is the first.
     async fn answer_as(&self, line: Line, lines: &[String], oldest: &Line) -> (Heard, bool) {
         let _speaking = Counted::begin(&self.aloud);
+        let _answers = self.answers_to(&line);
         let turn = self.newest.fetch_add(1, Ordering::SeqCst) + 1;
         let id = new_id("d");
         let answers = line.line.clone();
         let said_us = line.said_us();
         let called = line.why != Some(CalledWhy::ForMe);
         let care = line.care && !line.is_note();
+        let spoken = !line.is_note() && !self.at_its_time(&answers);
         let start_us = line.start_us;
         let (out, words) = mpsc::channel(16);
         let (over_tx, over) = oneshot::channel();
@@ -987,7 +1074,7 @@ impl Mind {
             answers: &answers,
             called,
             // A scheduled job runs as a line too, but nobody just asked it.
-            asked: called && !line.is_note() && !self.at_its_time(&answers),
+            asked: called && spoken,
             care: line.care,
             to_them: care,
             lines,
@@ -1012,7 +1099,7 @@ impl Mind {
                 } else if newest() {
                     self.answered(talk.lines);
                 }
-                self.owed_answered(&answers, self.heard_of(&answers, said));
+                self.owed_answered(&answers, spoken, self.heard_of(&answers, said));
                 self.looked_answered(&answers);
                 // What it was waiting for is over: not only at the next look for it.
                 self.find_soon();
@@ -1025,11 +1112,10 @@ impl Mind {
                 if let Ok(mut way) = self.on_its_way.lock() {
                     way.take_if(|way| way.line == answers);
                 }
+                self.held.said(&answers, said == Said::Whole);
                 self.keep_said(&answers, said_us, said);
                 let _ = over_tx.send(said);
-                let whole = matches!(said, Said::Whole | Said::Nothing);
-                let whole = whole && newest() && !ended();
-                self.sleep_after(&answers, whole, newest).await;
+                self.sleep_soon();
             }
         );
         if care {
@@ -1092,49 +1178,183 @@ impl Mind {
         });
     }
 
-    /// Puts the lamp to sleep, if somebody asked for that in `line` and its answer was said `whole`. The
-    /// gate is asked only now: a mute ends every answer begun before it ([`Self::ended_since`]), and
-    /// what a person asked for that waits for the voice, a timer that is due, so that is told first. A
-    /// stop meanwhile ends that one, and the lamp sleeps: they had heard its good night. With a newer
-    /// line, no longer `newest`, they talk with it again, and it stays awake; a program's note is no line
-    /// of theirs. That line is told so, as is the next one of an answer that was cut or a gate that refused.
-    async fn sleep_after(&self, line: &str, whole: bool, newest: impl Fn() -> bool) {
-        let Some(sleep) = (self.to_sleep.lock().ok())
-            .and_then(|mut asked| asked.take_if(|asked| asked.line == line))
+    /// `line` came before the lamp was asleep that somebody had sent to sleep: it is answered first, and the lamp sleeps after
+    /// that, unless they want it awake by what they say. Words in need keep it awake. A program's note is no line of theirs.
+    fn said_before_sleep(&self, line: &Line) {
+        const WAITS: &str = "they asked for it, and what they say now came first. You sleep once this answer is over, unless \
+             they want you awake after all.";
+        const IN_NEED: &str = "somebody spoke to you in need, so you are still awake and stay so.";
+        let Ok(mut to_sleep) = self.to_sleep.lock() else {
+            return;
+        };
+        let Some(sleep) =
+            (to_sleep.as_mut()).filter(|sleep| sleep.line != line.line && !line.is_note())
         else {
             return;
         };
-        if whole && self.asked_beside(line).await {
-            const WAITS: &str = "you have said good night, and sleep once something they asked for before has been \
-                 told. If they speak to you before that, as now, you are still awake and stay so.";
-            self.held.not_done(line, &sleep.call, "waits", Some(WAITS));
-            while newest() && self.asked_beside(line).await {
-                tokio::time::sleep(LOOK_EVERY).await;
-            }
-            if !newest() {
-                eprintln!("pai-mind: line {line}: asked to sleep, and a newer line came first");
-                return;
-            }
+        if line.care {
+            (self.held).not_done(&sleep.line, &sleep.call, "in_need", Some(IN_NEED));
+            *to_sleep = None;
+            return;
         }
-        let slept = if whole {
+        (self.held).not_done(&sleep.line, &sleep.call, "waits", Some(WAITS));
+        // A line read a second time takes its own place, and what was said before a forget is asked about no more.
+        let forgot_us = self.senses.forgot_us();
+        (sleep.since).retain(|(id, _, at_us)| *id != line.line && *at_us > forgot_us);
+        (sleep.since).push((line.line.clone(), line.words.clone(), line.start_us));
+        let words: Vec<_> = sleep
+            .since
+            .iter()
+            .map(|(_, words, _)| words.as_str())
+            .collect();
+        sleep.still = self.ask_still_sleep(&words.join("\n"));
+        sleep.awake = false;
+    }
+
+    /// Asks whether they still want it asleep after `since`; none where no model thinks first.
+    fn ask_still_sleep(&self, since: &str) -> Option<StillSleep> {
+        let model = Arc::clone(self.thinks_first.get()?);
+        let words = serde_json::json!(since).to_string();
+        let ask = STILL_SLEEP.replacen("{words}", &words, 1);
+        let ask = crate::model::Ask {
+            messages: vec![serde_json::json!({"role": "user", "content": ask})],
+            ..crate::model::Ask::default()
+        }
+        .of("whether it is still to sleep", 50);
+        let awake = Arc::new(std::sync::OnceLock::new());
+        let says = Arc::clone(&awake);
+        let asking = tokio::spawn(async move {
+            let answer = crate::let_off::answered(model.as_ref(), ask);
+            let answer = tokio::time::timeout(crate::let_off::WITHIN, answer).await;
+            if let Some(sleeps) = answer
+                .ok()
+                .flatten()
+                .and_then(|answer| still_sleep(&answer))
+            {
+                let _ = says.set(!sleeps);
+            }
+        });
+        Some(StillSleep { asking, awake })
+    }
+
+    /// Sees to the sleep somebody asked for, if any, beside whatever is said meanwhile.
+    fn sleep_soon(&self) {
+        let open_line = self.open_line();
+        let watched = |sleep: &mut ToSleep| {
+            sleep.open_line = open_line;
+            std::mem::replace(&mut sleep.watched, true)
+        };
+        let to_see_to = (self.to_sleep.lock())
+            .is_ok_and(|mut sleep| sleep.as_mut().is_some_and(|sleep| !watched(sleep)));
+        if let Some(mind) = self.me.upgrade().filter(|_| to_see_to) {
+            tokio::spawn(async move { mind.sleeps().await });
+        }
+    }
+
+    /// Returns once the sleep somebody asked for is seen to.
+    #[cfg(test)]
+    pub(crate) async fn sleep_seen_to(&self) {
+        let by = Instant::now() + Duration::from_secs(20);
+        while self.to_sleep.lock().unwrap().is_some() {
+            assert!(Instant::now() < by, "the sleep is never seen to");
+            tokio::time::sleep(LOOK_EVERY).await;
+        }
+        // It is taken off before the gate is asked.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+
+    /// Whether the lamp listens for a line without its name, as after a hand on its head: they may be about to say something.
+    async fn ear_is_open(&self) -> bool {
+        let world = self.world().await;
+        world.is_some_and(|world| !world["signals"]["open"].is_null())
+    }
+
+    /// The line somebody is saying, or whose words or judgement are still to come.
+    fn open_line(&self) -> Option<String> {
+        let (turn, _) = self
+            .senses
+            .voice_line()
+            .filter(|_| self.line_to_come(|_| true))?;
+        Some(turn.line)
+    }
+
+    /// Whether something of theirs is still open beside a line they say: an answer, an ear they have just opened, or what they
+    /// asked for that waits for the voice beside the line `but`, as a timer that is due. A mute would end each.
+    async fn has_something_open(&self, but: &str) -> bool {
+        self.answering.load(Ordering::SeqCst) > 0
+            || self.speaking_aloud()
+            || self.aloud_turn.try_lock().is_err()
+            || self.asked_beside(but).await
+            || self.ear_is_open().await
+    }
+
+    /// Puts the lamp to sleep, as somebody asked, once nothing of theirs is open. That was all they asked: whether its good
+    /// night was heard to the end is another thing. It stays awake where what they said since means so, and where somebody
+    /// muted it since. Where nobody can tell what they meant, what they asked for stands. The next line is told why it is
+    /// still awake.
+    async fn sleeps(&self) {
+        let sleep = loop {
+            let line = (self.to_sleep.lock().ok()).and_then(|sleep| {
+                let sleep = sleep.as_ref()?;
+                let asking = (sleep.still.as_ref()).is_some_and(|still| still.over().is_none());
+                Some((sleep.line.clone(), asking))
+            });
+            let Some((line, asking)) = line else {
+                return;
+            };
+            let busy = asking || self.has_something_open(&line).await;
+            let open_line = self.open_line();
+            let to_do = (self.to_sleep.lock().ok()).and_then(|mut sleep| {
+                let waits = sleep.as_mut()?;
+                // What they began to say before the last of it was over may still be a "No, wait.".
+                if busy {
+                    waits.open_line = open_line;
+                    return None;
+                }
+                let theirs = open_line.is_some() && waits.open_line == open_line;
+                if theirs {
+                    return None;
+                }
+                if let Some(asked) = &waits.still {
+                    waits.awake = asked.over()?;
+                }
+                sleep.take()
+            });
+            if let Some(sleep) = to_do {
+                break sleep;
+            }
+            tokio::time::sleep(LOOK_EVERY).await;
+        };
+        let slept = if sleep.awake {
+            Err("taken_back".to_owned())
+        } else if self.senses.shut_us() > sleep.asked_us {
+            // Somebody has put it to sleep by hand meanwhile: that is what they asked.
+            match self.senses.may_say().may {
+                pai_msgs::MaySay::Set => Ok(()),
+                _ => Err("muted".to_owned()),
+            }
+        } else {
             let (actors, ask) = (self.actors.clone(), sleep.ask);
             tokio::task::spawn_blocking(move || crate::acts::sleep(actors.as_ref(), &ask))
                 .await
                 .unwrap_or_else(|_| Err("failed".to_owned()))
-        } else {
-            Err(crate::rules::why::CUT.to_owned())
         };
-        if let Err(why) = slept {
-            eprintln!("pai-mind: line {line}: asked to sleep, and still awake: {why}");
-            let awake = if whole {
+        let Err(why) = slept else {
+            self.held.done(&sleep.line, &sleep.call);
+            return;
+        };
+        eprintln!(
+            "pai-mind: line {}: asked to sleep, and still awake: {why}",
+            sleep.line
+        );
+        let awake = match why.as_str() {
+            "taken_back" => "they wanted you awake after all, so you are still awake.",
+            "muted" => "somebody muted you before that, so you didn't go to sleep.",
+            _ => {
                 "you said you would sleep and did not: you are still awake, and hear and see as before."
-            } else {
-                "your answer was cut before its end, so you are still awake."
-            };
-            self.held.not_done(line, &sleep.call, &why, Some(awake));
-        } else {
-            self.held.done(line, &sleep.call);
-        }
+            }
+        };
+        (self.held).not_done(&sleep.line, &sleep.call, &why, Some(awake));
     }
 
     /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is
@@ -1719,8 +1939,12 @@ impl Mind {
         let actors = self.actors.clone();
         let (cause, answers) = (talk.id.to_owned(), talk.answers.to_owned());
         let call_id = crate::moment::say_id(&piece.talk, piece.n);
+        let mut may_tell = self.told_in(&answers);
+        let senses = (piece.n == 1).then(|| self.senses.clone());
         let taken = tokio::task::spawn_blocking(move || {
-            actors.say_piece(&call_id, &cause, &piece, &answers)
+            let world = senses.and_then(|senses| senses.world());
+            may_tell.extend((world.iter()).flat_map(pai_msgs::WorldVisit::without_a_word));
+            actors.say_piece(&call_id, &cause, &piece, &answers, &may_tell)
         })
         .await
         .unwrap_or_else(|_| Err("failed".to_owned()));

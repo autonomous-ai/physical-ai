@@ -109,8 +109,8 @@ class Robot:
         return self._sounding({"what": words}, beside)
 
     def sound(self, name: str, *, beside: asyncio.Task[None] | None = None) -> asyncio.Task[End]:
-        """One of the robot's own sounds with no words: ``"hm"``, a soft "hm?", or ``"breath"``, a long breath
-        out. As with ``say``, ``beside`` a move or now, and one that is left out never ends the act."""
+        """One of the robot's own sounds with no words: ``"hm"``, a soft "hm?", ``"waking"``, a sleepy one, or
+        ``"breath"``, a long breath out. As with ``say``, ``beside`` a move or now, and one that is left out never ends the act."""
         return self._sounding({"what": name, "args": {"sound": name}}, beside)
 
     def _sounding(self, what: dict[str, Any], beside: asyncio.Task[None] | None) -> asyncio.Task[End]:

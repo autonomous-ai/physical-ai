@@ -526,6 +526,7 @@ fn permits(unit: Option<&str>, request: &Request) -> bool {
         Request::SetSkill { .. }
         | Request::SetYours { .. }
         | Request::SkillNews { .. }
+        | Request::Rung { .. }
         | Request::SkillTold { .. } => unit == Some("pai-mind.service"),
         Request::GetSkill { .. } | Request::SkillBlocked { .. } | Request::AckSkill { .. } => {
             unit == Some("pai-tasks.service")
@@ -1158,6 +1159,11 @@ mod tests {
             delivery: 1,
             why: "no_harness".into(),
         };
+        let rung = Request::Rung {
+            guard: guard.clone(),
+            id: 1,
+            delivery: 1,
+        };
         let ack = Request::AckSkill {
             guard,
             id: 1,
@@ -1172,7 +1178,7 @@ mod tests {
             Some("pai-mind.service"),
             Some("pai-tasks.service"),
         ] {
-            for call in [&set, &yours, &news, &told] {
+            for call in [&set, &yours, &news, &told, &rung] {
                 assert_eq!(permits(unit, call), unit == Some("pai-mind.service"));
             }
             for call in [&get, &blocked, &ack] {

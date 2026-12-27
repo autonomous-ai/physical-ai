@@ -1116,6 +1116,19 @@ impl Watches {
             .is_some_and(|entry| entry.watch.is_on())
     }
 
+    /// Ending a watch discards any unfinished visit. Re-enabling the skill
+    /// only permits another spoken request, it never starts another watch.
+    pub fn stop_disabled(&mut self, disabled: impl Fn(&str) -> bool) -> Outs {
+        let mut outs = Vec::new();
+        for (name, entry) in &mut self.each {
+            if disabled(name) && entry.watch.on.take().is_some() {
+                outs.push((name.clone(), Out::Unmark));
+                outs.push((name.clone(), Out::Said("off, as asked".into())));
+            }
+        }
+        outs
+    }
+
     /// A call of a watch's `tool` with `args`: none if no watch has it;
     /// else the skill, the model's answer and what to do, or why not.
     pub fn tool(
@@ -2031,6 +2044,36 @@ mod tests {
     /// never turns a watch on; the same skill again leaves it as it was; a
     /// changed `[watch]` or a removed skill turns it off and gives its mark
     /// back; and its tool takes only on or off.
+    #[test]
+    fn disabling_a_skill_ends_its_watch_and_reenabling_does_not_restart_it() {
+        let skill = crate::load(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills/guard-mode"),
+        )
+        .unwrap();
+        let mut watches = Watches::default();
+        watches.replace(&[skill]);
+        watches.observe(
+            "voice/heard",
+            br#"{"text":"watch my desk","finished":true}"#,
+            SECOND,
+            None,
+        );
+        watches
+            .tool("keep_watch", &json!({"turn":"on"}), 2 * SECOND, None, true)
+            .unwrap()
+            .unwrap();
+        assert!(watches.stop_disabled(|_| false).is_empty());
+        assert!(watches.any_on());
+        let outs = watches.stop_disabled(|skill| skill == "guard-mode");
+        assert!(matches!(
+            outs.as_slice(),
+            [(_, Out::Unmark), (_, Out::Said(_))]
+        ));
+        assert!(!watches.any_on());
+        assert!(watches.stop_disabled(|_| false).is_empty());
+        assert!(!watches.any_on());
+    }
+
     #[test]
     fn a_reload_never_turns_a_watch_on_and_a_changed_or_removed_one_is_off() {
         let skill = crate::load(
