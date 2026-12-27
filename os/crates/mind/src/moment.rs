@@ -464,10 +464,9 @@ impl Mind {
 /// already have helped, or the arm may have cooled while the model wrote.
 fn seat_current(id: &str, world: Option<&Value>) -> bool {
     let Some(world) = world else { return false };
-    world["quiet_hours"] == false
-        && world["muted"] != true
+    crate::owed::seat_listener(world)
         && serde_json::from_value::<pai_msgs::ArmSeat>(world["signals"]["arm_seat"].clone())
-            .is_ok_and(|seat| id == seat.notice_id())
+            .is_ok_and(|seat| id.starts_with(&seat.notice_prefix()))
 }
 
 /// Whether they are on a call, read sure enough. Blocking.
@@ -921,7 +920,7 @@ impl Mind {
                 Owed::Absent
             };
             (Some(call), None)
-        } else if self.tells_owed(&talk.id) {
+        } else if self.tells_owed(&talk.id) || talk.id.starts_with(pai_msgs::ArmSeat::NOTICE) {
             self.owed_as_it_is().await;
             let recent = self.last_lines(&[]).await;
             let owed = self.owed_wording(&talk.id, &recent).await;

@@ -235,11 +235,11 @@ pub struct ArmSeat {
 }
 
 impl ArmSeat {
-    /// The same act id for the whole seat, even if the thinking starts again.
+    /// Each turn for this seat shares a prefix, even after a restart.
     pub const NOTICE: &str = "arm-seat-";
 
-    pub fn notice_id(&self) -> String {
-        format!("{}{}", Self::NOTICE, self.since_us)
+    pub fn notice_prefix(&self) -> String {
+        format!("{}{}-", Self::NOTICE, self.since_us)
     }
 }
 

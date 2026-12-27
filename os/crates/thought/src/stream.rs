@@ -1053,8 +1053,8 @@ pub enum Out {
     /// A step asked this many things a person had said to the lamp asks for, a talk that answers
     /// them, or an act or work they asked for: the talker's, so left out.
     TheTalkers(u64, usize),
-    /// Ask for a talk turn. Somebody turned to hear a remark the stream kept
-    /// ([`Stream::kept_until_turned`]), or the arm has just sat down for protection.
+    /// What a step kept to say until somebody turned to the lamp ([`Stream::kept_until_turned`]):
+    /// they have, so its voice is asked.
     Say(Box<pai_msgs::ActRequest>),
     /// A skill that fits this moment ([`crate::fits`]), to be started now.
     Fits(Box<Fit>),
@@ -1558,8 +1558,6 @@ pub struct Stream {
     /// What it keeps to say until somebody turns to it: the ask as its voice will have it. One, the
     /// newest: it is told it at every step, so a step that says another means that one.
     to_say: Option<pai_msgs::ActRequest>,
-    /// Last protective seat seen, even if it began during quiet hours.
-    seat_seen_us: Option<u64>,
     /// The newest thing that ends it ([`Fresh::over`]).
     over: Option<Over>,
     /// The `note`s its own published steps wrote, with when, oldest first.
@@ -1763,7 +1761,6 @@ impl Stream {
             starting: Vec::new(),
             saying: Vec::new(),
             to_say: None,
-            seat_seen_us: None,
             over: None,
             before_waking: Vec::new(),
             before_waking_cause: None,
@@ -3330,67 +3327,12 @@ impl Stream {
         self.polled_us = now_us;
         self.found();
         let mut out = self.step(now_us, view, fresh);
-        if let Some(ask) = self.seat_notice(now_us, view) {
-            out.push(Out::Say(Box::new(ask)));
-        }
         if view.awake {
             self.fit_passed(view);
             out.extend(self.fit_found(now_us, view));
             self.fits(now_us, view);
         }
         out
-    }
-
-    /// An explanation, through the ordinary turn for a remark. The body
-    /// reports a state, so a heartbeat or a gap must not ask for it again.
-    fn seat_notice(&mut self, now_us: u64, view: &View) -> Option<pai_msgs::ActRequest> {
-        use pai_msgs::{ArmJoint, ArmSeat, SeatReason};
-        let seat = ArmSeat::deserialize(&view.world["signals"]["arm_seat"]).ok()?;
-        if self.seat_seen_us.is_some_and(|seen| seen >= seat.since_us) {
-            return None;
-        }
-        self.seat_seen_us = Some(seat.since_us);
-        if !view.awake || view.world["quiet_hours"] != false || view.world["muted"] == true {
-            return None;
-        }
-        let joint = match seat.joint {
-            ArmJoint::Shoulder => "shoulder",
-            ArmJoint::Elbow => "elbow",
-        };
-        let hold = Duration::from_micros(seat.head_hold_us).as_secs_f64();
-        let why = match seat.reason {
-            SeatReason::HotUntilCool => {
-                "got hot. You can stand again on your own once it cools".to_owned()
-            }
-            SeatReason::HotUntilHold => format!(
-                "got hot. After it cools, a gentle {hold}-second hold on your head pad lets you stand again"
-            ),
-            SeatReason::StrainedUntilHold => format!(
-                "was under strain. A gentle {hold}-second hold on your head pad lets you stand again"
-            ),
-        };
-        let what = format!("Explain why you sat down and what helps. Your {joint} {why}.");
-        Some(pai_msgs::ActRequest {
-            id: seat.notice_id(),
-            at_us: now_us,
-            cause: None,
-            from: pai_msgs::ActFrom::Thought,
-            action: record::Action {
-                kind: ActionKind::Talk,
-                what,
-                answers: None,
-                args: Default::default(),
-            },
-            when: None,
-            asked_by: None,
-            withheld: None,
-            forgot_us: Some(view.forgot_us()),
-            drawn: None,
-            piece: None,
-            said_us: None,
-            caller: None,
-            task: None,
-        })
     }
 
     fn step(&mut self, now_us: u64, view: &View, fresh: Fresh) -> Vec<Out> {

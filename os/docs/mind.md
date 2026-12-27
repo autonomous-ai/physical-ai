@@ -198,9 +198,13 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
 
 ## A protective seat
 
-The thinking asks for an explanation through an ordinary voice turn. The talker checks
-that `world/state.signals.arm_seat` still names the same start before wording it and
-again before speaking. A release, a stale report or quiet hours cancel the explanation.
+An arm seated by its guard needs one explanation of the cause and the way to stand
+again. Mind keeps this with its other pending news, keyed by the seat's start. It waits
+for somebody to be there, quiet hours and mute to be over, and the voice to be free.
+A missed turn leaves the explanation due. A completed telling or the listener's stop
+settles it. A turn of its own lets the talker drop stale advice without losing a reminder.
+It checks `world/state.signals.arm_seat` and the listener before wording the explanation
+and again before speaking. A release ends the obligation.
 
 ## A line, step by step
 
