@@ -1066,10 +1066,36 @@ fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
         .collect();
     skills.iter_mut().for_each(|skill| skill.enabled = true);
     let file = pai_skills::tools_file(&skills);
+    // The page is checked in a question of its own before anybody speaks; where the light points there is nothing to check.
+    let looks = file["looks"].as_object().unwrap();
     assert_eq!(
-        file["looks"],
-        serde_json::json!(["check_my_work", "point_light"])
+        looks.keys().collect::<Vec<_>>(),
+        ["check_my_work", "point_light"]
     );
+    let first = looks["check_my_work"].as_str().unwrap();
+    assert!(first.contains("`tell`") && looks["point_light"].is_null());
+    // Such a question belongs to a skill that looks, and says something.
+    let own = tempfile::tempdir().unwrap();
+    let copied = |name: &str, first: &str| {
+        let to = own.path().join(name);
+        std::fs::create_dir_all(&to).unwrap();
+        for part in ["SKILL.md", "skill.toml"] {
+            std::fs::copy(skills_root().join(name).join(part), to.join(part)).unwrap();
+        }
+        std::fs::write(to.join("look.md"), first).unwrap();
+        load(&to)
+    };
+    assert_eq!(
+        copied("desk-tutor", "Is it right?").unwrap().look_first,
+        Some("Is it right?".to_owned())
+    );
+    for (name, first) in [
+        ("desk-tutor", " ".to_owned()),
+        ("desk-tutor", "?".repeat(2049)),
+        ("pose", "Is it right?".to_owned()),
+    ] {
+        assert!(copied(name, &first).unwrap_err().contains("look.md"));
+    }
     // Written before `camera`: `look = true` still gives the picture.
     let older = repo_skill_with(
         &dir.path().join("older"),
@@ -4284,7 +4310,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         // A skill that asks for the body is named beside the tools: a text
         // never runs it (#1673).
         serde_json::json!({"tools":[{"name":"check_my_work","description":"A test."}],
-            "body":["check_my_work"], "looks":["check_my_work"], "skills":{"check_my_work":"tutor"}})
+            "body":["check_my_work"], "looks":{"check_my_work":null}, "skills":{"check_my_work":"tutor"}})
     );
     // The voice's call, as it asks the actions part.
     let call = |name: &str| {

@@ -1231,7 +1231,9 @@ the file's `body` names the tools whose skill asks for the body
 runs one (#1673, [messages.md](messages.md)). The file's `skills` gives, by tool, the name of the
 skill it runs, when any does, and its `looks` the tools whose skill has a look step (contract 0.490): `pai-mind` answers
 such a call with a picture, taken once the head has come to rest where the skill put it, and without one tells the model
-that nothing was seen, in place of the skill's note. `pai-mind` offers its model these functions and asks for the skill by
+that nothing was seen, in place of the skill's note. A skill with a `look.md` has that picture asked its question first,
+unheard, and the talk is told the one sentence that came out; Desk tutor checks a page so, line by line, before a word
+is said of it. `pai-mind` offers its model these functions and asks for the skill by
 that name on `skills/run` ([mind.md](mind.md)). Primary declared tools of disabled
 skills, and requested-audio tools while their switch is off, enter neither
 `tools`, `body` nor `core`. The optional `core` list gives emitted primary

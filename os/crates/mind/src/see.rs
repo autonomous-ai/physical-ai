@@ -79,6 +79,30 @@ pub fn says_so(mut declared: Value) -> Value {
 pub const UNSEEN: &str = "You have no picture, so you know nothing of what is there. Say that you couldn't see it, and \
 why. Judge nothing.";
 
+/// What it is where the picture was to be checked first, and no answer came: judged with its first word, "7 x 8 = 54" was
+/// "Looks good to me" (our Qwen, 27 Dec, `os/tools/brain-counts/talk/page_check.py`).
+pub const UNCHECKED: &str = "You have the picture, but it couldn't be checked just now, so you don't know whether what \
+stands there is right. Tell them that in a few words, and that they can ask again.";
+
+/// The most that check is waited for. They have heard that it looks; twenty pages took 0.8 s each in the middle.
+pub const CHECKED: Duration = Duration::from_secs(10);
+
+/// The most tokens of its answer: a full page, each line twice.
+pub const A_CHECK: u32 = 2_000;
+
+/// The picture alone, for a question of its own.
+pub fn alone(jpeg: &[u8]) -> Value {
+    content(&Value::Null, jpeg)[1].take()
+}
+
+/// The one sentence of such a check: `tell`, the last field of its JSON.
+pub fn found(answer: &str) -> Option<String> {
+    let json = answer.get(answer.find('{')?..=answer.rfind('}')?)?;
+    let tell = serde_json::from_str::<Value>(json).ok()?["tell"].take();
+    let tell = tell.as_str()?.trim();
+    (!tell.is_empty()).then(|| tell.to_owned())
+}
+
 /// Why the eyes gave none, read once they have refused: they say every refusal alike. Where `they_asked`
 /// for it, their wish not to be watched kept nothing back.
 pub fn refused(

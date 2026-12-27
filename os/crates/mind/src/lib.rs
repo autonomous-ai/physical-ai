@@ -3897,7 +3897,7 @@ impl Mind {
                         answer.heeded |= result["ok"] == true;
                     }
                     answer.acts.extend(act);
-                    if calls[at].args[acts::LOOKS] == true && result["ok"] == true {
+                    if acts::has_a_look(&calls[at]) && result["ok"] == true {
                         self.look_for_it(line, &calls[at], &mut result, answer)
                             .await;
                     }
@@ -5211,8 +5211,46 @@ impl Mind {
         let picture = self.see(line, call, there, answer).await;
         if picture["ok"] != true {
             result["next"] = see::UNSEEN.into();
+        } else if let Some(first) = call.args[acts::LOOKS]["first"].as_str() {
+            match self.check_first(first, call, answer).await {
+                Some(found) => result["found"] = found.into(),
+                None => result["next"] = see::UNCHECKED.into(),
+            }
         }
         result["picture"] = picture;
+    }
+
+    /// What `question` finds in the picture `call` brought, before a word of it is said.
+    async fn check_first(&self, question: &str, call: &Call, answer: &Answer) -> Option<String> {
+        let picture = see::alone(answer.pictures.get(&call.id)?);
+        let ask = Ask {
+            messages: vec![
+                serde_json::json!({"role": "system", "content": question}),
+                serde_json::json!({"role": "user", "content": [picture]}),
+            ],
+            ..Ask::default()
+        }
+        .of("a picture checked before its words", see::A_CHECK);
+        let mut pieces = self.model.ask(ask);
+        let whole = async {
+            let mut text = String::new();
+            while let Some(piece) = pieces.recv().await {
+                match piece {
+                    Piece::Text(more) => text.push_str(&more),
+                    Piece::Done => return see::found(&text),
+                    _ => return None,
+                }
+            }
+            None
+        };
+        let found = tokio::select! {
+            found = tokio::time::timeout(see::CHECKED, whole) => found.ok().flatten(),
+            () = answer.out.closed() => return None,
+        };
+        if found.is_none() {
+            eprintln!("pai-mind: a picture was to be checked before its words, and no answer came");
+        }
+        found
     }
 
     /// The speaker of this line must still be the sole listener when the eyes reply.

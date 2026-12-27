@@ -490,8 +490,8 @@ pub struct SkillFunction {
     /// What the person says yes to before it runs, as it goes on from "You asked somebody"
     /// ([`crate::asked_first`]).
     pub asks_then: Option<String>,
-    /// Its skill looks at something, and whoever called it has the picture ([`LOOKS`]).
-    pub looks: bool,
+    /// Its skill looks at something, and whoever called it has the picture ([`LOOKS`]): what that is asked first, or null.
+    pub looks: Option<Value>,
     /// A skill made on this lamp without its own function takes no arguments.
     made: bool,
 }
@@ -541,14 +541,13 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 _ => json!({"type": "object", "properties": {}}),
             };
             let asks_then = catalog[ASKS_THEN][name].as_str().map(str::to_owned);
-            let looks = catalog[LOOKS].as_array();
-            let looks = looks.is_some_and(|looks| looks.iter().any(|one| one == name));
+            let looks = catalog[LOOKS].get(name).cloned();
             let mut declared =
                 function(name, tool["description"].as_str().unwrap_or(""), parameters);
             if asks_then.is_some() {
                 declared = crate::asked_first::declared(declared);
             }
-            if looks {
+            if looks.is_some() {
                 declared = crate::see::says_so(declared);
             }
             (!covered).then(|| SkillFunction {
@@ -603,7 +602,7 @@ pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Ve
             ),
             skill: skill.clone(),
             asks_then: None,
-            looks: false,
+            looks: None,
             made: true,
         });
     }
@@ -853,11 +852,11 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
             // An alias names only its own skill. No consent, schedule,
             // or step selection can come from the model's arguments.
             let mut given = if found.made { json!({}) } else { call.args };
-            let say =
-                (given.as_object_mut().filter(|_| found.looks)).and_then(|given| given.remove(SAY));
+            let say = (given.as_object_mut().filter(|_| found.looks.is_some()))
+                .and_then(|given| given.remove(SAY));
             let mut args = json!({"skill": found.skill, "args": given});
-            if found.looks {
-                args[LOOKS] = true.into();
+            if let Some(first) = &found.looks {
+                args[LOOKS] = json!({"first": first});
                 args[SAY] = say.unwrap_or_default();
             }
             if let Some(whether) = &found.asks_then {
@@ -877,6 +876,10 @@ pub fn as_run(mut call: Call, skills: &[SkillFunction]) -> Call {
 /// picture is the call's answer, as [`crate::see`]'s is. Its look step was the old voice's to take, and without one the
 /// talk was told to say what is right on a page and had none: it judged it unseen (Desk tutor on the virtual lamp, 27 Dec).
 pub const LOOKS: &str = "looks";
+/// Whether `call` is one of these.
+pub(crate) fn has_a_look(call: &Call) -> bool {
+    call.args[LOOKS].is_object()
+}
 /// What they hear while it looks.
 pub(crate) const SAY: &str = "say";
 

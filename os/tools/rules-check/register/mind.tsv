@@ -65,8 +65,10 @@ mind/photo.rs Whether they are {name}, only the photo says so far, so you don't 
 mind/remembered.rs days are YYYY-MM-DD, oldest first, at most 14 of them	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
 mind/search.rs Asked for such a thing you search at once, and don't offer to.	plumbing	when the function is for; it stood there before in other words, and contradicted the sentence on the place
 mind/search.rs never search a place you guessed.	plumbing	what makes a query wrong; it stood there before
+mind/see.rs A_CHECK	plumbing	the most tokens a picture's check may take, a full page with each line twice; it ends an answer without an end and decides nothing
 mind/see.rs ARRIVED	plumbing	the most a picture waits for the end of a turn asked before it; the turn's own outcome ends the wait
 mind/see.rs BEGINS	plumbing	how long the body takes to begin a pose once a skill's run was taken; past it a still head is there already, and the picture is taken: it decides only when
+mind/see.rs CHECKED	plumbing	the most a picture's own check is waited for before anything is said of it; past it the talk says that it couldn't check, and judges nothing
 mind/see.rs FRAME	plumbing	the pause before the eyes are asked again for a picture newer than the turn's end
 mind/see.rs LONGEST	signal	the size of the picture the talk's model is shown, the size counted to read a label; it decides nothing
 mind/see.rs WITHIN	plumbing	how long the eyes have to make a picture; past it the model is told the camera is away, and a camera that is shut answers at once

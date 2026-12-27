@@ -2586,6 +2586,8 @@ pub struct Skill {
     brief: Option<String>,
     /// A search a person asked for (#1685): its calls are one run's looks.
     pub search: Option<Search>,
+    /// What its picture is asked first, unheard, before the talk says a word of it ([`LOOK_FILE`]).
+    pub look_first: Option<String>,
     /// With `[history]`: how far back a call is told who was at the lamp
     /// (#1685), and in what words (#940).
     pub history: Option<visits::History>,
@@ -4502,6 +4504,30 @@ pub const PRESENT_KEYS: [&str; 10] = [
     "do",
 ];
 
+/// The file of a skill with a look step that has its picture checked before anybody speaks: the question, answered as JSON
+/// whose `tell` is all the talk is told of it. A model that judges with its first word called wrong sums right (27 Dec).
+pub const LOOK_FILE: &str = "look.md";
+/// The most of [`LOOK_FILE`], in bytes.
+const LOOK_MOST: usize = 2048;
+
+/// [`LOOK_FILE`] of the skill in `dir`, if it has one.
+fn look_first(dir: &Path, looks: bool) -> Result<Option<String>, String> {
+    let text = match fs::read_to_string(dir.join(LOOK_FILE)) {
+        Ok(text) => text.trim().to_owned(),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(format!("{LOOK_FILE}: {error}")),
+    };
+    if !looks {
+        return Err(format!("{LOOK_FILE} belongs to a skill with look = true"));
+    }
+    if text.is_empty() || text.len() > LOOK_MOST {
+        return Err(format!(
+            "{LOOK_FILE} is 1 to {LOOK_MOST} bytes: what the picture is asked before anybody speaks"
+        ));
+    }
+    Ok(Some(text))
+}
+
 /// One skill folder, or why it cannot be loaded, with its `[present]`
 /// values ([`load_with`]).
 pub fn load(dir: &Path) -> Result<Skill, String> {
@@ -6292,6 +6318,7 @@ fn manifest(
         still,
         brief,
         search,
+        look_first: None,
         history,
         knowledge,
         quiet,
@@ -6313,6 +6340,7 @@ fn manifest(
         manners_shed: Vec::new(),
         made_here,
     };
+    skill.look_first = look_first(dir, skill.looks())?;
     // A watch shows a faint mark while it is on, texts the person, and
     // tells a known face from one it does not know: each needs its key.
     if let Some(watch) = &skill.watch {
@@ -12606,7 +12634,8 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
 /// which asks for it by that name on `skills/run`; a `[stop]` function and
 /// `stay_plugged_in` run no skill and aren't in it.
-/// `looks` names the tools whose skill has a look step: the talk takes that picture itself.
+/// `looks` has the tools whose skill has a look step, each with what its picture is asked first or null: the talk takes
+/// that picture itself.
 /// `asks_then` names, by tool, what the person is asked once it began, whose
 /// answer the next run of it brings: the unplug skill's on a lamp that turns
 /// itself off at the fold.
@@ -12629,7 +12658,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut searches = serde_json::Map::new();
     let mut runs = BTreeMap::new();
     let mut asks_then = BTreeMap::new();
-    let mut looks: Vec<&str> = Vec::new();
+    let mut looks = BTreeMap::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -12643,7 +12672,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
                 asks_then.insert(name.as_str(), lines.asks_then);
             }
             if skill.looks() {
-                looks.push(name);
+                looks.insert(name.as_str(), skill.look_first.as_deref());
             }
             if skill.permissions.body {
                 moving.push(name);
