@@ -2120,7 +2120,7 @@ def first_minute_test():
     expect("story-due: the story begun again from the start fails", story_due(rest=tale, heard=50), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence left out fails", story_due(rest="One night it snowed. The end."), 1, "FAIL nothing-lost-or-twice")
     expect("story-due: a sentence told twice fails", story_due(heard=50), 1, "FAIL nothing-lost-or-twice")
-    def talked_into(split=240_000, call_at=30.0, resumes=None, expired=False):
+    def talked_into(split=240_000, call_at=32.05, resumes=None, expired=False):
         r = Recording().world(4.0).add(24.0, "schedule/due", {"pending": 1})
         def plays(of, from_, to, at):
             r.add(at, "speaker/played", {"of": of, "from": from_, "to": to, "start_us": int(at * S), "end_us": int(at * S) + (to - from_) * 1_000 // 24})
