@@ -890,7 +890,9 @@ impl Owed {
 
     /// An ask ended. A person can stop it, and the hearing check can settle it
     /// when the result was paraphrased or its delivery cut short.
-    fn ended(&mut self, end: &RobotOutcome) {
+    /// Returns whether the whole utterance played, even when a shorter
+    /// delivery could settle what the lamp owed.
+    fn ended(&mut self, end: &RobotOutcome) -> bool {
         use crate::moment::quiet::{ALREADY_SAID, LATE, MODEL, NO_WORDS, UNSAID};
         let why = end.why.as_deref().unwrap_or_default();
         // Its words had no sound in them, "…": the voice came to their end, and nobody heard a thing.
@@ -969,6 +971,7 @@ impl Owed {
         if !self.said {
             self.anew();
         }
+        complete
     }
 
     /// What is still to be read out of a result they asked for word for word. None of any other.
@@ -2251,13 +2254,12 @@ impl Mind {
             };
             let before = one.heard.len();
             let companions = std::mem::take(&mut one.companions);
-            one.ended(&end);
-            // Delivery, not settlement: a cut, a person's stop, or an answer that included
-            // the reminder may also settle it. None of those is an unanswered call.
-            if one.of.rings()
+            let complete = one.ended(&end);
+            // A stop can settle the reminder. Only a complete wake-up call
+            // gives the thinking a chance to ask for another one.
+            if complete
+                && one.of.rings()
                 && one.item["wake"] == true
-                && end.outcome == Went::Did
-                && end.heard != Some(0)
                 && end.at_us > forgot
                 && !one.sent.is_empty()
                 && let Some(due_unix_ms) = one.item["due_unix_ms"].as_i64()
@@ -2922,6 +2924,43 @@ mod tests {
         assert_eq!(room.said.lock().unwrap().len(), 2);
         assert_eq!(model.asked().len(), 2);
         assert_eq!(acks(&room), 1);
+    }
+
+    #[tokio::test]
+    async fn the_first_two_words_of_a_wake_call_are_not_the_whole_call() {
+        for refused in [false, true] {
+            let (room, mind, _) = lamp(vec![
+                Turn::says(&["Good morning. ", "Time to wake up for your train."])
+                    .every(Duration::from_millis(700)),
+                Turn::says(&["no"]),
+                Turn::says(&["Time to wake up for your train."]),
+            ]);
+            room.wake.store(true, Ordering::SeqCst);
+            room.no_rest.store(refused, Ordering::SeqCst);
+            mind.due(&one(1));
+            let first = room.asked.lock().unwrap()[0].clone();
+            assert!(worded(&mind, &first).await.said);
+            assert_eq!(room.said.lock().unwrap().len(), if refused { 1 } else { 2 });
+            *room.end.lock().unwrap() = Some((Went::Did, None));
+            mind.due(&one(1));
+            assert_eq!(acks(&room), usize::from(!refused));
+            assert_eq!(mind.talk.lock().unwrap().rang.is_some(), !refused);
+            if refused {
+                room.no_rest.store(false, Ordering::SeqCst);
+                let next = room.asked.lock().unwrap().last().unwrap().clone();
+                assert_ne!(first.id, next.id);
+                assert!(worded(&mind, &next).await.said);
+                assert_eq!(
+                    room.said.lock().unwrap().last().unwrap(),
+                    "Time to wake up for your train."
+                );
+                assert!(mind.talk.lock().unwrap().rang.is_none());
+                *room.end.lock().unwrap() = Some((Went::Did, None));
+                mind.due(&one(1));
+                assert_eq!(acks(&room), 1);
+                assert!(mind.talk.lock().unwrap().rang.is_some());
+            }
+        }
     }
 
     #[tokio::test]
