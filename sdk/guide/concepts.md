@@ -61,6 +61,8 @@ Which kind each topic is: the [reference](../reference/topics.md).
 Latest means the newest kept, not recent: a part that stops says nothing, and its last value
 stays. Python gives payloads with no age, and a listener's `.dropped` counts only its own losses.
 Treat no fresh presence as unknown, never as nobody.
+In `world/state`, `here.unwatched` says the eyes weren't looking for a part of this stay: a sitting
+timer can't take all the time since `here.since_us` as sat.
 
 ```text
   pai-eyes ── room/presence: at least every 1 s, each good for 3 s ──▶ the bridge keeps it
@@ -79,6 +81,8 @@ Treat no fresh presence as unknown, never as nobody.
 `pai.gesture()` and `pai.move()` wait for the body's word: what it says, not a measurement. A
 refusal is final: a longer timeout won't change it, so never retry by yourself or work around the
 body's guards. Reuse a move's name: new frames under it replace the move.
+While `body/now` has `arm_seat`, the arm rests, too warm or strained, as its `reason` says: say so
+("my arm is resting, it's too warm") instead of trying the same move again.
 
 ```text
   pai.gesture("nod") ── body/mood ──▶ bridge sends ──▶ {"sent": true}; wait=False ends here
