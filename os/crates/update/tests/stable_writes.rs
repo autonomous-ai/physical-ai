@@ -506,7 +506,8 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Contract 0.320: prepare-unplug says what is asked as it folds (`asks_then`), and its own
         // question after the fold (`ask_off`) is gone: `pai-mind` asks, and brings the yes.
         // #12992: the FAQ describes voice shutdown, night limits, saved pictures and the current skills.
-        // #13006: the FAQ explains button release and what survives forgetting a conversation.
+        // #13006: the FAQ explains button release, what survives forgetting a conversation, recordings and how long
+        // written entries and pictures are kept.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
             "e697fb9ce73b5500c5785f976f772f75eb2c2180b4098728f816248a4e32fe9a",
