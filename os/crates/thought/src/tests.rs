@@ -125,7 +125,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert!(crate::feeling::named(&example.answers.mood).is_some());
     assert_eq!(
         example.answers.notes,
-        "(what is new here, what you still want to know, how he seems)"
+        "(what is new here, what you still want to know, how they seem)"
     );
     // What its eyes go to: a thing, a person, and a hint that is no answer.
     let attending = |n: usize| record::parse(examples[n]).unwrap().attending;
@@ -146,7 +146,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(kinds, [Kind::Act, Kind::Light, Kind::Talk, Kind::Note]);
     assert_eq!(
         example.actions[3].what,
-        "(what he showed you, in your own words)"
+        "(what they showed you, in your own words)"
     );
     assert_eq!(example.actions[0].what, "happy_wiggle");
     // Bad news is met by coming close and a dimmer light (the PM's 03:16, 24 Dec); the word is the
