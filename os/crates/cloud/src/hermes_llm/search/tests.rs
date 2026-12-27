@@ -486,6 +486,33 @@ async fn the_first_engine_with_a_page_wins_and_one_deadline_holds_for_both() {
     }
 }
 
+/// Two questions in one line are two searches at once: the second waits up to a second for its turn, which
+/// is no reason to ask the other engine too.
+#[tokio::test]
+async fn a_search_that_waits_for_its_turn_is_not_slow() {
+    let (relay, _) = server(vec![json_answer(DEEPSEEK)]).await;
+    let (duck, seen) = server(vec![(
+        200,
+        "text/html",
+        DUCK_PAGE.to_owned(),
+        Duration::ZERO,
+    )])
+    .await;
+    let (address, _) = searching(&relay, &duck, |search| {
+        search.slow = Duration::from_millis(500);
+    })
+    .await;
+    let asked = searched(SEARCH, "x");
+    let both = tokio::join!(ask(address, &asked), ask(address, &asked));
+    for (status, body) in [both.0, both.1] {
+        assert!(
+            status == 200 && body.contains(r#""engine":"deepseek""#),
+            "{body}"
+        );
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
 #[test]
 fn duckduckgos_page_is_read_into_results_without_its_ads() {
     assert_eq!(

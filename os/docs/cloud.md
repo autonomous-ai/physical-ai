@@ -4114,9 +4114,10 @@ adds the key itself (`pai_cloud::hermes_llm`).
     (`engine` `duckduckgo`, ads left out), within 6 s, at most 1 MiB; it is
     free and needs no key, but is unofficial and rate-limited, so only a
     best-effort fallback (its challenge page, a 202, counts as failed).
-  - **Both at once, seldom:** DeepSeek not back after 2 s is asked no less,
-    but DuckDuckGo beside it. Of 272 real searches the slowest took 0.95 s
-    (26 December), so as a rule one engine alone has the words. The first
+  - **Both at once, seldom:** DeepSeek not back 3 s after it was asked stays
+    asked, and DuckDuckGo is asked beside it. The slowest of 272 real
+    searches took 0.95 s from a Mac and of ten on the lamp 1.7 s, so as a
+    rule one engine alone has the words. The first
     with a page wins and the other is let go. A person's search is over after
     6 s, both together; the thinking's own, which nobody waits for, asks one
     behind the other. One that has no page never ends a search the other may

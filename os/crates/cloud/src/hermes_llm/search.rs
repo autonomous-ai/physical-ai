@@ -70,9 +70,10 @@ pub const PER_MINUTE: usize = 30;
 pub const SPACED: Duration = Duration::from_secs(1);
 /// A person's whole search, and each engine's own deadline.
 const WITHIN: Duration = Duration::from_secs(6);
-/// DeepSeek isn't merely slow any more: of 272 real searches the slowest took 0.95 s (26 Dec). The fallback is
-/// asked beside it then, so a search that goes as usual is asked of one engine alone.
-const SLOW: Duration = Duration::from_secs(2);
+/// DeepSeek isn't merely slow any more, once it was asked: the slowest of 272 real searches took 0.95 s from a Mac, and
+/// of ten on the lamp 1.7 s (26 and 27 Dec). The fallback is asked beside it then, so a search that goes as usual is
+/// asked of one engine alone.
+const SLOW: Duration = Duration::from_secs(3);
 /// The most of an engine's answer read.
 const MOST_ANSWER: usize = 512 * 1024;
 const MOST_PAGE: usize = 1024 * 1024;
@@ -280,9 +281,18 @@ impl Search {
     /// gave nothing. A person's search has both out at once when the first is [`SLOW`]; the thinking's
     /// own, which nobody waits for, asks one behind the other.
     async fn either(&self, query: &str, own: bool) -> (Option<Found>, Vec<Value>) {
-        let first = self.deepseek(query, own);
+        // One that waits for its turn behind another look of the same line isn't slow.
+        let asked = tokio::sync::Notify::new();
+        let first = async {
+            Self::turn(&self.deepseek_rate, own).await?;
+            asked.notify_one();
+            self.deepseek(query).await
+        };
         let second = self.duckduckgo(query, own);
-        let slow = tokio::time::sleep(self.slow);
+        let slow = async {
+            asked.notified().await;
+            tokio::time::sleep(self.slow).await;
+        };
         let over = tokio::time::sleep(if own { self.within * 2 } else { self.within });
         tokio::pin!(first, second, slow, over);
         let mut came: [Option<Result<Vec<Value>, Why>>; 2] = [None, None];
@@ -379,8 +389,7 @@ impl Search {
         Ok(())
     }
 
-    async fn deepseek(&self, query: &str, own: bool) -> Result<Vec<Value>, Why> {
-        Self::turn(&self.deepseek_rate, own).await?;
+    async fn deepseek(&self, query: &str) -> Result<Vec<Value>, Why> {
         let call = async {
             let answer = self
                 .client
