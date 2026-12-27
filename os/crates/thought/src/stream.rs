@@ -173,6 +173,8 @@ impl Talk {
         }
         text.push('.');
         if !self.said.is_empty() {
+            // Not by both its ends while it is told: that kept a danger to itself in 2 of 5, against 0 of 5
+            // (`os/tools/brain-counts/long_story`, 27 Dec).
             text.push_str(&format!(" It has said so far: \"{}\"", quoted(&self.said)));
         }
         text.push('\n');
@@ -1615,6 +1617,43 @@ impl Act {
     }
 }
 
+/// Where a sentence of `words` ends, the last one's own end not among them.
+fn sentence_ends(words: &str) -> impl Iterator<Item = usize> + '_ {
+    let after = words.chars().skip(1);
+    let marks = words.char_indices().zip(after);
+    marks.filter_map(|((at, mark), next)| {
+        let ends = match mark {
+            '.' | '!' | '?' => next.is_whitespace(),
+            '。' | '！' | '？' => true,
+            _ => false,
+        };
+        ends.then_some(at + mark.len_utf8())
+    })
+}
+
+/// The beginning and the end of an answer too long to be told whole ([`SAID_CHARS`]), and that there was more between;
+/// none of one that fits. No longer than the room it has: the sentences that fit in each half of it, and of one too long
+/// for its half as much as does. Told by its first characters alone, with no sign that there was more, a story that was
+/// over looked broken off in the middle, and the thinking told its end once more
+/// (`os/tools/brain-counts/long_story`, 27 Dec).
+fn by_both_ends(words: &str) -> Option<String> {
+    let words = words.trim();
+    let half = SAID_CHARS / 2;
+    let place = |chars: usize| words.char_indices().nth(chars).map(|(at, _)| at);
+    // The room is passed, so both places are there.
+    place(SAID_CHARS)?;
+    let (first, last) = (place(half)?, place(words.chars().count() - half)?);
+    let begins = sentence_ends(words).take_while(|at| *at <= first).last();
+    let rest = |at: &usize| words[*at..].trim().chars().count();
+    let ends = sentence_ends(words).find(|at| rest(at) <= half);
+    let (begins, ends) = (begins.unwrap_or(first), ends.unwrap_or(last));
+    Some(format!(
+        "{} […] {}",
+        quoted(words[..begins].trim()),
+        quoted(words[ends..].trim())
+    ))
+}
+
 /// Words of a line in a moment: on one line, at most [`SAID_CHARS`], with no quote mark of their own.
 fn quoted(words: &str) -> String {
     let words: String = words.chars().take(SAID_CHARS).collect();
@@ -2645,7 +2684,9 @@ impl Stream {
                     if heard.is_empty() && unheard.is_empty() {
                         continue;
                     }
-                    let told = pai_mind::held::you_said(&quoted(heard), &quoted(unheard), said.cut);
+                    let ends = by_both_ends(heard).filter(|_| !said.cut);
+                    let heard = ends.unwrap_or_else(|| quoted(heard));
+                    let told = pai_mind::held::you_said(&heard, &quoted(unheard), said.cut);
                     Line {
                         came_to: vec![(String::new(), 1)],
                         ..line(told)
