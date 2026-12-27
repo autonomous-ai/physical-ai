@@ -7,6 +7,7 @@
 //! those, and still hears a stop.
 use super::{
     Answer, AtAPause, Call, PUBLISHER, SUBSCRIBER, Unanswered, opens_with, saying::Saying,
+    talks::Talks,
 };
 use crate::bus_door::as_seen;
 use crate::clock::now_us as clock_now;
@@ -317,8 +318,9 @@ pub struct Asking {
     /// The talk's model, when that one is asked whom a line was said to, in the words counted for it
     /// ([`for_me::YOURS_FIRST`]), and whether they have finished at a pause ([`for_me::AT_A_PAUSE_YOURS`]).
     /// `model` is asked all else, and whom too where the sound was like a stop, as the question has more words there,
-    /// counted on that one. When the talk's gives no answer `model` is asked at once, in its own words for it.
-    pub talks: Option<Arc<dyn Model>>,
+    /// counted on that one. When the talk's gives no answer `model` is asked at once, in its own words for it, and from then on
+    /// beside it, until it answers again.
+    pub talks: Option<Talks>,
     pub runtime: tokio::runtime::Handle,
     /// Who answers the line if it was for the lamp: begins beside the question ([`Mind::begin`]).
     pub talk: Option<Arc<Mind>>,
@@ -362,13 +364,8 @@ impl Asking {
         let room = heard.room(&world);
         let until_us = line.until_us;
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
-        let (judge, question) = match &self.talks {
-            Some(talks) if !heard.sounds.stop => (Arc::clone(talks), for_me::YOURS_FIRST),
-            _ => (Arc::clone(&model), for_me::QUESTION),
-        };
-        // Not for the second look at a line nobody has answered: the judge's own takes nearly every one of those. With no
-        // answer to it the first word holds.
-        let by_talks = self.talks.is_some() && !heard.sounds.stop && !again;
+        let talks = self.talks.clone().filter(|_| !heard.sounds.stop);
+        let heard = Arc::new(heard);
         let by_sound = talk
             .as_ref()
             .is_some_and(|line| line.why == Some(pai_msgs::CalledWhy::Name));
@@ -390,12 +387,19 @@ impl Asking {
                     let to = if by_sound {
                         for_me::To::Lamp
                     } else {
-                        match for_me::ask_in(question, &*judge, &heard).await {
-                            Err(why) if by_talks && !why.in_reach() => {
-                                eprintln!("pai-call: line {line}: {}: the judge's own model is asked", why.0);
-                                for_me::ask(&*model, &heard).await?
+                        let yours = |talks: Arc<dyn Model>| {
+                            let heard = Arc::clone(&heard);
+                            async move {
+                                for_me::ask_in(for_me::YOURS_FIRST, &*talks, &heard).await
                             }
-                            said => said?,
+                        };
+                        let own = || for_me::ask(&*model, &heard);
+                        match &talks {
+                            // The judge's own takes nearly every line nobody has answered: it has no say in the second
+                            // look at one. With no answer to that the first word holds.
+                            Some(talks) if again => yours(Arc::clone(&talks.model)).await?,
+                            Some(talks) => talks.first(yours, own).await?,
+                            None => own().await?,
                         }
                     };
                     let named = for_talk && to.for_lamp() && for_me::confirm_name(&*model, &heard).await;
@@ -591,22 +595,19 @@ impl Asking {
                 let line = of.clone();
                 let _ = to.send(Told::Taken { line, until_us });
             });
-            let ask = |model: Arc<dyn Model>, first| {
-                let (heard, waited, taken) = (&heard, &waited, Arc::clone(&taken));
-                async move { for_me::finished(&*model, first, heard, waited, quiet, taken).await }
+            let heard = Arc::new(heard);
+            let ask = |model: Arc<dyn Model>, first: &'static str| {
+                let (heard, waited) = (Arc::clone(&heard), waited.clone());
+                let taken = Arc::clone(&taken);
+                async move { for_me::finished(&*model, first, &heard, &waited, quiet, taken).await }
             };
+            let own = || ask(model, for_me::AT_A_PAUSE);
             let said = match talks {
-                Some(talks) => match ask(talks, for_me::AT_A_PAUSE_YOURS).await {
-                    Err(why) if !why.in_reach() => {
-                        eprintln!(
-                            "pai-call: line {line} at a pause: {}: the judge's own model is asked",
-                            why.0
-                        );
-                        ask(model, for_me::AT_A_PAUSE).await
-                    }
-                    said => said,
-                },
-                None => ask(model, for_me::AT_A_PAUSE).await,
+                Some(talks) => {
+                    let yours = |talks| ask(talks, for_me::AT_A_PAUSE_YOURS);
+                    talks.first(yours, own).await
+                }
+                None => own().await,
             };
             let took = began.elapsed().as_millis();
             let in_reach = said.as_ref().err().is_none_or(for_me::NoAnswer::in_reach);

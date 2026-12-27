@@ -285,7 +285,9 @@ middle of a sentence, and went on saying so, and the line stayed open for up to 
 the very words it was asked of: at a later pause of the line with no other word and no other voice it holds, and is said at
 once (a radio that goes on in the line makes one pause after the other). That it is time to say something isn't kept so. When the
 talk's model gives no answer to either question, the judge's own, the one the line in `robots/lamp/models` names, is asked at once, in the words counted
-for that one; but not for the second look at a line nobody has answered, of which it takes nearly every one. The answer to whom is kept: a line over with the
+for that one, and from then on beside it, whichever answers first: nobody waits for a refusal at every pause. The talk's is asked
+on to its end each time, so its own next answer tells that it is back, and it alone is asked again (`call/talks.rs`). But not for
+the second look at a line nobody has answered, of which it takes nearly every one. The answer to whom is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## While they still speak

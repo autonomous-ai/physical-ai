@@ -3,6 +3,7 @@
 use super::{Asking, SUBSCRIBER, serve};
 use crate::acts::BusActors;
 use crate::bus_door::{BusDecisions, BusSenses};
+use crate::call::talks::Talks;
 use crate::model::{End, Model, Scripted, Turn};
 use crate::{Decision, Mind, aloud};
 use pai_bus::{Bus, Subscriber, monotonic_us};
@@ -72,7 +73,7 @@ impl Lamp {
         });
         let asking = model.map(|model| Asking {
             model,
-            talks,
+            talks: talks.map(Talks::new),
             runtime: tokio::runtime::Handle::current(),
             talk: mind.clone(),
             answered_within: within,
@@ -323,6 +324,25 @@ async fn where_the_talks_model_gives_no_answer_the_judges_own_is_asked_in_its_wo
     assert_eq!((gone.len(), own.len()), (1, 1));
     assert_eq!(gone[0].system, crate::for_me::AT_A_PAUSE_YOURS.trim_end());
     assert_eq!(own[0].system, crate::for_me::AT_A_PAUSE.trim_end());
+}
+
+/// It gave no answer to the line before, and hangs now: the judge's own was asked beside it, and the line waits for nobody.
+#[tokio::test]
+async fn while_the_talks_model_is_away_no_line_waits_for_it() {
+    let hangs = Turn::says(&[]).ending(End::Hang);
+    let talks = Scripted::new(vec![Turn::says(&[]).ending(End::Failed), hangs]);
+    let own = Scripted::new(vec![Turn::says(&["person"]), Turn::says(&["lamp"])]);
+    let (streams, first) = (
+        Some(own.clone() as Arc<dyn Model>),
+        Some(talks.clone() as Arc<dyn Model>),
+    );
+    let mut lamp = Lamp::looking_for_answers("talks-away", streams, first, None, None);
+    lamp.room();
+    lamp.says("l-1", "Did you feed the cat?");
+    assert!(!lamp.settled("l-1").await.called.open);
+    lamp.says("l-2", "Can you fly?");
+    assert_eq!(lamp.settled("l-2").await.called.why, Some(CalledWhy::ForMe));
+    assert_eq!((own.asked().len(), talks.asked().len()), (2, 2));
 }
 
 /// The talk's model took a line for a person's, and is gone when it is asked once more. The judge's own isn't asked that: it

@@ -44,6 +44,7 @@
 mod asked;
 pub mod run;
 mod saying;
+pub mod talks;
 pub(crate) use asked::{address, opening, within};
 pub use asked::{addressed, opens_with};
 

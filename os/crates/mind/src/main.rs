@@ -15,6 +15,7 @@ use pai_ipc::near::{Near, Service};
 use pai_mind::acts::BusActors;
 use pai_mind::bus_door::{BusDecisions, BusSenses};
 use pai_mind::call::run::Asking;
+use pai_mind::call::talks::Talks;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::own::OwnFirst;
 use pai_mind::{Mind, door, http, route};
@@ -276,7 +277,7 @@ fn run(args: Args) -> Result<(), String> {
     let asking = match stream {
         Ok(model) => Some(Asking {
             model: Arc::new(model.at_temperature(0.0)),
-            talks,
+            talks: talks.map(Talks::new),
             runtime: runtime.handle().clone(),
             talk: Some(Arc::clone(&mind)),
             answered_within,
