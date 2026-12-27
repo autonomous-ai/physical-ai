@@ -14,9 +14,9 @@ enum Origin {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Occasion {
     origin: Origin,
-    // Older entries identify a person, but not which mind spoke for them.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    from: Option<ActFrom>,
+    // Used only on admission. No new field in the task store.
+    #[serde(skip)]
+    left_to_talk: bool,
     pub(crate) context: TaskHandover,
 }
 
@@ -26,21 +26,20 @@ impl Occasion {
             Origin::Schedule
         } else if request.cause.is_none() {
             // Starts::weigh has settled whether the person called the lamp.
-            // Either mind can start a skill in answer to a person.
             Origin::Lamp
         } else {
             Origin::Person
         };
         Self {
             origin,
-            from: (origin == Origin::Person).then_some(request.from),
+            left_to_talk: origin == Origin::Person && request.from == ActFrom::Thought,
             context: request.handover.clone(),
         }
     }
 
     /// A scheduled delivery can carry the very same line as a start now.
-    pub(crate) fn speaker(&self) -> Option<ActFrom> {
-        self.from.filter(|_| self.origin == Origin::Person)
+    pub(crate) fn left_to_talk(&self) -> bool {
+        self.left_to_talk
     }
 
     pub(crate) fn prompt(&self, words: &str, related: &[String]) -> String {
