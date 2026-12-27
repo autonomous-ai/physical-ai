@@ -483,6 +483,8 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   (`no_place`) và nó hỏi họ đó là nơi nào ([owner-place.md](../owner-place.md)).
 - **Ngày nằm trong câu tra:** công cụ tìm kiếm không biết hôm nay là ngày nào, và mô hình được cho biết
   điều đó. Khi hỏi "bây giờ" mà không có ngày, nó trả về các trang của tháng 10 và tháng 11.
+- **Giờ trên một trang là giờ của nơi đó:** lượt kể điều tìm được cũng có `the_time`, hàm này nhận một giờ ở nơi ấy (`at`)
+  và cho biết đó là mấy giờ ở đây. Lời kể khi đó được viết lại một lần, với câu trả lời của đồng hồ bên cạnh các trang.
 - **Chờ người đã hỏi:** khi người quen đã hỏi đang ở ngoài tầm nhìn và có người khác ở đó, hoặc không có ai: người đi
   lấy cà phê được kể khi họ trở lại trong tầm nhìn, hoặc nói một câu được nhận ra là của họ, bằng lời được viết lúc đó.
   Trong phòng riêng thì kể cho người đang có mặt. Người vừa đứng dậy còn được tính là có mặt trong 20 giây (`here.someone`):
