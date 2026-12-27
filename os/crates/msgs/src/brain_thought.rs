@@ -996,13 +996,9 @@ pub struct PoseAsked<'a> {
 }
 
 impl ActRequest {
-    /// The names of what it tells ([`Self::TELLS`]).
-    pub fn tells(&self) -> Vec<&str> {
-        let names = self
-            .action
-            .args
-            .get(Self::TELLS)
-            .and_then(|told| told.as_array());
+    /// The names in `arg`, [`Self::TELLS`] or [`Self::MAY_TELL`].
+    pub fn names(&self, arg: &str) -> Vec<&str> {
+        let names = (self.action.args).get(arg).and_then(|told| told.as_array());
         (names.into_iter().flatten())
             .filter_map(|name| name.as_str())
             .collect()
@@ -1088,10 +1084,12 @@ impl ActRequest {
     /// mind says it of what a person set to sound at its time, an alarm, a timer or a reminder;
     /// `pai-skills` of a warning, that the air reads like smoke. No model and no skill says it itself.
     pub const RINGS: &str = "rings";
-    /// A talk's arg: the names of what it tells, or may tell: a timer's delivery, a job's word, a look-up
+    /// A talk's arg: the names of what it is asked for to tell: a timer's delivery, a job's word, a look-up
     /// (`due-…`, `work-…`, `found-…`). Whoever owes the thing says it, no model. `pai-act` alone reads it, to see
     /// one thing told by two (`docs/one-telling.md`).
     pub const TELLS: &str = "tells";
+    /// A talk's arg: the names of what stood in what its model was told, as due. It may have told them or not.
+    pub const MAY_TELL: &str = "may_tell";
     /// An act's arg: whose it is among the ring's and the body's askers, `skill:<name>`,
     /// `control:<client>`, or for a program on the developer's bridge any name that isn't the lamp's
     /// ([`Self::source`]). Its program says it, never a model.

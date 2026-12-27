@@ -28,7 +28,7 @@ A person doesn't compare sentences. They know *that thing, I've told you.*
 | a hello | the person's visit | `pai-world` |
 | a remark | the curiosity it comes from (Brain Loop's list) | `pai-thought` |
 
-**2. Every ask to speak says what it tells:** `tells`, a list of such names, beside its words. An answer that also tells the timer has two. A new timer, a new delivery, a new job is a new name, so nothing is ever kept back that is new.
+**2. Every ask to speak says what it tells:** `tells`, a list of such names, beside its words. An answer whose model was told of the timer as due *may* tell it (`may_tell`): that is another fact, and nothing is let go by it. *(Changed after Builder 4, c8116718415: "Fifty-six." had the tea's name, and the tea would have been lost.)* A new timer, a new delivery, a new job is a new name, so nothing is ever kept back that is new.
 
 **3. The name belongs to the sentence that tells it, not to the ask.** *(Changed after Stage, #13006 c8115558937, and Rebrand, c8115890912.)* One ask can tell two things, and one answer is several asks (`-s1`, `-s2`, or once more after it found no moment). So `tells` says for each name *which part of the words* tells it, and the end says when that part sounded. The schedule's receipt and the wake-up's both go by that part, whichever was due first.
 
@@ -96,7 +96,7 @@ Read in `first/build-8b` `3bc8dffcd6`.
 | 1 | the line keeps its name on the thinking's wish, also while nobody has judged it | Mirror PM (has it) | 10 of 93 → 1 |
 | 2 | the thinking isn't told of a timer the voice has | Rebrand (counts it at 16:15) | 0 told by the thinking |
 | 3a | **the smallest step:** `tells` on `act/request` and `act/progress`, filled from the ids that have the name already. `pai-act` keeps who has what, and writes into its journal what it *would* have let go. Nothing said changes | Quiet | a day of lists: every double shows, and nothing that was no double |
-| 3b | it does let go, for timers, reminders and look-ups | Quiet, read by Stage and Bus | 0 told twice and none lost: each of the five ends twice, a program that dies in the middle, and two due at once in both orders, whole and with one left out |
+| 3b | it does let go, by `tells` alone, for timers, reminders and look-ups | Quiet, read by Stage and Bus | 0 told twice and none lost: each of the five ends twice, a program that dies in the middle, and two due at once in both orders, whole and with one left out |
 | 4 | jobs and their questions | Quiet with Rooms 16 | told once in 20 of 20, cut or not |
 | 5 | remarks | Brain Loop | the bag once in a morning |
 

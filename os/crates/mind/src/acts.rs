@@ -389,7 +389,7 @@ pub trait Actors: Send + Sync + 'static {
     }
     /// One piece of a talk, asked of the action layer as it is written (`act/ask`, contract 0.160).
     /// The first piece's ask is the whole talk's, caused by `cause`: `answers` is the line it
-    /// answers, and `tells` names what is due and may be told in it. Refused, by a short code: nobody
+    /// answers, and `may_tell` names what its model was told of as due. Refused, by a short code: nobody
     /// hears it, nor any more of the talk.
     fn say_piece(
         &self,
@@ -397,7 +397,7 @@ pub trait Actors: Send + Sync + 'static {
         _cause: &str,
         _piece: &pai_msgs::TalkPiece,
         _answers: &str,
-        _tells: &[String],
+        _may_tell: &[String],
     ) -> Result<(), String> {
         Err("not_there".to_owned())
     }
@@ -2110,7 +2110,7 @@ impl Actors for BusActors {
         cause: &str,
         piece: &pai_msgs::TalkPiece,
         answers: &str,
-        tells: &[String],
+        may_tell: &[String],
     ) -> Result<(), String> {
         let mut asked = talk_request(call_id, ActionKind::Talk, "answer");
         asked.cause = Some(cause.to_owned());
@@ -2120,11 +2120,11 @@ impl Actors for BusActors {
             let by = pai_bus::monotonic_us().saturating_add(ANSWER_START_WITHIN_US);
             asked.action.answers = Some(answers.to_owned());
             (asked.action.args).insert(ActRequest::BEGINS_BY.to_owned(), json!(by));
-            if !tells.is_empty() {
-                (asked.action.args).insert(ActRequest::TELLS.to_owned(), json!(tells));
+            if !may_tell.is_empty() {
+                (asked.action.args).insert(ActRequest::MAY_TELL.to_owned(), json!(may_tell));
                 // More names than an ask may carry: it goes without them.
                 if asked.action.check().is_err() {
-                    asked.action.args.remove(ActRequest::TELLS);
+                    asked.action.args.remove(ActRequest::MAY_TELL);
                 }
             }
         }
