@@ -492,6 +492,7 @@ impl acts::Actors for Stage {
         cause: &str,
         piece: &pai_msgs::TalkPiece,
         answers: &str,
+        _tells: &[String],
     ) -> Result<(), String> {
         piece.check().unwrap();
         std::thread::sleep(self.voice_takes);
@@ -7426,8 +7427,9 @@ async fn a_job_that_waits_to_be_told_holds_no_later_one_up() {
             cause: &str,
             piece: &pai_msgs::TalkPiece,
             answers: &str,
+            tells: &[String],
         ) -> Result<(), String> {
-            self.0.say_piece(id, cause, piece, answers)
+            self.0.say_piece(id, cause, piece, answers, tells)
         }
         fn outcome(&self, ask: &str, by: std::time::Instant) -> Option<RobotOutcome> {
             self.0.outcome(ask, by)
@@ -13483,7 +13485,7 @@ fn an_answers_pieces_are_asked_of_the_action_layer() {
     };
     let asking = std::thread::spawn(move || {
         let said = [(1, "Hello, "), (2, "it is ten."), (3, "Late.")].map(|(n, text)| {
-            actors.say_piece(&format!("d-1-s{n}"), "d-1", &piece(n, text), "h-1.2-3")
+            actors.say_piece(&format!("d-1-s{n}"), "d-1", &piece(n, text), "h-1.2-3", &[])
         });
         actors.take_back("d-1-s1");
         said

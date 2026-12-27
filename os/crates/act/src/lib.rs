@@ -41,6 +41,7 @@ mod record;
 mod settings;
 mod talks;
 pub mod tasks;
+mod tellings;
 pub mod turns;
 mod voice;
 
@@ -440,6 +441,8 @@ pub struct Act {
     lit: Vec<Lit>,
     /// The talks being worded or said, whose end is told here.
     talks: talks::Talks,
+    /// Which ask told a thing last, for the journal alone.
+    tellings: tellings::Tellings,
     /// The asks that ended last. An end can come twice, told again or found on a list as well as heard:
     /// the first one counts.
     over: std::collections::VecDeque<String>,
@@ -611,6 +614,7 @@ impl Act {
             stopped: None,
             lit: Vec::new(),
             talks: talks::Talks::default(),
+            tellings: tellings::Tellings::default(),
             over: Default::default(),
             unread: Vec::new(),
             lists: bus.clone(),
@@ -1547,6 +1551,9 @@ impl Act {
             .ended(&outcome.ask, outcome.outcome, outcome.heard);
         self.unread.retain(|(asked, _)| asked.ask != outcome.ask);
         self.talks.ended(outcome);
+        for note in self.tellings.ended(outcome) {
+            (self.note)(note);
+        }
         // Of a talk given up before its first word the voice begins no phrase, so it tells no end of
         // one: this is its end.
         if outcome.who == pai_msgs::Actor::Voice
@@ -1606,6 +1613,9 @@ impl Act {
     fn tell(&mut self, request: &ActRequest, turn: &str, why: Option<&str>, now_us: u64) {
         if turn == "passed" && why != Some("seen") {
             self.pieces.over(&request.id);
+        }
+        if turn == "given" {
+            self.tellings.given(request);
         }
         if turn == "passed"
             && let Some(why) = why.filter(|why| *why != "seen")
