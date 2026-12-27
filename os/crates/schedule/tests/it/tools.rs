@@ -1592,7 +1592,7 @@ fn texts(list: &Value) -> Vec<String> {
 
 /// The voice's private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov):
 /// the line hears and changes every reminder, whoever set it, through the
-/// real server, and what it sets is everyone's.
+/// real server. Here the caller names no setter, so the new reminder belongs to the room.
 #[test]
 fn a_private_room_line_hears_and_changes_every_reminder_through_the_real_server() {
     let schedule = Schedule::new();
@@ -1623,6 +1623,51 @@ fn a_private_room_line_hears_and_changes_every_reminder_through_the_real_server(
     let cancelled = actions.call_as("cancel_reminder", json!({"id":pills}), everyone.clone());
     assert_eq!(cancelled["ok"], true, "{cancelled}");
     assert_eq!(texts(&list(&everyone)), ["Bo's call", "Water the plant"]);
+}
+
+/// Bo can correct Ann's time in a private room. Once the room stops sharing,
+/// the item must still be Ann's, even when the correcting line was anonymous.
+#[test]
+fn a_private_room_correction_keeps_the_original_setter() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let ann = caller(Some(ANN), false);
+    let bo = caller(Some(BO), false);
+    let mut shared = bo.clone();
+    shared["everyone"] = json!(true);
+    let set = actions.call_as(
+        "set_timer",
+        json!({"text":"Pasta","seconds":120}),
+        ann.clone(),
+    );
+    let id = &set["result"]["id"];
+    let change = json!({"id":id,"left_seconds":300});
+    let refused = actions.call_as("change_timer", change.clone(), bo.clone());
+    assert_eq!(refused["result"]["changed"], false, "{refused}");
+    let changed = actions.call_as("change_timer", change, shared.clone());
+    assert_eq!(changed["result"]["changed"], true, "{changed}");
+    let set = actions.call_as(
+        "set_reminder",
+        json!({"text":"Bins","time":"11:00"}),
+        ann.clone(),
+    );
+    assert_eq!(set["ok"], true, "{set}");
+    let moved = actions.app("move_reminder", json!({"text":"Bins","time":"12:00"}));
+    assert_eq!(moved["result"]["moved"], true, "{moved}");
+
+    let list = |who| actions.call_as("list_reminders", json!({}), who);
+    let both = list(shared);
+    assert_eq!(texts(&both), ["Pasta", "Bins"]);
+    for item in both["result"]["items"].as_array().unwrap() {
+        assert_eq!(item["set_by"], "someone else", "{item}");
+    }
+    for reply in [changed, moved, both] {
+        assert!(!reply.to_string().contains(ANN));
+        assert!(!reply.to_string().contains(BO));
+    }
+    assert_eq!(texts(&list(ann)), ["Pasta", "Bins"]);
+    assert!(texts(&list(bo)).is_empty());
+    assert!(texts(&list(caller(None, false))).is_empty());
 }
 
 /// In a private room a reminder is still kept as its setter's (contract 0.189), and every line
