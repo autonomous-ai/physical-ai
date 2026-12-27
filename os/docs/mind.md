@@ -117,13 +117,17 @@ no stop: the person may want the rest.
 - The next line is given a note in place of the cut-in's: what the person heard of the last
   answer and what they did not (its talk's `act/progress`, `heard`). The model
   answers what they say now.
-- **Whether the rest is said now is a question of its own** (`src/rest.rs`), asked beside the answer to each line while a rest is
-  kept, of the model that thinks first: what they had said, what they heard, what they did not, what is said now. The talk
-  answers what was said, and nothing more. With a "yes", the mind says the rest behind that answer, as it was written, its gestures with
-  it, from the phrase it was cut in. "No", no answer, or a question of the lamp's own that waits for their yes: it stays for the next
-  line. Only the line right after the cut is given the words; each one after it is told that a rest is still kept. Two rests are asked of
-  one after the other, the newer first, and a newer line ends the question. Somebody who came in since is
-  told as a fact. If the talk kept quiet for the rest and it doesn't come, it is asked once more. The rest of a sign-in's code is for the next line only: after it the tool gives the code again.
+- **Whether the rest is said now is a question of its own** (`src/rest.rs`), asked at each line while a rest is kept, of the
+  model that thinks first: what they had said, what they heard, what they did not, what is said now. The talk begins beside it, and
+  nothing of its answer is said or done before the question is answered. The rest and nothing else: the mind says it as it was
+  written, its gestures with it, from the phrase it was cut in, and the talk's own answer is thrown away. The rest and something
+  else too: the talk is asked anew, told that the rest follows, and the mind says it behind that answer. "No", no answer, or a
+  question of the lamp's own that waits for their yes: the rest stays for the next line. Only the line right after the cut is given
+  the words; each one after it is told that a rest is still kept. Two rests are asked of one after the other, the newer first, and a
+  newer line ends the question. The rest of a sign-in's code is for the next line only: after it the tool gives the code again.
+- **The rest waits while somebody is there who came in since,** as nobody can tell which words are private: it isn't asked of, and
+  the talk is told that it waits, without its words. It is looked at once more right before the rest is said. Where everybody may
+  hear everything (`PAI_PRIVATE_ROOM`) it doesn't wait.
 - **The rest is for whom the answer was.** Somebody known to be another is neither told of it nor can they have it said on, and it
   stays for the first one. Where nobody can tell, it is offered, but what was said to somebody in need only to the very next line.
   Whoever cuts such an answer by speaking over it, and is known to be another, isn't told its words either.

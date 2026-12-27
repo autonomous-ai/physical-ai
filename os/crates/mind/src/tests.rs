@@ -10624,8 +10624,8 @@ impl Senses for Called {
 }
 
 /// Piece F of #12464's plan: after a "wait" over the answer, which the voice keeps to itself, the
-/// next line is given what was heard and what was not. Beside each line it is asked whether they want the rest now, and
-/// it is said once, behind the answer. A stop holds nothing.
+/// next line is given what was heard and what was not. At each line it is asked whether they want the rest now, and it
+/// is said once. A stop holds nothing.
 #[tokio::test]
 async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     for kind in [pai_msgs::CallKind::Pause, pai_msgs::CallKind::Stop] {
@@ -10642,7 +10642,7 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
             Arc::new(Kept::default()),
             Arc::new(Stage::default()),
         );
-        let thinks = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["yes"])]);
+        let thinks = Scripted::new(vec![Turn::says(&["no"]), Turn::says(&["rest"])]);
         mind.thinks_first_with(thinks.clone());
         hear(&mind, line("l-1", "tell me a story")).await;
         senses.0.keep(&judged_as("l-2", kind));
@@ -10666,14 +10666,10 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
         let offered = |at: usize| kept.iter().any(|told| asked[at].system.contains(told));
         assert_eq!(asked[1].system.contains(note), holds, "{kind:?}");
         assert_eq!((offered(1), offered(2)), (holds, holds), "{kind:?}");
-        // As it was written, behind the answer.
-        let rest = if holds {
-            "Okay! Then a ship came."
-        } else {
-            "Okay!"
-        };
+        // As it was written, and the talk's own answer is thrown away.
+        let rest = if holds { "Then a ship came." } else { "Okay!" };
         assert_eq!(said.concat().trim(), rest, "{kind:?}");
-        // Asked beside each line while it is kept, and of no other.
+        // Asked at each line while it is kept, and at no other.
         let asked_of_it = thinks.asked();
         assert_eq!(asked_of_it.len(), if holds { 2 } else { 0 }, "{kind:?}");
         for (asked, now) in asked_of_it.iter().zip(["what time is it", "go on"]) {
@@ -10685,27 +10681,28 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     }
 }
 
-/// What was asked over a story is done first, then the story goes on: also where the lamp has nothing to say to them.
-/// With no answer to the question it is kept, and behind a question of the lamp's own it waits.
+/// The rest and nothing else, or what was asked over a story and then the rest. The talk is asked anew for that, told that
+/// the rest follows. Without a yes it is kept, and what the talk had begun is said.
 #[tokio::test]
-async fn the_rest_of_an_answer_comes_once_what_was_asked_is_done() {
+async fn the_rest_of_an_answer_comes_alone_or_once_what_was_asked_is_done() {
     let setting = || Turn::says(&["Okay, quieter!"]).calling(acts::SET_SETTING, quieter_asked());
-    let quiet = || Turn::says(&["[quiet]"]);
+    let begun = || Turn::says(&["Shall I go on?"]);
     for (talk, thinks, said) in [
-        (setting(), "yes", "Okay, quieter! Then a ship came."),
-        (quiet(), "yes", "Then a ship came."),
-        // Asked to go on, it isn't silent when the rest doesn't come.
-        (quiet(), "no", "Shall I go on?"),
-        (quiet(), "", "Shall I go on?"),
-        (setting(), "no", "Okay, quieter!"),
-        (setting(), "They want it quieter.", "Okay, quieter!"),
+        (vec![begun()], "rest", "Then a ship came."),
+        (
+            vec![begun(), setting()],
+            "both",
+            "Okay, quieter! Then a ship came.",
+        ),
+        (vec![setting()], "no", "Okay, quieter!"),
+        (vec![setting()], "", "Okay, quieter!"),
+        (vec![setting()], "They want it quieter.", "Okay, quieter!"),
     ] {
-        let (mind, _, _, _) = acting(
-            vec![
-                Turn::says(&["Once upon a time. ", "Then a ship came."]),
-                talk,
-                Turn::says(&["Shall I go on?"]),
-            ],
+        let asks = talk.len();
+        let mut turns = vec![Turn::says(&["Once upon a time. ", "Then a ship came."])];
+        turns.extend(talk);
+        let (mind, model, _, _) = acting(
+            turns,
             Stage {
                 settings: vec![volume_down()],
                 ..Stage::default()
@@ -10727,10 +10724,15 @@ async fn the_rest_of_an_answer_comes_once_what_was_asked_is_done() {
         let (_, came) = hear(&mind, over).await;
         assert_eq!(came.concat().trim(), said, "{thinks}");
         assert_eq!(mind.held.rests().len(), 1, "until it was heard: {thinks}");
+        let asked = model.asked();
+        assert_eq!(asked.len(), 1 + asks, "{thinks}");
+        let follows = |at: usize| asked[at].words.contains("said right after your answer");
+        assert!(!follows(1), "{thinks}");
+        assert!(asks == 1 || follows(2), "{thinks}");
     }
 }
 
-/// A question that gets no answer holds nobody up: the next line ends that wait, and the rest is kept for it.
+/// A question that gets no answer holds up no next line: that ends the wait, and the rest is kept for it.
 #[tokio::test]
 async fn a_next_line_does_not_wait_for_the_question_of_the_rest() {
     let (mind, _, _, _) = acting(
@@ -10743,7 +10745,7 @@ async fn a_next_line_does_not_wait_for_the_question_of_the_rest() {
     );
     mind.thinks_first_with(Scripted::new(vec![
         Turn::says(&[]).ending(End::Hang),
-        Turn::says(&["yes"]),
+        Turn::says(&["rest"]),
     ]));
     hear(&mind, line("l-1", "tell me a story")).await;
     let cut = Some(CutHeard {
@@ -10758,10 +10760,13 @@ async fn a_next_line_does_not_wait_for_the_question_of_the_rest() {
     let waiting = Arc::clone(&mind);
     let first = tokio::spawn(async move { hear(&waiting, over).await.1.concat() });
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(!first.is_finished(), "the rest may come still");
+    assert!(
+        !first.is_finished(),
+        "nothing is said before it is answered"
+    );
     let (_, came) = hear(&mind, line("l-3", "go on")).await;
-    assert_eq!(first.await.unwrap().trim(), "Louder now.");
-    assert_eq!(came.concat().trim(), "Yes! Then a ship came.");
+    assert_eq!(first.await.unwrap(), "");
+    assert_eq!(came.concat().trim(), "Then a ship came.");
 }
 
 /// A sound like a stop over the answer is told once: beside the words it cut, where some were, and
