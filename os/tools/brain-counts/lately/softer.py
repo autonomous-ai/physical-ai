@@ -7,7 +7,11 @@ python3 -B os/tools/brain-counts/lately/softer.py --run           # assigned lan
 Add --yourself for the two explicit requests across those same histories.
 The person names the target. "Yourself" means the speaking volume even after
 a light change, and "your light" means the light even after a volume change.
-The expected target stays outside the model request. Forty calls in either mode.
+The expected target stays outside the model request. Forty calls in each mode.
+
+--placement repeats the explicit requests with the context description in
+both arms. Only the existing sentence about turning yourself up or down
+moves, from the light tool to speaking volume. The labels name its location.
 
 Like what_for.py, use the recorded talk with TALK, EXTRA and the relay variables.
 The only difference within each pair is the volume description. We inspect the
@@ -43,7 +47,7 @@ CASES = [
 ]
 
 
-def request(case, words, new):
+def request(case, words, new, *, placement=False):
     name, history, _ = case
     body = asked(words, True)
     tools = {t["function"]["name"]: t["function"] for t in body["tools"]}
@@ -52,7 +56,14 @@ def request(case, words, new):
     prefix, rest = setting["description"].split('"volume": ', 1)
     tail = rest.split(". Values: ", 1)[1]
     volume = said("os/crates/msgs/src/setting.rs", r"name: VOLUME,.*?about: ")
-    if not new:
+    if placement and new:
+        light = tools["light"]
+        sentence = ' "Turn yourself up" or "down" is your voice, not your light.'
+        if not light["description"].endswith(sentence):
+            raise ValueError("The sentence under light changed. Check the comparison.")
+        light["description"] = light["description"].removesuffix(sentence)
+        volume += "." + sentence[:-1]
+    elif not placement and not new:
         volume = volume.split('"Softer"', 1)[0] + '"Softer" alone, and turning the light up or down, are your light'
     setting["description"] = prefix + '"volume": ' + volume + ". Values: " + tail
     facts = "\nYour speaking volume now: 60 of 100. Your speaking pace now: normal."
@@ -73,8 +84,11 @@ def request(case, words, new):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
-    parser.add_argument("--yourself", action="store_true",
-                        help="Compare a request about the speaker with one about its light.")
+    trial = parser.add_mutually_exclusive_group()
+    trial.add_argument("--placement", action="store_true",
+                       help="Compare the same sentence under light and under volume.")
+    trial.add_argument("--yourself", action="store_true",
+                       help="Compare a request about the speaker with one about its light.")
     args = parser.parse_args()
     if not args.run:
         os.environ.setdefault("TALK", "offline")
@@ -82,7 +96,8 @@ def main():
         ("A little softer.", "quieter", "dimmer", None),
         ("Put it back.", "35", "2", None),
     ]
-    if args.yourself:
+    forms = ("light", "volume") if args.placement else ("old", "new")
+    if args.yourself or args.placement:
         questions = [
             ("Turn yourself down a notch.", "quieter", "dimmer", "volume"),
             ("Turn your light down a notch.", "quieter", "dimmer", "light"),
@@ -92,8 +107,8 @@ def main():
             name, _, target = case
             want = {"volume": f"volume {volume}", "light": f"light {light}", "ask": "ask without acting"}
             for new in [bool(i % 2), not bool(i % 2)]:
-                body = request(case, words, new)
-                row = dict(case=name, words=words, form="new" if new else "old", want=want[explicit or target])
+                body = request(case, words, new, placement=args.placement)
+                row = dict(case=name, words=words, form=forms[new], want=want[explicit or target])
                 if args.run:
                     try:
                         answer = ask(body)
