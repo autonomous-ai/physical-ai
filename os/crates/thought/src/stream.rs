@@ -3958,9 +3958,20 @@ impl Stream {
                 continue;
             }
             self.said_to_through = Some(n);
+            let closed =
+                entry["heard"]["called"]["open"] == false || entry["judged"]["open"] == false;
+            // For the lamp, and it opened nothing: a stop or a "wait" (contract 0.496).
+            if let Some(id) = entry["ref"].as_str()
+                && closed
+                && entry["to_the_lamp"] == true
+                && !self.asked_to_be_quiet(id)
+            {
+                self.answered.retain(|(of, _)| of != id);
+                self.answered.push((id.to_owned(), Became::Stop));
+            }
             if let Some(id) = entry["ref"].as_str()
                 && let Some(word) = entry["said_to"].as_str()
-                && (entry["heard"]["called"]["open"] == false || entry["judged"]["open"] == false)
+                && closed
                 && !self.said_to.iter().any(|(line, _)| line == id)
                 && let Ok(to) = serde_json::from_value(Value::from(word))
             {

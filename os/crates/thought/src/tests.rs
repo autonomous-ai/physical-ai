@@ -9085,6 +9085,34 @@ async fn a_stop_in_the_moment_itself_was_said_to_the_lamp() {
     }
 }
 
+/// The bus keeps the newest verdict alone. A stop whose own was missed is known by the world's list, wherever it stands
+/// there; a line that opened nothing and says no more is none.
+#[tokio::test]
+async fn a_stop_whose_verdict_was_missed_is_known_by_the_worlds_list() {
+    for (source, to_it) in [
+        ("heard", Some(true)),
+        ("judged", Some(true)),
+        ("heard", Some(false)),
+        ("heard", None),
+    ] {
+        let model = Scripted::new((0..2).map(|_| Turn::says(&[NOTED])).collect());
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        let mut view = awake();
+        stream.poll(1_000_000, &view, Fresh::default());
+        let called = json!({"open": false});
+        let mut entry = json!({"n": 1, "kind": source, "ref": "l-1", "to_the_lamp": to_it});
+        entry[source] = match source {
+            "heard" => json!({"called": called, "words": "Stop it now."}),
+            _ => called,
+        };
+        view.world = json!({"happened": {"n": 1, "entries": [entry]}});
+        stream.poll(1_000_001, &view, heard_words("l-1", "Stop it now."));
+        let now = asks_until(&mut stream, &model, 1).await;
+        let told = now.contains("said to you, to stop or to wait");
+        assert_eq!(told, to_it == Some(true), "{source} {to_it:?}: {now}");
+    }
+}
+
 #[tokio::test]
 async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_world() {
     let full = pai_msgs::WorldHappened::ENTRIES_MOST;
