@@ -585,7 +585,7 @@ never one for a heard line.
 
 ## `act/turns`
 
-`{id, cause, asked_by, from, kind, turn, why, at_us}`, one per request: `given`,
+`{id, cause, asked_by, of, from, kind, turn, why, at_us}`, one per request: `given`,
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
@@ -596,7 +596,8 @@ own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
 reason (`ActTurn::check`). The Stream screen and the live
 watch read it, and `pai-world`, to tell an act and not its pieces, and who asked for it
-(`asked_by`, contract 0.429).
+(`asked_by`, contract 0.429). `of` is what an act belongs to: the line it answers or was asked in, or the speech
+whose words it goes with, so that who hides a line hides what the lamp does for it (contract 0.443).
 
 ## With no mind
 

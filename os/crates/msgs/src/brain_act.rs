@@ -45,6 +45,9 @@ pub struct ActTurn {
     /// [`crate::ActRequest::asked_by`]: the line, touch or app's ask in which a person asked for it (contract 0.429).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// The line it answers or was asked in, or the speech whose words it goes with (contract 0.443).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<String>,
     pub from: ActFrom,
     pub kind: ActionKind,
     /// One of [`ActTurn::TURNS`]: `given` (sent to its part), `follows`
@@ -125,6 +128,9 @@ impl ActTurn {
         }
         if let Some(asked_by) = &self.asked_by {
             check_id("asked_by", asked_by)?;
+        }
+        if let Some(of) = &self.of {
+            check_id("of", of)?;
         }
         if !Self::TURNS.contains(&self.turn.as_str()) {
             return invalid(format!(

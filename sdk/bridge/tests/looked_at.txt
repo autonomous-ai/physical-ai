@@ -4,7 +4,7 @@
 # Says something of a line, or of what the lamp does because of it: `talk_lines.rs` takes that out.
 act/now: head voice skills posture
 act/progress: id status kind what cause asked_by from task heard effect changes why by by_ask began undone at_us took_ms
-act/turns: id cause asked_by from kind turn why at_us
+act/turns: id cause asked_by of from kind turn why at_us
 apps/took: turn app
 apps/trigger: turn line app trigger phrase at_ms
 body/gesture: name state source why by mark
