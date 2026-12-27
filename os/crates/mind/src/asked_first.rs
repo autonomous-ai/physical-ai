@@ -462,7 +462,8 @@ pub async fn yes_to_all(pieces: mpsc::Receiver<Piece>, will: &[String]) -> (Repl
         };
         *part = match words.next().map(str::to_ascii_lowercase).as_deref() {
             Some("told") => Some(true),
-            Some("missing") => Some(false),
+            // They were told of it that it doesn't go.
+            Some("missing" | "stays") => Some(false),
             _ => None,
         };
     }
@@ -1247,6 +1248,7 @@ mod tests {
             (vec!["1 told\n2", " told"], Reply::Yes, none),
             (vec!["**1.** Told.\n**2.** Told."], Reply::Yes, none),
             (vec!["1 told\n2 missing"], Reply::TooSoon, timers),
+            (vec!["1 told\n2 stays"], Reply::TooSoon, timers),
             (vec!["1 told"], Reply::Other, none),
             (vec!["1 told\n2 hm"], Reply::Other, none),
             (vec!["told"], Reply::Other, none),

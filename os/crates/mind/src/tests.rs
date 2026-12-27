@@ -21783,11 +21783,13 @@ async fn a_question_nobody_answered_is_gone_once_the_talk_is_over() {
 
 /// A yes to half of it (core-loop-m2 on #12964, 26 Dec): what goes is compared with what they were told of
 /// it, and with anything left out nothing goes. The talk is told what that was and asks again, and what
-/// they were told both times counts.
+/// they were told both times counts. Each yes is held against every part: one taken for told by mistake the
+/// first time is found by the second.
 #[tokio::test]
 async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
     const HALF: &str = "All you told me goes, for good?";
     const REST: &str = "Everybody's days and pictures too. Shall I?";
+    const LAST: &str = "And what my old monitor kept of everybody's talks. Shall I?";
     let stage = Stage::default()
         .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true})))
         .answering(acts::SCHEDULE_CALL, Ok(json!({"ok": true})));
@@ -21800,6 +21802,11 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
         says("yes"),
         says("1 told\n2 told\n3 missing\n4 told"),
         says(REST),
+        // Now it is seen that the old monitor's talks weren't told either.
+        says("It's gone."),
+        says("yes"),
+        says("1 told\n2 told\n3 told\n4 missing"),
+        says(LAST),
         says("It's gone."),
         says("yes"),
         says(ALL_TOLD),
@@ -21830,25 +21837,46 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
         assert!(asked[4].words.contains(words), "{}", asked[4].words);
     }
     // Only what was left out is named as such.
-    let mut backs = asked[5].messages.iter().rev();
-    let told = backs.find(|message| message["role"] == "tool").unwrap();
-    let told: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
-    let left_out = told["you_left_out"].as_array().unwrap();
-    assert_eq!(left_out.len(), 1, "{told}");
-    let left_out = left_out[0].as_str().unwrap();
-    assert!(left_out.contains("for everybody who lives here"), "{told}");
-    let next = told["next"].as_str().unwrap();
-    assert!(next.contains("They have just said yes"), "{told}");
+    let left_out_alone = |ask: &crate::model::Asked, part: &str| {
+        let mut backs = ask.messages.iter().rev();
+        let told = backs.find(|message| message["role"] == "tool").unwrap();
+        let told: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
+        let left_out = told["you_left_out"].as_array().unwrap();
+        assert_eq!(left_out.len(), 1, "{told}");
+        let left_out = left_out[0].as_str().unwrap();
+        assert!(left_out.contains(part), "{told}");
+        let next = told["next"].as_str().unwrap();
+        assert!(next.contains("They have just said yes"), "{told}");
+    };
+    left_out_alone(&asked[5], "for everybody who lives here");
     tokio::time::sleep(Duration::from_millis(50)).await;
     *senses.own.lock().unwrap() = vec![heard(10, HALF, "l-0"), heard(0, REST, "l-1")];
     hear(&mind, line("l-2", "Yes, those too.")).await;
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    let asked = model.asked();
+    assert_eq!(asked.len(), 10);
+    left_out_alone(&asked[9], "your old monitor kept");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    *senses.own.lock().unwrap() = vec![
+        heard(60, HALF, "l-0"),
+        heard(10, REST, "l-1"),
+        heard(0, LAST, "l-2"),
+    ];
+    hear(&mind, line("l-3", "Yes, all of it.")).await;
     assert_eq!(stage.asked().len(), 2, "{:?}", stage.asked());
     let asked = model.asked();
-    for words in [HALF, REST, "1. every day you wrote down"] {
-        assert!(asked[8].words.contains(words), "{}", asked[8].words);
+    for (at, told) in [(8, vec![HALF, REST]), (12, vec![HALF, REST, LAST])] {
+        let words = &asked[at].words;
+        let parts = [
+            "1. what they told you",
+            "2. their reminders",
+            "3. every day",
+            "4. ",
+        ];
+        for one in told.into_iter().chain(parts) {
+            assert!(words.contains(one), "{words}");
+        }
     }
-    // What they were told the first time stays told.
-    assert!(!asked[8].words.contains("2. "), "{}", asked[8].words);
 }
 
 /// A yes over the question itself is too soon, and nobody has looked then what they were told. So the next yes is

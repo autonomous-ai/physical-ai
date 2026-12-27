@@ -5074,17 +5074,19 @@ impl Answer {
 
     /// What the talk is told to ask them, `ask`, once it is known what `will` be done with their yes, all of
     /// which they have to have been told. `yes`: what they have said to it by now.
-    fn asks_of(&mut self, yes: &Yes, mut will: Vec<String>, ask: Value) -> Value {
-        let too_soon = matches!(yes, Yes::TooSoon);
-        // What they were told before that yes stays told: only the rest is still to tell, and asked about.
-        if too_soon && let (Some(left_out), Some((before, ..))) = (&self.left_out, &self.their_yes)
-        {
-            let before = before.will.as_deref().unwrap_or_default();
-            will.retain(|part| left_out.contains(part) || !before.contains(part));
-        }
-        let ask = match too_soon {
-            true => asked_first::ask_again(ask, &will),
-            false => ask,
+    fn asks_of(&mut self, yes: &Yes, will: Vec<String>, ask: Value) -> Value {
+        let ask = match yes {
+            Yes::TooSoon => {
+                // Only what they weren't told is still to tell. Their next yes is held against all of it
+                // again, by all they were told until then: a part taken for told by mistake is found then.
+                let mut still = will.clone();
+                if let (Some(left_out), Some((before, ..))) = (&self.left_out, &self.their_yes) {
+                    let before = before.will.as_deref().unwrap_or_default();
+                    still.retain(|part| left_out.contains(part) || !before.contains(part));
+                }
+                asked_first::ask_again(ask, &still)
+            }
+            _ => ask,
         };
         if let Some(asked) = &mut self.asks_first {
             asked.will = Some(will);
