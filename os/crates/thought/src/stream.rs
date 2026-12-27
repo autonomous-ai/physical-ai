@@ -3126,6 +3126,13 @@ impl Stream {
     /// The answer of [`Self::fits`], once it has come: the skill it picked, told as an act of the lamp's
     /// own from now on, so that neither a step nor the next question asks for it again.
     fn fit_found(&mut self, now_us: u64, view: &View) -> Option<Out> {
+        // What somebody is saying may take it back, so it waits until they are done. A radio that goes on says nothing
+        // to the lamp.
+        let turn = view.now.turn.map(|(state, _)| state);
+        use pai_msgs::TurnState::{Pausing, Resumed, Speaking};
+        if matches!(turn, Some(Speaking | Pausing | Resumed)) {
+            return None;
+        }
         let asking = self.fitting.as_mut()?;
         let (picked, said) = match asking.fitting.taken(&self.picks, &self.skills.0) {
             crate::fits::Fits::Waits => return None,

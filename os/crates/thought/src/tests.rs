@@ -8272,3 +8272,48 @@ async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_worl
         );
     }
 }
+
+/// A skill is asked for as somebody pauses, and picked as they speak on: "no music tonight" isn't whole yet.
+#[tokio::test]
+async fn no_skill_begins_in_the_middle_of_what_somebody_says() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    let view = |state: &str| {
+        let world = json!({"turn": {"state": state, "since_us": 119_000_000}});
+        View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        }
+    };
+    let out = stream.poll(120_000_000, &view("pausing"), Fresh::default());
+    assert!(!out.iter().any(|out| matches!(out, Out::Fits(_))));
+    // The question is out, and no answer of it was read yet.
+    for _ in 0..50 {
+        if !model.asked().is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+    assert_eq!(model.asked().len(), 1, "asked as they paused");
+    let mid = picked(&mut stream, 120_500_000, &view("resumed"), Fresh::default()).await;
+    assert!(mid.is_empty(), "begun while they speak");
+    let after = picked(&mut stream, 121_000_000, &view("ended"), Fresh::default()).await;
+    assert_eq!(after.len(), 1, "it isn't lost");
+    assert_eq!(model.asked().len(), 1, "nor asked anew");
+}
+
+/// The same, asked and answered while one line goes on.
+#[tokio::test]
+async fn no_skill_begins_when_asked_for_in_the_middle_of_a_line() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (_, mut stream) = Picks::stream(&["sip-of-water"], &[water]);
+    let world = json!({"turn": {"state": "speaking", "since_us": 119_000_000}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        ..awake()
+    };
+    let mid = picked(&mut stream, 120_000_000, &view, Fresh::default()).await;
+    assert!(mid.is_empty(), "begun while they speak");
+}
