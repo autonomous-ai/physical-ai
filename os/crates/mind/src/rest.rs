@@ -20,7 +20,7 @@
 //! - **Not behind a question of the lamp's own** that waits for their yes, or a story would stand between the two.
 use crate::held::squeezed;
 use crate::let_off::{answered, quoted};
-use crate::model::{Ask, Piece};
+use crate::model::{Ask, Model, Piece};
 use crate::{Answer, Line, Mind, Own, Sayer, marks, quiet};
 use serde_json::{Value, json};
 use std::sync::Arc;
