@@ -5602,7 +5602,8 @@ async fn a_stop_or_a_wait_is_an_answer() {
             line_ids: vec!["l-1".into()],
             ..Fresh::default()
         };
-        let verdict = json!({"line": "l-1", "called": {"open": false}, "at_us": 9_500_000, "settled": true, "kind": kind});
+        let verdict = json!({"line": "l-1", "called": {"open": false}, "waited_ms": 500, "at_us": 9_500_000,
+            "settled": true, "kind": kind});
         quiet.judged(serde_json::from_value(verdict).unwrap());
         assert!(!told(20_000_000, quiet).await, "{kind}");
     }
