@@ -199,8 +199,10 @@ fn on(places: &[String]) -> Value {
     };
     let description = format!(
         "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
-         their files, windows or programs.{choice} If they name a computer, copy its name as said, \
-         even if unlisted. Never substitute another one. Use \"robot\" for yourself and an empty string \
+         their files, windows or programs. 'My laptop', 'my Mac' and 'the computer' describe a \
+         computer without naming it. Use its listed name when there is only one.{choice} If they \
+         give a specific name such as 'Travel Mac', copy that name as said even if unlisted. \
+         Never substitute another one. Use \"robot\" for yourself and an empty string \
          only when no destination was specified.",
         computers.join(", ")
     );
@@ -252,6 +254,9 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
             on["description"].as_str().unwrap().starts_with(begins),
             "{on}"
         );
+        let description = on["description"].as_str().unwrap();
+        assert!(description.contains("without naming it"));
+        assert!(description.contains("even if unlisted"));
         assert_eq!(start["parameters"]["required"], json!(["task", "on"]));
         assert!(
             start["description"]

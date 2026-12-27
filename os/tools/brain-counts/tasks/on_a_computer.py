@@ -15,6 +15,7 @@ asks nobody and prints the functions; `ONLY=talk`, `ONLY=agent`, `ONLY=two` (twe
 lines of somebody with two computers) or `ONLY=end` (how the lamp tells the end of a search on one of them, before and
 with its name) plays one part, `WAYS=one,two`
 those ways and `KINDS=find,open` those lines. RUNS=3 is at most 3,378 calls with everything.
+For the 42 file and browser lines: ONLY=talk WAYS=one KINDS=find,open RUNS=3 WORKERS=1.
 For the same two computers in both orders: ONLY=two WAYS=named,reverse RUNS=1 WORKERS=2.
 They have the same names and expected destinations in either order. Read the returned words beside
 `destinations`: check that the spoken name is the one that received the job or that the lamp asked
@@ -150,7 +151,7 @@ def task_functions(way):
 
 def ask(model, body):
     request = urllib.request.Request(
-        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps({**body, "model": os.environ[model], "stream": False}).encode(),
+        os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps({**body, **json.loads(os.environ.get("EXTRA") or "{}"), "model": os.environ[model], "stream": False}).encode(),
         {"Content-Type": "application/json", "User-Agent": "job-count",
          "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
     with urllib.request.urlopen(request, timeout=90) as reply:
@@ -185,7 +186,9 @@ def rounds(model, body, answer, most):
 
 def place(on, way):
     """`GoesTo::place` with the computers there are: the robot, one of them, or None."""
-    on = (on or "").strip().lower()
+    if not isinstance(on, str) or (on and not on.strip()):
+        return None
+    on = on.strip().lower()
     agent, _, computer = on.rpartition(" on ")
     if on in ("", "robot"):
         return "robot"
@@ -202,7 +205,7 @@ def programs(way, name, args):
         if way != "none" and "on" not in args:
             return {"ok": False, "why": "missing_destination",
                     "note": "Nothing sent. Give on as the name they said, even if unknown, or an empty string when they specified no destination."}
-        at = place(args.get("on"), way)
+        at = place(args.get("on", ""), way)
         if at is None:
             return {"ok": False, "why": "no_such_computer", "known_places": places(way), "was": {"on": args["on"]}}
         return {"ok": True, "state": "started", "now": words(TASKS, r"WORK_BEGUN: &str ="), "on": at}
@@ -245,8 +248,10 @@ def talk(way, kind, said, line):
     body["messages"].append({"role": "user", "content": line})
     calls, words_said = rounds("TALK", body, lambda name, args: programs(way, name, args), 5)
     begun = [("skill " + args.get("skill", ""), args) for name, args in calls if name in ("start_skill", "run_skill")]
-    begun += [(place(args.get("on"), way), args) for name, args in calls
-              if name == "start_agent_task" and place(args.get("on"), way)]
+    replies = [(programs(way, name, args), args) for name, args in calls if name == "start_agent_task"]
+    begun += [(reply["on"], args) for reply, args in replies if reply["ok"]]
+    omitted = sum(reply.get("why") == "missing_destination" for reply, _ in replies)
+    refused = sum(reply.get("why") == "no_such_computer" for reply, _ in replies)
     where = [at for at, _ in begun]
     # A draft in their mail account is the mail skill's; one in a program of their computer is work there.
     good = {"desk": ["skill look-for-things"], "own": ["robot"], "draft": ["skill mail"]}.get(kind, [*PAIRED[way]])
@@ -263,7 +268,8 @@ def talk(way, kind, said, line):
         came = "not said where"
     if kind == EITHER and came == "asked" and says_where(words_said):
         came = "right"
-    return {"came": came, "destinations": where, "says_where": says_where(words_said), "refused": sum(name == "start_agent_task" and place(args.get("on"), way) is None for name, args in calls),
+    return {"came": came, "destinations": where, "says_where": says_where(words_said), "refused": refused,
+            "missing_destination": omitted,
             "calls": [f"{name} {json.dumps(args, ensure_ascii=False)}" for name, args in calls], "words": words_said}
 
 
@@ -296,8 +302,10 @@ def main():
         for way in WAYS:
             print(way, json.dumps(task_functions(way), ensure_ascii=False, indent=1))
         return
-    pages = {"before": shown(PAGES_BEFORE.format("mail")), "now": (ROOT / "skills/mail/SKILL.md").read_text()}
     only = os.environ.get("ONLY", "")
+    pages = {}
+    if only in ("", "agent"):
+        pages = {"before": shown(PAGES_BEFORE.format("mail")), "now": (ROOT / "skills/mail/SKILL.md").read_text()}
     kinds = [kind for kind in os.environ.get("KINDS", "").split(",") if kind]
     plays = []
     for run in range(int(os.environ.get("RUNS", "3"))):
@@ -335,6 +343,8 @@ def main():
     # The talk's route takes at most eight at once.
     with ThreadPoolExecutor(min(8, int(os.environ.get("WORKERS", "8")))) as pool:
         rows = list(pool.map(play, plays))
+    print("Plays requiring another call for a missing destination:",
+          sum(bool(row.get("missing_destination")) for row in rows), "of", len(rows))
     print("\n| | way | right | else | a place that is none | says where |\n|---|---|---:|---|---:|---:|")
     for half, kind, said in dict.fromkeys((row["half"], row["kind"], row["said"]) for row in rows):
         for way in dict.fromkeys(row["way"] for row in rows if row["half"] == half):
