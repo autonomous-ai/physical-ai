@@ -375,6 +375,7 @@ SCENES = {
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
     # The skills of its cases, beside those every lamp has, as if their owner had put them on.
     "made-moments": dict(made="moments", at="10:00", speed=1, run=LOOP + ("--settings",)),
+    "made-asked-moves": dict(made="asked-moves", at="10:00", speed=1, run=LOOP),
     "made-room": dict(made="room", at="10:00", speed=1, run=LOOP),
     "made-room-night": dict(made="room", at="02:10", speed=1, run=LOOP),
     "made-skills": dict(made="skills", at="10:00", speed=1, installs=True, run=LOOP),

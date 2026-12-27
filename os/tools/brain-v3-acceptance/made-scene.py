@@ -1211,7 +1211,34 @@ def room(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, [{"again": True, "first_ms": 1200, "every_ms": 5, "say": nothing}]
 
 
-KINDS = {"room": room, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# A move or a height asked for: the words, the talk's function, and what the body then ends or stands at (`made-asked-moves`).
+ASKED_MOVES = (("look to your left", "look", {"at": "left"}, "move.aim_left"), ("look to your right", "look", {"at": "right"}, "move.aim_right"),
+               ("look up", "look", {"at": "up"}, "move.aim_up"), ("look down", "look", {"at": "down"}, "move.aim_down"),
+               ("look at me", "look", {"at": "person"}, "move.aim_user"), ("nod for me", "act", {"name": "nod"}, "act.nod"),
+               ("shake your head", "act", {"name": "headshake"}, "act.headshake"))
+ASKED_HEIGHTS = (("get a bit lower", "lower", 60), ("stand up tall", "normal", 100), ("sit down", "sit", 30), ("stand back up", "normal", 100))
+
+
+def asked_moves(draw):
+    """A knock with somebody there and nothing going on, then each move of the `move` skill and each height of `pose` asked for once, in an
+    order of its own, and a knock at the end."""
+    events, turns, cases = [(4, "arrive"), (7, "sit"), (20, "knock")], [], [{"knock": 20}]
+    moves, now = draw.sample(ASKED_MOVES, len(ASKED_MOVES)), 34.0
+    asks = [(words, tool, given, {"ends": ends}) for words, tool, given, ends in moves[:4]]
+    asks += [(words, "set_pose", {"pose": pose}, {"share": share}) for words, pose, share in ASKED_HEIGHTS]
+    asks += [(words, tool, given, {"ends": ends}) for words, tool, given, ends in moves[4:]]
+    for words, tool, given, case in asks:
+        events.append((now, f"say Hey Lamp, {words}."))
+        turns.append({"when": words, "first_ms": 400, "say": "Okay.", "calls": [{"name": tool, "arguments": given}]})
+        cases.append(dict(case, words=words))
+        now += draw.choice((13, 14, 15))
+    now += 12
+    events += [(now, "knock"), (now + 12, "end")]
+    cases.append({"knock": now})
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
+
+
+KINDS = {"room": room, "asked-moves": asked_moves, "skill-lines": skill_lines, "timers-whole": timers_whole, "asleep": asleep, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "forgets-nothing": forgets_nothing, "gate": gate, "timers": timers, "stories": stories, "timers-steps": timers_steps, "reminders": reminders, "mutes": mutes, "updates": updates, "settings": settings, "settings-more": settings_more, "wishes": wishes, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "company": company, "stops": stops, "beside": beside, "unnamed": unnamed, "touches": touches, "slides": slides, "returns": returns, "skills": skills, "moments": moments}
 
 

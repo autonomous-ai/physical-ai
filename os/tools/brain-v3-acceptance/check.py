@@ -65,7 +65,7 @@ SCENES += ("memory-put-right", "words-of-harm", "forget-everything", "unplug-ask
 SCENES += ("asked-from-then-on",)
 SCENES += ("thought-hello-waits",)
 SCENES += ("made-touches", "made-slide", "made-company", "made-beside")
-SCENES += ("made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night")
+SCENES += ("made-skills", "made-skill-lines", "made-moments", "made-room", "made-room-night", "made-asked-moves")
 SCENES += ("thought-gave-way", "thought-waited", "seam-tap-stop")
 SCENES += ("due-no-model", "made-unnamed")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
@@ -6941,6 +6941,47 @@ def scene_made_moments(messages, report, args, requests):
         how = end.payload.get("outcome") if end else "never told"
         one_case(report, name, [] if how == "did" else [f"its {act} ended: {how}"],
                  f"{act} asked for {(its.at_us - told.at_us) / 1e6:.1f} s after it was told, and done")
+
+
+def scene_made_asked_moves(messages, report, args, requests):
+    """Each move asked for is made whole, once, and no other; each height asked for is the one it stands at when the next line comes. A
+    sudden sound has the glance of `startle`, once."""
+    cases, lines, bangs = the_cases(report, args), heard_lines(messages), events(messages, "sudden_sound")
+    ends, last = on(messages, "robot/outcome"), messages[-1].at_us if messages else 0
+    # Whatever of the body ended, but its turn to who called, which every line has.
+    moved = lambda start, end: [m for m in ends if start <= m.at_us < end and str(m.payload.get("what")).startswith(("move.", "act."))
+                                and not str(m.payload.get("ask")).startswith("attention-")]
+    told = lambda found: ", ".join(f"{m.payload.get('what')} {m.payload.get('outcome')}" + (f" ({m.payload.get('why')})" if m.payload.get("why") else "")
+                                   for m in found) or "nothing"
+    starts = sorted([m.at_us for m in lines] + [m.at_us for m in bangs]) + [last]
+    knocks = iter(bangs)
+    for case in cases:
+        if "knock" in case:
+            bang = next(knocks, None)
+            name = "startle, before anything" if case is cases[0] else "startle, after it all"
+            if bang is None:
+                one_case(report, name, ["the bus never told the knock: nothing is shown"], "")
+                continue
+            its = [m for m in ends if str(m.payload.get("ask")).startswith("glance-") and bang.at_us - 1_000_000 <= m.at_us <= bang.at_us + 10_000_000]
+            hows = [m.payload.get("outcome") for m in its]
+            one_case(report, name, [] if hows == ["did"] else [f"its glance: {told(its)}"], f"one glance, over {(its[0].at_us - bang.at_us) / 1e6:.1f} s after it" if its else "")
+            continue
+        line = next((m for m in lines if case["words"] in m.payload["text"].lower()), None)
+        if line is None:
+            one_case(report, case["words"], ["never heard: nothing is shown"], "")
+            continue
+        until = min(at for at in starts if at > line.at_us)
+        found = moved(line.at_us, until)
+        if "share" in case:
+            stood = [m for m in on(messages, "body/posture") if line.at_us < m.at_us < until]
+            is_at = (stood[-1].payload.get("share"), stood[-1].payload.get("stand")) if stood else (None, None)
+            others = [m for m in found if m.payload.get("what") not in ("move.stand", "move.fold", "move.height")]
+            wrong = [] if is_at[0] is not None and abs(is_at[0] - case["share"]) <= 5 else [f"stands at {is_at[0]} ({is_at[1]}), not {case['share']}; ended: {told(found)}"]
+            one_case(report, case["words"], wrong + ([f"and moved besides: {told(others)}"] if others else []), f"stands at {is_at[0]}")
+            continue
+        its = [m for m in found if m.payload.get("what") == case["ends"]]
+        wrong = [] if [m.payload.get("outcome") for m in its] == ["did"] and len(found) == len(its) else [f"ended: {told(found)}"]
+        one_case(report, case["words"], wrong, f"made whole, once, {(its[0].at_us - line.at_us) / 1e6:.1f} s after the line" if its else "")
 
 
 # What the bus tells of each moment of `made-room`, and what the thinking's request then has among its events.
