@@ -84,12 +84,7 @@ pub(crate) fn explained(percent: u8) -> bool {
 /// How much the canceller leaves of the echo, by energy, where a person is kept in it and nobody speaks: a 64th, 18 dB
 /// under it. Between a 256th and a 16th the lamp's name was heard equally often over its voice, and its own words were
 /// taken for it equally often (docs/hear-and-speak.md).
-const LEFT_OF_ECHO: f64 = 1.0 / 64.0;
-
-/// So little is `left` of the echo that nobody spoke over it.
-pub(crate) fn taken_out(left: f64) -> bool {
-    left <= LEFT_OF_ECHO
-}
+pub(crate) const LEFT_OF_ECHO: f64 = 1.0 / 64.0;
 
 fn own_by(hearing: &Hearing, evidence: &EchoEvidence) -> Option<bool> {
     match hearing.heard(1.0, evidence) {

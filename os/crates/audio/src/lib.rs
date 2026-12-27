@@ -313,11 +313,11 @@ impl EchoProcessor {
 
     /// The same of the block [`Self::over_voice`] gives, asked of what is left in that one. [`Self::whose`] asks what most of
     /// the microphone is, and under a louder voice of the lamp's that is the lamp's with a person there as well. Here a
-    /// person is kept: as long as next to nothing is left of the echo, nobody spoke ([`duplex::taken_out`]). Where the
-    /// echo's place isn't known, as [`Self::whose`] says.
+    /// person is kept: as long as next to nothing is left of the echo, nobody spoke. Where the echo's place isn't known, as
+    /// [`Self::whose`] says.
     pub fn whose_kept(&self) -> Option<bool> {
-        match self.observer.left_of_echo() {
-            Some(left) => Some(duplex::taken_out(left)),
+        match self.observer.leaves_more(duplex::LEFT_OF_ECHO) {
+            Some(more) => Some(!more),
             None => self.whose(),
         }
     }

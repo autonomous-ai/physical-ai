@@ -11,6 +11,9 @@ pub struct MicrophoneSound {
     pub audio: Audio,
     /// Whether what is left in the block after the canceller is the lamp's own sound. Absent: not known.
     /// It tells whose a sound would be, never that anybody spoke.
+    /// Each topic says it of its own sound. In `mic2/audio` a person under the lamp's voice is gone, and it is asked of what most
+    /// of the microphone is; in `mic2/over_voice` they are kept, and it is asked of what is left beside the echo. So a line is
+    /// opened by the first, and a word somebody knows is looked for by the second.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<bool>,
 }

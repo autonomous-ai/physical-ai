@@ -401,14 +401,15 @@ impl EchoObserver {
         self.kept.push(reduced);
     }
 
-    /// How much is left where a person is kept, of as much as the lamp's own sound is in the microphone at that moment, by
-    /// energy over the last 120 ms. The render at its place says how much that is, with a person in it as well. None: no
-    /// such place is known.
-    pub fn left_of_echo(&self) -> Option<f64> {
-        let echo = self.latest?.echo?;
-        let share = echo.capture_explained.max(self.explains_the_newest());
-        let echo = self.raw.energy() * f64::from(share) / 100.0;
-        (echo > 0.0).then(|| self.kept.energy() / echo)
+    /// Whether what is left where a person is kept is more than `most` of the lamp's own sound in the microphone at that
+    /// moment, by energy over the last 120 ms. The render at its place says how much that is, with a person in it as well;
+    /// in the moment the echo moves it is looked for at every delay ([`Self::explains_the_newest`]), where that can change
+    /// the answer. None: no place is known.
+    pub fn leaves_more(&self, most: f64) -> Option<bool> {
+        let explained = self.latest?.echo?.capture_explained;
+        let (kept, raw) = (self.kept.energy(), self.raw.energy());
+        let more = |share: u8| kept > raw * f64::from(share) / 100.0 * most;
+        Some(more(explained) && (more(100) || more(explained.max(self.explains_the_newest()))))
     }
 
     /// Percent of the newest 60 ms of the microphone, before cancellation, that the render explains at the delay where
