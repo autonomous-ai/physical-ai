@@ -7416,6 +7416,13 @@ async fn what_is_said_of_a_deed_is_heard_once_it_is_done() {
             let told = format!("{:?}", model.asked()[1].messages);
             assert!(!told.contains("Ten minutes."), "{told}");
         }
+        // Nor does it stand in the call that the next lines are told of, heard or not: the answer's own words are there.
+        let did = mind.held.did_for(&["l-71".to_owned()]);
+        assert_eq!(did.len(), 2);
+        assert!(
+            did.iter().all(|(call, _)| call.args["say"].is_null()),
+            "{did:?}"
+        );
     }
 }
 

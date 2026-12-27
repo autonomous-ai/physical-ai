@@ -2628,7 +2628,9 @@ impl Mind {
             // All of them: with only four taken, "cancel all of them" left the fifth timer running, and
             // the words before the calls had said they were gone.
             let mut asked = calls;
-            // What they hear of each deed once it is done ([`once_done`]), unless the model has just said something.
+            // What they hear of each deed once it is done ([`once_done`]), unless the model has just said something. It never
+            // goes back into the call as that is told from here on: what was heard of it stands in the answer's own words,
+            // cut where they were cut, and the rest would pass for said (Bench M2 (b), 27 Dec).
             let says = once_done::taken(&mut asked, &settings);
             let wrote = !answer.text[told..].trim().is_empty();
             let calls: Vec<Call> = asked
@@ -2667,10 +2669,6 @@ impl Mind {
             } else {
                 once_done::true_now(&says, &calls, &results)
             };
-            // What nobody hears isn't in the call as it is told from here on, or it would pass for said.
-            for &at in &heard {
-                asked[at].args[once_done::SAY] = serde_json::json!(says[at]);
-            }
             for act in &mut answer.acts[before..] {
                 act.looked_back = looks;
             }
