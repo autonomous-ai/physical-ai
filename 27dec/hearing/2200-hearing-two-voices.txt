@@ -1,0 +1,25 @@
+6 of 6 runs have lines
+
+| by the bus alone | |
+|---|---:|
+| called lines | 190 |
+| in which the mind was asked whose words | 5 |
+| questions | 14 |
+| told which words are the caller's | 1 |
+| they may go on | 13 |
+| nobody can say | 0 |
+| no answer seen | 0 |
+
+| another's words in a called line, as it was over | lines | words, all together | the mind was asked in it |
+|---|---:|---:|---:|
+| none | 113 | 0 | 0 |
+| before | 17 | 80 | 1 |
+| behind | 7 | 25 | 1 |
+| before and behind | 5 | 43 | 1 |
+| not placed | 48 | | |
+
+| `caller_words`, each question | asked | right | loses the caller's | keeps another's | not cut |
+|---|---:|---:|---:|---:|---:|
+| somebody else behind them | 5 | 0 | 0 | 0 | 5 |
+| only the caller, up to here | 1 | 0 | 0 | 0 | 1 |
+| not placed | 8 | | | | |
