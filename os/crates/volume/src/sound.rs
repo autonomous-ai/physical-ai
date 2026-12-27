@@ -61,6 +61,8 @@ pub struct Volume<M> {
     mixer: M,
     evidence: Reporter,
     pending_effect: Option<RawEffect>,
+    /// Both endpoints of the last operation, in the user's scale. Never filled from heard_raw.
+    measured: Option<(u8, u8)>,
     /// The product's ceiling, never replaced by a temporary limit.
     product_ceiling: u8,
     /// A temporary raw ceiling, independent of the person's volume.
@@ -132,6 +134,7 @@ impl<M: Mixer> Volume<M> {
             mixer,
             evidence: Reporter::default(),
             pending_effect: None,
+            measured: None,
             product_ceiling: ceiling.clamp(1, 100),
             limit: None,
             before_mute: None,
@@ -158,10 +161,10 @@ impl<M: Mixer> Volume<M> {
         absolute: bool,
         action: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        if !self.evidence.enabled() {
-            return action(self);
-        }
-        let ticket = self.evidence.begin(ActionEffectKind::Volume, origin);
+        let ticket = self
+            .evidence
+            .enabled()
+            .then(|| self.evidence.begin(ActionEffectKind::Volume, origin));
         let mut raw = RawEffect::default();
         if absolute {
             let before = self.mixer.diagnostic_get().ok().filter(|raw| *raw <= 100);
@@ -174,8 +177,18 @@ impl<M: Mixer> Volume<M> {
             .pending_effect
             .take()
             .expect("volume observation is scoped");
-        ticket.finish(raw.effect(origin));
+        self.measured = raw
+            .before
+            .zip(raw.after)
+            .map(|(a, b)| (self.level_at(a).volume, self.level_at(b).volume));
+        if let Some(ticket) = ticket {
+            ticket.finish(raw.effect(origin));
+        }
         result
+    }
+
+    pub(crate) fn measured(&self) -> Option<(u8, u8)> {
+        self.measured
     }
 
     /// Each level a person's change leaves is told to `keeper`, and each mute
@@ -760,6 +773,10 @@ pub(crate) mod tests {
         pub writes: Vec<u8>,
     }
     impl Mixer for Fake {
+        fn diagnostic_get(&mut self) -> io::Result<u8> {
+            self.get()
+        }
+
         fn get(&mut self) -> io::Result<u8> {
             if self.unreadable {
                 return Err(io::Error::other("unreadable"));

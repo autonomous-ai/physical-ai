@@ -57,10 +57,10 @@ pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
     }
     let now = &reply["result"]["level"]["volume"];
     let mut result = json!({"name": pai_msgs::VOLUME, "value": now});
+    if reply["result"]["already"] == true || before.is_some_and(|was| *now == was) {
+        result["already"] = json!(true);
+    }
     if let Some(before) = before {
-        if *now == before {
-            result["already"] = json!(true);
-        }
         if let Some(now) = now.as_u64() {
             change(before, now as u8).beside(&mut result);
         }
@@ -140,9 +140,8 @@ pub fn call<M: Mixer>(sound: &mut Option<Volume<M>>, name: &str, args: &Value) -
         },
         "volume_to" => match args["volume"].as_u64().filter(|share| *share <= 100) {
             Some(share) => {
-                let before = volume.heard();
                 let now = volume.to_share(share as u8);
-                let same = now.as_ref().ok() == before.as_ref();
+                let same = volume.measured().is_some_and(|(was, now)| was == now);
                 return marked(numbers(now), same);
             }
             None => return refused("volume must be a whole number from 0 to 100"),
