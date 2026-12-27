@@ -7091,9 +7091,8 @@ async fn work_for_now_and_once_more_later_has_each_part_with_its_owner() {
     ];
     let mut got = schedule_has(later);
     got["item"]["request_id"] = json!(ids[1]);
-    let mut replies = stage.replies.lock().unwrap();
-    replies.insert(acts::SCHEDULE_CALL.name, Ok(got));
-    drop(replies);
+    let service = acts::SCHEDULE_CALL.name;
+    stage.replies.lock().unwrap().insert(service, Ok(got));
     room.world.lock().unwrap().as_mut().unwrap()["self"]["tasks"][0]["ask"] = json!(ids[0]);
     let due = yours_due(1);
     let on = tokio::runtime::Handle::current();
