@@ -46,8 +46,8 @@ def without_the_scenes_answers(system, asked_before):
     """Takes the scene's "Mm." out, each with the question it was said to."""
     out = []
     for line in system.split("\n"):
-        ours = any(question.lower() in line.lower() for question in asked_before)
-        if ours and ("answered then: Mm." in line or re.match(r"- .*said.*: \"", line)) or re.match(r'- .*you said: "Mm\."', line):
+        # Memory tells either the answer or that `recall` has it, by the build: the question goes in both.
+        if any(question.lower() in line.lower() for question in asked_before) or re.match(r'- .*you said: "Mm\."', line):
             continue
         out.append(line)
     return "\n".join(out)
@@ -153,8 +153,7 @@ def main():
     rows = [row for folder in args.plays for row in cases(folder)]
     if args.dry:
         sizes = [len(json.dumps(row["body"], ensure_ascii=False)) for row in rows]
-        left = sum("Mm." in row["body"]["messages"][0]["content"] for row in rows)
-        print(f"{len(rows)} requests, {max(sizes)} characters at most (functions with them); the scene's answer is left in {left}")
+        print(f"{len(rows)} requests, {max(sizes)} characters at most (functions with them)")
         print(json.dumps(rows[0]["body"]["messages"][1:], ensure_ascii=False))
         for row in rows:
             print(f"{row['case']:5} {row['kind']:32} {row['asked']} -> {row['want']}")
