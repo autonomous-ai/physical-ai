@@ -167,6 +167,9 @@ pub const WARM_AFTER: Duration = Duration::from_secs(20);
 pub const THERE_AFTER: Duration = Duration::from_secs(1);
 /// The most the ping's answer is waited for: then the connection is gone, whatever the model does.
 pub const THERE_WITHIN: Duration = Duration::from_secs(2);
+/// The most tokens DeepSeek's chat takes as an answer's length, as `pai-cloud` says it
+/// (`hermes_llm::messages::MOST_TOKENS`): it refuses a question that names more.
+const MOST_TAKEN: u32 = 8_192;
 /// The most bytes of one line of an answer's stream: past it, it is none that ends.
 const MOST_LINE_BYTES: usize = 1 << 20;
 /// What [`Piece::Failed`] says of an answer that was longer than it can be.
@@ -924,7 +927,9 @@ impl ChatModel {
         let mut body = self.route.extra.clone();
         body.insert("model".into(), json!(self.route.model));
         body.insert("stream".into(), json!(true));
-        if let (true, Some(most)) = (self.told_the_most, ask.most) {
+        // A length past what a service takes at all is refused, with the question: such an answer is held to it here alone.
+        let most = ask.most.filter(|most| *most <= MOST_TAKEN);
+        if let (true, Some(most)) = (self.told_the_most, most) {
             body.entry("max_tokens").or_insert(json!(most));
         }
         let (messages, tools) = self.in_its_names(ask);
@@ -1386,6 +1391,8 @@ impl Model for ChatModel {
                 if too_long || partial.len() > MOST_LINE_BYTES {
                     tell(tokens.take(), began_ms);
                     eprintln!("pai-mind: an ask's answer was {TOO_LONG}, and is none: {sizes}");
+                    // Closed before another is asked: it would go on beside that one's answer.
+                    drop(response);
                     if !handed_on {
                         return own.gives_way(ask, TOO_LONG.into(), taken, tx).await;
                     }

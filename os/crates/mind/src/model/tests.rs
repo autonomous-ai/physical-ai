@@ -772,6 +772,9 @@ fn only_the_lamps_own_service_is_told_how_long_an_answer_can_be() {
         model.body(&asked)["max_tokens"],
         json!(THOUGHT_ABOUT + A_WORD)
     );
+    // More than the service takes: it would refuse the question.
+    let talk = Ask::line("s", WORDS, Vec::new()).of("a test", A_TALK);
+    assert_eq!(model.body(&talk).get("max_tokens"), None);
     let unsaid = Ask::line("s", WORDS, Vec::new());
     assert_eq!(model.body(&unsaid).get("max_tokens"), None);
 }

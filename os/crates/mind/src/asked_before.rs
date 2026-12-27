@@ -420,7 +420,7 @@ impl Mind {
     /// The model's answer to a small question, or none by `until`.
     async fn small_answer(&self, question: &str, asked: String, until: Instant) -> Option<String> {
         let ask = Ask::line(question.trim_end(), &asked, Vec::new())
-            .of("whether it was asked before", A_WORD);
+            .of("a small one before its own words", A_WORD);
         let mut pieces = self.model.ask(ask);
         let whole = async {
             let mut text = String::new();
