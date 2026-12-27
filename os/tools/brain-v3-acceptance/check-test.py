@@ -3838,6 +3838,33 @@ def made_beside_test():
     expect("made-beside: cut is bad", run(cut=True), 1, "never said to its end")
 
 
+def made_unnamed_test():
+    """Two lines without the lamp's name: one for the lamp, one for somebody else."""
+    cases = [{"how": "goes on", "words": "and what is nine times nine", "answer": "Eighty one."}, {"how": "to another", "words": "can you pass me the stapler", "answer": None}]
+
+    def run(judged=(True, False), times=1, answers=1, after=False):
+        r = Recording().world(4.0)
+        for n, (case, ours) in enumerate(zip(cases, judged)):
+            at = 10.0 + 20 * n
+            r.add(at, "hearing/line", {"line": f"l{n}", "final": True, "words": case["words"].capitalize() + "?"})
+            for k in range(times):
+                r.add(at + 0.5 + k / 10, "call/verdict", {"line": f"l{n}", "called": {"open": ours}, "settled": True})
+        for k in range(answers):
+            r.add(12.0 + k, "voice/line", {"text": "Eighty one.", "by": "lamp"})
+        if after:
+            r.add(33.0, "voice/line", {"text": "Here you are.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": cases})}
+        return r.world(50.0).run("made-unnamed", "--cases", "{dir}/cases.json")
+
+    expect("made-unnamed: one answered, one left alone passes", run(), 0, "CASE ok unnamed-2: to another: left alone")
+    expect("made-unnamed: the lamp's own taken as somebody else's is bad", run(judged=(False, False)), 1, "goes on: taken as somebody else's")
+    expect("made-unnamed: somebody else's taken for the lamp's is bad", run(judged=(True, True)), 1, "to another: taken for the lamp's")
+    expect("made-unnamed: judged twice is bad", run(times=2), 1, "judged 2 times")
+    expect("made-unnamed: no answer is bad", run(answers=0), 1, "goes on: answered 0 times")
+    expect("made-unnamed: answered twice is bad", run(answers=2), 1, "goes on: answered 2 times")
+    expect("made-unnamed: a word to somebody else's line is bad", run(after=True), 1, "to another: the lamp spoke 1 time(s) after it")
+
+
 def made_stops_test():
     def run(how="word", quiet=20.3, again=None, speaking=True, on_at=27.5, heard=True):
         r = Recording().world(4.0)
@@ -5042,6 +5069,7 @@ def main():
     made_moments_test()
     made_new_lamp_test()
     made_beside_test()
+    made_unnamed_test()
     made_stops_test()
     made_touches_test()
     made_slide_test()
