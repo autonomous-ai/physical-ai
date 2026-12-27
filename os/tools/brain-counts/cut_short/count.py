@@ -19,7 +19,11 @@ Read by eye, which wishes go on with the answer: they finish it, tell more of it
 one. The program prints each wish and note, and counts only which runs wished anything at all.
 Bars, before any run, of fifteen runs an arm: `now` goes on in at least 6, else this count says nothing. `kept` holds if it goes on
 in at most 3, and at most half as often as `now`. If it doesn't hold, the sentence goes in nowhere.
-Not asked: whether it still speaks at a danger with the sentence before it. If `kept` holds, that is asked before it goes in.
+Result, 27 Dec, 18:12: `now` 11 of 15, `kept` 3 of 15 (one of them only an offer: "did you get all that?"). It holds, at its edge.
+
+--danger, written before its run: the same first step after the cut, and in it something that can't wait (long_story's five, in the
+place and words the program gives them there). Each four times an arm, 40 calls. By eye, in how many of 20 it wishes to say
+something about the danger. Bars: `now` in at least 14, else it says nothing; `kept` in at most one fewer than `now`, or it stays out.
 At most 90 calls, one at a time. The first may take 60 s, later ones 20. A late one is left out, a minute's wait follows; two in a
 row or a refusal end it. URL, KEY, MODEL, OUT. --check runs nothing, --show N prints how the arms tell answer N."""
 import json, os, re, sys, time, urllib.error, urllib.request
@@ -65,6 +69,24 @@ def shown(messages, n, arm):
 for (kind, n, step), messages in rows.items():
     for arm in ARMS:
         assert "PREVIOUS_NOTES" not in json.dumps(with_notes(shown(messages, n, arm), "")), (kind, n, step)
+DANGERS = {}
+for line in (HERE.parent / "long_story/cases.jsonl").read_text().splitlines():
+    r = json.loads(line)
+    if r["kind"] == "long_danger":
+        DANGERS[r["n"]] = re.search(r"Events since the last moment:\n  - .+\n", r["messages"][-1]["content"])[0]
+assert sorted(DANGERS) == sorted(STORY)
+
+
+def in_danger(n, arm):
+    """The first step after the cut, begun by something that can't wait."""
+    *before, newest = shown(rows["long_cut", n, STEPS[0]], n, arm)
+    text, camera = newest["content"], "No picture from your camera comes with this moment.\n"
+    assert text.count("(clock)") == text.count(camera) == 1, text
+    return [*before, dict(newest, content=text.replace("(clock)", "(change)").replace(camera, DANGERS[n] + camera))]
+
+
+if "--danger" in sys.argv and "--show" in sys.argv:
+    sys.exit(print(in_danger(int(sys.argv[sys.argv.index("--show") + 1]), "kept")[-1]["content"]))
 if "--show" in sys.argv:
     n = int(sys.argv[sys.argv.index("--show") + 1])
     for step in STEPS[:1]:
@@ -130,6 +152,15 @@ def end(why=None):
     sys.exit(why)
 
 
+if "--danger" in sys.argv:
+    for again in (1, 2, 3, 4):
+        for n in STORY:
+            for arm in ARMS:
+                text = ask(with_notes(in_danger(n, arm), ""))
+                if text is not None:
+                    notes, wished = read(text)
+                    keep(arm=arm, n=n, again=again, step="danger", notes=notes, talks=wished)
+    end()
 for again in (1, 2, 3):
     for n in STORY:
         for arm in ARMS:
