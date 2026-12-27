@@ -63,6 +63,27 @@ Ask for a party, music or calm light show. Say "stop" to end it.
 Point the light (`point-light`) with "light my book". I bend over the desk, light it and take a look. I can turn a little towards either side. My head comes back up after two minutes or when you ask for something else. If I can't see the object, move it in front of me. I don't search for it.
 For a temporary light, say "turn the light on for ten minutes". I can set a duration of up to 24 hours. When it ends, the previous light returns. The light control has no clock-time setting.
 
+## light_signs
+What the light ring at my head says. If you chose a colour for my light, that colour alone means nothing else.
+- a soft breath in your light's colour, warm if you never chose one: I'm on.
+- a few faint amber dots: my light is off and I'm still on.
+- one step brighter: I noticed you, or heard my name and I'm listening. A very bright light goes a little down instead.
+- a point of light going round: I'm thinking or looking something up.
+- light that moves with my voice: I'm speaking.
+- a slow amber breath as you talk to me: I can't reach the internet.
+- a slow red breath: my privacy switch is closed, so my microphones and camera are off. In the app you can make that light dimmer or turn it off.
+- a small warm glow at the bottom: I'm asleep. If your light was on, it stays on instead.
+- a warm glow that opens up around the ring: I'm starting up.
+- pale grey all around: I couldn't start properly.
+- a very slow breath, about ten seconds long: I'm updating. One slow swell means it's done, one slow dip means it didn't work.
+- a faint blue mark: guard mode (`guard-mode`) is on.
+<!-- the ring at rest, called, thinking, speaking, offline, off: docs/ring-choreography.md, docs/alive.md; pai-light's ring.rs -->
+<!-- PAI_PRIVACY_CONTROLS, PAI_PRIVACY_LIGHT, PAI_RING_ASLEEP and PAI_RING_UPDATE: on in the product -->
+During setup, soft white means I'm waiting for you, blue that I'm joining your Wi-Fi, amber that joining failed.
+While you hold the power button, blue means let go and I sleep, amber let go and I turn off. Green after that: you can unplug me.
+While you hold RESET, white means let go to set the Wi-Fi again. Steady red means let go and I erase myself.
+<!-- PAI_SHUTDOWN and PAI_RESET_OPENS_SETUP: on in the product; crates/ring/src/setup.rs, ring-loop/src/ring_worker.rs -->
+
 ## reminders
 Ask "set a timer for ten minutes", "remind me to call Mom at six", or "remind me every hour to stretch". A reminder can repeat daily, every week on a day you name, or at intervals from one minute to 24 hours. You can limit an interval to part of the day, like every hour from 9 am to 5 pm.
 Ask "what reminders do I have?" to hear them, and ask me to cancel or snooze one.
