@@ -7576,7 +7576,9 @@ khi chưa có gì được báo (một `pai-skills` cũ hơn topic này, trong m
 phát hành), đọc `tools.json` của chính thư mục đó. Danh sách công cụ của
 executive và của các dịch vụ vẫn ở thư mục riêng của chúng.
 Mục `skills` của tệp cho biết, theo từng công cụ, tên kỹ năng mà nó chạy (khi có):
-`pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
+`looks` của tệp nêu các hàm mà kỹ năng của chúng có bước nhìn (hợp đồng 0.490): `pai-mind` trả lời lượt gọi như vậy bằng một
+bức ảnh, chụp khi đầu đã yên ở nơi kỹ năng đặt nó, và nếu không có ảnh thì cho mô hình biết là không thấy gì, thay cho lời
+dặn của kỹ năng. `pai-mind` đưa các hàm này cho mô hình của nó và nhờ chạy kỹ năng theo tên đó qua
 `skills/run` ([mind_vi.md](mind_vi.md)).
 
 ### Thư mục kỹ năng trên bus (`skills/folder`, #10709)

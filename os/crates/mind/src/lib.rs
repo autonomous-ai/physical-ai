@@ -959,6 +959,10 @@ pub trait Senses: Send + Sync + 'static {
     fn thinking_found(&self, _id: &str) -> Option<Value> {
         None
     }
+    /// Whether a joint of the lamp's turns now (`body/posture`): None while nobody says so.
+    fn body_moves(&self) -> Option<bool> {
+        None
+    }
     /// The area a person set in the app for where the lamp stands (`setup/place`): none by default,
     /// or once they cleared it.
     fn area(&self) -> Option<String> {
@@ -2898,7 +2902,8 @@ impl Mind {
             }));
             for (call, result) in calls.iter().zip(&results) {
                 let brought = result["ok"] == true;
-                answer.pictured |= brought && call.name == see::NAME;
+                answer.pictured |=
+                    brought && call.name == see::NAME || result["picture"]["ok"] == true;
                 answer.ask_first |= brought
                     && [see::NAME, remembered::RECALL, work::READ].contains(&call.name.as_str())
                     || !result[acts::CLOSEST].is_null();
@@ -3892,6 +3897,10 @@ impl Mind {
                         answer.heeded |= result["ok"] == true;
                     }
                     answer.acts.extend(act);
+                    if calls[at].args[acts::LOOKS] == true && result["ok"] == true {
+                        self.look_for_it(line, &calls[at], &mut result, answer)
+                            .await;
+                    }
                     results.push(result);
                 }
                 Err(_) => results.push(serde_json::json!({"ok": false, "why": "failed"})),
@@ -5173,6 +5182,37 @@ impl Mind {
             told["why"].as_str().unwrap_or("a picture")
         );
         told
+    }
+
+    /// The picture of a skill that looks ([`acts::LOOKS`]), once its run was taken and the head has come to rest where
+    /// that put it. `result` has it from here on, and without one says so in place of the skill's note.
+    async fn look_for_it(&self, line: &Line, call: &Call, result: &mut Value, answer: &mut Answer) {
+        let senses = self.senses.clone();
+        let rests = tokio::task::spawn_blocking(move || {
+            let began = std::time::Instant::now();
+            let mut turned = false;
+            while began.elapsed() < see::ARRIVED {
+                match senses.body_moves() {
+                    // Nobody says how it stands: the picture tells whether the head moved.
+                    None => return None,
+                    Some(true) => turned = true,
+                    Some(false) if turned || began.elapsed() >= see::BEGINS => return Some(true),
+                    Some(false) => {}
+                }
+                std::thread::sleep(see::FRAME);
+            }
+            Some(false)
+        });
+        let there = tokio::select! {
+            there = rests => there.unwrap_or_default(),
+            () = answer.out.closed() => None,
+        };
+        answer.view_us = clock::now_us();
+        let picture = self.see(line, call, there, answer).await;
+        if picture["ok"] != true {
+            result["next"] = see::UNSEEN.into();
+        }
+        result["picture"] = picture;
     }
 
     /// The speaker of this line must still be the sole listener when the eyes reply.
