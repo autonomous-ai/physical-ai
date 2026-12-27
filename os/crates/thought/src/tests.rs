@@ -2766,7 +2766,7 @@ async fn whose_the_rest_of_a_cut_answer_is_is_told_while_its_voice_keeps_it() {
     use crate::stream::Said;
     const KEEPS: &str =
         "Your voice keeps the rest of what it was telling, and goes on with it if they want it.\n";
-    let model = Scripted::new((0..6).map(|_| Turn::says(&[RECORD])).collect());
+    let model = Scripted::new((0..12).map(|_| Turn::says(&[RECORD])).collect());
     let mut stream = Stream::new(model.clone(), "opening".into());
     let keeps = |decision: Option<&str>| View {
         keeps: decision.map(str::to_owned).into_iter().collect(),
@@ -2790,9 +2790,16 @@ async fn whose_the_rest_of_a_cut_answer_is_is_told_while_its_voice_keeps_it() {
         (None, false),
         (Some("d-10"), false),
     ] {
+        // The first step asked from now on: one already under way began before the talk's word changed.
+        let asked = model.asked().len();
         stream.poll(at, &keeps(kept), std::mem::take(&mut fresh));
-        until_said(&mut stream, at, &keeps(kept)).await;
-        let newest = model.asked().last().unwrap().words.clone();
+        for _ in 0..3 {
+            if model.asked().len() == asked {
+                at += 3_000_000;
+                until_said(&mut stream, at, &keeps(kept)).await;
+            }
+        }
+        let newest = model.asked()[asked].words.clone();
         assert_eq!(newest.contains(KEEPS), told, "{kept:?}: {newest}");
         let before = stream.history();
         assert!(
