@@ -11,6 +11,7 @@ Counts for what the lamp does without being asked. Every word in them is invente
 - **`two_questions.py`**: "may somebody be hurt?" and "which earlier line?", which let the red bag through on 27 December. 88 questions.
 - **`story.py today`**, then **`without`**: does the story of the small red box in the opening make it ask? 128 questions each; `opening.md` is that
   opening, of `first/build-2000b`.
+- **`once_more.py`**: one question in the place of three before a repeated remark. 80 questions.
 
 ## What fits, by the lamp's own manners (`thought/manners.md`)
 
