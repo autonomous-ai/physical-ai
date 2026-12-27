@@ -24,11 +24,8 @@ pub const BETWEEN_MS: u32 = 30;
 pub const GLIDE: f64 = 0.04;
 /// Fade in and out of each tone, so neither starts or ends with a click.
 pub const FADE_MS: u32 = 25;
-/// How loud while it sounds, as RMS. The lamp-c0a4 hand trial found
-/// -30 audible only at the lamp, -25 faint and -20 clear at the product
-/// speaker level; the 23 October decision selects -20 (#849). The same
-/// default feeds the sleep breath and other hums; that trial heard taps.
-pub const DBFS: f64 = -20.0;
+/// How loud while it sounds, as RMS.
+pub const DBFS: f64 = OwnSound::DBFS;
 /// The hum at `dbfs` RMS while it sounds: a whole number of chunks, zero
 /// after the end of the sound.
 pub fn hum(dbfs: f64) -> Vec<i16> {

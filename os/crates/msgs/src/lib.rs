@@ -1122,6 +1122,9 @@ impl OwnSound {
     pub const ARG: &str = "sound";
     /// How long [`Self::Breath`] sounds.
     pub const BREATH_MS: u32 = 900;
+    /// How loud a sound with no words is, as RMS: the lamp's own, and at most a skill's or a paired computer's clip. On a
+    /// lamp -30 was heard only with an ear at it, -25 faintly and -20 clearly (#849). Its speech is about 4 dB louder.
+    pub const DBFS: f64 = -20.0;
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
