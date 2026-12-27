@@ -142,7 +142,9 @@ impl Meeting {
         first(&mut met.face_ms, recognized.then_some(now_ms));
         first(
             &mut met.petted_ms,
-            world.touch.map(|touch| ago(touch.ms_ago)),
+            (world.touch.as_ref())
+                .filter(|touch| touch.a_pat())
+                .map(|touch| ago(touch.ms_ago)),
         );
         let called = world.heard.as_ref().and_then(|heard| heard.called_ms_ago);
         first(&mut met.called_ms, called.map(ago));
@@ -329,6 +331,36 @@ mod tests {
         assert_eq!(again.met.face_ms, Some(4000));
     }
 
+    /// Whatever touched the lamp anywhere was its first pat: a press of the button, a hand that turned it round, and
+    /// one that held it fast (twenty first hands on the virtual lamp, #13006).
+    #[test]
+    fn only_a_pat_on_the_head_is_a_pat() {
+        let petted = |touch: serde_json::Value| {
+            let mut meeting = Meeting::new(SetupMeeting::default());
+            let mut touch = json!({"touch": touch});
+            touch["touch"]["ms_ago"] = json!(500);
+            meeting.state(&world(false, touch), 5, 10_000);
+            meeting.met.petted_ms
+        };
+        for touch in [
+            json!({"kind": "tap", "source": "head"}),
+            json!({"kind": "stroke", "source": "head", "patted": true}),
+        ] {
+            assert_eq!(petted(touch.clone()), Some(9_500), "{touch}");
+        }
+        for touch in [
+            // It only began. One that pushes the head never comes to more.
+            json!({"kind": "touch", "source": "head"}),
+            json!({"kind": "stroke", "source": "head"}),
+            json!({"kind": "hold", "source": "head"}),
+            json!({"kind": "tap", "source": "primary"}),
+            json!({"kind": "slide", "source": "strip"}),
+            json!({"kind": "tap"}),
+        ] {
+            assert_eq!(petted(touch.clone()), None, "{touch}");
+        }
+    }
+
     #[test]
     fn each_fact_is_kept_from_the_first_time_it_is_true() {
         let mut meeting = Meeting::new(SetupMeeting::default());
@@ -337,8 +369,9 @@ mod tests {
         assert_eq!(meeting.met, SetupMeeting::default(), "a face far away");
         meeting.state(&world(false, person(true, false)), 3, 3_000);
         meeting.state(&world(false, person(true, true)), 4, 9_000);
-        let touched = json!({"touch": {"kind": "stroke", "ms_ago": 500}});
-        meeting.state(&world(false, touched), 5, 10_000);
+        let patted =
+            json!({"touch": {"kind": "stroke", "source": "head", "patted": true, "ms_ago": 500}});
+        meeting.state(&world(false, patted), 5, 10_000);
         let called = json!({"heard": {"called_ms_ago": 2_000}});
         meeting.state(&world(false, called.clone()), 6, 12_000);
         meeting.state(&world(false, called), 7, 90_000);

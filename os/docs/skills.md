@@ -7002,11 +7002,8 @@ first."). Then, in code (`made_run::asked`):
   services use their own tokens. As for a tool's run, it is not
   raised for the choice and its trigger's `[[while]]`, quiet hours, cooldown, day's most
   and group's hour are neither asked nor spent: a person asked. Its own
-  words (a say step's) ask, with `PAI_MADE_SKILL_ASKS` on (off, their own as before), the say service's priority 8
-  (`pai_skills::MOST_SAY_PRIORITY`, a due reminder's), so they are said
-  after a second of quiet, never the 15 s (`say::QUIET_US`) a say at the
-  normal priority 5 waits after a turn (lamp-9adf, 16 Nov 15:36: "Lamp,
-  moon time." had its skill's line 20 s after the call). pai-skills
+  words (a say step's) keep the priority of its file: `pai-act` knows who asked for the run, and
+  gives them their turn by that ([0.394](contract/0.394.md)). pai-skills
   answers `{"ran": NAME, "says": BOOL}`, `says` true when the run has a
   say step of its own text (the only say the voice takes of a made
   skill), told to the model as `says` (`made_run::speaks_itself`). The
