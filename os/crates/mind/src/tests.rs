@@ -17452,6 +17452,36 @@ async fn a_picture_its_words_promised_is_taken_behind_them_and_told() {
     assert!(told["content"][1]["image_url"]["url"].is_string());
 }
 
+/// "Let me check. It's three there.", and no clock was asked (the lamp, 27 Dec): it is asked behind those words, and what
+/// it says is told, once.
+#[tokio::test]
+async fn a_time_its_words_only_guessed_is_asked_behind_them_and_told() {
+    let there = json!({"place": "America/New_York"});
+    let model = Scripted::new(vec![
+        Turn::says(&["Let me check. It's three there."]),
+        Turn::says(&["nothing"])
+            .calling(crate::time::THERE, there)
+            .undone(),
+        Turn::says(&["No, half past eight in the evening."]),
+    ]);
+    let given = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), Arc::new(given), kept, Stage::none());
+    let (decision, out) = hear(&mind, line("l-1", "What's the time in New York?")).await;
+    assert_eq!(
+        out.concat().trim(),
+        "Let me check. It's three there. No, half past eight in the evening."
+    );
+    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
+    let asked = model.asked();
+    assert_eq!(asked.len(), 3);
+    assert_eq!(asked[2].messages.last().unwrap()["role"], "tool");
+}
+
 /// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.416).
 #[tokio::test]
 async fn the_decision_says_which_acts_a_look_back_asked_for() {

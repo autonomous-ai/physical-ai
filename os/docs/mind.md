@@ -227,8 +227,9 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
    another until it calls nothing. Without it "Okay, I'll remind you at nine" set nothing, and of two wishes in one
    sentence one was lost (#12992). Its words are out by then, so nobody waits, and a newer line, a stop or a mute ends it
    at once: the next line is told then what was done and what wasn't (`held::Held::looks_back`). What couldn't be done is told, and
-   that ends the answer. A picture it calls there is taken, and what it shows is said:
-   "Let me look." else looked at nothing. A recall or a stop is left out (`undone::may_follow`). Not in a care turn,
+   that ends the answer. What it asks there that only tells something (a
+   picture, the time somewhere, a list, a recall) is brought and said: "Let me look." else looked at nothing. A stop is left
+   out (`undone::may_follow`). Not in a care turn,
    nor beside a question that waits for their yes.
    Where they asked something of the
    lamp for from then on, one small question goes beside the answer: does this line let it off (`let_off.rs`, contract

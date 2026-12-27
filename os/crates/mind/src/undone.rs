@@ -59,24 +59,26 @@ pub fn is_shown(ask: &crate::model::Ask) -> bool {
     last.is_some_and(|last| last.ends_with(LOOK))
 }
 
-/// Whether a look back may call a function: what sets, changes or ends something ([`lasts`]), a move, and a picture. "Let
-/// me look." was said on the lamp and nothing was looked at, 3 times of 10; asked once more the model called `see` in 24
-/// of 24, in 12 of 24 that had guessed, and in none of 24 that needed no picture (Qwen, 27 Dec), and it was thrown
-/// away here. What else only brings something to be told comes too late, and a stop is found as the line comes.
+/// Whether a look back may call a function: any but a stop, which is found as the line comes. "Let me look." was said on
+/// the lamp and nothing was looked at, 3 times of 10; asked once more the model called `see` in 24 of 24, in 12 of 24
+/// that had guessed, and in none of 24 that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let
+/// me check. It's three twenty-four in the morning in New York", with no clock asked: it was half past eight in the
+/// evening there (the lamp, 27 Dec).
 pub(crate) fn may_follow(name: &str) -> bool {
-    use crate::{acts, see};
-    lasts(name) || [acts::ACT, acts::LOOK, "run_skill", see::NAME].contains(&name)
+    name != crate::acts::STOP
 }
 
 /// Whether a function sets, changes or ends something: what the next lines are told of ([`crate::Mind::deeds`]). The
-/// others look, read or move for a moment.
+/// others tell something, or move for a moment.
 pub(crate) fn lasts(name: &str) -> bool {
-    use crate::{acts, app_phrases, remembered, see, status, time, work};
-    ![
-        acts::ACT,
-        acts::LOOK,
-        acts::STOP,
-        "run_skill",
+    use crate::acts::{ACT, LOOK, STOP};
+    !tells(name) && ![ACT, LOOK, STOP, "run_skill"].contains(&name)
+}
+
+/// Whether a function only brings something to be told: what it brought is still to be said.
+fn tells(name: &str) -> bool {
+    use crate::{app_phrases, remembered, see, status, time, work};
+    [
         "list_reminders",
         app_phrases::APP_HELP,
         remembered::RECALL,
@@ -92,8 +94,8 @@ pub(crate) fn lasts(name: &str) -> bool {
 /// Whether what came of such a call leaves nothing to tell: it was taken and changed something, and nothing is to be
 /// asked or worded.
 pub(crate) fn is_done(name: &str, result: &Value) -> bool {
-    // What a picture shows is still to be said. A handoff can be waiting for its start, including behind an open question.
-    name != crate::see::NAME
+    // A handoff can be waiting for its start, including behind an open question.
+    !tells(name)
         && result["ok"] == true
         && result["state"] != "asked"
         && result["next"].is_null()
@@ -106,7 +108,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_change_a_move_or_a_picture_may_follow_its_words_and_no_read_or_stop() {
+    fn whatever_its_words_promised_may_follow_them_but_a_stop() {
         for name in [
             "light",
             "set_reminder",
@@ -116,12 +118,16 @@ mod tests {
         ] {
             assert!(may_follow(name) && lasts(name), "{name}");
         }
-        for name in ["act", "look", "run_skill", "see"] {
+        for name in ["act", "look", "run_skill"] {
             assert!(may_follow(name) && !lasts(name), "{name}");
         }
-        for name in ["recall", "list_reminders", "status", "stop"] {
-            assert!(!may_follow(name), "{name}");
+        // What it only tells is still to be said.
+        for name in ["see", "recall", "list_reminders", "status", "the_time"] {
+            let brought = json!({"ok": true});
+            assert!(may_follow(name) && !lasts(name), "{name}");
+            assert!(!is_done(name, &brought) && is_done("light", &brought));
         }
+        assert!(!may_follow("stop"));
     }
 
     #[test]
