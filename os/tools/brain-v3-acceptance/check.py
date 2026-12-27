@@ -7369,7 +7369,7 @@ def scene_skill_point_light(messages, report, args, requests):
     report.check(len(runs) == 2 and ahead.get("why") == "superseded" and left.get("why") != "under_way", "turns-once",
                  f"ahead ended {ahead.get('status')} {ahead.get('why')}, left {left.get('status')} {left.get('why') or ''}, {len(runs)} runs")
     pictured = [sum("image_url" in json.dumps(m.get("content")) for m in r.get("body", r)["messages"]) for r in requests or []]
-    report.check(any("call point_light once more" in json.dumps(r.get("body", r)["messages"][-1]) for r in requests or []), "told-what-to-do",
+    report.check(any("point_light once more" in json.dumps(r.get("body", r)["messages"][-1]) for r in requests or []), "told-what-to-do",
                  "with the picture goes what to do with it: turn once more, or say that it isn't there")
     report.check(max(pictured, default=0) >= 2, "sees-it", f"the talk's model had {max(pictured, default=0)} pictures, one for each look")
     took = left.get("took_ms", 0) / 1000

@@ -32,7 +32,7 @@ default = "ahead"
 body = { mood = "reading", for = "2m" }
 light = { colour = "white", level = 4, keep = true }
 look = true             # the camera's picture for the model: its grant is camera, above (#3859)
-say = "Say in a few words whether you can see what they asked you to light, and stop. If it is off to the left or the right of the picture, call point_light once more with toward left or right, and only once. If it is not in the picture, say so and ask them to move it in front of you; never search for it."
+say = "Where in the picture is what they asked you to light? In its left or its right part, your light falls beside it: turn there first, with point_light once more, toward left or right, and say nothing before. If you have turned already, or it is in the middle, say in a few words that you see it, and stop. If it is not in the picture, say so and ask them to move it in front of you; never search for it."
 
 # Off to one side: the same pose, its base turned toward that side, a
 # quarter of the picture across (pai-body turns 70% of it, as to a face

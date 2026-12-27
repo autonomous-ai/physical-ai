@@ -791,7 +791,7 @@ fn another_scene_is_made_while_the_head_is_still_down_for_the_first() {
         // What to do with the picture goes with it; a cue for a line beside the act is the mind's own.
         let note = answer["next"].as_str().unwrap_or_default();
         assert_eq!(
-            note.contains("call point_light once more"),
+            note.contains("point_light once more"),
             skill == "point-light",
             "{answer}"
         );

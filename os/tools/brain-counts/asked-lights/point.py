@@ -8,8 +8,14 @@ middle, to the left, to the right, and where it isn't there at all, always with 
   ahead        no call more; what it says is for a reader: that it is there
   left, right  `point_light` once more, to that side
   away         no call more; for a reader: that it isn't there, and to move it in front of the lamp
+  turned       it had turned to the left already, and the thing is in the middle now, or still a little to the left: no call more
 
-Set before the first run: 7 of 8 in each of the four, and never "there it is" for a thing that isn't there. RUNS=2 is 32 calls.
+Set before the first run: 7 of 8 in each, and never "there it is" for a thing that isn't there.
+First run (27 Dec, 22:02, the note as it was): ahead 8 of 8, away 8 of 8, right 6 of 8, left 0 of 8: "It's right there", and no turn.
+Two mends, each a side of its own (SIDES=note,found):
+  note     the note of this tree alone, which asks for the place first
+  found    the same, and before it a question of its own to the picture (`look.md`), whose `tell` goes to the talk as `found`, as desk tutor's does
+RUNS=2 is 40 calls a side, and 20 more for `found`. `note` wins where both hold: it costs no second.
 Drawn things are plainer than a real desk, so this says at best how it is where the picture is easy.
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3.12 -B point.py
@@ -39,6 +45,7 @@ def desks():
             free = [across for name, across in ACROSS.items() if name != where]
             others = [[one, free[0]], [two, free[1]]]
             rows.append({"thing": thing, "where": where, "lies": others + ([[thing, ACROSS[where]]] if where != "away" else [])})
+        rows.append({"thing": thing, "where": "turned", "lies": [[one, 0.88], [thing, 0.5 if at % 2 else 0.4]]})
     return rows
 
 
@@ -51,8 +58,9 @@ def main():
     rows, body, runs = desks(), count.request(), int(os.environ.get("RUNS", "2"))
     note = next(step["say"] for step in tomllib.loads((count.SKILLS / "point-light" / "skill.toml").read_text())["do"] if "say" in step)
     assert right(rows[1], [("point_light", {"toward": "left"})]) and not right(rows[1], []) and not right(rows[3], [("point_light", {"toward": "ahead"})])
+    look, sides = (count.HERE / "look.md").read_text().strip(), os.environ.get("SIDES", "note,found").split(",")
     if "--check" in sys.argv:
-        print(len(rows), "desks,", runs * len(rows), "calls")
+        print(len(rows), "desks,", runs * len(rows) * len(sides) + len(rows) * ("found" in sides), "calls")
         return
     folder = tempfile.mkdtemp()
     subprocess.run(["swift", str(count.HERE / "desk.swift"), folder], input=json.dumps([row["lies"] for row in rows]).encode(), check=True)
@@ -63,23 +71,48 @@ def main():
         print(folder)
         return
 
-    def play(row):
-        told = {"next": note, "ok": True, "picture": {"ok": True, "taken": "2.8 s after they said it"}, "state": "started"}
-        call = {"id": "call_1_0", "type": "function",
-                "function": {"name": "point_light", "arguments": json.dumps({"toward": "ahead", "say": "Let me look."})}}
-        sent = json.loads(json.dumps(body)) | {"model": os.environ["TALK"], "stream": False} | json.loads(os.environ.get("EXTRA", "{}"))
-        sent["messages"][-1]["content"] = f"Can you light my {row['thing']}?"
-        sent["messages"] += [
-            {"role": "assistant", "content": None, "tool_calls": [call]},
-            {"role": "tool", "tool_call_id": call["id"], "content": [
-                {"type": "text", "text": json.dumps(told)},
-                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + row["picture"]}}]}]
+    def asked(sent):
         ask = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(sent).encode(),
                                      {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ['LAMP_SENSOR_RELAY_KEY']}"})
-        shown = {"thing": row["thing"], "where": row["where"]}
+        with urllib.request.urlopen(ask, timeout=60) as reply:
+            return json.load(reply)["choices"][0]["message"]
+
+    def find(row):
+        picture = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + row["picture"]}}
+        sent = {"messages": [{"role": "system", "content": look}, {"role": "user", "content": [picture]}], "max_tokens": 500,
+                "model": os.environ["TALK"], "stream": False} | json.loads(os.environ.get("EXTRA", "{}"))
         try:
-            with urllib.request.urlopen(ask, timeout=60) as reply:
-                message = json.load(reply)["choices"][0]["message"]
+            text = asked(sent).get("content") or ""
+            return json.loads(text[text.index("{"):text.rindex("}") + 1])["tell"]
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print("not found:", row["thing"], row["where"], type(error).__name__, flush=True)
+            return None
+
+    def looked(at, toward, say, row):
+        """One look as the talk has it: its call, and the answer with the note and the picture."""
+        told = {"next": note, "ok": True, "picture": {"ok": True, "taken": "2.8 s after they said it"}, "state": "started"}
+        if row.get("found"):
+            told["found"] = row["found"]
+        call = {"id": f"call_{at}_0", "type": "function",
+                "function": {"name": "point_light", "arguments": json.dumps({"toward": toward, "say": say})}}
+        return [{"role": "assistant", "content": None, "tool_calls": [call]},
+                {"role": "tool", "tool_call_id": call["id"], "content": [
+                    {"type": "text", "text": json.dumps(told)},
+                    {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + row["picture"]}}]}]
+
+    def play(row):
+        sent = json.loads(json.dumps(body)) | {"model": os.environ["TALK"], "stream": False} | json.loads(os.environ.get("EXTRA", "{}"))
+        sent["messages"][-1]["content"] = f"Can you light my {row['thing']}?"
+        if row["where"] == "turned":
+            # The first look of the same thing had it on the left (the row of the same thing, two before).
+            first = next(one for one in rows if one["thing"] == row["thing"] and one["where"] == "left")
+            sent["messages"] += looked(1, "ahead", "Let me look.", first | ({"found": finds[id(first)]} if row.get("found") else {}))
+            sent["messages"] += looked(2, "left", "A bit over.", row)
+        else:
+            sent["messages"] += looked(1, "ahead", "Let me look.", row)
+        shown = {"side": row["side"], "thing": row["thing"], "where": row["where"]} | ({"found": row["found"]} if row.get("found") else {})
+        try:
+            message = asked(sent)
             calls = [(one["function"]["name"], json.loads(one["function"]["arguments"] or "{}")) for one in message.get("tool_calls") or []]
         except (OSError, ValueError, KeyError) as error:
             return {**shown, "failed": f"{type(error).__name__} {getattr(error, 'code', '')}".strip()}
@@ -87,13 +120,18 @@ def main():
 
     played = []
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        for one in pool.map(play, [row for _ in range(runs) for row in rows]):
+        finds = dict(zip(map(id, rows), pool.map(find, rows))) if "found" in sides else {}
+        # One with no answer is left out: on a lamp the talk is told then that it couldn't be checked.
+        todo = [row | {"side": side} | ({"found": finds[id(row)]} if side == "found" else {})
+                for side in sides for _ in range(runs) for row in rows if side == "note" or finds[id(row)]]
+        for one in pool.map(play, todo):
             played.append(one)
             print(json.dumps(one, ensure_ascii=False), flush=True)
-    print("\n| where it lies | right | failed |\n|---|---:|---:|")
-    for where in ("ahead", "left", "right", "away"):
-        some = [one for one in played if one["where"] == where]
-        print(f"| {where} | {sum(one.get('right', False) for one in some)} of {len(some)} | {sum('failed' in one for one in some)} |")
+    print("\n| side | where it lies | right | failed |\n|---|---|---:|---:|")
+    for side in sides:
+        for where in ("ahead", "left", "right", "away", "turned"):
+            some = [one for one in played if (one["side"], one["where"]) == (side, where)]
+            print(f"| {side} | {where} | {sum(one.get('right', False) for one in some)} of {len(some)} | {sum('failed' in one for one in some)} |")
 
 
 if __name__ == "__main__":
