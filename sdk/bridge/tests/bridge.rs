@@ -1169,7 +1169,9 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
         "start_us": 1, "words": "words of care", "care": true, "harm": true});
     let later = json!({"line": "l2", "final": true, "called": {"open": false},
         "start_us": 2, "words": "what is the time"});
-    for line in [&line, &later] {
+    let third = json!({"line": "l3", "final": true, "called": {"open": false},
+        "start_us": 3, "words": "what is the time"});
+    for line in [&line, &later, &third] {
         hearing.publish_json(pai_bus::monotonic_us(), line).unwrap();
     }
     let mut speaks = lamp
@@ -1188,16 +1190,18 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
     let said = |to: &str| json!({"text": to, "by": "lamp", "source": "reply", "answers": to});
     let cared = json!({"id": "d1", "cause": "line", "cause_id": "l1", "said": true});
     let decision = json!({"id": "d2", "cause": "line", "cause_id": "l2", "said": true,
+        "models": ["one"]});
+    let withheld = json!({"id": "d3", "cause": "line", "cause_id": "l3", "said": true,
         "withheld": "forgot"});
     let mut got = Vec::new();
     let until = Instant::now() + WAIT;
     while got.len() < 3 && Instant::now() < until {
-        for message in [said("l1"), said("voice-19b.7-1")] {
+        for message in [said("l1"), said("l3"), said("voice-19b.7-1")] {
             speaks
                 .publish_json(pai_bus::monotonic_us(), &message)
                 .unwrap();
         }
-        for decision in [&cared, &decision] {
+        for decision in [&withheld, &cared, &decision] {
             decides
                 .publish_json(pai_bus::monotonic_us(), decision)
                 .unwrap();
@@ -1209,7 +1213,10 @@ async fn a_late_subscriber_gets_a_note_s_answer_and_never_one_of_care() {
         {
             let text = payload["text"].as_str().unwrap_or_default().to_owned();
             assert_ne!(text, "l1", "the answer of care");
-            assert!(payload.get("withheld").is_none(), "{payload}");
+            assert_ne!(payload["cause_id"], "l3", "a withheld decision");
+            for field in ["withheld", "models"] {
+                assert!(payload.get(field).is_none(), "{payload}");
+            }
             assert_ne!(payload["cause_id"], "l1", "the decision of care");
             if !got.contains(&subscription) {
                 got.push(subscription);
@@ -1652,6 +1659,57 @@ async fn no_client_publishes_on_the_gates_own_topics() {
     assert_eq!(kept(GateSenses::TOPIC).unwrap().json().unwrap(), shut);
     assert!(kept(VoiceMute::GATE_TOPIC).is_none());
     assert!(kept(GateHold::TOPIC).is_none());
+}
+
+/// What a private service answers goes to who asked it alone: a program gets the receipt of
+/// `skills/brief` and nothing its answer says, how each part of a skill's last run went among it.
+#[tokio::test]
+async fn a_private_services_answer_reaches_no_program() {
+    use pai_msgs::SkillsBriefRequest as Brief;
+    let lamp = Lamp::start(|_, _| {}).await;
+    let listed = json!({"brief": null, "skills": [{"skill": "water", "does": "says to drink",
+        "did_ms": 42, "did_parts": [["spoke", "did"], ["moved", "cut"]]}]});
+    let answer = listed.clone();
+    let skills = pai_ipc::private_call::fake_server(
+        &lamp.root.join("bus"),
+        (Brief::SERVICE, Brief::STEM),
+        "pai-skills.service",
+        1,
+        move |_| Some(answer.clone()),
+    );
+    let mut client = Client::connect(&lamp).await;
+    for (id, end) in [(1, "request"), (2, "reply"), (3, "done")] {
+        client
+            .subscribe(id, &format!("{}/{end}", Brief::SERVICE))
+            .await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let bus = lamp.bus.clone();
+    let asked = tokio::task::spawn_blocking(move || {
+        let mut asks =
+            pai_bus::service::Client::new_private(&bus, Brief::SERVICE, Brief::STEM, "mind")
+                .unwrap();
+        asks.call(
+            &pai_bus::service::call_id("mind"),
+            &json!({"all": true}),
+            Duration::from_secs(2),
+        )
+        .unwrap()
+    });
+    assert_eq!(asked.await.unwrap(), listed, "who asked has it whole");
+    skills.join().unwrap();
+    let mut got = Vec::new();
+    while let Ok(event) = tokio::time::timeout(Duration::from_millis(500), client.next()).await {
+        if let Event::Data {
+            subscription,
+            payload,
+        } = event
+        {
+            assert!(!payload.to_string().contains("did_"), "{payload}");
+            got.push(subscription);
+        }
+    }
+    assert_eq!(got, [3], "the receipt alone");
 }
 
 /// What the lamp feels stays on the lamp though its state leaves it (#1671,
