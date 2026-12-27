@@ -586,7 +586,7 @@ curious about, how the person seems, something to bring up. They come back once,
 after the newest entry of the history; a forget drops them. They are not `note` actions, which
 `pai-memory` keeps.
 
-**What it has been curious about today** (`curious.rs`, [the design](curiosity.md)) is told with each moment once there is something: a line for each thing it has
+**What it has been curious about** (`curious.rs`, [the design](curiosity.md)) is told with each moment once there is something: a line for each thing it has
 asked about or found out. The step gives the name, `talk: ask whose it is {"about": "the red bag"}`, taken from that list or new, and it goes to no other program. The program
 writes the rest: the words its voice really said for that wish (`mind/decision`, `voice/line`), and the first line heard after them that wasn't for somebody else. Words nobody heard
 were not asked. `learning: the red bag: their lunch` says what it found out, said or seen. A wish not said, a wish held back and a thing only looked at are not in it. A forget

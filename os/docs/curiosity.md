@@ -42,7 +42,7 @@ already. Nothing asks a model a new question.
 - **A question kept for later is for somebody.** `when they turn to me` is said today to whoever turns first; with the curiosity it has the person it was meant for.
 - **What it knows stays the lamp's, whom it asked stays theirs.** Ana said whose bag it is: Ben isn't asked. Ana let it be: Ben may be asked once.
 - **A forget** takes what was said and what came of it. **What was told in confidence** stays with whoever told it: it is words now, and is left out as soon as somebody else is there.
-- **It ends with the day.** What it found out goes on in memory, as today.
+- **It doesn't end with the day.** Each question says how long ago it was ("26 h ago"), so yesterday's bag is yesterday's and not new. What it found out has no time. A restart still empties the list; what it found out goes on in memory, as today.
 
 ## What closes a curiosity
 
@@ -63,7 +63,7 @@ Open is only *what it wanted to know* ("what is in the box"), in the words of it
 
 **What the thinking is told,** in place of three things (the wish in its own notes, "you spoke last …, and nobody has answered yet", and the sentence about a wish held back):
 
-    What you have been curious about today:
+    What you have been curious about:
     - the red bag: you asked whose it is at 12:20. Nobody has said anything since.
     - the photo on the wall: you asked who is in it at 11:05. Right after, Ana said: "That's my sister."
     - the box: You found out: a model boat.

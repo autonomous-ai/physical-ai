@@ -8908,7 +8908,7 @@ async fn what_it_asked_about_is_told_with_what_they_said() {
     let moments: Vec<String> = (model.asked().iter())
         .map(|ask| ask.words.clone())
         .collect();
-    let told = "What you have been curious about today:\n  - the red bag:";
+    let told = "What you have been curious about:\n  - the red bag:";
     assert!(!moments[0].contains(told), "{}", moments[0]);
     let asked = "you said: \"What's in the red bag?\" Right after, they said: \"My lunch.\"";
     let all = moments.join("\n=====\n");

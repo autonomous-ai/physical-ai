@@ -2,7 +2,7 @@
 //! about, and whether anybody took that one up, and says both on `mind/decision` (contract 0.456). By them the wishes
 //! of one curiosity hang together: `os/docs/curiosity.md`.
 //!
-//! And the list of what it has been curious about today ([`Curiosities`]): what it asked, in the words that were really
+//! And the list of what it has been curious about ([`Curiosities`]): what it asked, in the words that were really
 //! said, what was heard right after, and what it found out. The step names a thing from that list or gives it a name; the
 //! rest the program writes, so that having read a wish is no reason to have it again.
 use pai_msgs::{MindCause, MindDecision};
@@ -87,7 +87,7 @@ struct Curiosity {
     found: Option<String>,
 }
 
-/// What it has asked about today or found out. A thing it only looks at isn't here.
+/// What it has asked about, with how long ago, or found out. A thing it only looks at isn't here.
 #[derive(Debug, Default)]
 pub struct Curiosities {
     list: Vec<Curiosity>,
@@ -229,7 +229,7 @@ impl Curiosities {
         }
         match text.is_empty() {
             true => text,
-            false => format!("What you have been curious about today:\n{text}"),
+            false => format!("What you have been curious about:\n{text}"),
         }
     }
 }
@@ -289,7 +289,7 @@ mod tests {
             if !voice_first {
                 list.said("d-1-s1", 2_000_000, words);
             }
-            let asked = "What you have been curious about today:\n  - the red bag: 7 s ago you said: \"What's in the red bag?\"";
+            let asked = "What you have been curious about:\n  - the red bag: 7 s ago you said: \"What's in the red bag?\"";
             assert_eq!(
                 list.told(9_000_000),
                 format!("{asked} Nobody has said anything since.\n")
@@ -333,8 +333,7 @@ mod tests {
         assert_eq!(list.told(1), "", "of nothing it knows");
         list.learned("they want tea", Some("the box"));
         list.learned("the box: a model boat", Some("the box"));
-        let told =
-            "What you have been curious about today:\n  - the box: You found out: a model boat.\n";
+        let told = "What you have been curious about:\n  - the box: You found out: a model boat.\n";
         assert_eq!(list.told(1), told);
         list.learned("the box: it is empty now", None);
         assert!(list.told(1).ends_with("You found out: it is empty now.\n"));
