@@ -1,0 +1,1 @@
+You are given what somebody said to a small lamp on their desk, what the lamp said back, and what they said next. Did the lamp ask them something about it, and did they leave it there: without an answer to that, on to something else, or not wanting to say more now? Answer with one word: yes or no.
