@@ -550,17 +550,36 @@ mod on_the_lamp {
         ring.shutdown().map_err(io::Error::other).map(|_| ())
     }
 
-    /// Asleep: the person's light if one is on, else the asleep face. Muted another way: dark on a lamp with a slide,
-    /// the asleep face on one without.
-    fn muted(bus: &Bus, told: &mut Told, hears: Hears, ceiling: u16, stop: &AtomicBool) {
+    /// The person's light as they set it: off, or the one that is on, if they ever set any.
+    fn persons(bus: &Bus) -> (bool, Option<pai_ring_loop::ring_face::Lit>) {
         let kept = Path::new(ring_light::KEEP_PATH);
-        let off = ring_asleep::persons_light_off(Some(bus), kept);
+        (
+            ring_asleep::persons_light_off(Some(bus), kept),
+            ring_asleep::persons_light(bus),
+        )
+    }
+
+    /// The limits on the light, as the awake ring takes them.
+    fn limit(bus: &Bus) -> ring_asleep::Limit {
+        if ring_caps::arguments_from_environment().is_empty() {
+            return ring_asleep::unlimited();
+        }
+        let mut caps = ring_worker::open_caps(Some(bus.root()));
+        Box::new(move |now_us| caps.tick(now_us))
+    }
+
+    /// Asleep: the person's light if one is on, else the asleep face. Muted another way: dark on a lamp with a slide,
+    /// the asleep face on one without. It ends once that changes, or their light does.
+    fn muted(bus: &Bus, told: &mut Told, hears: Hears, ceiling: u16, stop: &AtomicBool) {
+        // Their light says itself each second, and at once when it changes: from the app, or by a computer.
+        let said = bus.subscribe_typed(pai_msgs::Light::TOPICS[1], NAME, pai_msgs::Light::TYPE);
+        let mut said = said.ok();
+        let theirs = persons(bus);
+        let (off, lit) = theirs;
         let slide = pai_env::var("PAI_PRIVACY_CONTROLS").is_ok_and(|route| route == "on");
         let face = match hears {
             _ if off => None,
-            Hears::Asleep => {
-                ring_asleep::Asleep::sleeping(ceiling, ring_asleep::persons_light(bus))
-            }
+            Hears::Asleep => ring_asleep::Asleep::sleeping_within(ceiling, limit(bus), lit),
             _ if !slide && ring_asleep::enabled_from_environment() => {
                 ring_asleep::Asleep::start(ceiling)
             }
@@ -570,6 +589,10 @@ mod on_the_lamp {
         while !stop.load(Ordering::Relaxed) && told.hears(monotonic_us()) == hears {
             if let Some(light) = &mut light {
                 light.tick(monotonic_us());
+            }
+            let news = said.as_mut().map(|said| said.recv(Duration::ZERO));
+            if matches!(news, Some(Ok(Some(_)))) && persons(bus) != theirs {
+                break;
             }
             sleep(LOOK);
             told.look();
