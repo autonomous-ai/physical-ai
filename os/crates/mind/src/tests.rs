@@ -30258,3 +30258,68 @@ async fn one_yes_answers_both_questions_about_a_skill() {
         "answered, and still open"
     );
 }
+
+/// One answer may contain two requests. Only the latest attachment
+/// authorizes a whole-line retry here. Capture the model wire for
+/// tools/brain-counts/forget/paired.py using invented text throughout.
+#[tokio::test]
+async fn the_first_of_two_forgets_must_see_its_own_line_again() {
+    struct Capture(Arc<Scripted>);
+    impl crate::model::Model for Capture {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            println!(
+                "FORGET_ASK {}",
+                json!({"messages":ask.messages,"tools":ask.tools})
+            );
+            self.0.ask(ask)
+        }
+    }
+    struct Two(Stage);
+    impl acts::Actors for Two {
+        fn ask(&self, service: acts::Service, id: &str, body: &Value) -> Result<Value, String> {
+            let mut response = self.0.ask(service, id, body)?;
+            if service == acts::MEMORY_FORGET {
+                response["together"] = match body["about"][0][0].as_str() {
+                    Some("picnic") => json!([{"number":1,"text":"The picnic is on Friday."}]),
+                    Some("cake") => json!([{"number":2,"text":"The cake is on the counter."}]),
+                    _ => unreachable!(),
+                };
+            }
+            Ok(response)
+        }
+        fn act(&self, request: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
+            self.0.act(request)
+        }
+        fn settings(&self) -> Vec<Value> {
+            self.0.settings()
+        }
+    }
+    let answers = Scripted::new(vec![
+        Turn::says(&[]).calling(acts::FORGET, json!({"words":["picnic"]})),
+        Turn::says(&[]).calling(acts::FORGET, json!({"words":["cake"]})),
+        Turn::says(&[]).calling(acts::FORGET, json!({"words":["picnic"],"whole":[1]})),
+        Turn::says(&["Let me check."]),
+    ]);
+    let stage = Arc::new(Two(Stage::default().answering(
+        acts::MEMORY_FORGET,
+        Ok(json!({"ok":false,"why":"together"})),
+    )));
+    let senses = Given {
+        world: Some(standing()),
+        recalled: vec!["kept (number 1): The picnic is on Friday.".into()],
+        recall_wait: Duration::ZERO,
+    };
+    let mind = Mind::new(
+        Arc::new(Capture(answers.clone())),
+        Arc::new(senses),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    hear(&mind, line("l-1", "Forget the picnic and the cake.")).await;
+    let asked = stage.0.asked();
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    let last = &answers.asked()[3].messages;
+    let told: Value =
+        serde_json::from_str(last.last().unwrap()["content"].as_str().unwrap()).unwrap();
+    assert_eq!(told["why"], "not_shown");
+}
