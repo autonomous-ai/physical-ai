@@ -1655,6 +1655,8 @@ pub struct Stream {
     said_to: Vec<(String, pai_msgs::SaidTo)>,
     /// Last world entry read for an addressee. Numbers grow across world restarts.
     said_to_through: Option<u64>,
+    /// The person's own light as it last showed: the lamp's glow may lie over it now.
+    persons_light: Option<pai_msgs::WorldLight>,
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
     /// its words: told in the next moment.
     again: Vec<(u64, String, Option<String>)>,
@@ -1697,6 +1699,8 @@ struct Asking {
     fitting: crate::fits::Fitting,
     began: Instant,
     asked_us: u64,
+    /// When what happened in the room happened, of all it was told.
+    events: Vec<u64>,
     /// The moment it was asked for ([`Stream::changed`]).
     moment: String,
     withheld: Option<Withheld>,
@@ -1816,6 +1820,7 @@ impl Stream {
             called: Vec::new(),
             said_to: Vec::new(),
             said_to_through: None,
+            persons_light: None,
             named: Vec::new(),
             answered: Vec::new(),
             again: Vec::new(),
@@ -2910,7 +2915,10 @@ impl Stream {
     /// somebody there it is asked each minute they sit. The lamp's own doing is told, but is no change: its body's
     /// share alone moved in nearly every step, and each asked again (#12964 c8085397522). So is how they
     /// sit and for how long they were seen at work, measured anew with each look: which work it is
-    /// counts. Dark or light before its eyes counts from the next whole minute on, since a film turns it
+    /// counts. That somebody is speaking or has paused is none: the line is, once it is whole. Told as one, it was
+    /// asked anew 23 times a minute while people talked, and four in five were let go before a word had come
+    /// (the test lamp, 27 Dec). Nor is the lamp's own glow over the person's light, as they haven't touched it.
+    /// Dark or light before its eyes counts from the next whole minute on, since a film turns it
     /// every few seconds. With nobody there each minute counts while a light burns for nobody, and once
     /// it is out time alone changes nothing.
     fn changed(&self, view: &View, now_us: u64) -> String {
@@ -2923,8 +2931,6 @@ impl Stream {
         let people: Vec<_> = people
             .map(|one| (one["track"].as_str(), one["person"].as_str()))
             .collect();
-        let persons_light =
-            (view.now.light.clone()).filter(|light| light.whose == pai_msgs::LightOwner::Person);
         let desk = view.now.desk.map(|mut desk| {
             desk.posture = None;
             if let Some(work) = desk.seen_more.as_mut().and_then(|more| more.work.as_mut()) {
@@ -2956,7 +2962,8 @@ impl Stream {
             unseen: None,
             doing: Vec::new(),
             waiting: Vec::new(),
-            light: persons_light,
+            light: self.persons_light.clone(),
+            turn: None,
             ..view.now.clone()
         };
         format!(
@@ -3270,7 +3277,10 @@ impl Stream {
         let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, public, n);
         let forgot_us = view.forgot_us();
         let about = self.given(&self.fit_id(n), "skills", view, now_us, &ask);
+        let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
+        let events = events.map(|past| past.at_us).collect();
         self.fitting = Some(Asking {
+            events,
             seen,
             fitting,
             began: Instant::now(),
@@ -3283,16 +3293,20 @@ impl Stream {
     }
 
     /// Lets the question go once the moment it was asked for is over: something [changed](Self::changed),
-    /// or somebody spoke ("stop", "no more of that"). It is asked anew at once, with that. Time that passed
+    /// somebody spoke ("stop", "no more of that"), or something happened in the room: a skill for a pat or
+    /// a laugh waited out whatever was still thought about. It is asked anew at once, with that. Time that passed
     /// changes nothing, so an answer that takes long still counts while all is as it was.
     fn fit_passed(&mut self, view: &View) {
         let Some(asking) = &self.fitting else {
             return;
         };
-        let spoke = |past: &Happening| {
-            matches!(past.what, What::Heard(_)) && past.came_us > asking.asked_us
+        let happened = |past: &Happening| match past.what {
+            What::Heard(_) => past.came_us > asking.asked_us,
+            // It is on the list only once a step has taken it, with the time it happened at.
+            What::World(_) => !asking.events.contains(&past.at_us),
+            _ => false,
         };
-        if self.past.iter().any(spoke) || self.changed(view, asking.asked_us) != asking.moment {
+        if self.past.iter().any(happened) || self.changed(view, asking.asked_us) != asking.moment {
             self.let_fitting_go("moment_over");
         }
     }
@@ -3540,6 +3554,11 @@ impl Stream {
             if let Some((_, heard)) = fresh.ended.iter().rfind(|(ended, _)| ended == ask) {
                 *stands = *heard;
             }
+        }
+        if let Some(light) = &view.now.light
+            && light.whose == pai_msgs::LightOwner::Person
+        {
+            self.persons_light = Some(light.clone());
         }
         let mut out = self.step(now_us, view, fresh);
         if view.awake {

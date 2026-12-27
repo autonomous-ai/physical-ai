@@ -3475,6 +3475,40 @@ async fn a_number_measured_anew_never_asks_whether_a_skill_fits() {
     assert!(told.contains("Before your eyes it has been dark"), "{told}");
 }
 
+/// While somebody speaks, and while the lamp's own glow lies over their light, nothing has changed for a skill.
+/// Their light is a change once they set it.
+#[tokio::test]
+async fn a_line_under_way_and_the_lamps_glow_never_ask_whether_a_skill_fits() {
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    let (model, mut stream) = Picks::stream(&[], &[water]);
+    let theirs = |level: u8| json!({"on": true, "colour": "warm", "level": level, "whose": "person", "drawn": true});
+    let glow = json!({"on": true, "colour": "blue", "level": 2, "whose": "mood", "drawn": true});
+    let view = |state: &str, light: serde_json::Value| {
+        let world =
+            json!({"turn": {"state": state, "since_us": 119_000_000}, "self": {"light": light}});
+        let now = pai_mind::now::Now::of(&world);
+        assert!(now.light.is_some() && now.turn.is_some());
+        View {
+            now,
+            world,
+            ..awake()
+        }
+    };
+    let steps = [
+        (view("ended", theirs(3)), 1),
+        (view("speaking", theirs(3)), 1),
+        (view("pausing", glow.clone()), 1),
+        (view("resumed", glow), 1),
+        (view("ended", theirs(3)), 1),
+        (view("ended", theirs(1)), 2),
+    ];
+    for (n, (view, asks)) in steps.into_iter().enumerate() {
+        let at_us = 120_000_000 + n as u64 * 1_000_000;
+        picked(&mut stream, at_us, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "step {n}: {:?}", model.asked());
+    }
+}
+
 /// With nobody there each minute counts while its light burns, so that it can let it go out. Out by a
 /// skill, time alone asks nothing more, until somebody is there.
 #[tokio::test]
@@ -4160,6 +4194,32 @@ async fn what_was_said_since_it_was_asked_takes_a_pick_back() {
     tokio::time::sleep(Duration::from_millis(20)).await;
     let picks = picked(&mut stream, 63_000_000, &view, Fresh::default()).await;
     assert_eq!(picks[0].act_request().unwrap().at_us, 60_000_000);
+}
+
+/// A pat while an older question is still thought about: that one goes, and it is asked anew with the pat. A
+/// skill for a pat waited until the model had thought to its end, up to half a minute.
+#[tokio::test]
+async fn what_happens_in_the_room_ends_the_question_asked_before_it() {
+    let pats = skill("purr", "Purrs, for somebody who pats its head.", &[], false);
+    let (model, mut stream) = Picks::stream(&["none", "purr"], &[pats]);
+    // The pat goes to a step, and the question is asked beside it, without the pat.
+    let pat = Fresh {
+        events: vec!["petted (head)".into()],
+        ..Fresh::default()
+    };
+    let _ = stream.poll(60_000_000, &awake(), pat);
+    let asked = model.asked();
+    assert!(
+        asked.len() == 1 && !asked[0].contains("petted"),
+        "{asked:?}"
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    // The step has taken it, and the question's answer, "none", knew nothing of it.
+    let picks = picked(&mut stream, 61_000_000, &awake(), Fresh::default()).await;
+    let asked = model.asked();
+    assert_eq!(picks.len(), 1, "{asked:?}");
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[1].contains("petted (head)"), "{asked:?}");
 }
 
 /// An answer that takes long counts for as long as the moment it was asked for lasts, and no longer:
