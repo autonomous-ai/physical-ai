@@ -102,8 +102,9 @@ itself, such as a 429, is no failure of the server. A voice of the person's own 
 
 **Asked too much at once** (429), a voice's service isn't given up. The sentence waits as long as the service says
 (`retry-after`), or, where it doesn't say, until the other sentence that is being made there is done, and is then asked of
-the same voice again. If that is longer than a first sound may take, the next voice says this one sentence, and the one
-after it is asked of the first voice again. At the relay's nearer server nobody waits: its own address is asked.
+the same voice again. If it hasn't sounded in the time a first sound may take, counted from when it was first asked, the
+next voice says this one sentence, and the one after it is asked of the first voice again. A sentence that comes meanwhile
+waits behind nobody. At the relay's nearer server nobody waits: its own address is asked.
 
 **What each sentence took** stands in the journal (`took.rs`), one line for each request as it is over, however it ends:
 `pai-speak: 23 letters from elevenlabs: connected 0 ms, answered 180 ms, first sound 12 ms, whole 201 ms; 393 ms in all`.

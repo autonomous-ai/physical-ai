@@ -18,7 +18,7 @@ use std::{
 use tokio::{
     runtime::{Builder, Handle},
     task::JoinSet,
-    time::timeout,
+    time::{Duration, Instant, timeout_at},
 };
 
 /// What became of a part of an ask's words.
@@ -149,10 +149,19 @@ pub(crate) async fn begin(
             continue;
         }
         let mut turn = voice.turn().await;
-        let mut place = Some(voice.place().await);
+        // By when it is to sound here, if it has to wait: as long as any sentence may take.
+        let by = Instant::now() + voice.first_sound();
+        let mut again = None;
+        let mut busy = false;
         // Asked again on a connection of its own: a broken one isn't a voice that can't.
         for anew in [false, true] {
-            let begun = timeout(voice.first_sound(), async {
+            let makes = voice.makes();
+            let most = if busy {
+                by
+            } else {
+                Instant::now() + voice.first_sound()
+            };
+            let begun = timeout_at(most, async {
                 let mut sound = if anew {
                     voice.say_anew(words).await?
                 } else {
@@ -167,22 +176,25 @@ pub(crate) async fn begin(
             });
             match begun.await.unwrap_or(Err(Fault::Slow)) {
                 Ok((mut sound, next)) => {
-                    if let Some(place) = place.take() {
-                        // Begun, it lets the others go on beside it: a service that hangs in its middle holds nobody up.
-                        sound.holds(turn.take(), place.shared());
-                    }
+                    sound.holds(turn.take(), makes);
+                    // The next that was too much may ask now: a service that hangs in its middle holds nobody up.
+                    drop(again.take());
                     return Ok((voice.clone(), sound, next));
                 }
                 Err(fault) => why = fault,
             }
+            drop(makes);
             // Asked too much at once, it can say it a little later, if that is no longer than a first sound may take.
             if let Fault::Busy(after_s) = why
                 && !anew
                 && !voice.is_nearer()
             {
-                drop(place.take());
-                place = voice.free(after_s).await;
-                if place.is_none() {
+                busy = true;
+                if after_s.is_some_and(|s| Instant::now() + Duration::from_secs(s) > by) {
+                    break;
+                }
+                again = timeout_at(by, voice.free(after_s)).await.ok();
+                if again.is_none() {
                     break;
                 }
             }
@@ -198,7 +210,7 @@ pub(crate) async fn begin(
         }
         voice.failed(why);
         // This sentence was too much for it now. The next one may not be, and is asked of it again.
-        if matches!(why, Fault::Busy(_)) && !voice.is_nearer() {
+        if busy {
             continue;
         }
         // Two parts may both have tried it: the first to give it up tells. After the nearer server the
@@ -330,6 +342,13 @@ mod tests {
     /// A service that makes one sentence at a time, each in 300 ms, and refuses another meanwhile, with `after` in what it
     /// says. How often it was asked, and how often it refused.
     fn narrow(after: &'static str) -> (Service, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        narrow_for(after, Duration::from_millis(300))
+    }
+
+    fn narrow_for(
+        after: &'static str,
+        long: Duration,
+    ) -> (Service, Arc<AtomicUsize>, Arc<AtomicUsize>) {
         let (one, asked) = service(Some(200));
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
@@ -351,7 +370,7 @@ mod tests {
                         no.fetch_add(1, Ordering::Relaxed);
                         return write!(stream, "HTTP/1.1 429 x\r\n{after}{end}no").unwrap();
                     };
-                    thread::sleep(Duration::from_millis(300));
+                    thread::sleep(long);
                     write!(stream, "HTTP/1.1 200 x\r\n{end}").unwrap();
                     stream.write_all(&[7, 0]).unwrap();
                 });
@@ -389,6 +408,29 @@ mod tests {
             assert_eq!(refused.load(Ordering::Relaxed), 1, "{after}");
             assert_eq!(stood_in.load(Ordering::Relaxed), 0, "{after}");
         }
+    }
+
+    /// While a story's sentence waits for its second try, a timer comes. It waits behind nobody, and sounds within the time a
+    /// first sound may take, in whichever voice.
+    #[test]
+    fn whoever_comes_meanwhile_waits_behind_nobody() {
+        let (narrow, ..) = narrow_for("", Duration::from_millis(3_500));
+        let (next, _) = service(Some(200));
+        let voices = Arc::new(vec![Arc::new(narrow), Arc::new(next)]);
+        let (on, (news, told)) = (runtime().unwrap(), mpsc::channel());
+        let mut story = Making::new("story", voices.clone(), news.clone(), on.clone());
+        story.make(0, "One. ".to_owned());
+        story.make(1, "Two.".to_owned());
+        thread::sleep(Duration::from_millis(300));
+        let mut timer = Making::new("timer", voices, news, on);
+        timer.make(0, "Tea!".to_owned());
+        let came = std::time::Instant::now();
+        while told.recv_timeout(Duration::from_secs(9)).unwrap().ask != "timer" {}
+        assert!(
+            came.elapsed() < Duration::from_millis(4_500),
+            "{:?}",
+            came.elapsed()
+        );
     }
 
     /// Told to wait longer than anybody would for a first sound, the next voice says that sentence at once, and the one after

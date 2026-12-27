@@ -18,7 +18,7 @@ use pai_msgs::{
 };
 use serde_json::{Value, json};
 use std::{fmt, path::Path, sync::Arc, time::Duration};
-use tokio::sync::{Mutex, OwnedMutexGuard, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
+use tokio::sync::{Mutex, OwnedMutexGuard, watch};
 
 /// Whose service speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -239,8 +239,10 @@ pub struct Service {
     anew: reqwest::Client,
     /// Held by the sentence that is being made, where the service makes one at a time.
     one: Arc<Mutex<()>>,
-    /// The sentences it makes now, each with a place, so that one it was too much for can wait for the others.
-    places: Arc<RwLock<()>>,
+    /// How many sentences it makes now.
+    makes: watch::Sender<usize>,
+    /// Who may ask it again after it was too much.
+    again: Arc<Mutex<()>>,
     /// It is the relay's nearer server, and who names it: the same voice stands behind it, at the
     /// relay's own address.
     near: Option<Near>,
@@ -274,7 +276,8 @@ impl Service {
             client: client().build().map_err(|_| Fault::Setting)?,
             anew: anew.build().map_err(|_| Fault::Setting)?,
             one: Arc::default(),
-            places: Arc::default(),
+            makes: watch::Sender::new(0),
+            again: Arc::default(),
             near: None,
             setting,
         })
@@ -347,25 +350,24 @@ impl Service {
         }
     }
 
-    /// A place among the sentences it makes: the [`Sound`] keeps it.
-    pub async fn place(&self) -> Place {
-        Place::Beside(self.places.clone().read_owned().await)
+    /// Counts a sentence among those it makes, for as long as the [`Sound`] keeps this.
+    pub fn makes(&self) -> Makes {
+        self.makes.send_modify(|makes| *makes += 1);
+        Makes(self.makes.clone())
     }
 
-    /// Until it may be asked again, after it was asked too much at once: as long as it said, and without that until the
-    /// other sentences here are made. That was too much for it, so this one then begins alone. None if that is longer
-    /// than it may take for a first sound.
-    pub async fn free(&self, after_s: Option<u64>) -> Option<Place> {
-        let most = self.first_sound();
-        let Some(after) = after_s.map(Duration::from_secs) else {
-            let others = tokio::time::timeout(most, self.places.clone().write_owned());
-            return others.await.ok().map(Place::Alone);
-        };
-        if after > most {
-            return None;
+    /// Until it may be asked again, after it was asked too much at once: as long as it said, and without that until it
+    /// makes no other sentence. Those that were too much go one after the other, each until its sound has begun; a new one
+    /// waits for none of them.
+    pub async fn free(&self, after_s: Option<u64>) -> OwnedMutexGuard<()> {
+        let turn = self.again.clone().lock_owned().await;
+        match after_s {
+            Some(after_s) => tokio::time::sleep(Duration::from_secs(after_s)).await,
+            None => {
+                let _ = self.makes.subscribe().wait_for(|makes| *makes == 0).await;
+            }
         }
-        tokio::time::sleep(after).await;
-        Some(self.place().await)
+        turn
     }
 
     /// Opens the connection that the next sentence is asked on, as a new one is a part of the wait for its first sound.
@@ -461,20 +463,13 @@ fn why(error: reqwest::Error) -> Fault {
     }
 }
 
-/// A sentence's place at its service, for as long as it is made there.
+/// A sentence that a service makes ([`Service::makes`]).
 #[derive(Debug)]
-pub enum Place {
-    Beside(OwnedRwLockReadGuard<()>),
-    Alone(OwnedRwLockWriteGuard<()>),
-}
+pub struct Makes(watch::Sender<usize>);
 
-impl Place {
-    /// The same place, with room for others beside it.
-    pub fn shared(self) -> Self {
-        match self {
-            Self::Alone(alone) => Self::Beside(alone.downgrade()),
-            beside => beside,
-        }
+impl Drop for Makes {
+    fn drop(&mut self) {
+        self.0.send_modify(|makes| *makes -= 1);
     }
 }
 
@@ -491,15 +486,15 @@ pub struct Sound {
     /// Where it is made on the lamp.
     frames: Option<Frames>,
     turn: Option<OwnedMutexGuard<()>>,
-    place: Option<Place>,
+    makes: Option<Makes>,
     took: Option<Took>,
 }
 
 impl Sound {
-    /// The next sentence waits until this one is made, or dropped; so does one that was too much beside it.
-    pub fn holds(&mut self, turn: Option<OwnedMutexGuard<()>>, place: Place) {
+    /// The next sentence waits until this one is made, or dropped, and it counts among those that are made.
+    pub fn holds(&mut self, turn: Option<OwnedMutexGuard<()>>, makes: Makes) {
         self.turn = turn;
-        self.place = Some(place);
+        self.makes = Some(makes);
     }
 
     /// The next of it; none at its end.
