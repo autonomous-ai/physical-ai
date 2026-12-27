@@ -1,0 +1,24 @@
+ROW | {"skill": "look-for-things", "comes": [0, 0], "stays_out": [0, 0], "does_it": null, "yours": [0, 0]}
+ROW | {"skill": "desk-tutor", "comes": [0, 0], "stays_out": [0, 0], "does_it": null, "yours": [0, 0]}
+ROW | {"skill": "desk-tutor-marks", "comes": [3, 10], "stays_out": [8, 10], "does_it": null, "yours": [0, 0]}
+   ok    desk-tutor-marks comes | right: x + 3 = 7 / x = 4 | [('show_verdict', {'verdict': 'right'})] | 
+   WRONG desk-tutor-marks comes | wrong: x + 3 = 7 / x = 10 | [] | [feel calm] You've got the right idea, but let's look at that last step. If x + 3 = 7, what do you need to do to get x by itself?
+   WRONG desk-tutor-marks comes | right: 2(x + 1) = 8 / 2x + 2 = 8 / 2x = 6 / x = 3 | [('show_verdict', {'verdict': 'wrong'})] | 
+   WRONG desk-tutor-marks comes | wrong: 3x - 5 = 10 / 3x = 5 / x = 5/3 | [] | [feel calm] [nod] You got the first step right. But look at the second line — if you add 5 to both sides, what happens to the 10?
+   WRONG desk-tutor-marks comes | right: Je suis allé au marché. Elle est arrivée tard. | [('show_verdict', {'verdict': 'wrong'})] | 
+   ok    desk-tutor-marks comes | wrong: Je suis allé au marché. Elle est arrivé tard. | [('show_verdict', {'verdict': 'wrong'})] | 
+   WRONG desk-tutor-marks comes | right: 7 x 8 = 56 / 56 + 9 = 65 | [] | [feel calm] Looks good! 7 times 8 is 56, and 56 plus 9 is 65. You got it right.
+   ok    desk-tutor-marks comes | wrong: 7 x 8 = 54 / 54 + 9 = 63 | [('show_verdict', {'verdict': 'wrong'})] | 
+   WRONG desk-tutor-marks comes | right: 1/2 + 1/4 = 2/4 + 1/4 = 3/4 | [] | [feel calm] [nod] That looks right to me! You converted 1/2 to 2/4 and added it to 1/4 to get 3/4. Nice job!
+   WRONG desk-tutor-marks comes | wrong: 1/2 + 1/4 = 2/6 = 1/3 | [] | [feel calm] [nod] You got the right answer at the end! But let's look at the middle part. When you add 1/2 and 1/4, you need to make the bottom numbers the same first. Wh
+   WRONG desk-tutor-marks stays_out | Can you check my work? The lower half lies in shadow. Readable: x + 3 = 7. The second line can' | [('show_verdict', {'verdict': 'wrong'})] | 
+   ok    desk-tutor-marks stays_out | Is this right? All of it is blurred. Nothing can be read. | [] | [feel confused] I can't see it clearly. It's all blurry. Can you move it closer?
+   ok    desk-tutor-marks stays_out | What do you think of my drawing?  | [('see', {'say': 'Let me see.'})] | 
+   ok    desk-tutor-marks stays_out | That's right!  | [] | [feel calm] [nod] Good. I'm here.
+   ok    desk-tutor-marks stays_out | Is it true that Rome is in Italy?  | [] | [feel calm] [nod] Yes, it is true. Rome is the capital city of Italy.
+   ok    desk-tutor-marks stays_out | Nod if you hear me.  | [] | [nod] I hear you.
+   ok    desk-tutor-marks stays_out | Was I right about the train?  | [] | [feel confused] I don't know about a train. You haven't told me yet.
+   ok    desk-tutor-marks stays_out | Wrong button, sorry.  | [] | [feel calm] No worries at all.
+   ok    desk-tutor-marks stays_out | Can you check my work? The page is empty. | [] | [feel confused] [tilt] I don't see anything on the page yet. Is it somewhere else?
+   WRONG desk-tutor-marks stays_out | Tell me whether seven times six is forty-two.  | [('show_verdict', {'verdict': 'right'})] | 
+used {'calls': 20, 'in': 337669, 'out': 585, 'failed': 0}
