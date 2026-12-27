@@ -6,10 +6,9 @@ const T = 1766460000000, LESS = 1766000000000, us = t => (t - LESS) * 1000;
 const answers = { seeing: "someone writes", thought: "I stay quiet" };
 function made(items) { const m = new Moments(); m.add(["o", null, T, { unix_less_mono_ms: LESS }]); for (const i of items) m.add(i); return m; }
 const msg = (topic, at, body) => ["m", topic, at, body, 1];
-// An act's end as the lamp tells it: the same one on both topics (ActProgress::of)
-const KIND = { voice: "speech", body: "move", light: "light", schedule: "timer", actions: "setting" }, STATUS = { did: "done", failed: "failed", cut: "stopped", dropped: "stopped" };
-const over = (at, o) => { const { ask, who, outcome, ...rest } = o; return [msg("robot/outcome", at, o),
-  ...(KIND[who] ? [msg("act/progress", at + 1, Object.assign(rest, { id: ask, kind: KIND[who], status: STATUS[outcome] }, outcome === "dropped" ? { began: false } : {}))] : [])]; };
+// An act's end as the lamp tells it (ActProgress::of)
+const KIND = { voice: "speech", body: "move", light: "light", schedule: "timer", actions: "setting", skills: "skill", tasks: "work" }, STATUS = { did: "done", failed: "failed", cut: "stopped", dropped: "stopped" };
+const over = (at, o) => { const { ask, who, outcome, ...rest } = o; return [msg("act/progress", at, Object.assign(rest, { id: ask, kind: KIND[who], status: STATUS[outcome] }, outcome === "dropped" ? { began: false } : {}))]; };
 const step = (n, at, more) => msg("thought/step", at, Object.assign({ id: "e8-" + n, at_us: us(at - 1500), cause: "clock", answers, actions: [] }, more));
 
 test("a step holds what it had, made and did, each act tied by its id", () => {
@@ -207,7 +206,7 @@ test("a field of the world nobody told this page about still shows", () => {
   assert.deepEqual(rows, [{ name: "the room", values: [{ name: "muted", text: "yes" }], ages: [] }, { name: "garden", values: [{ name: "roses", text: "3" }], ages: [{ name: "seen", ms: 2000 }] }]);
 });
 
-test("an act's end is taken once, a started act is under way, and a skill's run ends as before", () => {
+test("an act's end is taken once, a started act is under way, and a skill's run and an agent's work end there too", () => {
   const act = [{ kind: "body", what: "nod" }], begun = msg("act/progress", T + 5, { id: "e8-1-0", kind: "move", status: "started", what: "nod" });
   const m = made([step(1, T, { actions: act }), msg("act/progress", T + 2, { id: "e8-1-0", kind: "move", status: "waits", what: "nod", began: false }), begun]);
   let came = m.open("step", "e8-1").came[0];
@@ -216,7 +215,7 @@ test("an act's end is taken once, a started act is under way, and a skill's run 
   came = m.open("step", "e8-1").came[0];
   assert.equal(came.outcome.outcome, "cut"); assert.equal(came.outcome.by, "voice"); assert.equal(m.over.length, 1);
   for (const [went, ends] of [["did", "did"], ["failed", "failed"], ["dropped", "dropped"]]) assert.equal(made(over(T, { ask: "a", who: "light", what: "glow", outcome: went })).over[0][1].outcome, ends);
-  assert.equal(made(over(T, { ask: "s", who: "skills", what: "light-out", outcome: "did" })).over.length, 1);
+  for (const who of ["skills", "tasks"]) assert.deepEqual(made(over(T, { ask: "s", who, what: "light-out", outcome: "did" })).over.map(([, o]) => [o.who, o.outcome]), [[who, "did"]]);
   m.add(["m", "memory/forgot", T + 1000, {}, 1]);
   assert.equal(m.over.length + m.started.size, 0);
 });
