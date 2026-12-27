@@ -620,7 +620,7 @@ impl Mind {
         self.never_begun();
         let cut = self.take_cut(line);
         let judged = self.senses.judged();
-        let speaks = held::Speaks::of(line, world);
+        let speaks = held::Speaks::of(line, world, self.senses.private_room());
         let open = (line.cut.as_ref())
             .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();
@@ -675,7 +675,7 @@ impl Mind {
         let here = stands.and_then(|stands| stands.decision.clone());
         let cut = (self.actors.cut(&recent)).or(here.filter(|here| recent.contains(here)));
         let judged = self.senses.judged();
-        let speaks = held::Speaks::of(line, world);
+        let speaks = held::Speaks::of(line, world, self.senses.private_room());
         let open = (line.cut.as_ref())
             .map(|cut| (self.held).unheard(cut, judged.as_ref(), &speaks, &line.earlier))
             .unwrap_or_default();

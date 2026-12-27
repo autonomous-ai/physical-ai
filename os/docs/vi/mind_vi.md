@@ -95,9 +95,10 @@ Câu tiếp theo trong vòng 20 s được thêm một ghi chú, một lần: ng
 
 **Lời bị cắt được giữ lại** (`src/held.rs`), dù bị cắt bởi một câu "chờ" hay bởi điều gì khác. Câu ngay sau đó được cho biết họ đã nghe
 gì và chưa nghe gì; mỗi câu sau nữa chỉ được cho biết rằng vẫn còn một phần được giữ. Có nói tiếp ngay bây giờ hay không là một câu hỏi
-riêng (`src/rest.rs`), hỏi mô hình được suy nghĩ trước, song song với câu trả lời. Câu trả lời chỉ đáp lại điều vừa được nói. Nếu là "có",
-bộ óc nói phần còn lại ngay sau đó, đúng như đã viết, cùng các động tác của nó, từ cụm từ bị cắt. Nếu là "để sau", hoặc không có trả lời,
-nó được giữ cho câu tiếp theo. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
+riêng (`src/rest.rs`), hỏi mô hình được suy nghĩ trước; trước khi có trả lời thì chưa nói và chưa làm gì. Nếu họ chỉ muốn phần còn lại,
+bộ óc nói nó đúng như đã viết, cùng các động tác của nó, từ cụm từ bị cắt, và bỏ câu trả lời kia đi. Nếu họ còn muốn điều khác nữa,
+điều đó được trả lời trước, rồi mới đến phần còn lại. Nếu là "không", hoặc không có trả lời, nó được giữ cho câu tiếp theo. Khi có người
+khác mới vào từ lúc đó, nó chờ đến khi người ấy đi. Phần còn lại là của người được trả lời: ai được biết chắc là người khác thì không
 được cho biết và cũng không thể bảo đèn nói tiếp, và nó vẫn được giữ cho người đầu tiên. Khi không ai phân biệt được, nó được
 đưa ra, nhưng lời nói với một người đang cần giúp thì chỉ cho câu ngay sau đó. Người khác nói chen vào một câu trả lời như thế
 cũng không được cho biết lời của nó. Một yêu cầu mà chưa ai nghe được câu trả lời, vì có người nói tiếp, thì vẫn đang chờ: nó đứng trong

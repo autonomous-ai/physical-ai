@@ -193,12 +193,24 @@ impl Need {
 pub struct Speaks<'a> {
     pub by: Sayer,
     pub world: Option<&'a Value>,
+    /// Everybody here may hear every word (`PAI_PRIVATE_ROOM`).
+    pub private_room: bool,
 }
 
 impl<'a> Speaks<'a> {
-    pub fn of(line: &Line, world: Option<&'a Value>) -> Self {
+    pub fn of(line: &Line, world: Option<&'a Value>, private_room: bool) -> Self {
         let by = Sayer::seen(line.face.as_deref(), world);
-        Self { by, world }
+        Self {
+            by,
+            world,
+            private_room,
+        }
+    }
+
+    /// Whether somebody came in since `told` began, before whom its rest waits.
+    fn somebody_came(&self, told: &Telling) -> bool {
+        let came = crate::rest::somebody_came(&told.whose.by, told.began.elapsed(), self.world);
+        came && !self.private_room
     }
 
     /// Whether they are the one `whose` answer it was; none when nobody can tell.
@@ -320,9 +332,8 @@ impl Paused {
     fn note(&self) -> String {
         let was = was(&self.told.words, self.told.heard);
         format!(
-            "(For you to know: somebody told you to wait in the middle of what you were saying, so you stopped. {was}{} \
-What they say now may be about something else, and then answer that.)",
-            is_kept()
+            "(For you to know: somebody told you to wait in the middle of what you were saying, so you stopped. {was}{IS_KEPT} \
+What they say now may be about something else, and then answer that.)"
         )
     }
 }
@@ -854,6 +865,16 @@ impl Held {
         }
     }
 
+    /// Whether what an answer for one of the lines `of`, begun `ago`, had left waits for somebody who came in since.
+    pub fn waits(&self, of: &[String], ago: Duration, world: Option<&Value>) -> bool {
+        let by = of.iter().find_map(|line| {
+            let asked = self.asked.lock().ok()?;
+            let asked = asked.iter().rfind(|asked| asked.line == *line)?;
+            Some(asked.whose.by.clone())
+        });
+        crate::rest::somebody_came(&by.unwrap_or_default(), ago, world)
+    }
+
     /// All `decision` says is written.
     pub fn whole(&self, decision: &str) {
         if let Ok(mut telling) = self.telling.lock()
@@ -1008,7 +1029,8 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             }
             let at = waited.map_or_else(Instant::now, |last| last.at);
             let mut newer = Paused::of(telling.clone(), at, waited.is_some())?;
-            newer.offered = speaks.is(&telling.whose) != Some(false);
+            newer.offered =
+                speaks.is(&telling.whose) != Some(false) && !speaks.somebody_came(telling);
             Some(newer)
         });
         let Ok(mut paused) = self.paused.lock() else {
@@ -1023,7 +1045,7 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             stays(paused, last, stopped_us) && !self.was_heard(paused, last_one, cut.is_some())
         });
         for paused in paused.iter_mut() {
-            paused.offered = paused.is_for(speaks);
+            paused.offered = paused.is_for(speaks) && !speaks.somebody_came(&paused.told);
         }
         paused.extend(newer);
         told
@@ -1045,13 +1067,15 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             let kept = (paused.iter())
                 .filter(|paused| stays(paused, last, stopped_us) && paused.is_for(speaks))
                 .filter(|paused| !self.was_heard(paused, telling.as_ref(), false));
+            let kept: Vec<_> = kept.collect();
+            let waits = kept.iter().any(|paused| speaks.somebody_came(&paused.told));
             // A program's note was said to nobody's words.
-            let about = kept.map(|paused| match paused.told.about.as_str() {
+            let about = kept.iter().map(|paused| match paused.told.about.as_str() {
                 "" => "an answer of yours".to_owned(),
                 about => format!("your answer to \"{about}\""),
             });
             let about: Vec<String> = about.collect();
-            (!about.is_empty()).then(|| Cut::Paused(still_kept(&about.join(", and of "))))
+            (!about.is_empty()).then(|| Cut::Paused(still_kept(&about.join(", and of "), waits)))
         };
         let Some(told) = telling.as_ref() else {
             return before();
@@ -1071,6 +1095,9 @@ you to go on, write [{}]: it begins again then. What they say now may be about s
             marks: Vec::new(),
             ..told.clone()
         };
+        if speaks.somebody_came(told) && (waited || !ended_by_stop(told, last, stopped_us)) {
+            return Some(Cut::Paused(waits_for_them_to_go(&told.words, heard)));
+        }
         if waited {
             let paused = last.and_then(|last| Paused::of(whole, last.at, true));
             let once = || note(&told.words, heard);
@@ -1243,7 +1270,7 @@ fn cut_off(was: &str, ago: Duration, by_stop: bool, rest: bool) -> String {
     } else {
         "as you were speaking"
     };
-    let rest = if rest { is_kept() } else { String::new() };
+    let rest = if rest { IS_KEPT } else { "" };
     format!(
         "(For you to know: your last answer, begun {ago}, was cut off {by}. {was}{rest} \
 What they say now may be about it, ask for the rest, or be about something new.)"
@@ -1251,22 +1278,28 @@ What they say now may be about it, ask for the rest, or be about something new.)
 }
 
 /// What the line right after a cut is told of the rest ([`crate::rest`]).
-fn is_kept() -> String {
+const IS_KEPT: &str =
+    " That rest is kept for when they want it: tell of it only if what they say now asks for it.";
+/// The same where somebody came in since.
+const WAITS: &str = "What they haven't heard waits until whoever came in since is gone. If they ask for it, say so.";
+
+/// What the line right after a cut is told where somebody came in since: not the words that wait.
+fn waits_for_them_to_go(words: &str, heard: Option<u32>) -> String {
+    let heard = heard.map_or("", |heard| split(words, heard).0);
     format!(
-        " That rest is kept. If they still want it, it is said right after your answer, just as you had it, and you do \
-nothing for that: answer only what they say now, and tell nothing of the rest yourself. If they want nothing but the \
-rest, write only [{}]. If they want it told in another way, do that yourself.",
-        crate::marks::QUIET
+        "(For you to know: your last answer was cut off. They heard: \"{heard}\" {WAITS} What they say now may be \
+about something else, and then answer that.)"
     )
 }
 
-/// What each line after that one is told, of the answers `about` names.
-fn still_kept(about: &str) -> String {
-    format!(
-        "(For you to know: the rest of {about}, which was cut off, is still kept, and is said right after \
-this answer if they want it now: tell nothing of it yourself, and if they want nothing else, write only [{}].)",
-        crate::marks::QUIET
-    )
+/// What each line after that is told.
+fn still_kept(about: &str, waits: bool) -> String {
+    let then = if waits {
+        WAITS
+    } else {
+        "Tell of it only if what they say now asks for it."
+    };
+    format!("(For you to know: the rest of {about}, which was cut off, is still kept. {then})")
 }
 
 /// The moves `asked` for and not refused: nobody saw one that was.
@@ -1864,7 +1897,11 @@ moving too, which makes a sound of its own. "
             person,
             ..Sayer::default()
         };
-        Speaks { by, world: None }
+        Speaks {
+            by,
+            world: None,
+            private_room: false,
+        }
     }
 
     fn somebody() -> Speaks<'static> {
@@ -1962,6 +1999,57 @@ moving too, which makes a sound of its own. "
                 .collect();
             let both = [("l-0", Some(true)), ("l-1", Some(false))];
             assert_eq!(of, both[..2 - usize::from(care)], "{care}");
+        }
+    }
+
+    /// Ben came in while the lamp spoke to Ana. Its rest waits until he is gone, and nobody is told its words till then;
+    /// where everybody may hear everything it doesn't.
+    #[test]
+    fn a_rest_waits_for_who_came_in_since() {
+        let ana = || Sayer {
+            face_n: Some(1),
+            ..Sayer::default()
+        };
+        let face = |n: u64, here_s: u64| serde_json::json!({"face": {"n": n}, "here_s": here_s});
+        let alone = serde_json::json!({"people": [face(1, 900)]});
+        let with_ben = serde_json::json!({"people": [face(1, 900), face(2, 0)]});
+        for (world, private_room, waits) in [
+            (&alone, false, false),
+            (&with_ben, false, true),
+            (&with_ben, true, false),
+        ] {
+            let held = Held::default();
+            let whose = Whose {
+                by: ana(),
+                care: false,
+            };
+            held.answering("l-1", whose, "Tell me.", &[], 1);
+            held.telling("l-1", "d-1", "One two. Three four.");
+            held.whole("d-1");
+            held.cut(
+                None,
+                Some(&CutHeard {
+                    line: "l-1".into(),
+                    heard: 6,
+                    unheard: false,
+                }),
+            );
+            let speaks = |world| Speaks {
+                by: ana(),
+                world: Some(world),
+                private_room,
+            };
+            let looked = held.to_tell_next(None, None, None, 0, &speaks(world));
+            assert_eq!(looked, held.for_the_next(None, 0, &speaks(world)));
+            let told = looked.unwrap().told(None);
+            assert!(told.contains("One two."), "{told}");
+            assert_eq!(told.contains("Three four."), !waits, "{told}");
+            assert_eq!(held.rests().is_empty(), waits, "{told}");
+            // He is gone.
+            held.telling("l-2", "d-2", "Okay.");
+            held.whole("d-2");
+            assert!(held.for_the_next(None, 0, &speaks(&alone)).is_some());
+            assert_eq!(held.rests().len(), 1);
         }
     }
 

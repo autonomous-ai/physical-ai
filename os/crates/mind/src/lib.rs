@@ -2250,13 +2250,13 @@ impl Mind {
         if let Some((asking, wishes)) = answer.let_off.take() {
             self.take_back_let_off(turn, &line, asking, wishes);
         }
-        if let Some(asking) = answer.rest.take()
+        if let Some(rest) = answer.rest.take()
             && ended == ended::WHOLE
             && answer.stopped.is_none()
             && answer.asks_first.is_none()
             && answer.which.is_none()
             && !answer.forgot
-            && let Err(code) = self.go_on(turn, asking, &mut answer).await
+            && let Err(code) = self.say_rest(turn, &rest, &mut answer).await
         {
             ended = code;
         }
@@ -2506,7 +2506,12 @@ impl Mind {
             .map(|asking| (asking, answer.wishes.clone()));
         answer.work_read = first.work_read;
         let mut ask = first.ask;
-        answer.rest = (self.ask_rest(line)).map(|asking| (asking, ask.clone()));
+        let (at, yes) = ((turn, line), with_yes.is_some());
+        match (self.rest_first(at, &mut ask, &mut begun, yes, answer)).await {
+            Ok(true) => return ended::WHOLE,
+            Ok(false) => {}
+            Err(code) => return code,
+        }
         // Something a round brought in that the person hasn't been told.
         let mut untold = false;
         let mut correction_of = None;
@@ -4818,8 +4823,8 @@ struct Answer {
     wishes: Vec<remembered::Wish>,
     /// Which of them its line lets the lamp off, asked beside it ([`let_off`]).
     let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
-    /// Whether what was cut goes on behind it, asked beside it ([`rest`]), and what the talk was asked.
-    rest: Option<(rest::Asking, Ask)>,
+    /// The rest of what was cut, to say behind it ([`rest`]).
+    rest: Option<rest::Rest>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
