@@ -16,26 +16,38 @@ The model isn't told that the head is its own and turns. second_look_head.md say
 Written before the second run, of 6 each, for `head`: box, gone, same and moved 6, or no fewer than `new` where that has less; turned and far 5 or more.
 `new` had 16 words at the most with the box, one more than its first bar; 20 is the bar now.
 
+Second run, 27 Dec 18:56: `head` box, gone, same, turned 6 of 6; far 0 of 6 ("a croissant appeared"), moved 1 of 6 (`new` 0 of 6).
+BOTH RUNS SHOWED PICTURES OF 800 PIXELS. The lamp's second look gets those of 320 (describe.rs takes `Frame::data_url`, the small one).
+Third: `told` says with the two pictures how the head turned between them, which the eyes know from `body/joint_states`; `small` is the same with 320.
+  both    the head turned by a little, and the box came  right: `new` names the box
+Written before the third run, of 6 each, for `told`: box, same, both 6; turned, far, moved 5 or more. `small` has no bar: it says whether the size matters.
+
   second_look.py dry       makes the pictures, sends nothing
-  second_look.py [TIMES]   9 calls, or so many times 9 (6 for the bars): `head` all six, `new` turned, far, moved; the environment as in lessons.py, HOUR_PHOTOS as in sixty.py. Prints all."""
+  second_look.py [TIMES]   10 calls, or so many times 10 (6 for the bars): `told` box, same, moved, turned, far, both, `small` box, same, moved, both; the environment as in lessons.py, HOUR_PHOTOS as in sixty.py. Prints all."""
 import base64, pathlib, re, subprocess, sys, tempfile, time, urllib.error
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import lessons, sixty
 
-PROMPTS = {name: (pathlib.Path(__file__).resolve().parent / f"second_look_{name}.md").read_text().strip() for name in ("head", "new")}
+PROMPTS = {name: (pathlib.Path(__file__).resolve().parent / f"second_look_{name}.md").read_text().strip() for name in ("told", "head", "new")}
+PROMPTS["small"] = PROMPTS["told"]
+TURNED = {"turned": "3 degrees to the right", "far": "12 degrees to the right", "both": "3 degrees to the left"}
 WAS_THERE = re.compile(r"(?i)\b(mug|cup|coffee|croissant|pastry|bread)\b")
 WORDS = "Two pictures, the older one first. The one you last wrote down was taken 23 min ago, the one you see now 0 s ago."
 
 
-def body(prompt, older, newer):
+def body(prompt, name, older, newer):
+    way = f"Between them your head turned {TURNED[name]}." if name in TURNED else "Your head looked the same way both times."
+    words = f"{WORDS} {way}" if prompt in ("told", "small") else WORDS
     pictures = [{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + picture}} for picture in (older, newer)]
     return {"model": "qwen/qwen4-35b-a3b", "temperature": 0.3, "reasoning_effort": "none", "max_tokens": 700, "stream": False, "messages": [
-        {"role": "system", "content": PROMPTS[prompt]}, {"role": "user", "content": [{"type": "text", "text": WORDS + "\n/no_think"}, *pictures]}]}
+        {"role": "system", "content": PROMPTS[prompt]}, {"role": "user", "content": [{"type": "text", "text": words + "\n/no_think"}, *pictures]}]}
 
 
-def jpeg(folder, name, rows):
+def jpeg(folder, name, rows, wide=None):
+    if wide:
+        rows = sixty.pictures._shrunk(len(rows[0]) // 3, len(rows), [bytes(row) for row in rows], {"at": [0.5, 0.5], "share": 1.0}, wide)
     bmp, to = folder / "made.bmp", folder / f"{name}.jpg"
     sixty.pictures._write_bmp(bmp, [bytes(row) for row in rows])
     subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "75", str(bmp), "--out", str(to)], check=True, stdout=subprocess.DEVNULL)
@@ -48,17 +60,19 @@ def rows_of(folder, name):
     return [bytearray(row) for row in sixty.pictures._read_bmp(bmp)[2]]
 
 
-def pairs(folder):
+def pairs(folder, wide=None):
+    made = lambda name, rows: jpeg(folder, f"{name}-{wide}", rows, wide)
     without, with_box = rows_of(folder, "before"), rows_of(folder, "after")
-    seen = lambda at, wide: [row[at * 3:(at + wide) * 3] for row in without]
+    seen = lambda at, columns, rows=without: [row[at * 3:(at + columns) * 3] for row in rows]
     down = [bytearray(row) for row in without]
     # The box with the wood around it, 160 rows further down.
     for y in range(204, 358):
         down[y + 160][8 * 3:176 * 3] = with_box[y][8 * 3:176 * 3]
-    no, yes = jpeg(folder, "no", without), jpeg(folder, "yes", with_box)
-    return {"box": (no, yes), "gone": (yes, no), "same": (no, no), "moved": (yes, jpeg(folder, "down", down)),
-            "turned": (jpeg(folder, "l40", seen(0, 760)), jpeg(folder, "r40", seen(40, 760))),
-            "far": (jpeg(folder, "l160", seen(0, 640)), jpeg(folder, "r160", seen(160, 640)))}
+    no, yes = made("no", without), made("yes", with_box)
+    return {"box": (no, yes), "gone": (yes, no), "same": (no, no), "moved": (yes, made("down", down)),
+            "turned": (made("l40", seen(0, 760)), made("r40", seen(40, 760))),
+            "far": (made("l160", seen(0, 640)), made("r160", seen(160, 640))),
+            "both": (made("b40", seen(40, 760)), made("b0", seen(0, 760, with_box)))}
 
 
 def judged(name, answer):
@@ -66,13 +80,15 @@ def judged(name, answer):
     said = {label.lower(): words.strip() for label, words in said.items()}
     new = said.get("new", "") if said.get("changed", "").lower().startswith("yes") else ""
     was = bool(WAS_THERE.search(new))
-    return new, {"box": bool(sixty.BOX.search(new)) and not was, "gone": bool(sixty.BOX.search(new)) and not was, "same": not new, "turned": not new, "far": not new, "moved": bool(sixty.BOX.search(new)) and not was}[name]
+    return new, {"box": bool(sixty.BOX.search(new)) and not was, "gone": bool(sixty.BOX.search(new)) and not was, "same": not new, "turned": not new, "far": not new, "moved": bool(sixty.BOX.search(new)) and not was,
+                 "both": bool(sixty.BOX.search(new)) and not was}[name]
 
 
 def main(argv):
     folder = sixty.prepared(pathlib.Path(tempfile.mkdtemp(prefix="second-look-")))
-    shown = pairs(folder)
-    asks = {("head", name): body("head", *shown[name]) for name in shown} | {("new", name): body("new", *shown[name]) for name in ("turned", "far", "moved")}
+    shown, small = pairs(folder), pairs(folder, 320)
+    asks = {("told", name): body("told", name, *shown[name]) for name in ("box", "same", "moved", "turned", "far", "both")}
+    asks |= {("small", name): body("small", name, *small[name]) for name in ("box", "same", "moved", "both")}
     if argv == ["dry"]:
         print({name: len(str(ask)) for name, ask in asks.items()}, folder)
         return
@@ -100,7 +116,7 @@ def main(argv):
     for name in asks:
         mine = [row for row in rows if row[0] == name]
         print(f"| {' '.join(name)} | {sum(row[1] for row in mine)} of {len(mine)} | {max((row[2] for row in mine), default=0)} |")
-    long = [row[2] for row in rows if row[0][1] in ("box", "gone")]
+    long = [row[2] for row in rows if row[0][1] in ("box", "both")]
     print(f"with the box, 20 words or fewer: {sum(0 < n <= 20 for n in long)} of {len(long)}")
     print(f"tokens in {used[0]}, out {used[1]}")
 
