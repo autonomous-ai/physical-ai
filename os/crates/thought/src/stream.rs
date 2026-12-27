@@ -1530,50 +1530,42 @@ struct SkillMoment {
 struct SkillStarts(Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>);
 
 impl SkillStarts {
-    /// The first ask owns the skill and its outcome. A second description
-    /// of it gets no act number or pending work of its own.
+    /// The map is keyed by request id. One step can have several
+    /// requests for the same skill, each with its own outcome.
     fn claim(&self, skill: &str, ask: String) -> bool {
-        use std::collections::hash_map::Entry;
         let mut starts = self.0.lock().expect("skill starts");
-        match starts.entry(skill.to_owned()) {
-            Entry::Vacant(slot) => {
-                slot.insert(ask);
-                true
-            }
-            Entry::Occupied(first) => {
-                eprintln!(
-                    "pai-thought: skill {skill} already asked as {}",
-                    first.get()
-                );
-                false
-            }
+        if starts.values().any(|name| name == skill) {
+            return false;
         }
+        starts.insert(ask, skill.to_owned());
+        true
     }
 
     fn release(&self, ask: &str) {
-        self.0
-            .lock()
-            .expect("skill starts")
-            .retain(|_, id| id != ask);
+        self.0.lock().expect("skill starts").remove(ask);
     }
 
     fn take_step(&self, step: &mut ThoughtStep, mut duplicate: impl FnMut(&str)) {
-        let mut n = 0;
-        step.actions.retain(|action| {
+        // Reserve this answer together. A previous answer can already
+        // own the skill. Within this one only an identical action repeats.
+        let mut starts = self.0.lock().expect("skill starts");
+        let mut new = Vec::new();
+        for action in std::mem::take(&mut step.actions) {
             let skill = match action.kind {
                 ActionKind::Skill => Some(action.what.as_str()),
-                _ => skill_of(action),
+                _ => skill_of(&action),
             };
-            let keep = skill.is_none_or(|name| {
-                let first = self.claim(name, format!("{}-{n}", step.id));
-                if !first {
+            if let Some(name) = skill {
+                if starts.values().any(|skill| skill == name) || step.actions.contains(&action) {
                     duplicate(name);
+                    continue;
                 }
-                first
-            });
-            n += usize::from(keep);
-            keep
-        });
+                let ask = format!("{}-{}", step.id, step.actions.len());
+                new.push((ask, name.to_owned()));
+            }
+            step.actions.push(action);
+        }
+        starts.extend(new);
     }
 }
 
@@ -5170,6 +5162,38 @@ mod skill_progress {
             .map(|a| (a.id.as_str(), a.action.what.as_str()))
             .collect();
         assert_eq!(named, [("r-2-0", "sip-of-water"), ("r-2-1", "nod")]);
+    }
+
+    #[test]
+    fn two_tasks_for_one_skill_in_the_same_step_keep_both_requests() {
+        let starts = SkillStarts::default();
+        let mut step: ThoughtStep = serde_json::from_value(json!({
+            "id":"r-3", "at_us":5, "cause":"clock",
+            "answers":record::parse("actions: none").unwrap().answers,
+            "actions":[
+                {"kind":"task","what":"About rain","args":{"skill":"poem"}},
+                {"kind":"task","what":"About the sea","args":{"skill":"poem"}}
+            ]
+        }))
+        .unwrap();
+        step.check().unwrap();
+        starts.take_step(&mut step, |_| panic!("distinct jobs"));
+        step.check().unwrap();
+        let jobs = skill_requests(
+            &step,
+            6,
+            &crate::handover::Seen::at(&View::default()),
+            &View::default(),
+        );
+        let kept: Vec<_> = jobs
+            .iter()
+            .map(|job| (job.id.as_str(), job.words.as_str()))
+            .collect();
+        assert_eq!(kept, [("r-3-0", "About rain"), ("r-3-1", "About the sea")]);
+        starts.release("r-3-0");
+        assert!(!starts.claim("poem", "r-3-fits-0".into()));
+        starts.release("r-3-1");
+        assert!(starts.claim("poem", "r-3-fits-0".into()));
     }
 
     #[test]
