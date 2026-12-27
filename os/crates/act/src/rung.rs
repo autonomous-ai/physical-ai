@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 /// What there is to do for what is due.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Do {
-    /// These words, asked for as an ask whose id begins so.
+    /// These words, in English, asked for as an ask whose id begins so.
     Say(String, String),
     /// It was told by this ask: `pai-schedule` takes this and lets it go.
     Told(String, Value),
@@ -117,6 +117,8 @@ pub fn request(begins: &str, words: String, now_us: u64) -> ActRequest {
     request.action.answers = None;
     let tells = json!([begins.trim_end_matches('-')]);
     (request.action.args).insert(ActRequest::TELLS.to_owned(), tells);
+    // They set it to sound at its time: on a lamp they put to sleep too.
+    (request.action.args).insert(ActRequest::RINGS.to_owned(), json!(true));
     request.id = id;
     request
 }

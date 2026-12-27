@@ -230,6 +230,8 @@ pub enum Ask {
         holds_us: u64,
         /// Whose line it is, all of it there: the voice says it as theirs, and tells it so.
         whose: Option<Whose>,
+        /// A person set it to sound at its time, or it is a warning: heard on a sleeping lamp too.
+        rings: bool,
     },
     /// A later piece of the talk the voice has.
     More {
@@ -2417,6 +2419,7 @@ impl Turns {
                     priority,
                     holds_us: lasts_us(request),
                     whose: Whose::of(request),
+                    rings: request.rings(),
                 })
             }
             ActionKind::Talk if !what.is_empty() => Some(Ask::Talk {
@@ -2774,8 +2777,6 @@ pub struct Whose {
     pub file: Option<String>,
     /// The voice its words are said in, in place of the lamp's own.
     pub voice: Option<String>,
-    /// A warning, heard on a sleeping lamp too.
-    pub rings: bool,
 }
 
 impl Whose {
@@ -2803,7 +2804,6 @@ impl Whose {
             by: by.map(str::to_owned),
             file: request.file().map(str::to_owned),
             voice: request.voice().map(str::to_owned),
-            rings: request.rings(),
         })
     }
 }

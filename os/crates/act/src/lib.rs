@@ -970,9 +970,7 @@ impl Act {
                 self.parts.send(turns::Ask::Hush { id, of });
             }
             Some(alone::Do::Say(line, words)) => {
-                let language = kept(pai_msgs::SetupLanguage::TOPIC)
-                    .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok()?.language)
-                    .unwrap_or_else(|| "en".to_owned());
+                let language = self.language();
                 let words = match words {
                     alone::Words::Line(line) => {
                         pai_msgs::trouble::in_language(line, &language).to_owned()
@@ -990,6 +988,18 @@ impl Act {
                 self.taken(&request, taken, now_us);
             }
         }
+    }
+
+    /// The language the lamp speaks, by its code: English while nobody says.
+    fn language(&self) -> String {
+        (self
+            .bus
+            .latest(pai_msgs::SetupLanguage::TOPIC)
+            .ok()
+            .flatten())
+        .filter(|message| !message.expired)
+        .and_then(|message| message.parse::<pai_msgs::SetupLanguage>().ok()?.language)
+        .unwrap_or_else(|| "en".to_owned())
     }
 
     /// Tells what is due while no mind is there to ([`rung`]).
@@ -1017,7 +1027,8 @@ impl Act {
                 self.parts.send(turns::Ask::Rang { id, body });
             }
             Some(rung::Do::Say(begins, words)) => {
-                let request = rung::request(&begins, words, now_us);
+                let words = pai_msgs::word_for_word::in_language(&words, &self.language());
+                let request = rung::request(&begins, words.into_owned(), now_us);
                 // Said once a hold lifts, not passed over for it.
                 if turns::held(&request, gate).is_some() {
                     return;
@@ -3808,7 +3819,8 @@ mod tests {
     }
 
     /// A timer that is due while the mind is gone (tests-9674 on #13006, `made-one-gone`): it is told in plain words,
-    /// once, and the schedule lets it go. While a mind is there it is that one's to tell.
+    /// once, and the schedule lets it go. While a mind is there it is that one's to tell. The lamp sleeps, and speaks
+    /// Vietnamese: it is told as what they set to sound then (Reviewers 4 and 5 on #13006).
     #[test]
     fn what_is_due_is_told_and_let_go_while_the_mind_is_gone() {
         use pai_msgs::{MindDecision, ScheduleDue};
@@ -3847,6 +3859,13 @@ mod tests {
         let mut dues = bus
             .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
             .unwrap();
+        let mut language = bus
+            .publisher(pai_msgs::SetupLanguage::TOPIC, "setup")
+            .unwrap();
+        let theirs = json!({"language": "vi"});
+        language
+            .publish_json(pai_ipc::monotonic_us(), &theirs)
+            .unwrap();
         let store = "0123456789abcdef0123456789abcdef";
         let mut turn = |act: &mut Act| {
             let now = pai_ipc::monotonic_us();
@@ -3858,7 +3877,8 @@ mod tests {
             act.world_seen = Some(json!({"signals": {"mind": {"at_us": now, "thinking": false,
                 "why": "gone", "since_us": 1}}}));
             act.world_at = Some((now, Vec::new()));
-            (act.may_say_at, act.hold_at) = (Some((now, all())), Some((now, Vec::new())));
+            let asleep = GateMaySay::of(pai_msgs::MaySay::Set);
+            (act.may_say_at, act.hold_at) = (Some((now, asleep)), Some((now, Vec::new())));
             act.poll(now);
             now
         };
@@ -3890,7 +3910,8 @@ mod tests {
             let [told] = &said[..] else {
                 panic!("told once: {said:?}")
             };
-            assert_eq!(told["text"], "Your timer is done. rice");
+            assert_eq!(told["text"], "Hẹn giờ của bạn đã xong rồi. rice");
+            assert_eq!(told["rings"], true);
             assert_eq!(told["ended"], "whole");
             let ask = told["talk"].as_str().unwrap();
             assert!(ask.starts_with("due-01234567-7-1-"), "{ask}");
