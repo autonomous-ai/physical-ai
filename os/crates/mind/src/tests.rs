@@ -29372,6 +29372,106 @@ async fn a_skill_that_asks_them_is_told_their_yes_or_no_alone() {
     }
 }
 
+/// Senses as [`Eyed`]'s, over a body that turns as `moves` says, one word a look, the last of them for good.
+struct OverThePage(Eyed, Mutex<Vec<Option<bool>>>);
+
+impl Senses for OverThePage {
+    fn world(&self) -> Option<Value> {
+        self.0.world()
+    }
+    fn recall(&self, line: &str, words: &str) -> Vec<String> {
+        self.0.recall(line, words)
+    }
+    fn body_moves(&self) -> Option<bool> {
+        let mut moves = self.1.lock().unwrap();
+        match moves.len() {
+            1 => moves[0],
+            _ => moves.remove(0),
+        }
+    }
+    fn see(&self, since_us: u64, they_asked: bool) -> Result<see::Seen, &'static str> {
+        self.0.see(since_us, they_asked)
+    }
+}
+
+/// "Can you check my work?": the skill puts the head over the page, and its call's answer is the picture taken there, once
+/// the head rests, beside the skill's note. They hear meanwhile that it looks. With no picture the note, which says to judge
+/// the page, isn't given: only that nothing was seen. Desk tutor said what was wrong on a page it had no picture of
+/// (the virtual lamp, 27 Dec).
+#[tokio::test]
+async fn a_skill_that_looks_answers_with_the_picture() {
+    const CHECK: &str = "check_my_work";
+    const NOTE: &str = "Say what is right, then point to the first line that goes wrong.";
+    let turning = vec![Some(false), Some(true), Some(true), Some(false)];
+    for (what, picture, moves) in [
+        ("seen", Ok(&b"the page"[..]), turning.clone()),
+        ("there already", Ok(&b"the page"[..]), vec![Some(false)]),
+        (
+            "nobody says how it stands",
+            Ok(&b"the page"[..]),
+            vec![None],
+        ),
+        ("the camera is shut", Err(see::why::CLOSED), turning),
+    ] {
+        let stage = Stage {
+            skills: json!({
+                "tools": [{"name": CHECK, "description": "Someone asks you to check their work on paper."}],
+                "skills": {CHECK: "desk-tutor"},
+                "looks": [CHECK],
+            }),
+            ..Stage::default()
+        };
+        let stage = stage.answering(SKILLS_RUN, Ok(json!({"accepted": true, "next": NOTE})));
+        let model = Scripted::new(vec![
+            Turn::says(&[""]).calling(CHECK, json!({"say": "Let me look."})),
+            Turn::says(&["The first line is right."]),
+        ]);
+        let given = Given {
+            world: Some(json!({"conversation_open": true})),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let eyed = Eyed(given, picture, AtomicU64::new(0));
+        let senses = Arc::new(OverThePage(eyed, Mutex::new(moves)));
+        let stage = Arc::new(stage);
+        let mind = Mind::new(
+            model.clone(),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let (_, out) = hear(&mind, line("l-work", "can you check my work?")).await;
+        assert_eq!(
+            out.concat(),
+            "Let me look. The first line is right. ",
+            "{what}"
+        );
+        // The skill is asked without what is the talk's own.
+        let ran = stage.asked().remove(0).2;
+        assert!(!ran.to_string().contains("Let me look"), "{ran}");
+        let asked = model.asked();
+        let declared = &acts::skill_functions(&stage.skills, &[])[0].declared["function"];
+        assert_eq!(declared["parameters"]["required"], json!(["say"]));
+        let told = &asked[1].messages.last().unwrap()["content"];
+        if picture.is_ok() {
+            assert!(told[1]["image_url"]["url"].is_string(), "{what}: {told}");
+            let text = told[0]["text"].as_str().unwrap();
+            assert!(
+                text.contains(NOTE) && !text.contains("was moving"),
+                "{what}: {text}"
+            );
+            // The newest from before the head came to rest isn't it.
+            assert!(senses.0.2.load(Ordering::SeqCst) > 0);
+        } else {
+            let text = told.as_str().unwrap();
+            assert!(
+                text.contains("Judge nothing") && !text.contains(NOTE),
+                "{text}"
+            );
+        }
+    }
+}
+
 /// What a skill refused to begin leaves nothing to ask: a yes after it is to nothing.
 #[tokio::test]
 async fn a_skill_that_didnt_begin_asks_them_nothing() {

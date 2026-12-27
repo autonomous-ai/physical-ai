@@ -12606,6 +12606,7 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
 /// which asks for it by that name on `skills/run`; a `[stop]` function and
 /// `stay_plugged_in` run no skill and aren't in it.
+/// `looks` names the tools whose skill has a look step: the talk takes that picture itself.
 /// `asks_then` names, by tool, what the person is asked once it began, whose
 /// answer the next run of it brings: the unplug skill's on a lamp that turns
 /// itself off at the fold.
@@ -12628,6 +12629,7 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     let mut searches = serde_json::Map::new();
     let mut runs = BTreeMap::new();
     let mut asks_then = BTreeMap::new();
+    let mut looks: Vec<&str> = Vec::new();
     for skill in skills.iter().filter(|skill| skill.enabled) {
         if skill.requested_audio().is_some() && !enabled {
             continue;
@@ -12639,6 +12641,9 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
             if skill.prepares_unplug() && unplug::off_socket().is_some() {
                 let lines = skill.unplug.clone().unwrap_or_else(UnplugLines::built_in);
                 asks_then.insert(name.as_str(), lines.asks_then);
+            }
+            if skill.looks() {
+                looks.push(name);
             }
             if skill.permissions.body {
                 moving.push(name);
@@ -12911,6 +12916,10 @@ pub fn tools_file_with_requested_audio(skills: &[Skill], enabled: bool) -> Value
     // And what it asks the person before it may have one done (contract 0.320).
     if !asks_then.is_empty() {
         file["asks_then"] = json!(asks_then);
+    }
+    // Whose call the talk answers with a picture of what the skill looks at (contract 0.490).
+    if !looks.is_empty() {
+        file["looks"] = json!(looks);
     }
     if !whens.is_empty() {
         // By name, as the tools are.

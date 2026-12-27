@@ -21,6 +21,10 @@ pub const LONGEST: u32 = 1280;
 /// The most the eyes are waited for: they need up to 40 ms.
 pub const WITHIN: Duration = Duration::from_millis(500);
 
+/// The most a skill's pose takes to begin once its run was taken: 0.4 to 0.8 s on the virtual lamp (27 Dec). A head that
+/// hasn't begun by then is there already, as at the second look at one page.
+pub const BEGINS: Duration = Duration::from_millis(1_200);
+
 /// About the time to the camera's next frame.
 pub const FRAME: Duration = Duration::from_millis(40);
 /// The most a turn of the head asked before it, in the same answer, is waited for: on the lamp a look
@@ -58,6 +62,22 @@ pub struct Seen {
 pub fn tool() -> Option<Value> {
     RobotTool::named(NAME)?.declared(ToolCaller::Talk)
 }
+
+/// `declared`, a skill's function that looks ([`crate::acts::LOOKS`]), with what they hear meanwhile, as [`tool`]'s own.
+pub fn says_so(mut declared: Value) -> Value {
+    let own = tool().unwrap_or_default();
+    let parameters = &mut declared["function"]["parameters"];
+    parameters["properties"]["say"] = own["function"]["parameters"]["properties"]["say"].clone();
+    match parameters["required"].as_array_mut() {
+        Some(required) => required.push("say".into()),
+        None => parameters["required"] = json!(["say"]),
+    }
+    declared
+}
+
+/// What a skill's note is, where it looked and there is no picture.
+pub const UNSEEN: &str = "You have no picture, so you know nothing of what is there. Say that you couldn't see it, and \
+why. Judge nothing.";
 
 /// Why the eyes gave none, read once they have refused: they say every refusal alike. Where `they_asked`
 /// for it, their wish not to be watched kept nothing back.

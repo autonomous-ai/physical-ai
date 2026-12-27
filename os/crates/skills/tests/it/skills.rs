@@ -1059,6 +1059,17 @@ fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
         assert!(skill.permissions.said().contains("camera"), "{name}");
         assert_eq!(skill.permissions.refuses(&Call::Look), None, "{name}");
     }
+    // And the talk is told whose calls it answers with a picture (contract 0.490): those two, and no other.
+    let named = ["desk-tutor", "point-light", "desk-tutor-marks", "pose"];
+    let mut skills: Vec<_> = (named.iter())
+        .map(|name| load(&skills_root().join(name)).unwrap())
+        .collect();
+    skills.iter_mut().for_each(|skill| skill.enabled = true);
+    let file = pai_skills::tools_file(&skills);
+    assert_eq!(
+        file["looks"],
+        serde_json::json!(["check_my_work", "point_light"])
+    );
     // Written before `camera`: `look = true` still gives the picture.
     let older = repo_skill_with(
         &dir.path().join("older"),
@@ -4273,7 +4284,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         // A skill that asks for the body is named beside the tools: a text
         // never runs it (#1673).
         serde_json::json!({"tools":[{"name":"check_my_work","description":"A test."}],
-            "body":["check_my_work"], "skills":{"check_my_work":"tutor"}})
+            "body":["check_my_work"], "looks":["check_my_work"], "skills":{"check_my_work":"tutor"}})
     );
     // The voice's call, as it asks the actions part.
     let call = |name: &str| {
