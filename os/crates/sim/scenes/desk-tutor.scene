@@ -1,0 +1,8 @@
+# Desk tutor, whole: somebody works on paper and asks for a look. The head goes down over the page and the page is lit, the talk has a
+# picture of the page before it judges, the mark comes with the answer, once, and their own light is back two minutes later. The page may
+# see: its owner has said yes. Run it with `run-scene.py desk-tutor`.
+0:05 arrive
+0:08 sit
+0:10 camera open
+0:15 say Hey Lamp, can you check my work?
+2:50 end

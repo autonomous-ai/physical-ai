@@ -481,6 +481,8 @@ SCENES = {
                              run=(*LOOP, "--mind-script", SLEEPS_AND_RINGS)),
     "story-due": dict(file="story-due.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", STORY_DUE)),
     "slide-waits": dict(file="slide-waits.scene", at="10:00", speed=1, run=(*LOOP, "--mind-script", SLIDE_WAITS)),
+    # Two skills of the product's folder put on, the first with its owner's yes to the camera.
+    "desk-tutor": dict(file="desk-tutor.scene", at="10:00", speed=1, product=("desk-tutor", "desk-tutor-marks"), camera=("desk-tutor",), run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "desk-tutor.model.json"))),
     "see-says": dict(file="see-says.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SEE_SAYS)),
     "see-unwatched": dict(file="see-unwatched.scene", at="10:00", speed=1, run=("--brain", "--settings", "--mind-script", SEE_UNWATCHED)),
     "slide-look": dict(file="slide-look.scene", at="10:00", speed=1, run=("--brain", "--mind-script", SLIDE_LOOK)),
@@ -785,6 +787,12 @@ def run(arguments):
     if spec.get("owner"):
         with open(os.path.join(folder, "owner"), "w") as out:
             out.write(spec["owner"] + "\n")
+    for name in spec.get("product") or ():
+        shutil.copytree(os.path.join(os.path.dirname(OS), "skills", name), os.path.join(folder, "skills", name), ignore=shutil.ignore_patterns("tests"))
+    if spec.get("camera"):
+        os.makedirs(os.path.join(folder, "skills-state"), mode=0o700, exist_ok=True)
+        with open(os.path.join(folder, "skills-state", "camera"), "w") as out:
+            out.write("".join(name + "\n" for name in spec["camera"]))
     skills = spec.get("skill") or ()
     for skill in (skills,) if isinstance(skills, str) else skills:
         # Put on as from the store, before the lamp's own are.

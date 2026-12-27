@@ -1,0 +1,8 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "check my work", "first_ms": 400, "calls": [{"name": "check_my_work", "arguments": {}}]},
+    {"role": "tool", "first_ms": 1500, "calls": [{"name": "show_verdict", "arguments": {"verdict": "wrong"}}]},
+    {"role": "tool", "first_ms": 400, "say": "The first line is right. What happened to the three in the second?"}
+  ]
+}
