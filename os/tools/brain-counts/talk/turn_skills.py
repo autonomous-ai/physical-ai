@@ -85,12 +85,37 @@ def ask(body):
         return json.load(response)["choices"][0]["message"]
 
 
+def show_switch(messages, owner, skill):
+    # Quiet's two prompts are actually from those skills. No such fact for
+    # the requests made out of the blue or the reconstructed moves.
+    note = ('To change whether a skill may run again, call turn_skills now. '
+            'For a pause today use to="off_until_tomorrow". Only for good use to="off". '
+            'To allow it again use to="on". To check, leave out to. '
+            'Stopping one action leaves the skill alone.')
+    page = messages[0]["content"]
+    if owner == "Quiet":
+        question = 'you asked: "' + messages[1]["content"] + '"'
+        pivot = " To anything else you say what you think of it:"
+        assert page.count(question) == page.count(pivot) == 1
+        page = page.replace(question, question + f" (skill: {skill})")
+        page = page.replace(pivot, " " + note + pivot)
+    else:
+        page += "\n\n" + note
+    messages[0]["content"] = page
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true")
+    parser.add_argument("--switch", action="store_true", help="36 first replies, duration beside the line")
     args = parser.parse_args()
     total, right, errors = Counter(), Counter(), 0
     for i, owner, skill, want, arm, body in requests():
+        if args.switch:
+            if arm != "base" or i in (6, 16):
+                continue
+            arm = "switch"
+            show_switch(body["messages"], owner, skill)
         if not args.run:
             total[owner, arm] += 1
             continue
