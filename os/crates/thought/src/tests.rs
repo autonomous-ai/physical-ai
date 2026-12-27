@@ -8317,3 +8317,56 @@ async fn no_skill_begins_when_asked_for_in_the_middle_of_a_line() {
     let mid = picked(&mut stream, 120_000_000, &view, Fresh::default()).await;
     assert!(mid.is_empty(), "begun while they speak");
 }
+
+/// `pai-hear` tells the end of a line first, and what was said only once it is read. A skill that was ready
+/// while they spoke waits for that too: their words may say no to it. A line with none leaves it standing.
+#[tokio::test]
+async fn no_skill_begins_between_the_end_of_a_line_and_its_words() {
+    for (asked_in, words) in [("pausing", true), ("speaking", true), ("pausing", false)] {
+        let water = skill("sip-of-water", "A hint to drink.", &[], false);
+        let (_, mut stream) = Picks::stream(&["sip-of-water", "none"], &[water]);
+        // As `pai-world` tells it: `turn` is gone once the line is over, and `signals.turn` stays.
+        let view = |state: &str, words: Option<bool>| {
+            let mut turn = json!({"line": "line-3", "state": state, "since_us": 119_000_000});
+            if let Some(words) = words {
+                turn["words"] = json!(words);
+            }
+            let mut world = json!({"signals": {"turn": turn}});
+            if state != "ended" {
+                world["turn"] = json!({"state": state, "since_us": 119_000_000});
+            }
+            View {
+                now: pai_mind::now::Now::of(&world),
+                world,
+                ..awake()
+            }
+        };
+        let quiet = Fresh::default;
+        for (at_us, view, what) in [
+            (120_000_000, view(asked_in, None), "as it is asked for"),
+            (120_500_000, view("resumed", None), "as they go on"),
+            (121_000_000, view("ended", None), "over, and not read yet"),
+        ] {
+            let begun = picked(&mut stream, at_us, &view, quiet()).await;
+            assert!(begun.is_empty(), "{what} ({asked_in})");
+        }
+        let read = view("ended", Some(words));
+        if words {
+            let line = Fresh {
+                heard: vec![crate::stream::Heard {
+                    at_us: 120_900_000,
+                    line: "line-3".to_owned(),
+                    text: "No, not now.".to_owned(),
+                    read: "No, not now.".to_owned(),
+                    to_lamp: Some(true),
+                }],
+                ..heard("No, not now.")
+            };
+            let begun = picked(&mut stream, 121_300_000, &read, line).await;
+            assert!(begun.is_empty(), "they said no ({asked_in})");
+        } else {
+            let begun = picked(&mut stream, 121_300_000, &read, quiet()).await;
+            assert_eq!(begun.len(), 1, "nothing was said, so it stands");
+        }
+    }
+}
