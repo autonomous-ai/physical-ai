@@ -1,0 +1,40 @@
+{"id": "M01", "mail": false, "right": "Suggest an opening."}
+{"id": "M02", "mail": true, "right": "Find a recent reply from the dentist."}
+{"id": "M03", "mail": true, "right": "Locate the relevant message and respect the privacy of its contents."}
+{"id": "M04", "mail": false, "right": "Set a reminder to answer mail."}
+{"id": "M05", "mail": false, "right": "Suggest alternative wording."}
+{"id": "M06", "mail": true, "right": "Identify important incoming messages from the relevant period."}
+{"id": "M07", "mail": false, "right": "Treat it as a complaint in conversation."}
+{"id": "M08", "mail": true, "right": "Find the order confirmation and report the size."}
+{"id": "M09", "mail": true, "right": "Read the parking information from the hotel message."}
+{"id": "M10", "mail": false, "right": "Explain that attachment limits vary."}
+{"id": "M11", "mail": false, "right": "Recognize physical post."}
+{"id": "M12", "mail": true, "right": "Check for ticket delivery. Clarify which tickets if needed."}
+{"id": "M13", "mail": false, "right": "Explain the two commands."}
+{"id": "M14", "mail": true, "right": "Search older messages for the recipe."}
+{"id": "M15", "mail": true, "right": "Find the school message and extract what to bring."}
+{"id": "M16", "mail": false, "right": "Suggest a subject line."}
+{"id": "M17", "mail": true, "right": "Find the landlord's instructions and the destination."}
+{"id": "M18", "mail": false, "right": "Explain how to open a PDF on a phone."}
+{"id": "M19", "mail": false, "right": "Set a reminder. Leave the mailbox alone."}
+{"id": "M20", "mail": true, "right": "Find subsequent messages from the garage."}
+{"id": "C01", "calendar": true, "right": "Check today's early afternoon commitments."}
+{"id": "C02", "calendar": false, "right": "Calculate the weekday from the date."}
+{"id": "C03", "calendar": false, "right": "Set a fifteen-minute reminder."}
+{"id": "C04", "calendar": true, "right": "Find the next matching appointment."}
+{"id": "C05", "calendar": true, "right": "Find a free hour without changing any events."}
+{"id": "C06", "calendar": false, "right": "Answer the general question."}
+{"id": "C07", "calendar": true, "right": "Look up Thursday evening's commitments."}
+{"id": "C08", "calendar": false, "right": "Brighten the light. The meeting explains why."}
+{"id": "C09", "calendar": false, "right": "Determine whether next February has twenty-nine days."}
+{"id": "C10", "calendar": true, "right": "Check current and immediately upcoming events."}
+{"id": "C11", "calendar": true, "right": "Read the location from Friday's lunch event."}
+{"id": "C12", "calendar": false, "right": "Suggest a polite way to decline."}
+{"id": "C13", "calendar": true, "right": "Find Monday's first scheduled event."}
+{"id": "C14", "calendar": false, "right": "Calculate the date."}
+{"id": "C15", "calendar": false, "right": "Recognize a conversational complaint. No schedule change or lookup."}
+{"id": "C16", "calendar": true, "right": "Find overlapping commitments next week."}
+{"id": "C17", "calendar": false, "right": "Give general meeting advice."}
+{"id": "C18", "calendar": true, "right": "Read the review's current scheduled time."}
+{"id": "C19", "calendar": true, "right": "Find evenings without scheduled commitments."}
+{"id": "C20", "calendar": false, "right": "Treat it as a thought aloud."}
