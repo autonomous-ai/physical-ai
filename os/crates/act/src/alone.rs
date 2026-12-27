@@ -72,8 +72,9 @@ pub struct Alone {
     owed: Option<Line>,
     /// The minds that are there now, by their `boot`. One that has just gone may still be among them.
     minds: Option<Vec<String>>,
-    /// The newest lines answered here: a mind that comes back to one of them would answer it twice.
-    mine: Vec<String>,
+    /// The newest lines answered here, and by which ask: a mind that comes back to one of them would answer it
+    /// twice. One whose answer wasn't heard whole is none of them.
+    mine: Vec<(String, String)>,
 }
 
 /// How many lines answered here are remembered.
@@ -87,7 +88,7 @@ impl Alone {
 
     /// Whether `line` has its answer from here.
     pub fn answered(&self, line: &str) -> bool {
-        self.mine.iter().any(|mine| mine == line)
+        self.mine.iter().any(|(mine, _)| mine == line)
     }
 
     /// The lamp's name was heard, begun at `began_us`: in the newest line, or before the next.
@@ -173,8 +174,9 @@ impl Alone {
     /// The talk asked as `ask` answers `line`.
     pub fn answers(&mut self, line: &str, ask: &str, own: bool) {
         let minds = self.minds.clone();
-        if own && !self.answered(line) {
-            self.mine.push(line.to_owned());
+        if own {
+            self.mine.retain(|(mine, _)| mine != line);
+            self.mine.push((line.to_owned(), ask.to_owned()));
             let over = self.mine.len().saturating_sub(MINE);
             self.mine.drain(..over);
         }
@@ -193,6 +195,9 @@ impl Alone {
 
     /// The talk asked as `ask` ended so.
     pub fn ended(&mut self, ask: &str, went: Went, heard: Option<u32>) {
+        if went != Went::Did {
+            self.mine.retain(|(_, by)| by != ask);
+        }
         let lines = self.line.iter_mut().chain(&mut self.owed);
         for line in lines {
             let How::Answered {
@@ -440,6 +445,34 @@ mod tests {
         alone.heard(&line("b", json!({})), NOW);
         alone.over("b");
         assert_eq!(alone.due(|_| false, None, NOW), None);
+    }
+
+    /// A line from here that ended unheard is no answer: a mind that comes back late may still give one. One
+    /// heard whole is, and so is one still being said.
+    #[test]
+    fn a_late_answer_is_taken_once_the_line_from_here_went_unheard() {
+        for went in [Went::Cut, Went::Dropped, Went::Failed] {
+            let mut alone = Alone::default();
+            alone.heard(&line("a", json!({"harm": true, "care": true})), NOW);
+            for ask in ["x", "y"] {
+                assert!(alone.due(|_| true, None, NOW).is_some());
+                alone.answers("a", ask, true);
+                assert!(alone.answered("a"), "it is being said");
+                alone.ended(ask, went, Some(3));
+                assert!(!alone.answered("a"), "{went:?}");
+            }
+            assert_eq!(alone.due(|_| true, None, NOW), None, "said twice");
+        }
+        // Though other lines came since.
+        let mut alone = Alone::default();
+        for id in ["a", "b", "c"] {
+            alone.heard(&line(id, json!({"opened": "touch"})), NOW);
+            alone.answers(id, &format!("{id}-ask"), true);
+        }
+        alone.ended("a-ask", Went::Cut, Some(3));
+        alone.ended("b-ask", Went::Did, Some(9));
+        let answered = ["a", "b", "c"].map(|id| alone.answered(id));
+        assert_eq!(answered, [false, true, true]);
     }
 
     /// Whoever it was said to, and though they speak over it: said once more, and then no more.
