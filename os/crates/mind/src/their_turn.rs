@@ -60,14 +60,42 @@ impl Mind {
         words: &str,
         until: Instant,
     ) -> Result<Option<&'static str>, Warning> {
-        let Some(asked) = asked else {
+        let Some(Asked {
+            open,
+            wish,
+            belongs,
+            now,
+            still,
+        }) = asked
+        else {
             return Ok(None);
         };
-        let (belongs, now, still) = tokio::join!(
-            Self::guest_word(asked.belongs, until),
-            Self::guest_word(asked.now, until),
-            Self::guest_word(asked.still, until)
-        );
+        let answers = async {
+            tokio::join!(
+                Self::guest_word(belongs, until),
+                Self::guest_word(now, until),
+                Self::guest_word(still, until)
+            )
+        };
+        // Beside the three and not behind them: one of them that is late took the time of this one with it, and "The pan is on
+        // fire!" was kept back (Rooms A and Customize, 27 Dec).
+        let danger = async {
+            if words != wish {
+                self.may_be_hurt(&open, words, until).await?;
+            }
+            Ok::<(), Warning>(())
+        };
+        tokio::pin!(answers, danger);
+        let mut safe = false;
+        let (belongs, now, still) = loop {
+            tokio::select! {
+                told = &mut answers => break told,
+                told = &mut danger, if !safe => {
+                    told?;
+                    safe = true;
+                }
+            }
+        };
         let why = match (belongs.as_deref(), now.as_deref(), still.as_deref()) {
             (Some("yes"), ..) | (_, Some("yes"), _) | (.., Some("no")) => None,
             (Some("no"), Some("no"), Some("yes")) => Some(quiet::THEIR_TURN),
@@ -81,8 +109,8 @@ impl Mind {
             told(still),
             why.unwrap_or("allowed")
         );
-        if why.is_some() && words != asked.wish && Instant::now() < until {
-            self.may_be_hurt(&asked.open, words, until).await?;
+        if why.is_some() && !safe {
+            danger.await?;
         }
         Ok(why)
     }

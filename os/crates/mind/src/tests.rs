@@ -24128,7 +24128,21 @@ async fn something_new_waits_while_it_is_their_turn() {
         ("somebody comes in", Some(["no", "yes", "yes"]), "no", None),
         ("they let it be", Some(["no", "no", "no"]), "no", None),
         ("a danger", Some(["no", "no", "yes"]), "yes", None),
-        ("one is late", Some(["no", "", "yes"]), "no", unknown),
+        ("one is late", Some(["no", "", "yes"]), "no no", unknown),
+        // A danger in the words waits for none of the three.
+        ("late, a danger", Some(["", "no", "yes"]), "no yes", None),
+        (
+            "late too, a danger",
+            Some(["no", "", "yes"]),
+            "no yes",
+            None,
+        ),
+        (
+            "the last late, a danger",
+            Some(["no", "no", ""]),
+            "no yes",
+            None,
+        ),
         ("nothing is open", None, "no", None),
     ] {
         let mut turns = vec![word("What kind of soup is it?")];
