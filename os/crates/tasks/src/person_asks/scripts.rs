@@ -92,10 +92,13 @@ pub(super) struct Pending {
     until_us: u64,
 }
 impl Pending {
-    pub(super) fn live(&self) -> bool {
-        pai_bus::monotonic_us() < self.until_us
-            && !self.caller.revoked.load(Ordering::Acquire)
+    fn active(&self) -> bool {
+        !self.caller.revoked.load(Ordering::Acquire)
             && !self.caller.cancelled.load(Ordering::Acquire)
+    }
+
+    fn live(&self) -> bool {
+        self.active() && pai_bus::monotonic_us() < self.until_us
     }
     fn work(&self, id: u64) -> TaskWork {
         let who = &self.caller;
@@ -273,7 +276,15 @@ impl Asks {
 
 impl Asked {
     pub(super) fn live(&self) -> bool {
-        self.script.as_ref().is_none_or(Pending::live)
+        // The deadline closes the question. Once answered, control still
+        // needs that answer and the same work number to report the outcome.
+        self.script.as_ref().is_none_or(|pending| {
+            if self.answer.is_some() {
+                pending.active()
+            } else {
+                pending.live()
+            }
+        })
     }
 }
 
@@ -373,6 +384,63 @@ mod tests {
             Err("not_asked")
         );
     }
+    #[test]
+    fn a_timely_answer_survives_the_deadline_until_the_provider_replies() {
+        for (run, yes) in [("slow-yes", true), ("slow-no", false)] {
+            let mut asks = Asks::default();
+            let bound = bind(&caller(), run, &Arc::new(false.into())).unwrap();
+            let word = open(&mut asks, run, 31).unwrap()["word"].as_u64().unwrap();
+            bound.end(true);
+            asks.answer((31, word), ("reply", yes), word + 1).unwrap();
+            asks.0
+                .get_mut(&31)
+                .unwrap()
+                .script
+                .as_mut()
+                .unwrap()
+                .until_us = 0;
+            let mut now = work();
+            asks.follow(&now);
+            asks.tell(&mut now);
+            assert!(now.tasks.is_empty());
+            assert_eq!(
+                asks.read_for(31, word, Some(run), false).unwrap()["answer"]["yes"],
+                yes
+            );
+            assert_eq!(
+                asks.answer((31, word), ("again", true), word + 2),
+                Err("answered_already")
+            );
+            assert!(asks.receipt(31, word, "wrong-run", "done").is_err());
+            assert_eq!(asks.receipt(31, word, run, "done").is_ok(), yes);
+            let result = if yes { "done" } else { "cancelled" };
+            let receipt = asks.receipt(31, word, run, result).unwrap();
+            assert_eq!(receipt.id, 31);
+            assert!(receipt.untold.is_some());
+            asks.read_for(31, word, Some(run), true).unwrap();
+            assert!(asks.receipt(31, word, run, result).is_err());
+        }
+    }
+
+    #[test]
+    fn cancellation_or_revocation_still_ends_an_answered_run() {
+        for run in ["revoke-answered", "cancel-answered"] {
+            let mut asks = Asks::default();
+            let cancel = Arc::new(AtomicBool::new(false));
+            let _bound = bind(&caller(), run, &cancel).unwrap();
+            let word = open(&mut asks, run, 32).unwrap()["word"].as_u64().unwrap();
+            asks.answer((32, word), ("yes", true), word + 1).unwrap();
+            if run == "revoke-answered" {
+                revoke(run);
+            } else {
+                cancel.store(true, Ordering::Release);
+            }
+            asks.follow(&work());
+            assert!(asks.read_for(32, word, Some(run), false).is_err());
+            assert!(asks.receipt(32, word, run, "done").is_err());
+        }
+    }
+
     #[test]
     fn missing_caller_wrong_skill_stopped_failed_or_expired_runs_get_no_yes() {
         let mut asks = Asks::default();

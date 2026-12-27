@@ -174,7 +174,9 @@ A skill does nothing that would surprise the person who asked for it.
   `read` step (format.md, "Reading a linked service") when a plain read
   said aloud is enough. A `service_write` prepares a change. A held reply
   means it has not been sent. The lamp asks the caller to confirm the
-  exact change. Without a caller or a timely yes it stays unsent.
+  exact change. One run can ask about one change. A second request
+  returns `asked_already`. Without a caller or a timely yes it stays
+  unsent. A timely answer still counts if the service is slow.
   The script never confirms the change or holds a token.
   examples/agenda-count.
 - **The public web**: the skill's own code granted `net`, as "The
