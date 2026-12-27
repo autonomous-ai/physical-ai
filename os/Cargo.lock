@@ -3470,6 +3470,7 @@ dependencies = [
  "base64 0.22.1",
  "h2",
  "http",
+ "pai-act",
  "pai-bus",
  "pai-care",
  "pai-env",

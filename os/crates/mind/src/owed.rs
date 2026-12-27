@@ -5614,4 +5614,140 @@ mod tests {
             assert_eq!(input.contains("under strain"), !hot);
         }
     }
+
+    #[tokio::test]
+    #[ignore = "replay the 30 virtual motor runs through the voice turn"]
+    async fn count_seats_heard() {
+        use pai_act::turns::{Ask, Gate, Taken, Turns};
+        use pai_bus::{Header, Kind, Message};
+        use pai_world::{
+            World,
+            read::{BODY, Clock, Counts, Input, feed},
+        };
+        let root = std::path::PathBuf::from(std::env::var_os("SEAT_COUNT").unwrap());
+        for kind in ["HotUntilCool", "HotUntilHold", "StrainedUntilHold"] {
+            for n in 0..10 {
+                let dir = root.join(format!("{kind}-{n}"));
+                let events: Vec<(u64, Value)> =
+                    serde_json::from_slice(&std::fs::read(dir.join("body.json")).unwrap()).unwrap();
+                let mut world = World::new();
+                let mut counts = Counts::default();
+                let (room, mind, model) = lamp(vec![Turn::says(&["My arm needs a rest."])]);
+                room.no_call.store(true, Ordering::SeqCst);
+                let gate = Gate {
+                    may_say: Some(GateMaySay::of(MaySay::All)),
+                    hold: Some(pai_msgs::GateHold {
+                        scopes: vec![],
+                        why: None,
+                        word_us: None,
+                        told_to_wait: None,
+                    }),
+                    world_holds: vec![],
+                    head_leased: false,
+                    head_reflex: false,
+                    head_plays: None,
+                    in_need: false,
+                    nobody: false,
+                };
+                let mut turns = Turns::new();
+                let mut reports = 0;
+                let mut offers = 0;
+                let mut dropped = 0;
+                let mut spoken = 0;
+                let mut busy = None;
+                for (i, (at, body)) in events.iter().enumerate() {
+                    let (topic, ty) = Input::BodyNow.topic_and_type();
+                    let ms = 1_900_000_000_000 + at / 1000;
+                    let m = Message {
+                        header: Header {
+                            topic: topic.into(),
+                            kind: Kind::Event,
+                            enc: pai_bus::JSON.into(),
+                            type_name: ty.map(Into::into),
+                            source: BODY.into(),
+                            boot: "0123456789abcdef".into(),
+                            seq: i as u64 + 1,
+                            at_us: *at,
+                            at_unix_ms: ms,
+                            expires_ms: None,
+                            clock: None,
+                        },
+                        payload: serde_json::to_vec(body).unwrap(),
+                        gap: 0,
+                        publisher_restarted: false,
+                        expired: false,
+                    };
+                    feed(
+                        &mut world,
+                        Input::BodyNow,
+                        &m,
+                        Clock {
+                            now_us: *at,
+                            now_unix_ms: ms,
+                        },
+                        &mut counts,
+                    );
+                    let mut view = world.view(*at, false);
+                    view.state.at_ms = at / 1000;
+                    let mut state: Value =
+                        serde_json::from_slice(&pai_world::wire(view).unwrap()).unwrap();
+                    assert_eq!(body["arm_seat"], state["signals"]["arm_seat"]);
+                    reports += usize::from(body["arm_seat"].is_object());
+                    let waiting = reports <= 3;
+                    state["here"] = json!({"someone":n%2==1 || !waiting});
+                    *room.world.lock().unwrap() = state;
+                    if waiting && n % 2 == 1 && busy.is_none() {
+                        let prior = request_for("due-other-", "something already playing");
+                        assert!(matches!(
+                            turns.request(&prior, &gate, &|_| None, prior.at_us),
+                            Taken::Given(Ask::Talk { .. })
+                        ));
+                        room.voice_asks.lock().unwrap().push(prior.id.clone());
+                        busy = Some(prior.id);
+                    }
+                    if !waiting && let Some(id) = busy.take() {
+                        turns.outcome(&id, &Went::Did, &gate, clock::now_us());
+                        room.voice_asks.lock().unwrap().clear();
+                    }
+                    mind.arm_seat();
+                    let requests = room.asked.lock().unwrap().clone();
+                    if waiting {
+                        assert!(requests.is_empty());
+                    }
+                    if offers == requests.len() {
+                        continue;
+                    }
+                    offers += 1;
+                    assert_eq!(offers, requests.len());
+                    let ask = &requests[offers - 1];
+                    assert!(body["arm_seat"].is_object());
+                    let taken = turns.request(ask, &gate, &|_| None, ask.at_us);
+                    assert!(matches!(taken, Taken::Given(Ask::Talk { .. })), "{taken:?}");
+                    if dropped == 0 {
+                        turns.outcome(&ask.id, &Went::Dropped, &gate, clock::now_us());
+                        *room.end.lock().unwrap() = Some((Went::Dropped, Some("expired")));
+                        dropped += 1;
+                        continue;
+                    }
+                    assert!(worded(&mind, ask).await.said);
+                    let calls = model.asked();
+                    assert_eq!(calls.len(), 1);
+                    let words = &calls[0].words;
+                    assert!(words.contains("elbow"));
+                    assert_eq!(words.contains("got hot"), kind != "StrainedUntilHold");
+                    assert_eq!(words.contains("1-second hold"), kind != "HotUntilCool");
+                    spoken += 1;
+                    turns.outcome(&ask.id, &Went::Did, &gate, clock::now_us());
+                    *room.end.lock().unwrap() = Some((Went::Did, None));
+                }
+                assert_eq!((counts.unreadable, counts.refused, counts.late), (0, 0, 0));
+                assert!(reports > 4);
+                assert_eq!((offers, dropped, spoken), (2, 1, 1));
+                assert_eq!(room.said.lock().unwrap().len(), 1);
+                eprintln!(
+                    "{kind}-{n} reports={reports} offers={offers} dropped={dropped} heard={spoken}"
+                );
+            }
+        }
+    }
 }

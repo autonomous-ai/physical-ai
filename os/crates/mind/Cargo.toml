@@ -45,6 +45,7 @@ webpki-roots = "1"
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [dev-dependencies]
+pai-act = { path = "../act" }
 # The world's own picture, told by the note a line is answered with.
 pai-world = { path = "../world" }
 # A door that speaks HTTP/2: the version reqwest builds, so no new package.
