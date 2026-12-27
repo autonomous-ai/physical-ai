@@ -2247,6 +2247,7 @@ impl Mind {
             kept: Vec::new(),
             wishes: Vec::new(),
             let_off: None,
+            places: Vec::new(),
             work_read: None,
             heard: false,
             stopped: None,
@@ -2535,6 +2536,7 @@ impl Mind {
         // With the list it is asked of: the answer may be told a newer one, whose numbers are others.
         answer.let_off = (self.ask_let_off(turn, line, &answer.wishes))
             .map(|asking| (asking, answer.wishes.clone()));
+        answer.places = first.places;
         answer.work_read = first.work_read;
         let mut ask = first.ask;
         // Something a round brought in that the person hasn't been told.
@@ -4341,12 +4343,28 @@ impl Mind {
             };
             return (Some(Act::new("schedule", "set_skill", Some(setting))), told);
         }
-        // A place that is none is said back, never left out: the work would go elsewhere.
-        if let Some(on) = given("on").filter(|_| !is_skill) {
-            ask.on = pai_msgs::place_named(&on);
-            if ask.on.is_none() {
-                let told = serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER});
-                return (None, told);
+        // With a choice, a missing argument does not mean they chose the default.
+        // No attempt leaves the talk until it has given the name or explicitly said none.
+        if !is_skill {
+            match call.args.get("on") {
+                None if answer.places.is_empty() => {}
+                None => {
+                    return (
+                        None,
+                        serde_json::json!({"ok":false,"why":"missing_destination",
+                    "note":"Nothing sent. Give on as the name they said, even if unknown, or an empty string when they specified no destination."}),
+                    );
+                }
+                Some(Value::String(on)) if on.is_empty() => {}
+                Some(on) => {
+                    ask.on = on.as_str().and_then(pai_msgs::place_named);
+                    if ask.on.is_none() {
+                        return (
+                            None,
+                            serde_json::json!({"ok": false, "why": pai_msgs::NO_COMPUTER}),
+                        );
+                    }
+                }
             }
         }
         if call.args[tasks::BESIDE] != true
@@ -4415,6 +4433,10 @@ impl Mind {
         };
         if !is_skill {
             work::job_reply(&mut told, &call.args);
+            if told["why"] == pai_msgs::NO_COMPUTER {
+                // This is a snapshot. Only pai-tasks resolves the name at dispatch.
+                told["known_places"] = serde_json::json!(answer.places);
+            }
         }
         (Some(Act::new("tasks", "run", Some(setting))), told)
     }
@@ -4967,6 +4989,8 @@ struct Answer {
     let_off: Option<(let_off::Asking, Vec<remembered::Wish>)>,
     /// The numbered work this answer was offered, including its store.
     work_read: Option<Arc<pai_msgs::TasksProgress>>,
+    /// The choices the talk actually saw from tasks/targets, for a refused name.
+    places: Vec<String>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.

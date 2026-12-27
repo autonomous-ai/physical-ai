@@ -58,6 +58,7 @@ pub(crate) struct First {
     /// Every page there is, whatever a care turn narrowed the offer to (the door's own check).
     pub paged: Vec<tasks::Paged>,
     pub world: Option<Value>,
+    pub places: Vec<String>,
     pub work_read: Option<Arc<pai_msgs::TasksProgress>>,
     /// Who said the line ([`Answer::person`]).
     pub person: Option<String>,
@@ -1136,6 +1137,7 @@ impl Mind {
             paged: read.paged,
             missing,
             world: read.world,
+            places: read.places,
             work_read,
             wishes: read.remembered.takes_back(person.as_deref()),
             person,

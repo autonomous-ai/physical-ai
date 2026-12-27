@@ -5645,6 +5645,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     );
     let (out, mut rx) = mpsc::channel(16);
     let mut answer = Answer {
+        places: Vec::new(),
         feeling: None,
         held: None,
         feels: 0,
@@ -9555,6 +9556,16 @@ async fn work_goes_where_the_person_said_or_nowhere() {
             Turn::says(&["Okay."]),
         ]
     };
+    // A malformed destination cannot quietly become a default.
+    for bad in [json!(null), json!(42), json!("  "), json!(["Mac"])] {
+        let bad_call = vec![
+            Turn::says(&[]).calling(START_TASK, json!({"task":"tidy", "on":bad})),
+            Turn::says(&["Which computer?"]),
+        ];
+        let (mind, _, _) = tasked(bad_call, &handed);
+        hear(&mind, said_by("l-18", "Ask my Mac", Some(1))).await;
+        assert!(handed.asks().is_empty());
+    }
     // A control character cannot be part of a name. The talk can reject it itself.
     let script = turns(vec![on("Claude on office"), on("my\nlaptop")]);
     let (mind, model, _) = tasked(script, &handed);
@@ -9582,7 +9593,7 @@ async fn work_goes_where_the_person_said_or_nowhere() {
     // This one reached the service and was refused, unlike an invalid place above.
     assert_eq!(
         asked[1].messages.last().unwrap()["content"],
-        json!({"ok":false, "state":"failed", "why":"no_such_computer",
+        json!({"ok":false, "state":"failed", "why":"no_such_computer","known_places":[],
             "was":{"state":"asked","tell":false,"on":"My laptop"},
             "now":{"state":"failed","tell":false,"why":"no_such_computer"}})
         .to_string()
@@ -9604,6 +9615,43 @@ async fn work_is_offered_to_the_computers_there_are() {
             self.0.clone()
         }
     }
+    for (args, wanted, called) in [
+        (json!({"task":"find the notes"}), None, false),
+        (json!({"task":"find the notes","on":""}), None, true),
+        (
+            json!({"task":"find the notes","on":"My travel Mac"}),
+            Some("My travel Mac"),
+            true,
+        ),
+    ] {
+        let handed = Handed::answering(Err(pai_msgs::NO_COMPUTER.to_owned()));
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(START_TASK, args),
+            Turn::says(&["Which computer?"]),
+        ]);
+        let mind = Mind::with_tasks(
+            model.clone(),
+            Arc::new(Paired(vec!["Desk".into(), "Windows".into()])),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        hear(&mind, said_by("l-19", "Find the notes", Some(1))).await;
+        let asks = handed.asks();
+        assert_eq!(asks.len(), usize::from(called));
+        let content = model.asked()[1].messages.last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let told: Value = serde_json::from_str(&content).unwrap();
+        if called {
+            assert_eq!(asks[0].1.on.as_deref(), wanted);
+            assert_eq!(told["was"]["on"].as_str(), wanted);
+            assert_eq!(told["known_places"], json!(["Desk", "Windows"]));
+        } else {
+            assert_eq!(told["why"], "missing_destination");
+        }
+    }
     /// Keeps the places it was offered, and answers from its script.
     struct Offered(Arc<Scripted>, Mutex<Vec<Value>>);
     impl Model for Offered {
@@ -9613,7 +9661,7 @@ async fn work_is_offered_to_the_computers_there_are() {
             self.1
                 .lock()
                 .unwrap()
-                .push(on.unwrap_or_default()["enum"].take());
+                .push(on.unwrap_or_default()["examples"].take());
             self.0.ask(ask)
         }
     }

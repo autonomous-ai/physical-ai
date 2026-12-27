@@ -127,7 +127,7 @@ def task_functions(way):
         told = words(TASKS, r"let description =").replace("{whose}", "their computer" if one else "their computers")
         told = told.replace("{there}", "it" if one else "one of them").replace("{}", ", ".join(names), 1)
         choice = "" if one else words(TASKS, r"let choice = if computers.*?\{")
-        on = {"enum": ["robot", *places(way)], **text(told.replace("{choice}", choice))}
+        on = {"examples": ["robot", *places(way)], **text(told.replace("{choice}", choice))}
     start = start.replace("{there}", "" if way == "none" else there)
     assert not re.search(r"[{}]", start + on["description"]), "a word of the function wasn't filled in"
     pages = []
@@ -141,7 +141,7 @@ def task_functions(way):
         function("start_agent_task", start, {
             "task": text(words(TASKS, r'"task": \{"type": "string", "description":')), "on": on,
             "tell": {"type": "boolean", "description": words(TASKS, r'"tell": \{"type": "boolean", "description":')},
-            "beside": beside}, ["task"]),
+            "beside": beside}, ["task", "on"] if way != "none" else ["task"]),
         function("start_skill", words(TASKS, r"START_SKILL,").replace("{}", listed), {
             "skill": {"type": "string", "enum": [name for name, _ in pages]},
             "task": text("What they asked for, whole, in their words."), "beside": beside}, ["skill", "task"]),
@@ -199,9 +199,12 @@ def programs(way, name, args):
         told = {"ok": True, "signed_in": "yes", "computers": computers, "work_goes_to": "robot"}
         return told if args.get("of") == "computer" else {"ok": True, "linked": ["Gmail"]}
     if name == "start_agent_task":
+        if way != "none" and "on" not in args:
+            return {"ok": False, "why": "missing_destination",
+                    "note": "Nothing sent. Give on as the name they said, even if unknown, or an empty string when they specified no destination."}
         at = place(args.get("on"), way)
         if at is None:
-            return {"ok": False, "why": "no_such_computer"}
+            return {"ok": False, "why": "no_such_computer", "known_places": places(way), "was": {"on": args["on"]}}
         return {"ok": True, "state": "started", "now": words(TASKS, r"WORK_BEGUN: &str ="), "on": at}
     if name in ("start_skill", "run_skill"):
         return {"ok": True, "state": "started", "now": words(TASKS, r"SKILL_BEGUN: &str =")}

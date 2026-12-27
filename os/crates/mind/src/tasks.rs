@@ -170,14 +170,13 @@ fn beside() -> Value {
         and they want this as well. Leave it out otherwise."})
 }
 
-/// Where work is to be done, as the model says it: one of `places` ([`pai_msgs::places`]), the person's
-/// computers that work can go to. What is on a computer of theirs can be found and shown only there; told
+/// Where work is to be done. The examples leave room for a spoken name no computer has.
+/// What is on a computer of theirs can be found and shown only there. Told
 /// nothing of that, it left the place out at "on my Mac" too, and the work went to the lamp (Bench M2's
 /// count, 26 Dec: 18 of 42 went right, with this 39). With none known, as `status` tells of them.
 fn on(places: &[String]) -> Value {
     if places.is_empty() {
-        return json!({"type": "string", "description": "Only when they said where this work is to be \
-            done: \"robot\" for yourself, or a computer as your status names it. Leave it out otherwise."});
+        return json!({"type": "string", "description": "If they name a computer, copy the name as said, even when no computer is listed. Use \"robot\" for yourself. Otherwise omit it."});
     }
     let computers: Vec<String> = (places.iter())
         .filter(|place| {
@@ -200,13 +199,14 @@ fn on(places: &[String]) -> Value {
     };
     let description = format!(
         "{}, {whose}, for whatever is on {there} or has to show on {there}: you yourself have none of \
-         their files, windows or programs.{choice} Else only when they said where this work is to be done, \
-         \"robot\" for yourself. Leave it out otherwise.",
+         their files, windows or programs.{choice} If they name a computer, copy its name as said, \
+         even if unlisted. Never substitute another one. Use \"robot\" for yourself and an empty string \
+         only when no destination was specified.",
         computers.join(", ")
     );
     let robot = std::iter::once(pai_msgs::ROBOT);
     let all: Vec<&str> = robot.chain(places.iter().map(String::as_str)).collect();
-    json!({"type": "string", "enum": all, "description": description})
+    json!({"type": "string", "examples": all, "description": description})
 }
 
 #[cfg(test)]
@@ -246,12 +246,13 @@ fn the_computers_there_are_are_the_places_work_can_go_to() {
     ] {
         let start = start(places);
         let on = &start["parameters"]["properties"]["on"];
-        assert_eq!(on["enum"], json!([&["robot"][..], places].concat()));
+        assert!(on.get("enum").is_none());
+        assert_eq!(on["examples"], json!([&["robot"][..], places].concat()));
         assert!(
             on["description"].as_str().unwrap().starts_with(begins),
             "{on}"
         );
-        assert_eq!(start["parameters"]["required"], json!(["task"]));
+        assert_eq!(start["parameters"]["required"], json!(["task", "on"]));
         assert!(
             start["description"]
                 .as_str()
@@ -323,7 +324,7 @@ pub fn tools(places: &[String]) -> Vec<Value> {
                     way. True when they said they want to (\"let me know when it's done\"). Leave \
                     it out otherwise."},
                 BESIDE: beside()},
-                "required": ["task"]}),
+                "required": if places.is_empty() { json!(["task"]) } else { json!(["task", "on"]) }}),
         ),
         function(
             STOP_TASK,
