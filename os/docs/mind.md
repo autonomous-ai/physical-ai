@@ -391,7 +391,7 @@ A visitor alone cannot take someone else's news. In a private room (`PAI_PRIVATE
 identify can still hear it, including a person who spoke from beside the lamp and has since fallen silent.
 Outside a private room, when nobody knows who asked, it says only that work is done, failed or waiting. Of a long result the topic has the beginning alone, so the mind reads the whole
 from `pai-tasks` (`tasks/read`) before it is worded. "Read me the whole list" is answered from there too: while there is more of a
-work of theirs to read, the talk's model has `read_work`, by the work's number (`work.rs`). Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
+work of theirs to read, the talk's model has `read_work`, by the work's number (`work.rs`). Who asked for the short of a long result, and the model has no words for it, hears that it is done and that they can have it read, not all of it. A result they asked for word for word that was cut goes on with the phrase it was cut in, as an answer does. Work that failed before its agent had it has no words: `why` says what stood in its way. Work nobody can tell of whether it began (`unsure`, contract [0.281](contract/0.281.md)) is told as that, never as failed.
 That they asked to be told as it ends ("let me know when it's done") is a part of `start_agent_task` (`tell`, contract
 [0.363](contract/0.363.md)) and stays with the work.
 
