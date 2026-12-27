@@ -5122,7 +5122,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     assert_eq!(
         told,
         [
-            json!({"ok": false, "state": "not_done", "why": "not_there"}),
+            outcomes::in_words(&acts::not_taken("not_there")),
             json!({"ok": true, "state": "started"})
         ]
     );
@@ -25355,10 +25355,7 @@ async fn a_stop_goes_before_what_is_asked_beside_it() {
     assert_eq!(asked[0].2["said_us"], start_us);
     let told = told_of_acts(&model);
     assert_eq!(told[0]["ok"], true, "the move's");
-    assert_eq!(
-        told[1],
-        json!({"ok": false, "state": "not_done", "why": "not_there"})
-    );
+    assert_eq!(told[1], outcomes::in_words(&acts::not_taken("not_there")));
 }
 
 /// "Be quiet." and, a second later, "Okay.": the newer line ends the first answer before a word of

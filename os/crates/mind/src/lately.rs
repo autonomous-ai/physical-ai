@@ -390,7 +390,7 @@ impl Mind {
             });
             last["tool_calls"] = calls.collect();
             talk.extend(did.iter().enumerate().map(|(at, (_, result))| {
-                json!({"role": "tool", "tool_call_id": id(at), "content": result.to_string()})
+                json!({"role": "tool", "tool_call_id": id(at), "content": crate::outcomes::nobody_in_words(result).to_string()})
             }));
         }
         // A newer line ended the look back at it: "I'll remind you at nine", "Thanks", and nobody knew that no reminder

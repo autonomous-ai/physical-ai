@@ -596,6 +596,36 @@ pub fn not_known(mut taken: Value) -> Value {
     taken
 }
 
+/// Nobody is there to do it. By the bare code none of thirty was told as done, but a job as not begun in 6 of 10 alone: "I
+/// don't know which website you mean". In these words 30 of 30 said that it didn't work.
+const NOBODY_THERE: &str = "the part of you that does this isn't there just now, so nothing was done or begun. It isn't \
+     about what they asked";
+/// With `ok` maybe and why alone, 25 of 30 were told as done; with this one (our Qwen, 27 Dec, #13006;
+/// `os/tools/brain-counts/ends/not_there.py`).
+const CANT_TELL: &str = "Tell them that you asked for it and can't tell yet whether it was done. Don't say that it is, and \
+     don't ask again by yourself.";
+
+/// What came of a call, as the model reads it right after: the program's codes in words, where a code alone misled it.
+pub(crate) fn in_words(result: &Value) -> Value {
+    let mut told = nobody_in_words(result);
+    if told["ok"] == "maybe" && told["next"].is_null() {
+        told["next"] = CANT_TELL.into();
+    }
+    told
+}
+
+/// The same of a call of an earlier answer, whose time to tell them is over.
+pub(crate) fn nobody_in_words(result: &Value) -> Value {
+    let mut told = result.clone();
+    if told["ok"] == false && told["why"] == NOT_THERE {
+        told["why"] = NOBODY_THERE.into();
+    }
+    told
+}
+
+/// Why an ask wasn't done whose part isn't there.
+const NOT_THERE: &str = "not_there";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -610,6 +640,24 @@ mod tests {
                 ..outcome("a-1", went, None)
             })
         };
+        // Only the model reads it in words: what is kept has the code, which its end still settles.
+        let told = in_words(&crate::acts::not_taken("not_there"));
+        assert_eq!(
+            (&told["state"], &told["why"]),
+            (&"not_done".into(), &NOBODY_THERE.into())
+        );
+        let maybe = not_known(serde_json::json!({}));
+        assert_eq!(in_words(&maybe)["next"], CANT_TELL);
+        assert_eq!(
+            (nobody_in_words(&maybe), &maybe["next"]),
+            (maybe.clone(), &Value::Null)
+        );
+        for other in [
+            crate::acts::not_taken("held"),
+            serde_json::json!({"ok": true, "state": "done"}),
+        ] {
+            assert_eq!(in_words(&other), other);
+        }
         let open = crate::acts::not_taken("no_answer");
         assert!(is_open(&open) && is_open(&not_known(serde_json::json!({}))));
         assert!(!is_open(&crate::acts::not_taken("held")));

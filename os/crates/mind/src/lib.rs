@@ -2905,6 +2905,7 @@ impl Mind {
             }
             let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
+                let result = outcomes::in_words(&result);
                 let content = match pictures.remove(&call.id) {
                     Some(jpeg) => see::content(&result, &jpeg),
                     None => result.to_string().into(),
