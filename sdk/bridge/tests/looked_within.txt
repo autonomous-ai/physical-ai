@@ -45,7 +45,6 @@ robot/selftest: parts[].part parts[].reason parts[].took parts[].values parts[].
 robot/shutdown_request: stamp.at_us stamp.clock_id stamp.sequence
 schedule/due: oldest.delivery oldest.due_unix_ms oldest.id oldest.late oldest.late_by_ms stamp.at_us stamp.clock_id stamp.sequence
 services/linked/reply: linked[].cant_read linked[].cant_write linked[].ended linked[].name
-skills/impulses: impulses[].facts impulses[].facts.* impulses[].id impulses[].kind impulses[].person impulses[].plain impulses[].since_us impulses[].skill impulses[].until_us impulses[].words
 skills/run/request: args.* claim.clock_id claim.priority claim.source claim.until_us
 speaker/state: stamp.at_us stamp.clock_id stamp.sequence
 stop/heard: over.move over.words

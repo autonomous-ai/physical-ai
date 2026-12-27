@@ -282,8 +282,6 @@ export declare const topics: {
   readonly skills_folder: Topic<"skills/folder", SkillFolder>;
   /** `pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no hol… */
   readonly skills_holds: Topic<"skills/holds", unknown>;
-  /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
-  readonly skills_impulses: Topic<"skills/impulses", Impulses>;
   /** The skill push `pai-control` keeps for the manage helper (#10709): `folder`, the push folder's absolute path (`/var/lib/pai-control/push`), and `sha256`, the kept package's SHA-256. */
   readonly skills_push_kept: Topic<"skills/push_kept", SkillPush>;
   /** `accepted`, or not with a `why`. */
@@ -883,15 +881,6 @@ export type HumanPosture = { window_s: number; bad_share: number; region: Postur
 
 /** Where the camera's newest picture is (`camera/image`). */
 export type ImageRef = { path: string; width: number; height: number; encoding: string; stamp: number };
-
-/** One impulse: something a skill would start, held until the choice lets it through, holds it or drops it. */
-export type Impulse = { id: string; skill: string; kind: ImpulseKind; words: boolean; plain: boolean; person?: unknown | null; since_us: number; until_us: number; facts?: Record<string, Fact> };
-
-/** What kind of thing a skill would start. */
-export type ImpulseKind = "owed" | "moment" | "own";
-
-/** Every impulse a skill holds now (`skills/impulses`), written by `pai-skills`. */
-export type Impulses = { impulses: Array<Impulse> };
 
 /** One installed app: its manifest name, its title as the manifest gives it, tidied, and its summary (`summary_of`) when it has English help. */
 export type InstalledApp = { app: string; title: string; summary?: string | null };

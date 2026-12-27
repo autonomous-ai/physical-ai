@@ -282,8 +282,6 @@ export const topics = Object.freeze({
   skills_folder: new Topic("skills/folder"),
   /** `pai-skills`' long held triggers and the nudges' limits kept across a short restart (#10709): its own record `{"version", "boot", "written_us", "holds", "limits"}`, or `"unknown": true` with no hol… */
   skills_holds: new Topic("skills/holds"),
-  /** What the skills would start: at most 32 `impulses`, ids unique, each `id`, `skill`, `kind` (`owed`, `moment`, `own`), `words`, `plain` (a yes or no: its skill can say it in its own words if the min… */
-  skills_impulses: new Topic("skills/impulses"),
   /** The skill push `pai-control` keeps for the manage helper (#10709): `folder`, the push folder's absolute path (`/var/lib/pai-control/push`), and `sha256`, the kept package's SHA-256. */
   skills_push_kept: new Topic("skills/push_kept"),
   /** `accepted`, or not with a `why`. */

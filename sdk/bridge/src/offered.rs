@@ -127,7 +127,6 @@ pub const OFFERED: &[&str] = &[
     "skills/events",
     "skills/folder",
     "skills/holds",
-    "skills/impulses",
     "skills/push_kept",
     "skills/tasks",
     "skills/tools",
@@ -253,6 +252,8 @@ pub const NOT_OFFERED: &[&str] = &[
     "relay/near",
     "services/change",
     "services/read",
+    // Nothing on the lamp says it any more, and no released program knows it.
+    "skills/impulses",
     "speak/say",
     "tasks/ask_person",
     "tasks/asked",

@@ -156,7 +156,6 @@ setup/zone: zone
 skills/changed: run n at_us
 skills/folder: folder fingerprint
 skills/holds:
-skills/impulses: impulses
 skills/push_kept: folder sha256
 skills/run/reply: accepted why
 skills/run/request: id cause claim renews skill impulse args said_us
