@@ -897,7 +897,24 @@ impl crate::Mind {
             let sender = mind.clone();
             let result = crate::blocking(move || {
                 sender.senses.take_in();
-                if sender.taken_back(turn) || sender.senses.forgot_us() != context.forgot {
+                if sender.taken_back(turn) {
+                    return Ok(None);
+                }
+                if sender.senses.forgot_us() != context.forgot {
+                    // One thing forgotten: the person was promised an attempt,
+                    // so report that it never began, without the old words.
+                    // A full forget leaves no receipt at all.
+                    if sender.senses.forgot_all_us() <= context.forgot {
+                        let mut bare = launch.request(None, "");
+                        bare.handover = Default::default();
+                        bare.on = None;
+                        bare.person = None;
+                        bare.cause = None;
+                        bare.line_us = None;
+                        if let Ok(mut jobs) = sender.jobs.lock() {
+                            jobs.refused.push((bare, "forgotten_before_start".into()));
+                        }
+                    }
                     return Ok(None);
                 }
                 tasks.start(&launch, skill.as_deref(), &words).map(Some)

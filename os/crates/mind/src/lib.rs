@@ -1040,6 +1040,10 @@ pub trait Senses: Send + Sync + 'static {
     fn forgot_us(&self) -> u64 {
         0
     }
+    /// Without a separate record, assume the forget cleared everything.
+    fn forgot_all_us(&self) -> u64 {
+        self.forgot_us()
+    }
     /// The newest forget the lamp's memory told of until now, on the same clock, or when it began to
     /// hear of them: nothing it holds is from before that. For the day's record, and asked before
     /// anything else is read ([`pai_msgs::memory_record::Row::forgot_us`]).
@@ -4267,9 +4271,12 @@ impl Mind {
         // A forget before selection must not fall through to a bare request.
         let senses = self.senses.clone();
         let forgot = answer.context_forgot_us;
+        // A forget in this very answer already excluded all older context.
+        // The new job on that line can still go on its own.
+        let own_forget = answer.forgot;
         let started = blocking(move || {
             senses.take_in();
-            if senses.forgot_us() != forgot {
+            if !own_forget && senses.forgot_us() != forgot {
                 return Err("forgotten".into());
             }
             tasks.start(&ask, skill.as_deref(), &task)

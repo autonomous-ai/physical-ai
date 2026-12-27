@@ -9674,7 +9674,7 @@ async fn handover_during_and_after_care_starts_the_job_without_the_extra_facts()
 #[tokio::test]
 async fn handover_forgetting_before_or_during_selection_withdraws_the_job() {
     #[derive(Default)]
-    struct Forgets(AtomicU64, Arc<tokio::sync::Notify>);
+    struct Forgets(AtomicU64, Arc<tokio::sync::Notify>, bool);
     impl Senses for Forgets {
         fn world(&self) -> Option<Value> {
             Offered.world()
@@ -9687,6 +9687,9 @@ async fn handover_forgetting_before_or_during_selection_withdraws_the_job() {
         }
         fn forgot_us(&self) -> u64 {
             self.0.load(Ordering::SeqCst)
+        }
+        fn forgot_all_us(&self) -> u64 {
+            if self.2 { 0 } else { self.forgot_us() }
         }
         fn on_forget(&self) -> Option<Arc<tokio::sync::Notify>> {
             Some(self.1.clone())
@@ -9739,36 +9742,58 @@ async fn handover_forgetting_before_or_during_selection_withdraws_the_job() {
             rx
         }
     }
-    let senses = Arc::new(Forgets::default());
-    let handed = Handed::answering(Ok(()));
-    let mind = Mind::with_tasks(
-        Scripted::new(vec![
-            Turn::says(&[]).calling(START_TASK, json!({"task":"Find books"})),
-            Turn::says(&["Okay."]),
-        ]),
-        senses.clone(),
-        Arc::new(Kept::default()),
-        Stage::none(),
-        handed.clone(),
-    );
-    let (sent, mut questions) = mpsc::unbounded_channel();
-    mind.thinks_first_with(Arc::new(Silent(sent)));
-    hear(&mind, said_by("l-20", "Yes, please.", Some(1))).await;
-    let stream = tokio::time::timeout(Duration::from_secs(5), questions.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    assert!(mind.preparing().is_some());
-    senses.0.store(1, Ordering::SeqCst);
-    senses.1.notify_waiters();
-    sent_after_selection(&mind).await;
-    assert!(handed.asks().is_empty());
-    drop(stream);
-    assert!(mind.early_refusals(1).is_empty());
+    for one in [true, false] {
+        let senses = Arc::new(Forgets(AtomicU64::new(0), Arc::default(), one));
+        let handed = Handed::answering(Ok(()));
+        let mind = Mind::with_tasks(
+            Scripted::new(vec![
+                Turn::says(&[]).calling(START_TASK, json!({"task":"Find books"})),
+                Turn::says(&["Okay."]),
+            ]),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            Stage::none(),
+            handed.clone(),
+        );
+        let (sent, mut questions) = mpsc::unbounded_channel();
+        mind.thinks_first_with(Arc::new(Silent(sent)));
+        hear(&mind, said_by("l-20", "Yes, please.", Some(1))).await;
+        let stream = tokio::time::timeout(Duration::from_secs(5), questions.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(mind.preparing().is_some());
+        senses.0.store(1, Ordering::SeqCst);
+        senses.1.notify_waiters();
+        sent_after_selection(&mind).await;
+        assert!(handed.asks().is_empty());
+        drop(stream);
+        let receipts = mind.early_refusals(1);
+        assert_eq!(receipts.len(), usize::from(one));
+        if let Some((bare, why)) = receipts.first() {
+            assert_eq!(why, "forgotten_before_start");
+            assert!(bare.words.is_empty() && bare.person.is_none() && bare.cause.is_none());
+            assert_eq!(bare.handover, Default::default());
+            assert!(!json!(bare).to_string().contains("books"));
+        }
+        assert!(mind.early_refusals(1).is_empty());
+    }
 }
 
 #[tokio::test]
 async fn handover_after_a_forget_sends_the_new_job_without_the_forgotten_words() {
+    struct OwnForget(Arc<Stage>);
+    impl Senses for OwnForget {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn forgot_us(&self) -> u64 {
+            u64::from(self.0.asked().iter().any(|a| a.0 == "memory/forget"))
+        }
+    }
     let forget = || json!({"words":["old address"]});
     let trains = || json!({"task":"Find trains"});
     for mut calls in [
@@ -9790,11 +9815,7 @@ async fn handover_after_a_forget_sends_the_new_job_without_the_forgotten_words()
         );
         let mind = Mind::with_tasks(
             model,
-            Arc::new(Given {
-                world: Some(standing()),
-                recalled: vec![],
-                recall_wait: Duration::ZERO,
-            }),
+            Arc::new(OwnForget(stage.clone())),
             Arc::new(Kept::default()),
             stage.clone(),
             handed.clone(),
