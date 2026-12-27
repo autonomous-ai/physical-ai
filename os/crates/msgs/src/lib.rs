@@ -5433,7 +5433,10 @@ mod tests {
             ..heard
         };
         // Surer 640 ms before it was sent, and its first sign was before that. One that doesn't say is dated as it was.
-        assert_eq!((first.began_us(1_640_000), first.first_us(1_640_000)), (1_000_000, 7));
+        assert_eq!(
+            (first.began_us(1_640_000), first.first_us(1_640_000)),
+            (1_000_000, 7)
+        );
         assert_eq!(heard.first_us(1_640_000), 1_000_000);
         let text = "{\"hearing\":7,\"score\":0.75,\"ago_ms\":640,\"rising\":true}";
         round_trip(&first, text);
