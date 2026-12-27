@@ -103,6 +103,35 @@ struct Left {
     follows: Option<crate::rest::Rest>,
 }
 
+/// The body sketch and the ordinary search are already in the talk.
+/// Identify the other sources only when the corresponding skill owns
+/// the function in this turn. An app with the same name is not a source.
+fn sources(system: &mut String, line: &Line, skills: &[acts::SkillFunction], tools: &[Value]) {
+    if line.is_note() || line.care {
+        return;
+    }
+    let offered = |id: &str, name: &str| {
+        skills.iter().any(|skill| {
+            skill.skill == id
+                && skill.declared["function"]["name"] == name
+                && tools.contains(&skill.declared)
+        })
+    };
+    if offered("faq", "lamp_help") {
+        system.push_str("\n\nYour own product manual is available through lamp_help. The description of your body \
+            above is a sketch. When someone asks about you, your hardware, what you can do, \
+            how you work or what you keep, you open the manual before you answer. \
+            The manual covers this lamp alone.");
+    }
+    if crate::grok::spoken(line) && offered("ask-grok", "ask_grok") {
+        system.push_str(
+            "\nAsking Grok means calling ask_grok. It sends this question to a separate chatbot on \
+            the person's paid account. That's for asking Grok to answer. General news is available \
+            through web search. Questions about Grok itself are yours to answer.",
+        );
+    }
+}
+
 /// What the line is told of the last answer: a "wait", or else the lines whose answer nobody heard, or else any other
 /// cut.
 fn either(cut: Option<Cut>, open: Vec<held::StillOpen>) -> (Option<Cut>, Vec<held::StillOpen>) {
@@ -1334,6 +1363,7 @@ impl Mind {
         };
         let moved_for = |line: &str| self.held.moved_for(line);
         let words = all_said(line, &left.open, words, world, clock::now_us(), moved_for);
+        sources(&mut system, line, &read.skills, &tools);
         // The last of it, next to the line itself, and read anew before a look back ([`crate::lately::renew`]).
         system.push_str(&deeds);
         let mut ask = Ask::line(&system, &words, tools).of("the talk", A_TALK);

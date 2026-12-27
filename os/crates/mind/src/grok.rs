@@ -16,6 +16,16 @@ pub(crate) fn completed(run: &Call, result: &Value) -> bool {
         && result["next"].is_string()
 }
 
+/// The source shown to the talker and the request at the private door
+/// have the same scope. A program's note or typed text cannot ask Grok.
+pub(crate) fn spoken(line: &Line) -> bool {
+    use CalledWhy::{Computer, ForMe, Name, Touch, Window};
+    !line.is_note()
+        && !line.care
+        && !line.early
+        && matches!(line.why, Some(Name | Window | Touch | Computer | ForMe))
+}
+
 /// A second call in this answer must not spend the person's money twice.
 #[derive(Default)]
 pub(crate) struct Asked(Option<Value>);
@@ -29,13 +39,7 @@ impl Asked {
         chosen: &Call,
     ) -> Value {
         use CalledWhy::{Computer, ForMe, Name, Touch, Window};
-        if chosen.name != "ask_grok"
-            || !current
-            || line.is_note()
-            || line.care
-            || line.early
-            || !matches!(line.why, Some(Name | Window | Touch | Computer | ForMe))
-        {
+        if chosen.name != "ask_grok" || !current || !spoken(line) {
             return acts::not_taken("not_asked");
         }
         if let Some(already) = &self.0 {

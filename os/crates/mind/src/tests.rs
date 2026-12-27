@@ -3832,10 +3832,16 @@ async fn ask_grok_only_for_the_installed_skill_on_a_spoken_line() {
             Arc::new(Kept::default()),
             Arc::new(stage),
         );
+        let spoken_request = question.why == Some(CalledWhy::Name) && !question.is_note();
         hear(&mind, question).await;
         let asks = heard.0.lock().unwrap();
         let rounds = model.asked();
         let last = rounds.last().unwrap().messages.last().unwrap().to_string();
+        assert_eq!(
+            rounds[0].system.contains("person's paid account"),
+            spoken_request
+        );
+        assert!(!rounds[0].system.contains("product manual is available"));
         assert!(!last.contains("service_read"), "{last}");
         assert_eq!(asks.len(), usize::from(allowed), "{last}");
         if allowed {
@@ -3875,6 +3881,12 @@ async fn a_skills_note_is_worded_by_the_talker() {
     let (_, out) = hear(&mind, line("l-72", "what can you do")).await;
     assert_eq!(out.concat().trim(), "Ooh, lots. I can dance!");
     let asked = model.asked();
+    assert!(
+        asked[0]
+            .system
+            .contains("product manual is available through lamp_help")
+    );
+    assert!(!asked[0].system.contains("person's paid account"));
     assert_eq!(asked.len(), 2);
     let told = asked[1].messages.last().unwrap()["content"]
         .as_str()
