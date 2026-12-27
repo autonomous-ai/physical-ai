@@ -19,6 +19,11 @@ const DAYS: [&str; 7] = [
     "Tuesday",
     "Wednesday",
 ];
+/// A day of the week by its number, 0 being Monday.
+pub fn weekday(day: usize) -> &'static str {
+    DAYS[(day + 4) % 7]
+}
+
 const MONTHS: [&str; 12] = [
     "January",
     "February",

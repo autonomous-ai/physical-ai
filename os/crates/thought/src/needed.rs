@@ -105,16 +105,6 @@ fn not(text: &str) -> Held {
     }
 }
 
-const DAYS: [&str; 7] = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-];
-
 fn clock(from: u16, to: u16, days: &[u8], now: Option<(u16, usize)>) -> Held {
     let Some((minute, weekday)) = now else {
         return not("the time isn't known");
@@ -140,12 +130,12 @@ fn clock(from: u16, to: u16, days: &[u8], now: Option<(u16, usize)>) -> Held {
         };
         met &= days.iter().any(|on| usize::from(*on) == day);
         let named: Vec<&str> = (days.iter())
-            .filter_map(|on| DAYS.get(usize::from(*on)).copied())
+            .map(|on| pai_mind::time::weekday(usize::from(*on)))
             .collect();
         text.push_str(&format!(
             " on {}, and it is {}",
             named.join(" or "),
-            DAYS[weekday % 7]
+            pai_mind::time::weekday(weekday)
         ));
     }
     let since = u64::from((minute + 1_440 - from) % 1_440) * 60;
