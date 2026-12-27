@@ -503,6 +503,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
         let answer = CallPause {
             theirs: None,
             to_others: None,
+            others_follow: false,
             line: line.line.clone(),
             until_us: line.until_us.unwrap(),
             finished,
