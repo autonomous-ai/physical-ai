@@ -229,7 +229,7 @@ Which actors take the mind today is on #11876: `pai-body` and `pai-voice` do;
    at once: the next line is told then what was done and what wasn't (`held::Held::looks_back`). What couldn't be done is told, and
    that ends the answer. What it asks there that only tells something (a
    picture, the time somewhere, a list, a recall) is brought and said: "Let me look." else looked at nothing. A stop is left
-   out (`undone::may_follow`). Not in a care turn,
+   out, and so is an act: a nod of its own idea belongs beside its words, not a second behind them (`undone::may_follow`). Not in a care turn,
    nor beside a question that waits for their yes.
    Where they asked something of the
    lamp for from then on, one small question goes beside the answer: does this line let it off (`let_off.rs`, contract

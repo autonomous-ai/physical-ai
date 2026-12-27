@@ -59,13 +59,17 @@ pub fn is_shown(ask: &crate::model::Ask) -> bool {
     last.is_some_and(|last| last.ends_with(LOOK))
 }
 
-/// Whether a look back may call a function: any but a stop, which is found as the line comes. "Let me look." was said on
+/// Whether a look back may call a function: any but a stop, which is found as the line comes, and an act. An act is the
+/// one thing it also does by its own idea, a nod for yes, and that belongs beside its words: a second behind them it came
+/// after 10 of 100 plain lines, `listening` six times. One that was asked for goes with the first answer, 29 of 30, both of
+/// two in a row 8 of 10, and no promise in 276 lines was kept by one here (Qwen, Bench M2 (b), 27 Dec). A dance is a skill
+/// and may follow. "Let me look." was said on
 /// the lamp and nothing was looked at, 3 times of 10; asked once more the model called `see` in 24 of 24, in 12 of 24
 /// that had guessed, and in none of 24 that needed no picture (Qwen, 27 Dec), and it was thrown away here. So was "Let
 /// me check. It's three twenty-four in the morning in New York", with no clock asked: it was half past eight in the
 /// evening there (the lamp, 27 Dec).
 pub(crate) fn may_follow(name: &str) -> bool {
-    name != crate::acts::STOP
+    ![crate::acts::STOP, crate::acts::ACT].contains(&name)
 }
 
 /// Whether a function sets, changes or ends something: what the next lines are told of ([`crate::Mind::deeds`]). The
@@ -108,7 +112,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn whatever_its_words_promised_may_follow_them_but_a_stop() {
+    fn whatever_its_words_promised_may_follow_them_but_a_stop_and_a_gesture() {
         for name in [
             "light",
             "set_reminder",
@@ -118,7 +122,7 @@ mod tests {
         ] {
             assert!(may_follow(name) && lasts(name), "{name}");
         }
-        for name in ["act", "look", "run_skill"] {
+        for name in ["look", "run_skill"] {
             assert!(may_follow(name) && !lasts(name), "{name}");
         }
         // What it only tells is still to be said.
@@ -127,7 +131,7 @@ mod tests {
             assert!(may_follow(name) && !lasts(name), "{name}");
             assert!(!is_done(name, &brought) && is_done("light", &brought));
         }
-        assert!(!may_follow("stop"));
+        assert!(!may_follow("stop") && !may_follow("act"));
     }
 
     #[test]

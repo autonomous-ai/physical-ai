@@ -17482,6 +17482,20 @@ async fn a_time_its_words_only_guessed_is_asked_behind_them_and_told() {
     assert_eq!(asked[2].messages.last().unwrap()["role"], "tool");
 }
 
+/// A nod of its own idea belongs beside its words. One that a look back asks for, behind them, isn't made (10 of 100
+/// plain lines, 27 Dec), and nothing is said of it.
+#[tokio::test]
+async fn no_gesture_comes_behind_its_words() {
+    let late = Turn::says(&["nothing"]).calling(acts::ACT, json!({"name": "nod"}));
+    let turns = vec![Turn::says(&["Aw, thank you."]), late.undone()];
+    let (mind, model, _, stage) = acting(turns, Stage::default());
+    let (decision, out) = hear(&mind, line("l-1", "I like your colour today.")).await;
+    assert_eq!(out.concat().trim(), "Aw, thank you.");
+    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
+    assert!(stage.asked().is_empty());
+    assert_eq!(model.asked().len(), 2);
+}
+
 /// The decision says which acts a look back asked for, so that whoever counts them needn't guess (contract 0.416).
 #[tokio::test]
 async fn the_decision_says_which_acts_a_look_back_asked_for() {
@@ -17492,13 +17506,13 @@ async fn the_decision_says_which_acts_a_look_back_asked_for() {
     .answering(BODY_MOVE, Ok(json!({"accepted": true})))
     .answering(ACT_CALL, Ok(json!({"ok": true, "result": {"volume": 40}})))
     .ending(ACT_CALL, Duration::from_millis(5), Went::Did, None);
-    let late = Turn::says(&["nothing"]).calling(acts::ACT, json!({"name": "nod"}));
+    let late = Turn::says(&["nothing"]).calling(acts::LOOK, json!({"at": "person"}));
     let turns = vec![
-        Turn::says(&["Quieter, and a nod."]).calling("set_setting", quieter_asked()),
+        Turn::says(&["Quieter, and I look at you."]).calling("set_setting", quieter_asked()),
         late.undone(),
     ];
     let (mind, ..) = acting(turns, stage);
-    let (decision, _) = hear(&mind, line("l-1", "Quieter please, and give me a nod.")).await;
+    let (decision, _) = hear(&mind, line("l-1", "Quieter please, and look at me.")).await;
     let told: Vec<_> = (decision.acts.iter())
         .map(|act| (act.actor.as_str(), act.looked_back))
         .collect();
