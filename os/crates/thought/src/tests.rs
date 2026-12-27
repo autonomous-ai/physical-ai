@@ -3315,6 +3315,7 @@ fn skill(name: &str, when: &str, steps: &[&str], page: bool) -> crate::fits::Ski
     crate::fits::Skill {
         name: name.into(),
         when: when.into(),
+        starts: Vec::new(),
         does: when.into(),
         steps: steps.iter().map(|&step| step.into()).collect(),
         page,
@@ -3429,6 +3430,69 @@ async fn looking_up_asks_whether_a_skill_fits_at_once() {
         told.contains("before that it was down for 12 min"),
         "{told}"
     );
+}
+
+/// A skill whose own number isn't met is left out of the question, and an answer that names it all the same, as the
+/// day may, picks nothing. Met, the same answer picks it.
+#[tokio::test]
+async fn an_answer_counts_only_for_a_skill_that_was_offered() {
+    const S: u64 = 1_000_000;
+    let mut dance = skill("long-day", "A bow after a long day.", &[], false);
+    dance.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Here {
+            for_s: 90,
+            away_s: 0,
+        }],
+        ..Default::default()
+    }];
+    let water = skill("sip-of-water", "A hint to drink.", &[], false);
+    for (at_s, offered) in [(660, false), (700, true)] {
+        let (model, mut stream) =
+            Picks::stream(&["long-day: now."], &[dance.clone(), water.clone()]);
+        let world = json!({"here": {"someone": true, "since_us": 600 * S}});
+        let view = View {
+            now: pai_mind::now::Now::of(&world),
+            world,
+            ..awake()
+        };
+        let fits = picked(&mut stream, at_s * S, &view, Fresh::default()).await;
+        assert_eq!(fits.len(), usize::from(offered), "{at_s}");
+        let told = model.asked().remove(0);
+        assert_eq!(told.contains("\n- long-day: "), offered, "{told}");
+        assert!(told.contains("\n- sip-of-water: "), "{told}");
+    }
+}
+
+/// A skill's own while that is full is asked about then, with nobody there too, where time alone changes
+/// nothing. Before that, and once the lamp has done it, nothing is asked: its maker said when.
+#[tokio::test]
+async fn a_skills_own_while_is_asked_about_once_it_is_full() {
+    const S: u64 = 1_000_000;
+    let mut blue = skill("empty-room", "A blue light for the empty room.", &[], false);
+    blue.starts = vec![pai_msgs::SkillStart {
+        needs: vec![pai_msgs::SkillNeed::Gone { for_s: 90 }],
+        ..Default::default()
+    }];
+    let (model, mut stream) = Picks::stream(&[], &[blue.clone()]);
+    let world = json!({"here": {"someone": false, "since_us": 600 * S}});
+    let view = View {
+        now: pai_mind::now::Now::of(&world),
+        world,
+        wall_ms: Some(1_800_000_000_000),
+        ..awake()
+    };
+    for (at_s, asks) in [(610, 0), (650, 0), (680, 0), (691, 1), (700, 1), (760, 1)] {
+        picked(&mut stream, at_s * S, &view, Fresh::default()).await;
+        assert_eq!(model.asked().len(), asks, "{at_s}: {:?}", model.asked());
+    }
+    let told = model.asked().pop().unwrap();
+    let line =
+        "A blue light for the empty room. Now: nobody there for 91 s, it asks for 90 s (met).";
+    assert!(told.contains(line), "{told}");
+    blue.did_ms = Some(1_799_999_995_000);
+    stream.may_pick(&[blue], None);
+    picked(&mut stream, 765 * S, &view, Fresh::default()).await;
+    assert_eq!(model.asked().len(), 1, "{:?}", model.asked());
 }
 
 /// The lamp's own doing is told, but is no change: its body rising, a move under way, its own light.

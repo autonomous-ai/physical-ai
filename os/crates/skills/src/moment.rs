@@ -3,6 +3,7 @@
 //! moment its author wrote as `[[trigger]]` is told to it in words, in the units the facts have.
 
 use crate::{Skill, SkillKind, Test, Trigger, When};
+use pai_msgs::{SkillNeed, SkillStart};
 use serde_json::Value;
 
 /// When a skill is for, as it is told to whoever picks its moment.
@@ -76,6 +77,113 @@ pub(crate) fn set_time(skill: &Skill) -> Option<pai_msgs::SkillTime> {
         None => Some(pai_msgs::SkillTime::Daily { time }),
         Some(days) => days.at(time),
     }
+}
+
+/// The same moments as numbers, for whoever tells what is so now beside them. What no number says (a pat,
+/// the lamp's name) stays in the words alone.
+pub fn starts(skill: &Skill) -> Vec<SkillStart> {
+    if !matches!(told(skill), Some(Told::Triggers(_))) {
+        return Vec::new();
+    }
+    let mut only: Vec<Option<SkillNeed>> = Vec::new();
+    for asks in &skill.conditions {
+        // As in the words: the lamp never starts a skill over somebody's.
+        if asks.topic != "voice/state" {
+            only.push(need(&asks.topic, &asks.test, asks.for_us, 0));
+        }
+    }
+    let mut starts: Vec<SkillStart> = Vec::new();
+    for trigger in &skill.triggers {
+        let mut needs = Vec::new();
+        let level = trigger.when != When::Changes && trigger.rise.is_none();
+        let mut once = level && (trigger.when == When::Appears || trigger.rearm);
+        if !level {
+            needs.push(None);
+        } else if trigger.topic != crate::LOCAL_CLOCK_TOPIC {
+            let (for_us, away_us) = (trigger.for_us, trigger.absent_for_us);
+            let own = need(&trigger.topic, &trigger.test, for_us, away_us);
+            // What no number says has no beginning to tell.
+            once &= own.is_some();
+            needs.push(own);
+        } else {
+            once &= trigger.during.is_some();
+        }
+        if let Some(window) = trigger.during {
+            let (from, to) = window.minutes();
+            let days = trigger.days.map(|days| days.each()).unwrap_or_default();
+            needs.push(Some(SkillNeed::Clock { from, to, days }));
+        }
+        needs.extend(only.iter().cloned());
+        let start = SkillStart {
+            in_words: needs.contains(&None),
+            needs: needs.into_iter().flatten().collect(),
+            once,
+            wait_s: (once && trigger.wait_us > 0).then(|| whole_s(trigger.wait_us)),
+            between_s: (trigger.cooldown_us > 0).then(|| whole_s(trigger.cooldown_us)),
+            once_a_day: trigger.once_per_day,
+        };
+        if !starts.contains(&start) {
+            starts.push(start);
+        }
+    }
+    // With no number at all there is nothing to hold against the facts.
+    if starts.iter().all(|start| start.needs.is_empty()) {
+        starts.clear();
+    }
+    starts
+}
+
+fn whole_s(us: u64) -> u32 {
+    (us / 1_000_000).try_into().unwrap_or(u32::MAX)
+}
+
+fn need(topic: &str, test: &Test, for_us: u64, away_us: u64) -> Option<SkillNeed> {
+    let for_s = whole_s(for_us);
+    // Only a whole number: a line of 8.5 is told as it stands in the words.
+    let whole = |line: f64| (line >= 0.0 && line.fract() == 0.0).then_some(line as u32);
+    Some(match (topic, test) {
+        ("room/presence", Test::NotEquals(field, Value::Bool(not))) => {
+            let is = Test::Equals(field.clone(), Value::Bool(!not));
+            return need(topic, &is, for_us, away_us);
+        }
+        ("room/presence", Test::Equals(field, Value::Bool(there))) if field == "someone" => {
+            match there {
+                true => SkillNeed::Here {
+                    for_s,
+                    away_s: whole_s(away_us),
+                },
+                false => SkillNeed::Gone { for_s },
+            }
+        }
+        ("room/presence", Test::Above(field, seconds)) if field == "nobody_s" => SkillNeed::Gone {
+            for_s: whole(*seconds)?.max(for_s),
+        },
+        ("humans/faces/tracked", Test::Faces(_)) => SkillNeed::Here {
+            for_s,
+            away_s: whole_s(away_us),
+        },
+        ("humans/faces/tracked", Test::NoFaces) => SkillNeed::OutOfView { for_s },
+        ("room/stood_up", Test::Above(field, seconds)) if field == "sitting_s" => {
+            SkillNeed::StoodUp {
+                sat_s: whole(seconds.floor())?,
+            }
+        }
+        (pai_msgs::SoundClasses::TOPIC, Test::Above(field, _)) if field == "scores.music" => {
+            SkillNeed::Music { for_s }
+        }
+        (pai_msgs::AirState::TOPIC, Test::Above(field, line)) => match field.as_str() {
+            "co2_ppm" => SkillNeed::Co2 {
+                over: whole(*line)?,
+                for_s,
+            },
+            "pm2_5" => SkillNeed::Dust {
+                over: whole(*line)?,
+                for_s,
+            },
+            _ => return None,
+        },
+        _ => return None,
+    })
 }
 
 fn of(trigger: &Trigger) -> String {
@@ -318,6 +426,42 @@ mod tests {
         );
         // One somebody asks for has no moment of its own.
         assert_eq!(of("pep-talk"), None);
+    }
+
+    /// The same two as numbers: what whoever picks the moment holds against the facts.
+    #[test]
+    fn a_guides_skill_gives_its_moment_in_numbers() {
+        let guide =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../sdk/guide/tutorials/skills");
+        let of = |name: &str| starts(&crate::load_with(&guide.join(name), false).unwrap());
+        let here = SkillNeed::Here {
+            for_s: 0,
+            away_s: 300,
+        };
+        let back = SkillStart {
+            needs: vec![here],
+            in_words: false,
+            once: true,
+            wait_s: None,
+            between_s: Some(1_800),
+            once_a_day: false,
+        };
+        assert_eq!(of("back-at-desk"), [back]);
+        let night = SkillNeed::Clock {
+            from: 1_350,
+            to: 180,
+            days: Vec::new(),
+        };
+        let left = SkillStart {
+            needs: vec![SkillNeed::Gone { for_s: 0 }, night],
+            in_words: false,
+            once: true,
+            wait_s: None,
+            between_s: Some(3_600),
+            once_a_day: false,
+        };
+        assert_eq!(of("goodnight"), [left]);
+        assert_eq!(of("pep-talk"), []);
     }
 
     /// Lengths in the facts' units, the days, more than one moment, and a condition; the voice's
