@@ -82,7 +82,11 @@ where the person set such work to go (`work_goes_to`), or to `on` when they said
 where. `tell` is that they asked to be told as it ends ([0.363](contract/0.363.md)):
 it is kept with the work and told with it on `tasks/progress`. The ask's id is
 carried as `ask` on the work. Its number belongs to one `store_id`. The same ask again is the same work,
-after a restart too (`Request::Start`). One is handed over at a time; the next
+after a restart too (`Request::Start`). For a named skill on a spoken line,
+both minds share the first task number for that line and skill while the task
+is kept on this boot. A new line, a different skill or another scheduled
+delivery has its own identity. A schedule can carry the line that set it
+through many deliveries. One is handed over at a time; the next
 `waits_for` its `turn`, over a restart of pai-tasks too. The task stays
 queued while the worker checks the agent's readiness. The person can still
 stop it. The owner checks that the same task is first before committing

@@ -4422,6 +4422,73 @@ async fn a_skill_with_several_steps_is_asked_which_one() {
     assert!(asked[1].contains("neck, trunk"), "{asked:?}");
 }
 
+/// A step and the picker see the same occasion but put the work in different words.
+#[tokio::test]
+async fn one_skill_for_one_occasion_is_one_start() {
+    let named = r#"seeing: a desk
+listening: nothing
+actions:
+- task: be a storm {"skill":"act-it-out"}"#;
+    // Hold either answer until the other has actually left the stream.
+    struct Held(Mutex<Option<tokio::sync::mpsc::Receiver<Piece>>>);
+    impl Model for Held {
+        fn ask(&self, _: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+            self.0
+                .lock()
+                .unwrap()
+                .take()
+                .unwrap_or_else(|| tokio::sync::mpsc::channel(1).1)
+        }
+    }
+    let page = skill("act-it-out", "Show a scene.", &[], true);
+    for picker_first in [false, true] {
+        let (tx, rx) = tokio::sync::mpsc::channel(2);
+        let step = std::sync::Arc::new(Held(Mutex::new(Some(rx))));
+        let scene = r#"{"goal":"Play a thunderstorm","then":"silent"}"#;
+        let (picks, _) = Picks::stream(&["act-it-out", scene, "act-it-out", scene], &[]);
+        let mut stream = Stream::new(step, "opening".into()).picking_with(picks.clone());
+        stream.may_pick(std::slice::from_ref(&page), None);
+        let mut starts = Vec::new();
+        let mut steps = 0;
+        for phase in [false, true] {
+            if picker_first == phase {
+                tx.send(Piece::Text(named.into())).await.unwrap();
+                tx.send(Piece::Done).await.unwrap();
+            }
+            for _ in 0..20 {
+                for out in stream.poll(60_000_000, &awake(), Fresh::default()) {
+                    match out {
+                        Out::Fits(fit) => starts.extend(fit.skill_request()),
+                        Out::Step(step, finished) => {
+                            steps += 1;
+                            assert_eq!(step.actions.len(), usize::from(!picker_first));
+                            starts.extend(finished.jobs);
+                        }
+                        _ => {}
+                    }
+                }
+                tokio::task::yield_now().await;
+            }
+            assert_eq!(starts.len(), 1, "{starts:?}");
+        }
+        assert_eq!(steps, 1);
+        assert_eq!(picks.asked().len(), 2);
+        let first = if picker_first { "1-fits-0" } else { "1-0" };
+        assert_eq!(starts[0].id, first);
+        assert_eq!(stream.awaiting_skills().collect::<Vec<_>>(), [first]);
+        // Changed facts are another occasion, even at the same time.
+        let again = picked(
+            &mut stream,
+            60_000_000,
+            &awake(),
+            worded(60_000_000, "A new scene."),
+        )
+        .await;
+        assert_eq!(again.len(), 1);
+        assert_ne!(again[0].ask(), first);
+    }
+}
+
 /// One that an agent does by its page goes to `pai-tasks`, and to nobody else.
 #[tokio::test]
 async fn a_skill_an_agent_does_goes_to_the_tasks() {

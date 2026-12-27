@@ -34,6 +34,11 @@ impl Occasion {
         }
     }
 
+    /// A scheduled delivery can carry the very same line as a start now.
+    pub(crate) fn spoken(&self) -> bool {
+        self.origin == Origin::Person
+    }
+
     pub(crate) fn prompt(&self, words: &str, related: &[String]) -> String {
         let zone = LocalTime::zone("system").ok();
         self.at(words, related, zone.as_ref(), crate::runtime::unix_ms())

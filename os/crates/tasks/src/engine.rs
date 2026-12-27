@@ -489,6 +489,24 @@ struct Asked {
     tell: bool,
 }
 
+impl Asked {
+    fn same_line_as(&self, task: &Task) -> bool {
+        let Some(other) = task.asked.as_ref() else {
+            return false;
+        };
+        let spoken = |a: &Self| a.occasion.as_ref().is_some_and(|o| o.spoken());
+        self.cause.is_some()
+            && self.cause == other.cause
+            && spoken(self)
+            && spoken(other)
+            && self
+                .person
+                .as_ref()
+                .zip(other.person.as_ref())
+                .is_none_or(|(a, b)| a == b)
+    }
+}
+
 /// An ask whose work was begun before this start and has no end yet ([`Engine::asks_open`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct OpenAsk {
@@ -2939,6 +2957,17 @@ impl<P: Persistence> Engine<P> {
                     .is_some_and(|skill| !pai_msgs::is_id(skill))
                 {
                     return Err(err("bad_skill", "A skill is named by its name."));
+                }
+                // Each mind numbers its own calls. A named skill on one spoken
+                // line belongs to the first task, even after it finished. A
+                // later delivery has the schedule's own identity instead.
+                if let Some(task) = self.state.tasks.iter().find(|task| {
+                    task.created.boot_id == now.boot_id
+                        && task.skill == *skill
+                        && skill.is_some()
+                        && asked.same_line_as(task)
+                }) {
+                    return self.reply(json!({"id":task.id,"already_started":true}));
                 }
                 let (target, engine) = match skill {
                     Some(_) => (crate::runtime::PAI_TARGET.to_owned(), None),
@@ -6592,6 +6621,68 @@ mod tests {
         };
         engine.handle(&stop, &clock(3), true).unwrap();
         ask(&mut engine, "a-4", "be a cat", None).unwrap();
+    }
+
+    #[test]
+    fn one_skill_on_one_spoken_line_has_one_task_across_both_minds() {
+        use pai_msgs::{ActFrom, TasksRequest};
+        let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+        let mut ask =
+            |id: &str, from: ActFrom, line: &str, name: &str, words: &str, scheduled: bool| {
+                let who = (from == ActFrom::Talk).then(|| "p-0123456789abcdef".to_owned());
+                let start = TasksRequest {
+                    handover: Default::default(),
+                    id: id.into(),
+                    at_us: 8,
+                    from,
+                    skill: Some(name.into()),
+                    on: None,
+                    words: words.into(),
+                    cause: Some(line.into()),
+                    line_us: Some(7),
+                    person: who,
+                    tell: false,
+                };
+                start.check().unwrap();
+                let request = Request::Start {
+                    occasion: Some(Box::new(crate::handover::Occasion::new(&start, scheduled))),
+                    guard: Guard {
+                        request_id: id.to_owned(),
+                        ..guard(&engine, id)
+                    },
+                    skill: start.skill,
+                    on: None,
+                    words: start.words,
+                    cause: start.cause,
+                    line_us: start.line_us,
+                    person: start.person,
+                    tell: false,
+                };
+                let result = if scheduled {
+                    engine.scheduled(&request, &clock(3), None)
+                } else {
+                    engine.handle(&request, &clock(3), true)
+                };
+                result.unwrap()["id"].as_u64().unwrap()
+            };
+        use ActFrom::{Talk, Thought};
+        let (name, words, other) = ("act-it-out", "be a storm", "play a thunderstorm");
+        let first = ask("a", Talk, "l-1", name, words, false);
+        assert_eq!(first, ask("b", Thought, "l-1", name, other, false));
+        let next = ask("c", Thought, "l-2", name, other, false);
+        assert_ne!(first, next);
+        assert_eq!(next, ask("d", Talk, "l-2", name, words, false));
+        assert_ne!(
+            first,
+            ask("e", Talk, "l-1", "read-a-poem", "about rain", false)
+        );
+        let later = ask("f", Talk, "l-1", name, words, true);
+        assert_ne!(first, later);
+        assert_eq!(later, ask("f", Talk, "l-1", name, words, true));
+        assert_ne!(later, ask("g", Talk, "l-1", name, words, true));
+        assert_eq!(engine.state.tasks.len(), 5);
+        assert_eq!(engine.state.tasks[0].prepare_request_id, "a");
+        assert_eq!(engine.state.tasks[1].prepare_request_id, "c");
     }
 
     fn start(engine: &Engine<Memory>, id: &str, words: &str, on: Option<&str>) -> Request {

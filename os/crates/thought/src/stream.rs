@@ -1513,7 +1513,56 @@ async fn whole(model: Arc<dyn Model>, ask: Ask) -> Result<String, String> {
     Err("cut".to_owned())
 }
 
+/// One occasion is the facts that would prompt a new skill question. A step and
+/// the separate picker can finish in either order, even after the room changed.
+/// Keep their original occasion alive only as long as an answer can still arrive.
+#[derive(Default)]
+struct SkillMoment {
+    facts: String,
+    asked: bool,
+    starts: SkillStarts,
+}
+
+#[derive(Clone, Default)]
+struct SkillStarts(Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>);
+
+impl SkillStarts {
+    /// The first ask owns the skill and its outcome. A second description
+    /// of it gets no act number or pending work of its own.
+    fn claim(&self, skill: &str, ask: String) -> bool {
+        use std::collections::hash_map::Entry;
+        let mut starts = self.0.lock().expect("skill starts");
+        match starts.entry(skill.to_owned()) {
+            Entry::Vacant(slot) => {
+                slot.insert(ask);
+                true
+            }
+            Entry::Occupied(first) => {
+                eprintln!(
+                    "pai-thought: skill {skill} already asked as {}",
+                    first.get()
+                );
+                false
+            }
+        }
+    }
+
+    fn take_step(&self, step: &mut ThoughtStep) {
+        let mut n = 0;
+        step.actions.retain(|action| {
+            let skill = match action.kind {
+                ActionKind::Skill => Some(action.what.as_str()),
+                _ => skill_of(action),
+            };
+            let keep = skill.is_none_or(|name| self.claim(name, format!("{}-{n}", step.id)));
+            n += usize::from(keep);
+            keep
+        });
+    }
+}
+
 struct Running {
+    starts: SkillStarts,
     seen: crate::handover::Seen,
     /// The actual playback this step was told of, if any.
     rang_us: Option<u64>,
@@ -1697,8 +1746,8 @@ pub struct Stream {
     /// Whether one of them fits, being asked ([`Self::fits`]), with what it was told that the day's
     /// record may not have, the newest forget it knows of, and its rows there.
     fitting: Option<Asking>,
-    /// The facts it was last asked with, and how many times it was asked.
-    fitted: (String, u64),
+    skill_moment: SkillMoment,
+    fit_number: u64,
     /// When the last of each question beside the steps was asked: whether a skill fits, and what somebody waits for.
     fits_asked_us: Option<u64>,
     once_asked_us: Option<u64>,
@@ -1782,6 +1831,7 @@ pub struct Stream {
 
 /// A question whether a skill fits, under way.
 struct Asking {
+    starts: SkillStarts,
     seen: crate::handover::Seen,
     fitting: crate::fits::Fitting,
     began: Instant,
@@ -1901,7 +1951,8 @@ impl Stream {
             skills: (Vec::new(), String::new()),
             asked_skill: std::collections::HashMap::new(),
             fitting: None,
-            fitted: (String::new(), 0),
+            skill_moment: SkillMoment::default(),
+            fit_number: 0,
             fits_asked_us: None,
             once_asked_us: None,
             waiting: None,
@@ -2166,7 +2217,7 @@ impl Stream {
         self.attended.clear();
         self.finding = None;
         self.let_fitting_go("fresh_start");
-        self.fitted.0.clear();
+        self.skill_moment = SkillMoment::default();
         self.waiting = None;
         self.waited.0.clear();
         self.conversation = Conversation::new(opening);
@@ -3416,6 +3467,16 @@ impl Stream {
         out
     }
 
+    fn skill_moment(&mut self, facts: String) -> &mut SkillMoment {
+        if self.skill_moment.facts != facts {
+            self.skill_moment = SkillMoment {
+                facts,
+                ..Default::default()
+            };
+        }
+        &mut self.skill_moment
+    }
+
     /// Asks whether one of the skills fits ([`crate::fits`]), once something [changed](Self::changed)
     /// or happened since it was last asked. One question at a time.
     fn fits(&mut self, now_us: u64, view: &View) {
@@ -3423,10 +3484,12 @@ impl Stream {
             return;
         }
         let moment = self.changed(view, now_us);
-        let fits = moment.clone() + &self.each_news();
-        if fits == self.fitted.0 {
+        let occasion = self.skill_moment(moment.clone() + &self.each_news());
+        if occasion.asked {
             return;
         }
+        occasion.asked = true;
+        let starts = occasion.starts.clone();
         let mut text = String::new();
         if let Some(page) = &self.conversation.summary {
             text.push_str(&format!("{}\n\n", page.told()));
@@ -3446,7 +3509,7 @@ impl Stream {
         text.push_str(&self.facts(view, now_us, &view.asked));
         text.push_str(&self.just_now(now_us, self.fits_asked_us));
         self.fits_asked_us = Some(now_us);
-        self.fitted = (fits, self.fitted.1 + 1);
+        self.fit_number += 1;
         let (skills, page) = &self.skills;
         let since_us = |skill: &crate::fits::Skill| {
             let (at_ms, now_ms) = skill.did_ms.zip(view.wall_ms)?;
@@ -3497,13 +3560,14 @@ impl Stream {
             ));
         }
         let public = seen.occasion(&facts);
-        let n = self.fitted.1;
+        let n = self.fit_number;
         let (fitting, ask) = crate::fits::Fitting::ask(&self.picks, &told, page, text, public, n);
         let forgot_us = view.forgot_us();
         let about = self.given(&self.fit_id(n), "skills", view, now_us, &ask);
         let events = (self.past.iter()).filter(|past| matches!(past.what, What::World(_)));
         let events = events.map(|past| past.at_us).collect();
         self.fitting = Some(Asking {
+            starts,
             events,
             seen,
             fitting,
@@ -3623,6 +3687,9 @@ impl Stream {
             forgot_us: asking.forgot_us,
             asked_us: asking.asked_us,
         };
+        if !asking.starts.claim(&fit.skill.name, fit.ask()) {
+            return None;
+        }
         let step = fit
             .step
             .as_ref()
@@ -3763,7 +3830,10 @@ impl Stream {
             about
         });
         self.pending = false;
+        let facts = self.changed(view, now_us) + &self.each_news();
+        let starts = self.skill_moment(facts).starts.clone();
         self.running = Some(Running {
+            starts,
             seen,
             rang_us,
             id,
@@ -4223,7 +4293,7 @@ impl Stream {
                                 };
                                 self.keep_act(now_us, dropped);
                             }
-                            let step = ThoughtStep {
+                            let mut step = ThoughtStep {
                                 id: step_id(&self.run, running.id),
                                 at_us: running.at_us,
                                 seen_at_us: running.seen_at_us,
@@ -4248,6 +4318,9 @@ impl Stream {
                                 answers: record.answers,
                                 actions: record.actions,
                             };
+                            if step.check().is_ok() {
+                                running.starts.take_step(&mut step);
+                            }
                             self.last_whole_us = Some(now_us);
                             let notice = |at_us: u64, what: &str| pai_msgs::MindNotice {
                                 at_us,
@@ -5013,6 +5086,32 @@ mod skill_progress {
             let agent = Owed::of_the_agent(&v).next().unwrap().told(5_000_000);
             assert!(agent.contains(&format!("requested {when}")), "{agent}");
         }
+    }
+
+    #[test]
+    fn a_skill_already_picked_leaves_the_other_asks_in_order() {
+        let starts = SkillStarts::default();
+        assert!(starts.claim("posture", "1-fits-0".into()));
+        let mut step: ThoughtStep = serde_json::from_value(json!({
+            "id":"r-2", "at_us":5, "cause":"clock",
+            "answers":record::parse("actions: none").unwrap().answers,
+            "actions":[
+                {"kind":"skill","what":"posture"},
+                {"kind":"skill","what":"sip-of-water"},
+                {"kind":"skill","what":"sip-of-water"},
+                {"kind":"body","what":"nod"}
+            ]
+        }))
+        .unwrap();
+        step.check().unwrap();
+        starts.take_step(&mut step);
+        step.check().unwrap();
+        let acts = act_requests(&step, 6);
+        let named: Vec<_> = acts
+            .iter()
+            .map(|a| (a.id.as_str(), a.action.what.as_str()))
+            .collect();
+        assert_eq!(named, [("r-2-0", "sip-of-water"), ("r-2-1", "nod")]);
     }
 
     #[test]
