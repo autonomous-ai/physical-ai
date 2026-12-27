@@ -30502,9 +30502,14 @@ async fn the_first_question_and_the_switch_read_agree_about_a_short_pause() {
 #[tokio::test]
 async fn what_it_read_of_its_skills_is_told_after_its_let_me_look() {
     struct Skilled;
+    fn two_there() -> Value {
+        json!([{"face": {"n": 1, "ids": ["a"]}}, {"face": {"n": 2, "ids": ["b"]}}])
+    }
     impl Senses for Skilled {
         fn world(&self) -> Option<Value> {
-            Some(standing())
+            let mut world = standing();
+            world["people"] = two_there();
+            Some(world)
         }
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             Vec::new()
@@ -30562,18 +30567,33 @@ async fn what_it_read_of_its_skills_is_told_after_its_let_me_look() {
             Arc::new(Kept::default()),
             stage.clone(),
         );
-        let (_, out) = hear(&mind, line("l-1", "Which of your skills are off?")).await;
+        let asks = Line {
+            face: Some("a".into()),
+            ..line("l-1", "Which of your skills are off?")
+        };
+        let (_, out) = hear(&mind, asks).await;
         assert_eq!(out.concat().contains(off), told, "{case}: {out:?}");
         assert!(!out.concat().contains("nothing"), "{case}: {out:?}");
         // The world's list has its end like an act's: the next line is told of it only where something was turned.
         let kept = mind.held.deeds();
         assert_eq!(kept.len(), 1, "{case}");
         let now = clock::now_us();
-        let world = json!({"happened": {"n": 1, "entries": [
-            {"n": 1, "kind": "outcome", "at_us": now, "since_us": now, "ref": stage.asked()[0].1,
-             "went": {"who": "skills", "what": acts::TURN_SKILLS, "outcome": "did"}}]}});
-        let list = mind.deeds(&kept[0].by, Some(&world));
-        assert_eq!(list.contains(acts::TURN_SKILLS), changed, "{case}: {list}");
+        let world = json!({
+            "people": two_there(),
+            "happened": {"n": 1, "entries": [
+                {"n": 1, "kind": "outcome", "at_us": now, "since_us": now, "ref": stage.asked()[0].1,
+                 "went": {"who": "actions", "what": acts::TURN_SKILLS, "outcome": "did"}}]}});
+        // Whoever speaks next: the one who asked, and somebody else.
+        let asker = &kept[0].by;
+        assert_eq!(asker.face_n, Some(1), "{case}");
+        for next in [asker.clone(), Sayer::seen(Some("b"), Some(&world))] {
+            let list = mind.deeds(&next, Some(&world));
+            assert_eq!(list.contains(acts::TURN_SKILLS), changed, "{case}: {list}");
+            assert!(
+                next == *asker || !list.contains("sit-back"),
+                "{case}: {list}"
+            );
+        }
     }
 }
 
