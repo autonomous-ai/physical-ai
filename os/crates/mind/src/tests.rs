@@ -23095,7 +23095,7 @@ async fn it_knows_for_a_whole_visit_what_they_answered() {
 
 /// Two people talk to each other, or one is on the phone, and the thinking chose a remark before anybody
 /// knew that the line wasn't for the lamp. The model is asked whether their talk goes on during
-/// wording, along with whether the thinking's wish can wait. One that goes on
+/// wording, and whether the finished remark can wait once the words are there. One that goes on
 /// and words that can wait leave it unsaid and taken, its nod with it. With a missing answer it needs
 /// a clear reason to speak from the other one. What it asks after is the room as it is by then. With nobody
 /// talking, or the last line said to it, nobody is asked, nor for the answer to a line or for what somebody
@@ -23216,7 +23216,7 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         };
         let mut turns = vec![Turn::says(&["[nod] What kind of soup is it?"])];
         let [conversation, urgency] = asked;
-        turns.extend([conversation, urgency, word("no")]);
+        turns.extend([conversation, word("no"), urgency]);
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         *room.world.lock().unwrap() = Some(json!({"happened": {"n": 100, "entries": [
             heard(6, "h-1.2-3", "What shall we eat tonight?", open),
@@ -23261,8 +23261,8 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
         let asks = model.asked();
         if what.starts_with("a talk") {
             assert_eq!(asks.len(), 4, "{what}");
-            assert_eq!(asks[3].system, include_str!("may_be_hurt.md").trim_end());
-            for told in [&asks[1].words, &asks[2].words] {
+            assert_eq!(asks[2].system, include_str!("may_be_hurt.md").trim_end());
+            for told in [&asks[1].words, &asks[3].words] {
                 // Of the first one nobody said yet whom it was to, where it isn't settled.
                 let first = told.contains("nobody knows to whom: \"What shall we eat tonight?\"");
                 assert_eq!(first, open.is_some(), "{told}");
@@ -23272,9 +23272,9 @@ async fn its_own_words_go_into_a_talk_of_others_as_a_guests_would() {
                 );
             }
             // Whether their talk goes on is asked of what they said alone.
-            let means = "The lamp means to say: \"ask what soup it is\"";
+            let means = format!("The lamp means to say: \"{remark}\"");
             assert!(!asks[1].words.contains(remark), "{what}");
-            assert!(asks[2].words.ends_with(means), "{what}");
+            assert!(asks[3].words.ends_with(&means), "{what}");
         } else {
             // Of its own words, whether they are a warning; of an answer nothing.
             let own = what != "an answer to a line";
@@ -23319,11 +23319,11 @@ async fn the_first_words_of_a_visit_can_be_a_warning() {
 async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
     let hangs = || Turn::says(&[""]).ending(crate::model::End::Hang);
     for past in [false, true] {
-        let mut turns = vec![Turn::says(&["The pan is burning!"]), hangs(), hangs()];
+        let mut turns = vec![Turn::says(&["The pan is burning!"]), hangs()];
         if past {
             turns.push(hangs()); // What it brought up before.
         }
-        turns.push(Turn::says(&["yes"]));
+        turns.extend([Turn::says(&["yes"]), hangs()]);
         let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
         if past {
             room.told.lock().unwrap().push(Own {
@@ -23360,10 +23360,35 @@ async fn a_warning_is_said_into_their_talk_even_as_the_first_remark() {
     }
 }
 
+/// "Mention the pan" gives away no danger. The words about to be spoken do.
+#[tokio::test]
+async fn a_warning_may_first_appear_in_the_draft() {
+    let turns = ["The pan is on fire!", "yes", "no", "yes"].map(|word| Turn::says(&[word]));
+    let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns.into());
+    let at = crate::clock::now_us();
+    *room.world.lock().unwrap() = Some(json!({"happened": {"n": 7, "entries": [{
+        "kind": "heard", "n": 7, "at_us": at, "since_us": at, "ref": "h-1.2-3",
+        "heard": {"words": "Dinner?", "faced": false, "called": {"open": false}}
+    }]}}));
+    let talk = serde_json::from_value(json!({"id":"s-7-1","what":"mention the pan"})).unwrap();
+    let by = std::time::Instant::now() + Duration::from_secs(1);
+    let decision = mind.talk_by(mind.talk_of(&talk), by, |_| {}).await;
+    let asks = model.asked();
+    assert!(asks[2].words.contains("mention the pan"));
+    assert_eq!(asks[3].system, include_str!("guest-wait.md").trim_end());
+    assert!(
+        asks[3]
+            .words
+            .ends_with(r#"The lamp means to say: "The pan is on fire!""#)
+    );
+    assert!(decision.said);
+    assert_eq!(*stage.said_warns.lock().unwrap(), [true]);
+}
+
 /// A second line can have the very same words. The verdict on the first cannot clear the second.
 #[tokio::test]
 async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
-    let turns = ["no", "yes", "yes", "no"].map(|word| Turn::says(&[word]));
+    let turns = ["no", "yes", "no"].map(|word| Turn::says(&[word]));
     let (mind, model, room, _, _) = in_a_room(Room::default(), None, turns.into());
     let heard = |at| {
         json!({"happened": {"n": 7, "entries": [{
@@ -23372,13 +23397,13 @@ async fn a_new_line_invalidates_the_early_answer_about_their_talk() {
         }]}})
     };
     let now = crate::clock::now_us();
-    let checking = mind.check_talk(Some(&heard(now - 1)), Some("Here is an idea."));
-    assert_eq!(model.asked().len(), 2);
+    let checking = mind.check_talk(Some(&heard(now - 1)));
+    assert_eq!(model.asked().len(), 1);
     *room.world.lock().unwrap() = Some(heard(now));
     let until = std::time::Instant::now() + Duration::from_secs(1);
     let why = mind.guest_quiet("Here is an idea.", until, checking).await;
     assert_eq!(why, Some(moment::quiet::OTHERS_TALK));
-    assert_eq!(model.asked().len(), 4);
+    assert_eq!(model.asked().len(), 3);
 }
 
 /// Beside somebody in need (contract 0.339) its own words are said when they are of a danger and tell nothing of

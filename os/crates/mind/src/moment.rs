@@ -665,8 +665,6 @@ struct Wording<'a> {
     by: Instant,
     /// The person's line they answer, if any.
     to: SaidFor<'a>,
-    /// What the thinking picked, before wording. Never pass a sign-in to a second question.
-    wish: Option<&'a str>,
     already: Option<mpsc::Receiver<Piece>>,
     /// What they have left open and it wishes to bring up once more, judged while this is worded
     /// ([`crate::asked_before`]).
@@ -851,7 +849,6 @@ impl Mind {
             before,
             by,
             to: SaidFor::Own,
-            wish: None,
             already: None,
             draft: None,
             left_open: None,
@@ -1162,7 +1159,7 @@ impl Mind {
             } else {
                 None
             };
-            // The first of a visit, with nobody talking, may still be a warning. Nobody waits for that answer. Beside
+            // The first of a visit, with nobody talking, may still be a warning. It waits at most WHOLE_WITHIN. Beside
             // somebody in need its words are asked about whole ([`Mind::fits_beside_somebody_in_need`]).
             let waits = before.is_some() || self.others_talked(world.as_ref());
             if !known || !waits && self.somebody_in_need() {
@@ -1362,7 +1359,6 @@ impl Mind {
             } else {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
             },
-            wish: known.then_some(&talk.what),
             already,
             draft: Some(send_draft),
             left_open: Some(Checked {
@@ -1490,7 +1486,6 @@ impl Mind {
             before,
             by,
             to,
-            wish,
             already,
             draft,
             left_open,
@@ -1540,7 +1535,7 @@ impl Mind {
             }
         };
         let checking = if to == SaidFor::Own && !in_need && !ahead {
-            self.check_talk(world, wish)
+            self.check_talk(world)
         } else {
             None
         };
@@ -1712,7 +1707,9 @@ impl Mind {
         } else {
             // A known warning goes out even if the question about the room
             // is still unanswered. A missing answer is never a warning.
-            let guest = self.guest(wish.unwrap_or(&own_words), deadline, checking);
+            // The wish may just say "mention the pan". Only the draft
+            // tells this question that the pan is burning.
+            let guest = self.guest(&own_words, deadline, checking);
             match tokio::try_join!(left_open, async { Ok(guest.await) }) {
                 Err(Warning) => {
                     danger = true;

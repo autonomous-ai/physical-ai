@@ -49,15 +49,9 @@ impl Talk {
     fn question(&self, now_us: u64) -> String {
         self.0
             .iter()
-            .enumerate()
-            .map(|(i, (at, whom, words))| {
+            .map(|(at, whom, words)| {
                 let since = Duration::from_micros(now_us.saturating_sub(*at));
-                let last = if i + 1 == self.0.len() {
-                    "Last line, "
-                } else {
-                    ""
-                };
-                format!("- {last}{}, {whom}: {}", ago(since), quoted(words))
+                format!("- {}, {whom}: {}", ago(since), quoted(words))
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -73,12 +67,8 @@ pub(crate) struct Guest {
     pub(crate) cant_wait: bool,
 }
 
-/// Both answers belong to the same conversation. With no wish yet, ask about urgency when the words are ready.
-pub(crate) struct Checking {
-    talk: Talk,
-    goes_on: Answer,
-    urgent: Option<Answer>,
-}
+/// A question already being answered while the lamp finds its words.
+pub(crate) struct Checking(Talk, Answer);
 
 /// What was said near the lamp and not to it, by `world`, oldest first, since anybody last spoke to it;
 /// `to` knows whom each was said to. None when there is nothing.
@@ -155,20 +145,14 @@ impl Mind {
         world.is_some_and(|world| self.their_talk(world).is_some())
     }
 
-    fn urgency(&self, said: &str, wish: &str) -> Answer {
-        let means = format!("Said:\n{said}\nThe lamp means to say: {}", quoted(wish));
-        self.guest_ask(CANT_WAIT, means)
-    }
-
-    /// Ask about their talk and the thinking's choice while finding the words.
-    pub(crate) fn check_talk(&self, world: Option<&Value>, wish: Option<&str>) -> Option<Checking> {
+    /// This question needs only their lines. Start it alongside the wording.
+    pub(crate) fn check_talk(&self, world: Option<&Value>) -> Option<Checking> {
         let talk = self.their_talk(world?)?;
         let said = talk.question(clock::now_us());
-        Some(Checking {
+        Some(Checking(
             talk,
-            goes_on: self.guest_ask(GOES_ON, format!("Said:\n{said}")),
-            urgent: wish.map(|wish| self.urgency(&said, wish)),
-        })
+            self.guest_ask(GOES_ON, format!("Said:\n{said}")),
+        ))
     }
 
     /// Why the lamp's own words must wait. With no talk to weigh, ask nothing.
@@ -202,14 +186,14 @@ impl Mind {
         let told = talk.question(clock::now_us());
         // Somebody may have spoken, or the judge settled whom a line was for.
         // Never use an answer about the earlier talk in that case.
-        let (answer, urgent) = match checking {
-            Some(check) if check.talk == talk => (check.goes_on, check.urgent),
-            _ => (self.guest_ask(GOES_ON, format!("Said:\n{told}")), None),
+        let answer = match checking {
+            Some(Checking(prior, answer)) if prior == talk => answer,
+            _ => self.guest_ask(GOES_ON, format!("Said:\n{told}")),
         };
-        let urgent = urgent.unwrap_or_else(|| self.urgency(&told, words));
+        let means = format!("Said:\n{told}\nThe lamp means to say: {}", quoted(words));
         let (goes_on, cant_wait) = tokio::join!(
             Self::guest_word(answer, until),
-            Self::guest_word(urgent, until)
+            Self::guest_word(self.guest_ask(CANT_WAIT, means), until)
         );
         // Only an end to their talk or a warning that cannot wait lets the
         // lamp break in. A missing verdict tells us neither.
@@ -326,7 +310,7 @@ mod tests {
             told,
             "- 20 s ago, on the phone: \"Say 'when'.\"\n\
              - 10 s ago, to another person: \"Is the window open?\"\n\
-             - Last line, 4 s ago, nobody knows to whom: \"I think so.\""
+             - 4 s ago, nobody knows to whom: \"I think so.\""
         );
         // What was before a forget is told to nobody.
         let left = of(talk(), 90).expect("one is newer");
