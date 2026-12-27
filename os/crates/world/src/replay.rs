@@ -117,7 +117,7 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// `state` as JSON, without what a replay can't give: the publisher's count, the news, since when
+/// `state` as JSON, without what a replay can't give: the publisher's count, the news and since when somebody stirred, since when
 /// it watched, whose face it was (asked of the eyes, not on the bus's topics), what had happened by the recording's first line, and a mind that is gone, as one
 /// never heard is so by when pai-world began.
 fn comparable(mut state: Value) -> Value {
@@ -131,12 +131,16 @@ fn comparable(mut state: Value) -> Value {
                 person.remove("person");
             }
         }
-        if let Some(Value::Object(signals)) = fields.get_mut("signals")
-            && signals
-                .get("mind")
-                .is_some_and(|mind| mind["why"] == pai_msgs::MindState::GONE)
-        {
-            signals.remove("mind");
+        // By when pai-world itself looked.
+        if let Some(Value::Object(lamp)) = fields.get_mut("self") {
+            lamp.remove("ready_us");
+        }
+        if let Some(Value::Object(signals)) = fields.get_mut("signals") {
+            // By a change that has held a moment, as `news`.
+            signals.remove("stirred_us");
+            if (signals.get("mind")).is_some_and(|mind| mind["why"] == pai_msgs::MindState::GONE) {
+                signals.remove("mind");
+            }
         }
     }
     state
