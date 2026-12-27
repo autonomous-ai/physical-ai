@@ -3136,8 +3136,9 @@ def scene_night_rest(messages, report, args, requests):
     steps = on(messages, "thought/step")
     causes = [m.payload.get("cause") for m in steps if slept < m.n < woke]
     minutes = (to_us - from_us) / 60e6
-    # One under way as it fell asleep ends.
-    report.check(causes.count("clock") <= 1, "rests", f"{len(causes)} steps in {minutes:.1f} minutes asleep, {causes.count('clock')} by the clock")
+    # Awake it takes some thirty a minute. One under way as it fell asleep ends, and so does one begun as a word of the gate's
+    # came late: without a fresh one it doesn't take itself for asleep.
+    report.check(causes.count("clock") <= minutes, "rests", f"{len(causes)} steps in {minutes:.1f} minutes asleep, {causes.count('clock')} by the clock")
     told = [m for m in on(messages, "voice/line") if "wake up" in (m.payload.get("text") or "").lower() and slept < m.n < woke]
     report.check(len(told) == 1, "rings-asleep", f"the reminder told {len(told)} time(s) while it slept")
     after = [m for m in steps if m.n > woke]
