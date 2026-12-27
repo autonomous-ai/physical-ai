@@ -4163,7 +4163,9 @@ impl Stream {
             self.knows_again(now_us);
         } else {
             // It can't tell what is around it, or can't ask its model. That is no sleep: nobody has taken back what they said.
-            self.gap.get_or_insert((now_us, view.world.is_null()));
+            // Whatever is missing, it couldn't think. That it couldn't tell who was there it says only if that was so all along.
+            let (_, blind) = self.gap.get_or_insert((now_us, true));
+            *blind &= view.world.is_null();
             // Asked anew once it knows more, on the facts of then.
             self.finding = None;
             self.let_fitting_go("nothing known now");
@@ -4617,6 +4619,8 @@ impl Stream {
         if !view.awake {
             // Nothing new is begun without facts, or without a model. What came is told with the first step after.
             self.pending |= changed;
+            // Turned to it by now, they needn't turn a second time.
+            self.turned_first |= turned && self.to_say.is_some();
             return out;
         }
         out.extend(self.kept_until_turned(view, turned, now_us));

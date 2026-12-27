@@ -76,6 +76,28 @@ async fn nothing_is_forgotten_while_it_cannot_think() {
     }
 }
 
+/// Without a world first and then without a connection: only what was so all the time is told of all the time.
+#[tokio::test]
+async fn a_gap_of_two_kinds_tells_what_held_to_its_end() {
+    for first in [true, false] {
+        let rests = Turn::says(&["actions: none\n"]);
+        let model = Scripted::new(vec![rests.clone(), rests.clone(), rests.clone(), rests]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        stream.poll(1_000_000, &with(&[4]), Fresh::default());
+        until_said(&mut stream, 1_100_000, &with(&[4])).await;
+        // The step that began as that one ended ends in the gap.
+        stream.poll(2_000_000, &cannot_think(first), Fresh::default());
+        until_said(&mut stream, 2_000_001, &cannot_think(first)).await;
+        let asked = model.asked().len();
+        stream.poll(3_000_000, &cannot_think(!first), Fresh::default());
+        stream.poll(62_000_000, &with(&[4]), Fresh::default());
+        until_said(&mut stream, 62_000_001, &with(&[4])).await;
+        let words = json!(model.asked()[asked].messages).to_string();
+        assert!(words.contains("you couldn't think"), "{words}");
+        assert!(!words.contains("who or what was around you"), "{words}");
+    }
+}
+
 /// A step under way as the world goes ends as any other, and a warning in it goes out.
 #[tokio::test]
 async fn a_warning_under_way_goes_out_without_the_world() {
@@ -174,8 +196,9 @@ async fn a_promise_outlasts_a_gap_and_stays_theirs() {
         // Turned to it while it can't think: kept still.
         let out = stream.poll(2_000_000, &cannot_think(false), turned());
         assert!(!is_said(&out) && stream.keeps_to_say(), "{what}");
+        // It thinks again, and they are turned to it still: no second turn is waited for.
         let mut said = None;
-        if is_said(&stream.poll(9_000_000, &with(&turns), turned())) {
+        if is_said(&stream.poll(9_000_000, &with(&turns), Fresh::default())) {
             said = Some(0);
         }
         let last = then.map_or(turns.clone(), |then| vec![then]);
