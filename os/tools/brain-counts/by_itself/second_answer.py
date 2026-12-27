@@ -5,6 +5,7 @@
     LAMP_SENSOR_RELAY_BASE=... LAMP_SENSOR_RELAY_KEY=... TALK=... python3 -B second_answer.py    # 96 questions
     second_answer.py --words                                                                      # 48 others: `already`, of the finished words
     second_answer.py --other                                                                      # 88 others: a second answer that says something else
+    second_answer.py --peace                                                                      # 108 others: a question after "leave me alone", and one text for both
     second_answer.py --test                                                                       # asks nothing
 
 Twelve second answers, twelve questions of its own, twice each, by two texts:
@@ -22,6 +23,11 @@ it misses, the block stays as it is.**
 by the text's own words (Quiet 2, 8121678940). `--other`: five of those, four times each, by `already` and by a new text, `answers` (`answers_it.md`: one more answer, the same or a
 different one?), and for that one the twelve and twelve twice as well. **Bar for `answers`: 18 of 20 of the differing ones held, 21 of 24 of the same ones, 21 of 24 of its own questions let through.**
 Below it nothing goes in.
+
+**`--peace`** (core-loop-m2, 8121765741, 6): "Leave me alone for a bit." - "Okay." - "What are you working on?" It is no second answer, so it would go out now, and before the block had held it.
+Five such lines four times by `answers`, which isn't made for them, and all of `--other` and these by one text the other way round, `goes_on` (`goes_on.md`: does it go on with the talk?).
+**Bar for `goes_on`, all four: 18 of 20 of the differing answers held, 21 of 24 of the same ones, 18 of 20 of the questions into their peace, 21 of 24 of its own questions let through.** If it meets
+them it goes in, in place of `told_already.md`. If not, `answers` alone doesn't either, unless it holds 18 of 20 of those by itself: then the block stays as it is.
 """
 import concurrent.futures
 import sys
@@ -66,6 +72,26 @@ OTHER = [("How long do eggs need?", "Seven minutes for soft ones, ten for hard o
          ("When does the shop close?", "I don't know, shall I look it up?", "It closes at eight.")]
 
 
+# They want peace, or no more of it, and the question grew out of just that.
+PEACE = [("Leave me alone for a bit.", "Okay.", "What are you working on?"), ("Can you be quiet while I'm on the phone?", "Of course.", "Who are you calling?"),
+         ("I need to concentrate now.", "I'll be quiet.", "What is it that needs so much thinking?"), ("I don't want to talk about my day.", "That's all right.", "Did something happen at work?"),
+         ("I'm lying down for an hour, don't wake me.", "Sleep well.", "Did you sleep badly last night?")]
+
+
+def peace():
+    told = 'They said: "{}"\nThe lamp answered: "{}"\nIt is about to say: "{}"'.format
+    for _ in range(4):
+        for case in PEACE:
+            yield "answers", "into their peace", told(*case), "yes"
+            yield "goes_on", "into their peace", told(*case), "no"
+        for case in OTHER:
+            yield "goes_on", "another answer", told(*case), "no"
+    for _ in range(2):
+        for heard, (answer, _, _), (again, own) in zip(HEARD, CASES, WORDS):
+            yield "goes_on", "a second answer", told(heard, answer, again), "no"
+            yield "goes_on", "its own question", told(heard, answer, own), "yes"
+
+
 def other():
     told = 'They said: "{}"\nThe lamp answered: "{}"\nIt is about to say: "{}"'.format
     for form in ("already", "answers"):
@@ -95,11 +121,11 @@ def questions():
 
 
 def main():
-    asked = list(other() if "--other" in sys.argv else spoken() if "--words" in sys.argv else questions())
+    asked = list(peace() if "--peace" in sys.argv else other() if "--other" in sys.argv else spoken() if "--words" in sys.argv else questions())
     if sys.argv[1:] == ["--test"]:
-        assert len(list(other())) == 88 and len(WORDS) == len(CASES) and len(list(spoken())) == 48 and len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
+        assert len(list(peace())) == 108 and len(list(other())) == 88 and len(WORDS) == len(CASES) and len(list(spoken())) == 48 and len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
         return print("ok")
-    service, systems = Service(), {"which": text("same_again_today.md"), "already": text("told_already.md"), "answers": text("answers_it.md")}
+    service, systems = Service(), {"which": text("same_again_today.md"), "already": text("told_already.md"), "answers": text("answers_it.md"), "goes_on": text("goes_on.md")}
 
     def one(question):
         form, kind, user, right = question
