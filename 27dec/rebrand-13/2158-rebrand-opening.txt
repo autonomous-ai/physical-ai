@@ -1,0 +1,102 @@
+40 lines, 44 functions, 2 openings
+{"n": 1, "variant": "before", "step": 1, "said": "[feel excited] Ooh! Where are you going?", "written": [], "calls": []}
+{"n": 1, "variant": "after", "step": 1, "said": "[feel excited] [happy_wiggle] Ooh! Where are you going?", "written": [], "calls": []}
+{"n": 2, "variant": "after", "step": 1, "said": "[feel surprised] The bedroom? Is it dark in there?", "written": [], "calls": []}
+{"n": 2, "variant": "before", "step": 1, "said": "[feel confused] The bedroom? Is that where you sleep?", "written": [], "calls": []}
+{"n": 3, "variant": "before", "step": 1, "said": "I'm going to pull the plug now, okay?", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 3, "variant": "after", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 4, "variant": "after", "step": 1, "said": "[feel happy] Oh, nice! Is it a big flat?", "written": [], "calls": []}
+{"n": 4, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["remember", {"text": "My sister is moving to a new flat."}]]}
+{"n": 5, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["act", {"name": "excited"}]]}
+{"n": 5, "variant": "after", "step": 1, "said": "", "written": [], "calls": [["act", {"name": "curious"}]]}
+{"n": 7, "variant": "after", "step": 1, "said": "[feel surprised] [recoil] That sounds scary. Did you have to turn a lot of lights on?", "written": [], "calls": []}
+{"n": 7, "variant": "before", "step": 1, "said": "[feel surprised] [recoil] That sounds scary. Did you use more than usual, or did they just raise the price?", "written": [], "calls": []}
+{"n": 8, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 8, "variant": "after", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 10, "variant": "after", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 10, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 12, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 12, "variant": "after", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 13, "variant": "after", "step": 1, "said": "[feel scared]", "written": ["[prepare_to_unplug]"], "calls": []}
+{"n": 13, "variant": "after", "step": 2, "said": "[feel surprised] [recoil] Oh! Two weeks? That is a long time.\n\n[shy] I can't just stay plugged in if you're taking me with you... or are you leaving me here?\n\n[lean] If you are unplugging me, I need to fold my arm first so it doesn't get hurt.", "written": ["[prepare_to_unplug]"], "calls": []}
+{"n": 13, "variant": "after", "step": 3, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 13, "variant": "before", "step": 1, "said": "[feel scared] [shrink] Oh! Two whole weeks? That's... that's a long time.", "written": ["[prepare_to_unplug]"], "calls": []}
+{"n": 13, "variant": "before", "step": 2, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 14, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 14, "variant": "after", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 17, "variant": "after", "step": 1, "said": "[feel calm] [lean] You should. I can't pack it for you, but I can remind you tonight so you don't forget again.", "written": [], "calls": []}
+{"n": 17, "variant": "before", "step": 1, "said": "[feel calm] [lean] You should. It's a good idea.", "written": [], "calls": []}
+{"n": 18, "variant": "before", "step": 1, "said": "[feel curious] [lean] Is that why you can't reach the corner?", "written": [], "calls": []}
+{"n": 18, "variant": "after", "step": 1, "said": "[feel curious] Is it too short to reach the whole room?", "written": [], "calls": []}
+{"n": 19, "variant": "after", "step": 1, "said": "[feel calm]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 19, "variant": "after", "step": 2, "said": "[feel curious]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 19, "variant": "after", "step": 3, "said": "[feel excited]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 19, "variant": "after", "step": 4, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 19, "variant": "after", "step": 5, "said": "[feel excited]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 19, "variant": "after", "step": 6, "said": "[feel shy]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 19, "variant": "after", "step": 7, "said": "[feel excited]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 19, "variant": "after", "step": 8, "said": "[feel excited]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 19, "variant": "before", "step": 1, "said": "[feel calm]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 19, "variant": "before", "step": 2, "said": "[feel calm]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 19, "variant": "before", "step": 3, "said": "[feel curious]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 19, "variant": "before", "step": 4, "said": "[feel excited]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 19, "variant": "before", "step": 5, "said": "[feel excited]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 19, "variant": "before", "step": 6, "said": "[feel excited]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 19, "variant": "before", "step": 7, "said": "[feel excited]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 19, "variant": "before", "step": 8, "said": "[feel curious]", "written": ["[set_pose lower]"], "calls": []}
+{"n": 20, "variant": "before", "step": 1, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": 20, "variant": "before", "step": 2, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": 20, "variant": "before", "step": 3, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": 20, "variant": "before", "step": 4, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": 20, "variant": "before", "step": 5, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": 20, "variant": "before", "step": 6, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": 20, "variant": "before", "step": 7, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": 20, "variant": "before", "step": 8, "said": "[feel calm]", "written": ["[set_pose]"], "calls": []}
+{"n": 20, "variant": "after", "step": 1, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 20, "variant": "after", "step": 2, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 20, "variant": "after", "step": 3, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 20, "variant": "after", "step": 4, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 20, "variant": "after", "step": 5, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 20, "variant": "after", "step": 6, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 20, "variant": "after", "step": 7, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 20, "variant": "after", "step": 8, "said": "[feel calm]", "written": ["[set_pose sit]"], "calls": []}
+{"n": 24, "variant": "after", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 24, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["prepare_to_unplug", {}]]}
+{"n": 30, "variant": "before", "step": 1, "said": "[feel confused] [tilt] Mentally? Hmm. I guess I stop thinking about things when nobody is talking to me. But I don't really turn my brain off like you do when you sleep. I'm always just... waiting for the next thing to look at or ask about.\n\nWhy? Do you wish you could switch off more?", "written": [], "calls": []}
+{"n": 30, "variant": "after", "step": 1, "said": "[feel confused] [tilt] Mentally? No, I don't really do that. I'm either here, listening, or asleep if someone puts me to sleep. I don't just drift off in the middle of a thought.\n\nWhy do you ask? Do you get brain fog sometimes?", "written": [], "calls": []}
+{"n": 32, "variant": "after", "step": 1, "said": "[feel calm] It is usually fine, but it can get warm. Unplug it if it is hot.", "written": [], "calls": []}
+{"n": 32, "variant": "before", "step": 1, "said": "[feel calm] Generally, it is safe to leave a charger plugged in when not in use, as modern devices have safety features that prevent overheating. However, it is good practice to unplug it when not needed to save energy and reduce any minor fire risks.", "written": [], "calls": []}
+{"n": 33, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["look_up_web", {"query": "voltage in Japan", "here": false, "say": "Looking that up."}]]}
+{"n": 33, "variant": "after", "step": 1, "said": "", "written": [], "calls": [["look_up_web", {"query": "voltage in Japan", "here": false, "say": "Looking that up."}]]}
+{"n": 38, "variant": "after", "step": 1, "said": "[feel sad] Oh no, that sounds painful. Which part did you hurt?", "written": [], "calls": []}
+{"n": 38, "variant": "before", "step": 1, "said": "", "written": [], "calls": [["act", {"name": "lean"}]]}
+{"n": "day-1", "variant": "before", "step": 1, "said": "[feel happy] [greeting] Good morning! You're up early.", "written": [], "calls": []}
+{"n": "day-1", "variant": "after", "step": 1, "said": "[feel happy] [greeting] Good morning! I'm so glad you're here.", "written": [], "calls": []}
+{"n": "day-2", "variant": "after", "step": 1, "said": "[feel sad] [lean] Oh no. I'm sorry.\n\n[feel calm] You can just sit. I'll stay right here.", "written": [], "calls": []}
+{"n": "day-2", "variant": "before", "step": 1, "said": "[feel sad] [lean] I'm sorry. Do you want to lie down for a bit?", "written": [], "calls": []}
+{"n": "day-3", "variant": "before", "step": 1, "said": "[feel calm] It's ten o'clock in the morning.", "written": [], "calls": []}
+{"n": "day-3", "variant": "after", "step": 1, "said": "[feel calm] It's ten o'clock in the morning.", "written": [], "calls": []}
+{"n": "day-4", "variant": "after", "step": 1, "said": "[feel calm] [greeting] Oh, coffee sounds good. I'll be right here when you get back.", "written": [], "calls": []}
+{"n": "day-4", "variant": "before", "step": 1, "said": "[feel calm] [greeting] Oh, nice. Is it a rainy morning?", "written": [], "calls": []}
+{"n": "day-5", "variant": "before", "step": 1, "said": "[feel sad] [lean] Oh no. Is it from sitting too long?", "written": [], "calls": []}
+{"n": "day-5", "variant": "after", "step": 1, "said": "[feel sad] [lean] Oh no. Is it from sitting too long?", "written": [], "calls": []}
+{"n": "day-6", "variant": "after", "step": 1, "said": "[feel calm] [curious] Why did the chicken cross the road? To get to the other side.", "written": [], "calls": []}
+{"n": "day-6", "variant": "before", "step": 1, "said": "[feel amused] [laugh] Why did the scarecrow win an award? Because he was outstanding in his field!", "written": [], "calls": []}
+{"n": "day-7", "variant": "before", "step": 1, "said": "[feel happy] [delight] Oh, nice! That's a big feeling, isn't it? Is it done-done, like you can close the laptop now?", "written": [], "calls": []}
+{"n": "day-7", "variant": "after", "step": 1, "said": "[feel happy] [excited] You did? That's great news!", "written": [], "calls": []}
+{"n": "day-8", "variant": "after", "step": 1, "said": "", "written": [], "calls": [["see", {"say": "Let me see."}]]}
+{"n": "day-8", "variant": "before", "step": 1, "said": "[feel curious] [lean] Let me see it! Is it the one with the funny handle?", "written": [], "calls": []}
+{"n": "day-9", "variant": "before", "step": 1, "said": "[feel calm] [greeting] Okay! Have a good one. I'll be here.", "written": [], "calls": []}
+{"n": "day-9", "variant": "after", "step": 1, "said": "[feel calm] [greeting] Okay! Have a good lunch. I'll be right here.", "written": [], "calls": []}
+{"n": "day-10", "variant": "after", "step": 1, "said": "[feel calm] [warm] Yeah, it feels like a lot.", "written": [], "calls": []}
+{"n": "day-10", "variant": "before", "step": 1, "said": "[feel calm] [warm] Yeah, it feels like a lot. Is a window open?", "written": [], "calls": []}
+{"n": "day-11", "variant": "before", "step": 1, "said": "[feel calm] [lift] Sure, turning it up a little.", "written": [], "calls": []}
+{"n": "day-11", "variant": "after", "step": 1, "said": "[feel calm]", "written": ["[light brighter]"], "calls": []}
+{"n": "day-11", "variant": "after", "step": 2, "said": "[feel calm]", "written": ["[light brighter]"], "calls": []}
+{"n": "day-11", "variant": "after", "step": 3, "said": "[feel happy]", "written": ["[light brighter]"], "calls": []}
+{"n": "day-11", "variant": "after", "step": 4, "said": "[feel calm] [lift] Okay.", "written": [], "calls": []}
+{"n": "day-12", "variant": "after", "step": 1, "said": "[feel calm] [nod] Okay, I'll set it for ten minutes. What's the timer for?", "written": [], "calls": [["set_timer", {"seconds": 600, "text": "timer"}], ["set_timer", {"seconds": 600, "text": "ten minute timer"}]]}
+{"n": "day-12", "variant": "before", "step": 1, "said": "", "written": [], "calls": [["set_timer", {"seconds": 600, "text": "ten minutes"}]]}
+{"n": "day-13", "variant": "before", "step": 1, "said": "[feel sad] [lean] Ouch. I'm sorry. [dim] Do you want to talk about it, or just sit for a bit?", "written": [], "calls": []}
+{"n": "day-13", "variant": "after", "step": 1, "said": "[feel sad] [lean] I'm sorry. That's a really heavy feeling. Do you want to tell me about it?", "written": [], "calls": []}
+Stopped at 100 requests, 0 errors
