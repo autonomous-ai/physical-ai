@@ -193,12 +193,13 @@ impl Mind {
             } else {
                 crate::timers::To::One(now.person.as_deref())
             };
-            all.extend(crate::timers::announced(
+            all.extend(crate::timers::deliveries(
                 world,
                 to,
                 wall,
                 told.now_us,
                 told.forgot_us,
+                true,
             ));
         }
         for entry in list.iter().flat_map(|list| &list.entries) {

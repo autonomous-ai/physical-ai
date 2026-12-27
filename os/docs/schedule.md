@@ -1081,7 +1081,7 @@ does not wait a second for it (#1806). Its fields are `stamp`, `store_id`, `revi
 `ready`, counts of pending speech and items waiting for the clock, and optional delivery details.
 `oldest` names the first timer or reminder and `skill` the first agent job. Each carries
 `id`, `delivery`, `due_unix_ms`, `late`, and optional `late_by_ms`. The optional `missed_skill` flag asks the talker to read a missed start privately. On the lamp,
-`oldest.words` carries the kind, label and optional setter for speech. The last 16 spoken deliveries
+`oldest.words` carries the kind, label and optional setter for speech. The last 16 completed deliveries
 appear in `told`, oldest first, with the same details and their acknowledgement times
 ([0.430](contract/0.430.md)). These fields stay out of skills and SDK clients. The private store
 remains authoritative for all deliveries. The talk reads its own pending jobs in `yours`.
@@ -1102,7 +1102,8 @@ pending work remains available through the socket and future publications.
 `diagnostics` reports item/pending/waiting counts, requests, wall trust, storage
 readiness, publication failures, and refused clients. It does not log reminder
 text or model arguments. Failure diagnostics are not an acknowledgement. There
-is no bus acknowledgement topic: completion is a guarded private `ack` request.
+is no bus acknowledgement topic. The talk sends a guarded private `ack` for
+speech or `rung` for a [sound alone](#during-a-phone-call).
 
 ## Skipping a reminder
 
@@ -1763,7 +1764,8 @@ and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 
 ## How a due one is said
 
-`schedule/due` names the oldest spoken occurrence for the thinking.
+`schedule/due` names the oldest occurrence still waiting to sound. When
+all pending reminders have sounded, it names the oldest still owed words.
 `pai-mind` (`crates/mind/src/owed.rs`) checks the exact id and delivery and reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
@@ -1792,6 +1794,28 @@ muted or its slide is shut it isn't asked, and stays due. The contract:
 Until Dec 24 the voice read `schedule/due` itself, with a ledger of what it
 had said (`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`), and the
 Reminders skill asked for it. Both are gone.
+
+### During a phone call
+
+The lamp infers a call from visible activity. When `world/doing`
+shows `on_a_call` at the usual confidence, an ordinary timer or reminder
+still sounds at its deadline. The talk checks again before sending words
+in case the call began while it was writing. Wake-up calls stay as they are.
+
+The talk asks for `rings: true` and `ring: "timer"` without words. Only a
+matching, completed playback with `heard: 0` earns a private `rung` request.
+It uses the same store, revision, request id and occurrence guard as `ack`.
+A refused or interrupted sound stays due. A person's stop dismisses it.
+
+* A timer ends there. Its entry in `told` has `ring_only: true`. The talk
+  can name it if asked. The thinking gets no spoken announcement from it.
+* A reminder keeps its words on the original occurrence. Only the talk sees
+  `rang: true` on a pending read. Other alerts take their turns first.
+  The talk can answer a question about it. Otherwise it waits for a fresh,
+  confident observation of another activity and says the words without
+  another sound. Losing sight of the caller leaves the words pending.
+  The usual delivery check still decides whether an answer told them enough.
+  Restart, snooze, cancel and forget all use the same occurrence.
 
 ## What is still to come
 

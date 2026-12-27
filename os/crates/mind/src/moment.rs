@@ -479,9 +479,15 @@ fn seat_current(id: &str, world: Option<&Value>) -> bool {
             .is_ok_and(|seat| id.starts_with(&seat.notice_prefix()))
 }
 
+/// A fresh activity can show a call or a different activity. Expiry proves neither.
+pub(crate) fn call_state(senses: &dyn crate::Senses) -> Option<bool> {
+    let (kind, sure) = senses.doing()?;
+    (sure >= SURE_ENOUGH).then_some(kind == ON_A_CALL)
+}
+
 /// Whether they are on a call, read sure enough. Blocking.
 pub(crate) fn on_a_call(senses: &dyn crate::Senses) -> bool {
-    (senses.doing()).is_some_and(|doing| doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH)
+    call_state(senses) == Some(true)
 }
 
 /// How a line the talker heard as it was settled came out.
@@ -1198,6 +1204,9 @@ impl Mind {
                 .quiet(&mut reply, kept, decide(false, Some(quiet::ALREADY_SAID)))
                 .await;
         }
+        if !ahead && matches!(owed, Some(Owed::SoundOnly)) {
+            return self.alert(ids, by, decide(true, None), &mut reply).await;
+        }
         let can = self.tasks.is_some();
         if talk.task.is_some() && !can && talk.only_offers() {
             let why = Some(quiet::NOT_OFFERED);
@@ -1697,6 +1706,23 @@ impl Mind {
         // late. The choice waits for this answer before it runs the skill itself, so words the
         // voice took by the choice's deadline are taken; any it took past it are stopped: the lamp
         // never says a hello twice.
+        if matches!(to, SaidFor::Due { rings: true, .. } | SaidFor::Ring(_))
+            && (to.ring() == Some(Ring::Timer) || self.rang(&ids))
+        {
+            let senses = self.senses.clone();
+            let call = tokio::task::spawn_blocking(move || call_state(&*senses))
+                .await
+                .ok()
+                .flatten();
+            if call == Some(true) && to.ring() == Some(Ring::Timer) {
+                return self.alert(&ids, by, decide(true, None), reply).await;
+            }
+            if call != Some(false) && self.rang(&ids) {
+                return self
+                    .quiet(reply, nothing, decide(false, Some(quiet::ON_A_CALL)))
+                    .await;
+            }
+        }
         if matches!(to, SaidFor::Due { .. }) && self.work_on_call(&ids).await {
             if !ended {
                 self.owed_late(&ids, so_far(&first, &rest), pieces, directions, clauses);
@@ -1879,6 +1905,60 @@ impl Mind {
         decision
     }
 
+    /// The talk keeps the scheduled grant. Only its sound goes to the speaker.
+    async fn alert(
+        &self,
+        ids: &[String],
+        by: Instant,
+        mut decision: Decision,
+        reply: &mut (impl FnMut(Taken) + Send),
+    ) -> Decision {
+        let id = &decision.id;
+        let mut taken = Taken::default();
+        let why = if self.owed_waits(ids) || self.reserve(ids).is_err() {
+            Some(quiet::SUPERSEDED)
+        } else if !self.sound_only(ids) {
+            self.let_go(ids);
+            Some(quiet::SUPERSEDED)
+        } else {
+            let within = by.saturating_duration_since(Instant::now());
+            match self
+                .say(
+                    id,
+                    1,
+                    String::new(),
+                    (&[], Vec::new()),
+                    SaidFor::SoundOnly,
+                    within,
+                )
+                .await
+            {
+                Ok(goal) if Instant::now() > by => {
+                    self.unsay(id, 1, goal).await;
+                    self.let_go(ids);
+                    Some(quiet::LATE)
+                }
+                Ok(_) => {
+                    decision.says.push(say_id(id, 1));
+                    taken.taken = ids.to_vec();
+                    taken.said = true;
+                    None
+                }
+                Err(why) if why == "no_answer" => {
+                    decision.says.push(say_id(id, 1));
+                    Some(quiet::LATE)
+                }
+                Err(_) => {
+                    self.let_go(ids);
+                    Some(quiet::VOICE)
+                }
+            }
+        };
+        decision.said = taken.said;
+        decision.quiet = why.map(str::to_owned);
+        self.quiet(reply, taken, decision).await
+    }
+
     async fn quiet(
         &self,
         reply: &mut (impl FnMut(Taken) + Send),
@@ -1914,6 +1994,7 @@ impl Mind {
             SaidFor::Due { rings, ring, asks } => Some(SaidFor::Due { rings, ring, asks }),
             SaidFor::Ring(ring) => Some(SaidFor::Ring(ring)),
             SaidFor::Danger => Some(SaidFor::Danger),
+            SaidFor::SoundOnly => Some(SaidFor::SoundOnly),
             SaidFor::Line(_) | SaidFor::Own => None,
         };
         let acts = self.senses.acts();
