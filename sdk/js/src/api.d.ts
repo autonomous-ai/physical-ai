@@ -989,9 +989,6 @@ export type Level = "ok" | "warn" | "error" | "stale";
 /** The lamp's own light: what is asked for (`light/command`) and what is shown (`light/state`). */
 export type Light = { on: boolean; colour: string; level: number };
 
-/** What ended a light before its time (`LightRequest::gone`), in the words of an act's end. */
-export type LightGone = { why: string; by?: string | null; by_ask?: string | null };
-
 /** A light asked for on `light/request` that the ring holds but does not show, because another request or the person's own light is over it (`light/outranked`): said when the ring takes it so, when a… */
 export type LightOutranked = { source: string; by: string };
 
@@ -1002,7 +999,7 @@ export type LightPattern = { kind: PatternKind; period_ms: number; low: number }
 export type LightReached = { source: string; light: Light };
 
 /** A light asked for that lapses (`light/request`): a skill's glow, or anything else that must not leave the person's own light changed. */
-export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null; drawn?: DrawnLight | null; id?: string | null; cause?: string | null; gone?: LightGone | null };
+export type LightRequest = { claim: Claim; light: Light; pattern?: LightPattern | null; fade_ms?: number | null; pixels?: Array<Array<number>> | null; drawn?: DrawnLight | null; id?: string | null; cause?: string | null };
 
 /** What the ring of light shows at rest (`light/show`), as `pai-light` settled it from `light/command` and every `light/request`: the person's own light, and the one light asked for that is shown over… */
 export type LightShow = { person?: Light | null; person_at_ms?: number | null; request?: LightRequest | null; taken_at_us?: number | null };
