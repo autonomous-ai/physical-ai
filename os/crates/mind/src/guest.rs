@@ -8,7 +8,7 @@ use crate::for_me::{To, first_word_of, quoted};
 use crate::model::{A_WORD, Ask, Piece};
 use crate::moment::quiet;
 use crate::{Mind, ago, clock, lately};
-use pai_msgs::WorldHappened;
+use pai_msgs::{WorldEventKind, WorldHappened};
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::atomic::Ordering;
@@ -44,18 +44,22 @@ type Answer = tokio::sync::mpsc::Receiver<Piece>;
 
 /// Compare the time of the sound, not its changing age in the question.
 #[derive(PartialEq)]
-struct Talk(Vec<(u64, &'static str, String)>);
+struct Talk {
+    said: Vec<(u64, &'static str, String)>,
+    /// Who is there still ([`still_there`]).
+    there: Option<String>,
+}
 
 impl Talk {
     fn question(&self, now_us: u64) -> String {
-        self.0
-            .iter()
+        let mut told = (self.said.iter())
             .map(|(at, whom, words)| {
                 let since = Duration::from_micros(now_us.saturating_sub(*at));
                 format!("- {}, {whom}: {}", ago(since), quoted(words))
             })
-            .collect::<Vec<_>>()
-            .join("\n")
+            .collect::<Vec<_>>();
+        told.extend(self.there.clone());
+        told.join("\n")
     }
 }
 
@@ -89,7 +93,40 @@ fn told(world: &Value, to: impl Fn(&str) -> Option<To>, forgot_us: u64) -> Optio
         }
     }
     lines.reverse();
-    (!lines.is_empty()).then_some(Talk(lines))
+    (!lines.is_empty()).then(|| Talk {
+        said: lines,
+        there: still_there(world),
+    })
+}
+
+/// Who is there of those who talked, by `world`: silence alone doesn't end a talk. Somebody on the phone listens for
+/// minutes, and two people look at something together without a word. None when the eyes don't look, or `world` doesn't
+/// say.
+fn still_there(world: &Value) -> Option<String> {
+    if !world["signals"]["eyes_shut"].is_null() || world["here"]["unwatched"] == true {
+        return None;
+    }
+    if !world["here"]["someone"].as_bool()? {
+        return Some("Now nobody is there any more.".to_owned());
+    }
+    let there = match world["people"].as_array()?.len() {
+        // Their head is down, or turned away: the world has them there still.
+        0 => return Some("Now somebody is there, out of view just now.".to_owned()),
+        1 => "one person is in view".to_owned(),
+        n => format!("{n} people are in view"),
+    };
+    let list = WorldHappened::deserialize(world.get("happened")?).ok()?;
+    let entries = || list.entries.iter().rev();
+    // A face that turned away and came back has another track: only one more gone than came is somebody who left.
+    let since = |kind| {
+        let since = entries().take_while(|one| one.heard.is_none());
+        since.filter(|one| one.kind == kind).count()
+    };
+    let gone = match since(WorldEventKind::FaceGone) > since(WorldEventKind::FaceCame) {
+        true => "somebody has gone since",
+        false => "nobody has gone since",
+    };
+    Some(format!("Now {there}, and {gone}."))
 }
 
 impl Mind {
@@ -174,7 +211,7 @@ impl Mind {
             Self::guest_word(self.guest_ask(CANT_WAIT, means), until)
         );
         if goes_on.as_deref() == Some("no")
-            && let Some((at_us, ..)) = talk.0.last()
+            && let Some((at_us, ..)) = talk.said.last()
         {
             self.their_talk_over_us.fetch_max(*at_us, Ordering::SeqCst);
         }
@@ -269,6 +306,45 @@ mod tests {
             said.iter().find(|(id, _)| *id == line).map(|(_, to)| *to)
         };
         told(&world, to, forgot_s * S).map(|talk| talk.question(100 * S))
+    }
+
+    /// Silence ends no talk by itself, so the question is told who is there still.
+    #[test]
+    fn it_is_told_who_is_there_of_those_who_talked() {
+        let event = |kind: &str, at_s: u64| json!({"kind": kind, "at_us": at_s * S, "since_us": at_s * S, "n": at_s, "ref": format!("t-{at_s}")});
+        let there = |people: usize, since: Vec<Value>| {
+            let mut entries = vec![event("face_gone", 5), heard(10, "l-1", "Go on.", None)];
+            entries.extend(since);
+            let people = vec![json!({"track": "t-9"}); people];
+            json!({"happened": {"n": 99, "entries": entries}, "people": people, "here": {"someone": true}})
+        };
+        let told = |world: &Value| still_there(world);
+        let now = |what: &str| Some(format!("Now {what}."));
+        // Who went before the last word isn't gone since.
+        assert_eq!(
+            told(&there(1, vec![])),
+            now("one person is in view, and nobody has gone since")
+        );
+        // A look away and back, as a new face.
+        let back = vec![event("face_gone", 20), event("face_came", 22)];
+        assert_eq!(
+            told(&there(2, back)),
+            now("2 people are in view, and nobody has gone since")
+        );
+        assert_eq!(
+            told(&there(1, vec![event("face_gone", 20)])),
+            now("one person is in view, and somebody has gone since")
+        );
+        let down = there(0, vec![event("face_gone", 20)]);
+        assert_eq!(told(&down), now("somebody is there, out of view just now"));
+        let mut left = there(0, vec![]);
+        left["here"]["someone"] = json!(false);
+        assert_eq!(told(&left), now("nobody is there any more"));
+        // With its eyes shut it knows nothing of it.
+        let mut shut = there(1, vec![]);
+        shut["signals"] = json!({"eyes_shut": {"since_us": S}});
+        assert_eq!(told(&shut), None);
+        assert_eq!(told(&json!({})), None);
     }
 
     #[test]
