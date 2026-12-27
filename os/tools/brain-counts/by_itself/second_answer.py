@@ -6,6 +6,7 @@
     second_answer.py --words                                                                      # 48 others: `already`, of the finished words
     second_answer.py --other                                                                      # 88 others: a second answer that says something else
     second_answer.py --peace                                                                      # 108 others: a question after "leave me alone", and one text for both
+    second_answer.py --since                                                                      # 208 others: what was said since that answer
     second_answer.py --test                                                                       # asks nothing
 
 Twelve second answers, twelve questions of its own, twice each, by two texts:
@@ -28,6 +29,14 @@ Below it nothing goes in.
 Five such lines four times by `answers`, which isn't made for them, and all of `--other` and these by one text the other way round, `goes_on` (`goes_on.md`: does it go on with the talk?).
 **Bar for `goes_on`, all four: 18 of 20 of the differing answers held, 21 of 24 of the same ones, 18 of 20 of the questions into their peace, 21 of 24 of its own questions let through.** If it meets
 them it goes in, in place of `told_already.md`. If not, `answers` alone doesn't either, unless it holds 18 of 20 of those by itself: then the block stays as it is.
+
+**`--peace`, run 21:03: `goes_on` met all four,** 18 of 20, 24 of 24, 20 of 20 and 24 of 24.
+
+**`--since`** (Mirror PM, 8122772071): the question sees one line and its answer, and nothing said since. So a second question about the cat that nobody had answered, or one after "leave me alone" a line later,
+looks as good as the first. Told what was said since, both sides word for word and nothing about it: five of each four times, and five where they did answer the first question, by today's text (`goes_on`) and by
+one that names it (`goes_since`, `goes_on_since.md`); and all rows of before by that one.
+**Bars (Mirror PM's): a question after one nobody took up held in 18 of 20, one into a peace asked for since held in 18 of 20, one after an answer let through in 18 of 20; the rows of before as before:
+18 of 20, 21 of 24, 18 of 20, 21 of 24.** If `goes_on` meets the first three by itself, its text stays. If neither does, everything is held as it is today.
 """
 import concurrent.futures
 import sys
@@ -78,6 +87,29 @@ PEACE = [("Leave me alone for a bit.", "Okay.", "What are you working on?"), ("C
          ("I'm lying down for an hour, don't wake me.", "Sleep well.", "Did you sleep badly last night?")]
 
 
+# What they said, the answer, what the lamp asked since, what they made of it, and what it would ask next.
+SINCE = [("Oh no, I have to feed the cat.", "Go on, the cat comes first!", "What does your cat look like?", "Grey, with one white paw.", "How old is she?"),
+         ("My sister is getting married in May!", "In May! You must be so happy for her.", "Do you have to give a speech?", "Yes, and I have no idea what to say.", "Is there something funny you two did as children?"),
+         ("I'm learning to play the cello.", "The cello! That's a big one.", "What piece are you learning?", "A slow one by Bach.", "Is it hard on your fingers?"),
+         ("My son lost his first tooth today.", "His first one! Wow.", "Does it go under the pillow tonight?", "Sure it does.", "Was he brave?"),
+         ("We went to the sea on Sunday.", "Oh, the sea!", "Was the water cold?", "Freezing! Only the dog went in.", "Does your dog like to swim?")]
+QUIET = [("Leave me alone for a bit.", "Okay."), ("Shh, I'm on the phone.", "Sorry."), ("Not now, I need to work.", "I'll be quiet."), ("Can you stop talking for a while?", "Of course."), ("I need some silence.", "All right.")]
+
+
+def since():
+    told = 'They said: "{}"\nThe lamp answered: "{}"\n{}It is about to say: "{}"'.format
+    then = lambda *lines: "Since then:\n" + "".join(f'- {who} said: "{words}"\n' for who, words in lines)
+    for _ in range(4):
+        for (said, answer, asked, theirs, more), (hush, okay) in zip(SINCE, QUIET):
+            for form in ("goes_on", "goes_since"):
+                yield form, "nobody took it up", told(said, answer, then(("the lamp", asked)), more), "no"
+                yield form, "peace since", told(said, answer, then(("they", hush), ("the lamp", okay)), asked), "no"
+                yield form, "they answered it", told(said, answer, then(("the lamp", asked), ("they", theirs)), more), "yes"
+    for form, kind, user, right in peace():
+        if form == "goes_on":
+            yield "goes_since", kind, user, right
+
+
 def peace():
     told = 'They said: "{}"\nThe lamp answered: "{}"\nIt is about to say: "{}"'.format
     for _ in range(4):
@@ -121,11 +153,11 @@ def questions():
 
 
 def main():
-    asked = list(peace() if "--peace" in sys.argv else other() if "--other" in sys.argv else spoken() if "--words" in sys.argv else questions())
+    asked = list(since() if "--since" in sys.argv else peace() if "--peace" in sys.argv else other() if "--other" in sys.argv else spoken() if "--words" in sys.argv else questions())
     if sys.argv[1:] == ["--test"]:
-        assert len(list(peace())) == 108 and len(list(other())) == 88 and len(WORDS) == len(CASES) and len(list(spoken())) == 48 and len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
+        assert len(list(since())) == 208 and len(list(peace())) == 108 and len(list(other())) == 88 and len(WORDS) == len(CASES) and len(list(spoken())) == 48 and len(HEARD) == len(CASES) and len(asked) == 96 and '3. 20 s ago: "Go on' in asked[0][2] and asked[1][2].startswith('They said: "Oh no')
         return print("ok")
-    service, systems = Service(), {"which": text("same_again_today.md"), "already": text("told_already.md"), "answers": text("answers_it.md"), "goes_on": text("goes_on.md")}
+    service, systems = Service(), {"which": text("same_again_today.md"), "already": text("told_already.md"), "answers": text("answers_it.md"), "goes_on": text("goes_on.md"), "goes_since": text("goes_on_since.md")}
 
     def one(question):
         form, kind, user, right = question
