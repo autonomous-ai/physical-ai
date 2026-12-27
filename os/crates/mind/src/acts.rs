@@ -556,7 +556,8 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
 }
 
 /// A skill made here can have calls by name or phrase and no function.
-/// Offer those names alongside installed functions only to the owner.
+/// Offer those names alongside installed functions only to the owner, or in a private room to whoever
+/// talks: their phrases are somebody's own words.
 /// The phrases are examples for the model, never a command to execute.
 pub(crate) fn skills_for(catalog: &Value, settings: &[Value], owner: bool) -> Vec<SkillFunction> {
     let mut offered = skill_functions(catalog, settings);

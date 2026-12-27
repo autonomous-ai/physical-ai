@@ -54,7 +54,7 @@ const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--say-socke
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
                      [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
                      [--clock-file FILE --clock-boot-id ID] (a scene's clock: the virtual lamp's pai-sim scene-clock)\n       \
-                     [--dev-dir DIR] (or PAI_SKILLS_DEV_DIR) [--tasks-socket PATH] (or PAI_SKILLS_TASKS_SOCKET)\n       \
+                     [--dev-dir DIR] (or PAI_SKILLS_DEV_DIR) [--tasks-socket PATH] (or PAI_SKILLS_TASKS_SOCKET) [--yes-socket PATH]\n       \
                      [--zone system|NAME | --utc-offset-minutes N|environment] [--trust-clock]\n       \
                      pai-skills test SKILL_DIR...\n       \
                      pai-skills check [--dir DIR] [--dev-dir DIR] (or PAI_SKILLS_DEV_DIR) SKILL_DIR...\n       \
@@ -247,6 +247,7 @@ fn main() -> ExitCode {
     let mut known_given = false;
     let mut dev_dir = None;
     let mut tasks_socket = None;
+    let mut yes_socket = PathBuf::from(pai_skills::grants::CONTROL_SOCKET);
     let mut daily_state = None;
     let mut trust_clock = false;
     let mut offset = None;
@@ -327,6 +328,7 @@ fn main() -> ExitCode {
             }
             "--dev-dir" => dev_dir = Some(value),
             "--tasks-socket" => tasks_socket = Some(value),
+            "--yes-socket" => yes_socket = value,
             "--daily-state" if daily_state.is_none() => daily_state = Some(value),
             _ => {
                 eprintln!("{USAGE}");
@@ -392,6 +394,7 @@ fn main() -> ExitCode {
         who_bus,
         dev_dir,
         tasks_socket,
+        yes_socket,
     };
     match serve(&dir, root, &sockets, &options) {
         Ok(()) => ExitCode::SUCCESS,
@@ -1106,6 +1109,8 @@ struct Options {
     /// `--tasks-socket` or `PAI_SKILLS_TASKS_SOCKET`: pai-tasks' socket a
     /// skill's `do.task` is handed over on (#6305, #6306).
     tasks_socket: Option<PathBuf>,
+    /// Who keeps the owner's yes to a skill's work (pai-control).
+    yes_socket: PathBuf,
 }
 
 /// A skip of the clock asked on `--clock-control`, and where to say it is
@@ -1646,6 +1651,7 @@ fn serve(
             of: HashMap::new(),
             state: options.state.clone(),
             socket: options.tasks_socket.clone(),
+            control: options.yes_socket.clone(),
             say: sockets.mouth(),
         }),
         looks: RefCell::new(HashMap::new()),
@@ -2549,7 +2555,12 @@ impl ImpulseSide {
         // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
         // decides, by no words of the person's), and on nobody else's. Its hand-over still
         // holds the owner's yes for the folder and its grants, and the day's bounds.
-        let persons = (by_function || at_its_time) && act == ActFor::Person;
+        // One made here has no function: its own name, asked for by a person, is theirs all the same.
+        let by_its_name = !by_function
+            && act == ActFor::Person
+            && (engine.skills().iter())
+                .any(|loaded| loaded.name == skill && loaded.made_here && loaded.tool.is_none());
+        let persons = (by_function || by_its_name || at_its_time) && act == ActFor::Person;
         if run.calls.iter().any(|call| match call {
             Call::ServiceWrite(_) => true,
             Call::ServiceRead(_) => act == ActFor::Person && !at_its_time,
@@ -2568,6 +2579,16 @@ impl ImpulseSide {
             eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
             return refuse("task_not_run");
         }
+        // Whoever asked is told that it has started, so whether it will be taken is asked before.
+        if !tasks.is_empty()
+            && let Some(why) = runner.tasks.borrow().not_taken(skill)
+        {
+            eprintln!("pai-skills: skill:{skill}: refused for skills/run: {why}");
+            return refuse(match why.as_str() {
+                pai_skills::task::WAITING | pai_skills::task::CHANGED => "needs_owners_yes",
+                _ => "task_not_run",
+            });
+        }
         // What a function's call is refused before it is a run (`tool_call`) is refused here
         // too, whichever way the skill is run.
         if let Some(why) = refused_before_a_run(
@@ -2581,7 +2602,7 @@ impl ImpulseSide {
             return refuse(why);
         }
         let mut calls = run.calls.clone();
-        bind_task_caller(body, by_function, &mut calls);
+        bind_task_caller(body, by_function || by_its_name, &mut calls);
         leave_out_the_say(body, &mut calls);
         let mut note = None;
         if by_function && act == ActFor::Person {
@@ -2594,6 +2615,8 @@ impl ImpulseSide {
                 })
                 // What is started is always said, so a person can stop it.
                 .or_else(|| (!tasks.is_empty()).then(|| WORK_STARTED.to_owned()));
+        } else if by_its_name && !tasks.is_empty() {
+            note = Some(WORK_STARTED.to_owned());
         }
         if pai_skills::gate::keeps(act, skill, &calls) {
             return refuse(pai_skills::gate::HELD);
@@ -3696,7 +3719,24 @@ struct Tasks {
     of: HashMap<String, (PathBuf, Vec<String>)>,
     state: Option<PathBuf>,
     socket: Option<PathBuf>,
+    /// Who keeps the owner's yes: pai-control, or a test's stand-in.
+    control: PathBuf,
     say: Mouth,
+}
+
+impl Tasks {
+    /// Why `skill`'s work would not be taken now ([`pai_skills::task::handed_where`]).
+    fn not_taken(&self, skill: &str) -> Option<String> {
+        let (folder, grants) = self.of.get(skill)?;
+        let place = pai_skills::task::Place {
+            state: self.state.as_deref(),
+            control: &self.control,
+            yes_within: TOOL_TIMEOUT,
+            socket: self.socket.as_deref(),
+            asked_aloud: false,
+        };
+        pai_skills::task::handed_where(skill, folder, grants, place).err()
+    }
 }
 
 /// An add-on's run proposes, and nothing takes its proposals: their judge,
@@ -7835,6 +7875,7 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
         return;
     };
     let (state, socket, skill) = (tasks.state.clone(), tasks.socket.clone(), skill.to_owned());
+    let control = tasks.control.clone();
     let say_socket = tasks.say.clone();
     // When it came due: a stop asked since drops it, never handed over.
     let due_ms = unix_ms();
@@ -7842,7 +7883,8 @@ fn hand_task(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks, mut r
         // The owner's yes is pai-control's, only asked here.
         let place = pai_skills::task::Place {
             state: state.as_deref(),
-            control: Path::new(pai_skills::grants::CONTROL_SOCKET),
+            control: &control,
+            yes_within: pai_skills::grants::HELPER_WAIT,
             socket: socket.as_deref(),
             asked_aloud,
         };
@@ -8050,6 +8092,7 @@ fn hand_run(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks) {
         return;
     };
     let (state, socket, skill) = (tasks.state.clone(), tasks.socket.clone(), skill.to_owned());
+    let control = tasks.control.clone();
     let say_socket = tasks.say.clone();
     let fired = Instant::now();
     // When it came due: a stop asked since drops it, never handed over.
@@ -8057,7 +8100,8 @@ fn hand_run(skill: &str, step: pai_skills::task::TaskStep, tasks: &Tasks) {
     std::thread::spawn(move || {
         let place = pai_skills::task::Place {
             state: state.as_deref(),
-            control: Path::new(pai_skills::grants::CONTROL_SOCKET),
+            control: &control,
+            yes_within: pai_skills::grants::HELPER_WAIT,
             socket: socket.as_deref(),
             asked_aloud,
         };
@@ -12735,6 +12779,7 @@ mod tests {
             of: HashMap::from([("study".to_owned(), (root.path().join("study"), Vec::new()))]),
             state: None,
             socket: None,
+            control: root.path().join("control.sock"),
             say: at(&root.path().join("say.sock")),
         };
         let task = || {
@@ -14538,6 +14583,7 @@ mod tests {
                     of: HashMap::new(),
                     state: None,
                     socket: None,
+                    control: root.path().join("control.sock"),
                     say: at(&root.path().join("say.sock")),
                 }),
                 local_time: None,

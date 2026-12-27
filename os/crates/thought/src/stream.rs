@@ -958,9 +958,6 @@ fn as_they_sit(view: &View, now_us: u64) -> String {
     if let Some(s) = view.world["heard"]["music_playing_s"].as_u64() {
         let long = pai_mind::now::for_how_long(s.saturating_mul(1_000_000));
         text.push_str(&format!("Music has been playing here for {long}.\n"));
-    } else if let Some(ms) = view.world["heard"]["music_stopped_ms_ago"].as_u64() {
-        let ago = ago(ms.saturating_mul(1_000));
-        text.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
     }
     text
 }
@@ -3617,6 +3614,11 @@ impl Stream {
             moment.push_str("Nobody is in view.\n");
         }
         moment.push_str(&self.facts(view, now_us, &[]));
+        // Told to what waits alone: for a skill, or a word of its own, music long over is no news.
+        if let Some(ms) = heard["music_stopped_ms_ago"].as_u64() {
+            let ago = ago(ms.saturating_mul(1_000));
+            moment.push_str(&format!("Music was playing here, and stopped {ago}.\n"));
+        }
         moment.push_str(&self.just_now(now_us, self.once_asked_us));
         self.once_asked_us = Some(now_us);
         let ask = crate::once::ask(&of, moment.trim_end());
@@ -5350,6 +5352,13 @@ pub fn picture(world: &Value) -> String {
         }
     }
     pai_mind::now::air_for_model(&mut picture);
+    // That music has stopped is told in words, to the question that waits for something.
+    if let Some(Value::Object(heard)) = picture.get_mut("heard") {
+        heard.remove("music_stopped_ms_ago");
+        if heard.is_empty() {
+            picture.remove("heard");
+        }
+    }
     // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
     // town's for all that share its clock and was taken for the lamp's own (26 Dec).
     if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {

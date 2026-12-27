@@ -907,7 +907,7 @@ and decides, as it does with everything. `made-moments` on the virtual lamp play
 | A hand on its head | "A hand is on your head now, for 12 s. Any act of yours now would push your head against that hand.", and `touch {patted}` in the picture; the hand itself starts a step | `signals.head`, `controls/pet` |
 | That hand leaves | "The hand on your head let go 2 s ago." (contract 0.404) | `signals.head.left_us` |
 | A laugh | the event `laughed`, then `heard {laughed_ms_ago}` for a minute | `ears/classes` |
-| Music | `heard {music_playing_s, music_style_guess_best_first}`, and once it has stopped `music_stopped_ms_ago` (contract 0.471) | `ears/classes` |
+| Music | `heard {music_playing_s, music_style_guess_best_first}`, and once it has stopped `music_stopped_ms_ago`, told only to the question of a reminder that waits (contract 0.471) | `ears/classes` |
 | They leave | the event `left`, and when the last face was seen | `room/presence` |
 | They are back | the events `arrived`, `face_came` and `known`, and for how long nobody was there | the eyes |
 | They drink or eat | "You last saw them drink 5 s ago" | `humans/doing` |

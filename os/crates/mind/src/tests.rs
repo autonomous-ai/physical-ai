@@ -3631,8 +3631,10 @@ fn only_the_owner_is_offered_their_skills_words_beside_the_installed_functions()
 }
 
 #[tokio::test]
-async fn a_made_skill_is_offered_for_the_owners_line_and_runs_through_the_skill_service() {
-    for owner in [false, true] {
+async fn a_made_skill_is_offered_to_its_owner_and_in_a_private_room_to_whoever_talks_and_runs_through_the_skill_service()
+ {
+    for (owner, private) in [(false, false), (true, false), (false, true)] {
+        let offered = owner || private;
         let stage = Arc::new(
             Stage {
                 skills: json!({"made_asks": {"desk-glow": ["desk glow on"]}}),
@@ -3641,12 +3643,13 @@ async fn a_made_skill_is_offered_for_the_owners_line_and_runs_through_the_skill_
             .answering(SKILLS_RUN, Ok(json!({"accepted": true}))),
         );
         let mut turn = Turn::says(&["Okay."]);
-        if owner {
+        if offered {
             turn = turn.calling("made_desk_glow", json!({}));
         }
         let model = Scripted::new(vec![turn]);
         let senses = Arc::new(Remembers {
             owner,
+            private,
             ..Remembers::default()
         });
         let mind = Mind::new(
@@ -3661,15 +3664,15 @@ async fn a_made_skill_is_offered_for_the_owners_line_and_runs_through_the_skill_
                 .tools
                 .iter()
                 .any(|name| name == "made_desk_glow"),
-            owner
+            offered
         );
         let asked = stage.asked();
         let runs: Vec<_> = asked
             .iter()
             .filter(|(name, ..)| *name == SKILLS_RUN.name)
             .collect();
-        assert_eq!(runs.len(), usize::from(owner), "{asked:?}");
-        if owner {
+        assert_eq!(runs.len(), usize::from(offered), "{asked:?}");
+        if offered {
             assert_eq!(runs[0].2["action"]["what"], "desk-glow");
         }
     }
@@ -26477,6 +26480,7 @@ const ANA: &str = "p-0123456789abcdef";
 #[derive(Default)]
 struct Remembers {
     owner: bool,
+    private: bool,
     /// Whom its pages were read for.
     of: Mutex<Vec<Option<String>>>,
     asked: Mutex<Vec<crate::remembered::Asked>>,
@@ -26503,6 +26507,9 @@ struct Remembers {
 }
 
 impl Senses for Remembers {
+    fn private_room(&self) -> bool {
+        self.private
+    }
     fn own_lines(&self) -> Vec<Own> {
         self.own.lock().unwrap().clone()
     }

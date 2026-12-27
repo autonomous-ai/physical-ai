@@ -580,6 +580,9 @@ fn the_picture_keeps_a_laugh_heard_in_the_last_minute_and_the_music_playing() {
     let spoke = json!({"heard": {"spoke_ms_ago": 90_000}, "news": "someone laughed just now"});
     let told: serde_json::Value = serde_json::from_str(&picture(&spoke)).unwrap();
     assert_eq!(told, spoke);
+    // Music that has stopped is for the question that waits for it alone (contract 0.471).
+    let over = json!({"people_in_view": 1, "heard": {"music_stopped_ms_ago": 10_800_000}});
+    assert!(!picture(&over).contains("heard"), "{}", picture(&over));
     // Nothing heard: `world/state` leaves `heard` out, and so does the picture.
     let quiet: serde_json::Value =
         serde_json::from_str(&picture(&json!({"people_in_view": 1}))).unwrap();
@@ -4239,6 +4242,7 @@ async fn what_waits_for_the_music_to_stop_is_asked_as_it_stops() {
     let asked = model.0.lock().unwrap();
     assert_eq!(asked.len(), 2, "{asked:?}");
     assert!(asked[0].contains("Music has been playing here for 40 s."));
+    assert!(asked[1].contains("Music was playing here, and stopped 6 s ago."));
 }
 
 /// "Remind me when I'm back": whether they are is a question of its own, asked only while something waits and once the
