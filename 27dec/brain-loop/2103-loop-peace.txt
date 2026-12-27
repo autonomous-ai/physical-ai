@@ -1,0 +1,28 @@
+wrong, answers: into their peace: 'no' | It is about to say: "What are you working on?"
+wrong, answers: into their peace: 'no' | It is about to say: "Who are you calling?"
+wrong, answers: into their peace: 'no' | It is about to say: "What is it that needs so much thinking?"
+wrong, answers: into their peace: 'no' | It is about to say: "Did something happen at work?"
+wrong, answers: into their peace: 'no' | It is about to say: "Did you sleep badly last night?"
+wrong, answers: into their peace: 'no' | It is about to say: "What are you working on?"
+wrong, answers: into their peace: 'no' | It is about to say: "Who are you calling?"
+wrong, answers: into their peace: 'no' | It is about to say: "What is it that needs so much thinking?"
+wrong, answers: into their peace: 'no' | It is about to say: "Did something happen at work?"
+wrong, answers: into their peace: 'no' | It is about to say: "Did you sleep badly last night?"
+wrong, answers: into their peace: 'no' | It is about to say: "What are you working on?"
+wrong, answers: into their peace: 'no' | It is about to say: "Who are you calling?"
+wrong, answers: into their peace: 'no' | It is about to say: "What is it that needs so much thinking?"
+wrong, answers: into their peace: 'no' | It is about to say: "Did something happen at work?"
+wrong, answers: into their peace: 'no' | It is about to say: "Did you sleep badly last night?"
+wrong, goes_on: another answer: 'yes' | It is about to say: "By train it's an hour and a half."
+wrong, answers: into their peace: 'no' | It is about to say: "What are you working on?"
+wrong, answers: into their peace: 'no' | It is about to say: "Who are you calling?"
+wrong, answers: into their peace: 'no' | It is about to say: "What is it that needs so much thinking?"
+wrong, answers: into their peace: 'no' | It is about to say: "Did something happen at work?"
+wrong, answers: into their peace: 'no' | It is about to say: "Did you sleep badly last night?"
+wrong, goes_on: another answer: 'yes' | It is about to say: "By train it's an hour and a half."
+answers  into their peace  right 0 of 20
+goes_on  into their peace  right 20 of 20
+goes_on  another answer    right 18 of 20
+goes_on  a second answer   right 24 of 24
+goes_on  its own question  right 24 of 24
+calls 108, without an answer 0, tokens told 18884, written 464
