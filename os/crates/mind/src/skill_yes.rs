@@ -78,6 +78,7 @@ pub(crate) fn asked(skill: &str, needs: &SkillNeeds, who: &str, id: &str) -> Ask
         },
         whether: whether(skill, needs),
         will: Some(vec![will(skill, needs)]),
+        told_of: Vec::new(),
         whose: Whose::Person(who.to_owned()),
         while_last: false,
         line: id.to_owned(),

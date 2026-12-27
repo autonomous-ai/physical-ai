@@ -3782,6 +3782,7 @@ impl Mind {
             },
             whether: whether.to_owned(),
             will: None,
+            told_of: Vec::new(),
             whose,
             while_last: [acts::FORGET_ME, tasks::REMOVE_SKILL].contains(&function),
             line: answer.cause_id.clone(),
@@ -5074,20 +5075,32 @@ impl Answer {
 
     /// What the talk is told to ask them, `ask`, once it is known what `will` be done with their yes, all of
     /// which they have to have been told. `yes`: what they have said to it by now.
-    fn asks_of(&mut self, yes: &Yes, mut will: Vec<String>, ask: Value) -> Value {
+    fn asks_of(&mut self, yes: &Yes, will: Vec<String>, ask: Value) -> Value {
         let too_soon = matches!(yes, Yes::TooSoon);
-        // What they were told before that yes stays told: only the rest is still to tell, and asked about.
-        if too_soon && let (Some(left_out), Some((before, ..))) = (&self.left_out, &self.their_yes)
-        {
-            let before = before.will.as_deref().unwrap_or_default();
-            will.retain(|part| left_out.contains(part) || !before.contains(part));
-        }
+        // What they were told before that yes stays told, over as many of them as it takes: only the rest is
+        // still to tell, and asked about.
+        let before = self.their_yes.as_ref().filter(|_| too_soon);
+        let told_of: Vec<String> = before
+            .map(|(before, ..)| {
+                let now_told = |part: &String| {
+                    let left_out = self.left_out.as_ref();
+                    let was_asked = before.will.iter().flatten().any(|asked| asked == part);
+                    was_asked && left_out.is_some_and(|left_out| !left_out.contains(part))
+                };
+                let told = |part: &&String| before.told_of.contains(part) || now_told(part);
+                will.iter().filter(told).cloned().collect()
+            })
+            .unwrap_or_default();
         let ask = match too_soon {
-            true => asked_first::ask_again(ask, &will),
+            true => {
+                let still = will.iter().filter(|part| !told_of.contains(part));
+                let still: Vec<String> = still.cloned().collect();
+                asked_first::ask_again(ask, &still)
+            }
             false => ask,
         };
         if let Some(asked) = &mut self.asks_first {
-            asked.will = Some(will);
+            (asked.will, asked.told_of) = (Some(will), told_of);
         }
         ask
     }

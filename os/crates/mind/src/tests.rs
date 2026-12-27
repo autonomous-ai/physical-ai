@@ -21799,6 +21799,11 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
         says("It's gone."),
         says("yes"),
         says("1 told\n2 told\n3 missing\n4 told"),
+        says("Something more goes. Shall I?"),
+        // Nor does the second time say what it is.
+        says("It's gone."),
+        says("yes"),
+        says("1 missing"),
         says(REST),
         says("It's gone."),
         says("yes"),
@@ -21830,25 +21835,42 @@ async fn a_yes_to_half_of_it_forgets_nothing_and_they_are_asked_again() {
         assert!(asked[4].words.contains(words), "{}", asked[4].words);
     }
     // Only what was left out is named as such.
-    let mut backs = asked[5].messages.iter().rev();
-    let told = backs.find(|message| message["role"] == "tool").unwrap();
-    let told: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
-    let left_out = told["you_left_out"].as_array().unwrap();
-    assert_eq!(left_out.len(), 1, "{told}");
-    let left_out = left_out[0].as_str().unwrap();
-    assert!(left_out.contains("for everybody who lives here"), "{told}");
-    let next = told["next"].as_str().unwrap();
-    assert!(next.contains("They have just said yes"), "{told}");
+    let only_the_days = |ask: &crate::model::Asked| {
+        let mut backs = ask.messages.iter().rev();
+        let told = backs.find(|message| message["role"] == "tool").unwrap();
+        let told: Value = serde_json::from_str(told["content"].as_str().unwrap()).unwrap();
+        let left_out = told["you_left_out"].as_array().unwrap();
+        assert_eq!(left_out.len(), 1, "{told}");
+        let left_out = left_out[0].as_str().unwrap();
+        assert!(left_out.contains("for everybody who lives here"), "{told}");
+        let next = told["next"].as_str().unwrap();
+        assert!(next.contains("They have just said yes"), "{told}");
+    };
+    only_the_days(&asked[5]);
+    let more = "Something more goes. Shall I?";
     tokio::time::sleep(Duration::from_millis(50)).await;
-    *senses.own.lock().unwrap() = vec![heard(10, HALF, "l-0"), heard(0, REST, "l-1")];
-    hear(&mind, line("l-2", "Yes, those too.")).await;
+    *senses.own.lock().unwrap() = vec![heard(10, HALF, "l-0"), heard(0, more, "l-1")];
+    hear(&mind, line("l-2", "Yes, that too.")).await;
+    assert!(stage.asked().is_empty(), "{:?}", stage.asked());
+    // What they were told the first time stays told the second time too.
+    let asked = model.asked();
+    assert_eq!(asked.len(), 10);
+    only_the_days(&asked[9]);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    *senses.own.lock().unwrap() = vec![
+        heard(60, HALF, "l-0"),
+        heard(10, more, "l-1"),
+        heard(0, REST, "l-2"),
+    ];
+    hear(&mind, line("l-3", "Yes, those too.")).await;
     assert_eq!(stage.asked().len(), 2, "{:?}", stage.asked());
     let asked = model.asked();
     for words in [HALF, REST, "1. every day you wrote down"] {
-        assert!(asked[8].words.contains(words), "{}", asked[8].words);
+        assert!(asked[12].words.contains(words), "{}", asked[12].words);
     }
-    // What they were told the first time stays told.
-    assert!(!asked[8].words.contains("2. "), "{}", asked[8].words);
+    for ask in [&asked[8], &asked[12]] {
+        assert!(!ask.words.contains("2. "), "{}", ask.words);
+    }
 }
 
 /// A yes over the question itself is too soon, and nobody has looked then what they were told. So the next yes is
@@ -23126,6 +23148,7 @@ async fn a_yes_is_to_the_question_they_were_asked_last() {
             },
             whether: "whether to turn yourself off".into(),
             will: None,
+            told_of: Vec::new(),
             whose: crate::asked_first::Whose::Anybody,
             while_last: false,
             line: "l-0".into(),

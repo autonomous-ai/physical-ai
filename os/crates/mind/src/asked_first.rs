@@ -59,6 +59,8 @@ pub struct Asked {
     /// What will be done with their yes, whole, in its parts: they have to have been told each. None where a
     /// yes to the question is enough.
     pub will: Option<Vec<String>>,
+    /// The parts of it that an earlier yes found told already. They stay told.
+    pub told_of: Vec<String>,
     /// Whose answer it waits for.
     pub whose: Whose,
     /// It is over once the lamp has said anything else: for what can't be undone, so that a yes a while
@@ -134,6 +136,7 @@ impl Asked {
             of: For::Work { id, word },
             whether: String::new(),
             will: None,
+            told_of: Vec::new(),
             whose,
             while_last: false,
             line: String::new(),
@@ -153,6 +156,13 @@ impl Asked {
             first_us,
             ..self
         }
+    }
+
+    /// What will be done with a yes, but for the parts an earlier yes found told.
+    pub fn still_to_tell(&self) -> Option<Vec<String>> {
+        let still = |part: &&String| !self.told_of.contains(part);
+        let will = self.will.as_ref()?;
+        Some(will.iter().filter(still).cloned().collect())
     }
 
     /// The call that waits for their yes, if one does.
@@ -1015,6 +1025,7 @@ mod tests {
             },
             whether: "whether to turn yourself off".into(),
             will: None,
+            told_of: Vec::new(),
             whose: Whose::Anybody,
             while_last: false,
             line: "l-1".into(),

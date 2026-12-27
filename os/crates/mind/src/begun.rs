@@ -804,7 +804,7 @@ impl Mind {
             Some((
                 judge,
                 missing,
-                asked.will.map(|will| (will, told)),
+                asked.still_to_tell().map(|will| (will, told)),
                 last,
                 partial,
             ))
