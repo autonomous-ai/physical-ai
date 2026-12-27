@@ -1654,6 +1654,11 @@ def news_asked(requests):
     return [r for r in requests or [] if any("there is news of a job" in t for t in texts(r, newest=True))]
 
 
+def told_plainly(messages):
+    """The lines that told a job in the plain words, made from the person's own."""
+    return [m.n for m in on(messages, "voice/line") if (m.payload.get("text") or "").startswith("What you asked for is done")]
+
+
 def scene_task_long_cut(messages, report, args, requests):
     """A line in the middle of a long result is answered first; the rest is told after it, by a model that knows what was heard."""
     asked = news_asked(requests)
@@ -1670,7 +1675,9 @@ def scene_task_long_cut(messages, report, args, requests):
                  if at["time"].at_us < at["rest"].at_us else "the rest came before the time")
     whole = not at["rest"].payload.get("cut") and "That was the last of the trains" in at["rest"].payload["text"]
     report.check(whole, "rest-to-its-end", "the rest was told to its end" if whole else "the rest was cut or has no end")
-    again = [m.n for m in lines if m.at_us > at["rest"].at_us and "Train " in (m.payload.get("text") or "")]
+    cut = [m for m in lines if m.at_us < at["time"].at_us and m.payload.get("cut") and "Train 1 leaves" in m.payload["text"]]
+    report.check(bool(cut), "cut-in-the-middle", "their line cut the telling" if cut else "their line cut nothing: the scene shows nothing")
+    again = [m.n for m in lines if m.at_us > at["rest"].at_us and "Train " in (m.payload.get("text") or "")] + told_plainly(messages)
     report.check(not again, "over-then", "nothing of it was said after that" if not again else f"said again: {again}")
 
 
@@ -1702,6 +1709,8 @@ def scene_task_long_talk(messages, report, args, requests, most=1):
     words = " ".join(m.payload.get("text") or "" for m in said)
     first, last = words.count("Here are the trains"), words.count("That was the last of the trains")
     report.check(first == 1 and last == 1, "told-to-its-end", f"its beginning was said {first} time(s), its end {last}, in {len(said)} line(s); {len(lines) - len(said)} more were cut before a word was heard")
+    plain = told_plainly(messages)
+    report.check(not plain, "not-again-in-plain-words", "never told in the plain words as well" if not plain else f"told in the plain words too: {plain}")
     missing = [n for n in range(1, 25) if words.count(f"Train {n} leaves") != 1]
     report.check(not missing, "every-part-once", "each of the 24 trains was told once" if not missing else f"not told once: {missing}")
     report.check(bool(said) and said[0].at_us > sounds[-1].at_us - 10_000_000, "after-them",

@@ -357,7 +357,7 @@ def task_long_scene(knows=True, reads=True, cut=True):
     return r
 
 
-def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, heard=0):
+def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, heard=0, plain=False):
     """The job ends at 20 s, a voice goes on till 100 s, and the lamp tells the trains then, in two pieces."""
     r = Recording().world(0.5)
     r.add(20.0, "robot/outcome", {"ask": "run-1", "who": "tasks", "what": "run.agent", "outcome": "did"})
@@ -367,6 +367,8 @@ def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, 
     pieces = ["Here are the trains to Hue tomorrow. " + " ".join(trains[:12]), " ".join(trains[12:]) + " That was the last of the trains."]
     for n, text in enumerate(pieces[:1] if cut else pieces * 2 if twice else pieces):
         r.add((40.0 if early else 103.0) + 30 * n, "voice/line", {"by": "lamp", "text": text})
+    if plain:
+        r.add(170.0, "voice/line", {"by": "lamp", "text": "What you asked for is done. These are the trains."})
     for n in range(tries):
         r.add(27.7 + 6 * n, "voice/line", {"by": "lamp", "text": " ".join(pieces), "cut": True, "ask": f"try-{n}"})
         r.add(28.0 + 6 * n, "act/progress", {"id": f"try-{n}", "status": "stopped", "kind": "speech", "what": "say", "heard": heard})
@@ -375,11 +377,11 @@ def task_long_talk_scene(asked=1, cut=False, twice=False, early=False, tries=0, 
     return r
 
 
-def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=False):
+def task_long_cut_scene(knows=True, rest=True, whole=True, late=False, again=False, cuts=True):
     """The trains are begun, the time is asked and told, and the rest is told after it."""
     r = Recording().world(0.5)
     r.add(20.0, "robot/outcome", {"ask": "run-1", "who": "tasks", "what": "run.agent", "outcome": "did"})
-    r.add(36.0, "voice/line", {"by": "lamp", "text": "Here are the trains to Hue tomorrow. Train 1 leaves Hanoi.", "cut": True})
+    r.add(36.0, "voice/line", {"by": "lamp", "text": "Here are the trains to Hue tomorrow. Train 1 leaves Hanoi.", "cut": cuts})
     r.add(70.0 if late else 39.0, "voice/line", {"by": "lamp", "text": "It's ten in the morning."})
     if rest:
         r.add(60.0, "voice/line", {"by": "lamp", "text": "Where was I. Train 2 leaves Hanoi." + (" That was the last of the trains." if whole else "")})
@@ -5518,6 +5520,7 @@ def main():
             ("never asked for fails", {"asked": 0}, "FAIL asked-once"),
             ("half of it told fails", {"cut": True}, "FAIL told-to-its-end"),
             ("told twice fails", {"twice": True}, "FAIL every-part-once"),
+            ("told once more in the plain words fails", {"plain": True}, "FAIL not-again-in-plain-words"),
             ("told over them fails", {"early": True}, "FAIL after-them")):
         expect(f"task-long-talk: {why}", task_long_talk_scene(**given).run("task-long-talk", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
     for why, given, says in (
@@ -5526,6 +5529,7 @@ def main():
             ("the rest never told fails", {"rest": False}, "FAIL all-three-said"),
             ("the rest without its end fails", {"whole": False}, "FAIL rest-to-its-end"),
             ("the time after the rest fails", {"late": True}, "FAIL answered-first"),
+            ("a line that cut nothing fails", {"cuts": False}, "FAIL cut-in-the-middle"),
             ("told again after its end fails", {"again": True}, "FAIL over-then")):
         expect(f"task-long-cut: {why}", task_long_cut_scene(**given).run("task-long-cut", "--asked", "{dir}/asked.jsonl"), int(bool(given)), says)
     for why, given, says in (
