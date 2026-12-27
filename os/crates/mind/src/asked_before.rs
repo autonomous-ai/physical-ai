@@ -212,11 +212,12 @@ pub(crate) struct Before {
     world: Option<Value>,
 }
 
-/// What somebody has left open, and the lamp's lines as the questions have them.
+/// Two independent reasons to check the final words of a remark.
 pub(crate) struct Open {
-    line: Own,
-    its: String,
-    last_unanswered: bool,
+    /// The last complete line when nothing has been heard or happened since.
+    exact: Option<String>,
+    /// A subject judged left open, with the lines as the questions have them.
+    subject: Option<(Own, String)>,
 }
 
 /// By the lamp's last lines, `own`, what it brought up by itself, `remarks`, and who `world` has there `now`.
@@ -343,20 +344,36 @@ impl Mind {
         (remarks, together)
     }
 
-    /// The line of the lamp's own that they left open and that the thinking's `wish` brings up once more, known by
-    /// `until`: none for anything new, nor where somebody there may be hurt. With a question nobody answers there
-    /// is none either: nothing is lost to it.
+    /// Keep the last uninterrupted line even if no question about the wish is
+    /// answered. A clear indication that somebody may be hurt overrides both checks.
     pub(crate) async fn left_open(
         &self,
         before: Before,
         wish: &str,
         until: Instant,
     ) -> Option<Open> {
-        let its = numbered(&before.its);
-        let same = self.small_answer(SAME, same_of(&its, wish), until).await?;
-        let (thing, n) = which(&same)?;
-        let line = before.its.get(n.checked_sub(1)?)?;
         let world = before.world.as_ref();
+        let exact = before.its.last().filter(|line| {
+            !line.cut
+                && !before.next.iter().any(|other| other.ago < line.ago)
+                && !before.said_since(line.ago)
+                && self
+                    .lately_since(&before.own, &before.now, world, line.ago)
+                    .is_empty()
+        });
+        let mut check = Open {
+            exact: exact.map(|line| line.text.clone()),
+            subject: None,
+        };
+        let its = numbered(&before.its);
+        let same = self.small_answer(SAME, same_of(&its, wish), until).await;
+        let matched = same
+            .as_deref()
+            .and_then(which)
+            .and_then(|(thing, n)| Some((thing, before.its.get(n.checked_sub(1)?)?)));
+        let Some((thing, line)) = matched else {
+            return Some(check);
+        };
         let since = self.lately_since(&before.own, &before.now, world, line.ago);
         let next = before.right_after(line, &since);
         let silent = next.is_empty() && !before.said_since(line.ago);
@@ -386,25 +403,23 @@ impl Mind {
             "pai-mind: it wishes to bring up what it said {}: about the same thing: {about:?}, taken up since: {taken:?}, somebody may be hurt: {hurt:?}",
             ago(line.ago),
         );
-        open.then(|| Open {
-            line: line.clone(),
-            its,
-            last_unanswered: silent && n == before.its.len(),
-        })
+        if hurt.as_deref() == Some("yes") {
+            return None;
+        }
+        check.subject = open.then(|| (line.clone(), its));
+        Some(check)
     }
 
-    /// Only for a remark already judged to be about something left open, with nobody
-    /// in danger. Say it if its actual words bring up a new thing or a change. No
-    /// answer to the last checks leaves it open for the thinking to choose again.
+    /// A verbatim repeat needs no further question. For different words, only
+    /// check a subject already judged left open. A new subject or change lets
+    /// the remark through even when the other answer never comes.
     pub(crate) async fn nothing_new(&self, open: &Open, words: &str, by: Instant) -> bool {
-        let Open {
-            line,
-            its,
-            last_unanswered,
-        } = open;
-        if *last_unanswered && words == line.text {
+        if open.exact.as_deref() == Some(words) {
             return true;
         }
+        let Some((line, its)) = &open.subject else {
+            return false;
+        };
         let changed = format!(
             "The lamp said, {}: {}\nIt is about to say: {}",
             ago(line.ago),

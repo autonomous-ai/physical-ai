@@ -18303,6 +18303,54 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             3,
             false,
         ),
+        (
+            "identical after no first answer",
+            None,
+            failed(End::Hang),
+            false,
+            1,
+            false,
+        ),
+        (
+            "identical after failure",
+            None,
+            failed(End::Failed),
+            false,
+            1,
+            false,
+        ),
+        (
+            "identical despite a new wish",
+            None,
+            words(&["name: no"]),
+            false,
+            1,
+            false,
+        ),
+        (
+            "identical with both answers missing",
+            None,
+            words(&["name: 1", "", ""]),
+            false,
+            3,
+            false,
+        ),
+        (
+            "identical but somebody may be hurt",
+            None,
+            words(&["name: 1", "", "yes"]),
+            false,
+            3,
+            true,
+        ),
+        (
+            "identical after they spoke",
+            time,
+            failed(End::Failed),
+            false,
+            1,
+            true,
+        ),
         ("it failed", time, failed(End::Failed), false, 1, true),
         ("it hangs", time, failed(End::Hang), false, 1, true),
         (
@@ -18314,7 +18362,7 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             true,
         ),
     ] {
-        let line = if what == "identical with nothing in between" {
+        let line = if what.starts_with("identical ") {
             "[nod] What's your name?"
         } else {
             "[nod] So, who am I talking to?"
@@ -18371,6 +18419,41 @@ async fn it_brings_up_nothing_twice_that_they_left_open() {
             let told = "It is about to say: \"So, who am I";
             assert!(asks[5].words.contains(told), "{}", asks[5].words);
         }
+    }
+}
+
+/// A change in the room can make the same words timely again even without speech.
+#[tokio::test]
+async fn a_room_event_breaks_an_exact_repeat_only_after_the_remark() {
+    let at = crate::clock::now_us();
+    let text = "Can you hear me?";
+    let line = Own {
+        ago: Duration::from_secs(10),
+        theirs: false,
+        by: Sayer::default(),
+        text: text.into(),
+        cut: false,
+        as_is: false,
+        of: vec!["s-1".into()],
+        unheard: String::new(),
+    };
+    for (event, repeat) in [(at.saturating_sub(20_000_000), true), (at, false)] {
+        let world = json!({"happened": {"n": 1, "entries": [
+            {"n": 1, "kind": "unmuted", "at_us": event, "since_us": event}
+        ]}});
+        let before = crate::asked_before::before(
+            std::slice::from_ref(&line),
+            &[],
+            &Sayer::default(),
+            "",
+            Some(&world),
+            Duration::MAX,
+        )
+        .unwrap();
+        let (mind, _, _, _) = remembering(vec![Turn::says(&[""])], Stage::default());
+        let by = std::time::Instant::now() + Duration::from_secs(1);
+        let check = mind.left_open(before, "check the sound", by).await.unwrap();
+        assert_eq!(mind.nothing_new(&check, text, by).await, repeat);
     }
 }
 
