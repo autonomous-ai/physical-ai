@@ -2807,7 +2807,11 @@ impl Mind {
                     self.held.looked_back(&line.line);
                 }
             } else if worded && written.is_empty() && acts::said_already(&calls, &results) {
-                looks = !looked && looks_back(line, &ask, answer) && self.model.looks_back(&by);
+                // Old words promise nothing anew: with a nod beside "I'll set it for ten minutes" the timer could be set again.
+                looks = !repeats
+                    && !looked
+                    && looks_back(line, &ask, answer)
+                    && self.model.looks_back(&by);
                 if !looks {
                     return ended::WHOLE;
                 }

@@ -138,7 +138,7 @@ no stop: the person may want the rest.
   program's note (a timer that rings) isn't told of it. A `mind/moment`'s words are not held yet.
 - **Its last words once more: `say_again`** (`src/say_again.rs`), a function of the talk's beside every line of a person's. The mind says
   the words as they were, and the model isn't asked again, so a story keeps its ending. Shorter, simpler, or one word they
-  didn't catch is the model's to say. With no words that they heard to the end, that were said to them, and that may be told
+  didn't catch is the model's to say. Words they cut short are said from the beginning, if they were written to their end. With no such words that were said to them, and that may be told
   again, it is told `nothing_to_repeat`; a care turn has no such function. Each line has its own last words, and a forget takes them.
   Words from a picture stay words from that picture. It is an answer and no deed: the next lines are told of no call.
 - **A dance goes on by the same mark.** With no words cut, the next lines are told of the act the "wait" ended: the one whose end

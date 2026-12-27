@@ -111,7 +111,7 @@ impl Mind {
     }
 
     fn task_exchange(&self, pair: &[Own], told: &Told<'_>) -> Option<pai_msgs::TaskExchange> {
-        let (Some(they), you) = just_said(pair, told, None)? else {
+        let (Some(they), you) = just_said(false, pair, told, None)? else {
             return None;
         };
         if they.cut
@@ -254,24 +254,33 @@ impl Mind {
         note_with(own, &told, Some(self))
     }
 
-    /// The lamp's last words, for the one who heard them to hear once more ([`crate::say_again`]): said to their end, and none that
+    /// The lamp's last words, for the one who heard them to hear once more ([`crate::say_again`]): all of them, also where they were cut short, and none that
     /// are told to nobody again ([`Mind::untold`]). Those that came from a picture too, as what was said then: with whether
     /// they did.
-    pub(crate) fn last_words<'a>(
+    pub(crate) fn last_words(
         &self,
-        own: &'a [Own],
+        own: &[Own],
         now: &Sayer,
         world: Option<&Value>,
-    ) -> Option<(&'a str, bool)> {
+    ) -> Option<(String, bool)> {
         let told = Told {
             now: Some(now),
             world,
             spoke: true,
             ..Told::default()
         };
-        let (_, said) = just_said(own, &told, Some(self))?;
-        let words = (said.text.trim(), self.held.from_a_picture(&said.of));
-        self.untold(&said.of).is_none().then_some(words)
+        let (_, said) = just_said(true, own, &told, Some(self))?;
+        let mut words = said.text.trim().to_owned();
+        if said.cut {
+            // Asked "what did you say?" over it, they want all of it. Its rest may have been said since, or never written.
+            let rest = said.unheard.trim();
+            if rest.is_empty() || !self.held.is_written(&said.of) {
+                return None;
+            }
+            words = format!("{words} {rest}").trim().to_owned();
+        }
+        let pictured = self.held.from_a_picture(&said.of);
+        (self.untold(&said.of).is_none()).then_some((words, pictured))
     }
 
     /// What the lamp last said to the one who speaks now, and their line before it, as the talk it was: each a
@@ -287,7 +296,7 @@ impl Mind {
         };
         // One that came from a picture is told so, in the list alone: as plain words the talk copied it and left out
         // the look ([`crate::held::you`]).
-        let last = just_said(own, &told, Some(self));
+        let last = just_said(false, own, &told, Some(self));
         let Some((before, said)) = last.filter(|(_, said)| !self.held.from_a_picture(&said.of))
         else {
             return Vec::new();
@@ -484,7 +493,7 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
     // Words of a care turn, and the lamp's answers to them, are whoever's said them to tell: one entry
     // stands for them all, before somebody else.
     let mut stands: Vec<Sayer> = Vec::new();
-    let asked = just_said(own, told, mind)
+    let asked = just_said(false, own, told, mind)
         .map(|(_, said)| said)
         .filter(|said| is_question(said));
     let lines = own.iter().filter_map(|line| {
@@ -532,6 +541,7 @@ fn note_with(own: &[Own], told: &Told<'_>, mind: Option<&Mind>) -> String {
 /// known to have been for somebody else; with the line they came after, when it is known to be of the same one. None
 /// with anybody's hard words among them: then it may have to ask.
 fn just_said<'a>(
+    may_be_cut: bool,
     own: &'a [Own],
     told: &Told<'_>,
     mind: Option<&Mind>,
@@ -544,7 +554,8 @@ fn just_said<'a>(
     let before = (own.iter().rev().filter(|line| line.theirs)).min_by_key(|line| line.ago);
     let anothers = before.is_some_and(|line| is_now(&line.by, told) == Some(false));
     let words = before.filter(|line| !line.as_is && is_now(&line.by, told) == Some(true));
-    let whole = last.lamps() && !last.cut && !last.as_is && !last.text.trim().is_empty();
+    let has = !last.text.trim().is_empty() || may_be_cut && !last.unheard.trim().is_empty();
+    let whole = last.lamps() && (may_be_cut || !last.cut) && !last.as_is && has;
     (whole && !anothers).then_some((words, last))
 }
 

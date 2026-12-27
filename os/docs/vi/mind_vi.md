@@ -100,7 +100,7 @@ Câu tiếp theo trong vòng 20 s được thêm một ghi chú, một lần: ng
 
 **Nói lại lời vừa rồi** (`say_again`, `src/say_again.rs`). Khi người vừa nghe trọn câu trả lời muốn nghe lại, mô hình gọi hàm này và
 bộ óc nói lại đúng từng lời, không hỏi mô hình lần nữa. Nói ngắn hơn, đơn giản hơn, hay chỉ một từ họ nghe chưa rõ thì mô hình tự
-nói. Nếu không có lời nào như thế, mô hình được cho biết `nothing_to_repeat`. Khi ai đó đang cần giúp thì không có hàm này.
+nói. Lời bị cắt ngang được nói lại từ đầu, nếu đã viết xong. Nếu không có lời nào như thế, mô hình được cho biết `nothing_to_repeat`. Khi ai đó đang cần giúp thì không có hàm này.
 
 **Lời bị cắt bởi một câu "chờ" được giữ lại** (`src/held.rs`). Câu tiếp theo được cho biết họ đã nghe gì và chưa nghe gì.
 Khi họ muốn đèn nói tiếp, mô hình viết `[go_on]`, một dấu chỉ được dạy trong ghi chú đó. Bộ óc nói phần còn lại đúng như đã

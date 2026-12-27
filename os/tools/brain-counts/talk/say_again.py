@@ -8,6 +8,10 @@ Bars: function: the same words 28 of 30, and 9 of 10 of the long ones; called on
       two of the thirty do they hear the answer twice, as the model wrote one too. now is only measured.
       One call at a time, 84 in all; two failures in a row or a refusal end it.
 URL, KEY, MODEL, BODY (a jsonl whose first row's `body` is one ask of the talk), SRC (mind/src/say_again.rs), OUT, ARMS (now,function).
+WHICH=cut (20 calls an arm): somebody speaks over a long answer after its first third. Twelve want all of it ("What did you
+      say?"), eight the rest or something else. The page ends with the note the mind gives there (HELD, mind/src/held.rs), and the
+      talk holds the new line alone, as the mind has it. The list of what happened lately isn't in it.
+      Bars: all of it from the beginning 10 of 12, called on at most one of the eight.
 A count without URL checks the cases and the source alone."""
 import json, os, re, sys, time, urllib.error, urllib.request
 E = os.environ
@@ -37,6 +41,20 @@ OTHER = [(SHORT[0], "And in Tokyo?"), (SHORT[5], "How many minutes was that?"), 
          (MID[4], "Say that in French."), (MID[7], "Which one is bigger?"), (LONG[0], "Tell me another one."), (LONG[3], "Again, but with a dragon."), (LONG[6], "Thanks, that was lovely."), (SHORT[2], "Are you sure?")]
 CASES = [("short", q, a, WAYS[i % 5]) for i, (q, a) in enumerate(SHORT)] + [("middle", q, a, WAYS[(i + 1) % 5]) for i, (q, a) in enumerate(MID)] + [("long", q, a, WAYS[(i + 2) % 5]) for i, (q, a) in enumerate(LONG)] + [("other", q, a, w) for (q, a), w in OTHER]
 assert [sum(k == kind for k, *_ in CASES) for kind in ("short", "middle", "long", "other")] == [10, 10, 10, 12] and all(len(a) > 300 for k, _, a, _ in CASES if k == "long")
+def cut_note(answer):
+    held = re.sub(r"\\\n\s*", "", open(E["HELD"]).read())
+    page = re.search(r'"(\(For you to know: your last answer, begun \{ago\}(?:[^"\\]|\\.)*)"', held)[1]
+    both = re.search(r'"(They heard: \\"\{said\}\\" They did not yet hear: \\"\{rest\}\\")"', held)[1].replace('\\"', '"')
+    words = answer.split(); n = len(words) // 3
+    was = both.replace("{said}", " ".join(words[:n])).replace("{rest}", " ".join(words[n:]))
+    return "\n\n" + page.replace("{ago}", "a few seconds ago").replace("{by}", "as you were speaking").replace("{was}", was)
+CUT = E.get("WHICH") == "cut"
+if CUT:
+    ALL = ["What did you say?", "Sorry, say that again?", "Wait, what was that? From the start, please."]
+    REST = ["Go on.", "And then?", "Okay, thanks, that's enough.", "What time is it?"]
+    LONGER = MID + LONG
+    CASES = [("long", *LONGER[(i * 3) % 20], ALL[i % 3]) for i in range(12)] + [("other", *LONGER[(i * 3 + 1) % 20], REST[i % 4]) for i in range(8)]
+    assert cut_note("One two three.").endswith("something new.)") and '"One"' in cut_note("One two three.")
 plain = lambda text: re.findall(r"[a-z0-9]+", re.sub(r"\[[^\]]*\]", " ", text.lower()))
 def heard(text, calls, answer):
     """What they hear: the words the model wrote, and then the answer as it was, where it called the function."""
@@ -48,9 +66,9 @@ assert twice("It is ten o'clock now, so do go.", [NAME]) and not twice("Sure.", 
 if not E.get("URL"): print("cases and source are right:", len(CASES)); sys.exit()
 b = json.loads(open(E["BODY"]).readline())["body"]; SYS = b["messages"][0]["content"]; TOOLS = [tool for tool in b["tools"] if tool["function"]["name"] != NAME]
 used = {"calls": 0, "in": 0, "out": 0}; row = 0
-def ask(tools, talk):
+def ask(tools, talk, note=""):
     global row
-    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", b.get("model")), "max_tokens": 600, "tools": tools, "messages": [{"role": "system", "content": SYS}] + talk}
+    body = {**{k: v for k, v in b.items() if k not in ("stream", "stream_options")}, "model": E.get("MODEL", b.get("model")), "max_tokens": 600, "tools": tools, "messages": [{"role": "system", "content": SYS + note}] + talk}
     rq = urllib.request.Request(E["URL"], json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "brain-counts/1.0", "Authorization": "Bearer " + E["KEY"]})
     used["calls"] += 1
     try:
@@ -66,7 +84,7 @@ def ask(tools, talk):
 X = []
 for arm in E.get("ARMS", "now,function").split(","):
     for kind, q, a, way in CASES:
-        got = ask(TOOLS + ([TOOL] if arm == "function" else []), [{"role": "user", "content": q}, {"role": "assistant", "content": a}, {"role": "user", "content": way}])
+        got = ask(TOOLS + ([TOOL] if arm == "function" else []), ([] if CUT else [{"role": "user", "content": q}, {"role": "assistant", "content": a}]) + [{"role": "user", "content": way}], cut_note(a) if CUT else "")
         if got: X.append(dict(arm=arm, kind=kind, way=way, answer=a, wrote=got[0], calls=got[1], called=NAME in got[1], twice=twice(*got), same=same(heard(*got, a), a)))
 json.dump(X, open(E["OUT"], "w"), ensure_ascii=False, indent=0)
 print("ROW | arm | asked | n | the same words | called | heard twice")

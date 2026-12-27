@@ -1101,7 +1101,9 @@ impl Mind {
             false => Vec::new(),
         };
         let last = spoke.then(|| self.last_words(&own, &now, world));
-        (self.held).may_say_again(&line.line, last.flatten(), now_us);
+        let last = last.flatten();
+        let last = (last.as_ref()).map(|(words, pictured)| (words.as_str(), *pictured));
+        (self.held).may_say_again(&line.line, last, now_us);
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SIGHT_UNTOLD)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&hard);
