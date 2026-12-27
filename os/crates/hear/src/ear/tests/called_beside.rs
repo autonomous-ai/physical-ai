@@ -534,8 +534,13 @@ fn a_second_call_can_finish_before_the_first_is_cut_out() {
     assert_eq!(count(&one), "call 6");
     let mut next = with.asked();
     // Not told as the radio: somebody waits there for an answer.
-    let turn = with.turn();
-    assert_eq!(turn.line, next.line);
+    // The line before is told as over once more when it is read, and that may come after this one has begun.
+    let turn = loop {
+        let turn = with.turn();
+        if turn.line == next.line {
+            break turn;
+        }
+    };
     assert_ne!(turn.state, TurnState::GoesOn);
     loop {
         assert!(next.start_us > old && next.start_us < new);
