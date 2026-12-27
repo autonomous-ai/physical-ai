@@ -20,7 +20,7 @@ This page gives each of the three facts a place for its third answer. It adds no
 - **What the lamp itself reads, `news` and `happened`:** both kinds come only from a turn that was seen, from the one to the other. Losing sight of which way they are turned is none, and neither is finding the same again.
 - **`world/events`, which programs read:** as today, by `facing`. Released programs pause at `facing_away`, and the event says there what the state says.
 - **A new face** that is turned away was never turned to the lamp: no event, as today.
-- **The judge** is told "turned away" only of `"away"`. With nothing known it gets no line about it: that is the form it has today for a voice without a face. What was seen *before* the eyes lost it isn't told as so while they spoke.
+- **The judge** is told "turned away" only of `"away"`. With nothing known it gets no line about it: that is the form it has today for a voice without a face. What was seen *before* the eyes lost it isn't told as so while they spoke, also of somebody who has left the picture since: the turn itself says since when they couldn't tell (`unsure_us`, [0.509](contract/0.509.md)).
 
 ## 2. Whether the eyes saw who said a line
 

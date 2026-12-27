@@ -128,10 +128,13 @@ fn which_way_they_are_turned() {
     assert!(away.contains(no) && !away.contains(yes), "{away}");
     let (cannot, mut room, line) = told(None);
     assert!(!cannot.contains(yes) && !cannot.contains(no), "{cannot}");
-    // The eyes can tell a moment later: the same line is told so.
-    room.looks(14, 17, Some(false), Some(1.0));
-    let corrected = room.judged(&line, 17);
-    assert!(corrected.contains(no), "{corrected}");
+    // The eyes can tell a moment later: that says nothing of the line before, and all of the next one.
+    room.looks(14, 21, Some(false), Some(1.0));
+    let still = room.judged(&line, 21);
+    assert!(!still.contains(yes) && !still.contains(no), "{still}");
+    let line = room.says("l-2", 18, 20, 1);
+    let next = room.judged(&line, 21);
+    assert!(next.contains(no) && !next.contains(yes), "{next}");
 }
 
 /// Turned to the lamp, and then so that nobody can tell: that is no turning away, and what was seen before isn't told as so while
@@ -150,6 +153,82 @@ fn what_the_eyes_lost_is_no_turning_away() {
         list.iter().all(|one| one["kind"] != "facing_away"),
         "{list:?}"
     );
+}
+
+/// They leave the picture right behind their words. Which way they stood is told if the eyes could tell it until they began, and not
+/// if they had lost it before: once they are gone, nobody can ask the eyes any more.
+#[test]
+fn who_leaves_takes_along_whether_the_eyes_could_tell() {
+    for (seen, words) in [
+        (Some(true), Some("was facing you before they spoke too")),
+        (None, None),
+    ] {
+        let mut room = Room::default();
+        room.looks(0, 2, Some(false), Some(1.0));
+        room.looks(2, 6, Some(true), Some(1.0));
+        room.looks(6, 14, seen, Some(1.0));
+        let line = room.says("l-1", 10, 12, 1);
+        room.nobody(14, 16);
+        let told = room.judged(&line, 15);
+        match words {
+            Some(words) => assert!(told.contains(words), "{told}"),
+            None => assert!(!told.contains("The one who spoke"), "{told}"),
+        }
+    }
+}
+
+/// Which way they stood as they began is told only if the eyes saw it then. A look before or behind a time in which they couldn't
+/// tell says nothing of that time, whichever way it was, and whether they stay or leave. The line is said from second 10 to 12.
+#[test]
+fn a_look_after_a_gap_says_nothing_of_the_time_before_it() {
+    /// How they were seen, each from its second to the next one's.
+    type Looks<'a> = &'a [(u64, Option<bool>)];
+    let (to, away, lost) = (Some(true), Some(false), None);
+    let (before, as_they_began, off) = (
+        Some("was facing you before they spoke too"),
+        Some("turned to you as they began"),
+        Some("is turned away from you"),
+    );
+    let rows: [(Looks, Option<&str>); 13] = [
+        // Lost as they begin, and seen again in the middle: the same way, the other way, and for the first time.
+        (&[(0, away), (2, to), (6, lost), (11, to)], None),
+        (&[(0, away), (2, to), (6, lost), (11, away)], None),
+        (&[(0, to), (2, away), (6, lost), (11, away)], None),
+        (&[(0, to), (2, away), (6, lost), (11, to)], None),
+        (&[(0, away), (6, lost), (11, away)], None),
+        (&[(0, away), (6, lost), (11, to)], None),
+        (&[(0, lost), (11, to)], None),
+        // Lost, found and lost again.
+        (&[(0, away), (2, to), (6, lost), (11, to), (12, lost)], None),
+        // Found well before they begin: it is as if it had never been lost.
+        (&[(0, away), (2, to), (4, lost), (6, to)], before),
+        (&[(0, to), (2, away), (4, lost), (6, away)], off),
+        // Seen all through, and lost behind their first words.
+        (&[(0, away), (2, to)], before),
+        (&[(0, away), (2, to), (11, lost)], before),
+        (&[(0, away), (4, lost), (6, away), (10, to)], as_they_began),
+    ];
+    for (looks, words) in rows {
+        for leaves in [false, true] {
+            let mut room = Room::default();
+            let ends = looks.iter().skip(1).map(|(from, _)| *from).chain([13]);
+            for ((from, seen), to) in looks.iter().zip(ends) {
+                room.looks(*from, to, *seen, Some(1.0));
+            }
+            let line = room.says("l-1", 10, 12, 1);
+            if leaves {
+                room.nobody(13, 15);
+            }
+            let told = room.judged(&line, if leaves { 15 } else { 13 });
+            match words {
+                Some(words) => assert!(told.contains(words), "{looks:?}, {leaves}: {told}"),
+                None => assert!(
+                    !told.contains("The one who spoke"),
+                    "{looks:?}, {leaves}: {told}"
+                ),
+            }
+        }
+    }
 }
 
 /// The one in view has spoken before with this voice. Now somebody much alike speaks: seen to be them, seen not to be, or not to be

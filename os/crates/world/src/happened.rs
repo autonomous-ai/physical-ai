@@ -6,7 +6,8 @@ use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedFace, HappenedLine,
     HappenedSaid, HappenedSign, HearingLine, LightSign, MindDecision, OwnLine, ReadAgain,
-    RobotOutcome, SaidLine, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened, WorldPicture,
+    RobotOutcome, SaidLine, SeenTurned, SignLooks, SignWhat, Went, WorldEventKind, WorldHappened,
+    WorldPerson, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -65,6 +66,8 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         kind,
         at_us,
         since_us: since_us.min(at_us),
+        unsure_us: None,
+        again_us: None,
         r#ref: reference,
         face: None,
         person: None,
@@ -164,6 +167,29 @@ impl List {
             person,
             ..entry(kind, at_us, since_us, reference)
         });
+    }
+
+    /// Which way they are seen turned at `at_us`, if the eyes can tell. Their last turn says since when they can't, until it is
+    /// seen so again, and since when it is. Who leaves the picture keeps both, as nobody can ask the eyes about them any more.
+    pub(crate) fn seen_turned(&mut self, person: &WorldPerson, at_us: u64) {
+        let (track, seen) = (&person.track, person.turned);
+        let turn = (self.entries.iter_mut().chain(&mut self.new)).rfind(|told| {
+            matches!(
+                told.kind,
+                WorldEventKind::Facing | WorldEventKind::FacingAway
+            ) && told.r#ref.as_ref() == Some(track)
+        });
+        let Some(turn) = turn else { return };
+        match (seen, turn.kind) {
+            (None, _) => turn.unsure_us = turn.unsure_us.or(Some(at_us.max(turn.since_us))),
+            (Some(SeenTurned::To), WorldEventKind::Facing)
+            | (Some(SeenTurned::Away), WorldEventKind::FacingAway) => {
+                turn.unsure_us = None;
+                turn.again_us = person.again_us.filter(|again| *again >= turn.since_us);
+            }
+            // The other way: a turn of its own once it has held.
+            (Some(_), _) => {}
+        }
     }
 
     /// The face `n` is plainly none of `others`: each entry of it says so.
