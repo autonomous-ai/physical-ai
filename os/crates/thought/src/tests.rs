@@ -7906,7 +7906,7 @@ async fn said_to_reaches_the_step_from_the_bus_or_world_without_importing_words(
                 .unwrap(),
             ),
             _ => {
-                let mut entry = json!({"kind":source,"ref":"l-1","said_to":"phone"});
+                let mut entry = json!({"n":1,"kind":source,"ref":"l-1","said_to":"phone"});
                 entry[source] = if source == "heard" {
                     json!({"called":called,"words":"private words"})
                 } else {
@@ -7930,6 +7930,34 @@ async fn said_to_reaches_the_step_from_the_bus_or_world_without_importing_words(
             !past.contains("private words")
                 && !past.contains("unrelated")
                 && !past.contains("said to a pet")
+        );
+    }
+}
+
+#[tokio::test]
+async fn said_to_keeps_the_newest_judgments_across_repeated_looks_at_a_full_world() {
+    let full = pai_msgs::WorldHappened::ENTRIES_MOST;
+    let entries: Vec<_> = (1..=full).map(|n| json!({
+        "n":n,"kind":"judged","ref":format!("l-{n}"),"judged":{"open":false},"said_to":"phone"
+    })).collect();
+    let mut view = awake();
+    view.world = json!({"happened":{"n":full,"entries":entries}});
+    // Both ends of thought's own history must stay, even when world has more.
+    for (looks, line) in [(2, full - crate::stream::MOST_KEPT + 1), (4, full)] {
+        let model = Scripted::new(vec![Turn::says(&[NOTED]), Turn::says(&[NOTED])]);
+        let mut stream = Stream::new(model.clone(), "opening".into());
+        for look in 1..looks {
+            stream.poll(1_000_000 + look, &view, Fresh::default());
+        }
+        stream.poll(
+            1_000_000 + looks,
+            &view,
+            heard_words(&format!("l-{line}"), "Where are you?"),
+        );
+        let told = asks_until(&mut stream, &model, 1).await;
+        assert!(
+            told.contains("said on the phone"),
+            "after {looks} looks: {told}"
         );
     }
 }

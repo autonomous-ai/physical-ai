@@ -1612,6 +1612,8 @@ pub struct Stream {
     /// itself, or while the line waits for its step.
     called: Vec<(String, pai_msgs::Called)>,
     said_to: Vec<(String, pai_msgs::SaidTo)>,
+    /// Last world entry read for an addressee. Numbers grow across world restarts.
+    said_to_through: Option<u64>,
     /// The lines a step was told of whose words are others now ([`Again`]), each with when that came and
     /// its words: told in the next moment.
     again: Vec<(u64, String, Option<String>)>,
@@ -1754,6 +1756,7 @@ impl Stream {
             line_ids: Vec::new(),
             called: Vec::new(),
             said_to: Vec::new(),
+            said_to_through: None,
             named: Vec::new(),
             answered: Vec::new(),
             again: Vec::new(),
@@ -3316,6 +3319,15 @@ impl Stream {
             .into_iter()
             .flatten()
         {
+            // A full world list is longer than our history. Reading its oldest
+            // entries again would evict newer judgments on each look.
+            let Some(n) = entry["n"].as_u64() else {
+                continue;
+            };
+            if self.said_to_through.is_some_and(|last| n <= last) {
+                continue;
+            }
+            self.said_to_through = Some(n);
             if let Some(id) = entry["ref"].as_str()
                 && let Some(word) = entry["said_to"].as_str()
                 && (entry["heard"]["called"]["open"] == false || entry["judged"]["open"] == false)
