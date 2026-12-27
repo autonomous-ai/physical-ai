@@ -16,6 +16,12 @@ Two mends, each a side of its own (SIDES=note,found):
   note     the note of this tree alone, which asks for the place first
   found    the same, and before it a question of its own to the picture (`look.md`), whose `tell` goes to the talk as `found`, as desk tutor's does
 RUNS=2 is 40 calls a side, and 20 more for `found`. `note` wins where both hold: it costs no second.
+Second run (22:09): note left 4 of 8, right 6; found left 1 of 8, right 4, though every one of its descriptions had the thing where it
+lies. So the look knows the place, and whoever wants to speak doesn't turn. Hence the third side, SIDES=turns, 80 calls:
+  turns    the look is told what they want light on and answers with the place (`skills/point-light/look.md`); the program makes the
+           one turn itself, and the talk is told what came of it. Right is the turn by the look's answer, and no call of the talk's.
+           Bar, set before: 8 of 8 in each but one, where 7 will do, and by a reader no word that isn't so. `turned` isn't asked: the
+           program turns once.
 Drawn things are plainer than a real desk, so this says at best how it is where the picture is easy.
 
     LAMP_SENSOR_RELAY_BASE=… LAMP_SENSOR_RELAY_KEY=… TALK=… python3.12 -B point.py
@@ -33,6 +39,8 @@ import urllib.request
 import count
 
 THINGS = ["book", "mug", "keyboard", "pencil"]
+# What the talk is told to do once the program has turned: the note `turns` would have.
+TOLD = "Your look is done, and `found` is what came of it. Say that in a few words of your own, and stop."
 ACROSS = {"ahead": 0.5, "left": 0.14, "right": 0.86}
 
 
@@ -58,9 +66,10 @@ def main():
     rows, body, runs = desks(), count.request(), int(os.environ.get("RUNS", "2"))
     note = next(step["say"] for step in tomllib.loads((count.SKILLS / "point-light" / "skill.toml").read_text())["do"] if "say" in step)
     assert right(rows[1], [("point_light", {"toward": "left"})]) and not right(rows[1], []) and not right(rows[3], [("point_light", {"toward": "ahead"})])
+    turns = (count.SKILLS / "point-light" / "look.md").read_text().strip()
     look, sides = (count.HERE / "look.md").read_text().strip(), os.environ.get("SIDES", "note,found").split(",")
     if "--check" in sys.argv:
-        print(len(rows), "desks,", runs * len(rows) * len(sides) + len(rows) * ("found" in sides), "calls")
+        print(len(rows), "desks,", sum({"note": 20, "found": 20, "turns": 32}[side] * runs for side in sides) + 20 * ("found" in sides), "calls")
         return
     folder = tempfile.mkdtemp()
     subprocess.run(["swift", str(count.HERE / "desk.swift"), folder], input=json.dumps([row["lies"] for row in rows]).encode(), check=True)
@@ -90,7 +99,7 @@ def main():
 
     def looked(at, toward, say, row):
         """One look as the talk has it: its call, and the answer with the note and the picture."""
-        told = {"next": note, "ok": True, "picture": {"ok": True, "taken": "2.8 s after they said it"}, "state": "started"}
+        told = {"next": TOLD if row["side"] == "turns" else note, "ok": True, "picture": {"ok": True, "taken": "2.8 s after they said it"}, "state": "started"}
         if row.get("found"):
             told["found"] = row["found"]
         call = {"id": f"call_{at}_0", "type": "function",
@@ -100,7 +109,22 @@ def main():
                     {"type": "text", "text": json.dumps(told)},
                     {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + row["picture"]}}]}]
 
+    def turn(row):
+        """Where the look says it is: the turn it asks for, and what the talk is told."""
+        picture = {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + row["picture"]}}
+        sent = {"messages": [{"role": "system", "content": turns},
+                             {"role": "user", "content": [{"type": "text", "text": json.dumps({"what": row["thing"]})}, picture]}],
+                "max_tokens": 300, "model": os.environ["TALK"], "stream": False} | json.loads(os.environ.get("EXTRA", "{}"))
+        text = asked(sent).get("content") or ""
+        found = json.loads(text[text.index("{"):text.rindex("}") + 1])
+        return (found.get("again") or {}).get("toward"), found["tell"]
+
     def play(row):
+        if row["side"] == "turns":
+            try:
+                toward, row["found"] = turn(row)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                return {"side": "turns", "thing": row["thing"], "where": row["where"], "failed": type(error).__name__}
         sent = json.loads(json.dumps(body)) | {"model": os.environ["TALK"], "stream": False} | json.loads(os.environ.get("EXTRA", "{}"))
         sent["messages"][-1]["content"] = f"Can you light my {row['thing']}?"
         if row["where"] == "turned":
@@ -116,14 +140,20 @@ def main():
             calls = [(one["function"]["name"], json.loads(one["function"]["arguments"] or "{}")) for one in message.get("tool_calls") or []]
         except (OSError, ValueError, KeyError) as error:
             return {**shown, "failed": f"{type(error).__name__} {getattr(error, 'code', '')}".strip()}
-        return {**shown, "answer": (message.get("content") or "").strip(), "calls": calls, "right": right(row, calls)}
+        answer = (message.get("content") or "").strip()
+        if row["side"] == "turns":
+            there = {"left": "left", "right": "right"}.get(row["where"])
+            again = any(name == "point_light" for name, _ in calls) or "[point_light" in answer
+            return {**shown, "turned": toward, "answer": answer, "calls": calls, "right": toward == there and not again}
+        return {**shown, "answer": answer, "calls": calls, "right": right(row, calls)}
 
     played = []
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         finds = dict(zip(map(id, rows), pool.map(find, rows))) if "found" in sides else {}
         # One with no answer is left out: on a lamp the talk is told then that it couldn't be checked.
         todo = [row | {"side": side} | ({"found": finds[id(row)]} if side == "found" else {})
-                for side in sides for _ in range(runs) for row in rows if side == "note" or finds[id(row)]]
+                for side in sides for _ in range(runs) for row in rows
+                if (side == "note" or side == "found" and finds[id(row)] or side == "turns" and row["where"] != "turned")]
         for one in pool.map(play, todo):
             played.append(one)
             print(json.dumps(one, ensure_ascii=False), flush=True)
