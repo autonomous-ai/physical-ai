@@ -275,7 +275,9 @@ before that.
   person asked for: it finishes its sentence, then says what it noticed. One
   waits. A newer one is what the lamp would say now, so it takes the older one's
   place, which is told `withdrawn`. A hold there as its turn comes passes it over,
-  told with its code, so the mind knows it wasn't said and may ask again. A stop
+  told with its code, so the mind knows it wasn't said and may ask again. Once the
+  voice answers a line that ended after it was asked for, it is a thought from before
+  their words, and passed over at once (`superseded`): the thinking is told that they spoke first. A stop
   ends it. What somebody asked to be told once something has happened (`args.asked`, contract
   [0.433](contract/0.433.md)) is no remark: it waits its turn among the skills' lines, and no newer remark takes its place.
   The same wish asked for again, as after the thinking began anew, takes the older ask's place.
@@ -594,7 +596,7 @@ never one for a heard line.
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
-`too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`, `unknown_act`). A step's later move that waited is told too when
+`too_many`, `withdrawn`, `over`, `superseded`, `stopped`, `unknown_work`, `not_theirs`, `unknown_act`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,
 `dropped` or `failed`, `busy` when a higher rank took the head, or the hold's
 own code. Ids and codes only, never words, so it may leave the lamp. A

@@ -72,7 +72,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 25] = [
+    pub const WHYS: [&str; 26] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -113,6 +113,8 @@ impl ActTurn {
         // is under way.
         "withdrawn",
         "over",
+        // A remark of the lamp's own, from before what they said since.
+        "superseded",
     ];
 
     pub fn declaration() -> Declaration {

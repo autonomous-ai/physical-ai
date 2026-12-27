@@ -487,6 +487,8 @@ pub struct Turns {
     /// The lamp's own remark, waiting for the voice behind everything a person asked for. One only:
     /// a newer one is what the lamp would say now, so it takes the older one's place.
     remark: Option<ActRequest>,
+    /// The line the voice last answered: one that ended since the remark was asked for makes that a thought from before.
+    answered: Option<String>,
     /// The lines of skills' own ([`a_line`]) and what somebody asked to be told once ([`asked_for_once`]), in the order
     /// they came, behind everything a person asked for. Each was promised (a reminder, a warning), so no newer one takes
     /// its place, and no stop ends it here: `pai-skills` takes back those that aren't owed.
@@ -1301,6 +1303,9 @@ impl Turns {
         if self.answer.as_ref().is_some_and(same) {
             return;
         }
+        if let Some((line, _)) = line {
+            self.answered = Some(line.to_owned());
+        }
         self.answer = line.map(|(line, at_us)| ActHeld {
             id: line.to_owned(),
             from: ActFrom::Talk,
@@ -1688,8 +1693,15 @@ impl Turns {
     }
 
     /// The lamp's own remark, once the voice is free for it and no skill's line waits: given, or passed over if a
-    /// hold keeps it now.
+    /// hold keeps it now. Before that, once the voice answers what they said since it was asked for: it is a thought from
+    /// before their words. "Are you okay?", wished while what they said wasn't clear yet, came 24 s later, a second behind
+    /// the whole answer to it (#13006, 28 Dec).
     fn remark_next(&mut self, gate: &Gate, now_us: u64) -> Option<(Option<ActRequest>, Taken)> {
+        let ended = (self.answered.as_ref()).and_then(|line| found(&self.lines_ended, line));
+        let since = |remark: &mut ActRequest| ended.is_some_and(|ended| ended > remark.at_us);
+        if let Some(older) = self.remark.take_if(since) {
+            return Some((Some(older), Taken::Passed("superseded")));
+        }
         if !self.voice_is_free() || !self.lines.is_empty() {
             return None;
         }
@@ -1755,10 +1767,11 @@ impl Turns {
     /// over for `why`: the talker never sees it, so nothing else would play
     /// them. Each takes its own turn under its own holds: a muted lamp still
     /// nods, and one told to stop doesn't. None for a talk asked again, nor for
-    /// a remark a newer one took the place of.
+    /// a remark a newer one, or what they said since, took the place of.
     pub fn left_of(&self, talk: &ActRequest, why: &str) -> Vec<ActRequest> {
         let given = self.held.values().any(|turn| turn.act.id == talk.id);
-        if talk.action.kind != ActionKind::Talk || matches!(why, "seen" | "withdrawn") || given {
+        let gone = matches!(why, "seen" | "withdrawn" | "superseded");
+        if talk.action.kind != ActionKind::Talk || gone || given {
             return Vec::new();
         }
         let args = &talk.action.args;
@@ -4585,6 +4598,53 @@ mod tests {
         assert!(matches!(back, Withdrawn::Waited(_)));
         turns.answering(None);
         assert!(turns.poll(&open(), &judged, 6).is_empty());
+    }
+
+    /// A remark wished while the voice answers one line waits, and is a thought from before once the voice answers what they
+    /// said since: it is let go there and then, and what it carried with it. What they had said before it was wished takes
+    /// nothing from it, nor does a line whose end nobody knows.
+    #[test]
+    fn what_they_say_since_ends_a_remark_that_waits() {
+        for (ended, goes) in [(Some(20), false), (Some(4), true), (None, true)] {
+            let mut turns = Turns::new();
+            turns.line_ended("line-1", 2);
+            turns.answering(Some(("line-1", 3)));
+            let mut own = req("s1-0", "s1-0", "thought", "talk", "ask if they are okay");
+            own.at_us = 10;
+            own.action.args.insert("moves".into(), json!(["nod"]));
+            assert_eq!(turns.request(&own, &open(), &judged, 10), Taken::Waits);
+            assert!(turns.poll(&open(), &judged, 11).is_empty(), "{ended:?}");
+            if let Some(ended) = ended {
+                turns.line_ended("line-2", ended);
+            }
+            turns.answering(Some(("line-2", 21)));
+            let done = turns.poll(&open(), &judged, 22);
+            if goes {
+                assert!(done.is_empty(), "{ended:?}: {done:?}");
+                turns.answering(None);
+                let done = turns.poll(&open(), &judged, 30);
+                assert!(
+                    matches!(&done[..], [(Some(next), Taken::Given(_))] if next.id == "s1-0"),
+                    "{ended:?}: {done:?}"
+                );
+                continue;
+            }
+            let [(Some(older), Taken::Passed("superseded"))] = &done[..] else {
+                panic!("{done:?}");
+            };
+            assert_eq!(older.id, "s1-0");
+            assert!(turns.left_of(older, "superseded").is_empty());
+            // The next is wished behind their words, and waits for the answer to them.
+            let mut newer = req("s2-0", "s2-0", "thought", "talk", "wonder about the rain");
+            newer.at_us = 25;
+            assert_eq!(turns.request(&newer, &open(), &judged, 25), Taken::Waits);
+            turns.answering(None);
+            let done = turns.poll(&open(), &judged, 30);
+            assert!(
+                matches!(&done[..], [(Some(next), Taken::Given(_))] if next.id == "s2-0"),
+                "{done:?}"
+            );
+        }
     }
 
     /// The nod, then the peek: a move the thinking asks while another has the head waits for its end.
