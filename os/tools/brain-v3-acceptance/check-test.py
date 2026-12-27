@@ -3676,20 +3676,23 @@ def made_skill_lines_test():
 def made_skills_test():
     note = "Suggest a sip of water in one short, warm line"
 
-    def run(picks=1, turn="given", runs=1, ends=("did",), noted=True, did=" Last run 27 s ago, movement completed, speech completed.", more=False, after_s=3.0, why="\nYou do it now because: they said that my throat is dry"):
+    def run(picks=1, turn="given", runs=1, moved="done", ends=("did",), noted=True, did=" Last run 27 s ago, movement completed, speech completed.", parts=("movement",), made=("move.look_at_face",), more=False, after_s=3.0, why="\nYou do it now because: they said that my throat is dry"):
         r = Recording().world(4.0).add(20.0, "voice/heard", {"text": "my throat is dry", "finished": True})
         for n in range(picks):
             r.add(21.0 + n, "act/request", {"id": f"s-1-fits-{n}", "from": "thought", "cause": "s-1-fits", "action": {"kind": "skill", "what": "sip-of-water"}})
             r.add(21.1 + n, "act/turns", {"id": f"s-1-fits-{n}", "turn": turn})
         for n in range(runs):
             r.add(21.2 + n, "skills/events", {"skill": "sip-of-water", "stage": "answered", "why": "let through on skills/run", "allowed": True})
+        for n, what in enumerate(made):
+            r.add(21.3, "act/turns", {"id": f"skill.{n}", "cause": "s-1-fits-0", "from": "skill", "kind": "body", "turn": "given"})
+            r.add(22.0, "act/progress", {"id": f"skill.{n}", "what": what, "status": moved})
         for n, end in enumerate(ends):
             r.add(20.0 + after_s + n, "robot/outcome", {"who": "skills", "what": "say", "ask": "s-1-fits-0", "cause": "s-1-fits", "outcome": end})
         if more:
             r.add(40.0, "robot/outcome", {"who": "skills", "what": "say", "ask": "say-9", "cause": "other", "outcome": "did"})
         question = lambda told: "You are a lamp, and these are your skills, each with what it is for:\n- sip-of-water: Suggests a sip." + told
         ask = lambda at_s, system, user: json.dumps({"body": {"messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}, "scene_us": int(at_s * 1e6)}) + "\n"
-        r.files = {"cases.json": json.dumps({"cases": [{"skill": "sip-of-water", "words": "my throat is dry", "note": note, "line": "x", "with": "alone at the desk"}]}),
+        r.files = {"cases.json": json.dumps({"cases": [{"skill": "sip-of-water", "words": "my throat is dry", "note": note, "line": "x", "parts": list(parts), "with": "alone at the desk"}]}),
                    "asked.jsonl": ask(21.5, "You are a lamp.", note + "." + why if noted else "Something else."),
                    "thought.jsonl": ask(20.5, question(""), "Now:") + ask(50.0, question(did), "Now:")}
         return r.world(60.0).run("made-skills", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
@@ -3704,6 +3707,13 @@ def made_skills_test():
     expect("made-skills: the old whole-run receipt is still read", run(did=" You last did it 27 s ago."), 0, "CASE ok sip-of-water")
     for end in ("", " Last run 27 s ago, movement completed.", " Last run 27 s ago, light completed, speech failed."):
         expect("made-skills: not told that speech completed is bad", run(did=end), 1, "the last question doesn't tell that it was done")
+    expect("made-skills: a light that never came is bad", run(parts=("movement", "light")), 1, "its light was never made: not asked for")
+    expect("made-skills: a light that came is right", run(parts=("movement", "light"), made=("act.curious", "light.dim")), 0, "CASE ok sip-of-water")
+    expect("made-skills: a movement that was stopped is bad", run(moved="stopped"), 1, "its movement was never made: ['stopped'")
+    expect("made-skills: a movement told as completed and never asked for is bad", run(made=()), 1, "its movement was never made: not asked for")
+    two = ("movement", "movement")
+    expect("made-skills: a look with no gesture behind it is bad", run(parts=two), 1, "1 of its 2 times movement was made")
+    expect("made-skills: a look and a gesture are right", run(parts=two, made=("move.look_at_face", "act.curious")), 0, "CASE ok sip-of-water")
     expect("made-skills: a line nobody picked is bad", run(more=True), 1, "FAIL nothing-else")
 
 
@@ -4780,6 +4790,11 @@ def happened_talk_test():
         return int("FAIL happened-once" in printed), printed
     its_end = {"n": 2, "kind": "outcome", "at_us": int(12.02 * S), "ref": "fits-0", "went": {"who": "skills", "what": "say", "outcome": "did", "cause": "fits"}}
     expect("happened-once: a skill's line by its words and the skill's end, passes", skill(remark, its_end), 0, "PASS happened-once")
+    answer = {**words, "n": 1, "at_us": int(6.0 * S), "ref": "e-8-s1", "said": {"text": "It's Sunday.", "by": "lamp"}}
+    line, end_of_it = {**remark, "n": 2}, {**its_end, "n": 3}
+    expect("happened-once: an answer of the lamp's before it is no skill's words, passes", skill(answer, line, end_of_it), 0, "PASS happened-once")
+    expect("happened-once: and with that answer a skill's end told twice fails", skill(answer, line, end_of_it, {**end_of_it, "n": 4}), 1, "skills say did is there 2 time(s)")
+    expect("happened-once: and with that answer a skill's line told by nothing fails", skill(answer), 1, "FAIL happened-once")
     expect("happened-once: a skill's end told twice fails", skill(remark, its_end, {**its_end, "n": 3}), 1, "skills say did is there 2 time(s)")
     expect("happened-once: a talk told by nothing fails", run(), 1, "voice talk did is there 0 time(s)")
     expect("happened-once: words of long before it are not its own", run({**words, "at_us": int(6.0 * S)}, asked_by="work-2"), 1, "voice talk did is there 0 time(s)")

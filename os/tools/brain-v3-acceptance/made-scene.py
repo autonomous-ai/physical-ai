@@ -1060,11 +1060,15 @@ GOES_ON, CANT_WAIT = "Is that talk still going on?", "what the lamp means to say
 
 
 def note_of(skill):
-    """The first words of what `skill` asks the talk to say, and which of its kinds that is, if it has several."""
+    """The first words of what `skill` asks the talk to say, which of its kinds that is, if it has several, and what else is to come of it,
+    as the thinking is told of a part of it."""
     with open(os.path.join(SKILLS, skill, "skill.toml"), "rb") as page:
-        step = next(step for step in tomllib.load(page)["do"] if "say" in step)
-    say = step["say"]
-    return (say if isinstance(say, str) else say["note"])[:60], step.get("on")
+        steps = tomllib.load(page)["do"]
+    step = next(step for step in steps if "say" in step)
+    say, its = step["say"], [other for other in steps if other.get("on") == step.get("on")]
+    # Each step by itself: getting up is a look and a gesture, and the look alone is half of it.
+    parts = [told for key, told in (("body", "movement"), ("light", "light")) for other in its if key in other]
+    return (say if isinstance(say, str) else say["note"])[:60], step.get("on"), parts
 
 
 # How `pai-thought` tells a line that was for another person (`Stream::addressed_to`); `run-scene-test.py` reads it there.
@@ -1073,14 +1077,19 @@ TO_SOMEBODY_ELSE = "said to somebody else"
 
 def skills(draw):
     """Five skills that the thinking picks by itself, each for something he said that was not for the lamp. Twelve skills, so three numbers
-    play each at least once. Somebody else comes in for one of them, and he is up from his chair for another."""
+    play each at least once. Somebody else comes in for one of them, and he is up from his chair for another. In every second number he has
+    asked the lamp something first: what a call leaves behind must not take a skill's movement (37 of 50 were lost to it)."""
     names = list(FITS)
     picked = [names[(FITS_EACH * (draw.number - 1) + k) % len(names)] for k in range(FITS_EACH)]
     draw.shuffle(picked)
     company, up = draw.sample(range(1, FITS_EACH), 2)
     events, turns, thoughts, cases, now = [(4, "arrive"), (7, "sit"), (9, "look away")], [], [], [], 16.0
+    talked = draw.number % 2 == 0
+    if talked:
+        events.append((12, "say Hey Lamp, what day is it?"))
+        now = 32.0
     for k, skill in enumerate(picked):
-        note, kind = note_of(skill)
+        note, kind, parts = note_of(skill)
         if k == company:
             events += [(now - 5, "another arrives"), (now + 18, "another leaves")]
         if k == up:
@@ -1095,18 +1104,22 @@ def skills(draw):
         if kind:
             thoughts.append({"first": f"You are about to use one of your skills, {skill}", "whole": True, "first_ms": 400, "say": kind})
         line = f"This is the line of {skill.replace('-', ' ')}."
-        # For the talk alone: the questions before its words tell the note too, and one of them may come first.
-        turns.append({"first": "You are Lamp: a desk lamp", "when": note, "first_ms": 400, "say": line})
-        cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line,
-                      "with": "somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk"})
+        # Only where it is worded: what the talk asks itself about it first has the note in it too, and would spend the line.
+        turns.append({"when": f"What to say: {note}", "first_ms": 400, "say": line})
+        cases.append({"skill": skill, "words": FITS[skill], "note": note, "line": line, "parts": parts,
+                      "with": ("somebody else there" if k == company else "up from the chair" if k == up else "alone at the desk")
+                      + (", after a talk with the lamp" if talked else "")})
         now += draw.choice((26, 29, 32))
     # One last thing he says, for which there is no skill: by then the question tells when each was done.
     events += [(now, f"talk {at(now + 2.5)}"), (now + 2, "say where did I put that pen"), (now + 14, "end")]
     calm = ("seeing: someone at the desk\nlistening: nothing\nthe people: one\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
             "habits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing")
     # Before words of its own beside a talk the lamp asks whether that talk still goes on (`mind/src/guest.md`): his was one line, and it is over.
-    over = {"first": "You are given what was said last in a room", "again": True, "first_ms": 200, "say": "no"}
-    return events, turns + [over, {"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
+    # And whether somebody may be hurt, whether it said the same before, and whether it can't wait (`asked_before.rs`, `guest.rs`): none of it.
+    asked = [{"first": question, "again": True, "first_ms": 200, "say": answer} for question, answer in (
+        ("You are given what was said last in a room", "no"), ("May somebody there be hurt, ill, frightened", "no"),
+        ("Write what that is about, in one or two words", "this: no"), (CANT_WAIT, "no"))]
+    return events, asked + turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases, None, thoughts + [
         {"again": True, "first_ms": 300, "every_ms": 5, "say": calm}]
 
 

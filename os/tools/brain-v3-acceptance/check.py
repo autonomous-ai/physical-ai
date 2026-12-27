@@ -662,8 +662,9 @@ def happened_once(messages, report):
     refs = lambda listed, kind: {e.get("ref") for e in listed.get("entries") or [] if e.get("kind") == kind}
     both = {ref for _, listed in lists for ref in refs(listed, "outcome") & refs(listed, "said")}
     went = [ref for ref, _ in of("outcome", "went") if ref in both or ref not in {r for r, _ in said}]
-    # A skill's words name no ask: they are known by the skill, a reminder's by what the voice calls it.
-    by_skill = lambda p, s: p.get("who") == "skills" and (s.get("app") or "") == str(p.get("what")).partition(".")[2] or (
+    # A skill's words name no ask: they are known by the skill, a reminder's by what the voice calls it. An answer of the lamp's names
+    # no skill, and an end that names none (`say` alone) isn't found by it.
+    by_skill = lambda p, s: p.get("who") == "skills" and bool(s.get("app")) and s["app"] == str(p.get("what")).partition(".")[2] or (
         p.get("what") == "say.reminders" and s.get("own") == "reminder")
     # What the lamp did is the act, never its pieces, whose ends carry the act's id as their `cause` (contract 0.197).
     acts = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("kind") == "act"}
@@ -6967,7 +6968,20 @@ def scene_made_skills(messages, report, args, requests):
                         if "last run " in told else "you last did it" in told)
         if not ran:
             wrong.append("the last question doesn't tell that it was done" if told else "the question doesn't offer it")
-        one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done")
+        # Its movement and its light, as its file has them: done by the body and the light themselves. What the skill tells of
+        # them isn't enough: it told of moves nobody had made.
+        run = {pick.payload.get("id") for pick in picks}
+        steps = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("from") == "skill" and m.payload.get("cause") in run}
+        ends = [(str(m.payload.get("what")), m.payload.get("status")) for m in on(messages, "act/progress") if m.payload.get("id") in steps]
+        parts = case.get("parts", [])
+        for part in sorted(set(parts)):
+            its = ("light",) if part == "light" else ("move", "act")
+            how = [status for what, status in ends if what.split(".")[0] in its]
+            if "done" not in how:
+                wrong.append(f"its {part} was never made: {how or 'not asked for'}")
+            elif how.count("done") < parts.count(part):
+                wrong.append(f"{how.count('done')} of its {parts.count(part)} times {part} was made")
+        one_case(report, skill, wrong, f"{case['with']}: said once, {took or 0:.1f} s after his words, and the question tells it was done; {', '.join(f'{what} {status}' for what, status in ends) or 'no movement'}")
     more = [m for m in said if id(m) not in own]
     report.check(not more, "nothing-else", "no other skill said anything" if not more else f"{len(more)} more line(s) of a skill ({ns(more)})")
 
