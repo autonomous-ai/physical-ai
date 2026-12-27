@@ -54,6 +54,10 @@ pub struct Happened {
     /// When it began to be so, never after `at_us`: a line's first word; for an act, when it was
     /// asked for, which for words is before their first sound.
     pub since_us: u64,
+    /// Of `facing` and `facing_away`: since when the eyes can't tell any more whether it is still so (contract 0.509).
+    /// It stays with somebody who left the picture unseen. Gone once they can tell again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsure_us: Option<u64>,
     /// What it is about: a line for `heard` and `judged`, an ask for `said` and `outcome`, else as
     /// on `world/events`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -288,6 +292,11 @@ impl Happened {
         }
         if self.since_us > self.at_us {
             return invalid("since_us is after at_us".into());
+        }
+        if let Some(unsure_us) = self.unsure_us
+            && (!matches!(self.kind, K::Facing | K::FacingAway) || unsure_us < self.since_us)
+        {
+            return invalid("unsure_us is of a turn, and comes after it".into());
         }
         if self.kind.is_speech_edge() {
             return invalid(format!("{:?} is how a line was spoken", self.kind));

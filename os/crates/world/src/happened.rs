@@ -60,6 +60,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         kind,
         at_us,
         since_us: since_us.min(at_us),
+        unsure_us: None,
         r#ref: reference,
         face: None,
         person: None,
@@ -154,6 +155,20 @@ impl List {
             person,
             ..entry(kind, at_us, since_us, reference)
         });
+    }
+
+    /// Whether the eyes can tell at `at_us` which way `track` is turned: their last turn says since when they can't. Who leaves
+    /// the picture then keeps it, as nobody can ask the eyes about them any more.
+    pub(crate) fn can_tell(&mut self, track: &str, can: bool, at_us: u64) {
+        let turn = (self.entries.iter_mut().chain(&mut self.new)).rfind(|told| {
+            matches!(
+                told.kind,
+                WorldEventKind::Facing | WorldEventKind::FacingAway
+            ) && told.r#ref.as_deref() == Some(track)
+        });
+        if let Some(turn) = turn {
+            turn.unsure_us = (!can).then(|| turn.unsure_us.unwrap_or(at_us.max(turn.since_us)));
+        }
     }
 
     /// A line that is over, and who said it when that is known, or that nobody in view did (`unseen`). The

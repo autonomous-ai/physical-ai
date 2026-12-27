@@ -1446,6 +1446,38 @@ fn a_face_that_comes_turns_and_moves_back_is_told_once_each_and_a_flicker_never(
     assert_eq!(seen(&mut run, T0 + 14 * S, &[]), []);
 }
 
+/// The newest turn in the list, as the readers are told it.
+fn last_turn(run: &mut Replay, at_us: u64) -> Option<pai_msgs::Happened> {
+    use WorldEventKind::{Facing, FacingAway};
+    let list = run.world.view(at_us, false).happened?;
+    list.check().unwrap();
+    let mut turns = list.entries.into_iter().rev();
+    turns.find(|told| matches!(told.kind, Facing | FacingAway))
+}
+
+/// Who leaves the picture keeps in their last turn that the eyes couldn't tell at the end; seen plainly until then, it says
+/// nothing of the kind (Rooms 16 and Reviewer 4, 27 Dec).
+#[test]
+fn who_leaves_keeps_whether_the_eyes_could_tell() {
+    for (dark, unsure) in [(true, Some(T0 + 4 * S)), (false, None)] {
+        let mut run = Replay::new();
+        for at in 0..8 {
+            let mut face = face_json("f1", 0.3, true, None);
+            face["facing"] = json!(at >= 1);
+            if dark && at >= 4 {
+                face["facing"] = Value::Null;
+            }
+            let faces = if at < 6 { vec![face] } else { vec![] };
+            seen(&mut run, T0 + at * S, &faces);
+        }
+        let turn = last_turn(&mut run, T0 + 7 * S).expect("the turn at 1 s");
+        assert_eq!(
+            (turn.kind, turn.unsure_us),
+            (WorldEventKind::Facing, unsure)
+        );
+    }
+}
+
 /// In the dark, or with their head half out of the picture, the eyes can't tell where somebody looks. That is no turn away: what
 /// was told of them stays, and a new face isn't told as turned to anything.
 #[test]
@@ -1474,6 +1506,13 @@ fn a_face_nobody_can_tell_the_turn_of_is_not_turned_away() {
         let person = &run.world.view(T0 + at * S, false).people[0];
         let is = (person.facing, person.facing_unknown);
         assert_eq!(is, (facing == json!(true), facing.is_null()), "at {at} s");
+        // The last turn told says since when they can't tell, and no longer once they can.
+        let unsure = last_turn(&mut run, T0 + at * S).and_then(|turn| turn.unsure_us);
+        assert_eq!(
+            unsure,
+            matches!(at, 4 | 6).then_some(T0 + 4 * S),
+            "at {at} s"
+        );
     }
     told.retain(|(_, kind)| matches!(kind, Kind::Facing | Kind::FacingAway));
     assert_eq!(told, [(3, Kind::Facing), (8, Kind::FacingAway)]);

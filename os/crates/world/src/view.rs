@@ -2228,6 +2228,10 @@ impl World {
             });
             self.grown.event_since(kind, now_us, about, since, face);
         }
+        for person in &view.people {
+            let can = !person.facing_unknown;
+            (self.grown.happened).can_tell(&person.track, can, now_us);
+        }
         // Last: a change seen in this look is news in it, and has happened.
         self.grown.ready_since = ready_us;
         view.news = self.grown.news(now_us);

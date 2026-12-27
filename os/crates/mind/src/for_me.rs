@@ -293,11 +293,8 @@ impl Heard {
             });
             let began_us = line.start_us.saturating_sub(FACED_BEFORE_US);
             let them = world.people.iter().find(|person| person.track == *track);
-            // What was told of them earlier isn't how they stand now, where the eyes can't tell any more. Nor of somebody who
-            // has left the picture: nobody knows whether they were seen until then (Rooms 16, 27 Dec).
-            let last = last.filter(|entry| {
-                entry.since_us >= began_us || them.is_some_and(|person| !person.facing_unknown)
-            });
+            // How they stood as they began, if the eyes could tell it until then: `pai-world` says since when they can't.
+            let last = last.filter(|entry| entry.unsure_us.is_none_or(|unsure| unsure >= began_us));
             match last.map(|entry| (entry.kind, entry.since_us >= began_us)) {
                 Some((WorldEventKind::Facing, true)) => Some(Turned::AsTheyBegan),
                 Some((WorldEventKind::Facing, false)) => Some(Turned::Already),
@@ -1234,32 +1231,40 @@ mod tests {
                 (None, voice("f7"))
             );
         }
-        // The eyes can't tell: nothing is said of it, and least of all that they are turned away. Only a turn they saw as
-        // the line began still counts.
+        // The eyes can't tell any more since `unsure`: nothing is said of an older turn, and least of all that they are turned
+        // away. The same of somebody who has left the picture by the end of the line. Seen plainly until they left, or until
+        // they had begun, it is told as ever.
+        let unsure = |mut turn: serde_json::Value, at: u64| {
+            turn["unsure_us"] = (at * S).into();
+            turn
+        };
         for (entries, turned) in [
             (vec![], None),
-            (vec![turn("facing", 50)], None),
-            (vec![turn("facing_away", 50)], None),
-            (vec![turn("facing", 100)], Some(Turned::AsTheyBegan)),
+            (vec![unsure(turn("facing", 50), 60)], None),
+            (vec![unsure(turn("facing_away", 50), 60)], None),
+            (vec![unsure(turn("facing", 50), 101)], Some(Turned::Already)),
+            (
+                vec![unsure(turn("facing", 100), 101)],
+                Some(Turned::AsTheyBegan),
+            ),
         ] {
-            let mut world = world(look(1), entries.into());
-            world.people[0].facing = false;
-            world.people[0].facing_unknown = true;
-            let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
-            assert_eq!(heard.turned, turned);
-            assert!(!told(&heard).contains("turned away"));
+            for gone in [false, true] {
+                let mut world = world(look(usize::from(!gone)), entries.clone().into());
+                world.people[0].facing = false;
+                world.people[0].facing_unknown = true;
+                if gone {
+                    world.people.clear();
+                }
+                let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
+                assert_eq!(heard.turned, turned, "gone: {gone}");
+                assert!(!told(&heard).contains("turned away"));
+            }
         }
-        // They left the picture as they ended: only the turn seen as the line began is still so.
-        for (entries, turned) in [
-            (vec![], None),
-            (vec![turn("facing", 50)], None),
-            (vec![turn("facing_away", 50)], None),
-            (vec![turn("facing", 100)], Some(Turned::AsTheyBegan)),
-        ] {
-            let mut world = world(look(0), entries.into());
+        for (kind, turned) in [("facing", Turned::Already), ("facing_away", Turned::Away)] {
+            let mut world = world(look(0), serde_json::json!([turn(kind, 50)]));
             world.people.clear();
             let heard = Heard::of(&line(Some("f1")), 102 * S, &world).unwrap();
-            assert_eq!((heard.turned, heard.who), (turned, voice("f1")));
+            assert_eq!(heard.turned, Some(turned), "seen plainly, then gone");
         }
         // "Can't tell", "turned away" and "facing you" are three things to the judge, and one put right into another while it
         // still thinks is asked about anew.

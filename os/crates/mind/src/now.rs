@@ -10,7 +10,7 @@ pub fn dust_comparison(times: f64) -> String {
     format!("about {times:.1} times the {mark} µg/m³ mark")
 }
 
-/// What no eye saw is told to neither model: of somebody the eyes can't judge, `facing` is false in the world (contract 0.507),
+/// What no eye saw is told to neither model: of somebody the eyes can't judge, `facing` is false in the world (contract 0.509),
 /// which reads as turned away. Both fields go together, and the count of who faces the lamp with them, as it isn't one then.
 pub fn facing_for_model(picture: &mut serde_json::Map<String, Value>) {
     let people = picture.get_mut("people").and_then(Value::as_array_mut);

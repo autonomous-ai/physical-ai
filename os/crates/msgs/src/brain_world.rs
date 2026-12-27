@@ -61,7 +61,7 @@ pub struct WorldPerson {
     pub near: bool,
     /// Turned to the lamp.
     pub facing: bool,
-    /// The eyes can't tell which way they are turned (contract 0.507): `facing` is false then, as of one turned away, and
+    /// The eyes can't tell which way they are turned (contract 0.509): `facing` is false then, as of one turned away, and
     /// nobody is to take it for that.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub facing_unknown: bool,
