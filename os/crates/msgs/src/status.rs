@@ -113,11 +113,16 @@ pub fn settings(
     volume: Option<&SpeakerVolume>,
     language: Option<&SetupLanguage>,
     voice: Option<&SetupVoice>,
-    camera: bool,
+    camera: impl Into<Option<bool>>,
     consents: Option<&ConsentState>,
 ) -> Value {
-    let mut told = json!({"ok": true, "camera": if camera { "open" } else { "shut" }});
+    let mut told = json!({"ok": true});
     let mut away = Vec::new();
+    if let Some(open) = camera.into() {
+        told["camera"] = json!(if open { "open" } else { "shut" });
+    } else {
+        away.push("camera");
+    }
     match volume.filter(|volume| volume.check().is_ok()) {
         Some(volume) => told["volume"] = json!(volume.volume),
         None => away.push("volume"),
@@ -273,6 +278,13 @@ mod tests {
             json!({"ok": true, "camera": "open", "not_known_just_now": ["volume", "language", "voice",
                 "may_notice_what_people_do", "may_read_faces"]})
         );
+    }
+
+    #[test]
+    fn an_absent_camera_report_is_not_a_shut_camera() {
+        let out = settings(None, None, None, None, None);
+        assert!(out.get("camera").is_none());
+        assert_eq!(out["not_known_just_now"][0], "camera");
     }
 
     #[test]

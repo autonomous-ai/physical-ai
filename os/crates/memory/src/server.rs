@@ -463,15 +463,32 @@ impl Server {
 
     /// Say on `memory/pages` how often each of the pages was written ([`crate::pages::tell`]), on
     /// the bus at `root`, on the host's clock as every ask of a page is. It ends with the server.
-    pub fn telling_pages(&self, root: &Path, log: fn(&str)) -> io::Result<()> {
-        if let Some(pages) = &self.pages {
-            crate::pages::tell(
-                &pai_bus::Bus::new(root)?,
-                Arc::clone(pages),
-                Arc::clone(&self.stop),
-                log,
-            )?;
-        }
+    pub fn telling_pages(
+        &self,
+        root: &Path,
+        clock: crate::ahead::Clock,
+        days: u32,
+        guests_only: bool,
+        log: fn(&str),
+    ) -> io::Result<()> {
+        let keeps = pai_msgs::MemoryKeeps {
+            days: std::num::NonZeroU32::new(days).ok_or(io::ErrorKind::InvalidInput)?,
+            guests_only,
+            pictures: self.pages.is_some(),
+            trace_hours: if self.record.is_some() {
+                crate::day_record::HOURS
+            } else {
+                0
+            },
+        };
+        crate::pages::tell(
+            &pai_bus::Bus::new(root)?,
+            self.pages.clone(),
+            Arc::clone(&self.stop),
+            log,
+            clock,
+            keeps,
+        )?;
         Ok(())
     }
 

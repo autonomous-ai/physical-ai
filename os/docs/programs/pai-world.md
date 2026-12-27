@@ -66,6 +66,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `light/state` | – | – |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `memory/keeps` | kept | `pai-memory` |
 | `mind/decision` | event | `pai-mind` |
 | `mind/moment` (the design's; not seen in the code) | – | by the design, not seen in the code: `pai-skills` |
 | `mind/state` | kept | `pai-thought` |

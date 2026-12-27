@@ -1384,8 +1384,12 @@ impl Senses for BusSenses {
     }
 
     fn set_now(&self) -> Vec<(&'static str, bool)> {
-        let looks =
-            (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);
+        let looks = self.consents().and_then(|yes| {
+            // This setting changes both permissions. When they differ, the
+            // owner of each says how it stands, without a combined answer.
+            (yes.seen_activity.allowed == yes.face_expressions.allowed)
+                .then_some(yes.seen_activity.allowed)
+        });
         let reports = (self.kept::<pai_msgs::ReportsState>(pai_msgs::ReportsState::TOPIC))
             .map(|state| state.share);
         [
@@ -1643,7 +1647,9 @@ impl Senses for BusSenses {
                 self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
                 self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
                 self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
-                self.open(),
+                crate::keeping::now(self.world().as_ref(), crate::clock::now_us())
+                    .camera
+                    .map(|v| v.value),
                 self.consents().as_ref(),
             ),
             status::COMPUTER => self

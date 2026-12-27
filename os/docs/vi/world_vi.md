@@ -19,6 +19,10 @@ cử động gì. Unit sản phẩm khởi động nó sau khi thiết lập.
  ears/classes ─────────┘                         └─► "điều tôi biết lúc này" của giọng nói (công tắc riêng)
 ```
 
+## Những gì đèn lưu
+
+`signals.sensing` phân biệt quyền sử dụng với trạng thái mở thực tế của micrô và camera. Nó chuyển tiếp cài đặt lưu trữ đang dùng và thời điểm gốc của từng thông tin ([0.438](../contract/0.438.md)). Chỉ thông tin còn hiệu lực mới cho biết thiết bị đã đóng. Thiếu thông tin không cấp quyền.
+
 ## Nội dung
 
 `world/state` là một `WorldState` (`crates/msgs/src/world.rs`), giữ làm giá

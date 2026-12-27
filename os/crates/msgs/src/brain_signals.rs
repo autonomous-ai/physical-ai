@@ -84,6 +84,9 @@ pub struct WorldSignals {
     pub due: Option<ScheduleNotice>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<VoiceMute>,
+    /// What the owners last reported, including their original clocks.
+    #[serde(default, skip_serializing_if = "SenseFacts::empty")]
+    pub sensing: SenseFacts,
     /// The camera may be open now: only while the gate says so (`gate/senses`).
     #[serde(default)]
     pub camera: bool,
@@ -146,6 +149,72 @@ pub struct WorldTalk {
     /// [`crate::TalkState::forgot_us`], of an answer whose words are here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forgot_us: Option<u64>,
+}
+
+/// The original stamp survives a fresh world snapshot, so an old report
+/// cannot outlive its source while the talk prepares a question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Observed<T> {
+    pub at_us: u64,
+    pub value: T,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SenseFacts {
+    pub gate: Option<Observed<bool>>,
+    pub watching: Option<Observed<bool>>,
+    pub microphone: Option<Observed<bool>>,
+    pub room_mic: Option<Observed<bool>>,
+    pub camera: Option<Observed<bool>>,
+    pub keeps: Option<Observed<crate::MemoryKeeps>>,
+}
+
+impl SenseFacts {
+    fn empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn at(mut self, now_us: u64) -> Self {
+        let fresh = |at, life: std::time::Duration| {
+            now_us
+                .checked_sub(at)
+                .is_some_and(|age| u128::from(age) < life.as_micros())
+        };
+        self.gate = self
+            .gate
+            .filter(|v| fresh(v.at_us, crate::GateSenses::LASTS));
+        self.watching = self
+            .watching
+            .filter(|v| fresh(v.at_us, crate::ConsentState::LASTS));
+        for field in [&mut self.microphone, &mut self.room_mic, &mut self.camera] {
+            *field = field.filter(|v| fresh(v.at_us, crate::Diagnostic::FRESH));
+        }
+        self.keeps = self
+            .keeps
+            .filter(|v| fresh(v.at_us, crate::MemoryKeeps::LASTS));
+        self
+    }
+
+    /// The same fresh facts repeated are no change in the room.
+    pub fn without_stamps(mut self) -> Self {
+        for v in [
+            &mut self.gate,
+            &mut self.watching,
+            &mut self.microphone,
+            &mut self.room_mic,
+            &mut self.camera,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            v.at_us = 0;
+        }
+        if let Some(v) = &mut self.keeps {
+            v.at_us = 0;
+        }
+        self
+    }
 }
 
 /// A message that has no time of its own, and when it was said.

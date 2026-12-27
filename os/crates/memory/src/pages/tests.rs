@@ -918,7 +918,37 @@ fn a_changed_page_is_told_on_the_bus() {
         .subscribe_typed(MemoryPages::TOPIC, "test", MemoryPages::TYPE)
         .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
-    let telling = tell(&bus, Arc::clone(&pages), Arc::clone(&stop), |_| {}).unwrap();
+    let keeps = pai_msgs::MemoryKeeps {
+        days: 30_u32.try_into().unwrap(),
+        guests_only: true,
+        pictures: true,
+        trace_hours: 0,
+    };
+    let mut policy = bus
+        .subscribe_typed(
+            pai_msgs::MemoryKeeps::TOPIC,
+            "test",
+            pai_msgs::MemoryKeeps::TYPE,
+        )
+        .unwrap();
+    let telling = tell(
+        &bus,
+        Some(Arc::clone(&pages)),
+        Arc::clone(&stop),
+        |_| {},
+        crate::ahead::Clock::Host,
+        keeps,
+    )
+    .unwrap();
+    assert_eq!(
+        policy
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .unwrap()
+            .parse::<pai_msgs::MemoryKeeps>()
+            .unwrap(),
+        keeps
+    );
     let next = |heard: &mut Subscriber| -> MemoryPages {
         heard
             .recv(Duration::from_secs(5))
