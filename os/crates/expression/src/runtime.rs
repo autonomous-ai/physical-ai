@@ -772,6 +772,25 @@ impl Service {
         }
         let mut felt_asks = Vec::new();
         if let Some((asks, held)) = self.mood.as_mut() {
+            let view = (self.engine.world())
+                .filter(|(at, _)| {
+                    Duration::from_micros(began.saturating_sub(*at)) <= WorldState::LASTS
+                })
+                .map(|(_, view)| view);
+            let around = crate::held::Around {
+                talks: self.engine.talks(began),
+                line: view.and_then(|view| {
+                    let line =
+                        crate::notice::call(view).or_else(|| crate::notice::line_for_it(view))?;
+                    let turn = view.signals.as_ref().and_then(|now| now.turn.as_ref());
+                    let its = turn.filter(|turn| turn.line == line);
+                    Some((line, its.map(|turn| turn.since_us)))
+                }),
+                someone: view
+                    .and_then(|view| view.here.as_ref())
+                    .map(|here| here.someone),
+            };
+            held.lives(around, began);
             held.tick(began);
             felt_asks = asks.take(held, began);
             let mood = held.mood();
@@ -1032,7 +1051,13 @@ impl Service {
             {
                 said.light = self.engine.person_light().cloned();
             }
-            let thinks = self.engine.thinks(at_us);
+            if let Some(said) = &mut said {
+                said.talks = self.engine.talks(at_us);
+            }
+            let speaks = self.engine.speaks(at_us);
+            let looks =
+                (said.as_ref()).is_some_and(|said| self.notice.looks_for_them(said, speaks));
+            let thinks = self.engine.thinks(at_us) || looks && self.engine.voice_rests(at_us);
             if let Some((begins, ask)) =
                 (self.notice).thinks(at_us, &self.clock, thinks, said.as_ref(), may)
             {
@@ -1058,6 +1083,7 @@ impl Service {
                         crate::notice::Why::Look => "a look",
                         crate::notice::Why::Heard => "a line heard",
                         crate::notice::Why::Called => "a call",
+                        crate::notice::Why::Waits => "work that waits for them",
                     },
                     ask.action.args["level"]
                 );

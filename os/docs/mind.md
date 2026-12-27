@@ -727,6 +727,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
   for that line (`Looked::ask`): without it "the gold price I haven't looked up yet" was said while that look was under way.
 - **The world is told of it** (0.315): `talk/state`'s `looking` has the line, since when and what for (0.417), from the call until what
   came is told or let go of. "Let me look" is an answer that is over, so without this the thinking took the question for its own.
+  `kept` (0.475) says that what came is there, and whoever asked is out of view with somebody else there, who isn't to hear it.
 - **The mind started again meanwhile** (`Mind::take_up`): the look is gone with the mind that began it, and "let me look" stays a
   promise. So the new one reads what its last `talk/state` said was looked up, and whoever asked hears
   `pai_msgs::TURN_LOST`, under the rules of this list. The question isn't kept, so it can't look by itself. A line whose

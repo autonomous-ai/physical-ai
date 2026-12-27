@@ -731,6 +731,10 @@ pub struct TalkLook {
     /// line are two looks. Absent of a line in a care turn, whose words are kept nowhere.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub what: Vec<String>,
+    /// What came is there, and is kept for whoever asked: they are out of view, and somebody else is there who isn't to
+    /// hear it (contract 0.475). Nothing goes on for that line until they are back.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
     /// The ask of `pai-act` to tell what came, once there is one: by it a mind that starts again finds
     /// whether they have heard it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
