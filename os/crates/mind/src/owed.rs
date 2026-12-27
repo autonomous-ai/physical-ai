@@ -270,8 +270,7 @@ enum Of {
     /// Nobody: a wish the lamp had kept and let go of, as maybe nobody had made it ([`crate::asked_for`]).
     Wish {
         at_us: u64,
-        /// Memory's id of who had said the line.
-        person: Option<String>,
+        wish: crate::asked_for::Of,
         /// What the talk had it kept with.
         args: Value,
     },
@@ -800,10 +799,10 @@ impl Of {
                 for_person: Some(id),
                 ..
             } => Some(id),
-            Self::Waiting { person }
-            | Self::Work { person, .. }
-            | Self::Refused { person, .. }
-            | Self::Wish { person, .. } => person.as_deref(),
+            Self::Waiting { person } | Self::Work { person, .. } | Self::Refused { person, .. } => {
+                person.as_deref()
+            }
+            Self::Wish { wish, .. } => wish.person.as_deref(),
             Self::Skill { who, .. } => Some(who),
             Self::Schedule | Self::Photo { .. } | Self::Seat(_) => None,
         }
@@ -2015,7 +2014,10 @@ impl Mind {
                     Of::Waiting { person }
                     | Of::Work { person, .. }
                     | Of::Refused { person, .. }
-                    | Of::Wish { person, .. },
+                    | Of::Wish {
+                        wish: crate::asked_for::Of { person, .. },
+                        ..
+                    },
                     To::One(asks),
                 ) => person.is_some() && person.as_deref() == asks,
                 (Of::Skill { who, .. }, To::One(asks)) => {
@@ -2078,8 +2080,8 @@ impl Mind {
             owed.sent_us = owed.begun_us;
             let asked = match &owed.of {
                 Of::Photo { face } => Some(crate::photo::asked(*face, id)),
-                Of::Wish { person, args, .. } => {
-                    Some(crate::asked_for::asked(args, person.as_deref(), id))
+                Of::Wish { wish, args, .. } => {
+                    Some(crate::asked_for::asked(args, wish.person.as_deref(), id))
                 }
                 Of::Skill {
                     waits, needs, who, ..
@@ -2548,20 +2550,23 @@ impl Mind {
         }
     }
 
-    /// The wish `kept` for `line` was let go of, as maybe nobody had made it: they are owed the question whether they did.
-    pub(crate) fn owe_whether_meant(
-        &self,
-        line: &str,
-        kept: &str,
-        person: Option<String>,
-        args: Value,
-    ) {
+    /// They have said `wish` again: it isn't asked about any more. Whether it was to be.
+    pub(crate) fn owes_no_more(&self, wish: &crate::asked_for::Of) -> bool {
+        self.owed.lock().is_ok_and(|mut owed| {
+            let before = owed.len();
+            owed.retain(|one| !matches!(&one.of, Of::Wish { wish: of, .. } if of == wish));
+            owed.len() < before
+        })
+    }
+
+    /// The `wish` kept for `line` was let go of, as maybe nobody had made it: they are owed the question whether they did.
+    pub(crate) fn owe_whether_meant(&self, line: &str, wish: crate::asked_for::Of, args: Value) {
+        let item = json!({"kind": WISH, "text": wish.kept});
         let of = Of::Wish {
             at_us: clock::now_us(),
-            person,
+            wish,
             args,
         };
-        let item = json!({"kind": WISH, "text": kept});
         if let Ok(mut owed) = self.owed.lock() {
             owed.push(Owed::new(of, format!("meant-{line}-"), item));
         }
@@ -4034,7 +4039,11 @@ mod tests {
         const QUESTION: &str = "I took it that I should stay quiet. Did you mean me, from now on?";
         let (room, mind, model) = lamp(vec![Turn::says(&[QUESTION])]);
         let args = json!({"text": "Stay quiet."});
-        let owe = || mind.owe_whether_meant("l-1", "Stay quiet.", Some(ANA.into()), args.clone());
+        let wish = crate::asked_for::Of {
+            person: Some(ANA.into()),
+            kept: "Stay quiet.".into(),
+        };
+        let owe = || mind.owe_whether_meant("l-1", wish.clone(), args.clone());
         owe();
         *room.world.lock().unwrap() = json!({"people": [{"person": BO}]});
         mind.whether_meant();

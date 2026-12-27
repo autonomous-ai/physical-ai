@@ -27252,6 +27252,58 @@ async fn a_wish_nobody_made_is_taken_back_and_they_are_asked() {
     }
 }
 
+/// They say it again while the first line's question is open, or before the lamp has asked them: the no to the first line
+/// takes nothing back, and nobody is asked whether they meant it (Reviewer 4 on #13006, 28 Dec).
+#[tokio::test]
+async fn a_wish_said_again_is_in_doubt_no_more() {
+    let wish = json!({"text": "Speak only when asked."});
+    let call = || Turn::says(&[]).calling(acts::FROM_NOW_ON, wish.clone());
+    let kept = |existing: bool| Ok(json!({"ok": true, "id": 1, "existing": existing}));
+    for owed_already in [false, true] {
+        let stage = Stage::default()
+            .answering(acts::MEMORY_REMEMBER, kept(false))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+        let okay = || Turn::says(&["Okay."]);
+        let (mind, _, _, stage) = remembering(vec![call(), okay(), call(), okay()], stage);
+        let slow = Turn::says(&["no"]).every(Duration::from_millis(400));
+        let first = [Turn::says(&["1 stands"]), slow];
+        let second = [Turn::says(&["1 stands"]), Turn::says(&["yes"])];
+        let judge = match owed_already {
+            false => first.into_iter().chain(second).collect(),
+            true => second.into_iter().collect(),
+        };
+        mind.thinks_first_with(Scripted::new(judge));
+        if owed_already {
+            let of = asked_for::Of {
+                person: Some(ANA.into()),
+                kept: "Speak only when asked.".into(),
+            };
+            mind.owe_whether_meant("l-0", of, wish.clone());
+        } else {
+            mind.heard_so("l-1", "Just now, somebody said: \"Mostly quiet.\"".into());
+            hear(&mind, from("7", "Mostly quiet.")).await;
+            let again = kept(true);
+            (stage.replies.lock().unwrap()).insert(acts::MEMORY_REMEMBER.name, again);
+        }
+        mind.heard_so("l-2", "Just now, voice A said: \"Lamp, be quiet.\"".into());
+        let again = Line {
+            line: "l-2".into(),
+            ..from("7", "Lamp, speak only when I ask you.")
+        };
+        hear(&mind, again).await;
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let asked = stage.asked();
+        assert!(
+            asked
+                .iter()
+                .all(|(of, ..)| *of == acts::MEMORY_REMEMBER.name),
+            "{owed_already}: {asked:?}"
+        );
+        let owed = mind.owed_note("l-3", crate::timers::To::One(Some(ANA)));
+        assert!(owed.is_none(), "{owed_already}: {owed:?}");
+    }
+}
+
 /// Asked whether they had meant it, their yes keeps the wish, and nobody asks a second time whether they had.
 #[tokio::test]
 async fn their_yes_keeps_the_wish_they_were_asked_about() {

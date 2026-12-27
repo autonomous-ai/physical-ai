@@ -11,6 +11,8 @@
 //! - **On a no the wish is taken back, and they are owed a question** ([`crate::owed`]): whether they meant the lamp. It is
 //!   said when it is its turn, as any news is, and their yes keeps the wish again, this time unasked. Where the
 //!   question brings no word it is the same: a question too many costs less than what holds for good and nobody asked for.
+//! - **Said again meanwhile,** a wish is in doubt no more: only the newest line's own question counts, and nothing is owed of the
+//!   one before it. Else the no to a line badly heard would take what they plainly asked for a moment later.
 //! - **Not asked about:** one that takes another's place, as with it the older one would be gone; one between the two of them,
 //!   which isn't said aloud again; and where there was no sound to mishear, a line typed or a program's note.
 use crate::acts::{self, NOT_ANY_MORE};
@@ -32,15 +34,27 @@ struct AsTold {
     forgot_us: u64,
 }
 
-/// The newest lines, the last one last.
+/// A wish as memory has it, and whose it is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Of {
+    pub person: Option<String>,
+    pub kept: String,
+}
+
 #[derive(Default)]
-pub(crate) struct Heard(Mutex<VecDeque<AsTold>>);
+pub(crate) struct Heard {
+    /// The newest lines, the last one last.
+    lines: Mutex<VecDeque<AsTold>>,
+    /// The wishes whose question is still open, each with the line that asked it. The newest line of a wish takes the place of
+    /// one before it.
+    asking: Mutex<Vec<(Of, String)>>,
+}
 
 impl Mind {
     /// `line` is over, and this is what the judge is `told` of it.
     pub(crate) fn heard_so(&self, line: &str, told: String) {
         let forgot_us = self.senses.forgot_us();
-        if let Ok(mut heard) = self.heard.0.lock() {
+        if let Ok(mut heard) = self.heard.lines.lock() {
             heard.retain(|one| one.line != line && one.forgot_us == forgot_us);
             heard.push_back(AsTold {
                 line: line.to_owned(),
@@ -55,7 +69,7 @@ impl Mind {
 
     pub(crate) fn how_heard(&self, line: &str) -> Option<String> {
         let forgot_us = self.senses.forgot_us();
-        let heard = self.heard.0.lock().ok()?;
+        let heard = self.heard.lines.lock().ok()?;
         let one = heard.iter().find(|one| one.line == line)?;
         (one.forgot_us == forgot_us).then(|| one.told.clone())
     }
@@ -69,26 +83,33 @@ impl Mind {
         result: &Value,
         answer: &Answer,
     ) {
-        let args = &call.args;
-        let kept = result["now"].as_str().map(str::to_owned);
-        let (Some(kept), Some(mind), None) = (kept, self.me.upgrade(), answer.whose_yes(call))
-        else {
+        let (Some(kept), Some(mind)) = (result["now"].as_str(), self.me.upgrade()) else {
             return;
         };
-        let already = result["effect"] == json!(pai_msgs::Effect::Already);
+        let args = &call.args;
+        let wish = Of {
+            person: self.who_said(answer, call).await,
+            kept: kept.to_owned(),
+        };
+        // Said again, or their yes: what was still in doubt of it isn't any more, and this line's own question counts.
+        let in_doubt = self.said_again(&wish);
+        let stood = result["effect"] == json!(pai_msgs::Effect::Already) && !in_doubt;
+        let changes = call.name != acts::FROM_NOW_ON || !args["number"].is_null();
+        if stood || changes || answer.whose_yes(call).is_some() {
+            return;
+        }
         let of = answer.several.asked(call).ok().flatten();
         let of = of.map_or(line, |(one, _)| one.line.as_str()).to_owned();
         let (Some(told), Some(model)) = (self.how_heard(&of), self.thinks_first.get()) else {
             return;
         };
-        if already || call.name != acts::FROM_NOW_ON || !args["number"].is_null() {
-            return;
-        }
         let model = Arc::clone(model);
-        let words = format!("{told}\nYou are about to keep: {}", for_me::quoted(&kept));
+        let words = format!("{told}\nYou are about to keep: {}", for_me::quoted(kept));
         let ask = Ask::line(QUESTION.trim_end(), &words, Vec::new());
         let ask = ask.of("whether they asked for what it keeps", A_WORD);
-        let person = self.who_said(answer, call).await;
+        if let Ok(mut asking) = self.heard.asking.lock() {
+            asking.push((wish.clone(), line.to_owned()));
+        }
         let (line, forgot_us) = (line.to_owned(), self.senses.forgot_us());
         let mut args = args.clone();
         if let Some(args) = args.as_object_mut() {
@@ -107,18 +128,34 @@ impl Mind {
             };
             let ms = began.elapsed().as_millis();
             eprintln!("pai-mind: line {line}: a wish it kept: {came} ({ms} ms)");
-            if came != "they asked for it" && mind.senses.forgot_us() == forgot_us {
-                mind.let_go_of_wish(&line, &kept, person, args).await;
+            // Not once they have said it again.
+            let counts = mind.heard.asking.lock().is_ok_and(|mut asking| {
+                let before = asking.len();
+                asking.retain(|(of, by)| (of, by) != (&wish, &line));
+                asking.len() < before
+            });
+            if counts && came != "they asked for it" && mind.senses.forgot_us() == forgot_us {
+                mind.let_go_of_wish(&line, wish, args).await;
             }
         });
     }
 
-    /// Takes back the wish `kept`, which nobody seems to have asked for, and owes them the question.
-    async fn let_go_of_wish(&self, line: &str, kept: &str, person: Option<String>, args: Value) {
-        let page = self.remembered(person.clone()).await;
-        let wishes = page.takes_back(person.as_deref());
+    /// Lets go of what is still in doubt of a wish: its question and what they are owed of it. Whether there was any.
+    fn said_again(&self, wish: &Of) -> bool {
+        let asking = self.heard.asking.lock().is_ok_and(|mut asking| {
+            let before = asking.len();
+            asking.retain(|(of, _)| of != wish);
+            asking.len() < before
+        });
+        self.owes_no_more(wish) || asking
+    }
+
+    /// Takes back the wish `of`, which nobody seems to have asked for, and owes them the question.
+    async fn let_go_of_wish(&self, line: &str, of: Of, args: Value) {
+        let page = self.remembered(of.person.clone()).await;
+        let wishes = page.takes_back(of.person.as_deref());
         // The newest with these words: memory tells its list after each change.
-        let Some(wish) = wishes.into_iter().rfind(|wish| wish.text == kept) else {
+        let Some(wish) = wishes.into_iter().rfind(|wish| wish.text == of.kept) else {
             eprintln!("pai-mind: line {line}: that wish is on no list, so it is left");
             return;
         };
@@ -140,7 +177,7 @@ impl Mind {
         if result["ok"] == true {
             let now_us = clock::now_us();
             (self.held).did(line, now_us, vec![(id, shown, result)]);
-            self.owe_whether_meant(line, kept, person, args);
+            self.owe_whether_meant(line, of, args);
         }
     }
 
