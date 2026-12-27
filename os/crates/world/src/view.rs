@@ -2094,10 +2094,10 @@ impl World {
             heard,
             seen,
             news: None,
-            // Not from when this program began: with the slide shut nobody watched.
-            watching_s: Some(
-                now_us.saturating_sub(self.grown.looks_since.unwrap_or(begun_at)) / 1_000_000,
-            ),
+            // Not from when this program began, nor while the eyes say nothing: nobody watches then.
+            watching_s: (self.grown.looks_since)
+                .filter(|_| (self.seen_here).is_some_and(|(at, _)| fresh(at, crate::PRESENCE_US)))
+                .map(|since| now_us.saturating_sub(since) / 1_000_000),
             zone: self.grown.zone.clone(),
             signals: Some(self.signals_at(now_us, begun_at)),
             happened: None,

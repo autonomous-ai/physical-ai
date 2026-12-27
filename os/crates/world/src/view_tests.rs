@@ -1371,8 +1371,8 @@ fn a_face_gone_and_a_call_are_told_by_their_age_alone() {
     assert_eq!(gone.face_ms_ago, Some(1_800_000));
     assert_eq!(gone.face_at, Some(WorldPlace { x: 0.9, y: 0.4 }));
     assert_eq!(later.heard.unwrap().called_ms_ago, Some(1_790_000));
-    // Before that, nothing is known: it says for how long it has watched.
-    assert_eq!(later.watching_s, Some(1_800));
+    // The eyes haven't said that they look (`room/presence`): nobody can say for how long.
+    assert_eq!(later.watching_s, None);
 }
 
 /// The eyes' faces said at `at`, and the picture looked at then.
@@ -7712,12 +7712,15 @@ fn a_chair_nobody_looked_at_was_not_empty() {
 fn it_has_watched_since_the_eyes_last_began_to_look() {
     let mut run = Replay::new();
     run.world.view(T0, false);
+    assert_eq!(run.world.view(T0 + 59 * S, false).watching_s, None);
     let mut watching = |s: u64| {
         run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
         run.world.view(T0 + s * S, false).watching_s
     };
     assert_eq!((60..=90).map(&mut watching).last(), Some(Some(30)));
     assert_eq!((3_700..=3_710).map(&mut watching).last(), Some(Some(10)));
+    let shut = run.world.view(T0 + 3_720 * S, false);
+    assert_eq!(shut.watching_s, None, "shut again: nobody watches now");
 }
 
 /// Somebody was here before the slide was shut for two hours. There as it opens, they are here, and nobody says that
