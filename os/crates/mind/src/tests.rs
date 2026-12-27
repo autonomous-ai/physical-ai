@@ -1968,7 +1968,7 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
         speaking.contains("They say \"Hey Lamp\" and nothing else. You turn to them: \"Yeah?\"")
     );
     // Asked what it can't find out, it says so, and doesn't hand the question back: "Want me to look again?", "Is
-    // there one near you?" ended 7 of 10 such answers (26 Dec). Nor is it told to speak of looking it up (the PM's
+    // there one near you?" ended 8 of 10 such answers (26 Dec). Nor is it told to speak of looking it up (the PM's
     // 19:31 on #12464: "I don't have a live weather source").
     assert!(speaking.contains("You: \"I couldn't find out what it's like out there.\""));
     assert!(!speaking.contains("have to look it up"));
