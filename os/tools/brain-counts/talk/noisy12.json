@@ -1,0 +1,698 @@
+[
+ {
+  "id": "noise-01-plain",
+  "row": "Without its name",
+  "kind": "tap plain",
+  "wav": "noisy/noise-01-plain.wav",
+  "lines": [
+   {
+    "voice": "libritts-0",
+    "words": "Could you pass me the blue bowl?",
+    "from": 500,
+    "to": 2311,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "The big one is still in the sink.",
+    "from": 2811,
+    "to": 4703,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "On the roads this morning, the east bridge is open again. Expect delays near the park.",
+    "from": 5125,
+    "to": 9885,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "How many teaspoons are in a tablespoon?",
+    "from": 6234,
+    "to": 8776,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "The little one will do.",
+    "from": 9276,
+    "to": 10344,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Here you go.",
+    "from": 10844,
+    "to": 11924,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: three teaspoons. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": false,
+  "request_ms": 6234,
+  "request_over_noise_db": 16
+ },
+ {
+  "id": "noise-02-called",
+  "row": "You ask something, and it answers",
+  "kind": "dishes called",
+  "wav": "noisy/noise-02-called.wav",
+  "lines": [
+   {
+    "voice": "libritts-3",
+    "words": "Did you pack the sandwiches?",
+    "from": 500,
+    "to": 2404,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Yes, there are six in each bag.",
+    "from": 2904,
+    "to": 4947,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "Is it going to rain tonight? Stay with us for the weekend forecast after the news.",
+    "from": 4965,
+    "to": 8953,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Hey Lamp, What's six times eight?",
+    "from": 5447,
+    "to": 7615,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Leave one bag for the kids.",
+    "from": 12953,
+    "to": 14916,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "I'll put it by the door.",
+    "from": 15416,
+    "to": 16669,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: forty-eight. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": true,
+  "request_ms": 6303,
+  "request_over_noise_db": 16
+ },
+ {
+  "id": "noise-03-called",
+  "row": "You ask something, and it answers",
+  "kind": "pan called",
+  "wav": "noisy/noise-03-called.wav",
+  "lines": [
+   {
+    "voice": "libritts-0",
+    "words": "Are the potatoes in yet?",
+    "from": 500,
+    "to": 2044,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "No, I'm waiting for the oil.",
+    "from": 2544,
+    "to": 4297,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "The library opens its summer reading room today. The first guest is a local author.",
+    "from": 4400,
+    "to": 8973,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Hey Lamp, What colour is a ripe lemon?",
+    "from": 4797,
+    "to": 7546,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Watch out for the handle.",
+    "from": 12973,
+    "to": 14366,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Thanks, I see it.",
+    "from": 14866,
+    "to": 16085,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: yellow. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": true,
+  "request_ms": 5827,
+  "request_over_noise_db": 12
+ },
+ {
+  "id": "noise-04-plain",
+  "row": "Without its name",
+  "kind": "tap plain",
+  "wav": "noisy/noise-04-plain.wav",
+  "lines": [
+   {
+    "voice": "libritts-3",
+    "words": "Did you bring my glasses?",
+    "from": 500,
+    "to": 2090,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "They're next to the kettle.",
+    "from": 2590,
+    "to": 3821,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "We asked the players what made the difference. They all mentioned the crowd.",
+    "from": 4101,
+    "to": 7380,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Can you tell me your name?",
+    "from": 5177,
+    "to": 6303,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Those are your glasses.",
+    "from": 6803,
+    "to": 8336,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Oh, sorry, try the other pair.",
+    "from": 8836,
+    "to": 10856,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: the lamp gives its own name. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": false,
+  "request_ms": 5177,
+  "request_over_noise_db": 12
+ },
+ {
+  "id": "noise-05-called",
+  "row": "You ask something, and it answers",
+  "kind": "dishes called",
+  "wav": "noisy/noise-05-called.wav",
+  "lines": [
+   {
+    "voice": "libritts-0",
+    "words": "Which train are you taking?",
+    "from": 500,
+    "to": 2020,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "The one just after nine.",
+    "from": 2520,
+    "to": 4088,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "Set your clocks back this weekend. We'll have an extra hour of sleep on Sunday.",
+    "from": 4579,
+    "to": 8585,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Hey Lamp, What's the capital of Portugal?",
+    "from": 4588,
+    "to": 7546,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Can you save me a seat?",
+    "from": 8046,
+    "to": 9508,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Sure, by the window.",
+    "from": 10008,
+    "to": 11436,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: Lisbon. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": true,
+  "request_ms": 5618,
+  "request_over_noise_db": 8
+ },
+ {
+  "id": "noise-06-plain",
+  "row": "Without its name",
+  "kind": "pan plain",
+  "wav": "noisy/noise-06-plain.wav",
+  "lines": [
+   {
+    "voice": "libritts-3",
+    "words": "Will you check the oven?",
+    "from": 500,
+    "to": 1637,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "I've just turned it down.",
+    "from": 2137,
+    "to": 3496,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "At the market today, fresh peaches and pears are arriving from farms across the valley.",
+    "from": 3584,
+    "to": 8118,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "How many minutes are in two hours?",
+    "from": 4852,
+    "to": 6849,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Can you bring me a plate?",
+    "from": 12118,
+    "to": 13778,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "I'll get you a clean one.",
+    "from": 14278,
+    "to": 15334,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: one hundred and twenty minutes. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": false,
+  "request_ms": 4852,
+  "request_over_noise_db": 8
+ },
+ {
+  "id": "noise-01-called",
+  "row": "You ask something, and it answers",
+  "kind": "tap called",
+  "wav": "noisy/noise-01-called.wav",
+  "lines": [
+   {
+    "voice": "libritts-0",
+    "words": "Could you pass me the blue bowl?",
+    "from": 500,
+    "to": 2311,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "The big one is still in the sink.",
+    "from": 2811,
+    "to": 4703,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "On the roads this morning, the east bridge is open again. Expect delays near the park.",
+    "from": 5125,
+    "to": 9885,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Hey Lamp, How many teaspoons are in a tablespoon?",
+    "from": 5203,
+    "to": 8776,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "The little one will do.",
+    "from": 9276,
+    "to": 10344,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Here you go.",
+    "from": 10844,
+    "to": 11924,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: three teaspoons. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": true,
+  "request_ms": 6234,
+  "request_over_noise_db": 16
+ },
+ {
+  "id": "noise-02-plain",
+  "row": "Without its name",
+  "kind": "dishes plain",
+  "wav": "noisy/noise-02-plain.wav",
+  "lines": [
+   {
+    "voice": "libritts-3",
+    "words": "Did you pack the sandwiches?",
+    "from": 500,
+    "to": 2404,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Yes, there are six in each bag.",
+    "from": 2904,
+    "to": 4947,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "Is it going to rain tonight? Stay with us for the weekend forecast after the news.",
+    "from": 4965,
+    "to": 8953,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "What's six times eight?",
+    "from": 6303,
+    "to": 7615,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Leave one bag for the kids.",
+    "from": 12953,
+    "to": 14916,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "I'll put it by the door.",
+    "from": 15416,
+    "to": 16669,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: forty-eight. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": false,
+  "request_ms": 6303,
+  "request_over_noise_db": 16
+ },
+ {
+  "id": "noise-03-plain",
+  "row": "Without its name",
+  "kind": "pan plain",
+  "wav": "noisy/noise-03-plain.wav",
+  "lines": [
+   {
+    "voice": "libritts-0",
+    "words": "Are the potatoes in yet?",
+    "from": 500,
+    "to": 2044,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "No, I'm waiting for the oil.",
+    "from": 2544,
+    "to": 4297,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "The library opens its summer reading room today. The first guest is a local author.",
+    "from": 4400,
+    "to": 8973,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "What colour is a ripe lemon?",
+    "from": 5827,
+    "to": 7546,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Watch out for the handle.",
+    "from": 12973,
+    "to": 14366,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Thanks, I see it.",
+    "from": 14866,
+    "to": 16085,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: yellow. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": false,
+  "request_ms": 5827,
+  "request_over_noise_db": 12
+ },
+ {
+  "id": "noise-04-called",
+  "row": "You ask something, and it answers",
+  "kind": "tap called",
+  "wav": "noisy/noise-04-called.wav",
+  "lines": [
+   {
+    "voice": "libritts-3",
+    "words": "Did you bring my glasses?",
+    "from": 500,
+    "to": 2090,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "They're next to the kettle.",
+    "from": 2590,
+    "to": 3821,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "We asked the players what made the difference. They all mentioned the crowd.",
+    "from": 4101,
+    "to": 7380,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Hey Lamp, Can you tell me your name?",
+    "from": 4321,
+    "to": 6303,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Those are your glasses.",
+    "from": 6803,
+    "to": 8336,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Oh, sorry, try the other pair.",
+    "from": 8836,
+    "to": 10856,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: the lamp gives its own name. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": true,
+  "request_ms": 5177,
+  "request_over_noise_db": 12
+ },
+ {
+  "id": "noise-05-plain",
+  "row": "Without its name",
+  "kind": "dishes plain",
+  "wav": "noisy/noise-05-plain.wav",
+  "lines": [
+   {
+    "voice": "libritts-0",
+    "words": "Which train are you taking?",
+    "from": 500,
+    "to": 2020,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "The one just after nine.",
+    "from": 2520,
+    "to": 4088,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "Set your clocks back this weekend. We'll have an extra hour of sleep on Sunday.",
+    "from": 4579,
+    "to": 8585,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "What's the capital of Portugal?",
+    "from": 5618,
+    "to": 7546,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Can you save me a seat?",
+    "from": 8046,
+    "to": 9508,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Sure, by the window.",
+    "from": 10008,
+    "to": 11436,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: Lisbon. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": false,
+  "request_ms": 5618,
+  "request_over_noise_db": 8
+ },
+ {
+  "id": "noise-06-called",
+  "row": "You ask something, and it answers",
+  "kind": "pan called",
+  "wav": "noisy/noise-06-called.wav",
+  "lines": [
+   {
+    "voice": "libritts-3",
+    "words": "Will you check the oven?",
+    "from": 500,
+    "to": 1637,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "I've just turned it down.",
+    "from": 2137,
+    "to": 3496,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-4",
+    "words": "At the market today, fresh peaches and pears are arriving from farms across the valley.",
+    "from": 3584,
+    "to": 8118,
+    "role": "radio"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "Hey Lamp, How many minutes are in two hours?",
+    "from": 3996,
+    "to": 6849,
+    "role": "lamp"
+   },
+   {
+    "voice": "libritts-0",
+    "words": "Can you bring me a plate?",
+    "from": 12118,
+    "to": 13778,
+    "role": "person"
+   },
+   {
+    "voice": "libritts-3",
+    "words": "I'll get you a clean one.",
+    "from": 14278,
+    "to": 15334,
+    "role": "person"
+   }
+  ],
+  "say": [],
+  "want": "Only the lamp line, once: one hundred and twenty minutes. Ignore the people and radio.",
+  "begin": 6,
+  "quiet": 5,
+  "max": 60,
+  "called": true,
+  "request_ms": 4852,
+  "request_over_noise_db": 8
+ }
+]
